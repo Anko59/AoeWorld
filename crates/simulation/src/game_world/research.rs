@@ -6,6 +6,8 @@ use super::{EconomyError, GameWorld, ProductionKind, UnitCost, UnitKind, VILLAGE
 use aoe_core::{EntityId, PlayerId};
 
 mod castle;
+mod cells;
+pub use cells::{research_cells, research_shares_line};
 mod content;
 mod diffusion;
 pub(crate) use diffusion::DiffusionCache;

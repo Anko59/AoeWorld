@@ -16,9 +16,12 @@ fn browser_roster_accepts_only_complete_sorted_seat_bindings() {
                 price_technologies: 0,
             },
         )],
+        buttons: vec![(Tech::Loom, 6)],
     };
     let bytes = content.encode();
     let decoded = NativeBrowserContent::decode(&bytes).unwrap();
+    assert_eq!(decoded.research_button(Tech::Loom as u8), 6);
+    assert_eq!(decoded.research_button(Tech::TownWatch as u8), 0);
     assert!(decoded.owner().is_some());
     assert!(decoded.player(PlayerId(0)).is_some());
     assert!(NativeBrowserContent::decode(&bytes[..bytes.len() - 1]).is_err());

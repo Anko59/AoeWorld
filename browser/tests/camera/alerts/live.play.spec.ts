@@ -156,10 +156,10 @@ for (const [answer, variant] of [
     await menu(page, 14, 0, own.id);
     await look(page, game, { x: 8300.5, y: 8192.5 });
     const code = await page.evaluate(async () => {
-      const { buildableKinds, techKinds } = (await import(
+      const { buildableKinds, techCodes } = (await import(
         "/interface/menu/catalog.js" as string
-      )) as Record<"buildableKinds" | "techKinds", string[]>;
-      return buildableKinds.length + techKinds.length;
+      )) as { buildableKinds: string[]; techCodes: number };
+      return buildableKinds.length + techCodes;
     });
     await (answer === "deleted" ? menu(page, 3, 4) : menu(page, 0, code));
     await expect.poll(game.orders).toContain(variant);

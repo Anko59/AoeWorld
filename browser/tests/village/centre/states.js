@@ -1,10 +1,16 @@
 /* global window, document */
 (async () => {
-  const { buildingKinds, names, trainingKinds, techKinds, buildableKinds } =
-    await import("/interface/menu/catalog.js");
+  const {
+    buildingKinds,
+    names,
+    trainingKinds,
+    techKinds,
+    techCodes,
+    buildableKinds,
+  } = await import("/interface/menu/catalog.js");
   const buildings = window.aoeBuildings;
   const catalog = new Float64Array(4000);
-  const unitStart = buildingKinds.length * 12 + techKinds.length * 5;
+  const unitStart = buildingKinds.length * 12;
   for (const kind of ["Militia", "Archer", "Knight", "Paladin"]) {
     catalog.set(
       [1, 1, 60, 0, 75, 0, 5],
@@ -162,7 +168,7 @@
     const site = buildingKinds.indexOf(first.kind);
     panel.set([2, site, first.hp, first.maxHp, 1000, -1]);
     if (first.kind === "Stable") {
-      const start = 7 + techKinds.length + buildableKinds.length;
+      const start = 7 + techCodes + buildableKinds.length;
       for (const kind of ["LightCavalry", "Knight", "CamelRider"])
         panel[start + trainingKinds.indexOf(kind)] = 1;
     }
