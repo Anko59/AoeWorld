@@ -18,8 +18,9 @@ const SPAN: i64 = 6 * 1024;
 impl GameWorld {
     /// Files the block marches in: all of its members across wherever the
     /// ground is as wide as the block, short of walls, and fewer only where a
-    /// wall narrows the route. It starts to close ranks early enough to be in
-    /// file at the wall: twice its own width ahead, one width behind.
+    /// wall narrows the route. It starts to close ranks only as far ahead as
+    /// the outer files need to walk in at an angle: half its width and eight
+    /// tiles. From farther on it marched in a line over open ground (#2317).
     pub(super) fn marching_files(
         &self,
         group: &mut Group,
@@ -38,7 +39,7 @@ impl GameWorld {
         if deck {
             return files_for(i32::from(clearance.min(trailing)), group.narrow_gap);
         }
-        let far = 2 * i64::from(width) + 8 * 1024;
+        let far = i64::from(group.half_width) + 8 * 1024;
         let mut cursor = group.path_cursor;
         let (end, _) = group
             .path
