@@ -161,10 +161,10 @@ fn the_branch_is_played_at_one_worker_and_four_not_at_every_core() {
         ]
     );
     assert_eq!(real::Real::LOCAL.workers, "1,4");
-    // An agent's machine keeps the merge base's build for the next one; a runner builds into the
-    // dependencies it has.
+    // An agent's machine keeps the merge base's build for the next one; a runner has none, and lends
+    // it the libraries it has.
     let (local, ci) = std::hint::black_box((real::Real::LOCAL, real::Real::CI));
-    assert!(!local.shared_target && ci.shared_target);
+    assert!(!local.lends_libraries && ci.lends_libraries);
 }
 
 #[test]
