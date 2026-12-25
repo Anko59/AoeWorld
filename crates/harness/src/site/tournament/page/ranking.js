@@ -1,12 +1,14 @@
 // The ranking: who leads and how sure that is, ratings over time, every AI,
 // and strength against decision cost.
 import { costChart, strip, timeChart } from './charts.js';
-import { anyone, empty, h, isGameAi, known, load, margin, micros, number, plural, section, share, sure, table } from './dom.js';
+import { anyone, empty, fitness, h, isGameAi, known, load, margin, micros, number, plural, seconds, section, share, sure, table, when } from './dom.js';
 import { finalView, runningFinal } from './final.js';
 import { videoCards } from './games.js';
 import { aiLink, colour, legend } from './shields.js';
 
 const NAMED = 5;
+/** The moment from which every rating is on the new scale, for the charts over time. */
+export const regraded = (data) => data.status.regraded && { at: seconds(data.status.regraded), text: 'graded anew' };
 const SORTS = {
   strength: ['Strongest first', (a, b) => (known(b.rating) ? sure(b) : -Infinity) - (known(a.rating) ? sure(a) : -Infinity)],
   cost: ['Cheapest decisions first', (a, b) => (a.cost_us ?? Infinity) - (b.cost_us ?? Infinity)],
@@ -89,7 +91,7 @@ function overTime(data, rated) {
     'Ratings over time',
     `The ${plural(Math.min(NAMED, rated.length), 'strongest AI')} in the colour of ${rated.length === 1 ? 'its' : 'their'} family, all others in grey.`,
     legend(families),
-    timeChart('Rating of every AI over time', lines),
+    timeChart('Rating of every AI over time', lines, { mark: regraded(data) }),
   );
 }
 
@@ -182,7 +184,14 @@ function rules(data) {
   const { limits } = data.status;
   return section(
     'What the ranking counts',
-    `The large games count, where every realm plays against all others.${sizes(data.status)} An AI gets more points the larger its share of all realms’ strength is at the end, and all of them when it conquers the others; the AIs swap starting places. The game’s own AI stays at 1500. Ratings started anew on 24 December 2026, when this measure replaced the number of realms outlasted. The one duel of a new AI shows that it works, and counts only a little.`,
+    [
+      `The large games count, where every realm plays against all others.${sizes(data.status)}`,
+      fitness(data),
+      'The AIs swap starting places. The game’s own AI stays at 1500.',
+      data.status.regraded
+        ? `Every game was graded again by this rule ${when(seconds(data.status.regraded))}, so all ratings moved once; finals decided before keep their result. Practice games of the coding agents count too, when the league picked the map and the opponents. The duel of a new AI shows that it works, and counts only a little.`
+        : 'Ratings started anew on 24 December 2026, when this measure replaced the number of realms outlasted. The one duel of a new AI shows that it works, and counts only a little.',
+    ].join(' '),
     limits.length > 0 && [h('p', { class: 'note' }, 'What it does not show yet:'), h('ul', { class: 'limits' }, limits.map((text) => h('li', {}, text)))],
   );
 }
