@@ -213,9 +213,11 @@ for (const width of [375, 1440])
   }) => {
     await page.setViewportSize({ width, height: 900 });
     const results = awkwardResults();
-    const [best] = results.ais;
-    if (!best) throw new Error("no AI");
-    best.state = "champion";
+    const [best, lucky] = results.ais;
+    if (!best || !lucky) throw new Error("no AI");
+    // The highest rating does not lead while it is this uncertain, here as on
+    // the tournament's page.
+    Object.assign(lucky, { state: "champion", rating: 1700, error: 80 });
     const still = "https://github.com/user-attachments/assets/still";
     Object.assign(results.videos[1] ?? {}, { picture: still });
     await serve(page, results);

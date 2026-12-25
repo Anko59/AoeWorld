@@ -39,9 +39,10 @@ for counts, under 20.
 
 Every page starts with a dark band in the colours and heading letters (Cinzel)
 of the game's start menu. On the first page `look/face.js` puts the newest film
-of the tournament that has a still and the strongest AI with its arms into it, from
-the tournament's results; it loads no film before it is played, and without
-results both are left out.
+of the tournament that has a still and the strongest AI with its arms into it,
+from the tournament's results. The strongest is the first in the order of the
+tournament's page. No film loads before it is played, and without results both
+are left out.
 
 ## Charts
 
