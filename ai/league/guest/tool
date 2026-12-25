@@ -181,8 +181,10 @@ watch() {
   [ "$(cd "$place" && pwd -P)" = "$HERE/$place" ] && [ -z "$(find "$place" "$HERE/maps" -type l)" ] || { say "PROBLEM: $place or maps has a link to another place."; return 1; }
   image
   made=$(basename "$(dirname "$place")" | tr -cd 0-9a-f)
-  docker image inspect "aoeworld-ai-kit:$made" >/dev/null 2>&1 || {
-    [ "$made" = "$ENGINE" ] || { say "PROBLEM: this game was played on an older version, whose image is gone. Play a new one: only its own version can show it."; return 1; }
+  # A recording's folder has the first twelve characters of its image's name.
+  tag=$(docker image ls --format '{{.Tag}}' aoeworld-ai-kit 2>/dev/null | grep "^$made" | head -1)
+  [ -n "$tag" ] || {
+    [ "${ENGINE#"$made"}" != "$ENGINE" ] || { say "PROBLEM: this game was played on an older version, whose image is gone. Play a new one: only its own version can show it."; return 1; }
     say "PROBLEM: the tournament's image is not here. Repair it with: ./tool start"; return 1; }
   set --  # the art, as docker's words
   case "$ART" in "" | /*) ;; *) ART=$FROM/$ART ;; esac
@@ -194,7 +196,7 @@ watch() {
   docker rm -f $NAME-watch >/dev/null 2>&1
   trap 'docker rm -f $NAME-watch >/dev/null 2>&1; say "Stopped."; exit 0' INT TERM HUP
   docker run -d --init --name $NAME-watch -p "127.0.0.1:$PORT:$PORT" --cap-drop ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" \
-    -v "$HERE/maps:/kit/maps:ro" -v "$HERE/$place:/game:ro" "$@" "aoeworld-ai-kit:$made" python3 -m league.guest.watch >/dev/null || {
+    -v "$HERE/maps:/kit/maps:ro" -v "$HERE/$place:/game:ro" "$@" "aoeworld-ai-kit:$tag" python3 -m league.guest.watch >/dev/null || {
     docker rm -f $NAME-watch >/dev/null 2>&1; say "PROBLEM: the container did not start. If its port $PORT is taken, close what uses it."; return 1; }
   while :; do
     page=$(docker logs $NAME-watch 2>/dev/null | sed -n 's/^PAGE //p')

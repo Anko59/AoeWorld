@@ -268,7 +268,7 @@ def test_watch_shows_a_game_to_this_computer_only_and_follows_no_link(tmp_path):
     (tmp_path / "bin").mkdir()
     # What docker was asked, and a server that ends when it was looked at three times.
     (tmp_path / "bin" / "docker").write_text(
-        'case "$1" in run) shift; printf "%s\\n" "$@" > "$KIT/asked" ;; logs) echo "ART yes"; echo "PAGE /?play=1" ;;\n'
+        'case "$1" in run) shift; printf "%s\\n" "$@" > "$KIT/asked" ;; image) echo 00ff; echo ab12cd34ef567890 ;; logs) echo "ART yes"; echo "PAGE /?play=1" ;;\n'
         'inspect) echo x >> "$KIT/looked"; [ $(wc -l < "$KIT/looked") -lt 3 ] && echo true ;; esac\nexit 0\n'
     )
     for name in ("open", "xdg-open"):
@@ -276,11 +276,11 @@ def test_watch_shows_a_game_to_this_computer_only_and_follows_no_link(tmp_path):
     for file in (tmp_path / "bin").iterdir():
         file.chmod(0o755)
     kit, art = tmp_path / "kit", tmp_path / "my art"
-    for folder in (kit / "maps", kit / ".work" / "recordings" / "ab12" / "mine-3", art / "local-assets" / "packs"):
+    for folder in (kit / "maps", kit / ".work" / "recordings" / "ab12cd34ef56" / "mine-3", art / "local-assets" / "packs"):
         folder.mkdir(parents=True)
     (kit / "tool").write_text(TOOL.read_text())
-    (kit / "engine.txt").write_text("ab12\n")
-    (kit / ".work" / "recordings" / "ab12" / "mine-3" / "orders.jsonl.gz").write_text("")
+    (kit / "engine.txt").write_text("ab12cd34ef567890\n")
+    (kit / ".work" / "recordings" / "ab12cd34ef56" / "mine-3" / "orders.jsonl.gz").write_text("")
     surroundings = {**os.environ, "PATH": f"{tmp_path / 'bin'}:/usr/bin:/bin", "HOME": str(tmp_path), "KIT": str(kit)}
     run = lambda *words: subprocess.run(["sh", "kit/tool", "watch", *words], cwd=tmp_path, env=surroundings, capture_output=True, text=True).stdout
     assert "mine-3" in run("../mine-9") and "no folder packs" in run("mine-3", "kit") and not (kit / "asked").exists()
@@ -288,9 +288,9 @@ def test_watch_shows_a_game_to_this_computer_only_and_follows_no_link(tmp_path):
     asked = (kit / "asked").read_text().splitlines()
     assert [asked[n + 1] for n, word in enumerate(asked) if word == "-p"] == ["127.0.0.1:8377:8377"]
     mounts = [asked[n + 1] for n, word in enumerate(asked) if word == "-v"]
-    assert mounts[-1] == f"{art}/local-assets:/league/watch/local-assets:ro" and all(m.endswith(":ro") for m in mounts) and "aoeworld-ai-kit:ab12" in asked
+    assert mounts[-1] == f"{art}/local-assets:/league/watch/local-assets:ro" and all(m.endswith(":ro") for m in mounts) and "aoeworld-ai-kit:ab12cd34ef567890" in asked
     (kit / "asked").unlink()
-    (kit / ".work" / "recordings" / "ab12" / "mine-4").symlink_to(art)
+    (kit / ".work" / "recordings" / "ab12cd34ef56" / "mine-4").symlink_to(art)
     (art / "orders.jsonl.gz").write_text("")
     assert "link to another place" in run("mine-4") and not (kit / "asked").exists()
 
