@@ -29,7 +29,13 @@ fn worksite(
     ticks: u32,
     watch: bool,
 ) -> Outcome {
-    let (mut world, node, first) = resource_world(kind);
+    // Sixty woodcutters need a stand with trees for all of them; the first tree
+    // of most small maps, seed 1 among them, stands in a grove too small for that.
+    let (mut world, node, first) = if kind == ResourceKind::Wood {
+        resource_world_seeded(kind, 6).unwrap()
+    } else {
+        resource_world(kind)
+    };
     if watch {
         crate::game_world::tests::economy::fixture::watch_ai_march(&mut world);
     }

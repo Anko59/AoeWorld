@@ -1,6 +1,12 @@
 use super::*;
 pub(super) fn wood_domain(workers: usize) -> (GameWorld, ResourceNode, EntityId, EntityId) {
-    let (mut w, node, worker) = resource_world(ResourceKind::Wood);
+    wood_domain_in(resource_world(ResourceKind::Wood), workers)
+}
+
+pub(super) fn wood_domain_in(
+    (mut w, node, worker): (GameWorld, ResourceNode, EntityId),
+    workers: usize,
+) -> (GameWorld, ResourceNode, EntityId, EntityId) {
     let near = TileCoord::new(node.tile.x + 14, node.tile.y + 14);
     w.initialize_village(PlayerId(0), near).unwrap();
     let tc = w

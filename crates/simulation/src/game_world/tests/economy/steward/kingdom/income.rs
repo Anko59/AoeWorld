@@ -219,7 +219,7 @@ fn stalled_food(
 
 fn remote_income_world(kind: ResourceKind, stalled: bool) -> RemoteIncome {
     assert!(!stalled || kind == ResourceKind::Food);
-    let (mut w, local, local_workers, node) = wood_realm(20);
+    let (mut w, local, local_workers, node) = roomy_wood_realm(20);
     // This fixture compares gross deposits and stock-neutral transactions.
     let scout = w.units().find(|u| u.kind == UnitKind::Scout).unwrap().id;
     w.kill_unit(w.lookup[&scout]);
