@@ -145,7 +145,11 @@ fill the work positions around those Houses and Mills. This requires a complete
 census. Known managed builders outside a partial census and assignments
 earlier in the same pass count immediately. Pending Mills leave completed
 drop-offs available for Farm placement after the first Mill is built. The
-manager prepays two normal Mill reseeds. Every cost, exploration check,
+manager looks for a missing Lumber Camp first, then prepays one normal Mill
+reseed for each field that gives its last food within a minute. It pays none
+while the food in store, by the Steward's weights, is more than ten times the
+wood in store and brought in last minute: those farmers go to other work when
+their field ends. Every cost, exploration check,
 placement rule and build or train time follows the ordinary simulation rules.
 
 Adopted farmers also build a nearby Mill for an old distant plot when a legal

@@ -109,6 +109,8 @@ pub struct Building {
     pub queued_technologies: Vec<Tech>,
     pub production_queue: Vec<(u64, Option<UnitKind>, Option<Tech>, u64, u64)>,
     pub farm_reseeds: u8,
+    /// Food left on a farm or Fish Trap; `None` for other buildings.
+    pub food_remaining: Option<u16>,
     pub garrison_capacity: u8,
     /// Occupants as (id, kind, hp, max_hp), visible to the owner only.
     pub garrison: Vec<(u32, UnitKind, u16, u16)>,
@@ -162,6 +164,7 @@ impl From<aoe_sdk::Building> for Building {
                 entry.total_ticks,
             )).collect(),
             farm_reseeds: building.state.farm_reseeds,
+            food_remaining: building.state.food_remaining,
             garrison_capacity: building.kind().garrison_capacity(),
             garrison: building.state.garrison.iter().map(|u| (u.id.0, u.kind.into(), u.hp, u.max_hp)).collect(),
             rally_position: building.state.rally_point.map(|r| {

@@ -71,6 +71,7 @@ class Building:
     queued_technologies: list[Tech]
     production_queue: list[tuple[int, Optional[UnitKind], Optional[Tech], int, int]]
     farm_reseeds: int
+    food_remaining: Optional[int]
     garrison_capacity: int
     garrison: list[tuple[int, UnitKind, int, int]]
     rally_position: Optional[tuple[int, int]]

@@ -2,7 +2,7 @@
 //! The per-visit counts of orders (64), resource searches (8) and site checks
 //! (32) are gone: orders, searches and site checks follow the visit's idle
 //! villagers and missing camps. Bounds that remain: support actions (training,
-//! houses, reseeds, farm repair) run only while fewer than 2 orders were
+//! houses, farm repair) run only while fewer than 2 orders were
 //! issued this visit (`support_available`); each search funds a fixed node
 //! allowance (`node_credits`, 1,608 nodes) for the finder and cached offers;
 //! a census or building sweep visits at most 1,024 units and 2,048 buildings
