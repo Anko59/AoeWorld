@@ -349,6 +349,19 @@ fn the_harness_test_targets_run_one_process_per_test() {
     }
 }
 
+/// Two jobs compiled aoe-simulation and its test build at once, and the kernel killed them at
+/// the 4 GiB cap of the container in 3 of 3 builds (2026-12-25); one job peaked at 2.8 GiB.
+#[test]
+fn the_focused_native_tests_build_one_crate_at_a_time() {
+    let make = fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../make/jobs.mk"),
+    )
+    .unwrap();
+    let body = make.split_once("\ntest-native-focused:").expect("target").1;
+    let body = body.split("\n\n").next().unwrap();
+    assert!(body.contains(" --build-jobs 1 "), "{body}");
+}
+
 /// The unit leg's budgets guard a hang; they never judge runner speed. Measured on 120 runs
 /// of `ci.yml` (2026-11-30): the whole unit job took at most 21.6 min when it passed, and
 /// five runs were killed by a 1200 s cargo deadline while still making progress.
