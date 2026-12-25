@@ -389,6 +389,7 @@ pub mod saved_start {
     pub use super::headless::{
         Challenge, SavedStart, StartRecord, Started, choose_challenge, cut_list,
     };
+    pub use super::saves::ReadSave;
 }
 use seats::place_villages;
 pub(crate) use seats::{fresh_seed, mean_nearest_ideal_distance};

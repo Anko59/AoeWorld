@@ -11,6 +11,8 @@ use aoe_map::ResourceKind;
 mod bulk;
 #[path = "snapshot_roundtrip/compat.rs"]
 mod compat;
+#[path = "snapshot_roundtrip/cut.rs"]
+mod cut;
 #[path = "snapshot_roundtrip/fog.rs"]
 mod fog;
 #[path = "snapshot_roundtrip/general.rs"]

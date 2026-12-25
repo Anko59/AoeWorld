@@ -56,3 +56,19 @@ mod absent {
         ))
     }
 }
+
+/// The calling thread's user-mode instructions, for a tool that measures its own work.
+pub struct ThreadInstructions(Counter);
+
+impl ThreadInstructions {
+    /// Counts from now; `None` where the machine or its settings give no counter.
+    pub fn open() -> Option<Self> {
+        pinned().ok().map(Self)
+    }
+
+    /// Instructions since `open`; `None` when the counter did not run all the time.
+    pub fn read(&mut self) -> Option<u64> {
+        let reading = self.0.read_count_and_time().ok()?;
+        (reading.time_enabled == reading.time_running).then_some(reading.count)
+    }
+}
