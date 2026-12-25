@@ -70,13 +70,54 @@ function playing(data) {
   return section('Games being played', null, table(columns, running));
 }
 
+/** From this many games on the league measures the computing time of a kind; before, it guesses. */
+const MEASURED = 4;
+
+function computing(one) {
+  if (!known(one.core_seconds)) return '–';
+  const minutes = Math.max(1, Math.round(one.core_seconds / 60));
+  const time = minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+  return one.games >= MEASURED ? time : `${time}, a guess`;
+}
+
+function kinds(data) {
+  // The league also lists small games that only coding agents play for practice: they have no length and count none.
+  const rows = data.status.settings.filter((one) => known(one.minutes) || one.games > 0);
+  if (!rows.length) return null;
+  const size = (one) => (one.from_save ? 0 : 1e6 * one.realms + (one.minutes ?? 0));
+  const largest = rows.reduce((a, b) => (size(b) > size(a) ? b : a));
+  const foretells = (one) => {
+    if (one === largest) return 'it is the largest';
+    return one.learned ? 'learned from games' : 'still a guess';
+  };
+  const columns = [
+    {
+      title: 'Kind',
+      as: 'who',
+      cell: (one) => [
+        h('b', {}, plural(one.realms, 'realm')),
+        h('small', {}, [!known(one.minutes) && 'the test of a new AI', one.from_save && 'from a saved game'].filter(Boolean).join(' · ')),
+      ],
+    },
+    { title: 'Stops after', n: true, as: 'fact', cell: (one) => (known(one.minutes) ? `${number(one.minutes)} min` : '–') },
+    { title: 'Games so far', n: true, as: 'fact', cell: (one) => number(one.games) },
+    { title: 'Computing time of one', n: true, as: 'fact', cell: computing },
+    { title: 'What it says about the largest', as: 'fact', cell: foretells },
+  ];
+  return section(
+    'Kinds of games',
+    'The largest and longest games come closest to what the AIs are meant for, but take the most computing time. The smaller ones are played as far as they foretell who does well in the largest.',
+    table(columns, rows, 'agents'),
+  );
+}
+
 function waiting(data) {
   const { waiting: tests, postponed } = data.status;
   const list = (title, note, rows) => rows.length > 0 && section(title, note, h('ul', { class: 'plain' }, rows));
   return [
     list(
       'Waiting for their tests',
-      'A new AI has to build and play a few short duels before it enters the ranked games.',
+      'A new AI has to build and play one duel before it enters the ranked games.',
       tests.map((one) => h('li', { class: 'cast' }, aiLink(data.byId.get(one.id), one.id), h('span', {}, one.why))),
     ),
     list(
@@ -149,6 +190,6 @@ function lost(data) {
 export function workshopView(data) {
   return {
     title: 'Workshop',
-    nodes: [working(data), playing(data), waiting(data), money(data), newest(data), lost(data)].flat().filter(Boolean),
+    nodes: [working(data), playing(data), kinds(data), waiting(data), money(data), newest(data), lost(data)].flat().filter(Boolean),
   };
 }

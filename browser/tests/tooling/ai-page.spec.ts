@@ -210,6 +210,66 @@ test("the AI tournament page leaves out what nobody has and tells a final from t
   await expect(player).toHaveAttribute("preload", "none");
 });
 
+test("the AI tournament page tells the kinds of games apart", async ({
+  page,
+}) => {
+  const results = awkwardResults();
+  await open(page, results);
+  const view = page.locator("#view");
+  await expect(view).toContainText(
+    "They have 20 or 50 realms and stop after 60, 90 or 150 minutes",
+  );
+
+  await page.locator("#tabs a", { hasText: "Games" }).click();
+  const games = view.locator("section", { hasText: "Latest games" });
+  const rows = games.locator("tbody tr");
+  await expect(rows.nth(2)).toContainText(
+    "water to cross · started from a save at minute 90",
+  );
+  for (const plain of [1, 6]) {
+    await expect(rows.nth(plain)).toContainText("Suffolk and Essex");
+    await expect(rows.nth(plain)).not.toContainText("water");
+    await expect(rows.nth(plain)).not.toContainText("save");
+  }
+
+  await page.locator("#tabs a", { hasText: "Workshop" }).click();
+  const played = view.locator("section", { hasText: "Kinds of games" });
+  const kinds = played.locator("tbody tr");
+  // The games of four that nobody has played are left out.
+  await expect(kinds).toHaveCount(5);
+  await expect(kinds.nth(0)).toContainText("the test of a new AI");
+  await expect(kinds.nth(1)).toContainText("13 min");
+  await expect(kinds.nth(1)).toContainText("learned from games");
+  await expect(kinds.nth(2)).toContainText("still a guess");
+  await expect(kinds.nth(3)).toContainText("1 h 57 min, a guess");
+  await expect(kinds.nth(3)).toContainText("it is the largest");
+  await expect(kinds.nth(4)).toContainText("from a saved game");
+
+  await page.evaluate(() => {
+    location.hash = "#/ai/r1_1";
+  });
+  const grounds = view.locator("section", {
+    hasText: "On land and across water",
+  });
+  const tiles = grounds.locator(".tiles > div");
+  await expect(tiles).toHaveCount(4);
+  await expect(tiles.nth(0)).toHaveText("On land, 20 realms1.33×443 starts");
+  await expect(tiles.nth(1)).toHaveText(
+    "Across water, 50 realms0.66×only 4 starts",
+  );
+  await expect(tiles.nth(2)).toContainText("On land, from a save");
+
+  // Results of a league that recorded none of it.
+  for (const one of results.ais) Reflect.deleteProperty(one, "kinds");
+  Reflect.deleteProperty(results.status, "settings");
+  await page.reload();
+  await expect(view).toContainText("From good and bad starts");
+  await expect(grounds).toHaveCount(0);
+  await page.locator("#tabs a", { hasText: "Workshop" }).click();
+  await expect(view).toContainText("At work now");
+  await expect(view).not.toContainText("Kinds of games");
+});
+
 for (const width of [375, 1440])
   test(`the first page shows the strongest AI and the newest film with a still at ${width} px`, async ({
     page,

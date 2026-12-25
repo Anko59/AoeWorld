@@ -20,7 +20,7 @@ const TABS = [
   ['agents', 'Coding agents'],
   ['games', 'Games'],
 ];
-const LISTS = { mutators: [], running: [], waiting: [], postponed: [], costs: [], limits: [] };
+const LISTS = { mutators: [], running: [], waiting: [], postponed: [], costs: [], limits: [], settings: [] };
 const VIEWS = { '': rankingView, workshop: workshopView, families: familiesView, agents: agentsView, games: gamesView, ai: profileView };
 
 const view = document.getElementById('view');
