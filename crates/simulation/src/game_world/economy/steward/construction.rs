@@ -1,4 +1,4 @@
-use super::{STEWARD_RULES, StewardWork, rules::Budget, snapshot::Snapshot};
+use super::{Errand, STEWARD_RULES, StewardWork, rules::Budget, snapshot::Snapshot};
 use crate::{BuildingKind, GameWorld};
 use aoe_core::{EntityId, TileCoord, TileRect};
 use aoe_map::LandBucket;
@@ -104,8 +104,8 @@ impl GameWorld {
                 && super::super::dropoff::ring_distance(b.footprint, near) <= CAMP_DISTANCE_SQUARED
                 && self.steward_site_walkable(worker, b.footprint, s)
             {
-                budget.order(work);
-                if self.issue_construct(s.player, &[worker], b.id).is_ok() {
+                let sent = self.issue_construct(s.player, &[worker], b.id);
+                if budget.order(work, Errand::Construct, sent.is_ok()) {
                     return true;
                 }
             }
@@ -245,8 +245,9 @@ impl GameWorld {
             {
                 continue;
             }
-            budget.order(work);
-            if let Ok(id) = self.issue_build(s.player, &[worker], kind, tile, false) {
+            let placed = self.issue_build(s.player, &[worker], kind, tile, false);
+            budget.order(work, Errand::Build, placed.is_ok());
+            if let Ok(id) = placed {
                 self.steward_site_cursor(s, cursor, 0);
                 if let Some(b) = self.building(id) {
                     s.buildings.push(b.into_owned());
@@ -398,7 +399,11 @@ impl GameWorld {
             return;
         }
         let id = old.id;
-        if budget.order(work) && self.issue_delete(s.player, &[id]).is_ok() {
+        if budget.order(
+            work,
+            Errand::Other,
+            self.issue_delete(s.player, &[id]).is_ok(),
+        ) {
             s.buildings.retain(|b| b.id != id);
         }
     }

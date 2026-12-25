@@ -244,6 +244,7 @@ async fn play(
             .map(|span| span.from)
             .collect()
     };
+    let stretches = stretches(&from_ticks, plan.ticks);
     let mut slices = super::counted::Slices::new(from_ticks, plan.count_slice, plan.ticks);
     let snapshot_ticks = if plan.snapshot_out {
         super::counted::counted_starts(
@@ -290,6 +291,11 @@ async fn play(
         // Outside the timed tick: a socket encodes on its own task.
         let (messages, bytes, micros) = game.viewer().await;
         recorder.viewer(messages, bytes, micros);
+        if let (Game::Match(game), Some(&(from, _))) =
+            (&game, stretches.iter().find(|(_, to)| *to == n))
+        {
+            print_phases(&game.take_phase_totals(), from, n);
+        }
         if n % 500 == 0 {
             eprintln!(
                 "game score: {} {} workers, tick {n} of {}, {:.1} ms per tick so far",
@@ -299,9 +305,6 @@ async fn play(
                 tick_time.as_secs_f64() * 1e3 / n as f64
             );
         }
-    }
-    if let Game::Match(game) = &game {
-        print_phases(&game.take_phase_totals(), plan.ticks);
     }
     if plan.snapshot_in.is_some() {
         return Ok(None);
@@ -371,9 +374,26 @@ pub(super) fn slowest_tick(milliseconds: &[f64]) -> u64 {
         .map_or(0, |(index, _)| index as u64 + 1)
 }
 
-/// Where the ticks went, by server phase, milliseconds per tick (largest first): phases nest, so
-/// they overlap and do not add up to the tick; `ai_seats` is the seats' decisions before it.
-fn print_phases(totals: &std::collections::BTreeMap<&'static str, u64>, ticks: u64) {
+/// The ticks whose phases are printed together, `(after, up to)`: a game restored from a list
+/// or a snapshot settles first, and those ticks would hide what an ordinary one costs.
+fn stretches(windows_from: &[u64], ticks: u64) -> Vec<(u64, u64)> {
+    let mut cuts: Vec<u64> = windows_from
+        .iter()
+        .copied()
+        .filter(|&from| from < ticks)
+        .chain([0, ticks])
+        .collect();
+    cuts.sort_unstable();
+    cuts.dedup();
+    cuts.windows(2).map(|cut| (cut[0], cut[1])).collect()
+}
+
+/// Where the ticks after `from` up to `to` went, by server phase, milliseconds per tick (largest
+/// first): phases nest, so they overlap and do not add up to the tick; one that several workers
+/// run at once sums their time; `ai_seats` is the seats' decisions before the tick.
+fn print_phases(totals: &std::collections::BTreeMap<&'static str, u64>, from: u64, to: u64) {
+    let ticks = to - from;
+    eprintln!("phases of ticks {} to {to}:", from + 1);
     let mut phases: Vec<_> = totals.iter().filter(|(_, micros)| **micros > 0).collect();
     phases.sort_by_key(|(name, micros)| (std::cmp::Reverse(**micros), **name));
     for (name, micros) in phases {
@@ -381,5 +401,18 @@ fn print_phases(totals: &std::collections::BTreeMap<&'static str, u64>, ticks: u
             "phase {name:<24} {:>10.2} ms per tick",
             *micros as f64 / 1e3 / ticks.max(1) as f64
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::stretches;
+
+    #[test]
+    fn the_settling_ticks_are_printed_apart_from_the_measured_ones() {
+        assert_eq!(stretches(&[0, 1_200], 1_800), [(0, 1_200), (1_200, 1_800)]);
+        assert_eq!(stretches(&[0], 600), [(0, 600)], "one window: one stretch");
+        // A window the play stops before is not cut out.
+        assert_eq!(stretches(&[0, 600, 1_800], 1_800), [(0, 600), (600, 1_800)]);
     }
 }

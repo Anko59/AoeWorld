@@ -140,13 +140,14 @@ name. The selection card, the selected unit's name and the alerts use the owner'
 card keeps the generic role.
 
 Art is the DE DAT's own per-civilisation records, never new pictures (`aoe_core::manager_titles::art`): the King
-(unit 434) draws the Governor, Captain and Pioneer in the civilisation's region, the Merchant (1572) the Steward and the
-Merchant, the Monk (125) the Abbot and the mounted envoy (1186) the Ranger. The Vassal is one of three mounted DE heroes
-shared by region (1687, 702, 1036); the generic Asian and African hero cavalry (1180, 1035) draw the General of East and
-Southeast Asian and African civilisations. The server's art import streams these units for each civilisation and the
-client draws them where the art category has them, else the stock pose. Gaps: no civilisation has a Vassal hero of its
-own yet, the General of other groups keeps the Frankish Paladin, the Captain cannot be trained yet and the council
-seats have no units.
+(unit 434) draws the Governor and Pioneer in the civilisation's region, the Merchant (1572) the Steward and the
+Merchant, the Monk (125) the Abbot and the mounted envoy (1186) the Ranger. The General, Vassal and Captain are three
+different DE heroes, listed one civilisation a line in that module: a civilisation's own where the DAT has one, else one
+from its region. Many stand-ins are therefore shared between civilisations, some civilisations have foot, chariot or
+elephant heroes, and the Americas use only American heroes. The server's art import streams these units for each
+civilisation and the client draws them where the art category has them, else the stock pose (also until the page knows
+the player's civilisation). Gaps: the Captain, Merchant and Pioneer cannot be trained yet, and the council seats have
+no units.
 
 ## 4. Intents and reports
 

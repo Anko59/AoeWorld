@@ -188,12 +188,7 @@ impl GameWorld {
             return (0, 0);
         };
         let (player, footprint) = (b.player, b.footprint);
-        let works = self
-            .economy
-            .dispatch
-            .sites
-            .get(&id)
-            .is_some_and(Option::is_some);
+        let works = self.economy.dispatch.is_works(id);
         let works_repair = b.is_complete() && works;
         // No crew is sent where an armed enemy is: the office hires again
         // when it has left (#2283).
@@ -233,16 +228,16 @@ impl GameWorld {
             .entry(player)
             .or_insert_with(|| self.hiring_roster(player));
         self.route_metrics.crew_searches += 1;
-        let candidates = self.candidates_for(
-            roster,
-            &Vacancy {
-                footprint,
-                target,
-                reach,
-                works,
-                jobless_only,
-            },
-        );
+        let vacancy = Vacancy {
+            footprint,
+            target,
+            reach,
+            works,
+            jobless_only,
+        };
+        let candidates = self.candidates_for(roster, &vacancy);
+        #[cfg(test)]
+        self.assert_candidates(roster, &vacancy, &candidates);
         // Nobody free is near a site its owner placed outside any Steward's
         // domain: the Vassal of the land takes it over and sends a crew from
         // farther away.

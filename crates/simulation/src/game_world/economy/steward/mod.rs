@@ -19,6 +19,8 @@ mod snapshot;
 mod status;
 mod territory;
 mod watchdog;
+pub(crate) use rules::ERRANDS;
+use rules::Errand;
 pub use rules::{STEWARD_RULES, STEWARD_SPANS, StewardRules, StewardSettings, StewardWork};
 pub use status::{StewardStatus, StewardWait};
 pub use watchdog::STEWARD_STALL_SECONDS;
@@ -134,7 +136,7 @@ pub(crate) struct Manager {
     pub(crate) automatic: bool,
     /// Issuing domain before a new worker has a controller. Transient within
     /// one admitted domain pass, including ordinary resource replacements.
-    pub(super) ordering: Option<EntityId>,
+    pub(crate) ordering: Option<EntityId>,
     /// The domain this pass is visiting, already found active, and its Town
     /// Center's owner: `steward_controller` asks for every worker several
     /// times a visit and need not re-read the Town Center and its garrison.
@@ -387,6 +389,18 @@ impl GameWorld {
         self.steward_controller(worker)
             .and_then(|id| self.economy.steward_homes.get(&id))
             .is_some_and(|home| home.unemployed.contains_key(&worker))
+    }
+    /// Whether no Steward has this villager, or its own has no work for it.
+    /// A cheap first question: it is true of everybody `steward_claims` leaves
+    /// free and of everybody `steward_found_no_work` finds, and of a few more.
+    pub(crate) fn steward_can_spare(&self, worker: EntityId) -> bool {
+        let controlled = &self.economy.stewards.controlled;
+        controlled.get(&worker).is_none_or(|(steward, _)| {
+            self.economy
+                .steward_homes
+                .get(steward)
+                .is_some_and(|home| home.unemployed.contains_key(&worker))
+        })
     }
 
     pub fn steward_work(&self) -> StewardWork {

@@ -30,8 +30,11 @@ impl GameWorld {
                 });
                 if !attended
                     && let Some(worker) = self.steward_dock_builder(s, Some(dock.footprint))
-                    && budget.order(work)
-                    && self.issue_construct(s.player, &[worker], dock.id).is_ok()
+                    && budget.order(
+                        work,
+                        Errand::Construct,
+                        self.issue_construct(s.player, &[worker], dock.id).is_ok(),
+                    )
                 {
                     self.claim_steward_worker(s.steward, worker, ResourceKind::Food);
                     changed.push(worker);
@@ -50,8 +53,11 @@ impl GameWorld {
                 && !s.boats.iter().any(|b| self.steward_boat_unproductive(b.id))
                 && dock.production_queue.is_empty()
                 && player.stockpile.wood >= 75
-                && budget.order(work)
-                && self.issue_train(s.player, dock.id, UnitKind::FishingShip).is_ok()
+                && budget.order(
+                    work,
+                    Errand::Other,
+                    self.issue_train(s.player, dock.id, UnitKind::FishingShip).is_ok(),
+                )
             {
                 s.global_queued += 1;
             }
@@ -114,8 +120,9 @@ impl GameWorld {
             {
                 continue;
             }
-            budget.order(work);
-            if let Ok(id) = self.issue_build(s.player, &[worker], BuildingKind::Dock, tile, false) {
+            let placed = self.issue_build(s.player, &[worker], BuildingKind::Dock, tile, false);
+            budget.order(work, Errand::Build, placed.is_ok());
+            if let Ok(id) = placed {
                 self.claim_steward_worker(s.steward, worker, ResourceKind::Food);
                 changed.push(worker);
                 if let Some(building) = self.building(id) {

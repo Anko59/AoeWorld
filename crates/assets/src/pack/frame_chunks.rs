@@ -10,8 +10,10 @@ use std::{
 };
 
 pub const TARGET_CHUNK_BYTES: usize = 1024 * 1024;
-pub const MAX_CHUNKS: usize = 4096;
-pub const MAX_TOTAL_BYTES: usize = u32::MAX as usize; // the most a wasm32 page can count
+pub const MAX_CHUNKS: usize = 8192;
+/// A sum over all chunks, which a page loads only as it draws them: offsets are per chunk.
+/// Past 32 bits, so count it in `u64` (a wasm32 `usize` cannot).
+pub const MAX_TOTAL_BYTES: u64 = 8 << 30;
 
 fn frame_error(detail: impl Into<String>) -> NativeFrameError {
     NativeFrameError::new("frame chunk", detail)
@@ -71,7 +73,7 @@ pub struct Writer {
     chunks: Vec<FrameChunk>,
     seen: BTreeMap<[u8; 32], FrameLocation>,
     frames: usize,
-    bytes: usize,
+    bytes: u64,
 }
 impl Writer {
     pub fn new(directory: &Path) -> Self {
@@ -97,7 +99,7 @@ impl Writer {
         }
         let total = self
             .bytes
-            .checked_add(encoded.len())
+            .checked_add(encoded.len() as u64)
             .filter(|n| *n <= MAX_TOTAL_BYTES)
             .ok_or_else(|| invalid("frame chunk", 0, "native frame bytes exceed limit"))?;
         if !self.buffer.is_empty() && self.buffer.len() + encoded.len() > TARGET_CHUNK_BYTES {

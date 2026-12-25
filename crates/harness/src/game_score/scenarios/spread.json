@@ -1,6 +1,6 @@
 {
   "measured": {
-    "commit": "0ec6d72efdb7812728acd04fb52779630fcd5d31",
+    "commit": "0990d257396c93e616395e9073d723643a0598e4",
     "date": "2026-12-25",
     "seeds": [
       1,
@@ -19,21 +19,21 @@
     "battle": {
       "fight": {
         "arrival.march_ticks.p95": {
-          "median": 687.0,
-          "mad_percent": 5.6,
-          "min": 598.0,
-          "max": 738.0
+          "median": 690.5,
+          "mad_percent": 4.5,
+          "min": 557.0,
+          "max": 743.0
         },
         "arrival.marches_arrived_permille": {
-          "median": 93.5,
-          "mad_percent": 11.8,
-          "min": 17.0,
-          "max": 120.0
+          "median": 103.0,
+          "mad_percent": 6.3,
+          "min": 8.0,
+          "max": 123.0
         },
         "arrival.order_to_first_step_ticks.p95": {
-          "median": 18.0,
-          "mad_percent": 8.3,
-          "min": 14.0,
+          "median": 18.5,
+          "mad_percent": 10.8,
+          "min": 16.0,
           "max": 24.0
         },
         "battle.first_blow_tick": {
@@ -44,25 +44,25 @@
         },
         "battle.queued": {
           "median": 23.5,
-          "mad_percent": 57.4,
+          "mad_percent": 74.5,
           "min": 0.0,
           "max": 48.0
         },
         "choke.arrived_at_goal": {
-          "median": 156.5,
-          "mad_percent": 7.3,
-          "min": 24.0,
-          "max": 188.0
+          "median": 155.0,
+          "mad_percent": 14.5,
+          "min": 12.0,
+          "max": 189.0
         },
         "choke.crossed": {
           "median": 400.0,
           "mad_percent": 0.0,
           "min": 400.0,
-          "max": 424.0
+          "max": 412.0
         },
         "choke.crossed_per_minute_peak": {
           "median": 348.5,
-          "mad_percent": 1.0,
+          "mad_percent": 0.9,
           "min": 341.0,
           "max": 353.0
         },
@@ -73,16 +73,16 @@
           "max": 157.0
         },
         "choke.last_crossing_tick": {
-          "median": 971.5,
-          "mad_percent": 0.8,
+          "median": 967.0,
+          "mad_percent": 1.0,
           "min": 947.0,
-          "max": 3337.0
+          "max": 3595.0
         },
         "choke.standing_still_inside_ticks": {
           "median": 0.0,
           "mad_percent": 0.0,
           "min": 0.0,
-          "max": 305.0
+          "max": 175.0
         },
         "choke.waiting_near_side": {
           "median": 0.0,
@@ -97,16 +97,16 @@
           "max": 0.0
         },
         "fights.hits": {
-          "median": 7916.5,
-          "mad_percent": 1.9,
-          "min": 7609.0,
-          "max": 9967.0
+          "median": 7887.0,
+          "mad_percent": 2.8,
+          "min": 7566.0,
+          "max": 9992.0
         },
         "fights.kills": {
-          "median": 640.5,
-          "mad_percent": 2.1,
-          "min": 605.0,
-          "max": 776.0
+          "median": 640.0,
+          "mad_percent": 3.7,
+          "min": 607.0,
+          "max": 788.0
         },
         "planning.expired": {
           "median": 0.0,
@@ -127,10 +127,10 @@
           "max": 1.0
         },
         "planning.waiting_peak": {
-          "median": 4.5,
-          "mad_percent": 55.6,
+          "median": 4.0,
+          "mad_percent": 37.5,
           "min": 1.0,
-          "max": 44.0
+          "max": 6.0
         },
         "size.idle_villagers_permille": {
           "median": 0.0,
@@ -143,40 +143,40 @@
     "late": {
       "late": {
         "arrival.march_ticks.p95": {
-          "median": 858.5,
-          "mad_percent": 7.7,
-          "min": 671.0,
-          "max": 929.0
+          "median": 768.0,
+          "mad_percent": 8.5,
+          "min": 679.0,
+          "max": 871.0
         },
         "arrival.marches_arrived_permille": {
-          "median": 811.0,
-          "mad_percent": 3.3,
-          "min": 731.0,
-          "max": 843.0
+          "median": 844.5,
+          "mad_percent": 1.4,
+          "min": 828.0,
+          "max": 896.0
         },
         "arrival.order_to_first_step_ticks.p95": {
           "median": 9.0,
           "mad_percent": 0.0,
-          "min": 9.0,
-          "max": 13.0
+          "min": 8.0,
+          "max": 9.0
         },
         "economy.delivered_total": {
-          "median": 11711.5,
-          "mad_percent": 2.1,
-          "min": 11327.0,
-          "max": 12238.0
+          "median": 12404.5,
+          "mad_percent": 1.8,
+          "min": 12042.0,
+          "max": 13138.0
         },
         "fights.hits": {
-          "median": 519.0,
-          "mad_percent": 51.2,
-          "min": 152.0,
-          "max": 1359.0
+          "median": 1523.0,
+          "mad_percent": 11.1,
+          "min": 1086.0,
+          "max": 3762.0
         },
         "fights.kills": {
-          "median": 12.0,
-          "mad_percent": 45.8,
-          "min": 3.0,
-          "max": 39.0
+          "median": 17.0,
+          "mad_percent": 26.5,
+          "min": 7.0,
+          "max": 31.0
         },
         "planning.expired": {
           "median": 0.0,
@@ -185,44 +185,44 @@
           "max": 0.0
         },
         "planning.stuck": {
-          "median": 43.0,
-          "mad_percent": 45.3,
-          "min": 21.0,
-          "max": 115.0
+          "median": 26.5,
+          "mad_percent": 28.3,
+          "min": 18.0,
+          "max": 170.0
         },
         "planning.wait_p95_ticks_peak": {
-          "median": 11.5,
-          "mad_percent": 47.8,
-          "min": 5.0,
-          "max": 386.0
+          "median": 7.0,
+          "mad_percent": 7.1,
+          "min": 6.0,
+          "max": 636.0
         },
         "planning.waiting_peak": {
-          "median": 4.0,
-          "mad_percent": 12.5,
-          "min": 3.0,
-          "max": 5.0
+          "median": 4.5,
+          "mad_percent": 11.1,
+          "min": 4.0,
+          "max": 6.0
         },
         "size.idle_villagers_permille": {
-          "median": 44.5,
-          "mad_percent": 5.6,
-          "min": 38.0,
-          "max": 94.0
+          "median": 30.5,
+          "mad_percent": 27.9,
+          "min": 21.0,
+          "max": 60.0
         }
       }
     },
     "march": {
       "crossing": {
         "arrival.march_ticks.p95": {
-          "median": 1608.5,
-          "mad_percent": 0.9,
-          "min": 1588.0,
-          "max": 1664.0
+          "median": 1594.5,
+          "mad_percent": 1.0,
+          "min": 1565.0,
+          "max": 1636.0
         },
         "arrival.marches_arrived_permille": {
-          "median": 971.0,
+          "median": 979.0,
           "mad_percent": 0.4,
-          "min": 964.0,
-          "max": 979.0
+          "min": 956.0,
+          "max": 983.0
         },
         "arrival.order_to_first_step_ticks.p95": {
           "median": 1.0,
@@ -231,10 +231,10 @@
           "max": 1.0
         },
         "choke.arrived_at_goal": {
-          "median": 773.0,
-          "mad_percent": 0.4,
-          "min": 766.0,
-          "max": 778.0
+          "median": 781.0,
+          "mad_percent": 0.1,
+          "min": 761.0,
+          "max": 784.0
         },
         "choke.crossed": {
           "median": 800.0,
@@ -243,10 +243,10 @@
           "max": 800.0
         },
         "choke.crossed_per_minute_peak": {
-          "median": 566.0,
-          "mad_percent": 0.6,
-          "min": 552.0,
-          "max": 578.0
+          "median": 568.5,
+          "mad_percent": 1.2,
+          "min": 560.0,
+          "max": 581.0
         },
         "choke.first_crossing_tick": {
           "median": 99.0,
@@ -264,7 +264,7 @@
           "median": 30.0,
           "mad_percent": 0.0,
           "min": 30.0,
-          "max": 31.0
+          "max": 30.0
         },
         "choke.waiting_near_side": {
           "median": 0.0,
@@ -310,9 +310,9 @@
         },
         "planning.waiting_peak": {
           "median": 2.0,
-          "mad_percent": 50.0,
+          "mad_percent": 25.0,
           "min": 1.0,
-          "max": 6.0
+          "max": 3.0
         },
         "size.idle_villagers_permille": {
           "median": 0.0,
@@ -325,40 +325,40 @@
     "natural": {
       "early": {
         "arrival.march_ticks.p95": {
-          "median": 1405.0,
-          "mad_percent": 10.3,
-          "min": 1001.0,
-          "max": 1608.0
+          "median": 1223.5,
+          "mad_percent": 11.0,
+          "min": 850.0,
+          "max": 1526.0
         },
         "arrival.marches_arrived_permille": {
-          "median": 881.5,
-          "mad_percent": 0.8,
-          "min": 845.0,
-          "max": 896.0
+          "median": 888.5,
+          "mad_percent": 1.7,
+          "min": 865.0,
+          "max": 946.0
         },
         "arrival.order_to_first_step_ticks.p95": {
-          "median": 9.0,
-          "mad_percent": 0.0,
+          "median": 8.5,
+          "mad_percent": 5.9,
           "min": 8.0,
           "max": 9.0
         },
         "economy.delivered_total": {
-          "median": 32380.5,
-          "mad_percent": 1.5,
-          "min": 31443.0,
-          "max": 32954.0
+          "median": 32446.5,
+          "mad_percent": 0.3,
+          "min": 31863.0,
+          "max": 32813.0
         },
         "fights.hits": {
-          "median": 133.5,
-          "mad_percent": 16.9,
-          "min": 99.0,
-          "max": 268.0
+          "median": 109.5,
+          "mad_percent": 29.7,
+          "min": 75.0,
+          "max": 179.0
         },
         "fights.kills": {
-          "median": 7.0,
-          "mad_percent": 21.4,
-          "min": 5.0,
-          "max": 13.0
+          "median": 5.0,
+          "mad_percent": 40.0,
+          "min": 3.0,
+          "max": 9.0
         },
         "planning.expired": {
           "median": 0.0,
@@ -367,16 +367,16 @@
           "max": 0.0
         },
         "planning.stuck": {
-          "median": 27.5,
-          "mad_percent": 16.4,
-          "min": 13.0,
-          "max": 42.0
+          "median": 36.0,
+          "mad_percent": 27.8,
+          "min": 12.0,
+          "max": 63.0
         },
         "planning.wait_p95_ticks_peak": {
-          "median": 5.5,
-          "mad_percent": 18.2,
+          "median": 1.0,
+          "mad_percent": 100.0,
           "min": 0.0,
-          "max": 444.0
+          "max": 64.0
         },
         "planning.waiting_peak": {
           "median": 1.0,
@@ -393,40 +393,40 @@
       },
       "middle": {
         "arrival.march_ticks.p95": {
-          "median": 372.0,
-          "mad_percent": 1.9,
+          "median": 411.5,
+          "mad_percent": 1.7,
           "min": 358.0,
-          "max": 413.0
+          "max": 440.0
         },
         "arrival.marches_arrived_permille": {
-          "median": 894.0,
-          "mad_percent": 1.2,
-          "min": 875.0,
-          "max": 920.0
+          "median": 897.5,
+          "mad_percent": 1.4,
+          "min": 860.0,
+          "max": 915.0
         },
         "arrival.order_to_first_step_ticks.p95": {
           "median": 9.0,
           "mad_percent": 0.0,
-          "min": 8.0,
+          "min": 9.0,
           "max": 9.0
         },
         "economy.delivered_total": {
-          "median": 98717.5,
-          "mad_percent": 1.8,
-          "min": 94263.0,
-          "max": 102484.0
+          "median": 101484.5,
+          "mad_percent": 2.4,
+          "min": 96130.0,
+          "max": 105734.0
         },
         "fights.hits": {
-          "median": 217.5,
-          "mad_percent": 21.1,
-          "min": 125.0,
-          "max": 317.0
+          "median": 230.0,
+          "mad_percent": 14.8,
+          "min": 189.0,
+          "max": 302.0
         },
         "fights.kills": {
-          "median": 4.0,
-          "mad_percent": 25.0,
-          "min": 1.0,
-          "max": 7.0
+          "median": 4.5,
+          "mad_percent": 22.2,
+          "min": 2.0,
+          "max": 8.0
         },
         "planning.expired": {
           "median": 0.0,
@@ -435,28 +435,28 @@
           "max": 0.0
         },
         "planning.stuck": {
-          "median": 377.5,
-          "mad_percent": 30.2,
-          "min": 215.0,
-          "max": 793.0
+          "median": 430.5,
+          "mad_percent": 34.3,
+          "min": 279.0,
+          "max": 1026.0
         },
         "planning.wait_p95_ticks_peak": {
-          "median": 18.5,
-          "mad_percent": 97.3,
-          "min": 0.0,
-          "max": 588.0
+          "median": 5.5,
+          "mad_percent": 45.5,
+          "min": 3.0,
+          "max": 729.0
         },
         "planning.waiting_peak": {
           "median": 1.0,
           "mad_percent": 0.0,
-          "min": 0.0,
-          "max": 2.0
+          "min": 1.0,
+          "max": 3.0
         },
         "size.idle_villagers_permille": {
-          "median": 5.5,
-          "mad_percent": 27.3,
-          "min": 2.0,
-          "max": 13.0
+          "median": 4.5,
+          "mad_percent": 11.1,
+          "min": 4.0,
+          "max": 7.0
         }
       }
     }
