@@ -80,6 +80,42 @@ fn villagers_meeting_head_on_in_a_one_tile_corridor() {
     }
 }
 
+/// `south` villagers go down a lane one tile wide with two bends while `north`
+/// come up it, as on player 0's land in the late game of seed 2 (#2768).
+fn bent_lane_swap(south: i32, north: i32) -> (u32, usize, u32) {
+    let mut w = wide_world();
+    w.set_fog_disabled(true);
+    let lane = |x: i32, y: i32| {
+        (x == 45 && y <= 44) || (y == 44 && (45..=47).contains(&x)) || (x == 47 && y >= 44)
+    };
+    for y in 40..50 {
+        for x in 20..72 {
+            if !lane(x, y) {
+                forest(&mut w, TileRect::from_xywh(x, y, 1, 1));
+            }
+        }
+    }
+    let mut pairs = Vec::new();
+    for (count, from, to) in [(south, 30, 56), (north, 56, 30)] {
+        for n in 0..count {
+            let at = |y| center(40 + n % 10, y + n / 10);
+            let id = w.spawn_villager(PlayerId(0), at(from)).unwrap();
+            w.issue_move(id, at(to)).unwrap();
+            pairs.push((id, w.movement_order(id).unwrap().destination));
+        }
+    }
+    swap(&mut w, &pairs)
+}
+
+#[test]
+fn villagers_going_both_ways_through_a_bent_lane_all_arrive() {
+    for (south, north) in [(6, 6), (30, 6), (40, 20)] {
+        let (done, never, still) = bent_lane_swap(south, north);
+        eprintln!("bent lane {south}/{north}: done {done} never {never} still {still}");
+        assert_eq!(never, 0, "{south} south, {north} north");
+    }
+}
+
 /// Two groups of 40 walk through each other on open ground. Returns the arrival
 /// tick, units that never arrived, the longest stand-still, and the closest any
 /// pair came as a percentage of its radii sum.

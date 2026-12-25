@@ -31,7 +31,9 @@ impl GameWorld {
         }
         // A foundation can invalidate the next static waypoint while the body
         // still lies in the preceding tile. Return that route to the fair
-        // scheduler instead of mistaking the new wall for temporary traffic.
+        // scheduler instead of mistaking the new wall for temporary traffic. So
+        // does a crowd that pushed the body off its line at a bend: its straight
+        // way now leads into the wall, and waiting does not open it.
         if self.local_retry(unit.id)
             && (self
                 .economy
@@ -39,7 +41,8 @@ impl GameWorld {
                 .contains(&order.waypoint.tile_floor())
                 || !self
                     .unit_tile_passable(unit.kind, order.waypoint.tile_floor(), &|| false)
-                    .unwrap_or(false))
+                    .unwrap_or(false)
+                || self.pressed_off_its_line(index, order.waypoint))
         {
             self.clear_planner(index);
             self.units[index].route.clear();
@@ -87,7 +90,7 @@ impl GameWorld {
         if order.waypoint != order.destination
             && dx * dx + dy * dy <= 1536 * 1536
             && self.local_position_occupied(index, order.waypoint)
-            && self.skip_keeps_deck_route(index, order.waypoint)
+            && self.skip_keeps_route(index, order.waypoint)
         {
             // Refine past an occupied intermediate tile, retaining the static
             // route's next waypoint and certified planner continuation.
@@ -111,17 +114,37 @@ impl GameWorld {
         (position, false)
     }
 
+    /// Whether a land unit alone and long blocked has a wall on its straight way.
+    fn pressed_off_its_line(&self, index: usize, waypoint: WorldPosition) -> bool {
+        let stored = &self.units[index];
+        let unit = stored.state;
+        stored.formation.is_none()
+            && !unit.kind.is_naval()
+            && stored
+                .obstruction
+                .is_some_and(|o| o.blocked >= 2 * super::settling::PASS_AFTER_TICKS)
+            && !self.near_deck(unit.position)
+            && !self.near_deck(waypoint)
+            && !self.ride_segment_clear(unit.kind, unit.position, waypoint)
+    }
+
+    /// Past an occupied waypoint the unit walks straight to the next. At a bend
+    /// between walls that line leads into the wall: a crowd that skips the bend
+    /// presses into its corner until all give up, and then stands in the way.
     /// Around a deck the waypoints are its only way on: the step past an occupied
     /// one must be an edge of the route's tile graph. Skipping a deck's mouth from
     /// beside it leaves a straight step off the deck's side, refused for ever.
-    fn skip_keeps_deck_route(&self, index: usize, waypoint: WorldPosition) -> bool {
+    fn skip_keeps_route(&self, index: usize, waypoint: WorldPosition) -> bool {
         let unit = self.units[index].state;
         let Some(&next) = self.units[index].route.front() else {
             return true;
         };
         let on_deck = [unit.position, waypoint, next].map(|at| self.near_deck(at));
-        // Off the deck altogether, or along it: the straight step stays on the way.
-        if on_deck == [false; 3] || on_deck == [true; 3] {
+        if on_deck == [false; 3] {
+            return unit.kind.is_naval() || self.ride_segment_clear(unit.kind, unit.position, next);
+        }
+        // Along the deck the straight step stays on the way.
+        if on_deck == [true; 3] {
             return true;
         }
         let (from, to) = (unit.position.tile_floor(), next.tile_floor());
