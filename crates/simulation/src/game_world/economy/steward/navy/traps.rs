@@ -72,13 +72,12 @@ impl GameWorld {
             if self.naval_route_disconnected(from, trap_contact(rect)) {
                 continue;
             }
-            budget.order(work);
             let result = if complete {
                 self.issue_farm(s.player, boat.id, trap)
             } else {
                 self.issue_construct(s.player, &[boat.id], trap)
             };
-            if result.is_ok() {
+            if budget.order(work, result.is_ok()) {
                 return true;
             }
         }
@@ -137,8 +136,9 @@ impl GameWorld {
             {
                 continue;
             }
-            budget.order(work);
-            if let Ok(id) = self.issue_build(s.player, &[boat.id], kind, tile, false) {
+            let placed = self.issue_build(s.player, &[boat.id], kind, tile, false);
+            budget.order(work, placed.is_ok());
+            if let Ok(id) = placed {
                 if let Some(building) = self.building(id) {
                     s.buildings.push(building.into_owned());
                 }

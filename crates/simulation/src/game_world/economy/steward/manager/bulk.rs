@@ -166,10 +166,8 @@ impl GameWorld {
                     *refreshed = true;
                     return Some(None);
                 }
-                if !budget.order(work) {
-                    return None;
-                }
                 let accepted = self.issue_gather(s.player, worker, node.id).is_ok();
+                budget.order(work, accepted);
                 self.steward_resource_result(worker, kind, node.id, accepted, s);
                 if accepted {
                     return Some(Some(kind));

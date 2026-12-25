@@ -169,6 +169,9 @@ impl GameWorld {
         counters.insert("fitted_farms".to_owned(), routes.fitted_farms);
         counters.insert("reserve_rolls".to_owned(), routes.reserve_rolls);
         counters.insert("tree_refusals".to_owned(), routes.tree_refusals);
+        counters.insert("steward_refusals".to_owned(), routes.steward_refusals);
+        counters.insert("job_searches".to_owned(), routes.job_searches);
+        counters.insert("job_misses".to_owned(), routes.job_misses);
         counters.insert("tree_hires".to_owned(), routes.tree_hires);
         counters.insert("wood_surveys".to_owned(), routes.wood_surveys);
         counters.insert(

@@ -286,8 +286,7 @@ impl GameWorld {
             let Some((steward, to)) = self.nearest_steward_with_room(player, unit.position) else {
                 continue;
             };
-            work.orders += 1;
-            if !self.walk_to_steward_domain(worker, to) {
+            if !work.order(self.walk_to_steward_domain(worker, to)) {
                 continue;
             }
             self.economy.stewards.manual.insert(worker);

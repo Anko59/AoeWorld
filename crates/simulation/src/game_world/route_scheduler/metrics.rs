@@ -90,6 +90,11 @@ pub struct RouteMetrics {
     pub(crate) fitted_farms: u64,
     pub(crate) reserve_rolls: u64,
     pub(crate) tree_refusals: u64,
+    /// Orders of the Stewards that the game refused.
+    pub(crate) steward_refusals: u64,
+    /// Full job searches for an idle villager, and those that found nothing.
+    pub(crate) job_searches: u64,
+    pub(crate) job_misses: u64,
     pub(crate) tree_hires: u64,
     pub(crate) wood_surveys: u64,
     pub(crate) cancelled_relocations: u64,
@@ -295,6 +300,17 @@ pub const PLANNING_SPANS: [&str; 22] = [
     "columns_apply",
     "engage_look",
     "engage_resume",
+];
+
+/// Spans inside `columns_look` and `columns_apply`, timed in a headless game
+/// and never on a live server.
+pub const COLUMN_SPANS: [&str; 6] = [
+    "columns_look_act",
+    "columns_settle",
+    "columns_place",
+    "columns_track",
+    "columns_doze",
+    "columns_see",
 ];
 
 impl GameWorld {

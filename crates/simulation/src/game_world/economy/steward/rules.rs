@@ -40,6 +40,8 @@ pub struct StewardWork {
     pub unit_visits: usize,
     pub building_visits: usize,
     pub orders: usize,
+    /// The orders among them that the game refused.
+    pub refused: usize,
     pub resource_searches: usize,
     /// Candidate block lists inspected by the Steward's local queries/discovery.
     pub resource_blocks: usize,
@@ -51,6 +53,14 @@ pub struct StewardWork {
     pub resource_nodes: usize,
     pub site_checks: usize,
 }
+impl StewardWork {
+    /// Counts an order and whether the game accepted it, which it returns.
+    pub(super) fn order(&mut self, accepted: bool) -> bool {
+        self.orders += 1;
+        self.refused += usize::from(!accepted);
+        accepted
+    }
+}
 #[derive(Default)]
 pub(super) struct Budget {
     pub orders: usize,
@@ -59,12 +69,12 @@ pub(super) struct Budget {
     node_credits: usize,
 }
 impl Budget {
-    /// Counts an order. A visit issues one per event it handles (an idle
-    /// villager, a missing camp or farm), never up to a fixed count.
-    pub fn order(&mut self, work: &mut StewardWork) -> bool {
+    /// `StewardWork::order`, within a visit. A visit issues one per event it
+    /// handles (an idle villager, a missing camp or farm), never up to a fixed
+    /// count.
+    pub fn order(&mut self, work: &mut StewardWork, accepted: bool) -> bool {
         self.orders += 1;
-        work.orders += 1;
-        true
+        work.order(accepted)
     }
     pub fn search(&mut self, work: &mut StewardWork) {
         self.searches += 1;
@@ -130,8 +140,20 @@ impl StewardSettings {
     }
 }
 
-/// Replay-only inclusive spans around the parts of a Steward or Vassal pass.
-pub const STEWARD_SPANS: [&str; 34] = [
+/// Inclusive spans of the `steward_economy` phase, timed in a replay and a
+/// headless game and never on a live server: first each kind of office, then
+/// the parts of a Steward or Vassal pass.
+pub const STEWARD_SPANS: [&str; 44] = [
+    "generals_look",
+    "office_safety",
+    "vassals",
+    "send_builders",
+    "generals_act",
+    "stewards",
+    "other_offices",
+    "steward_hires",
+    "steward_prepare",
+    "steward_apply_view",
     "steward_walk",
     "steward_members",
     "steward_transfers",

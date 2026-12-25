@@ -153,3 +153,50 @@ impl Drop for Measurement {
         }
     }
 }
+
+/// The parts of a phase that only a headless game times: they never enter the
+/// record of a tick, so a live match keeps neither their clocks nor their room.
+#[derive(Clone, Debug)]
+pub(super) struct Parts(Arc<[AtomicU64]>);
+
+fn part_names() -> impl Iterator<Item = &'static str> {
+    aoe_simulation::STEWARD_SPANS
+        .into_iter()
+        .chain(aoe_simulation::COLUMN_SPANS)
+}
+
+impl Default for Parts {
+    fn default() -> Self {
+        Self(part_names().map(|_| AtomicU64::new(0)).collect())
+    }
+}
+
+impl Parts {
+    pub(super) fn span(&self, name: &str) -> Option<PartSpan> {
+        Some(PartSpan {
+            at: part_names().position(|part| part == name)?,
+            parts: self.clone(),
+            started: Instant::now(),
+        })
+    }
+    /// Rounded once for the whole stretch: many parts take under a microsecond.
+    pub(super) fn drain(&self) -> std::collections::BTreeMap<&'static str, u64> {
+        part_names()
+            .zip(self.0.iter())
+            .map(|(name, nanos)| (name, nanos.swap(0, Ordering::Relaxed) / 1_000))
+            .collect()
+    }
+}
+
+pub(super) struct PartSpan {
+    parts: Parts,
+    at: usize,
+    started: Instant,
+}
+impl aoe_map::NavigationSpan for PartSpan {}
+impl Drop for PartSpan {
+    fn drop(&mut self) {
+        self.parts.0[self.at]
+            .fetch_add(self.started.elapsed().as_nanos() as u64, Ordering::Relaxed);
+    }
+}

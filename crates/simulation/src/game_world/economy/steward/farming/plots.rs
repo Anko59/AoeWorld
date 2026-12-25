@@ -168,10 +168,8 @@ impl GameWorld {
         {
             return FarmSite::Later;
         }
-        if !budget.order(work) {
-            return FarmSite::Later;
-        }
         let placed = self.issue_build(s.player, &[worker], kind, tile, false);
+        budget.order(work, placed.is_ok());
         if let Ok(id) = placed {
             if let Some(building) = self.building(id) {
                 s.buildings.push(building.into_owned());

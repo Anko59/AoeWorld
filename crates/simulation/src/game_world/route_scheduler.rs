@@ -39,8 +39,8 @@ pub use attribution::{
 #[cfg(test)]
 pub(crate) use deadline::NEAR_ROUTE_ANSWER_TICKS;
 pub(crate) use fields::RouteGuides;
+pub use metrics::{COLUMN_SPANS, PLANNING_SPANS, PlanningProbe, RouteMetrics};
 pub(crate) use metrics::{GroupWork, PlanningMeasurement};
-pub use metrics::{PLANNING_SPANS, PlanningProbe, RouteMetrics};
 pub use passes::{PASS_NAMES, PassCount};
 pub(crate) use passes::{Pass, Passes};
 pub use queue::{ROUTE_REACH, ROUTE_REQUESTERS, RouteQueueBreakdown, RouteQueueCell};
