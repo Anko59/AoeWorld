@@ -214,13 +214,19 @@ def test_two_ai_players_grow_through_the_callback_loop(server, secret):
 
     def play(slot):
         waypoints = []
-        state = {"next": 0, "villagers": 0}
+        state = {"next": 0, "first": None, "trained": set(), "log": []}
 
         def on_tick(client, decision):
             world = decision.world
-            state["villagers"] = max(state["villagers"], len(world.my_units(UnitKind.VILLAGER)))
-            # A fourth villager is late on a loaded runner: play on until it is seen.
-            if world.tick >= 1500 and state["villagers"] > 3:
+            # A villager with a new id was trained by this loop: nothing else trains for the seat. The number
+            # alive proves less, since a wolf can kill one of the first three before the next is trained.
+            alive = {unit.id for unit in world.my_units(UnitKind.VILLAGER)}
+            if state["first"] is None and alive:
+                state["first"] = alive
+            state["trained"] |= alive - (state["first"] or set())
+            state["log"] += [f"{world.tick}: {event!r}" for event in decision.events
+                             if event.kind in ("unit_spawned", "unit_died", "under_attack", "order_result")]
+            if world.tick >= 1500 and state["trained"]:
                 return False
             center = world.town_center()
             economy = world.economy
@@ -241,11 +247,13 @@ def test_two_ai_players_grow_through_the_callback_loop(server, secret):
                 if node is not None:
                     client.gather(villager.id, node.id)
             if center.queue_length == 0 and economy.food >= 50:
-                client.train(center.id, UnitKind.VILLAGER)
+                sequence = client.train(center.id, UnitKind.VILLAGER)
+                state["log"].append(f"{world.tick}: train {sequence}, {economy.food} food, {len(alive)} villagers")
 
         with aoeworld.connect(server, slot.token, decision_hz=2) as client:
             summary = client.run(on_tick, until_tick=4500)
-            results[slot.slot] = (summary, client.world, state["villagers"])
+            state["log"].append(f"{summary.decisions} decisions to tick {summary.last_tick}, connection {client.connection_stats}")
+            results[slot.slot] = (summary, client.world, state)
 
     threads = [threading.Thread(target=play, args=(slot,)) for slot in info.slots]
     for thread in threads:
@@ -253,9 +261,10 @@ def test_two_ai_players_grow_through_the_callback_loop(server, secret):
     for thread in threads:
         thread.join(timeout=120)
     assert len(results) == 2
-    for summary, world, villagers in results.values():
+    for summary, world, state in results.values():
         assert summary.last_tick >= 1500 and not summary.closed
-        assert villagers > 3
+        assert len(state["first"]) == 3
+        assert state["trained"], "no villager was trained:\n" + "\n".join(state["log"][:40] + ["..."] + state["log"][-40:])
         assert world.visible_enemies() == []
 
 
