@@ -24,9 +24,11 @@ summary:focus-visible { outline:2px solid #efd18d; outline-offset:3px; }
 .counter small { display:block; font-size:9px; letter-spacing:.07em; color:var(--muted); }
 .worker-count { align-self:flex-end; display:flex; gap:1px; font-size:10px; color:#c4c7b3; margin:0 0 4px -4px; }
 .worker-count .icon { width:12px; height:12px; opacity:.8; }
-#food-upkeep { font-size:11px; color:#e1c994; white-space:nowrap; }
-.food-counter { position:relative; }
-#food-upkeep-shortage,#food-lasts { position:absolute; top:calc(100% + 12px); left:0; padding:4px 8px; border:1px solid #99845b; background:#242a23; font-size:11px; color:#ffb18a; white-space:nowrap; }
+#food-upkeep,#wood-upkeep { font-size:11px; color:#e1c994; white-space:nowrap; }
+.food-counter,.wood-counter { position:relative; }
+#food-upkeep-shortage,#food-lasts,#wood-upkeep-shortage { position:absolute; top:calc(100% + 12px); left:0; padding:4px 8px; border:1px solid #99845b; background:#242a23; font-size:11px; color:#ffb18a; white-space:nowrap; }
+/* Both at once: the wood notice goes below that of the food. */
+.stockpiles:has(#food-upkeep-shortage:not([hidden]),#food-lasts:not([hidden])) #wood-upkeep-shortage { top:calc(100% + 42px); }
 #food-lasts { color:#e1c994; }
 #food-lasts.soon { color:#ff7a66; }
 #idle-villagers,#idle-military { display:flex; align-items:center; gap:4px; white-space:nowrap; }

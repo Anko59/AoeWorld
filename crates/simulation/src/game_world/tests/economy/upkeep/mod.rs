@@ -1,5 +1,7 @@
 use super::{buildings::set_stock, *};
 
+mod wood;
+
 const PLAYER: PlayerId = PlayerId(0);
 // Food per game minute: a unit's base price in food, wood, gold and stone
 // divided by 30 and rounded (see `UnitKind::food_upkeep_weight`).

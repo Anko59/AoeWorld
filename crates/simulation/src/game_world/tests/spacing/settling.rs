@@ -160,3 +160,36 @@ fn sidestep_oscillation_cannot_replenish_the_obstruction_budget() {
     w.issue_stop(PlayerId(0), mover).unwrap();
     assert!(w.units[index].obstruction.is_none());
 }
+
+/// Bodies of another player at rest: they neither step aside nor give way.
+fn wedge(w: &mut GameWorld, mover: WorldPosition, offsets: &[(i32, i32)]) {
+    for &(x, y) in offsets {
+        w.spawn_villager(PlayerId(1), WorldPosition::new(mover.x + x, mover.y + y))
+            .unwrap();
+    }
+}
+
+/// Seed 40 of the scale scene (#2646): the goal is 629 away and taken, and the
+/// mover overlaps its neighbours, so it can neither step nor count as clear.
+#[test]
+fn a_wedged_mover_beside_a_taken_goal_has_arrived() {
+    let mut w = world();
+    w.set_fog_disabled(true);
+    let start = WorldPosition::new(40 * 1024 + 109, 30 * 1024 + 416);
+    let mover = w.spawn_villager(PlayerId(0), start).unwrap();
+    wedge(
+        &mut w,
+        start,
+        &[(-621, 96), (-122, 401), (15, -292), (403, 96), (-449, -285)],
+    );
+    let goal = WorldPosition::new(start.x - 621, start.y + 96);
+    w.issue_task_move(mover, goal).unwrap();
+    let mut ticks = 0;
+    while w.movement_order(mover).is_some() {
+        movement_tick(&mut w);
+        ticks += 1;
+        assert!(ticks <= 100, "still waiting for a taken goal");
+    }
+    assert!(ticks > 32, "the squeeze had no time: {ticks}");
+    assert_eq!(w.units[w.lookup[&mover]].last_movement_error, None);
+}

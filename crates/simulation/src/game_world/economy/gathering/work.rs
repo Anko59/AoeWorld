@@ -21,6 +21,8 @@ pub struct GatherWork {
     /// Replacement-resource searches and the nodes they ranked.
     pub replacements: u64,
     pub replacement_candidates: u64,
+    /// Woodcutters who went on to trees beyond the usual radius.
+    pub farther_trees: u64,
     /// Work-spot queries (`resource_work_positions`).
     pub work_spots: u64,
     /// Failed issued drop-off attempts: unreachable, invalid, or other errors.
@@ -40,7 +42,7 @@ pub struct GatherWork {
 
 /// The counters, one relaxed atomic each so shared readers count too.
 #[derive(Debug, Default)]
-pub(crate) struct GatherCounters([AtomicU64; 18]);
+pub(crate) struct GatherCounters([AtomicU64; 19]);
 
 #[derive(Clone, Copy)]
 pub(crate) enum Count {
@@ -62,6 +64,7 @@ pub(crate) enum Count {
     FarmReturns,
     FarmReturnRoutes,
     ReturnKnownUnreachable,
+    FartherTrees,
 }
 
 impl crate::GameWorld {
@@ -78,6 +81,7 @@ impl crate::GameWorld {
             return_routes: c(Count::ReturnRoutes),
             replacements: c(Count::Replacements),
             replacement_candidates: c(Count::ReplacementCandidates),
+            farther_trees: c(Count::FartherTrees),
             work_spots: c(Count::WorkSpots),
             return_unreachable: c(Count::ReturnUnreachable),
             return_invalid: c(Count::ReturnInvalid),

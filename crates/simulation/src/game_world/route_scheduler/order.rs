@@ -174,10 +174,12 @@ impl GameWorld {
             return Ok(true);
         }
         self.interrupt_ride(index);
-        let origin = self.units[index].state.position;
-        if self.recently_unreachable(index, origin.tile_floor(), destination.tile_floor()) {
+        let stands = self.units[index].state.position.tile_floor();
+        if self.recently_unreachable(index, stands, destination.tile_floor()) {
             return Err(GameWorldError::Unreachable);
         }
+        let trip = self.interrupt_commute(index);
+        let origin = self.units[index].state.position;
         if origin == destination {
             self.economy.commuting.remove(&id);
             self.combat.quiet.wake(id);
@@ -214,6 +216,7 @@ impl GameWorld {
             Err(error) => {
                 self.units[index].route_caller = previous_caller;
                 self.store_planner(index, previous);
+                self.resume_commute(index, trip);
                 if error == GameWorldError::Unreachable {
                     self.remember_unreachable(index, destination.tile_floor());
                 }

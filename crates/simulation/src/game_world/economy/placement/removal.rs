@@ -10,6 +10,7 @@ impl GameWorld {
         self.economy.town_bells.remove(&id);
         self.wake_construction(id);
         self.forget_queues(id);
+        self.end_upkeep(id);
         self.cancel_general_recruit(id);
         self.economy.farm_production.remove(&id);
         self.economy
@@ -42,6 +43,11 @@ impl GameWorld {
         }
         if building.kind == BuildingKind::Road && building.is_complete() {
             self.economy.roads.remove(&building.footprint.min);
+        }
+        if building.kind.is_gate()
+            || matches!(building.kind, BuildingKind::Road | BuildingKind::Bridge)
+        {
+            self.economy.main_roads.ground_changed(building.player);
         }
         if building.is_unstarted() {
             self.remove_foundation_reservation(

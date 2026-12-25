@@ -217,6 +217,30 @@ impl GameWorld {
         }
     }
 
+    /// A friend stands on the goal and stays there after twice the wait for the
+    /// squeeze, which is only granted towards a free goal. A mover without a job
+    /// has arrived beside it; a builder hands the work spot back and gets
+    /// another. Overlapping its neighbours is no reason to wait on: wedged among
+    /// them it can take no step, and bodies at rest are spread out by `spacing`.
+    fn goal_stays_taken(&self, index: usize, plain_move: bool) -> bool {
+        let stored = &self.units[index];
+        let id = stored.state.id;
+        let reach = if plain_move {
+            768
+        } else if self.economy.builders.contains_key(&id) {
+            2048
+        } else {
+            return false;
+        };
+        stored
+            .obstruction
+            .is_some_and(|o| o.blocked >= 2 * PASS_AFTER_TICKS)
+            && stored.order.is_some_and(|order| {
+                distance(stored.state.position, order.destination) <= reach
+                    && self.position_occupied(index, order.destination, true)
+            })
+    }
+
     pub(crate) fn settle_obstructed_unit(&mut self, index: usize) -> bool {
         let _span = self.fine_span("settling");
         let Some(obstruction) = self.units[index].obstruction else {
@@ -253,7 +277,8 @@ impl GameWorld {
             && distance(unit.position, obstruction.goal) <= 768
             && self.position_occupied(index, obstruction.goal, true)
             || self.at_gather_arrival(index))
-            && self.arrival_position_free(index);
+            && self.arrival_position_free(index)
+            || self.goal_stays_taken(index, plain_move);
         if !nearby && obstruction.blocked < GIVE_UP_AFTER_TICKS {
             let unavailable = if self.local_retry(unit.id) && obstruction.blocked >= 16 {
                 let land_work = self.land_resource_approach(index);

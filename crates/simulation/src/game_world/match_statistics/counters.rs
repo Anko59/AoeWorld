@@ -55,6 +55,7 @@ impl GameWorld {
         );
         counters.insert("trade_gold".to_owned(), self.economy.trade_gold);
         counters.insert("upkeep_food_paid".to_owned(), self.economy.upkeep_food_paid);
+        counters.insert("upkeep_wood_paid".to_owned(), self.economy.wood.paid);
         counters.insert("members_steered".to_owned(), self.members_steered());
         counters.insert("hidden_cameras".to_owned(), self.vision.hidden_cameras);
         counters.insert(
@@ -130,6 +131,8 @@ impl GameWorld {
             routes.loaned_builders_returned,
         );
         counters.insert("steward_places_kept".to_owned(), routes.steward_places_kept);
+        let farther = self.gather_work().farther_trees;
+        counters.insert("farther_trees".to_owned(), farther);
         counters.insert("sites_to_vassal".to_owned(), routes.sites_to_vassal);
         counters.insert("bridges_reused".to_owned(), routes.bridges_reused);
         let camps = self.economy.camps.values();
@@ -216,6 +219,7 @@ impl GameWorld {
         counters.insert("hired_workers".to_owned(), routes.hired_workers);
         counters.insert("hiring_visits".to_owned(), routes.hiring_visits);
         counters.insert("ai_road_sites".to_owned(), routes.ai_road_sites);
+        counters.insert("main_road_tiles".to_owned(), routes.main_road_tiles);
         counters.insert("restored_trips".to_owned(), routes.restored_trips);
         counters.insert("town_recalls".to_owned(), routes.town_recalls);
         counters.insert("ai_plans".to_owned(), routes.ai_plans);

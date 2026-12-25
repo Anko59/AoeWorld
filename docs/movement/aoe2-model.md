@@ -107,6 +107,11 @@ obstruction policy is unpublished.
   progress for 240 obstructed ticks (12 s) gives up: the order ends, the unit
   goes idle and reports the goal unreachable, so a permanently boxed-in unit
   does not stay an active mover forever. Shorter waits keep the order.
+  A goal a friend has held for 64 obstructed ticks counts as reached by a mover
+  beside it, even one that overlaps others there; a builder hands the work spot
+  back and gets another. When the next leg is out of the search window, a free
+  point no nearer to it is refused, except to fighters; only the lateral escape
+  may lead away.
   Steering tries four lateral directions, then two retreat directions after
   sustained obstruction. Each swept probe reads at most sixteen one-tile
   collision cells and 32 entries per cell. Normal cells are exact; an overfull

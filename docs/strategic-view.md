@@ -306,21 +306,29 @@ visible units and observed losses. Enemy costs use standard prices independent o
 
 ## Units here
 
-In the far-view production form, choose a type and a count from 1 to 10,
-press Units here, then click ground. Esc, right-click, leaving far zoom or
-losing focus cancels the destination. Feedback counts server-accepted training orders. A rejected rally sends no
-training to that producer. Each batch includes at most 20 commands, matching
-the human admission burst; large or unaffordable requests can be partial.
+In the far-view training form a player raises an army. He writes any number of
+men, clicks the units it is made of and gives each its parts of the whole: 3, 2
+and 1 are half, a third and a sixth. The browser keeps the number and the mix for the
+next time. The form shows the men of each kind, the price, the food they
+eat a minute and how long the food in stock lasts once the army is paid and
+stands, everybody else's food included and income left out. "Set the place" and a
+click on the ground choose where the army gathers; Esc, right-click, leaving far
+zoom or losing focus cancels that click.
 
-Eligible producers must be owned, alive, complete and able to train the type
-at the reported age/research/resources. The split chooses the nearest ready
-producer by squared distance to the destination, balancing queues among equally
-near producers and breaking remaining ties by building ID. It uses farther
-producers only when nearer queues have no space.
-It includes pending training, reserves resources and population, and bounds
-the burst including one rally per chosen producer. Every chosen producer's
-rally is changed to the clicked ground. Existing queued units share that
-producer rally. Missing economic reports disable the action.
+The rules are the server's (`economy/training/army.rs`). An order keeps up to
+five men in the queue of each producer, the nearest to the place first, and is
+filled again every second, always with the kind that is furthest behind its share. Men
+are paid for as they are queued. An order larger than the queues, the
+stock or the houses waits, says for what, and goes on by itself until it is
+complete or cancelled. Cancelling pays back what stands in the queues and keeps
+the trained men; a man taken out of a queue by hand is wanted no more, and men
+lost with a building are ordered again elsewhere.
+
+Only the men of the order go to its place. The producers' rally points and the
+entries others put in their queues stay as they were. Free Generals, the nearest
+first, lead the men and gather there with them; without one the men stand around
+the place. Orders are kept with the match and its saves. The form lists every
+open order with its progress, and a flag on the far view shows it at the place.
 
 The authoritative census is initialized on demand and then maintained by unit
 births, deaths, upgrades and garrison transfers. Reports reuse it across ticks;

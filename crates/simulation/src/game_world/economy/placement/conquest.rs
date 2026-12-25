@@ -66,6 +66,7 @@ impl GameWorld {
             if kind == crate::BuildingKind::TownCenter {
                 self.economy.diffusion.neighbours_dirty = true;
             }
+            let upkeep = self.end_upkeep(id);
             let Some(building) = self.building_mut(id) else {
                 continue;
             };
@@ -100,6 +101,9 @@ impl GameWorld {
             }
             if !complete {
                 self.index_foundation(id, to, footprint);
+            }
+            if let Some(from) = upkeep {
+                self.upkeep_starts_at(id, from);
             }
             self.index_new_building(id, to, footprint);
             self.steward_building_added(id, to, kind, footprint);

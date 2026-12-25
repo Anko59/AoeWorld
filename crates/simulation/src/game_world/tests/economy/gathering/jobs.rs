@@ -2,6 +2,7 @@
 //! and deliver. Measures dropped jobs, idle villager-ticks and deliveries.
 use super::*;
 use crate::game_world::economy::GOLD_MINERS_PER_TILE;
+use crate::game_world::terrain_fixtures::FLAT_SEED;
 
 #[derive(Debug)]
 struct Outcome {
@@ -17,9 +18,7 @@ fn crowded_mine(kind: ResourceKind, villagers: usize, traffic: usize, ticks: u32
 
 #[test]
 fn ai_march_keeps_the_crowded_tree_line_working() {
-    let got = worksite(ResourceKind::Wood, 60, 100, 3000, true);
-    assert_eq!(got.dropped, 0, "{got:?}");
-    assert!(got.delivered >= 820, "{got:?}");
+    tree_lines(true);
 }
 
 fn worksite(
@@ -87,8 +86,10 @@ fn worksite(
         world.advance();
         for (k, &i) in ids.iter().enumerate() {
             // Giving up on a resource that still has something left is a
-            // dropped job; a depleted node ends its work legitimately.
+            // dropped job; a depleted node ends its work legitimately, and so
+            // does a wild animal.
             if let Some(node) = had[k]
+                && world.unit(i).is_some_and(|u| u.hp > 0)
                 && world.gather_target(i).is_none()
                 && world.resource_remaining(node).is_some_and(|left| left > 0)
             {
@@ -186,8 +187,36 @@ fn a_crowded_gold_mine_with_traffic_keeps_every_admitted_villager_working() {
 
 #[test]
 fn a_crowded_tree_line_with_traffic_keeps_every_villager_working() {
-    let got = crowded_mine(ResourceKind::Wood, 60, 100, 3000);
-    eprintln!("villager-jobs wood: {got:?}");
-    assert_eq!(got.dropped, 0, "{got:?}");
-    assert!(got.delivered >= 820, "{got:?}");
+    tree_lines(false);
+}
+
+/// Woods differ from map to map, so one good map proves little.
+fn tree_lines(watch: bool) {
+    let maps: Vec<u64> = (0..12).collect();
+    let got: Vec<_> = std::thread::scope(|scope| {
+        let lots: Vec<_> = maps
+            .chunks(3)
+            .map(|lot| {
+                scope.spawn(move || {
+                    let play = |&seed: &u64| {
+                        FLAT_SEED.set(Some(seed));
+                        (seed, worksite(ResourceKind::Wood, 60, 100, 3000, watch))
+                    };
+                    lot.iter().map(play).collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        lots.into_iter().flat_map(|l| l.join().unwrap()).collect()
+    });
+    for (seed, got) in &got {
+        eprintln!("villager-jobs wood, map {seed}: {got:?}");
+    }
+    for (seed, got) in &got {
+        // On map 4 three start in a pocket the trees close: they fill up and
+        // find no way to deliver.
+        let closed_in = if *seed == 4 { 3 } else { 0 };
+        assert!(got.dropped <= closed_in, "map {seed}: {got:?}");
+        assert!(got.delivered >= 1_000, "map {seed}: {got:?}");
+        assert!(got.idle_ticks <= 25_000, "map {seed}: {got:?}");
+    }
 }

@@ -205,6 +205,7 @@ impl GameWorld {
         }
         let mut finished = Vec::new();
         for id in active {
+            let step = self.queue_step(id);
             let Some(building) = self.building_mut(id) else {
                 continue;
             };
@@ -217,7 +218,7 @@ impl GameWorld {
             };
             entry.progress_ticks = entry
                 .progress_ticks
-                .saturating_add(1)
+                .saturating_add(step)
                 .min(entry.total_ticks);
             if entry.progress_ticks == entry.total_ticks {
                 finished.push((id, player, tech));

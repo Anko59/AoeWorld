@@ -1,4 +1,6 @@
 use super::manager::{active, pass};
+mod wood;
+
 use super::*;
 use crate::{StewardSettings, StewardWait};
 use aoe_map::ResourceKind;

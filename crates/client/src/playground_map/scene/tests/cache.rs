@@ -112,6 +112,7 @@ async fn stationary_wall_corner_projections_reuse_the_prepared_foundation_key() 
             flags: Default::default(),
             rally_point: None,
             farm_reseeds: 0,
+            upkeep: None,
             garrison: Vec::new(),
             bridge_span: None,
         })
@@ -217,6 +218,7 @@ fn building_family_uses_its_observed_age_including_construction() {
             flags: Default::default(),
             rally_point: None,
             farm_reseeds: 0,
+            upkeep: None,
             garrison: Vec::new(),
             bridge_span: None,
         };

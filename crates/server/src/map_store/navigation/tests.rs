@@ -67,6 +67,21 @@ fn cancelled_preparation_never_publishes_a_partial_snapshot() {
     assert!(!directory.path().join("navigation").exists());
 }
 
+#[test]
+fn a_file_left_by_a_killed_server_does_not_stop_the_next_preparation() {
+    let directory = tempfile::tempdir().unwrap();
+    let left = navigation_path(directory.path(), [42; 32]).with_extension("tmp");
+    fs::create_dir_all(left.parent().unwrap()).unwrap();
+    fs::write(&left, b"half a map").unwrap();
+    let mut permissions = fs::metadata(&left).unwrap().permissions();
+    permissions.set_readonly(true);
+    fs::set_permissions(&left, permissions).unwrap();
+    let generator = MapChunkGenerator::new([7; 32], 7, 33);
+    prepare(&generator, [42; 32], Some(directory.path()), &|| false).unwrap();
+    assert!(generator.has_static_navigation());
+    assert!(!left.exists());
+}
+
 /// Timing bench on a stored package, not a regression test:
 /// `AOE_NAV_BENCH_DIR=<package directory> AOE_NAV_BENCH_HASH=<hex> [AOE_NAV_WORKERS=n]
 /// cargo test --release -p aoe-server --lib bench_static_navigation -- --ignored --nocapture`.

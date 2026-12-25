@@ -66,9 +66,6 @@ pub(crate) struct Village {
     pub pending_far_builds: std::collections::BTreeMap<u64, usize>,
     /// Far-view build orders accepted and refused since none was pending.
     pub far_builds_answered: [usize; 2],
-    pub here_orders: production::here::Batch,
-    /// Where the far view's "Units here" sends every unit it trains.
-    pub here_destination: Option<aoe_core::WorldPosition>,
     pub last_hud: f64,
     pub next_markers: f64,
     pub move_cursor: bool,

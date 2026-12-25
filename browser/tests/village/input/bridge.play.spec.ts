@@ -33,6 +33,7 @@ function bridgeState(
     0, // Flags.
     0, // Rally point.
     0, // Farm reseeds.
+    0, // Wood upkeep.
     0, // Garrison.
     1, // Exact bridge span.
     ...sint(x),

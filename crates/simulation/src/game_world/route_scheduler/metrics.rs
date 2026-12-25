@@ -114,6 +114,8 @@ pub struct RouteMetrics {
     pub(crate) hired_workers: u64,
     pub(crate) hiring_visits: u64,
     pub(crate) ai_road_sites: u64,
+    /// Tiles of road placed between the towns of one player.
+    pub(crate) main_road_tiles: u64,
     pub(crate) restored_trips: u64,
     pub(crate) town_recalls: u64,
     /// Idle villagers outside every domain taken in by their nearest Steward.

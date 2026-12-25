@@ -19,8 +19,13 @@ impl Frontier {
         self.0.len()
     }
 
-    /// Serialization and logical equality read priority order, independently
-    /// of insertion history and heap layout. Not used by the search loop.
+    /// The nodes in the order of the heap, which depends on insertion history.
+    pub(super) fn iter(&self) -> impl Iterator<Item = &OpenNode> {
+        self.0.iter().map(|Reverse(node)| node)
+    }
+
+    /// Logical equality reads priority order, independently of insertion
+    /// history and heap layout. Not used by the search loop.
     pub(super) fn ordered(&self) -> impl Iterator<Item = OpenNode> {
         self.0
             .clone()

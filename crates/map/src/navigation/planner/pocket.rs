@@ -2,6 +2,7 @@
 //! Every neighbour probe spends the caller's current allowance; no batch can
 //! run thousands of uncharged terrain reads inside a one-work poll.
 use super::super::tile_hash::TileHasher;
+use super::hash::SetDigest;
 use super::records::Records;
 use super::search::{checked_walkable, neighbor_clear, neighbor_offset};
 use super::{MAX_ROUTE_PLANNER_NODES, RoutePlanner, RouteTerrain, Terminal};
@@ -145,13 +146,12 @@ impl Proof {
         tile(hash, self.max);
         hash.update(&(self.peak as u64).to_le_bytes());
         hash.update(&(self.seen.len() as u64).to_le_bytes());
-        // Membership never determines flood order. Sort only for canonical
-        // serialization, outside ordinary navigation polls.
-        let mut seen: Vec<_> = self.seen.iter().copied().collect();
-        seen.sort_unstable();
-        for at in seen {
-            tile(hash, at);
+        // Membership never determines flood order, nor its hash.
+        let mut seen = SetDigest::default();
+        for at in &self.seen {
+            seen.add_pair(*at, 0);
         }
+        seen.update_hash(hash);
         hash.update(&(self.queue.len() as u64).to_le_bytes());
         for at in &self.queue {
             tile(hash, *at);

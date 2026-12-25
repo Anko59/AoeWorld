@@ -3,8 +3,8 @@ use aoe_core::TileRect;
 use aoe_protocol::{Age, BuildingKind, ConstructionState, ProductionState, Stockpile};
 use wasm_bindgen_test::wasm_bindgen_test;
 
-#[path = "tests/here.rs"]
-mod here_tests;
+#[path = "tests/army.rs"]
+mod army_tests;
 
 fn barracks(id: u32, count: usize) -> GameplayBuildingState {
     GameplayBuildingState {
@@ -31,6 +31,7 @@ fn barracks(id: u32, count: usize) -> GameplayBuildingState {
         flags: Default::default(),
         rally_point: None,
         farm_reseeds: 0,
+        upkeep: None,
         garrison: Vec::new(),
         bridge_span: None,
     }
@@ -64,6 +65,8 @@ fn shortest_queue_counts_burst_clicks_and_ignores_ineligible_selected_buildings(
         held_share_ppm: 0,
         food_upkeep_per_minute: 0,
         food_upkeep_shortage: false,
+        wood_upkeep_per_minute: 0,
+        wood_upkeep_shortage: false,
         field_heroes: Vec::new(),
         research_discounts: Vec::new(),
         market_prices: Default::default(),
@@ -175,6 +178,8 @@ fn full_queues_do_not_reintroduce_locked_or_superseded_training_buttons() {
         held_share_ppm: 0,
         food_upkeep_per_minute: 0,
         food_upkeep_shortage: false,
+        wood_upkeep_per_minute: 0,
+        wood_upkeep_shortage: false,
         field_heroes: Vec::new(),
         research_discounts: Vec::new(),
         market_prices: Default::default(),
@@ -264,6 +269,8 @@ fn grouped_steward_training_skips_town_centers_with_an_occupant_or_pending_unit(
         held_share_ppm: 0,
         food_upkeep_per_minute: 0,
         food_upkeep_shortage: false,
+        wood_upkeep_per_minute: 0,
+        wood_upkeep_shortage: false,
         field_heroes: Vec::new(),
         research_discounts: Vec::new(),
         market_prices: Default::default(),

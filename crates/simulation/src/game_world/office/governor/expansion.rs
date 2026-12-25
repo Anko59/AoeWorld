@@ -195,21 +195,8 @@ impl GameWorld {
         let mut workers = Vec::new();
         for &id in self.economy.villagers.get(&player).into_iter().flatten() {
             *work += 1;
-            let Some(u) = self.unit(id) else { continue };
-            let gathering =
-                self.economy.gatherers.contains_key(&id) || u.task == crate::UnitTask::Farming;
-            if u.hp > 0
-                && !self.embarked(id)
-                && !self.excluded_from_hiring(id)
-                && !self.economy.builders.contains_key(&id)
-                && !self.steward_has_held_job(id)
-                && !self.economy.stewards.transfers.contains_key(&id)
-                && !self.economy.garrison_orders.contains_key(&id)
-                && u.carried.is_none()
-                && u.attack_target.is_none()
-                && (gathering || (u.task == crate::UnitTask::Idle && !u.moving && !u.planning))
-            {
-                workers.push((gathering, u.position.tile_floor(), id));
+            if let Some((gathering, at)) = self.available_hand(id) {
+                workers.push((gathering, at, id));
             }
         }
         if workers.is_empty() && seats.is_some() {
