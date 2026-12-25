@@ -76,6 +76,26 @@ fn source(icon: i16, technology: bool) -> String {
     )
 }
 
+/// Manager and council seat icons: role to DE unit id. The browser draws from the same
+/// table in `web/interface/menu/manager-icons.js`; a test keeps the two the same.
+const MANAGER_ICONS: [(&str, i16); 15] = [
+    ("Governor", 838),
+    ("Steward", 1040),
+    ("Vassal", 1037),
+    ("Ranger", 686),
+    ("Abbot", 1183),
+    ("General", 165),
+    ("Captain", 203),
+    ("Pioneer", 171),
+    ("Merchant", 706),
+    ("Chancellor", 167),
+    ("Marshal", 1269),
+    ("Admiral", 844),
+    ("Spymaster", 430),
+    ("HighChaplain", 781),
+    ("MasterOfCoin", 439),
+];
+
 pub(super) fn resolve(
     install: &Path,
     selected: &[unit_catalog::Selected],
@@ -94,11 +114,13 @@ pub(super) fn resolve(
     let files = inventory(&install.join("widgetui/textures/ingame/units"))?;
     let dat = read_bounded(&install.join("resources/_common/dat/empires2_x2_p1.dat"))?;
     let dat = crate::dat::de_survey::inflate(&dat)?;
-    // Squad cards need native hero portraits without loading unused actor timelines.
+    // Squad cards and managers need hero portraits without loading unused actor timelines.
+    let mut heroes = vec![432, 200, 198, 170];
+    heroes.extend(MANAGER_ICONS.map(|(_, unit)| unit));
     units.extend(
-        crate::dat::de_units::find(&dat, &[432, 200, 198, 170])?
+        crate::dat::de_units::find(&dat, &heroes)?
             .into_iter()
-            .filter(|(id, _)| [432, 200, 198, 170].contains(id))
+            .filter(|(id, _)| heroes.contains(id))
             .map(|(id, unit)| (id, unit.icon)),
     );
     let mut technologies = crate::dat::de_survey::technology_icons(&dat)?;

@@ -10,7 +10,8 @@ in Git. Rebuild the native server, browser content and WASM together after edits
 
 - The first field is the wire code and must equal the row index. The kind
   supplies the Rust variant and the browser command key. The next fields are
-  display name and portrait ID. A portrait can be shared by unrelated units.
+  display name and portrait ID. A portrait can be shared by unrelated units. Manager and council seat rows
+  have none here: theirs is in [manager-icons.js](../web/interface/menu/manager-icons.js).
 - The DE tree ID selects availability. A separate object ID selects stats
   when different, as for the unpacked Trebuchet. A null tree ID marks a
   project unit. The Spy can use the Scout's portrait without inheriting its
