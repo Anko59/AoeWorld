@@ -39,4 +39,19 @@ layers about 2.4 GB, game map 66 MiB. The repository cache went from 10.13 GB to
   the first Cargo build in `static (checks)` compiled 11 workspace packages on a hit.
   Both `select` and `required` compiled 246 packages without it. Using the cached build time
   plus the 3–9 s restore for each would have saved a median 47.5 s across those two jobs.
-  The jobs still build the checkout's harness and independently compute the selection.
+  `required` still builds the checkout's harness and independently computes the selection.
+
+## One harness build per run
+
+`select` compiles the debug harness (about 100 s on a hosted runner) and every job that starts later in the
+run needs the same program. The action `harness-share` uploads that build as an artifact of the run, kept one
+day, and `rust-cache-restore` unpacks it in the jobs that follow, so cargo finds it up to date.
+
+Cargo compares the date of each source file with its record of the build, and a checkout dates every file
+now. So the archive names the Git tree it was built from; only when it is the tree of the job's own checkout
+are the tracked files given an old date. Before that the job deletes any other workspace artifact.
+Cargo still decides: a dependency, a profile or a feature that differs is compiled as before. If the
+artifact is missing (an old run started again) or is of another tree, the job compiles the harness itself.
+
+`required` does not use it: it checks the selection with a harness it compiled. Nor does `game-stage`, which
+runs a release build.
