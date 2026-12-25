@@ -121,7 +121,7 @@ class League:
             card = self.cards.get(name)
             if not card:
                 continue
-            ranked = [(g, i) for g, i in rows if g["stage"] == RANKED]
+            ranked = [(g, i) for g, i in rows if g["stage"] in pick.GAMES_PER_MAP]
             wins = sum(g["places"][i] == 1 and g["ended"] == "won" for g, i in ranked)
             counts[name] = {"games": len({g["id"] for g, _ in ranked}), "wins": wins}
             self.seen[name] = len({g["id"] for g, _ in rows})
@@ -132,7 +132,7 @@ class League:
             card["cost"] = {**card.get("cost", {}), "cpu_us_per_decision": cost}  # beside its server load, measured by hand
             card["weight"] = "light" if cost <= LIGHT else "middle" if cost <= MIDDLE else "heavy"
         self.counts, self.spread = counts, style.spread(styles)
-        self.styles = {name: [g["styles"][i] for g, i in rows if g["stage"] == RANKED] for name, rows in seen.items()}
+        self.styles = {name: [g["styles"][i] for g, i in rows if style.whole(g)] for name, rows in seen.items()}
         self.select()
         self.ratings = {name: self.rated(name) for name in self.estimate.names if self.played(name)}
         return True
@@ -196,11 +196,16 @@ class League:
 
     def weigh(self):
         """What the games say about the strength of every AI, all sizes together, and who may still be the best."""
-        ranked = [g for g in self.games if g["stage"] in pick.SIZES and "example" not in g["seats"]]
+        ranked = [g for g in self.games if g["stage"] in pick.STAGES and "example" not in g["seats"]]
+        self.basis = pick.counted(getattr(self, "basis", dict.fromkeys(pick.SETTINGS, {})), ranked)
+        had = {kind: row["with_the_biggest"] // (1 if kind == pick.BIGGEST else pick.KNOWN) for kind, row in self.basis.items()}
+        if getattr(self, "learned_at", None) != had:  # after every biggest game, and every fourth that can be compared with them
+            self.learned_at = had
+            self.settings, self.basis = pick.learned(ranked)
         names = sorted({n for g in ranked for n in g["seats"]} | set(self.living()))
         if getattr(self, "weighed", None) != (len(ranked), names):
             self.weighed = (len(ranked), names)
-            self.estimate = pick.Estimate(ranked, names)
+            self.estimate = pick.Estimate(ranked, names, settings=self.settings)
             self.draws = self.estimate.draws()
         self.odds = pick.chances(self.estimate, self.living(), self.draws)
 
@@ -240,56 +245,66 @@ class League:
     def open_series(self):
         return store.read(store.ROOT / "series.json", [])
 
-    def next_game(self, running):
-        """The next ranked game. A final, while there is one, has up to half of them."""
+    def next_game(self, running, big=True):
+        """The next ranked game; `big`: there is room for one of fifty. A final, while there is one, has up to half of them."""
         if len(self.living()) < 2 or not self.arenas.get(RANKED):
             return None
         final = finals.running()
-        return self.in_series(running, final if final and finals.due(self, final, running) else None)
+        big = big and all(spec.get("stage") != "ffa50" for spec in running)
+        return self.in_series(running, final if final and finals.due(self, final, running) else None, big)
 
-    def in_series(self, running, final):
+    def in_series(self, running, final, big=True):
         """A game on the map in use, or on a new one: with those in its seats of whom the league most needs to know
         more (`pick.py`), or in a final with all of its AIs, each on every start in turn."""
         order = final["ais"] if final else None
         rows, chosen = [], None
         for series in self.open_series():
-            turns = range(len(series["order"]) if series["order"] else pick.GAMES_PER_MAP)
+            turns = range(len(series["order"]) if series["order"] else pick.GAMES_PER_MAP[series["stage"]])
             over = {g["turn"] for g in self.games if g.get("series") == series["id"]} | set(series["broken"])
             taken = over | {spec["turn"] for spec in running if spec.get("series") == series["id"]}
             if len(over) < len(turns):
                 rows.append(series)  # a game that a pause ended is played again
                 free = [t for t in turns if t not in taken]
-                if series["order"] == order and free and not chosen:
+                small = series["stage"] == RANKED
+                if series["order"] == order and free and (big or small) and (not chosen or not small):
                     chosen = series, free[0]
-        if not chosen:
+        self.weigh()
+        few = big and not final and "ffa50" in self.arenas and self.basis[pick.BIGGEST]["games"] < pick.KNOWN
+        if not chosen or (few and chosen[0]["stage"] == RANKED):  # the biggest wait for no smaller ones until they can be learned from
             made = store.read(store.ROOT / "jobs.json", {})
-            number = made.get("series", 0)
-            store.write(store.ROOT / "jobs.json", {**made, "series": number + 1})
-            arenas = (final and self.arenas.get("final")) or self.arenas[RANKED]
-            # A final goes through its own maps in turn, however many other series lie between.
-            turn = len(final["series"]) if final else number
-            rows.append({"id": f"s{number:04}", "arena": arenas[turn % len(arenas)], "order": order, "seats": {}, "broken": [],
-                         "seed": random.Random(f"series-{number}").randrange(1, 10**6),
-                         "minutes": games.FINAL_MINUTES if final else games.STAGES[RANKED]["minutes"]})
+            number, maps = made.get("series", 0), made.get("maps", {})
+            stage, minutes = (RANKED, games.FINAL_MINUTES) if final else self.setting(number, big)
+            own = final and self.arenas.get("final")  # it goes through them in turn, however many other series lie between
+            arena = own[len(final["series"]) % len(own)] if own else pick.in_turn(self.arenas[stage], maps.get(stage, 0))
+            store.write(store.ROOT / "jobs.json", {**made, "series": number + 1, "maps": {**maps, stage: maps.get(stage, 0) + (not own)}})
+            rows.append({"id": f"s{number:04}", "stage": stage, "arena": arena, "order": order, "seats": {}, "broken": [],
+                         "seed": random.Random(f"series-{number}").randrange(1, 10**6), "minutes": minutes})
             chosen = (rows[-1], 0)
             if final:
                 store.write(store.ROOT / "final.json", {**final, "series": [*final["series"], rows[-1]["id"]]})
         series, turn = chosen
-        count = games.STAGES[RANKED]["seats"]
+        count = games.STAGES[series["stage"]]["seats"]
         if final:
             seats = [order[(seat + turn) % len(order)] for seat in range(count)]
         else:
-            self.weigh()
             chance = random.Random(f"{series['id']}-{turn}-{len(self.games)}")
             names = pick.seats(self.estimate, self.living(), self.draws, chance, count, always=["reference"])
             seats = pick.seated(names, [row for t, row in series["seats"].items() if t != str(turn)], chance)
         series["seats"][str(turn)] = seats
         store.write(store.ROOT / "series.json", rows)
         return {
-            "id": f"{series['id']}-{turn:02}", "round": store.control()["round"], "stage": RANKED, "purpose": "league",
+            "id": f"{series['id']}-{turn:02}", "round": store.control()["round"], "stage": series["stage"], "purpose": "league",
             "arena": series["arena"], "seed": series["seed"], "series": series["id"], "turn": turn, "seats": seats, "minutes": series["minutes"],
             "record": bool(final),  # to be watched and filmed later
         }
+
+    def setting(self, number, big):
+        """(size, minutes) of the next series: the kind of game that tells most about who is the best for its time."""
+        chance = random.Random(f"setting-{number}")
+        self.gains = pick.gains(self.estimate, self.living(), self.draws, chance)
+        able = {kind for kind in self.gains if self.arenas.get(kind.split("-")[0]) and (big or kind.startswith(RANKED))}
+        kind = pick.next_setting(self.gains, self.basis, able, chance, number)
+        return kind.split("-")[0], pick.length(kind)
 
     def rivals(self, count, asked=()):
         """Who plays against an author's AI: those it asked for, then the strongest of every style in turn."""
@@ -308,9 +323,7 @@ class League:
             "round": store.control()["round"], "stage": stage, "purpose": purpose,
             "arena": chance.choice(self.arenas[stage]), "seats": seats, "seed": chance.randrange(1, 10**6),
         }
-        if minutes:
-            out["minutes"] = minutes
-        return out
+        return {**out, "minutes": minutes} if minutes else out
 
     # ----- mutators ------------------------------------------------------------------------
 

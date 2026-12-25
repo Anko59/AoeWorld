@@ -19,7 +19,9 @@ STAGES = {
     "ffa4": {"memory": 600, "seats": 4, "minutes": 120, "wall": 1800},
     "ffa8": {"memory": 900, "seats": 8, "minutes": 150, "wall": 3600},
     "ffa20": {"memory": 1500, "seats": 20, "minutes": 90, "wall": 7200},
+    "ffa50": {"memory": 3000, "seats": 50, "minutes": 150, "wall": 18000},
 }
+PRACTICE = [stage for stage in STAGES if stage != "ffa50"]  # what an author may play: one of fifty takes too long
 FINAL_MINUTES = 150  # a final runs longer: it proves who is stronger, the ranking only sorts
 PATIENCE = 6 if store.ALONE else 1  # times the wall limit: a container on an old Mac took over ten times as long as the league's machine
 SEAT_MEMORY = 1 << 30
@@ -235,6 +237,7 @@ def summary(spec, line, wall, began):
         "stage": spec["stage"],
         "purpose": spec.get("purpose", "league"),
         "arena": spec["arena"]["name"],
+        "water": bool(spec["arena"].get("water")),
         "seed": spec["seed"],
         "finished_at": store.now(),
         "seats": spec["seats"],
@@ -244,6 +247,7 @@ def summary(spec, line, wall, began):
         "fitness": fitness(line),
         "ended": "won" if standing == 1 else "time_limit",
         "game_minutes": round(result["ended_at_tick"] / TICK_HZ / 60, 1),
+        "planned": spec.get("minutes"),
         "wall_seconds": wall,
         "began_at": began,
         "failed": failed,

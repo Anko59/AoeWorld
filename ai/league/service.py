@@ -14,7 +14,7 @@ from .authors import desk, events, mutators
 from .league import BUILT_IN, HEAVY, League
 from .store import free_memory, guest
 
-MIN_FREE_MB = {"frozen": 3000, "game": 3300, "build": 4500, "mutator": 3400, "extra": 5000}
+MIN_FREE_MB = {"frozen": 3000, "game": 3300, "big": 4500, "build": 4500, "mutator": 3400, "extra": 5000}
 SURE_PLACES = 5  # more games than this only while memory is plenty; the youngest end when it gets short
 MIN_DISK_MB = 12000
 KEPT_FREE = 2  # places ranked games, half an hour each, leave for the mutators' checks and practice
@@ -321,10 +321,10 @@ class Service:
             return
         checking = words[0] == "check"
         asked = [str(word) for word in words[1:]]
-        stage = next((word for word in asked if word in games.STAGES), "duel" if checking else "ffa8")
-        rivals = [word for word in asked if word not in games.STAGES]
+        stage = next((word for word in asked if word in games.PRACTICE), "duel" if checking else "ffa8")
+        rivals = [word for word in asked if word not in games.PRACTICE]
         if any(name not in self.league.cards for name in rivals):
-            mutator.answer(f"No such opponent. Opponents are the ids in LESSONS.md, sizes are {', '.join(games.STAGES)}.")
+            mutator.answer(f"No such opponent. Opponents are the ids in LESSONS.md, sizes are {', '.join(games.PRACTICE)}.")
             return
         if stage == "ffa20" and mutator.large >= LARGE_PLAYS:
             mutator.answer(f"You have used your {LARGE_PLAYS} large games. Take ffa8.")
@@ -392,7 +392,7 @@ class Service:
             running = [g.spec for g, _ in self.games if g.spec["purpose"] != "practice"]
             ranked = sum(spec["purpose"] == "league" for spec in running)
             full = ranked >= max(1, self.workers - (KEPT_FREE if self.mutators else 0))  # one also on a narrow machine
-            spec = self.league.next_trial(running) or (None if full else self.league.next_game(running))
+            spec = self.league.next_trial(running) or (None if full else self.league.next_game(running, free_memory() > MIN_FREE_MB["big"]))
             if not spec:
                 break
             self.start(spec)
