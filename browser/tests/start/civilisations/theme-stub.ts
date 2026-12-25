@@ -76,9 +76,10 @@ export async function stub(page: Page, withPack: boolean) {
   );
 }
 
-// The notes under the food hang below the bar on purpose, and show or not by
-// what the test world happens to eat. A test of the bar itself leaves them out.
-export const hideFoodNotes = (page: Page) =>
+// The notes under food and wood hang below the bar on purpose, and show or not by
+// what the test world happens to owe. A test of the bar itself leaves them out.
+export const hideStockNotes = (page: Page) =>
   page.addStyleTag({
-    content: "#food-lasts,#food-upkeep-shortage{display:none!important}",
+    content:
+      "#food-lasts,#food-upkeep-shortage,#wood-upkeep-shortage{display:none!important}",
   });
