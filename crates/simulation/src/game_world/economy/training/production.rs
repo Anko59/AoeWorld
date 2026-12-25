@@ -154,6 +154,7 @@ impl GameWorld {
         else {
             return;
         };
+        self.leave_army(player, building, entry.id);
         self.release_production_reservation(player, entry.kind);
         self.refund_production_cost(player, entry.paid);
         if index == 0 {

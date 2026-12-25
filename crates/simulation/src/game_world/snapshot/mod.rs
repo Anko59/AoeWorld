@@ -198,6 +198,9 @@ impl GameWorld {
         self.restore_relics(take(&mut snapshot.relics))?;
         self.restore_combatants(&mut snapshot, &mut report)?;
         self.restore_general_recruits(&snapshot.buildings, &snapshot.units);
+        if !self.restore_army_orders(take(&mut snapshot.army_orders)) {
+            return Err(SnapshotError::ArmyOrders);
+        }
         probe(RestorePhase::Rest);
         self.restore_building_memory(&snapshot.building_memory);
         self.restore_resource_memory(&snapshot.resource_memory);

@@ -88,6 +88,8 @@ pub(super) struct SessionBuild {
     pub diplomacy: Option<Option<aoe_protocol::DiplomacyView>>,
     /// The player's own war camps; none for an AI seat.
     pub camps: Option<Arc<aoe_core::Camps>>,
+    /// The player's open orders to raise an army.
+    pub armies: aoe_core::ArmyReports,
     pub projectiles: Vec<ProjectileState>,
     pub move_queues: Arc<Vec<aoe_protocol::MoveQueue>>,
     pub office_zones: super::deliver::OfficeZones,
@@ -185,6 +187,7 @@ fn build_session(
         ),
         diplomacy: None,
         camps: (!view.ai).then(|| world.camps(view.viewer)).flatten(),
+        armies: world.army_orders(view.viewer),
         relics: super::relics::view(
             world,
             sight,

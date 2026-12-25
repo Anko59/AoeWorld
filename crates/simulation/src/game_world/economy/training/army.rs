@@ -1,0 +1,400 @@
+//! Orders to raise an army: any number of men of several kinds, trained at the
+//! producers nearest to a place, where they gather. An order goes on by itself
+//! until all its men are trained or its player cancels it. Its men stand in the
+//! ordinary queues; the order knows which entries are its own, so neither the
+//! rally points nor anybody else's entries change.
+use super::super::{
+    BuildingKind, EconomyError, VILLAGE_RULES, general::distance, placement::position,
+};
+use crate::{GameWorld, UnitKind};
+use aoe_core::{
+    ArmyLine, ArmyMix, ArmyReport, ArmyReports, ArmyWait, EntityId, PlayerId, WorldPosition,
+};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+mod gathering;
+
+/// Places an order fills in one queue. It returns every second, so more would
+/// only tie up resources and keep the player's own units waiting.
+const DEPTH: usize = 5;
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub(crate) struct ArmyOrder {
+    player: PlayerId,
+    /// Where the men gather.
+    place: WorldPosition,
+    lines: Vec<ArmyLine>,
+    waits: ArmyWait,
+    /// The Generals who came to lead the men.
+    generals: Vec<EntityId>,
+    /// The line of each queue entry of this order, by building and entry.
+    entries: BTreeMap<(EntityId, u64), u8>,
+    /// Places given out around `place`.
+    stood: u32,
+}
+
+/// Every open order, kept with the match and its saves.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub(crate) struct ArmyOrders {
+    last: u32,
+    open: BTreeMap<u32, ArmyOrder>,
+}
+
+impl ArmyOrders {
+    /// The order of `player` that put this entry in the queue. Whoever took the
+    /// building over since trains the man for himself.
+    fn of(&self, player: PlayerId, building: EntityId, entry: u64) -> Option<u32> {
+        let mut open = self.open.iter().filter(|(_, o)| o.player == player);
+        open.find(|(_, order)| order.entries.contains_key(&(building, entry)))
+            .map(|(&id, _)| id)
+    }
+
+    pub(crate) fn hash(&self, hash: &mut blake3::Hasher) {
+        if self.last == 0 {
+            return;
+        }
+        hash.update(&self.last.to_le_bytes());
+        for (id, order) in &self.open {
+            hash.update(&id.to_le_bytes());
+            hash.update(&order.player.0.to_le_bytes());
+            hash.update(&order.place.x.to_le_bytes());
+            hash.update(&order.place.y.to_le_bytes());
+            hash.update(&order.stood.to_le_bytes());
+            hash.update(&[order.lines.len() as u8, order.generals.len() as u8]);
+            for line in &order.lines {
+                hash.update(&line.kind.to_le_bytes());
+                for count in [line.wanted, line.trained, line.queued] {
+                    hash.update(&count.to_le_bytes());
+                }
+            }
+            for general in &order.generals {
+                hash.update(&general.0.to_le_bytes());
+            }
+            for (&(building, entry), &line) in &order.entries {
+                hash.update(&building.0.to_le_bytes());
+                hash.update(&entry.to_le_bytes());
+                hash.update(&[line]);
+            }
+        }
+    }
+}
+
+impl GameWorld {
+    /// The open orders of `player`, the oldest first.
+    pub fn army_orders(&self, player: PlayerId) -> ArmyReports {
+        let open = self.economy.army_orders.open.iter();
+        let own = open
+            .filter(|(_, order)| order.player == player)
+            .map(|(&id, order)| ArmyReport {
+                id,
+                place: order.place,
+                lines: order.lines.clone(),
+                waits: order.waits,
+                generals: order.generals.len().try_into().unwrap_or(u8::MAX),
+            });
+        ArmyReports(own.collect())
+    }
+
+    /// Raises an army of `mix` at `place`. The men are paid for as they are
+    /// queued, not in advance.
+    pub fn issue_raise_army(
+        &mut self,
+        player: PlayerId,
+        place: WorldPosition,
+        mix: &ArmyMix,
+    ) -> Result<u32, EconomyError> {
+        if !self.economy.players.contains_key(&player) {
+            return Err(EconomyError::NotOwner);
+        }
+        if !self.config.valid_map_position(place) {
+            return Err(crate::GameWorldError::InvalidPosition.into());
+        }
+        if !mix.valid() {
+            return Err(EconomyError::InvalidTarget);
+        }
+        for &(code, _) in &mix.0 {
+            let kind = UnitKind::from_code(code).ok_or(EconomyError::WrongUnitKind)?;
+            if self.army_producers(player, kind, place).is_empty() {
+                return Err(EconomyError::RequirementMissing);
+            }
+        }
+        let id = self
+            .economy
+            .army_orders
+            .last
+            .checked_add(1)
+            .ok_or(EconomyError::Capacity)?;
+        let line = |&(kind, wanted): &(u16, u32)| ArmyLine {
+            kind,
+            wanted,
+            trained: 0,
+            queued: 0,
+        };
+        let order = ArmyOrder {
+            player,
+            place: self.config.snap_ground_position(place),
+            lines: mix.0.iter().map(line).collect(),
+            waits: ArmyWait::Nothing,
+            generals: Vec::new(),
+            entries: BTreeMap::new(),
+            stood: 0,
+        };
+        self.economy.army_orders.last = id;
+        self.economy.army_orders.open.insert(id, order);
+        if !self.fill_army_order(id) {
+            self.issue_cancel_army(player, id)?;
+            return Err(EconomyError::RequirementMissing);
+        }
+        Ok(id)
+    }
+
+    /// Ends an order: what still stands in the queues is paid back, the men
+    /// already trained stay.
+    pub fn issue_cancel_army(&mut self, player: PlayerId, id: u32) -> Result<(), EconomyError> {
+        let order = self.economy.army_orders.open.get(&id);
+        if order.ok_or(EconomyError::UnknownEntity)?.player != player {
+            return Err(EconomyError::NotOwner);
+        }
+        let Some(order) = self.economy.army_orders.open.remove(&id) else {
+            return Err(EconomyError::UnknownEntity);
+        };
+        for &(building, entry) in order.entries.keys() {
+            // A building that fell took its queue along.
+            let _ = self.issue_cancel_production(player, building, entry, false);
+        }
+        Ok(())
+    }
+
+    /// Fills the queues of every open order once a second.
+    pub(in crate::game_world::economy) fn advance_army_orders(&mut self) {
+        if self.economy.army_orders.open.is_empty()
+            || !self.tick.0.is_multiple_of(u64::from(self.config.tick_hz))
+        {
+            return;
+        }
+        let open: Vec<_> = self.economy.army_orders.open.keys().copied().collect();
+        for id in open {
+            self.fill_army_order(id);
+        }
+    }
+
+    /// The buildings of `player` that train `kind`, the nearest to `place` first.
+    fn army_producers(
+        &self,
+        player: PlayerId,
+        kind: UnitKind,
+        place: WorldPosition,
+    ) -> Vec<EntityId> {
+        let researched = self.player_economy(player).map_or(0, |p| p.researched);
+        let kind = self.upgrade_unit_kind(player, kind, researched);
+        let imported = self
+            .civilisation_rules(player)
+            .and_then(|rules| rules.imported_unit(kind));
+        let trains = |building: BuildingKind| match imported {
+            Some(row) if kind.is_imported() => {
+                let mut sites = row.training_sites.iter();
+                sites.any(|site| site.building == building)
+            }
+            _ => super::super::trainable_units(building).contains(&kind),
+        };
+        let owned = self
+            .economy
+            .dropoffs
+            .range((player, BuildingKind::TownCenter)..);
+        let mut producers: Vec<_> = owned
+            .take_while(|((owner, _), _)| *owner == player)
+            .filter(|((_, building), _)| trains(*building))
+            .flat_map(|(_, ids)| ids)
+            .filter_map(|id| {
+                let b = self.economy.buildings.get(id)?;
+                let at = position(b.footprint.min).ok()?;
+                (b.hp > 0 && b.is_complete()).then(|| (distance(at, place), *id))
+            })
+            .collect();
+        producers.sort_unstable();
+        producers.into_iter().map(|(_, id)| id).collect()
+    }
+
+    /// Puts as many men of an order into the queues as there are room, housing
+    /// and resources for, each time of the kind the army lacks most. False when
+    /// every producer refuses a kind of which not a single man is under way; a
+    /// kind of which a building holds only one (a Steward) waits with the rest.
+    fn fill_army_order(&mut self, id: u32) -> bool {
+        let Some(mut order) = self.economy.army_orders.open.remove(&id) else {
+            return true;
+        };
+        let mut possible = true;
+        let player = order.player;
+        // A building that fell took its queue along: those men are wanted again.
+        let buildings = &self.economy.buildings;
+        order.entries.retain(|(building, entry), _| {
+            buildings.get(building).is_some_and(|b| {
+                b.player == player && b.production_queue.iter().any(|e| e.id == *entry)
+            })
+        });
+        order.waits = ArmyWait::Nothing;
+        let mut room = BTreeMap::new();
+        for (building, _) in order.entries.keys() {
+            let left = room.entry(*building).or_insert(DEPTH);
+            *left = left.saturating_sub(1);
+        }
+        for (at, line) in order.lines.iter_mut().enumerate() {
+            let own = order.entries.values().filter(|l| usize::from(**l) == at);
+            line.queued = own.count() as u32;
+        }
+        let mut producers = Vec::with_capacity(order.lines.len());
+        for line in &order.lines {
+            let kind = UnitKind::from_code(line.kind).filter(|_| line.left() > 0);
+            producers.push(kind.map_or_else(Vec::new, |kind| {
+                self.army_producers(player, kind, order.place)
+            }));
+        }
+        let mut stopped = vec![false; order.lines.len()];
+        for (at, line) in order.lines.iter().enumerate() {
+            stopped[at] = line.left() == 0;
+            if !stopped[at] && producers[at].is_empty() {
+                stopped[at] = true;
+                order.waits = ArmyWait::Producer;
+            }
+        }
+        let homes = self.player_economy(player).map_or(0, |p| {
+            p.population_cap.saturating_sub(p.population_used) as usize
+        });
+        loop {
+            // The line that is furthest behind its share of the army.
+            let share = |line: &ArmyLine| u64::from(line.trained + line.queued + 1);
+            let behind = order
+                .lines
+                .iter()
+                .enumerate()
+                .filter(|(at, _)| !stopped[*at]);
+            let next = behind.min_by(|(a, x), (b, y)| {
+                (share(x) * u64::from(y.wanted))
+                    .cmp(&(share(y) * u64::from(x.wanted)))
+                    .then(a.cmp(b))
+            });
+            let Some(at) = next.map(|(at, _)| at) else {
+                break;
+            };
+            if order.entries.len() >= homes {
+                order.waits = ArmyWait::Houses;
+                break;
+            }
+            let free = |id: &EntityId| {
+                *room.get(id).unwrap_or(&DEPTH) > 0
+                    && self.economy.buildings.get(id).is_some_and(|b| {
+                        b.production_queue.len() < VILLAGE_RULES.production_queue_limit
+                    })
+            };
+            let Some(building) = producers[at].iter().copied().find(free) else {
+                stopped[at] = true;
+                continue;
+            };
+            let Some(kind) = UnitKind::from_code(order.lines[at].kind) else {
+                break;
+            };
+            match self.issue_train(player, building, kind) {
+                Ok(()) => {
+                    let queued = self.economy.buildings.get(&building);
+                    if let Some(entry) = queued.and_then(|b| b.production_queue.back()) {
+                        order.entries.insert((building, entry.id), at as u8);
+                    }
+                    *room.entry(building).or_insert(DEPTH) -= 1;
+                    order.lines[at].queued += 1;
+                    stopped[at] = order.lines[at].left() == 0;
+                }
+                Err(EconomyError::InsufficientResources | EconomyError::InsufficientFood) => {
+                    order.waits = self.army_shortage(player, kind);
+                    stopped[at] = true;
+                }
+                // The next producer may still do: this one lacks something.
+                Err(_) => {
+                    producers[at].retain(|id| *id != building);
+                    if producers[at].is_empty() {
+                        order.waits = ArmyWait::Producer;
+                        let line = &order.lines[at];
+                        possible &= line.queued + line.trained > 0;
+                    }
+                }
+            }
+        }
+        // Houses may burn while the last men stand in the queues.
+        if order.waits == ArmyWait::Nothing && order.entries.len() > homes {
+            order.waits = ArmyWait::Houses;
+        }
+        let done = |line: &ArmyLine| line.trained >= line.wanted;
+        if !order.lines.iter().all(done) {
+            self.economy.army_orders.open.insert(id, order);
+        }
+        possible
+    }
+
+    fn army_shortage(&self, player: PlayerId, kind: UnitKind) -> ArmyWait {
+        let researched = self.player_economy(player).map_or(0, |p| p.researched);
+        let kind = self.upgrade_unit_kind(player, kind, researched);
+        let stock = self.player_economy(player).map(|p| p.stockpile);
+        let cost = self.player_unit_training(player, kind).map(|t| t.cost);
+        let (Some(stock), Some(cost)) = (stock, cost) else {
+            return ArmyWait::Producer;
+        };
+        if stock.wood < cost.wood {
+            ArmyWait::Wood
+        } else if stock.gold < cost.gold {
+            ArmyWait::Gold
+        } else if stock.stone < cost.stone {
+            ArmyWait::Stone
+        } else {
+            ArmyWait::Food
+        }
+    }
+
+    /// Where the man of a queue entry is going when it belongs to an army.
+    pub(super) fn army_place(
+        &self,
+        player: PlayerId,
+        building: EntityId,
+        entry: u64,
+    ) -> Option<WorldPosition> {
+        let orders = &self.economy.army_orders;
+        let id = orders.of(player, building, entry)?;
+        orders.open.get(&id).map(|order| order.place)
+    }
+
+    /// A player who takes a man out of a queue wants one man fewer.
+    pub(super) fn leave_army(&mut self, player: PlayerId, building: EntityId, entry: u64) {
+        let orders = &mut self.economy.army_orders;
+        let Some(order) = orders
+            .of(player, building, entry)
+            .and_then(|id| orders.open.get_mut(&id))
+        else {
+            return;
+        };
+        if let Some(line) = order.entries.remove(&(building, entry)) {
+            let line = &mut order.lines[usize::from(line)];
+            line.queued = line.queued.saturating_sub(1);
+            line.wanted = line.wanted.saturating_sub(1);
+        }
+    }
+
+    /// Every saved order must be one its player could have made. What it holds
+    /// in the queues is counted afresh by its next filling.
+    pub(crate) fn restore_army_orders(&mut self, orders: ArmyOrders) -> bool {
+        let valid = orders.open.iter().all(|(&id, order)| {
+            id <= orders.last
+                && self.economy.players.contains_key(&order.player)
+                && self.config.valid_map_position(order.place)
+                && !order.lines.is_empty()
+                && order
+                    .lines
+                    .iter()
+                    .all(|line| UnitKind::from_code(line.kind).is_some())
+                && order
+                    .entries
+                    .values()
+                    .all(|&line| usize::from(line) < order.lines.len())
+        });
+        self.economy.army_orders = orders;
+        valid
+    }
+}
