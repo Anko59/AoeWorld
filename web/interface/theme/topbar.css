@@ -91,8 +91,8 @@ html[data-theme-art=original] #top-bar .counter b {
   white-space: nowrap;
 }
 html[data-theme-art=original] #top-bar .counter small {
-  font-size: calc(var(--tb-unit) * 11);
-  color: var(--cream-soft);
+  font-size: max(9px, var(--tb-unit) * 11);
+  line-height: 1.1;
   white-space: nowrap;
 }
 html[data-theme-art=original] #top-bar .worker-count {
@@ -101,13 +101,18 @@ html[data-theme-art=original] #top-bar .worker-count {
   align-items: center;
   gap: calc(var(--tb-unit) * 1);
   margin: 0 0 0 calc(var(--tb-unit) * 2);
-  font-size: calc(var(--tb-unit) * 10);
-  color: var(--cream-soft);
+  font-size: max(9px, var(--tb-unit) * 10);
   white-space: nowrap;
 }
 html[data-theme-art=original] #top-bar .worker-count :is(.icon, .art-icon) {
   width: calc(var(--tb-unit) * 12);
   height: calc(var(--tb-unit) * 12);
+}
+/* The panel's stone is pale in some ages and families, dark in others: the
+   small words wear the figures' cream and dark outline to read on both. */
+html[data-theme-art=original] #top-bar :is(.counter small, .worker-count, #food-upkeep, #wood-upkeep) {
+  color: var(--cream);
+  text-shadow: var(--carved);
 }
 /* Stack the two secondary figures of food and wood in the last column. */
 html[data-theme-art=original] #top-bar #counter-food,
@@ -126,8 +131,7 @@ html[data-theme-art=original] #top-bar #counter-wood:has(#wood-upkeep[hidden]) .
 html[data-theme-art=original] #top-bar #food-upkeep,
 html[data-theme-art=original] #top-bar #wood-upkeep {
   grid-area: 2 / 3;
-  font-size: calc(var(--tb-unit) * 11);
-  color: var(--cream-soft);
+  font-size: max(9px, var(--tb-unit) * 11);
   white-space: nowrap;
 }
 /* The age name hangs below the shield; a transform keeps it out of the bar

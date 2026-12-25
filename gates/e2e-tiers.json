@@ -243,6 +243,7 @@
     "tests/village/interface/offices.play.spec.ts",
     "tests/village/interface/pause.play.spec.ts",
     "tests/village/interface/selection-fit.play.spec.ts",
+    "tests/village/interface/text/readable.play.spec.ts",
     "tests/village/market-bulk.play.spec.ts",
     "tests/village/military/combat-statistics.play.spec.ts",
     "tests/village/military/man-at-arms.play.spec.ts",
