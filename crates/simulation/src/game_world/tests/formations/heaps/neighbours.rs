@@ -4,10 +4,13 @@ use super::*;
 
 /// A wall across the way at x = 120, open on the two tiles y = 100 and 101.
 fn wall_with_gap(w: &mut GameWorld) {
-    for y in (60..140).filter(|y| !(100..=101).contains(y)) {
-        w.economy.blocked_tiles.insert(TileCoord::new(120, y));
-    }
-    w.prepare_navigation(&|| false).unwrap();
+    houses(
+        w,
+        &[
+            TileRect::from_xywh(120, 60, 1, 40),
+            TileRect::from_xywh(120, 102, 1, 38),
+        ],
+    );
 }
 
 /// A hundred men, 20 to a tile, sent through the gap to one goal as `groups` groups whose

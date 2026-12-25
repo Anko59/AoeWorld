@@ -7,10 +7,7 @@ use super::*;
 fn late_men_arrive(behind: usize, wall: bool) -> Result<(), String> {
     let mut w = wide_world();
     if wall {
-        for y in 75..=125 {
-            w.economy.blocked_tiles.insert(TileCoord::new(102, y));
-        }
-        w.prepare_navigation(&|| false).unwrap();
+        houses(&mut w, &[TileRect::from_xywh(102, 75, 1, 51)]);
     }
     let mut men: Vec<_> = (0..behind.div_ceil(4))
         .flat_map(|n| {

@@ -147,20 +147,21 @@ fn muster(w: &mut GameWorld) -> Vec<EntityId> {
         let digit = TOWN[y as usize].as_bytes()[(x / 4) as usize] as char;
         digit.to_digit(16).unwrap() >> (3 - x % 4) & 1 == 1
     };
+    let mut walls = Vec::<TileRect>::new();
     for y in 0..TOWN.len() as i32 {
         for x in (0..4 * TOWN[0].len() as i32).filter(|&x| built(x, y)) {
             let tile = TileCoord::new(AT.0 + x, AT.1 + y);
-            w.economy.blocked_tiles.insert(tile);
+            match walls.last_mut() {
+                Some(row) if row.min.y == tile.y && row.max.x == tile.x => row.max.x += 1,
+                _ => walls.push(TileRect::from_xywh(tile.x, tile.y, 1, 1)),
+            }
         }
     }
-    w.prepare_navigation(&|| false).unwrap();
+    houses(w, &walls);
     // Some stand where a hall has been built since: they are left out.
     PILE.iter()
         .filter(|&&(x, y, _)| !built(x, y))
-        .flat_map(|&(x, y, men)| {
-            let men = usize::from(men).min(256);
-            crowd(w, (AT.0 + x, AT.1 + y), men)
-        })
+        .flat_map(|&(x, y, men)| crowd(w, (AT.0 + x, AT.1 + y), usize::from(men)))
         .collect()
 }
 

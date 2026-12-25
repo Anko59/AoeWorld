@@ -2,7 +2,7 @@
 //! `make fidelity` plays a march of 413 men that starts in such a crowd: unwatched all arrive,
 //! watched half or more stand in heaps on the way after fifteen minutes.
 use super::*;
-use aoe_core::Formation;
+use aoe_core::{Formation, TileRect};
 
 mod files;
 mod ground;
@@ -16,16 +16,27 @@ fn near(men: usize) -> i64 {
     6 + (men as i64).isqrt()
 }
 
-/// Men on one tile, on a grid a sixteenth of a tile apart: nobody shares an exact point.
+/// Real buildings of any shape: they stop bodies, and route planning goes round them.
+fn houses(w: &mut GameWorld, walls: &[TileRect]) {
+    for &wall in walls {
+        w.insert_building(PlayerId(0), BuildingKind::House, wall, true)
+            .unwrap();
+    }
+    w.prepare_navigation(&|| false).unwrap();
+}
+
+/// Men on one tile, on two grids a sixteenth of a tile wide, the second between the points of
+/// the first: nobody shares an exact point.
 fn crowd(w: &mut GameWorld, tile: (i32, i32), men: usize) -> Vec<EntityId> {
-    assert!(men <= 256, "a tile's grid has 256 points");
+    assert!(men <= 512, "a tile's two grids have 512 points");
     // Seven is coprime to 256: neighbouring numbers stand apart and any count covers the tile.
     (0..men as i32)
         .map(|n| {
             let point = n * 71 % 256;
+            let edge = 32 - n / 256 * 32;
             let at = WorldPosition::new(
-                tile.0 * 1024 + 32 + point % 16 * 64,
-                tile.1 * 1024 + 32 + point / 16 * 64,
+                tile.0 * 1024 + edge + point % 16 * 64,
+                tile.1 * 1024 + edge + point / 16 * 64,
             );
             w.spawn_kind(PlayerId(0), UnitKind::Militia, at).unwrap()
         })

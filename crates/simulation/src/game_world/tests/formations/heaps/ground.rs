@@ -1,14 +1,5 @@
 //! The ground itself: corners of houses, with no tile anywhere near overfull.
 use super::*;
-use aoe_core::TileRect;
-
-fn houses(w: &mut GameWorld, walls: &[TileRect]) {
-    for &wall in walls {
-        w.insert_building(PlayerId(0), BuildingKind::House, wall, true)
-            .unwrap();
-    }
-    w.prepare_navigation(&|| false).unwrap();
-}
 
 /// A man whose place and road lie behind a wall finds the way out of the pocket by himself.
 #[test]

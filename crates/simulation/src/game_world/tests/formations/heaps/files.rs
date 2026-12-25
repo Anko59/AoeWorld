@@ -7,12 +7,13 @@ use super::*;
 fn marched_east(gap: Option<std::ops::RangeInclusive<i32>>, goal_x: i32) -> Result<(), String> {
     let mut w = wide_world();
     if let Some(gap) = gap {
-        for y in (40..160).filter(|y| !gap.contains(y)) {
-            for x in 130..132 {
-                w.economy.blocked_tiles.insert(TileCoord::new(x, y));
-            }
-        }
-        w.prepare_navigation(&|| false).unwrap();
+        houses(
+            &mut w,
+            &[
+                TileRect::from_xywh(130, 40, 2, gap.start() - 40),
+                TileRect::from_xywh(130, gap.end() + 1, 2, 159 - gap.end()),
+            ],
+        );
     }
     let men: Vec<_> = (0..150)
         .flat_map(|n| crowd(&mut w, (100 + n % 15, 95 + n / 15), 1))
