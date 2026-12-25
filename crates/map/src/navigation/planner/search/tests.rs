@@ -87,11 +87,14 @@ fn search_hash_ignores_record_and_frontier_insertion_history() {
     assert_eq!(hash(false), hash(true));
 }
 
+/// One change to a search that its hash must see.
+type Change<'a> = &'a dyn Fn(&mut SearchState);
+
 #[test]
 fn search_hash_sees_every_part_of_every_record_and_open_node() {
     let origin = TileCoord::new(0, 0);
     let destination = TileCoord::new(8, 8);
-    let hash = |change: &dyn Fn(&mut SearchState)| {
+    let hash = |change: Change<'_>| {
         let mut planner = super::super::RoutePlanner::new(origin, destination, 1024);
         let mut search = SearchState::new(origin, destination);
         // The last ones are too far or too dear for a compact record.
@@ -122,7 +125,7 @@ fn search_hash_sees_every_part_of_every_record_and_open_node() {
                 .insert(OpenNode::new(total, cost, TileCoord::new(x, 0)));
         }
     };
-    let cases: [(&str, &dyn Fn(&mut SearchState)); 12] = [
+    let cases: [(&str, Change<'_>); 12] = [
         ("nothing", &|_| {}),
         ("a near cost", &record(1, 6, (1, 0))),
         ("a near parent", &record(1, 5, (0, 1))),
