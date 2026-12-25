@@ -62,6 +62,8 @@ pub struct GameplayService {
     pub(super) slots: Arc<[Slot]>,
     next_session: Arc<AtomicU64>,
     pub(super) world_id: u64,
+    /// The world's width and height in tiles, which never change.
+    size: (i32, i32),
     pub(crate) history: Arc<crate::gameplay_match::history::History>,
     pub(crate) telemetry: Arc<crate::gameplay_match::MatchTelemetry>,
     map_content_hash: Option<[u8; 32]>,
@@ -169,30 +171,19 @@ impl GameplayService {
     }
 
     /// Points a session at a view. `whole` asks for a snapshot even where
-    /// saying what changed would do.
+    /// saying what changed would do. The next tick stands behind everyone who
+    /// holds the world, so a camera never waits while holding it: it takes the
+    /// world only if that is free at once, and else a tick has it and will
+    /// show the view.
     async fn show(&self, session_id: u64, subscription: Subscription, whole: bool) {
         let Subscription {
             revision, region, ..
         } = subscription;
-        let world = self.world.read().await;
-        // A moving camera reads the last tick's frame, which a broadcast has
-        // for a few milliseconds.
-        let moves = self
-            .sessions
-            .lock()
-            .await
-            .get(&session_id)
-            .is_some_and(|session| !session.ai && session.resident.frame.is_some());
-        if moves && !self.paused() {
-            self.fanout_probe.frame_of(world.tick()).await;
-        }
-        let config = world.config();
         if revision == 0
             || region.width() > MAX_SUBSCRIPTION_TILES
             || region.height() > MAX_SUBSCRIPTION_TILES
-            || !region.valid(config.width_tiles, config.height_tiles)
+            || !region.valid(self.size.0, self.size.1)
         {
-            drop(world);
             self.send_to(
                 session_id,
                 GameplayServerMessage::Error {
@@ -206,6 +197,8 @@ impl GameplayService {
         // Admission precedes all view construction. Keep the session lock until
         // publication so concurrent requests cannot pass the same revision.
         let mut sessions = self.sessions.lock().await;
+        // Never waited for: who holds the world may be waiting for the sessions.
+        let world = self.world.try_read().ok();
         let Some(session) = sessions.get_mut(&session_id) else {
             return;
         };
@@ -243,22 +236,21 @@ impl GameplayService {
             // A Rust seat reads observations built at its decision cadence:
             // no snapshot is built or queued for it, only the region kept.
             session.subscription = Some(subscription);
-            session.subscription_tick = Some(world.tick());
+            session.subscription_tick = world.map(|world| world.tick());
             session.resource_revision = None;
             return;
         }
-        if !whole
-            && !session.ai
-            && session.asked.or(session.subscription).is_some()
-            && session.behind()
-            && !self.paused()
-        {
-            // Another snapshot would only put a slow client further behind.
+        // A client that lost its place is still lost when its camera moves on.
+        let whole = whole || session.asked_whole;
+        let later = !whole && self.left_to_tick(session);
+        let Some(world) = world.filter(|_| !later) else {
             session.asked = Some(subscription);
+            session.asked_whole = whole;
             self.person_sees(session_id, session, subscription);
             return;
-        }
+        };
         session.asked = None;
+        session.asked_whole = false;
         let moved = if whole {
             None
         } else {

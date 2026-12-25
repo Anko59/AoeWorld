@@ -203,6 +203,7 @@ impl GameWorld {
             state.previous_position = old.position;
         }
         changed.push(new);
+        self.note_converted(new, id);
         self.update_unit_vision(new);
         true
     }
@@ -233,6 +234,7 @@ impl GameWorld {
             b.hp = hp.min(b.max_hp).max(1);
         }
         self.note_works_damage(new);
+        self.note_converted(new, id);
         self.mark_building_changed(new);
         true
     }

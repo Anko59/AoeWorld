@@ -70,7 +70,8 @@ function initWork(done) {
   return {
     add(job) {
       jobs.push(job);
-      if (jobs.length === 1) step(FIRST_STEP);
+      // A hidden page gets no frames: each change works off a part of what waits.
+      if (jobs.length === 1 || document.hidden) step(FIRST_STEP);
       later();
     },
     clear() { jobs = []; },

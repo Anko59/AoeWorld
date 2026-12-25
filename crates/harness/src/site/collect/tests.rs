@@ -282,7 +282,12 @@ fn the_collector_runs_devs_code_one_run_at_a_time_and_never_for_a_pull_request()
     let workflow = std::fs::read_to_string(path).unwrap();
     assert!(!workflow.contains("pull_request:") && !workflow.contains("pull_request_target"));
     assert!(workflow.contains("ref: dev"));
-    assert!(workflow.contains("group: site") && workflow.contains("cancel-in-progress: false"));
+    // Every run that collects waits in the one group `site`; only the runs that skip every job stand apart.
+    let group = "group: ${{ github.event_name == 'workflow_run' && (github.event.workflow_run.head_branch != 'dev' || github.event.workflow_run.event == 'pull_request') && format('site-skipped-{0}', github.run_id) || 'site' }}";
+    let collects = "if: ${{ github.event_name != 'workflow_run' || (github.event.workflow_run.head_branch == 'dev' && github.event.workflow_run.event != 'pull_request') }}";
+    assert!(workflow.contains(group) && workflow.contains(collects));
+    assert_eq!(workflow.matches("group: ").count(), 1);
+    assert!(workflow.contains("cancel-in-progress: false"));
     assert!(workflow.contains("github.event.workflow_run.event != 'pull_request'"));
     // The token may push the data branch; it may not write issues, actions or pull requests.
     assert_eq!(workflow.matches("contents: write").count(), 1);
