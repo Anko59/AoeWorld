@@ -34,7 +34,7 @@ fn traffic_at_a_partial_route_end_keeps_the_distant_order_alive() {
         w.spawn_villager(PlayerId(0), WorldPosition::new(end.x + dx, end.y + dy))
             .unwrap();
     }
-    assert!(w.refine_unit_route(index, &mut order));
+    assert!(w.refine_unit_route(index, &mut order, &mut false));
     let join = w.units[index]
         .route
         .back()
@@ -84,7 +84,7 @@ fn a_local_detour_never_ends_further_from_the_next_leg() {
     order.waypoint = center(40, 24);
     let before = order;
     assert!(
-        !w.refine_unit_route(index, &mut order),
+        !w.refine_unit_route(index, &mut order, &mut false),
         "walked back to {:?} from {from:?}",
         order.waypoint
     );
