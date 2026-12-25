@@ -69,9 +69,10 @@ replayed window's; a window with no snapshot is still counted by replay.
 - **On a pull request**, by one line of its description, for instance
   `game-score-count: middle late` (any of `early`, `middle`, `late`). Its own
   prefix: a `game-score:` line explains a move. Those stage jobs build the
-  branch and the merge base with line tables and count both. The job has a
-  120-minute deadline, 300 on the late stage, whose counted play alone may
-  take two hours; the comment comes when the slowest ends.
+  branch and the merge base with line tables and count both. The job of
+  the early and middle stages has a 240-minute deadline, that of the late
+  stage 300, as its counted play alone may take two hours; the comment comes
+  when the slowest ends.
 - **Every day on `dev`**, by the daily full run of `ci.yml` (04:13 UTC), which
   sets `AOE_COUNT_STAGES=early,middle,late`: every stage of the newest list,
   counted by phase, in its stage jobs' outcome on the run page. At most two
