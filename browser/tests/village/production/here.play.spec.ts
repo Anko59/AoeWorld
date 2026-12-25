@@ -14,9 +14,9 @@ const men = (page: Page) => page.getByLabel("Number of men", { exact: true });
 const raise = (page: Page) =>
   page.getByRole("button", { name: "Raise the army" });
 const status = (page: Page) => page.locator("#units-here-status");
-async function setPlace(page: Page, y = 345) {
+async function setPlace(page: Page) {
   await page.getByRole("button", { name: "Set the place" }).click();
-  await page.mouse.click(635, y);
+  await page.mouse.click(635, 345);
   await expect(status(page)).toContainText("gather at the flag");
 }
 
@@ -44,7 +44,8 @@ fallbackTest(
     await expect(price.getByTitle("food")).toHaveText("150");
     await expect(price.getByTitle("gold")).toHaveText("60");
     await expect(price).toContainText(/a minute · food lasts/);
-    await setPlace(page, 374);
+    // North of the village: enemies of this scenario stand south of it.
+    await setPlace(page);
     await raise(page).click();
     await expect(page.locator("#stockpile-food")).toHaveText("9850");
     await expect(page.locator("#stockpile-gold")).toHaveText("9940");
