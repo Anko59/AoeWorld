@@ -315,8 +315,8 @@ make game-score-pr          # by hand: the same table, played on this machine (n
    commits with the same game code share one entry. A push to `dev` plays its game state unless an
    entry for the key exists, and uploads it as the artifact `game-score-<16 digits of the key>`
    (30 days). A pull request looks for the artifact of its merge base's key, made by a run of
-   `dev` and not expired, and uses it. Only when there is none (the merge base's game code is new and
-   `dev` has not finished playing it) the job builds the merge base in a scratch worktree, into
+   `dev` and not expired, and uses it. It looks again just before it would build the merge base, as `dev` may have
+   finished meanwhile; that look takes only what that very commit made. Without one, the job builds the merge base in a scratch worktree, into
    the same `target/`, and plays it at one worker, then compares.
 5. **The comparison.** A table per scenario, always visible: one line per row of
    `gates/benchmark/rows.json` (costs first), one column per window, each cell the merge
