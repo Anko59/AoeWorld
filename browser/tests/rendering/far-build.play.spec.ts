@@ -214,6 +214,32 @@ test("a camp the player laid out is kept by the match and stands as it was drawn
   await expect(editor.locator(".camp-status")).toHaveText(
     "Something stands there already",
   );
+  // With the house still chosen, a drag moves the ground: the same point is other ground.
+  const drag = async (from: { x: number; y: number }, by: number) => {
+    await page.mouse.move(box.x + from.x, box.y + from.y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + from.x, box.y + from.y + by, { steps: 4 });
+    await page.mouse.up();
+  };
+  const bare = { x: 24, y: box.height * 0.86 };
+  await drag(bare, -box.height * 0.2);
+  await expect(editor.locator("li", { hasText: "House" })).toHaveText(
+    "11 × House",
+  );
+  await ground.click({ position: far });
+  await expect(editor.locator("li", { hasText: "House" })).toHaveText(
+    "12 × House",
+  );
+  // Beside it, along one side, the plan writes the free tiles between the two.
+  await ground.hover({
+    position: { x: far.x + box.height * 0.16, y: far.y + box.height * 0.08 },
+  });
+  await expect(ground).toHaveAttribute("data-gaps", /\d/);
+  await ground.press("ArrowDown");
+  await ground.click({ position: far });
+  await expect(editor.locator("li", { hasText: "House" })).toHaveText(
+    "13 × House",
+  );
   await editor.locator("input").fill("Front");
   await editor.getByRole("button", { name: "Save", exact: true }).click();
   await expect(editor.locator(".camp-status")).toContainText("Saved as");

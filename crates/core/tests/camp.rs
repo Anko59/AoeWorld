@@ -1,7 +1,7 @@
 //! War camps: what may stand where, and the orders that build one.
 use aoe_core::{
-    CAMP_REACH, Camp, CampOrder, CampPiece, CampRefusal, CampShape, CampSite, TileCoord,
-    camp_orders,
+    CAMP_REACH, Camp, CampGap, CampOrder, CampPiece, CampRefusal, CampShape, CampSite, TileCoord,
+    camp_gaps, camp_orders,
 };
 
 const BARRACKS: u8 = 1;
@@ -128,4 +128,64 @@ fn a_name_is_one_readable_line() {
         assert!(!Camp::new(name).valid(shape), "{name:?}");
     }
     assert!(Camp::new("Camp de l'Est").valid(shape));
+}
+
+/// The gaps round a barracks at 0, 0, as (from, to, tiles, passes).
+fn gaps_round(kind: u8, others: &[(u8, i32, i32)]) -> Vec<CampGap> {
+    let site = |kind, x, y| CampSite {
+        kind,
+        at: at(x, y),
+        turned: false,
+    };
+    let sites: Vec<_> = others.iter().map(|&(k, x, y)| site(k, x, y)).collect();
+    camp_gaps(&sites, site(kind, 0, 0), shape, |_, rect| Some(rect))
+}
+
+#[test]
+fn free_tiles_are_told_to_the_nearest_neighbour_on_each_side() {
+    // Two tiles before it along x, one behind it, and one more hidden further out.
+    let gaps = gaps_round(
+        BARRACKS,
+        &[(BARRACKS, -5, 0), (BARRACKS, 4, 0), (BARRACKS, 9, 0)],
+    );
+    let told: Vec<_> = gaps.iter().map(|gap| (gap.tiles, gap.passes)).collect();
+    assert_eq!(told, [(2, true), (1, true)]);
+    assert_eq!((gaps[0].from, gaps[0].to), ([0, 3], [-4, 3]));
+    assert_eq!((gaps[1].from, gaps[1].to), ([6, 3], [8, 3]));
+    // One that only stands across the corner is beside no wall of it.
+    assert!(gaps_round(BARRACKS, &[(BARRACKS, 4, 4)]).is_empty());
+}
+
+#[test]
+fn two_neighbours_on_one_side_have_a_number_each_and_touching_ones_shut_the_way() {
+    let gaps = gaps_round(BARRACKS, &[(BARRACKS, -2, 3), (BARRACKS, 1, 5)]);
+    let told: Vec<_> = gaps.iter().map(|gap| (gap.tiles, gap.passes)).collect();
+    assert_eq!(told, [(0, false), (2, true)]);
+    assert_eq!(gaps[0].from, [1, 6]);
+    assert_eq!(gaps[1].to, [4, 10]);
+}
+
+#[test]
+fn walls_and_gates_close_up_but_a_house_against_a_wall_shuts_the_way() {
+    let wall = [(STONE, -1, 0), (STONE, 4, 0)];
+    assert!(gaps_round(GATE, &wall).is_empty());
+    assert!(gaps_round(STONE, &[(BARRACKS, 2, 0)]).is_empty());
+    let gaps = gaps_round(BARRACKS, &wall);
+    let told: Vec<_> = gaps.iter().map(|gap| (gap.tiles, gap.passes)).collect();
+    assert_eq!(told, [(0, false), (1, true)]);
+}
+
+#[test]
+fn ground_that_units_walk_over_never_shuts_the_way() {
+    let farm = CampSite {
+        kind: BARRACKS,
+        at: at(3, 0),
+        turned: false,
+    };
+    let own = CampSite {
+        at: at(0, 0),
+        ..farm
+    };
+    let gaps = camp_gaps(&[farm], own, shape, |_, _| None);
+    assert_eq!((gaps[0].tiles, gaps[0].passes), (0, true));
 }
