@@ -15,9 +15,11 @@ pub(crate) struct Finalist {
     pub(crate) id: String,
     pub(crate) name: String,
     author: String,
-    /// The share of the other realms it outlasted.
-    outlasts: f64,
-    today_outlasts: f64,
+    /// What its games gave it on average, in what the final's `measure` names.
+    own: f64,
+    today: f64,
+    /// How likely it is the strongest of all, where the final asked that.
+    chance_first: Option<f64>,
     lead: f64,
     range: [f64; 2],
     starts: u64,
@@ -34,6 +36,11 @@ pub(crate) struct Final {
     games: u64,
     pub(crate) chosen: String,
     rule: String,
+    /// What was counted: "Fitness".
+    measure: String,
+    /// What was changed while it ran, and why.
+    #[serde(deserialize_with = "tolerant")]
+    changes: Vec<String>,
     limits: String,
     #[serde(deserialize_with = "tolerant")]
     pub(crate) all_starts: Vec<Finalist>,
@@ -61,8 +68,12 @@ pub(crate) fn read(from: &Path, user: &str, skipped: &mut usize) -> std::io::Res
             &mut one.ended,
             &mut one.chosen,
             &mut one.rule,
+            &mut one.measure,
             &mut one.limits,
         ] {
+            *text = clean(text, user);
+        }
+        for text in &mut one.changes {
             *text = clean(text, user);
         }
         for rows in [&mut one.all_starts, &mut one.worst_third_of_starts] {

@@ -167,7 +167,7 @@ minutes old.
   (`tournament/live.rs`); an entry of an unexpected shape is left out alone.
 - `final-round-<n>.json` (`tournament/finals.rs`) is the settled result of a round's final: the newest stands under the
   leader of the live rating, and an AI of a final is never shown as out, also when the league keeps another one that plays alike.
-- `final` in `status.json` (`round`, `result_by`, `ais`, `games`, `of_games`) announces a final being played; its result replaces it.
+- `final` in `status.json` (`round`, `ais`, `games`, `of_games`) announces a final being played; its result replaces it.
 - The live rating is ordered by the lower end of each range, so one lucky game never leads.
 - `cost.server_load` and `cost.server_load_per_unit` compare with the game's own AI, which is 1; an AI without them shows "not measured yet".
 - A figure that no AI has (server load before it is measured, games won outright) is not shown at all.

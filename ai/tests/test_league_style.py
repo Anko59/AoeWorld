@@ -1,0 +1,71 @@
+"""How two ways of playing are told apart."""
+
+import gzip
+import json
+import random
+
+from test_league import card, minute, root  # noqa: F401 (a fixture)
+
+from league import games, league, store, style
+
+
+def test_a_copy_is_the_same_style_and_a_different_plan_is_not():
+    rush = [minute(m, Villager=8, Barracks=2, Militia=5 + m) for m in range(3, 30)]
+    boom = [minute(m, Villager=20 + 3 * m, TownCenter=3, Steward=2, Market=1) for m in range(3, 30)]
+    first, second = style.measure(rush, 0, 10), style.measure(boom, 0, 10)
+    assert style.distance(first, style.measure(rush, 0, 10)) == 0
+    assert style.distance(first, second) > 2 * style.NEAR
+
+
+def test_a_new_style_survives_while_weak_and_a_copy_must_clearly_win():
+    rush = style.measure([minute(m, Barracks=2, Militia=5 + m) for m in range(3, 30)], 0, 10)
+    boom = style.measure([minute(m, Villager=90, TownCenter=3, Steward=2) for m in range(3, 30)], 0, 10)
+    pool = [card("rush", "1", style=rush), card("copy", "2", style=rush), card("boom", "3", style=boom)]
+    kept, dropped = style.keep(pool, {"rush": (1600, 50), "copy": (1640, 50), "boom": (1200, 50)}, 5)
+    assert kept == {"rush", "boom"} and dropped == {"copy": "rush"}
+    kept, dropped = style.keep(pool, {"rush": (1600, 50), "copy": (1700, 50), "boom": (1200, 50)}, 5)
+    assert kept == {"copy", "boom"} and dropped == {"rush": "copy"}
+
+
+def test_play_that_looks_alike_is_no_copy_when_single_starts_tell_it_apart(root):
+    chance = random.Random(3)
+
+    def starts(count, knights):
+        rows = [[minute(m, Knight=chance.randrange(5, 15) + knights, Camel=chance.randrange(5, 15)) for m in range(3, 80)] for _ in range(count)]
+        return [style.measure(row, 0, 10) for row in rows]
+
+    one, same, other = starts(24, 0), starts(24, 0), starts(24, 9)
+    assert not style.apart(one, same) and style.apart(one, other)
+    assert style.apart(one, same[:19]), "too few starts to call it a copy"
+    pool = [card("old", "1", style=style.mean(one)), card("new", "2", style=style.mean(other))]
+    held = {"old": (0.1, 0.05), "new": (0.1, 0.05)}
+    assert style.distance(pool[0]["style"], pool[1]["style"]) < style.NEAR and style.keep(pool, held, 5)[1] == {"new": "old"}
+    judge = league.League()
+    judge.styles = {"old": one, "new": other}
+    assert style.keep(pool, held, 5, told=judge.told)[1] == {} and len(judge.differ) == 1
+
+
+def test_the_noise_between_maps_is_no_style():
+    # One AI whose army depends on the map, another that always rides.
+    foot = [style.measure([minute(m, Militia=9) for m in range(3, 30)], 0, 10)]
+    bows = [style.measure([minute(m, Archer=9) for m in range(3, 30)], 0, 10)]
+    ride = [style.measure([minute(m, Knight=9) for m in range(3, 30)], 0, 10)]
+    spread = style.spread({"mixed": (foot + bows) * 4, "rider": ride * 8})
+    first, second = style.mean(foot * 5 + bows * 3), style.mean(foot * 3 + bows * 5)
+    assert style.distance(first, second, spread, (8, 8)) < 0.75 * style.distance(first, second)
+    assert style.distance(first, second, spread, (8, 8)) < style.NEAR
+    assert style.distance(first, style.mean(ride), spread, (8, 8)) > style.NEAR
+
+
+def test_buildings_are_no_soldiers():
+    assert style.branch("ArcheryRange") is None and style.branch("WatchTower") is None
+    assert style.branch("CavalryArcher") == "archers" and style.branch("CannonGalleon") == "navy"
+
+
+def test_a_game_stored_with_other_numbers_is_measured_again(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "GAMES", tmp_path)
+    series = [minute(m, Knight=9) for m in range(3, 30)]
+    with gzip.open(tmp_path / "old.json.gz", "wt") as out:
+        json.dump({"result": {"series": series}}, out)
+    old = {"id": "old", "seats": ["a"], "styles": [{"uses_Nobody": 1.0}]}
+    assert games.measured(old)["styles"] == [style.measure(series, 0, 10)]
