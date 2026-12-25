@@ -5,7 +5,9 @@ impl GameWorld {
     pub(super) fn refine_work_detour(&mut self, index: usize, order: &mut MovementOrder) -> bool {
         // Half-tile edges cover four tiles in each direction with the same
         // 289 lattice nodes and exact swept-body checks as ordinary refinement.
-        let Some(mut path) = self.local_search(index, order.destination, true, STEP * 2) else {
+        let Some(mut path) =
+            self.local_search(index, order.destination, true, STEP * 2, &mut false)
+        else {
             return false;
         };
         let from = self.units[index].state.position;

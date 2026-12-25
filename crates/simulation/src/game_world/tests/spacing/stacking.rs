@@ -177,3 +177,43 @@ fn piles_spread_as_if_one_body_decided_after_the_other() {
 fn piles_with_gatherers_spread_as_if_one_body_decided_after_the_other() {
     spreads_as_if_in_turn(true);
 }
+
+/// A step judged among bodies looked up once answers as its own sweep does:
+/// `step_around_clear` compares the two in every test build. Beside a tile too
+/// full to read, nothing is looked up and the sweep decides.
+#[test]
+fn steps_among_bodies_looked_up_once_answer_as_their_sweeps() {
+    let mut w = world();
+    w.set_fog_disabled(true);
+    let mut ids = mixed(&mut w, 0, 30, (30, 30), 1);
+    ids.extend(mixed(&mut w, 1, 30, (31, 31), 1));
+    ids.extend(mixed(&mut w, 0, 20, (60, 60), 0));
+    let walking = ids.iter().step_by(4).copied().collect::<Vec<_>>();
+    for id in walking {
+        w.issue_move(id, at(34, 34)).unwrap();
+    }
+    run(&mut w, 12);
+    let mut answers = [0; 2];
+    for &id in &ids {
+        let index = w.lookup[&id];
+        let from = w.units[index].state.position;
+        let cells = w.collisions.neighborhood(from, false, 0);
+        let around = w.bodies_around(index, 512, &cells).unwrap();
+        for dx in (-512..=512).step_by(64) {
+            for dy in (-512..=512).step_by(64) {
+                if (dx, dy) != (0, 0) {
+                    let to = WorldPosition::new(from.x + dx, from.y + dy);
+                    answers[usize::from(w.step_around_clear(index, to, &around))] += 1;
+                }
+            }
+        }
+    }
+    assert!(answers.iter().all(|&n| n > 1000), "{answers:?}");
+
+    let crowded = mixed(&mut w, 0, 40, (80, 80), 0)[0];
+    let index = w.lookup[&crowded];
+    let cells = w
+        .collisions
+        .neighborhood(w.units[index].state.position, false, 0);
+    assert!(w.bodies_around(index, 512, &cells).is_none());
+}

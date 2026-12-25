@@ -240,8 +240,9 @@ impl GameWorld {
             return false;
         }
         let mut count = 1;
-        self.collisions.blocked(
+        self.collisions.blocked_in(
             (at, 1536),
+            super::collision::window(at, 1536),
             false,
             self.tick.0,
             &self.group_work,
