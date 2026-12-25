@@ -11,7 +11,11 @@ pub(super) mod theme;
 #[path = "units.rs"]
 mod units;
 
-pub(super) const HERO_PORTRAITS: [i16; 4] = [432, 200, 198, 170];
+/// The squad cards' four officers, then the units of `web/interface/menu/manager-icons.js`.
+pub(super) const HERO_PORTRAITS: [i16; 19] = [
+    432, 200, 198, 170, 838, 1040, 1037, 686, 1183, 165, 203, 171, 706, 167, 1269, 844, 430, 781,
+    439,
+];
 
 pub(super) fn actors(install: &Path) {
     let graphics = install.join("resources/_common/drs/graphics");
@@ -130,7 +134,7 @@ pub(super) fn actors(install: &Path) {
         fs::write(path.join(file), super::dds()).unwrap();
     }
     native_interface(install);
-    // Squad cards resolve native hero portraits independently of actor timelines.
+    // Squad cards and managers resolve native hero portraits independently of actor timelines.
     for id in HERO_PORTRAITS {
         fs::write(
             install.join(format!("widgetui/textures/ingame/units/{id}_50730.dds")),
