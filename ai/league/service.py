@@ -388,7 +388,7 @@ class Service:
         while self.room("game"):
             running = [g.spec for g, _ in self.games if g.spec["purpose"] != "practice"]
             ranked = sum(spec["purpose"] == "league" for spec in running)
-            full = ranked >= self.workers - (KEPT_FREE if self.mutators else 0)
+            full = ranked >= max(1, self.workers - (KEPT_FREE if self.mutators else 0))  # one also on a narrow machine
             spec = self.league.next_trial(running) or (None if full else self.league.next_game(running))
             if not spec:
                 break

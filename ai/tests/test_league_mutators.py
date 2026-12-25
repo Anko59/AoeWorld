@@ -84,9 +84,10 @@ def test_a_restart_gives_unfinished_jobs_back_and_keeps_what_was_ready(root):  #
 def test_ranked_games_leave_places_for_the_mutators_at_work(monkeypatch):
     monkeypatch.setattr(service, "free_memory", lambda: 9000)
     monkeypatch.setattr(service.shutil, "disk_usage", lambda path: SimpleNamespace(free=1 << 40))
-    for at_work, ranked in (([object()] * 4, 7 - service.KEPT_FREE), ([], 7)):
+    # With two places the authors would otherwise take both, and no ranked game ever started.
+    for places, at_work, ranked in ((7, [object()] * 4, 7 - service.KEPT_FREE), (7, [], 7), (2, [object()] * 3, 1), (1, [object()], 1)):
         busy = service.Service.__new__(service.Service)
-        busy.games, busy.builds, busy.mutators, busy.workers, busy.guest = [], [], at_work, 7, False
+        busy.games, busy.builds, busy.mutators, busy.workers, busy.guest = [], [], at_work, places, False
         busy.basics = lambda: True
         busy.league = SimpleNamespace(next_trial=lambda running: None, next_game=lambda running: {"purpose": "league"})
         busy.start = lambda spec, busy=busy: busy.games.append((SimpleNamespace(spec=spec), None))
