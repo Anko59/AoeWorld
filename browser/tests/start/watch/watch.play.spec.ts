@@ -37,9 +37,7 @@ test("the main menu offers no game that may not be watched", async ({
   await expect(page.locator("#main-menu")).toBeVisible();
   // The button starts disabled: ask once more, so the menu has had its answer.
   await page.evaluate(() => fetch("/spectate").then(() => undefined));
-  await expect(
-    page.getByRole("button", { name: "Watch Game" }),
-  ).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Watch Game" })).toBeDisabled();
 });
 
 test("a spectator who leaves does not end the match", async ({ page }) => {
