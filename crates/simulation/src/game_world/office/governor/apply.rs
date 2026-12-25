@@ -41,7 +41,7 @@ impl GameWorld {
                 Err(error) if order => self.alert_governor_order(id, Some(error)),
                 _ => {}
             },
-            Action::Build(at, builder) => {
+            Action::Build(at, builder, order) => {
                 // Two Governors can choose the same worker on a shared phase.
                 if builder.is_none_or(|id| !self.economy.builders.contains_key(&id))
                     && self
@@ -57,6 +57,12 @@ impl GameWorld {
                     self.economy
                         .offices
                         .governor_acted(GovernorAct::CentreFunded);
+                    // The site may lie too far from the owner's click to be found again: the
+                    // order is done with the foundation, or the next visit would lay another.
+                    if order {
+                        self.alert_governor_order(id, None);
+                        self.economy.offices.clear_intent(id);
+                    }
                 }
             }
             Action::Garrison(vassal, castle) => {
