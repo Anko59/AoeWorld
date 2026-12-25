@@ -1,7 +1,7 @@
 // Pictures of the published site at the width of a phone, and what is hard to read there
 // (docs/site.md). Opens public pages only. Writes PNGs and report.md into reports/site-pictures;
 // fails when a page does not open or its script fails, never for a finding.
-/* global process, console, document, getComputedStyle, innerWidth, URL */
+/* global process, console, document, getComputedStyle, URL */
 import { chromium } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 
@@ -10,31 +10,43 @@ const out = "../reports/site-pictures";
 const WIDTH = 390;
 const SLICE = 1700;
 const SLICES = 6;
+/** The tournament draws its page from results; without any it says so. */
+const VIEW = "#view section, #view .empty";
 const PAGES = [
-  { name: "index", path: "index.html" },
-  { name: "changes", path: "changes.html" },
-  { name: "unseen", path: "unseen.html" },
-  { name: "ai", path: "ai.html", ready: "#view section" },
+  ...[
+    "index",
+    "changes",
+    "unseen",
+    "stage-early",
+    "stage-middle",
+    "stage-late",
+    "cost",
+    "browser",
+    "ci",
+    "delivery",
+    "contributors",
+  ].map((name) => ({ name, path: `${name}.html` })),
+  { name: "ai", path: "ai.html", ready: VIEW },
   {
     name: "ai-workshop",
     path: "ai.html#/workshop",
-    ready: "#view section",
+    ready: VIEW,
     shows: "Kinds of games",
   },
-  { name: "ai-families", path: "ai.html#/families", ready: "#view section" },
-  { name: "ai-agents", path: "ai.html#/agents", ready: "#view section" },
-  { name: "ai-games", path: "ai.html#/games", ready: "#view section" },
+  { name: "ai-families", path: "ai.html#/families", ready: VIEW },
+  { name: "ai-agents", path: "ai.html#/agents", ready: VIEW },
+  { name: "ai-games", path: "ai.html#/games", ready: VIEW },
   {
     name: "ai-one",
     path: "ai.html",
-    ready: "#view section",
+    ready: VIEW,
     open: ".leader-card a",
     shows: "On land and across water",
   },
 ];
 
-/** Runs in the page: what a reader with a phone struggles with, by kind. */
-function inspect() {
+/** Runs in the page: what a reader with a phone `wide` pixels wide struggles with, by kind. */
+function inspect(wide) {
   const found = {};
   const add = (kind, text) => {
     (found[kind] ??= new Set()).add(text);
@@ -73,10 +85,30 @@ function inspect() {
         return at !== document.body && at !== document.documentElement;
     return false;
   };
+  // Text for screen readers alone is kept in a box of one pixel.
+  const unseen = (element) => {
+    if (
+      !element.checkVisibility({
+        opacityProperty: true,
+        visibilityProperty: true,
+      })
+    )
+      return true;
+    for (let at = element; at; at = at.parentElement) {
+      const { width, height } = at.getBoundingClientRect();
+      if (
+        width <= 1 &&
+        height <= 1 &&
+        getComputedStyle(at).overflowX !== "visible"
+      )
+        return true;
+    }
+    return false;
+  };
   for (const element of document.body.querySelectorAll("*")) {
     const box = element.getBoundingClientRect();
     const style = getComputedStyle(element);
-    if (!box.width || !box.height || style.visibility === "hidden") continue;
+    if (!box.width || !box.height || unseen(element)) continue;
     const text = [...element.childNodes].some(
       (node) => node.nodeType === 3 && node.textContent.trim(),
     );
@@ -103,7 +135,8 @@ function inspect() {
     if (wider && /auto|scroll/.test(style.overflowX))
       add("scrolls sideways", named(element));
     if (wider && style.overflowX === "hidden") add("cut off", says(element));
-    if (box.right > innerWidth + 2 && !scrolls(element))
+    // Not innerWidth: a phone's grows with what is too wide.
+    if (box.right > wide + 2 && !scrolls(element))
       add("past the edge", says(element));
   }
   return {
@@ -129,10 +162,11 @@ async function picture(browser, { name, path, ready, open, shows }) {
     });
     if (!answer?.ok()) throw new Error(`answered ${answer?.status()}`);
     if (ready) await page.locator(ready).first().waitFor({ timeout: 15_000 });
-    if (open) await page.locator(open).first().click();
+    const link = open && page.locator(open).first();
+    if (link && (await link.count())) await link.click();
     // Pictures and fonts of the page, not a state to wait for.
     await page.waitForTimeout(1_500);
-    const seen = await page.evaluate(inspect);
+    const seen = await page.evaluate(inspect, WIDTH);
     if (shows && !(await page.getByText(shows).first().isVisible()))
       seen.found.push(["not shown", [shows]]);
     for (let at = 0; at < SLICES && at * SLICE < seen.height; at += 1)
@@ -162,7 +196,9 @@ await browser.close();
 
 const report = pages.flatMap(({ name, width, height, errors, found }) => [
   `## ${name}`,
-  `${width} px wide on a ${WIDTH} px phone, ${height} px tall`,
+  ...(width
+    ? [`${width} px wide on a ${WIDTH} px phone, ${height} px tall`]
+    : []),
   ...errors.map((error) => `- ERROR ${error}`),
   ...found.flatMap(([kind, all]) => [
     `- ${kind}: ${all.length}`,
