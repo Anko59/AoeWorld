@@ -46,10 +46,12 @@ fn village() -> (GameWorld, EntityId, EntityId) {
     (world, scout, center)
 }
 
-/// The first flat map, from the default seed on, with a reachable `kind`, and a
+/// The first flat map, from this thread's seed on, with a reachable `kind`, and a
 /// villager beside it: a quarter of the gold cells hold no patch.
 fn resource_world(kind: ResourceKind) -> (GameWorld, ResourceNode, EntityId) {
-    let first = aoe_map::MapRequest::default().seed;
+    let first = crate::game_world::terrain_fixtures::FLAT_SEED
+        .get()
+        .unwrap_or(aoe_map::MapRequest::default().seed);
     (first..first + 16)
         .find_map(|seed| resource_world_seeded(kind, seed))
         .unwrap_or_else(|| panic!("fixture needs an accessible resource of {kind:?}"))

@@ -13,6 +13,8 @@ mod pages;
 pub use measurement::{
     measurement_starting_kit, measurement_tower, measurement_world, reset_measurement_actors,
 };
+#[cfg(test)]
+pub(crate) use pages::FLAT_SEED;
 pub(crate) use pages::flat_fixture;
 #[cfg(test)]
 pub(crate) use pages::flat_fixture_seeded;

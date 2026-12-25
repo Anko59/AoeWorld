@@ -115,16 +115,10 @@ fn real_carried_garrison_food_counts_as_income_once() {
         group.w.advance_garrisons(&mut Vec::new());
         assert!(group.w.steward_status(group.local).is_some());
     }
-    let mut ran = false;
-    for _ in 0..20 {
-        deposited.w.advance();
-        control.w.advance();
-        if deposited.w.steward_work().domains == 1 && control.w.steward_work().domains == 1 {
-            ran = true;
-            break;
-        }
-    }
-    assert!(ran);
+    // Not the first visit: with a villager out on the main road between the
+    // towns, that one can end without a decision.
+    first_local_pass(&mut deposited);
+    first_local_pass(&mut control);
     assert!(
         assigned(
             &deposited.w,

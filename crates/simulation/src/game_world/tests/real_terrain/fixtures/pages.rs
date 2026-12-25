@@ -1,8 +1,14 @@
 //! Pure prepared-page construction, also used by economy fixtures.
 use aoe_map::*;
 
+thread_local! {
+    /// Another flat map than the usual one, for the worlds this thread makes.
+    pub(crate) static FLAT_SEED: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
+}
+
 pub(crate) fn flat_fixture(ocean: bool) -> (MapPackage, Vec<ElevationPage>, Vec<WaterPage>) {
-    flat_fixture_seeded(ocean, MapRequest::default().seed)
+    let seed = FLAT_SEED.get().unwrap_or(MapRequest::default().seed);
+    flat_fixture_seeded(ocean, seed)
 }
 
 pub(crate) fn flat_fixture_seeded(
