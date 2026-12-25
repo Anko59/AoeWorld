@@ -81,6 +81,25 @@ impl GameWorld {
         Some((production.ready_credits(self.tick.0, remaining, threshold) / threshold) as u16)
     }
 
+    /// Whether a complete field can give all the food it has left within so
+    /// many seconds: what lies ready on it and what it grows until then.
+    pub(crate) fn farm_ends_within(&self, farm: EntityId, seconds: u64) -> bool {
+        let field = self.economy.buildings.get(&farm);
+        let field = field.filter(|b| b.is_complete() && b.kind == BuildingKind::Farm);
+        let Some(left) = field.and_then(|b| b.food_remaining) else {
+            return false;
+        };
+        self.economy
+            .farm_production
+            .get(&farm)
+            .is_some_and(|growth| {
+                let hz = u64::from(self.config.tick_hz);
+                let threshold = hz * CREDITS_PER_FOOD_PER_HZ;
+                let ready = growth.ready_credits(self.tick.0, left, threshold);
+                u64::from(left) * threshold <= ready + growth.rate * hz * seconds
+            })
+    }
+
     /// Deliver up to a load of ready food from one plot in one visit.
     /// No time passes between pieces of the same load, so a single
     /// accrual also keeps the exact sub-unit production remainder.

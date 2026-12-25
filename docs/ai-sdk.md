@@ -235,9 +235,10 @@ Known resources may be in explored fog; undiscovered targets are refused.
 
 `client.farm_reseed(mill, add=True)` prepays one farm rebuild at an owned,
 completed Mill; `add=False` removes and refunds one. Buildings expose
-`farm_reseeds`. Rust sends `Order::FarmReseed { building, add }`. The example
-AI keeps a configurable reserve once it has farms, preserving its house wood
-reserve and waiting for the server's count before adding another entry.
+`farm_reseeds` and, for farms, `food_remaining`. Rust sends
+`Order::FarmReseed { building, add }`. The example AI pays one for each farm in
+its last minute, preserving its house wood reserve and waiting for the server's
+count before adding another entry.
 
 `client.auto_scout(unit, enabled=True)` toggles server-owned cavalry exploration;
 `Unit.auto_scout` reflects the authoritative state. Rust uses

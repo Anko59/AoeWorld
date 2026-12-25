@@ -73,6 +73,8 @@ pub struct RouteMetrics {
     pub(crate) woodlot_returns: u64,
     pub(crate) distant_timber: u64,
     pub(crate) woodlot_paid: u64,
+    pub(crate) fields_prepaid: u64,
+    pub(crate) fields_left: u64,
     pub(crate) labour_neighbours: u64,
     pub(crate) labour_rounds: u64,
     pub(crate) labour_wakes: u64,

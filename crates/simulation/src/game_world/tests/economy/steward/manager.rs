@@ -161,7 +161,7 @@ fn manager_builds_a_mill_and_farms_and_prepays_normal_reseeds() {
         .player_buildings_of(PlayerId(0), BuildingKind::Mill)
         .find(|b| b.is_complete())
         .unwrap();
-    assert!(mill.farm_reseeds > 0);
+    assert_eq!(mill.farm_reseeds, 0, "no field needs one yet");
     let farm = w
         .player_buildings_of(PlayerId(0), BuildingKind::Farm)
         .find(|b| b.is_complete())
@@ -174,14 +174,14 @@ fn manager_builds_a_mill_and_farms_and_prepays_normal_reseeds() {
         .unwrap()
         .id;
     assert_eq!(w.steward_controller(farmer), Some(steward));
-    w.building_mut(farm).unwrap().food_remaining = Some(0);
+    w.building_mut(farm).unwrap().food_remaining = Some(20);
     // A direct state edit, not an event: wake the dozing farmer by hand.
     w.economy
         .gatherers
         .wake_target(crate::game_world::economy::WorkTarget::Farm(farm));
     advance(&mut w, 2_000);
     assert!(
-        w.building(farm).unwrap().food_remaining.unwrap() > 0,
+        w.building(farm).unwrap().food_remaining.unwrap() > 20,
         "normal reseed rebuilt the same plot"
     );
 }
