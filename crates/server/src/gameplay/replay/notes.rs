@@ -2,7 +2,7 @@
 //! Later any page shows them without the game being played again (docs/spectator.md).
 use super::Result;
 use crate::GameplayService;
-use crate::gameplay::{Session, Slot, sight::Sight};
+use crate::gameplay::{Session, Slot, Subscription, sight::Sight};
 use crate::gameplay::{
     diplomacy, economy, fanout::subscription::Delivery, minimap, relics, wildlife,
 };
@@ -70,11 +70,16 @@ impl Note {
         })
     }
 
-    /// This note as the answer to the view of `region` a page asked for as `revision`.
-    fn seen_from(&self, revision: u64, region: TileRect) -> Vec<Message> {
+    /// This note as the answer to the view a page asked for. Far out a page holds every building of
+    /// the map, as in a live game: its region may be narrower than the map.
+    fn seen_from(&self, asked: Subscription) -> Vec<Message> {
+        let Subscription {
+            revision, region, ..
+        } = asked;
         let tick = self.tick;
         let here = |at: aoe_core::WorldPosition| region.contains(at.tile_floor());
-        let within = |b: &&GameplayBuildingState| economy::overlaps(b.footprint, region);
+        let within =
+            |b: &&GameplayBuildingState| !asked.unit_zoom || economy::overlaps(b.footprint, region);
         let units = self.units.iter().filter(|u| here(u.position));
         let buildings = self.buildings.iter().filter(within);
         let mut shown = Message::view(
@@ -120,8 +125,9 @@ impl Note {
 
     /// Sends a page its part, when it said where it looks.
     pub(in crate::gameplay) fn show(&self, session: &mut Session) {
-        if let Some(asked) = session.asked {
-            let view = self.seen_from(asked.revision, asked.region);
+        if let Some(asked) = session.asked.take().or(session.subscription) {
+            session.subscription = Some(asked);
+            let view = self.seen_from(asked);
             let delivery = &mut session.subscription_delivery;
             // A page that is gone is taken off by its own connection.
             Delivery::offer(delivery, &session.sender, Box::new(view.into_iter()));

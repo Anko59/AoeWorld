@@ -46,6 +46,18 @@ fn snapshot(view: &[Message]) -> (u64, Tick, usize) {
         .unwrap()
 }
 
+fn towns(view: &[Message]) -> usize {
+    view.iter()
+        .map(|message| match message {
+            Message::Snapshot { buildings, .. } => buildings.len(),
+            Message::Tick {
+                changed_buildings, ..
+            } => changed_buildings.len(),
+            _ => 0,
+        })
+        .sum()
+}
+
 /// A noted game is the same game, and a page of a server that stands still is shown any note of it,
 /// earlier or later than the one before, then the game again.
 #[tokio::test(flavor = "multi_thread")]
@@ -87,7 +99,16 @@ async fn a_page_is_shown_the_noted_map_without_the_game_being_played() {
     let shown = read(&mut told);
     assert_eq!(snapshot(&shown), (7, Tick(600), units));
     assert!(shown.iter().any(|m| matches!(m, Message::Holdings { .. })));
-    // Moving the camera, and the clock of the game that stands, leave it at the note.
+    // Moving the camera, and the clock of the game that stands, leave it at the note;
+    // the page also learns, once, which trees and mines stand, or it would draw none.
+    service.settle_paused().await;
+    let stands = read(&mut told);
+    assert!(!stands.is_empty());
+    assert!(
+        stands
+            .iter()
+            .all(|m| matches!(m, Message::ResourceState(_)))
+    );
     service.settle_paused().await;
     assert!(read(&mut told).is_empty());
     service.subscribe(session, 8, whole, false).await;
@@ -120,7 +141,17 @@ async fn a_page_is_shown_its_own_part_of_a_wide_map() {
     assert_eq!(note.animals.len(), world.animals().count());
     // Two halves of the map show every unit and animal once.
     let halves = [(0, 320), (320, 320)].map(|(x, wide)| {
-        let half = note.seen_from(3, TileRect::from_xywh(x, 0, wide, 640));
+        let mut asked = Subscription {
+            revision: 3,
+            region: TileRect::from_xywh(x, 0, wide, 640),
+            unit_zoom: true,
+        };
+        let half = note.seen_from(asked);
+        // Far out each half shows the towns of the whole map.
+        asked.unit_zoom = false;
+        let far = note.seen_from(asked);
+        assert!(towns(&half) < note.buildings.len());
+        assert_eq!(towns(&far), note.buildings.len());
         let animals = half.iter().find_map(|m| match m {
             Message::WildlifeState { animals, .. } => Some(animals.len()),
             _ => None,

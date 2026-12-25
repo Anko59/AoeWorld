@@ -44,7 +44,8 @@ line names.
   film of the map needs no second play. The pages stay at the note, wherever
   their cameras go, until the game goes on. They connect again before the first
   note, before an earlier one and when the game goes on. A note does not hold
-  how much wood or gold is left.
+  how much wood or gold is left: the forests and mines shown are those of the
+  moment at which the game stands.
 - Move through it: *Go there* runs forward to a minute as fast as the server
   can. Going back starts again from the save.
 - Soon near a minute: `POST /spectate/seek` with `{"tick": 9000, "saved": true}`
