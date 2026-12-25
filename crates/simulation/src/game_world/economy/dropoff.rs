@@ -129,14 +129,7 @@ pub(crate) enum TripSite {
     Water((TileCoord, ResourceKind)),
 }
 
-/// Squared distance from `tile` to the closest tile of the ring around `rect`.
-pub(super) fn ring_distance(rect: TileRect, tile: TileCoord) -> u64 {
-    let ring = TileCoord::new(
-        tile.x.clamp(rect.min.x - 1, rect.max.x),
-        tile.y.clamp(rect.min.y - 1, rect.max.y),
-    );
-    distance_squared(tile, ring)
-}
+pub(super) use aoe_core::ring_distance;
 
 impl GameWorld {
     /// A building of `kind` of `player` was placed, finished, lost, taken or

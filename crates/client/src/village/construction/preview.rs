@@ -6,10 +6,10 @@ use std::collections::BTreeSet;
 
 #[inline(never)]
 pub(crate) fn show(client: &Client, units: &mut Vec<SceneUnit>) {
-    let Some((kind, at)) = client
+    let Some((kind, fields::Aim { at, beside })) = client
         .village
         .placement
-        .zip(client.pointer.and_then(|p| origin(client, p)))
+        .zip(client.pointer.and_then(|p| fields::aim(client, p)))
     else {
         super::super::building_panel::placement_update(&[], "");
         return;
@@ -37,7 +37,7 @@ pub(crate) fn show(client: &Client, units: &mut Vec<SceneUnit>) {
             f64::from(u8::from(span.valid())),
             tiles.len() as f64,
             red as f64,
-            f64::from(reason(client, kind, &tiles, &span)),
+            f64::from(reason(client, kind, &tiles, &span, beside)),
         ],
         "",
     );
@@ -98,12 +98,24 @@ fn ghost(
 }
 
 /// Index of the hint in `web/interface/buildings.js`; 0 is the general one.
-fn reason(client: &Client, kind: BuildingKind, tiles: &[TileCoord], span: &Span) -> u8 {
+fn reason(
+    client: &Client,
+    kind: BuildingKind,
+    tiles: &[TileCoord],
+    span: &Span,
+    beside: Option<bool>,
+) -> u8 {
     let wet = |tile: Option<&TileCoord>| {
         tile.and_then(|t| map::terrain_tile(client, t.x, t.y))
             .is_some_and(|ground| ground.water != aoe_map::WaterKind::None)
     };
-    if kind.is_wall() && span.valid() && span.laid() < tiles.len() {
+    if kind == BuildingKind::Farm {
+        match beside {
+            Some(false) => 8,
+            Some(true) => 9,
+            None => 10,
+        }
+    } else if kind.is_wall() && span.valid() && span.laid() < tiles.len() {
         7
     } else if kind != BuildingKind::Bridge || span.valid() {
         0

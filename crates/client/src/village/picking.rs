@@ -176,7 +176,7 @@ pub(in super::super) fn click(
     select::click(client, point, unit, add);
 }
 
-fn building_target(client: &Client, point: ScreenPoint) -> Option<(f64, EntityId)> {
+pub(super) fn building_target(client: &Client, point: ScreenPoint) -> Option<(f64, EntityId)> {
     Hover::new(client, point).building()
 }
 
