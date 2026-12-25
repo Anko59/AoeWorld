@@ -206,6 +206,7 @@ impl GameWorld {
             .as_ref()
             .and_then(|probe| probe.cache_span());
         self.invalidate_collision_caches(area);
+        self.reopen_attack_plans(area);
         if let Some(areas) = &mut self.collision_subscribers.opening {
             areas.push(area);
             return;
@@ -260,6 +261,7 @@ impl GameWorld {
             .as_ref()
             .and_then(|probe| probe.cache_span());
         self.invalidate_collision_caches(area);
+        self.discard_attack_plans();
         if let Some(areas) = &mut self.collision_subscribers.closing {
             areas.push(area);
             return;
@@ -311,7 +313,6 @@ impl GameWorld {
         }
         self.regions_changed(area);
         self.combat.ground.changed(area);
-        self.discard_attack_plans();
         self.clearance.invalidate(area);
     }
 

@@ -129,6 +129,7 @@ impl GameWorld {
                 self.combat.stats.attackers_waiting += 1;
             } else {
                 self.step_attacker(id, now, changed);
+                self.search_reopened(now);
             }
         }
         drop(span);
