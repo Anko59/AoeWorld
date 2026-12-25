@@ -152,6 +152,8 @@ pub(crate) struct Economy {
     pub(crate) scout_searches: IdTree,
     pub(crate) scout_cursor: Option<EntityId>,
     pub(crate) gatherers: gathering::Gatherers,
+    /// Only for the counter `steward_gather_repeats`. Never hashed or saved.
+    pub(crate) gather_refusals: gathering::RefusedPairs,
     pub(crate) work_positions: gathering::WorkPositions,
     /// Replay oracle switch: every gatherer steps every tick (sleep off).
     pub(crate) no_sleep: bool,

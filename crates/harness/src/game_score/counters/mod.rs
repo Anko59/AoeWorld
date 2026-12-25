@@ -206,6 +206,7 @@ impl Recorder {
                 stepped: unit.position != unit.previous_position,
                 goal,
                 in_group,
+                ordered: world.last_order_tick(unit.id),
                 moving: unit.moving || unit.planning,
                 fighting,
             };

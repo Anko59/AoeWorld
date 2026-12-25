@@ -2,7 +2,7 @@ import { expect } from "@playwright/test";
 import { mkdir, writeFile } from "node:fs/promises";
 import { test } from "../../server.js";
 import { gameAssets } from "../game-assets.js";
-import { centerVillage } from "./fixtures/resources.js";
+import { centerVillage, fitsAt } from "./fixtures/resources.js";
 
 test.use({ video: { mode: "on", size: { width: 1280, height: 720 } } });
 
@@ -107,16 +107,7 @@ test("villager build menu places a House and watches authoritative completion", 
     [850, 420],
     [640, 220],
   ] as const) {
-    await page.mouse.move(x, y);
-    await expect(page.locator("#scene")).toHaveAttribute(
-      "data-order-mode",
-      "build",
-    );
-    await page.waitForTimeout(300);
-    if (
-      (await page.locator("#scene").getAttribute("data-placement-valid")) ===
-      "true"
-    ) {
+    if (await fitsAt(page, x, y)) {
       await page.screenshot({
         path: "../.cache/client-shots/placement-preview.png",
       });
@@ -147,12 +138,12 @@ test("villager build menu places a House and watches authoritative completion", 
     await selectWorker(id === "mill" ? 1 : 0);
     await page.locator("#build-menu").click();
     await page.locator(`#build-${id}`).click();
-    const scene = page.locator("#scene");
+    await expect(page.locator("#scene")).toHaveAttribute(
+      "data-order-mode",
+      "build",
+    );
     for (const [x, y] of spots) {
-      await page.mouse.move(x, y);
-      await expect(scene).toHaveAttribute("data-order-mode", "build");
-      await page.waitForTimeout(300);
-      if ((await scene.getAttribute("data-placement-valid")) === "true") {
+      if (await fitsAt(page, x, y)) {
         await page.mouse.click(x, y);
         return;
       }

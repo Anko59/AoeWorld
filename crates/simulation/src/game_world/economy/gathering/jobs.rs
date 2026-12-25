@@ -339,7 +339,52 @@ pub(super) fn slot_capacity(kind: UnitKind) -> usize {
     (4 * (side / (2 * radius + 16))) as usize
 }
 
+/// Why a Steward's gather order was refused, as the counters name it.
+#[derive(Clone, Copy)]
+enum Refusal {
+    /// The node is exhausted or unknown.
+    Spent,
+    /// Outside the town's land, or not joined to the villager's part of it.
+    Outside,
+    Unreachable,
+    /// An armed enemy is near it.
+    Danger,
+    /// No free place to work at it, or no way to one.
+    Crowded,
+}
+/// The names of `Refusal`, in its order.
+pub(crate) const GATHER_REFUSALS: [&str; 5] =
+    ["spent", "outside", "unreachable", "danger", "crowded"];
+
+/// The last refusal of a villager at a node, by a hash of the two. Counted
+/// only: never saved, hashed or read by the game. Two pairs that share a slot
+/// replace each other, so repeats are counted low and never high.
+#[derive(Debug, Default)]
+pub(crate) struct RefusedPairs(Vec<u32>);
+
+impl RefusedPairs {
+    /// Whether this villager's last refusal in the slot was at this node.
+    fn repeats(&mut self, id: EntityId, node: u64) -> bool {
+        const SLOTS: usize = 1 << 16;
+        if self.0.is_empty() {
+            self.0 = vec![0; SLOTS];
+        }
+        let mixed = (node ^ u64::from(id.0).rotate_left(32)).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        let tag = (mixed as u32).max(1);
+        std::mem::replace(&mut self.0[(mixed >> 48) as usize], tag) == tag
+    }
+}
+
 impl GameWorld {
+    fn refuse_gather(&mut self, id: EntityId, node: u64, why: Refusal) -> EconomyError {
+        if self.economy.stewards.ordering.is_some() {
+            self.route_metrics.gather_refusals[why as usize] += 1;
+            let repeats = self.economy.gather_refusals.repeats(id, node);
+            self.route_metrics.gather_repeats += u64::from(repeats);
+        }
+        EconomyError::InvalidResource
+    }
+
     /// An expedition may leave the home circle. It still needs a reachable
     /// workplace, real stock and a free gatherer slot.
     pub(in super::super) fn gather_order(
@@ -349,6 +394,9 @@ impl GameWorld {
         node_id: u64,
         expedition: bool,
     ) -> Result<(), EconomyError> {
+        let steward = self.economy.stewards.ordering.is_some();
+        let timed = |world: &Self, name| steward.then(|| world.steward_span(name)).flatten();
+        let checking = timed(self, "steward_gather_check");
         let unit = self
             .unit(id)
             .filter(|u| u.hp > 0 && !self.embarked(u.id))
@@ -364,6 +412,7 @@ impl GameWorld {
         if unit.kind == UnitKind::FishingShip
             && self.fish_out_of_reach(player, node_id, unit.position.tile_floor())
         {
+            self.refuse_gather(id, node_id, Refusal::Unreachable);
             return Err(GameWorldError::Unreachable.into());
         }
         if !self.economy.gatherers.contains_key(&id)
@@ -377,8 +426,10 @@ impl GameWorld {
         let node = overlay
             .resource_by_id_with_cancel(generator, node_id, &|| false)
             .map_err(GameWorldError::Environment)?
-            .filter(|node| overlay.resource_available(*node))
-            .ok_or(EconomyError::InvalidResource)?;
+            .filter(|node| overlay.resource_available(*node));
+        let Some(node) = node else {
+            return Err(self.refuse_gather(id, node_id, Refusal::Spent));
+        };
         if (unit.kind == UnitKind::FishingShip
             && !matches!(
                 node.object,
@@ -388,15 +439,27 @@ impl GameWorld {
         {
             return Err(EconomyError::InvalidResource);
         }
-        if self.economy.stewards.automatic
-            && ((!expedition && !self.managed_target_allowed(id, position(node.tile)?))
-                || !self.walking_resource_reachable(id, node.tile)
-                || self.office_danger_at(player, node.tile))
-        {
-            return Err(EconomyError::InvalidResource);
+        if self.economy.stewards.automatic {
+            let why = if !expedition && !self.managed_target_allowed(id, position(node.tile)?) {
+                Some(Refusal::Outside)
+            } else if !self.walking_resource_reachable(id, node.tile) {
+                Some(Refusal::Unreachable)
+            } else if self.office_danger_at(player, node.tile) {
+                Some(Refusal::Danger)
+            } else {
+                None
+            };
+            if let Some(why) = why {
+                return Err(self.refuse_gather(id, node_id, why));
+            }
         }
+        drop(checking);
+        let _starting = timed(self, "steward_gather_start");
         // A refused order leaves the unit's current job alone.
-        self.begin_gather(id, node.id, node.tile, node.kind, None)?;
+        if let Err(error) = self.begin_gather(id, node.id, node.tile, node.kind, None) {
+            self.refuse_gather(id, node_id, Refusal::Crowded);
+            return Err(error);
+        }
         self.economy.builders.remove(&id);
         Ok(())
     }

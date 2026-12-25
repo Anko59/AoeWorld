@@ -10,8 +10,8 @@ mod sleep;
 
 #[test]
 fn late_game_workload_keeps_real_jobs_and_full_queues() {
-    let mut world = build(2, 1).unwrap();
-    let mut reference = build(2, 1).unwrap();
+    let mut world = build(2).unwrap();
+    let mut reference = build(2).unwrap();
     reference.set_work_sleep(false);
     // Unwatched trips are not exact by design (`gathering::remote`).
     world.set_unwatched_trips(false);
@@ -121,7 +121,7 @@ fn late_game_full_population_replays_identically_on_one_and_four_workers() {
 
 #[test]
 fn late_game_exercises_exploration_marches_and_backlogged_production() {
-    let mut world = build(2, 1).unwrap();
+    let mut world = build(2).unwrap();
     assert!(!world.fog_disabled());
     for player in world.players() {
         assert_eq!(player.age, crate::Age::Castle);
@@ -173,7 +173,7 @@ fn late_game_exercises_exploration_marches_and_backlogged_production() {
 
 #[test]
 fn unwatched_villages_return_and_bank_wood_through_the_timed_window() {
-    let mut world = build(8, 1).unwrap();
+    let mut world = build(8).unwrap();
     // Exclude the watched village and any deliveries during setup.
     let wood = |w: &GameWorld| {
         (1..8)

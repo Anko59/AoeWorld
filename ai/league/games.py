@@ -23,6 +23,7 @@ STAGES = {
     "ffa50": {"memory": 3000, "seats": 50, "minutes": 150, "wall": 18000},
 }
 HEIGHTS = 0.1  # of a map's tiles must lie higher or lower than the most common level; without heights hills decide nothing
+LARGE = 50  # realms: such a game takes over an hour
 PRACTICE = [stage for stage in STAGES if stage != "ffa50"]  # what an author may play: one of fifty takes too long
 FINAL_MINUTES = 150  # a final runs longer: it proves who is stronger, the ranking only sorts
 PATIENCE = 6 if store.ALONE else 1  # times the wall limit: a container on an old Mac took over ten times as long as the league's machine
@@ -154,6 +155,10 @@ class Game:
         self.started += time.time() - self.frozen
         self.frozen = None
 
+    def played(self):
+        """Seconds it has run so far, those in which it was frozen left out."""
+        return (self.frozen or time.time()) - self.started
+
     def kill(self):
         scoped("kill", self.scope, "--signal=KILL")
         try:
@@ -184,6 +189,13 @@ class Game:
             shutil.move(told, store.EVENTS / f"{self.spec['id']}.tsv.gz")
         row = summary(self.spec, line, round(time.time() - self.started, 1), self.began)
         return {**row, "memory_mb": self.memory}
+
+
+def cheapest(entries):
+    """The game that costs least to play again: practice first, then a ranked one that has run the shortest, and one of
+    the largest size only when nothing else is left."""
+    order = lambda game: (game.spec["purpose"] == "league", STAGES[game.spec["stage"]]["seats"] >= LARGE, game.played())
+    return min(entries, key=lambda entry: order(entry[0]))
 
 
 def heights(relief):

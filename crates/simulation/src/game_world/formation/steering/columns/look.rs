@@ -59,6 +59,7 @@ impl GameWorld {
             };
             (detached || contact.is_some()).then_some((detached, contact))
         });
+        let _acting = self.ride_span("columns_look_act");
         let mut lookouts = Vec::new();
         for (leader, look) in leaders.into_iter().zip(looks) {
             let Some((detached, contact)) = look else {

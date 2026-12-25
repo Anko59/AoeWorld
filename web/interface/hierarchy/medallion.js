@@ -56,15 +56,3 @@ export function medallion(role, size, options) {
   holder.innerHTML = medallionSvg(role, size, options);
   return holder.content.firstElementChild;
 }
-
-// The medallion as a decoded-on-demand picture for a canvas.
-const baked = new Map();
-export function medallionImage(role, metal, small) {
-  const key = `${role}:${metal}:${small}`;
-  if (!baked.has(key)) {
-    const picture = new Image();
-    picture.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(medallionSvg(role, 128, { metal, small }))}`;
-    baked.set(key, picture);
-  }
-  return baked.get(key);
-}

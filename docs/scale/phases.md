@@ -52,6 +52,22 @@ this Mac, every thread, 94.6M instructions a tick: map pages 18.5M, AI seats
 viewers 7.2M, combat 0.8M, route serving 0.7M, orders 0.25M, Steward and
 offices 0.07M.
 
+## Wall time by phase
+
+Every play also prints wall milliseconds per tick by server phase to its log
+(`play::print_phases`), first for the ticks in which the restored game settles,
+then for the measured ones. Read the second list: the settling ticks restart
+every AI, office and route. Names nest, so they do not add up. The parts of the
+offices' turn and of the marching columns (`STEWARD_SPANS`, `COLUMN_SPANS`) are
+timed in these headless games only. A part that runs on several workers sums
+their time.
+
+The Stewards' orders are counted by kind, sent and refused
+(`counters.steward_sent_*`, `counters.steward_refused_*`), and their refused
+gather orders by reason (`counters.steward_gather_*`). `steward_gather_check` is
+the time of the checks an order passes before its work starts,
+`steward_gather_start` that of finding a place at the node and a way to it.
+
 ## Where it runs
 
 Every pull request counts instructions on all three stages (#1109 step 12c); the

@@ -128,8 +128,9 @@ export function initStartSequence({ readJson, start, cancel }) {
     }
   } catch { /* Invalid saved setup uses the default. */ }
   // A `#map=<latitude>,<longitude>` fragment centres the map (showcase and shared links).
+  // A renderer restart writes its comma as %2C.
   const placeFromFragment = () => {
-    const at = /(?:^#|&)map=(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/.exec(location.hash);
+    const at = /(?:^#|&)map=(-?\d+(?:\.\d+)?)(?:,|%2C)(-?\d+(?:\.\d+)?)/i.exec(location.hash);
     if (at) picker.place(Number(at[1]), Number(at[2]), Number(el('start-size').value) || 480);
   };
   placeFromFragment();

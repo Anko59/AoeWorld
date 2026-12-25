@@ -242,3 +242,39 @@ fn large_bodies_finish_a_diagonal_formation_without_rounding_into_each_other() {
         assert!(!w.unit(id).unwrap().moving);
     }
 }
+
+#[test]
+fn only_an_order_taken_changes_the_tick_of_a_soldiers_last_order() {
+    let mut w = wide_world();
+    w.set_fog_disabled(true);
+    let ids = army(&mut w, 10);
+    let send = |w: &mut GameWorld, x: i32, queued: bool| {
+        w.issue_formation_move(
+            PlayerId(0),
+            &ids,
+            Formation::Line,
+            center(x, 50),
+            queued,
+            false,
+        )
+        .unwrap();
+        w.tick().0
+    };
+    let last = |w: &GameWorld| {
+        ids.iter()
+            .map(|&id| w.last_order_tick(id))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(last(&w), [None; 10]);
+    let first = send(&mut w, 60, false);
+    send(&mut w, 70, true);
+    for _ in 0..1500 {
+        w.advance();
+        assert_eq!(last(&w), [Some(first); 10], "tick {:?}", w.tick());
+    }
+    let place = w.formation_destination_slot(ids[0]).unwrap();
+    assert!(place.x > 65 * 1024, "the queued leg was walked: {place:?}");
+    let second = send(&mut w, 73, false);
+    assert!(second > first);
+    assert_eq!(last(&w), [Some(second); 10]);
+}

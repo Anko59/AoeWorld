@@ -389,6 +389,8 @@ impl GameWorld {
                 Some(None) => {
                     offers = super::bulk::Offers::default();
                     let result = self.steward_job(worker, s, budget, work);
+                    self.route_metrics.job_searches += 1;
+                    self.route_metrics.job_misses += u64::from(result.is_none());
                     if result.is_none()
                         && let Some(key) = block
                     {
