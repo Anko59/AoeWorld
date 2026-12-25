@@ -129,7 +129,10 @@ impl GameWorld {
             // The villager its owner sent to lay this farm works it, not a
             // helper, even while that one still has other orders to finish.
             let kept = farm && self.farm_kept(building, builder);
-            if own || kept {
+            // A Steward's builder outside the domain goes back to it instead
+            // of working a farm the Steward does not reach.
+            let abroad = self.builds_abroad(builder);
+            if own || kept || abroad {
                 left.insert(building);
             }
             // Staff only when helpers retain every queued order. A builder
@@ -137,6 +140,7 @@ impl GameWorld {
             if farm
                 && !own
                 && !kept
+                && !abroad
                 && (*helpers > 0
                     || left.contains(&building)
                     || resown.contains(&building)
@@ -164,7 +168,7 @@ impl GameWorld {
                 // A foundation in reach comes before the borrowed job, and
                 // before the farm this villager just laid: it comes back to
                 // that one. A Steward staffs its own farms.
-                if !(kind == BuildingKind::Farm && self.steward_controller(builder).is_some())
+                if !(farm && !abroad && self.steward_controller(builder).is_some())
                     && self.continue_foundation(builder, Some(kind), None)
                 {
                     if !own {
@@ -339,12 +343,12 @@ impl GameWorld {
         if self.steward_has_held_job(builder) {
             return;
         }
-        // A villager a Vassal's works hired returns to an office when the
-        // job ends, instead of idling wherever the site was.
-        if self.economy.dispatch.hired.remove(&builder) && self.steward_take_in_released(builder) {
+        if self.steward_takes_back(builder) {
             return;
         }
-        // A manual gatherer lent to construction goes back to its resource.
+        let hired = self.economy.dispatch.hired.remove(&builder);
+        // A manual gatherer lent to construction goes back to its resource,
+        // also one that a Vassal's works hired.
         if let Some((_, target)) = self.economy.dispatch.lent.remove(&builder) {
             use super::super::gathering::WorkTarget;
             let back = match target {
@@ -355,6 +359,11 @@ impl GameWorld {
             if back {
                 return;
             }
+        }
+        // Without a job of its own it returns to an office when the works
+        // end, instead of idling wherever the site was.
+        if hired && self.steward_take_in_released(builder) {
+            return;
         }
         // The farm its owner sent it to lay comes before the work beside
         // whatever it helped with since.

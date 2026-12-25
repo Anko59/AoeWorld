@@ -4,9 +4,13 @@ import aoeworld
 
 def test_complete_technology_tree_and_market_quotes_are_public():
     rows = aoeworld.technologies()
-    published = {getattr(aoeworld.Tech, name) for name in dir(aoeworld.Tech) if name.isupper()}
-    assert len(rows) == len(published)
-    assert {row.tech for row in rows} == published
+    names = {name for name in dir(aoeworld.Tech) if name.isupper()}
+    # An imported civilisation fills these slots with its own rules, so they
+    # have no row in the ordinary tree every player shares.
+    slots = {name for name in names if name.startswith("IMPORTED")}
+    ordinary = {getattr(aoeworld.Tech, name) for name in names - slots}
+    assert slots and len(rows) == len(ordinary)
+    assert {row.tech for row in rows} == ordinary
     champion = next(row for row in rows if row.tech == aoeworld.Tech.CHAMPION)
     assert champion.prerequisite == aoeworld.Tech.TWO_HANDED_SWORDSMAN
     assert aoeworld.market_quote(100, True) == 130

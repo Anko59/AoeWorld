@@ -253,6 +253,7 @@ impl GameWorld {
         // Whoever its owner sends is no longer on loan to a Vassal's works.
         self.economy.dispatch.lent.remove(&id);
         self.economy.dispatch.hired.remove(&id);
+        self.economy.dispatch.loaned.remove(&id);
         self.post_villager(id);
         if self.vassal_controller(id).is_some() {
             self.economy.vassals.manual.insert(id);

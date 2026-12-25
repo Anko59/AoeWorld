@@ -32,6 +32,10 @@ pub(crate) struct ConstructionDispatch {
     /// job ends they return to an office instead of idling where they stand.
     /// Transient like `lent`: a restore drops it.
     pub(crate) hired: IdTree,
+    /// A Steward's villagers that went on to a foundation outside its domain,
+    /// and that Steward: they stay on its roster and walk back to it when
+    /// nothing is left to build near them. Transient like `lent`.
+    pub(crate) loaned: IdMap<EntityId>,
     pub(crate) hands: super::continuation::hands::IdleHands,
 }
 
@@ -67,6 +71,10 @@ impl GameWorld {
     pub(in super::super) fn dispatch_construction(&mut self, changed: &mut Vec<EntityId>) {
         let dispatch = &self.economy.dispatch;
         let period = self.config.ticks(4);
+        if !dispatch.loaned.is_empty() && self.tick.0.is_multiple_of(period) {
+            self.loaned_builders_return();
+        }
+        let dispatch = &self.economy.dispatch;
         if dispatch.sites.is_empty() || !self.tick.0.is_multiple_of(period) {
             return;
         }

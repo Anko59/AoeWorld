@@ -47,6 +47,13 @@ impl Economy {
                 hash.update(&worker.0.to_le_bytes());
             }
         }
+        if !self.dispatch.loaned.is_empty() {
+            hash.update(b"construction-loaned");
+            for (worker, steward) in &self.dispatch.loaned {
+                hash.update(&worker.0.to_le_bytes());
+                hash.update(&steward.0.to_le_bytes());
+            }
+        }
         if !self.dispatch.lent.is_empty() {
             use super::gathering::WorkTarget;
             hash.update(b"construction-lent");

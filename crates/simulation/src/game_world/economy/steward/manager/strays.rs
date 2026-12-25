@@ -6,6 +6,7 @@
 use super::*;
 use crate::STEWARD_RULES;
 use aoe_core::TileCoord;
+use aoe_map::RegionReachability;
 use std::collections::HashMap;
 
 /// Game seconds a villager must stay idle outside every domain before it is taken in.
@@ -136,6 +137,82 @@ impl GameWorld {
         self.economy.steward_idle_since.remove(&(player, worker));
         self.route_metrics.steward_strays_adopted += 1;
         true
+    }
+
+    /// A Steward's builder that finished outside its domain walks back to it,
+    /// or to the nearest Steward with room when it cannot. Its place was kept,
+    /// so it is claimed again even above the limit. False when it was on no
+    /// loan or stands in the domain, where the job pass finds it. While the
+    /// way back is not known yet the loan stays and is looked at again.
+    pub(crate) fn steward_takes_back(&mut self, worker: EntityId) -> bool {
+        let Some(steward) = self.economy.dispatch.loaned.remove(&worker) else {
+            return false;
+        };
+        let Some(unit) = self.unit(worker) else {
+            return false;
+        };
+        let (player, at) = (unit.player, unit.position);
+        let home = self.economy.steward_homes.get(&steward);
+        if home.is_some_and(|home| home.owns(at)) {
+            return false;
+        }
+        let towns = self.economy.stewards.by_player.get(&player);
+        let own = towns.and_then(|towns| towns.get(&steward).map(|&center| (steward, center)));
+        if own.is_some_and(|(_, center)| {
+            let to = super::arrival_point(center, at);
+            matches!(
+                self.steward_walk_reachability(player, unit.kind, at, to),
+                RegionReachability::Unknown
+            )
+        }) {
+            self.economy.dispatch.loaned.insert(worker, steward);
+            return false;
+        }
+        self.release_steward_worker(worker);
+        if let Some((dest, to)) =
+            self.nearest_walkable_steward(player, at, own.into_iter(), |_| true)
+            && self.walk_to_steward_domain(worker, to)
+        {
+            self.economy.stewards.manual.insert(worker);
+            self.economy.stewards.transfers.insert(worker, dest);
+            self.economy.steward_idle_since.remove(&(player, worker));
+            self.route_metrics.loaned_builders_returned += 1;
+            return true;
+        }
+        self.steward_take_in_released(worker)
+    }
+
+    /// Whether `worker` stands outside the domain of the Steward it is on loan
+    /// from.
+    pub(crate) fn builds_abroad(&self, worker: EntityId) -> bool {
+        self.economy
+            .dispatch
+            .loaned
+            .get(&worker)
+            .is_some_and(|steward| {
+                let home = self.economy.steward_homes.get(steward);
+                self.unit(worker)
+                    .is_some_and(|unit| !home.is_some_and(|home| home.owns(unit.position)))
+            })
+    }
+
+    /// Looks again at the builders whose way back was not known when their
+    /// work ended, and forgets those that have something else to do.
+    pub(crate) fn loaned_builders_return(&mut self) {
+        let waiting: Vec<_> = self.economy.dispatch.loaned.keys().copied().collect();
+        for worker in waiting {
+            if self.economy.builders.contains_key(&worker) {
+                continue;
+            }
+            if self
+                .unit(worker)
+                .is_some_and(|unit| self.is_stray_idle(&unit))
+            {
+                self.steward_takes_back(worker);
+            } else {
+                self.economy.dispatch.loaned.remove(&worker);
+            }
+        }
     }
 
     /// Sends every due stray to its nearest Steward with room. Each realm
