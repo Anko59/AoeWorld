@@ -324,9 +324,27 @@ pub const COLUMN_SPANS: [&str; 6] = [
     "columns_see",
 ];
 
+/// Spans inside the gathering phase, timed in a headless game and never on a
+/// live server. `gather_step` holds the next two; `gather_return` also runs
+/// when an order sends a villager to deliver.
+pub const GATHER_SPANS: [&str; 7] = [
+    "gather_wake",
+    "gather_refine",
+    "gather_remote",
+    "gather_step",
+    "gather_failed",
+    "gather_return",
+    "gather_opened",
+];
+
 impl GameWorld {
     /// A planning span of the riding groups' steps in `advance_formations`.
     pub(crate) fn ride_span(&self, name: &'static str) -> Option<Box<dyn aoe_map::NavigationSpan>> {
+        self.part_span(name)
+    }
+
+    /// A span of one part of a phase (`COMBAT_SPANS`, `GATHER_SPANS`).
+    pub(crate) fn part_span(&self, name: &'static str) -> Option<Box<dyn aoe_map::NavigationSpan>> {
         self.planning_probe
             .as_ref()
             .and_then(|p| p.movement_span(name))

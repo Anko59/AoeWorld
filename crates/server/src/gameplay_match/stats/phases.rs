@@ -163,6 +163,8 @@ fn part_names() -> impl Iterator<Item = &'static str> {
     aoe_simulation::STEWARD_SPANS
         .into_iter()
         .chain(aoe_simulation::COLUMN_SPANS)
+        .chain(aoe_simulation::COMBAT_SPANS)
+        .chain(aoe_simulation::GATHER_SPANS)
 }
 
 impl Default for Parts {

@@ -8,8 +8,23 @@ use aoe_core::{CombatStance, EntityId, FIXED_SUBUNITS_PER_TILE, TileRect, WorldP
 #[cfg(test)]
 mod tests;
 
-/// Replay-only spans around the stages of the combat phase, one each per tick.
-pub const COMBAT_SPANS: [&str; 3] = ["combat_acquisition", "combat_prefetch", "combat_attackers"];
+/// Spans around the stages of the combat phase, one each per tick, timed in
+/// replays and headless games and never on a live server.
+pub const COMBAT_SPANS: [&str; 13] = [
+    "combat_garrisons",
+    "combat_projectiles",
+    "combat_held",
+    "combat_acquisition",
+    "combat_pick",
+    "combat_prefetch",
+    "combat_attackers",
+    "combat_towers",
+    "combat_blasts",
+    "combat_aid",
+    "combat_healing",
+    "combat_regeneration",
+    "combat_surrender",
+];
 
 /// What an attacker is walking to and hitting.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -89,6 +104,7 @@ impl GameWorld {
         // Melee retaliation created during this loop acts next tick;
         // projectile reactions and acquisition already join this snapshot.
         // Held fighters strike in their battle's rounds instead (`office`).
+        let span = self.combat_span("combat_pick");
         let world = &*self;
         let fights = world.combat.attackers.par_filter_map(|id, order| {
             (!world.combat.held.holds(id)
@@ -104,6 +120,7 @@ impl GameWorld {
             .iter()
             .filter_map(|&(id, waiting)| waiting.is_none().then_some(id))
             .collect();
+        drop(span);
         let span = self.combat_span("combat_prefetch");
         self.prefetch_attack_searches(&ids, now);
         drop(span);
@@ -134,7 +151,9 @@ impl GameWorld {
         }
         drop(span);
         self.discard_attack_plans();
+        let span = self.combat_span("combat_towers");
         self.advance_towers(changed);
+        drop(span);
         self.run_incendiary_blasts(changed);
         self.answer_ally_attacks(changed);
         self.advance_healing(changed);

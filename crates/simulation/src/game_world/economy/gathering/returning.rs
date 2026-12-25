@@ -45,6 +45,7 @@ impl GameWorld {
     }
 
     pub(super) fn begin_return(&mut self, id: EntityId, task: &mut GatherTask) -> bool {
+        let _span = self.part_span("gather_return");
         if let Some(keep) = self.office_return(id, task) {
             return keep;
         }
