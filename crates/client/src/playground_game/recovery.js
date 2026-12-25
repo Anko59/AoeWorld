@@ -26,6 +26,12 @@ export function restart_renderer(reason, view) {
     // Only a restart sets this mark: `renderer` alone opens the game directly,
     // the mark brings the player back to the start screens (sequence.js).
     params.set('restart', screen === 'setup' ? 'setup' : 'menu');
+    // A shared link names a place; the player may have picked another one since.
+    if (params.has('map')) {
+      const [latitude, longitude] = ['start-latitude', 'start-longitude']
+        .map(id => document.getElementById(id).value);
+      params.set('map', `${latitude},${longitude}`);
+    }
   } else {
     params.delete('restart');
     // Camera links do not follow panning/zooming. Snapshot the live view;
