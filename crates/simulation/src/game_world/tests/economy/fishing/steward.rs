@@ -356,6 +356,18 @@ fn steward_reemploys_a_fishing_ship_with_a_trap_and_rebuilds_it_when_spent() {
     assert_eq!(rebuilt, footprint);
     assert!(w.building(first).is_none());
     assert_eq!(w.steward_controller(boat), Some(king));
+    // Sent back to a finished trap, the ship has an order to farm.
+    let sent = w.counters()["steward_sent_farm"];
+    w.stop_gathering(boat);
+    let index = w.lookup[&boat];
+    w.units[index].state.task = UnitTask::Idle;
+    for _ in 0..60 * 20 {
+        w.advance();
+        if w.economy.gatherers.contains_key(&boat) {
+            break;
+        }
+    }
+    assert!(w.counters()["steward_sent_farm"] > sent);
 }
 
 fn exhaust_shoals(w: &mut GameWorld) {

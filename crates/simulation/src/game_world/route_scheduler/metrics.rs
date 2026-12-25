@@ -99,6 +99,11 @@ pub struct RouteMetrics {
     /// Full job searches for an idle villager, and those that found nothing.
     pub(crate) job_searches: u64,
     pub(crate) job_misses: u64,
+    /// Searches for a town for a villager idle outside every one, those that
+    /// found none, and the maps of all towns built to tell who stands outside.
+    pub(crate) stray_searches: u64,
+    pub(crate) stray_misses: u64,
+    pub(crate) town_maps: u64,
     pub(crate) tree_hires: u64,
     pub(crate) wood_surveys: u64,
     pub(crate) cancelled_relocations: u64,

@@ -40,6 +40,9 @@ fn a_villager_idle_a_minute_outside_every_domain_is_taken_in_and_walks_to_its_st
     advance(&mut w, ticks);
     pass(&mut w);
     assert_eq!(w.steward_strays_adopted(), 1);
+    let counts = w.counters();
+    assert_eq!((counts["stray_searches"], counts["stray_misses"]), (1, 0));
+    assert_eq!(counts["town_maps"], 1);
     assert!(
         w.economy
             .stewards
@@ -249,6 +252,9 @@ fn a_stray_separated_from_every_steward_by_an_unbroken_wall_is_not_sent_around_o
         0,
         "a villager that cannot walk into the domain must not be adopted by it"
     );
+    let counts = w.counters();
+    assert!(counts["stray_misses"] > 0);
+    assert_eq!(counts["stray_searches"], counts["stray_misses"]);
     assert!(!w.economy.stewards.transfers.contains_key(&stray));
     let unit = w.unit(stray).unwrap();
     assert!(!unit.moving && unit.task != UnitTask::Moving);

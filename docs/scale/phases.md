@@ -67,6 +67,8 @@ The Stewards' orders are counted by kind, sent and refused
 gather orders by reason (`counters.steward_gather_*`). `steward_gather_check` is
 the time of the checks an order passes before its work starts,
 `steward_gather_start` that of finding a place at the node and a way to it.
+`counters.stray_*` count the searches of a town for villagers idle outside every
+one, `counters.town_maps` the maps of all towns built to tell who stands outside.
 
 ## Where it runs
 

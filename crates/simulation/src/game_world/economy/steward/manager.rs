@@ -63,7 +63,10 @@ impl GameWorld {
         self.advance_office_transfers(changed);
         drop(span);
         let mut work = StewardWork::default();
+        let span = self.steward_span("steward_strays");
         self.steward_take_in_strays(&mut work, changed);
+        drop(span);
+        let span = self.steward_span("steward_due");
         let due = self
             .economy
             .offices
@@ -76,6 +79,7 @@ impl GameWorld {
             })
             .collect();
         let ids: Vec<_> = seated.iter().map(|(_, holder)| *holder).collect();
+        drop(span);
         if ids.is_empty() {
             self.steward_work_done(work);
             return;
@@ -180,6 +184,7 @@ impl GameWorld {
         drop(span);
         // Count each live queue once for the whole batch. A Prefect's accepted
         // orders add to that realm's count before the next office applies.
+        let span = self.steward_span("steward_queues");
         let mut queued = BTreeMap::<_, usize>::new();
         if !views.is_empty() {
             for building in self
@@ -191,6 +196,7 @@ impl GameWorld {
                 *queued.entry(building.player).or_default() += building.queued_units().count();
             }
         }
+        drop(span);
         for view in views {
             let orders_before = work.orders;
             let span = self.steward_span("steward_apply_view");
@@ -316,6 +322,7 @@ impl GameWorld {
             self.economy.stewards.relocated.extend(sent);
             self.adjourn_town(id, true);
             drop(span);
+            let _span = self.steward_span("steward_publish");
             queued.insert(snapshot.player, snapshot.global_queued);
             self.steward_publish_status(id, snapshot.villagers, wait);
             self.economy.stewards.ordering = None;
