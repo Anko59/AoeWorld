@@ -4,6 +4,7 @@ use aoe_core::{TileCoord, WorldPosition};
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, VecDeque};
 
+mod places;
 mod work;
 
 const RADIUS: i32 = 8;
@@ -313,6 +314,7 @@ impl GameWorld {
                 Some(WorldPosition::new(tile(at).x * step, tile(at).y * step))
             }
         };
+        let mut places = places::Places::new(self, index, start, step, stationary_only);
         let mut occupied = [None; CELLS];
         let mut busy = |point: TileCoord| -> bool {
             let Some(at) = slot(point) else {
@@ -321,7 +323,7 @@ impl GameWorld {
             *occupied[at].get_or_insert_with(|| {
                 let p = WorldPosition::new(point.x * step, point.y * step);
                 !self.config.valid_ground_position(p)
-                    || self.position_occupied(index, p, stationary_only)
+                    || places.taken(at)
                     || stationary_only && self.destination_point_reserved(p, unit.id)
             })
         };

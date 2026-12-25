@@ -80,8 +80,8 @@ impl Cells {
 /// A body's centre beside its id: most bodies of a queried cell are outside
 /// the query's box, and rejecting them must not touch the large unit records.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct CellBody {
-    id: EntityId,
+pub(crate) struct CellBody {
+    pub(crate) id: EntityId,
     at: WorldPosition,
 }
 
@@ -428,6 +428,14 @@ impl CollisionIndex {
         neighborhood::blocked_cells(query, window, work, test, overflow, |tile| {
             self.sample(tile, naval, salt)
         })
+    }
+
+    /// The bodies whose centres stand in `tile`, and whether they are too many
+    /// for a separated packing.
+    pub(crate) fn cell(&self, tile: TileCoord, naval: bool) -> Option<(&[CellBody], bool)> {
+        self.cells[usize::from(naval)]
+            .get(tile)
+            .map(|cell| (&cell[..], cell.len() > CELL_LIMIT))
     }
 
     pub(crate) fn neighborhood(
