@@ -74,7 +74,7 @@ impl GameWorld {
             self.management_barrier_changed(footprint);
         }
         if kind == BuildingKind::Road {
-            self.economy.roads.insert(footprint.min);
+            self.road_finished(footprint.min);
         }
         self.eject_from_footprint(kind, footprint);
         if kind == BuildingKind::Farm {

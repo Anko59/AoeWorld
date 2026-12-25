@@ -4,7 +4,7 @@ use crate::GameWorld;
 use std::collections::BTreeMap;
 
 /// The mover and ride passes exposed as `pass_<name>` (`route_scheduler/passes.rs`).
-const MOVER_PASSES: [&str; 8] = [
+const MOVER_PASSES: [&str; 9] = [
     "carrier_steps_riding",
     "carrier_steps_other",
     "lone_steps_seen",
@@ -13,6 +13,7 @@ const MOVER_PASSES: [&str; 8] = [
     "lone_ride_visits",
     "rider_groups_placed_plain",
     "rider_groups_placed_attack",
+    "roads_offered",
 ];
 
 impl GameWorld {

@@ -159,28 +159,18 @@ client's `hud/header.rs`); it says nothing when that is a day or more.
 
 ## Wood upkeep of buildings
 
-A building is free for 60 minutes of game time after its completion. From then
-on it costs 2 % of its own wood price a minute (#2586), taken once a game second
-in whole wood, with the rest carried over. Free for ever are houses, mills,
-lumber and mining camps, a civilisation's own drop-off in their place, farms and
-fish traps (paid for again whenever they are renewed), walls, gates, roads,
-bridges, foundations and buildings without a wood price. A captured or upgraded
-building keeps its age.
+A building is free for 60 minutes of game time after its completion, then costs
+2 % of its own wood price a minute (#2586), taken each game second in whole wood.
+Free for ever are houses, mills, lumber and mining camps, a civilisation's own
+drop-off, farms and fish traps, walls, gates, roads, bridges, foundations and
+buildings without a wood price. A captured or upgraded building keeps its age.
 
 Upkeep never takes the last 100 wood, so a farm or a camp can always be laid.
-Below that nothing is damaged and the missing wood is forgiven, but the
-buildings that cost upkeep train and research at half speed until the bill has
-been paid in full for ten seconds. Newer buildings keep their speed, and so do
-Town Centers: new villagers are the way out of the shortage.
-
-Measured on a game of 72 AI realms and 346,000 units: with houses, mills and
-camps the bill was 136 % of what the AIs bring in, and 46 of the 51 realms
-without a reserve owed more than their income. Without them it is about a
-quarter, and about 18 % of the largest person's income.
-
-The bill is one sum a player (`economy/state/wood.rs`), changed when a building
-falls due, is lost, or changes owner or kind. Stewards subtract a minute of it
-from the wood they compare with the other resources.
+Below that the missing wood is forgiven, but the buildings that cost upkeep,
+except Town Centers, train and research at half speed until the bill has been
+paid in full for ten seconds. The bill is one sum a player
+(`economy/state/wood.rs`); Stewards subtract a minute of it from the wood they
+compare with the other resources.
 
 ## Dark Age buildings
 
@@ -488,9 +478,12 @@ Roads are Dark Age dirt tracks: 1 wood per tile, two seconds for one villager,
 100 HP, no collision. Drag a line (up to 64 tiles), as for walls; Shift appends
 construction. Every tile must be explored, walkable and free of structures or
 resources. The whole line is validated before spending. Completed tiles give
-all land units, including enemies, 25% more movement speed while their centres
-occupy the tile. Foundations and demolished roads give no bonus. Routes and
-pathfinding costs are unchanged; an empty road index skips tile lookups.
+all land units, including enemies, 60% more movement speed while their centres
+occupy the tile; a group takes the pace of the tile under its anchor. Land
+nobody watches gives the same. Foundations and demolished roads give no bonus.
+Marches of soldiers, and trips of villagers and traders over 12 tiles, go by a
+road when the way to it, along it and on from it takes less time than the way
+without it. An empty road index skips tile lookups.
 
 The close view paints the pack's native dirt sheet into the shared terrain;
 the far map's F6 Roads & bridges layer shows known roads and crossings. Vassals

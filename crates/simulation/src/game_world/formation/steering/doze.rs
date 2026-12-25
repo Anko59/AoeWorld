@@ -268,7 +268,7 @@ impl GameWorld {
             .filter_map(|(at, member)| {
                 let unit = &self.units[*self.lookup.get(&member.id)?].state;
                 let own = self.movement_speed(unit.kind, unit.player);
-                let road = self.road_speed(unit.kind, unit.position, own);
+                let road = self.member_pace(group, unit, own);
                 Some((at, super::super::matched_speed(pace, road)))
             })
             .collect::<Vec<_>>();

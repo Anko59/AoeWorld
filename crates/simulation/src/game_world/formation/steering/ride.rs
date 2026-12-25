@@ -6,6 +6,7 @@
 use super::*;
 use crate::game_path::segment_length;
 use crate::game_world::IdMap;
+use crate::game_world::economy::{road_cost, road_pace};
 use crate::game_world::{facing_for, interpolate};
 
 /// Reference ticks between two moves of a rider.
@@ -155,7 +156,8 @@ impl GameWorld {
     fn ride_turn(&self, index: usize, order: &MovementOrder) -> u64 {
         let u = &self.units[index].state;
         let (speed, per) = self.movement_speed(u.kind, u.player);
-        let mut left = i64::from(order.segment_length.saturating_sub(order.travelled));
+        let left = i64::from(order.segment_length.saturating_sub(order.travelled));
+        let mut left = self.road_time(u.kind, order.waypoint, left);
         let mut at = order.waypoint;
         // Start a leg on the ordinary clock. Banking five seconds before
         // the first step leaves the origin occupied and hides the departure.
@@ -171,7 +173,7 @@ impl GameWorld {
             if left as u128 * u128::from(per) >= distance {
                 break;
             }
-            left += super::path::distance(at, next);
+            left += self.road_time(u.kind, next, super::path::distance(at, next));
             at = next;
         }
         if let Some(a) = self.combat.attackers.get(&u.id)
@@ -182,6 +184,15 @@ impl GameWorld {
         let ticks = (u128::from(left.max(0) as u64) * u128::from(per) / u128::from(speed.max(1)))
             .min(u128::from(u64::MAX)) as u64;
         ticks.clamp(self.config.ticks(RIDE_TICKS / 2).max(1), limit)
+    }
+
+    /// The distance to count for a leg to `next`: less when a road carries it.
+    fn road_time(&self, kind: crate::UnitKind, next: WorldPosition, length: i64) -> i64 {
+        if self.on_road(kind, next) {
+            road_cost(length.max(0) as u64) as i64
+        } else {
+            length
+        }
     }
 
     /// Lone, unwatched, nothing to fight near, and a leg before its last. A
@@ -212,8 +223,8 @@ impl GameWorld {
             return false;
         };
         let unit = stored.state;
-        let own = self.movement_speed(unit.kind, unit.player);
-        let (speed, denominator) = self.road_speed(unit.kind, unit.position, own);
+        let (speed, denominator) = self.movement_speed(unit.kind, unit.player);
+        let roads = !self.economy.roads.is_empty();
         // Never more than one ride's worth: a ride left behind by a path this
         // check does not see cannot credit idle ticks (review P1 on #1005).
         let elapsed = self
@@ -229,6 +240,26 @@ impl GameWorld {
                 // The last tile of the way is walked, so arriving is unchanged.
                 remaining = remaining.saturating_sub(1024);
             }
+            // Each tile is paid at its own pace, as a stepping walker pays.
+            if roads && remaining > 0 {
+                let on = self.on_road(unit.kind, interpolate(order, order.travelled));
+                let (pace, per) = road_pace((speed, denominator), on);
+                // The credit was earned at the walker's own speed.
+                let afford =
+                    credit * u128::from(pace) / (u128::from(speed.max(1)) * u128::from(per));
+                let step = u128::from(remaining.min(1024)).min(afford) as u32;
+                if step == 0 {
+                    break;
+                }
+                order.travelled += step;
+                let paid = (u128::from(step) * u128::from(per) * u128::from(speed))
+                    .div_ceil(u128::from(pace.max(1)));
+                credit = credit.saturating_sub(paid);
+                if step < remaining {
+                    continue;
+                }
+            }
+            let remaining = if roads { 0 } else { remaining };
             let step = u128::from(remaining).min(credit / u128::from(denominator)) as u32;
             order.travelled += step;
             credit -= u128::from(step) * u128::from(denominator);
