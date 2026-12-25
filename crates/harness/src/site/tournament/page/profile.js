@@ -1,6 +1,6 @@
 // One AI: its idea, where it comes from, how it does and whom it beats.
 import { timeChart } from './charts.js';
-import { anyone, compact, dollars, empty, h, isGameAi, known, load, margin, micros, number, plural, seconds, section, share, signed, table, when } from './dom.js';
+import { anyone, compact, dollars, empty, h, isGameAi, known, load, margin, micros, number, plural, seconds, section, share, signed, table, times, when } from './dom.js';
 import { filmOf, gameTable, newestFilms, videoCards } from './games.js';
 import { ranked, stateName } from './ranking.js';
 import { aiLink, colour, shield } from './shields.js';
@@ -13,6 +13,9 @@ const KINDS = {
   numbers: 'its parent with other numbers',
   reference: 'built in',
 };
+
+/** Under this many starts the luck of single games outweighs the AI. */
+const FEW = 30;
 
 const kin = (title, ids, data) =>
   ids.length > 0 &&
@@ -47,6 +50,30 @@ function places({ starts }) {
     'From good and bad starts',
     `Its fitness, the root of its share of all realms’ strength at the end, over ${plural(starts.starts, 'starting place')}. The last figure compares it with the other AIs that had the same places.`,
     h('dl', { class: 'tiles' }, rows.map(([label, value, map]) => h('div', {}, h('dt', {}, label), h('dd', {}, value), map && h('small', {}, map)))),
+  );
+}
+
+/** `land-20` in words; a kind this page does not know keeps its own name. */
+function kindName(kind) {
+  const [, ground, size] = /^(land|water)-(\d+|save)$/.exec(kind) ?? [];
+  if (!ground) return kind;
+  return `${ground === 'land' ? 'On land' : 'Across water'}, ${size === 'save' ? 'from a save' : `${size} realms`}`;
+}
+
+/** How it does in each kind of game, next to the average realm there. */
+function grounds({ kinds = [] }) {
+  if (!kinds.length) return null;
+  const few = kinds.some((one) => one.starts < FEW);
+  return section(
+    'On land and across water',
+    `Its fitness, the root of its share of all realms’ strength at the end, next to the average realm of the same games: 1× is as good as the average, 2× twice as good.${few ? ' With few starts the figure is mostly luck.' : ''}`,
+    h(
+      'dl',
+      { class: 'tiles' },
+      kinds.map((one) =>
+        h('div', {}, h('dt', {}, kindName(one.kind)), h('dd', {}, times(one.times)), h('small', {}, `${one.starts < FEW ? 'only ' : ''}${plural(one.starts, 'start')}`)),
+      ),
+    ),
   );
 }
 
@@ -103,6 +130,7 @@ export function profileView(data) {
           )
         : null,
       places(ai),
+      grounds(ai),
       videos.length ? section('Videos', null, videoCards(newestFilms(videos, 4, data), data)) : null,
       section(
         'Against the others',

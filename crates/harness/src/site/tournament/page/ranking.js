@@ -168,11 +168,21 @@ function ranking(data, rated) {
   );
 }
 
+const either = new Intl.ListFormat('en-GB', { type: 'disjunction' });
+
+/** How large and how long the ranked games are, from the kinds the league plays now. */
+function sizes({ settings }) {
+  const large = settings.filter((one) => known(one.minutes));
+  if (!large.length) return '';
+  const all = (key) => either.format([...new Set(large.map((one) => one[key]))].sort((a, b) => a - b).map(number));
+  return ` They have ${all('realms')} realms and stop after ${all('minutes')} minutes, unless one realm conquers all others before.`;
+}
+
 function rules(data) {
   const { limits } = data.status;
   return section(
     'What the ranking counts',
-    'The large games count, where every realm plays against all others. An AI gets more points the larger its share of all realms’ strength is at the end, and all of them when it conquers the others; the AIs swap starting places. The game’s own AI stays at 1500. Ratings start anew on 24 December 2026, when this measure replaced the number of realms outlasted. The one short duel of a new AI shows that it works, and counts only a little.',
+    `The large games count, where every realm plays against all others.${sizes(data.status)} An AI gets more points the larger its share of all realms’ strength is at the end, and all of them when it conquers the others; the AIs swap starting places. The game’s own AI stays at 1500. Ratings started anew on 24 December 2026, when this measure replaced the number of realms outlasted. The one duel of a new AI shows that it works, and counts only a little.`,
     limits.length > 0 && [h('p', { class: 'note' }, 'What it does not show yet:'), h('ul', { class: 'limits' }, limits.map((text) => h('li', {}, text)))],
   );
 }

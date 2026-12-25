@@ -22,6 +22,22 @@ where
         .collect())
 }
 
+/// Nothing for a value of an unexpected shape.
+pub(crate) fn or_none<'de, D, T>(input: D) -> Result<Option<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: DeserializeOwned,
+{
+    let value = serde_json::Value::deserialize(input)?;
+    Ok(serde_json::from_value(value).ok())
+}
+
+/// `true` or a number above zero; anything else is no.
+fn yes<'de, D: Deserializer<'de>>(input: D) -> Result<bool, D::Error> {
+    let value = serde_json::Value::deserialize(input)?;
+    Ok(value.as_bool() == Some(true) || value.as_f64().is_some_and(|number| number > 0.0))
+}
+
 /// A coding agent at work on an AI.
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(default)]
@@ -73,10 +89,20 @@ pub(crate) struct RunningFinal {
     of_games: Option<u64>,
 }
 
-/// Nothing for a final of an unexpected shape.
-fn final_or_none<'de, D: Deserializer<'de>>(input: D) -> Result<Option<RunningFinal>, D::Error> {
-    let value = serde_json::Value::deserialize(input)?;
-    Ok(serde_json::from_value(value).ok())
+/// A kind of game the league plays, and what one costs.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub(crate) struct Setting {
+    realms: u64,
+    /// When it stops; nothing for the duel that tests a new AI.
+    minutes: Option<f64>,
+    core_seconds: Option<f64>,
+    games: Option<u64>,
+    /// What it says about the largest games rests on games, no longer on a guess.
+    #[serde(deserialize_with = "yes")]
+    learned: bool,
+    #[serde(deserialize_with = "yes")]
+    from_save: bool,
 }
 
 /// What one coding agent has cost; without a limit it runs on a subscription.
@@ -102,8 +128,10 @@ pub(crate) struct Live {
     pub(crate) postponed: Vec<Waiting>,
     #[serde(deserialize_with = "tolerant")]
     pub(crate) costs: Vec<Spending>,
-    #[serde(rename = "final", deserialize_with = "final_or_none")]
+    #[serde(rename = "final", deserialize_with = "or_none")]
     pub(crate) playing_final: Option<RunningFinal>,
+    #[serde(deserialize_with = "tolerant")]
+    settings: Vec<Setting>,
     /// What the ranking does not cover yet, in the tournament's own words.
     #[serde(deserialize_with = "tolerant")]
     pub(crate) limits: Vec<String>,
@@ -113,6 +141,8 @@ impl Live {
     pub(crate) fn clean(&mut self, user: &str) {
         self.mutators.retain(|one| valid_id(&one.id));
         self.waiting.retain(|one| valid_id(&one.id));
+        self.settings.retain(|one| one.realms > 0);
+        self.settings.truncate(MOST);
         self.mutators.truncate(MOST);
         self.running.truncate(MOST);
         self.waiting.truncate(MOST);

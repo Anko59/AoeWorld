@@ -375,6 +375,92 @@ fn the_finals_are_published_clean_and_newest_first() {
 }
 
 #[test]
+fn an_ai_shows_how_it_does_in_each_kind_of_game_and_a_bad_kind_costs_only_itself() {
+    let dir = tempfile::tempdir().unwrap();
+    tournament(dir.path());
+    let row = |id: &str, rating: f64, by_kind: Value| {
+        let mut one = json!({"id": id, "rating": rating, "error": 40.0, "games": 9});
+        one["by_kind"] = by_kind;
+        one
+    };
+    let kinds = json!({"land-20": [5, 0.099, 0.66], "water-50": [0, 0, 0], "/home/someone/x": [1, 0, 2],
+        "land-50": null, "water-20": ["many", 0.1, 1], "land-save": [3]});
+    let rows = [
+        row("child", 1000.0, kinds),
+        row("old", 900.0, json!("none")),
+        row("strong", 1300.0, Value::Null),
+        json!({"id": "broken", "rating": 800.0, "games": 1}),
+    ];
+    let file = json!({"round": 1, "rows": rows}).to_string();
+    fs::write(dir.path().join("ratings.json"), file).unwrap();
+    // Three kinds of `child` and all of `old`.
+    let records = read::read(dir.path(), "someone").unwrap();
+    assert_eq!((records.ratings.rows.len(), records.skipped), (4, 4));
+    let published = serde_json::to_value(results(dir.path())).unwrap();
+    let of = |id: &str| {
+        let mut ais = published["ais"].as_array().unwrap().iter();
+        ais.find(|ai| ai["id"] == id).unwrap().clone()
+    };
+    let shown = json!([{"kind": "[…]", "starts": 1, "times": 2.0},
+        {"kind": "land-20", "starts": 5, "times": 0.66}]);
+    assert_eq!(of("child")["kinds"], shown);
+    for (id, rating) in [("old", 900.0), ("strong", 1300.0), ("broken", 800.0)] {
+        assert_eq!(of(id)["kinds"], json!([]), "{id}");
+        assert_eq!(of(id)["rating"], rating, "{id}");
+    }
+}
+
+#[test]
+fn a_game_says_whether_there_was_water_to_cross_and_which_save_it_started_from() {
+    let dir = tempfile::tempdir().unwrap();
+    tournament(dir.path());
+    let with = |id: &str, water: Value, from_minute: Value| {
+        let mut one = game(id, &["old", "child"], &[2, 1]);
+        one["map"]["water"] = water;
+        one["from_minute"] = from_minute;
+        one
+    };
+    lines(
+        dir.path(),
+        "games.jsonl",
+        &[
+            game("older", &["old", "child"], &[2, 1]),
+            with("wet", json!(true), json!(90)),
+            with("dry", json!(false), json!(0)),
+            with("odd", json!("some"), json!("late")),
+        ],
+    );
+    let published = serde_json::to_value(results(dir.path())).unwrap();
+    let games = published["games"].as_array().unwrap();
+    assert_eq!(games.len(), 4);
+    let of = |id: &str| {
+        let one = games.iter().find(|one| one["id"] == id).unwrap();
+        (one.get("water").cloned(), one.get("from_minute").cloned())
+    };
+    assert_eq!(of("older"), (None, None));
+    assert_eq!(of("wet"), (Some(json!(true)), Some(json!(90.0))));
+    assert_eq!(of("dry"), (Some(json!(false)), None));
+    assert_eq!(of("odd"), (None, None));
+}
+
+#[test]
+fn the_kinds_of_games_are_published_and_an_odd_one_costs_only_itself() {
+    let dir = tempfile::tempdir().unwrap();
+    tournament(dir.path());
+    let status = json!({"state": "running", "settings": [
+        {"setting": "ffa20-90", "realms": 20, "minutes": 90, "core_seconds": 762, "gain": null, "games": 97, "learned": true},
+        {"setting": "duel", "realms": 2, "minutes": null, "core_seconds": 73, "games": 136, "learned": null, "from_save": 60},
+        {"setting": "ffa50-90", "realms": "fifty"}, {"setting": "new"}, null]});
+    fs::write(dir.path().join("status.json"), status.to_string()).unwrap();
+    let published = serde_json::to_value(results(dir.path())).unwrap();
+    assert_eq!(published["status"]["state"], "running");
+    let shown = json!([
+        {"realms": 20, "minutes": 90.0, "core_seconds": 762.0, "games": 97, "learned": true, "from_save": false},
+        {"realms": 2, "minutes": null, "core_seconds": 73.0, "games": 136, "learned": false, "from_save": true}]);
+    assert_eq!(published["status"]["settings"], shown);
+}
+
+#[test]
 fn a_trial_duel_is_listed_but_counts_for_nothing() {
     let dir = tempfile::tempdir().unwrap();
     tournament(dir.path());

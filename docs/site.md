@@ -153,7 +153,7 @@ number, and the page says when some run has none (men who never arrived, an army
 ## The AI tournament
 
 `ai.html` ([#2435](https://github.com/Anko59/AoeWorld/issues/2435)) shows the ranking, ratings over
-time, the workshop (who works on what, tests, failures and dollars against each limit), families and their descent, the coding agents compared, games, videos and one view per AI. The
+time, the workshop (who works on what, tests, failures, the kinds of games and dollars against each limit), families and their descent, the coding agents compared, games, videos and one view per AI. The
 page and its modules (`crates/harness/src/site/tournament/page/`) are static and deployed with the
 others. The results are data: the page reads `results.json` from the `ai-results` branch when it opens
 and every two minutes, so new results need no deployment and never touch `dev`.
@@ -173,7 +173,15 @@ minutes old.
 
 - Ratings are the tournament's own; nothing is rated twice. The range shown is 1.96 standard deviations.
 - An AI counts for its family and its author from its fifth game: before that its rating is the default.
-- A game with `purpose` `trial` is listed but counts nowhere; the ranking and the results against others use ranked games.
+- A game with `purpose` `trial` is listed but counts in no figure worked out here, such as the results against others;
+  the tournament's own rating weighs the duel of a new AI a little.
+- `by_kind` in a row of `ratings.json` (`{"land-20": [starts, mean fitness, times]}`, also `water-…` and `…-save`) shows
+  how an AI does on land and across water. `times` is its fitness over the mean of all realms of the same game, not a
+  multiple of strength: fitness is the root of the share of strength. A kind that does not parse is counted and left out alone.
+- `map.water` and `from_minute` of a game (the minute of the save it started from) stand in its row; without them nothing does.
+- `settings` in `status.json` are the kinds of games: `realms`, `minutes`, `games`, `from_save`, `core_seconds` (the computing
+  time of one, measured from the fourth game on) and `learned`, true once games show how well a kind foretells the
+  largest one, by which the others are judged. `gain`, `shows` and `lasting_error` are not published.
 - `status.json` also carries who is at work, games under way, waiting and postponed jobs, spending and `limits`
   (`tournament/live.rs`); an entry of an unexpected shape is left out alone.
 - `final-round-<n>.json` (`tournament/finals.rs`) is the settled result of a round's final: the newest stands under the
