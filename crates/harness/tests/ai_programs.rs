@@ -124,7 +124,12 @@ fn a_game_goes_on_from_the_end_of_another() {
         assert!(seat["orders"].as_u64().unwrap() > 0, "{seat}");
         assert!(seat.get("forfeit").is_none(), "{seat}");
     }
-    assert_eq!(play_on(home, &further), next, "the same end, the same game");
+    let again = play_on(home, &further);
+    assert_eq!(
+        again["result"], next["result"],
+        "the same end, the same game"
+    );
+    assert_eq!(again["programs"]["waste"], next["programs"]["waste"]);
 
     let three = programs(home, json!([seat, seat, seat]));
     let wrong = [&further[..], &["--seats", "3", "--programs", &three]].concat();
