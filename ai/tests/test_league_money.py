@@ -105,12 +105,12 @@ def test_a_trial_starts_from_todays_ai_and_one_that_does_not_compile_gets_a_seco
 
 def test_beside_a_game_server_league_games_freeze_and_go_on_later(monkeypatch):
     class Game:
-        def __init__(self, purpose):
-            self.spec, self.frozen = {"id": purpose, "purpose": purpose}, None
+        def __init__(self, purpose, played=0):
+            self.spec, self.frozen, self.played = {"id": purpose, "purpose": purpose, "stage": "ffa20"}, None, lambda: played
             self.freeze, self.thaw = lambda: setattr(self, "frozen", 1.0), lambda: setattr(self, "frozen", None)
 
     room, dropped = service.Service.__new__(service.Service), []
-    one, two, check = Game("league"), Game("league"), Game("practice")
+    one, two, check = Game("league", 900), Game("league", 60), Game("practice")
     room.games, room.drop = [(one, None), (check, None), (two, None)], dropped.append
     room.guest, room.seen, room.looked, room.note = False, 0.0, 0.0, lambda text: None
     server, free = [True], [9000]
@@ -135,19 +135,36 @@ def test_beside_a_game_server_league_games_freeze_and_go_on_later(monkeypatch):
 
 def test_a_pause_freezes_league_games_and_gives_them_up_only_for_memory(monkeypatch):
     class Work:
-        def __init__(self, purpose):
-            self.spec, self.frozen = {"id": purpose, "purpose": purpose}, None
+        def __init__(self, purpose, stage="ffa20", played=0):
+            self.spec, self.frozen, self.played = {"id": purpose, "purpose": purpose, "stage": stage}, None, lambda: played
             self.freeze = lambda: setattr(self, "frozen", 1.0)
 
-    room, dropped, free = service.Service.__new__(service.Service), [], [9000]
-    one, two, check, made = Work("league"), Work("league"), Work("practice"), Work("build")
-    room.games, room.builds, room.mutators = [(one, None), (check, None), (two, None)], [(made, None)], []
+    room, dropped, free, clock = service.Service.__new__(service.Service), [], [9000], [1000.0]
+    big, one, two, check, made = Work("league", "ffa50"), Work("league", played=900), Work("league", played=60), Work("practice"), Work("build")
+    room.games, room.builds, room.mutators = [(two, None), (check, None), (one, None), (big, None)], [(made, None)], []
+    monkeypatch.setattr(service.time, "time", lambda: clock[0])
     room.drop, room.note = dropped.append, lambda text: None
     monkeypatch.setattr(service, "free_memory", lambda: free[0])
     room.halt(keep=True)
-    assert one.frozen and two.frozen and dropped == [check, made] and not room.builds
+    assert big.frozen and one.frozen and two.frozen and dropped == [check, made] and not room.builds
     free[0] = 4000
     room.halt(keep=True)
-    assert dropped[2:] == [two] and [game for game, _ in room.games] == [one], "the youngest first"
+    room.halt(keep=True)
+    assert dropped[2:] == [two], "the one that ran shortest first, and what it frees has to show before another"
+    clock[0] += 60
+    room.halt(keep=True)
+    assert dropped[3:] == [one] and [game for game, _ in room.games] == [big], "one of fifty realms last, however young"
     room.halt()
-    assert not room.games and dropped[3:] == [one], "a stop ends all"
+    assert not room.games and dropped[4:] == [big], "a stop ends all"
+
+
+def test_no_game_of_fifty_starts_while_it_would_not_reach_its_end(monkeypatch):
+    room, asked = service.Service.__new__(service.Service), []
+    room.games, room.builds, room.mutators, room.workers = [], [], [], 1
+    room.league = SimpleNamespace(next_trial=lambda running: None, next_game=lambda running, big: asked.append(big))
+    monkeypatch.setattr(room, "basics", lambda: True)
+    monkeypatch.setattr(service, "free_memory", lambda: 9000)
+    monkeypatch.setattr(service.shutil, "disk_usage", lambda path: SimpleNamespace(free=1 << 50))
+    for large in (1, 0):
+        room.launch({"mutators": 0, "large": large})
+    assert [bool(big) for big in asked] == [True, False]

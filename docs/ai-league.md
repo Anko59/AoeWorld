@@ -21,17 +21,18 @@ background service uses:
 | `start` | runs it in the background, also after a crash or the next login |
 | `status`, `table` | every mutator, candidate, game and cost now; all rated AIs, best first, with their best, typical and worst start |
 | `final N` | the N best AIs and today's play every second ranked game, until it is clear who is the strongest |
-| `pause`, `resume` | freezes the league games at once, ends all else and starts nothing; goes on. While less than 5 GB of memory is free in a pause, the frozen games are given up one by one |
+| `pause`, `resume` | freezes the league games at once, ends all else and starts nothing; goes on. While less than 5 GB of memory is free in a pause, the frozen games are given up one by one: the ones that ran shortest first, one of 50 realms last |
 | `stop` | ends it for good |
 | `set leave=7500` | somebody needs that many MB: all games and builds are given up as soon as less is free, and nothing starts until `leave=0` |
+| `set large=0` | no game of 50 realms starts or is played again until `large=1`: for the hours before somebody else needs the machine, since such a game takes over an hour |
 | `set workers=6 beside=2 mutators=3 minutes=60 plays=12` | games at once, games at once while a game server runs on the machine, mutators at once, their time and practice games |
 
 It keeps 3 GB of memory and 12 GB of disk free for others, gives each game one processor and a memory
 limit, and runs below everything else in priority. When it sees an `aoe-server` process, such as the
 owner's game, only `beside` games go on (`beside=0`: nothing is played or built). League games freeze
-within seconds and go on where they were after five minutes without a server; they are given up, one by one,
-only when less than 3 GB of memory is left. More than five games run only while 5 GB is free, and the
-youngest end, one by one down to five, when less than 3 GB is. Tests and practice games end and start again. Because a league game may be
+within seconds and go on where they were after five minutes without a server; they are given up, one by one
+in the same order as in a pause, only when less than 3 GB of memory is left. More than five games run only while 5 GB is free, and
+end one by one down to five when less than 3 GB is, practice first, then the ones that ran shortest, one of 50 realms last. Tests and practice games end and start again. Because a league game may be
 frozen for hours, an AI that hangs in one is found by the two-hour limit of the game, not of the answer.
 
 Before `start` the directory needs `maps/` (prepared packages) and `arenas.json` (the cuts

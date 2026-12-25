@@ -21,6 +21,7 @@ KEPT_FREE = 2  # places ranked games, half an hour each, leave for the mutators'
 LEAST_USD = 0.25  # with less left, one dear answer could go over the limit
 LARGE_PLAYS = 3  # practice games of 20 realms for one job
 CHECK_MINUTES = 10  # of game time, the real game in a mutator's own check
+SETTLE_SECONDS = 10  # until the memory of a game that was given up shows as free
 QUIET_SECONDS = 300  # without a game server before the league takes the whole machine
 
 
@@ -30,7 +31,7 @@ def login(entry):
 
 
 class Service:
-    short = False
+    short, gave_up = False, 0.0
     looks = ()  # programs that answer the recorded games now, each with what comes after
 
     def __init__(self):
@@ -59,10 +60,8 @@ class Service:
         left = mutators.Mutator.cut_off(info)
         self.league.charge(info["model"]["name"], left.usd())
         store.write(left.dir / "job.json", {**info, "ended": why})
-        if some := info.get("played") or left.good().exists():
-            self.enter(left)
-        else:
-            self.league.give_back(info)
+        some = info.get("played") or left.good().exists()
+        self.enter(left) if some else self.league.give_back(info)
         self.note(f"{info['id']}: {why}, {'handed in as it was' if some else 'its brief comes again'}")
 
     # ----- the loop ------------------------------------------------------------------------
@@ -116,10 +115,7 @@ class Service:
         awake = [entry for entry in self.games if not entry[0].frozen]
         frozen = [entry for entry in self.games if entry[0].frozen]
         if len(awake) > SURE_PLACES and free_memory() < MIN_FREE_MB["frozen"]:  # one a step, then look again
-            entry = awake.pop()
-            self.note(f"memory is short: {entry[0].spec['id']} ends, it is played again later")
-            self.games.remove(entry)
-            self.drop(entry[0])
+            self.give_up(awake, "memory is short")
         while len(awake) > self.workers:
             entry = awake.pop()
             if entry[0].spec["purpose"] == "league":
@@ -130,9 +126,16 @@ class Service:
         for entry in frozen[: self.workers - len(awake)]:
             entry[0].thaw()
         if len(frozen) > max(0, self.workers - len(awake)) and free_memory() < MIN_FREE_MB["frozen"]:
-            self.note(f"memory is short: {frozen[-1][0].spec['id']} is given up, it is played again later")
-            self.games.remove(frozen[-1])
-            self.drop(frozen[-1][0])
+            self.give_up(frozen, "memory is short")
+
+    def give_up(self, entries, why):
+        """Ends one of these games for its memory. What it frees shows a little later, so the next has to wait for that."""
+        if time.time() - self.gave_up > SETTLE_SECONDS:
+            entries.remove(entry := games.cheapest(entries))
+            self.games.remove(entry)
+            self.note(f"{why}: {entry[0].spec['id']} is given up after {entry[0].played() / 60:.0f} minutes, it is played again later")
+            self.drop(entry[0])
+            self.gave_up = time.time()
 
     def drop(self, work):
         """Ends a game or a build now. What asked for it asks again: a league game is picked anew,
@@ -150,12 +153,12 @@ class Service:
             self.league.set(card, "new", "waiting for its first test")
 
     def halt(self, keep=False):
-        """Give the processors back at once. In a pause, `keep`, league games freeze and go on after it; the youngest is given
-        up, one a step, while others have less than 5 GB of memory. All else is played again later; mutators keep
+        """Give the processors back at once. In a pause, `keep`, league games freeze and go on after it; the cheapest to
+        play again is given up while others have less than 5 GB of memory. All else is played again later; mutators keep
         thinking but get no games, and their clock stops."""
         kept = [entry for entry in self.games if keep and entry[0].spec["purpose"] == "league"]
         if kept and free_memory() < MIN_FREE_MB["extra"]:
-            self.note(f"memory is short in the pause: {kept.pop()[0].spec['id']} is given up, it is played again later")
+            self.give_up(kept, "memory is short in the pause")
         for entry in self.games + self.builds:
             if entry not in kept:
                 self.drop(entry[0])
@@ -294,8 +297,7 @@ class Service:
         if words[0] == "play" and mutator.plays >= mutator.job["plays"]:
             mutator.answer("You have used all your games. Finish card.json and NOTES.md.")
             return
-        wrong = build.problems(source)
-        if wrong:
+        if wrong := build.problems(source):
             mutator.answer(wrong)
             return
         digest = build.digest(source)
@@ -392,7 +394,7 @@ class Service:
             running = [g.spec for g, _ in self.games if g.spec["purpose"] != "practice"]
             ranked = sum(spec["purpose"] == "league" for spec in running)
             full = ranked >= max(1, self.workers - (KEPT_FREE if self.mutators else 0))  # one also on a narrow machine
-            spec = self.league.next_trial(running) or (None if full else self.league.next_game(running, free_memory() > MIN_FREE_MB["big"]))
+            spec = self.league.next_trial(running) or (None if full else self.league.next_game(running, settings["large"] and free_memory() > MIN_FREE_MB["big"]))
             if not spec:
                 break
             self.start(spec)
@@ -455,13 +457,11 @@ class Service:
     def admit(self, card):
         """A new candidate: refused source, copies and broken builds never reach a game."""
         home = store.CANDIDATES / card["id"]
-        wrong = build.problems(home / "src")
-        if wrong:
+        if wrong := build.problems(home / "src"):
             self.league.set(card, "failed", wrong)
             return
         card["source_hash"] = build.digest(home / "src")
-        same = [c for c in self.league.cards.values() if c["id"] != card["id"] and c.get("source_hash") == card["source_hash"]]
-        if same:
+        if same := [c for c in self.league.cards.values() if c["id"] != card["id"] and c.get("source_hash") == card["source_hash"]]:
             self.league.set(card, "duplicate", f"the same source as {same[0]['name']}")
             return
         if not self.room("build"):

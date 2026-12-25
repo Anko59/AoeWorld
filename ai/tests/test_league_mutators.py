@@ -92,7 +92,7 @@ def test_ranked_games_leave_places_for_the_mutators_at_work(monkeypatch):
         busy.basics = lambda: True
         busy.league = SimpleNamespace(next_trial=lambda running: None, next_game=lambda running, big: {"purpose": "league"})
         busy.start = lambda spec, busy=busy: busy.games.append((SimpleNamespace(spec=spec), None))
-        busy.launch({"mutators": 0})
+        busy.launch({"mutators": 0, "large": 1})
         assert len(busy.games) == ranked
 
 
@@ -244,7 +244,7 @@ def test_the_games_of_a_final_are_recorded_and_a_game_played_again_starts_a_new_
 
 def test_more_than_five_games_only_while_memory_is_plenty(root, monkeypatch):
     room, free, ended = service.Service.__new__(service.Service), [9000], []
-    room.games = [(SimpleNamespace(spec={"id": str(n), "purpose": "league"}, frozen=None), None) for n in range(7)]
+    room.games = [(SimpleNamespace(spec={"id": str(n), "purpose": "league", "stage": "ffa20"}, frozen=None, played=lambda n=n: 60 * (9 - n)), None) for n in range(7)]
     room.builds, room.guest, room.seen, room.looked, room.note = [], False, 0.0, 0.0, lambda text: None
     room.drop = lambda work: ended.append(work.spec["id"])
     monkeypatch.setattr(service, "guest", lambda: False)
@@ -256,6 +256,7 @@ def test_more_than_five_games_only_while_memory_is_plenty(root, monkeypatch):
     room.width(settings)
     assert not ended and not room.room("game"), "nothing ends, nothing more starts"
     free[0] = 2500
+    monkeypatch.setattr(service, "SETTLE_SECONDS", 0)
     for _ in range(4):
         room.width(settings)
     assert ended == ["6", "5"] and len(room.games) == service.SURE_PLACES
