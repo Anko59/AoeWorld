@@ -457,7 +457,9 @@ impl<'a> Context<'a> {
     /// the order budget is spent: nothing is sent then.
     pub fn order(&mut self, name: &str, order: Order) -> Option<u64> {
         self.require_order_budget().ok()?;
-        self.busy.extend(worked_units(&order));
+        let workers = worked_units(&order);
+        crate::play::constructor::errands::record(self, &order, &workers);
+        self.busy.extend(workers);
         let sequence = self.seat.send(order.clone());
         let tracked = &mut self.board.tracked;
         tracked.insert(

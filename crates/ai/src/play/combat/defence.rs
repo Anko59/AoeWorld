@@ -72,7 +72,6 @@ impl CombatManager {
                 }
                 if self.available_target(ctx, defender.id, animal.id) {
                     ctx.order_or_stop("attack", attack_order(defender.id, animal.id))?;
-                    ctx.board.builders.remove(&defender.id);
                     ctx.board.bump("predator_defences");
                 }
             }

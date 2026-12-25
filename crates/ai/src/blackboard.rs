@@ -2,7 +2,7 @@
 //! Maps and sets are ordered, so every iteration is deterministic.
 use std::collections::{BTreeMap, BTreeSet};
 
-use aoe_sdk::{BuildingKind, Order, PlayerId, ResourceKind};
+use aoe_sdk::{BuildingKind, Order, PlayerId, ResourceKind, TileRect};
 
 use crate::view::Tile;
 
@@ -32,6 +32,15 @@ pub struct Plan {
     pub kind: BuildingKind,
     pub tile: Tile,
     pub tick: u64,
+}
+
+/// The ground a villager was last ordered to build on. His task reads `Moving`
+/// until he arrives, so this is how a walking builder is known.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Errand {
+    pub site: TileRect,
+    /// Tick of the order, or of the last decision that saw him at work.
+    pub since: u64,
 }
 
 /// A construction search paused by the decision's site or land budget.
@@ -113,8 +122,10 @@ pub struct Blackboard {
     pub plans: Vec<Plan>,
     /// farm id -> farmer id
     pub farmers: BTreeMap<u32, u32>,
-    /// villager id -> (what, tile) job description while a build is under way
-    pub builders: BTreeMap<u32, (String, Tile)>,
+    /// villager id -> the build he is walking to or working on
+    pub builders: BTreeMap<u32, Errand>,
+    /// villager id -> ground he did not reach in time: others go there first
+    pub gave_up: BTreeMap<u32, TileRect>,
     pub wood_dropoff_cursor: usize,
     pub scout_waypoints: Vec<Tile>,
     pub scout_index: usize,
@@ -249,6 +260,7 @@ impl Default for Blackboard {
             plans: Vec::new(),
             farmers: BTreeMap::new(),
             builders: BTreeMap::new(),
+            gave_up: BTreeMap::new(),
             wood_dropoff_cursor: 0,
             scout_waypoints: Vec::new(),
             scout_index: 0,

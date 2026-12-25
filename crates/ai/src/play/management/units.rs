@@ -304,6 +304,7 @@ impl ManagementManager {
                 .filter(|v| {
                     !ctx.busy.contains(&v.id)
                         && !ctx.reserved_workers.contains(&v.id)
+                        && !ctx.board.builders.contains_key(&v.id)
                         && !matches!(
                             v.task,
                             UnitTask::Building | UnitTask::Farming | UnitTask::Seeding

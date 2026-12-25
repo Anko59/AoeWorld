@@ -334,6 +334,7 @@ pub fn on_rejected(ctx: &mut Context<'_>, tracked: &Tracked, result: CommandResu
             Order::BuildBridge {
                 builders, from, to, ..
             } => release_plan(mem, builders, (from.x.min(to.x), from.y.min(to.y)), None),
+            Order::Construct { builders, .. } => release_builders(mem, builders),
             _ => {}
         }
         return;
@@ -376,6 +377,7 @@ pub fn on_rejected(ctx: &mut Context<'_>, tracked: &Tracked, result: CommandResu
             let start = (from.x.min(to.x), from.y.min(to.y));
             release_plan(mem, builders, start, Some(BuildingKind::Bridge));
         }
+        Order::Construct { builders, .. } => release_builders(mem, builders),
         Order::Move { unit, to } if refused_destination(result) => {
             forget_destination(mem, (to.x, to.y), &[unit.0]);
         }
@@ -432,6 +434,11 @@ fn release_plan(
         Some(kind) => p.kind != kind || p.tile != tile,
         None => p.tile != tile,
     });
+    release_builders(mem, builders);
+}
+
+/// A refused order sends nobody anywhere.
+fn release_builders(mem: &mut Blackboard, builders: &[EntityId]) {
     for builder in builders {
         mem.builders.remove(&builder.0);
     }

@@ -165,7 +165,7 @@ impl GameWorld {
     /// nothing to do, or it is sending its own away. A free place there is no
     /// work, and whoever came would only be sent on. One without room for
     /// another Farm can still have wood or gold to gather, and trains for it.
-    fn steward_lacks_work(&self, id: EntityId) -> bool {
+    pub(super) fn steward_lacks_work(&self, id: EntityId) -> bool {
         let offices = &self.economy.stewards;
         self.economy.steward_homes.get(&id).is_none_or(|home| {
             self.steward_looks_in_vain(home, 1)
@@ -256,7 +256,8 @@ impl GameWorld {
 
     /// How many villagers a Town Center here keeps in its queue: the usual
     /// number while everyone has work or waits for a site being built, one
-    /// at a time while no more than a tenth looked twice in vain, none beyond.
+    /// at a time while a single one, or no more than a tenth, looked twice in
+    /// vain, none beyond.
     pub(super) fn steward_training_pace(&self, home: &super::super::Home) -> usize {
         // An AI realm sets its own numbers.
         if home.realm_office {
@@ -268,7 +269,8 @@ impl GameWorld {
         }
         match jobless.saturating_sub(self.steward_places_rising(home)) {
             0 => TOWN_CENTER_QUEUE,
-            left if left * 10 <= home.workers.len() => 1,
+            // A young town is not stopped by one villager.
+            left if left == 1 || left * 10 <= home.workers.len() => 1,
             _ => 0,
         }
     }
