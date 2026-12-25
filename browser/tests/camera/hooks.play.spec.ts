@@ -70,12 +70,24 @@ test("a second page's camera fragments settle on terrain the first page opened a
   await expect(
     page.locator('#scene[data-chunks-pending="0"][data-chunks-failed="0"]'),
   ).toHaveAttribute("data-view-painted", "true");
+  // The first page opens on its town, wherever the map's start rule puts it. The
+  // second page looks at the clear ground beside that town: a fixed spot falls
+  // under the fog as soon as the start moves, and so does more ground around it
+  // at a wider zoom. The world is 512 tiles wide; the map played before it is
+  // centred beyond that.
+  const minimap = page.locator("#minimap");
+  await expect(minimap).toHaveAttribute("data-camera-x", /^\d{1,3}(\.\d+)?$/);
+  const town = {
+    x: Number(await minimap.getAttribute("data-camera-x")),
+    y: Number(await minimap.getAttribute("data-camera-y")),
+  };
+  const beside = { x: String(town.x + 3.25), y: String(town.y - 1.75) };
   const context = await browser.newContext();
   try {
     const second = await context.newPage();
     await gameAssets(second, true);
     const url = new URL(
-      "/#x=256.25&y=256.5&zoom=1.75&renderer=canvas",
+      `/#x=${beside.x}&y=${beside.y}&zoom=2.5&renderer=canvas`,
       page.url(),
     ).href;
     await second.goto(url);
@@ -88,7 +100,7 @@ test("a second page's camera fragments settle on terrain the first page opened a
       "data-renderer",
       "canvas2d",
     );
-    await camera(second, "256.25", "256.5", "1.75");
+    await camera(second, beside.x, beside.y, "2.5");
     // The canvas can still show an earlier frame after the chunks are resident.
     await expect(
       second.locator('#scene[data-chunks-pending="0"][data-chunks-failed="0"]'),
@@ -97,9 +109,9 @@ test("a second page's camera fragments settle on terrain the first page opened a
     await expect(second.locator("#strategic-scene")).toBeHidden();
     const scene = second.locator("#scene");
     await expect(scene).toHaveCSS("opacity", "1");
-    // Sample clear terrain to the right of the starting kit. Its current opaque
-    // tree fixtures cover the old central patch; keep the same area and floor
-    // so neither blank background nor those sprites can satisfy this check.
+    // Sample the clear terrain to the right of the town. Keep the area and the
+    // floor, so that neither blank background, fog nor the opaque tree fixtures
+    // can satisfy this check.
     // Read the canvas itself: a screenshot waits for several composited frames,
     // over a second each while two software-drawn pages share a CI machine.
     const samples = await scene.evaluate((element) => {
