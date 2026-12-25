@@ -175,8 +175,11 @@ test("the AI tournament page leaves out what nobody has and tells a final from t
   Object.assign(filmed, { picture: still });
   await open(page, results);
   const view = page.locator("#view");
-  await expect(view).toContainText("Winners of round 1 (23 December)");
-  await expect(view).toContainText("Final of round 2: being played now");
+  await expect(view).toContainText("Winners of final 1 (23 December)");
+  await expect(view).toContainText("A final is being played now");
+  await expect(
+    view.locator("th", { hasText: "Chance to be the best" }).first(),
+  ).toBeAttached();
   await expect(view).toContainText("Result by 25 Dec");
   await expect(view).not.toContainText("Server load");
   await expect(view.locator("option", { hasText: "server" })).toHaveCount(0);
