@@ -48,9 +48,9 @@ fn area_of(tile: TileCoord) -> TileCoord {
 
 fn around(tile: TileCoord) -> impl Iterator<Item = TileCoord> {
     (-1..=1).flat_map(move |dy| {
-        (-1..=1).filter_map(move |dx| {
-            ((dx, dy) != (0, 0)).then(|| TileCoord::new(tile.x + dx, tile.y + dy))
-        })
+        (-1..=1)
+            .filter(move |&dx| (dx, dy) != (0, 0))
+            .map(move |dx| TileCoord::new(tile.x + dx, tile.y + dy))
     })
 }
 
