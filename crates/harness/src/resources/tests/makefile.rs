@@ -70,6 +70,26 @@ fn every_make_workload_container_has_shared_caps_and_immediate_admission() {
 }
 
 #[test]
+fn only_the_unit_leg_of_a_hosted_runner_has_the_larger_container() {
+    let makefile = fs::read_to_string(root().join("Makefile")).unwrap();
+    assert!(makefile.contains(
+        "HOSTED_CAP := $(if $(filter true,$(GITHUB_ACTIONS)),$(file <gates/container-hosted.args),$(RESOURCE_CAP))"
+    ));
+    let users: Vec<_> = makefile
+        .lines()
+        .filter(|line| line.contains("$(HOSTED_CAP)"))
+        .collect();
+    assert_eq!(users.len(), 1, "{users:?}");
+    assert!(users[0].contains("preflight --part unit"));
+    // Same policy, more memory: below the runner's 16 GB, no swap, no CPU quota.
+    let caps = fs::read_to_string(root().join("gates/container-hosted.args")).unwrap();
+    assert_eq!(
+        caps.trim(),
+        "--memory=12g --memory-swap=12g --cpu-shares=1024 -e CARGO_BUILD_JOBS=4"
+    );
+}
+
+#[test]
 fn long_make_targets_acquire_before_workload_prerequisites_and_recipes() {
     // Every rule whose recipe takes a long slot is the list; the Make pre-check
     // must name exactly those goals, so neither can drift from the other. The

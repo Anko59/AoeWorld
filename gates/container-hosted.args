@@ -1,0 +1,1 @@
+--memory=12g --memory-swap=12g --cpu-shares=1024 -e CARGO_BUILD_JOBS=4

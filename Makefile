@@ -45,6 +45,8 @@ COMPILE_CACHE_MOUNTS := $(call BIND_MOUNT,$(ROOT),/aoe-source) $(if $(filter-out
 CACHE_MOUNTS := $(if $(filter-out $(ROOT)/.cache/cargo,$(HARNESS_CARGO_CACHE)),$(call BIND_MOUNT,$(HARNESS_CARGO_CACHE),$(ROOT)/.cache/cargo) $(call BIND_MOUNT,$(HARNESS_CARGO_CACHE),$(HARNESS_CARGO_CACHE))) $(if $(filter-out $(ROOT)/target,$(HARNESS_TARGET_CACHE)),$(call BIND_MOUNT,$(HARNESS_TARGET_CACHE),$(ROOT)/target))
 JOB_ENV := $(COMPILE_CACHE_ENV) -e $(call MOUNT_QUOTE,HARNESS_SCCACHE_DIR=$(HARNESS_SCCACHE_DIR)) -e $(call MOUNT_QUOTE,HARNESS_CARGO_CACHE=$(HARNESS_CARGO_CACHE)) -e CARGO_INCREMENTAL -e CARGO_PROFILE_DEV_DEBUG -e CARGO_PROFILE_TEST_DEBUG -e GITHUB_ACTIONS -e CI -e AOE_DISK_FLOOR_GIB -e AOE_TEST_SELECT -e AOE_TEST_ALL -e AOE_UNIT_SCOPE -e AOE_PERF_SCOPE -e AOE_LONG_JOB -e AOE_LONG_DIR -e AOE_LONG_SLOT -e AOE_LONG_SLOTS
 RESOURCE_CAP := $(file <gates/container.args)
+# A hosted runner (16 GB, 4 cores) runs one job, so the unit leg's compilers get more memory there.
+HOSTED_CAP := $(if $(filter true,$(GITHUB_ACTIONS)),$(file <gates/container-hosted.args),$(RESOURCE_CAP))
 # A snapshot's long-lock directory is the real repository's Git directory: mount it unless a mount covers it.
 LONG_DIR_COVERED := $(ROOT) $(ROOT)/% $(if $(GIT_EXTERNAL),$(GIT_EXTERNAL) $(GIT_EXTERNAL)/%)
 LONG_DIR_EXTERNAL := $(if $(AOE_LONG_DIR),$(filter-out $(LONG_DIR_COVERED),$(AOE_LONG_DIR)))
@@ -344,7 +346,7 @@ preflight-unit-admitted: job-bootstrap
 	@$(MAKE) --no-print-directory preflight-unit-steps
 
 preflight-unit-steps: disk-precheck
-	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- preflight --part unit
+	@$(subst $(RESOURCE_CAP),$(HOSTED_CAP),$(DOCKER_RUN)) cargo run --locked -p aoe-harness -- preflight --part unit
 
 # The pre-push hook: skip the preflight `make ship` just passed at this exact
 # commit (AOE_SHIP_EVIDENCE, checked in Rust), otherwise run the light checks:
