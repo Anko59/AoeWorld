@@ -26,6 +26,7 @@ impl Economy {
         self.hash_rangers(hash);
         self.hash_spies(hash);
         self.hash_vassals(hash);
+        self.hash_main_roads(hash);
         if !self.dispatch.sites.is_empty() {
             hash.update(b"construction-dispatch");
             hash.update(
