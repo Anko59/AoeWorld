@@ -141,7 +141,7 @@ impl GameWorld {
     }
 
     /// The lowest-id Vassal of `player` within `NEAR_VASSAL_TILES` of the Castle and
-    /// whether it is already walking into a building: one local bucket query on the
+    /// whether it is already walking somewhere: one local bucket query on the
     /// Governor's own visit.
     fn loose_vassal(
         &self,
@@ -174,7 +174,9 @@ impl GameWorld {
             },
         );
         let id = found?;
-        let walking = self.economy.garrison_orders.contains_key(&id);
+        // One on a march of the owner's is neither called back nor replaced by a new one.
+        let walking = self.economy.garrison_orders.contains_key(&id)
+            || self.unit(id).is_some_and(|u| u.moving || u.planning);
         Some((id, walking))
     }
 
@@ -250,14 +252,14 @@ impl GameWorld {
                 // Preserve a direct royal order's local-dispatch fallback when
                 // every villager is busy. Automatic expansion never uses it.
                 if workers.is_empty() {
-                    return Some(Action::Build(site, None));
+                    return Some(Action::Build(site, None, false));
                 }
                 workers.sort_unstable_by_key(|&(busy, at, id)| (busy, distance(at, site), id));
                 workers.iter().find_map(|&(_, _, id)| {
                     *work += 1;
                     self.validate_builders_reach(player, &[id], area)
                         .ok()
-                        .map(|()| Action::Build(site, Some(id)))
+                        .map(|()| Action::Build(site, Some(id), false))
                 })
             })
     }
