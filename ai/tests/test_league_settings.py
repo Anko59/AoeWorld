@@ -71,3 +71,32 @@ def test_the_page_hears_what_rests_on_games_and_what_is_a_guess(judge):
     assert any("still a guess" in line for line in dashboard.limits(judge))
     judge.games = [{"stage": "ffa20", "purpose": "league", "water": True, "seats": ["a", "b"], "fitness": [0.3, 0.1]}]
     assert dashboard.by_kind(judge) == {"a": {"water-2": [1, 0.3, 1.5]}, "b": {"water-2": [1, 0.1, 0.5]}}
+
+
+def test_every_eighth_series_has_any_setting(judge):
+    judge.weigh()
+    gains, able = {kind: kind == "ffa20-90" for kind in pick.SETTINGS}, {"ffa20-60", "ffa20-90", "ffa20-150", "ffa50-90"}
+    kinds = [pick.next_setting(gains, judge.basis, able, random.Random(number), number) for number in range(160)]
+    assert {kind for number, kind in enumerate(kinds) if number % 8} == {"ffa20-90"}
+    assert set(kinds[::8]) == able, "by the number of the series, not of the games"
+
+
+def test_small_games_after_the_last_biggest_one_are_learned_from_too(judge):
+    chance, names = random.Random(5), "abcdef"
+    same = {n: chance.gauss(0, 0.06) for n in names}
+    row = lambda stage, count, minutes: {**played(stage, [chance.choice(names) for _ in range(count)], same, chance, minutes, 0.1), "id": "g"}
+    judge.games = [row("ffa50", 50, 150) for _ in range(pick.KNOWN)]
+    judge.weigh()
+    judge.games.append(row("ffa20", 20, 60))
+    judge.weigh()
+    assert judge.basis["ffa20-60"]["games"] == 1 and not judge.basis["ffa20-60"].get("learned"), "counted at once"
+    judge.games += [row("ffa20", 20, 60) for _ in range(pick.KNOWN - 1)]
+    judge.weigh()
+    assert judge.basis["ffa20-60"]["learned"] and judge.settings["ffa20-60"][2] == 900
+
+
+def test_a_game_won_early_counts_as_long_as_it_could_have_been():
+    won = {"stage": "ffa20", "ended": "won", "game_minutes": 31, "seats": ["a", "b"] * 10, "fitness": [1.0] + [0.0] * 19, "series": "s"}
+    assert pick.setting(won) == "ffa20-150" and pick.setting({**won, "planned": 60}) == "ffa20-60"
+    said = pick.Estimate([won, {**won, "ended": "time_limit", "game_minutes": 60}], "ab").said
+    assert all(precision[0][0] > 0 for precision, _ in said.values()), "the start's luck is taken out where its games are"

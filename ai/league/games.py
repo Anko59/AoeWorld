@@ -247,6 +247,7 @@ def summary(spec, line, wall, began):
         "fitness": fitness(line),
         "ended": "won" if standing == 1 else "time_limit",
         "game_minutes": round(result["ended_at_tick"] / TICK_HZ / 60, 1),
+        "planned": spec.get("minutes"),
         "wall_seconds": wall,
         "began_at": began,
         "failed": failed,

@@ -197,9 +197,10 @@ class League:
     def weigh(self):
         """What the games say about the strength of every AI, all sizes together, and who may still be the best."""
         ranked = [g for g in self.games if g["stage"] in pick.STAGES and "example" not in g["seats"]]
-        big = sum(pick.setting(g) == pick.BIGGEST for g in ranked)
-        if getattr(self, "learned_at", None) != big:
-            self.learned_at = big
+        self.basis = pick.counted(getattr(self, "basis", dict.fromkeys(pick.SETTINGS, {})), ranked)
+        had = {kind: row["with_the_biggest"] // (1 if kind == pick.BIGGEST else pick.KNOWN) for kind, row in self.basis.items()}
+        if getattr(self, "learned_at", None) != had:  # after every biggest game, and every fourth that can be compared with them
+            self.learned_at = had
             self.settings, self.basis = pick.learned(ranked)
         names = sorted({n for g in ranked for n in g["seats"]} | set(self.living()))
         if getattr(self, "weighed", None) != (len(ranked), names):
@@ -302,7 +303,7 @@ class League:
         chance = random.Random(f"setting-{number}")
         self.gains = pick.gains(self.estimate, self.living(), self.draws, chance)
         able = {kind for kind in self.gains if self.arenas.get(kind.split("-")[0]) and (big or kind.startswith(RANKED))}
-        kind = pick.next_setting(self.gains, self.basis, able, chance)
+        kind = pick.next_setting(self.gains, self.basis, able, chance, number)
         return kind.split("-")[0], pick.length(kind)
 
     def rivals(self, count, asked=()):
@@ -322,9 +323,7 @@ class League:
             "round": store.control()["round"], "stage": stage, "purpose": purpose,
             "arena": chance.choice(self.arenas[stage]), "seats": seats, "seed": chance.randrange(1, 10**6),
         }
-        if minutes:
-            out["minutes"] = minutes
-        return out
+        return {**out, "minutes": minutes} if minutes else out
 
     # ----- mutators ------------------------------------------------------------------------
 

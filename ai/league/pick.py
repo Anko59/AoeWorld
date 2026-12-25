@@ -44,10 +44,11 @@ def worth(kind):
 
 
 def setting(game):
-    """The setting of a game or of the plan for one. A large game that somebody won early was as long as it could be."""
+    """The setting of a game or of the plan for one. One that somebody won early counts as long
+    as it could have been, which older games do not say: the longest."""
     if game["stage"] in SETTINGS:
         return game["stage"]
-    minutes = 150 if game.get("ended") == "won" else game.get("game_minutes") or game.get("minutes") or 90
+    minutes = game.get("planned") or (150 if game.get("ended") == "won" else game.get("game_minutes") or game.get("minutes") or 90)
     return min((name for name in SETTINGS if name.startswith(game["stage"] + "-")), key=lambda name: abs(length(name) - minutes))
 
 
@@ -110,7 +111,7 @@ class Estimate:
             for seat, (row, score) in enumerate(zip(self.rows(kind, game["seats"]), scores(game["fitness"]))):
                 self.add(kind, row, score, 1 / luck)
                 if game["stage"] in GAMES_PER_MAP:
-                    key = (game.get("series") or number, seat)
+                    key = (game.get("series") or number, seat, kind)
                     whole = starts.setdefault(key, [0, 0.0, {}, kind])
                     whole[0] += 1
                     whole[1] += score
@@ -226,14 +227,13 @@ def seats(estimate, among, draws, chance, count=20, always=()):
     return [estimate.names[i] for i in out]
 
 
-def next_setting(found, basis, able, chance):
+def next_setting(found, basis, able, chance, number):
     """The setting of the next series, of those that are possible now (`able`): the biggest games until there are enough
-    to learn from, every eighth time any, else the one that tells most for its time (`gains`)."""
+    to learn from, every eighth series (`number`) any, else the one that tells most for its time (`gains`)."""
     able = [kind for kind in found if kind in able]
-    had = {kind: row["games"] for kind, row in basis.items()}
-    if BIGGEST in able and had.get(BIGGEST, 0) < KNOWN:
+    if BIGGEST in able and basis.get(BIGGEST, {"games": 0})["games"] < KNOWN:
         return BIGGEST
-    return chance.choice(able) if sum(had.values()) % EXPLORE == 0 else max(able, key=found.get)
+    return chance.choice(able) if number % EXPLORE == 0 else max(able, key=found.get)
 
 
 def in_turn(arenas, turn):
@@ -292,6 +292,15 @@ def learned(games):
         settings[kind] = max(found, key=found.get)
         told[kind]["learned"] = True
     return settings, told
+
+
+def counted(basis, games):
+    """`basis` with the games of each setting as they are now: `learned` takes its time and does not run after every game."""
+    had, names = {}, {n for g in games if setting(g) == BIGGEST for n in g["seats"]}
+    for game in games:
+        rows = had.setdefault(setting(game), [0, 0])
+        rows[0], rows[1] = rows[0] + 1, rows[1] + (set(game["seats"]) <= names)
+    return {kind: {**row, **dict(zip(("games", "with_the_biggest"), had.get(kind, (0, 0))))} for kind, row in basis.items()}
 
 
 def seated(names, before, chance):
