@@ -1,7 +1,7 @@
 //! The read-only half of a tick's orders, decided side by side on the workers
 //! before the apply loop runs them in order.
 use super::PendingAction;
-use aoe_core::PlayerId;
+use aoe_core::{DiplomacyMessage, PlayerId};
 use aoe_simulation::{FormationMoveRequest, GameWorld, PreparedFormationMove};
 
 /// These orders can change the ground, which units are available, or
@@ -24,6 +24,10 @@ fn invalidates_preparation(action: &PendingAction) -> bool {
             | PendingAction::Stance { .. }
             | PendingAction::StewardDismiss { .. }
             | PendingAction::Diplomacy { .. }
+            | PendingAction::DiplomacyMessage {
+                message: DiplomacyMessage::Reply { accepted: true, .. },
+                ..
+            }
             | PendingAction::Relic(_)
             | PendingAction::Each(_)
     )
@@ -34,6 +38,10 @@ pub(in crate::gameplay) fn prepare_batch<'a>(
     world: &GameWorld,
     orders: impl Iterator<Item = (PlayerId, &'a PendingAction)>,
 ) -> std::vec::IntoIter<Option<PreparedFormationMove>> {
+    // Applying refuses these orders before it reads what was prepared.
+    if world.relic_winner().is_some() {
+        return Vec::new().into_iter();
+    }
     let requests: Vec<_> = orders
         .take_while(|(_, action)| !invalidates_preparation(action))
         .map(|(player, action)| match action {
@@ -43,7 +51,7 @@ pub(in crate::gameplay) fn prepare_batch<'a>(
                 destination: Some(destination),
                 queued,
                 attack_move,
-            } => Some(FormationMoveRequest {
+            } if world.surrendered_to(player).is_none() => Some(FormationMoveRequest {
                 player,
                 ids: unit_ids,
                 form: *formation,
