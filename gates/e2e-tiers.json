@@ -3,7 +3,7 @@
   "shards": { "min": 2, "full": 4, "target_seconds": 600 },
   "client_paths": ["crates/client/**", "crates/rendering/**", "browser/**", "web/**", "crates/server/src/gameplay_match/admin/**", "crates/server/src/gameplay_transport/client_stop.rs", "crates/server/src/gameplay_match/seats.rs", "crates/server/src/gameplay_match/seats/**", "crates/server/src/gameplay_match/construction/**", "crates/map/src/terrain.rs", "crates/map/src/terrain/**"],
   "areas": [
-    { "paths": ["crates/client/**/tests/**", "crates/client/**/tests.rs", "crates/client/**/*_tests.rs", "crates/rendering/**/tests/**", "crates/rendering/**/tests.rs", "crates/rendering/**/*_tests.rs", "crates/client/**/*.md", "crates/rendering/**/*.md", "browser/**/*.md", "web/**/*.md", "browser/eslint.config.js", "browser/tsconfig.json", "browser/webdriver.json", "browser/tests/wire/**", "browser/scale/**", "browser/.prettierignore"], "specs": [] },
+    { "paths": ["crates/client/**/tests/**", "crates/client/**/tests.rs", "crates/client/**/*_tests.rs", "crates/rendering/**/tests/**", "crates/rendering/**/tests.rs", "crates/rendering/**/*_tests.rs", "crates/client/**/*.md", "crates/rendering/**/*.md", "browser/**/*.md", "web/**/*.md", "browser/eslint.config.js", "browser/tsconfig.json", "browser/webdriver.json", "browser/tests/wire/**", "browser/scale/**", "browser/site/**", "browser/.prettierignore"], "specs": [] },
     { "paths": ["crates/client/src/village/steward/**", "web/interface/steward/**"], "specs": ["tests/village/steward/**"] },
     { "paths": ["crates/client/src/village/diplomacy/**", "web/interface/diplomacy/**"], "specs": ["tests/village/diplomacy/**"] },
     { "paths": ["crates/client/src/village/relics/**", "web/interface/relics/**"], "specs": ["tests/village/relics/**"] },
