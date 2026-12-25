@@ -20,16 +20,30 @@ const ALARIC: u16 = 223;
 const ALEXANDER: u16 = 2398;
 const ALGIRDAS: u16 = 1725;
 const ARAIYAN: u16 = 1766;
+const ARARIBOIA: u16 = 2641;
+const ARISTAGORAS: u16 = 2310;
+const ARISTIDES: u16 = 2313;
+const ARTAPHERNES: u16 = 2308;
+const ATAULF: u16 = 453;
 const ATTILA: u16 = 777;
 const BAYINNAUNG: u16 = 1165;
 const BERNARD: u16 = 1687;
 const BOHEMOND: u16 = 1681;
+const BRASIDAS: u16 = 2317;
 const CAO_CAO: u16 = 1954;
 const CLEITUS: u16 = 2401;
 const CUMAN_CHIEF: u16 = 1268;
 const CUNHAMBEBE: u16 = 2643;
+const CUSI: u16 = 749;
+const DAFYDD: u16 = 1685;
+const DAGNAJAN: u16 = 1106;
+const DATIS: u16 = 2309;
 const DRACULA: u16 = 193;
+const GAJAH: u16 = 1157;
+const GALVARINO: u16 = 2638;
+const GIDAJAN: u16 = 1109;
 const GILBERT: u16 = 1671;
+const GUACOLDA: u16 = 2639;
 const GUAN_YU: u16 = 2034;
 const HALLDOR: u16 = 2723;
 const HARALD: u16 = 2721;
@@ -46,19 +60,25 @@ const KOTYAN: u16 = 1267;
 const KUSHLUK: u16 = 702;
 const LAUTARO: u16 = 2637;
 const LE_LAI: u16 = 1180;
+const LE_LOI: u16 = 1178;
+const LIU_BEI: u16 = 1966;
+const LLYWELYN: u16 = 1683;
 const LONGSHANKS: u16 = 1669;
+const LYSANDER: u16 = 2318;
 const OSMAN: u16 = 943;
 const PACANCHIQUE: u16 = 2640;
 const PACHACUTI: u16 = 1074;
 const PALADIN: u16 = 632;
 const PERDICCAS: u16 = 2403;
 const PHILIP: u16 = 1675;
+const PORUS: u16 = 2436;
 const PRITHVIRAJ: u16 = 437;
 const QUTLUGH: u16 = 1769;
 const RAJENDRA: u16 = 1764;
 const ROBERT: u16 = 1677;
 const ROGER: u16 = 1679;
 const SAVAR: u16 = 932;
+const SFORZA: u16 = 439;
 const SUBOTAI: u16 = 698;
 const SUMANGURU: u16 = 1080;
 const SUNDA: u16 = 1160;
@@ -68,10 +88,13 @@ const SUN_JIAN: u16 = 1978;
 const SUN_QUAN: u16 = 2042;
 const TAMAR: u16 = 1822;
 const TARIQ: u16 = 1036;
+const THEMISTOCLES: u16 = 2315;
 const THOROS: u16 = 1821;
 const TOSTIG: u16 = 2724;
 const ULF: u16 = 2722;
 const ULRICH: u16 = 1727;
+const VYTAUTAS: u16 = 1281;
+const WALLACE: u16 = 432;
 const YODIT: u16 = 1066;
 const ZHANG_FEI: u16 = 2038;
 const ZIZKA: u16 = 1713;
@@ -80,9 +103,9 @@ const ZIZKA: u16 = 1713;
 /// hero where the DAT has one, else one of its region's.
 #[rustfmt::skip]
 const HEROES: &[(&str, [u16; 3])] = &[
-    ("Achaemenids", [OSMAN, ISMAIL, TARIQ]),
+    ("Achaemenids", [DATIS, ARTAPHERNES, ARISTAGORAS]),
     ("Armenians", [THOROS, TAMAR, SAVAR]),
-    ("Athenians", [ALEXANDER, PERDICCAS, CLEITUS]),
+    ("Athenians", [THEMISTOCLES, ARISTIDES, PERDICCAS]),
     ("Aztecs", [PACHACUTI, PACANCHIQUE, CUNHAMBEBE]),
     ("Bengalis", [PRITHVIRAJ, ARAIYAN, QUTLUGH]),
     ("Berbers", [TARIQ, SUNDJATA, SUMANGURU]),
@@ -92,54 +115,54 @@ const HEROES: &[(&str, [u16; 3])] = &[
     ("Burgundians", [PHILIP, JOHN_THE_FEARLESS, PALADIN]),
     ("Burmese", [BAYINNAUNG, LE_LAI, SUNDA]),
     ("Byzantines", [ALEXANDER, PERDICCAS, CLEITUS]),
-    ("Celts", [PALADIN, GILBERT, BERNARD]),
+    ("Celts", [WALLACE, LLYWELYN, DAFYDD]),
     ("Chinese", [CAO_CAO, LE_LAI, SUN_CE]),
     ("Cumans", [KOTYAN, CUMAN_CHIEF, KHAN]),
     ("Danes", [HARALD, TOSTIG, ULF]),
     ("Dravidians", [RAJENDRA, ARAIYAN, PRITHVIRAJ]),
-    ("Ethiopians", [YODIT, SUNDJATA, SUMANGURU]),
-    ("Franks", [JOAN, PALADIN, GILBERT]),
+    ("Ethiopians", [YODIT, DAGNAJAN, GIDAJAN]),
+    ("Franks", [JOAN, BERNARD, PALADIN]),
     ("Georgians", [TAMAR, THOROS, SAVAR]),
-    ("Goths", [ALARIC, ULRICH, JOGAILA]),
+    ("Goths", [ALARIC, ATAULF, ULRICH]),
     ("Gurjaras", [PRITHVIRAJ, ARAIYAN, QUTLUGH]),
     ("Hindustanis", [QUTLUGH, PRITHVIRAJ, ARAIYAN]),
     ("Huns", [ATTILA, KHAN, SUBOTAI]),
-    ("Inca", [PACHACUTI, PACANCHIQUE, CUNHAMBEBE]),
-    ("Italians", [PALADIN, GILBERT, BERNARD]),
+    ("Inca", [PACHACUTI, CUSI, CUNHAMBEBE]),
+    ("Italians", [SFORZA, GILBERT, BERNARD]),
     ("Japanese", [LE_LAI, SUN_CE, SUN_JIAN]),
     ("Jurchens", [KHAN, SUBOTAI, KUSHLUK]),
     ("Khitans", [KUSHLUK, KHAN, SUBOTAI]),
     ("Khmer", [LE_LAI, SUN_CE, BAYINNAUNG]),
     ("Koreans", [LE_LAI, SUN_CE, SUN_JIAN]),
-    ("Lithuanians", [ALGIRDAS, KESTUTIS, ULRICH]),
+    ("Lithuanians", [ALGIRDAS, KESTUTIS, VYTAUTAS]),
     ("Macedonians", [ALEXANDER, PERDICCAS, CLEITUS]),
     ("Magyars", [IVAYLO, DRACULA, PALADIN]),
-    ("Malay", [SUNDA, LE_LAI, BAYINNAUNG]),
+    ("Malay", [GAJAH, SUNDA, LE_LAI]),
     ("Malians", [SUNDJATA, SUMANGURU, YODIT]),
-    ("Mapuche", [LAUTARO, PACHACUTI, PACANCHIQUE]),
+    ("Mapuche", [LAUTARO, GALVARINO, GUACOLDA]),
     ("Maya", [PACHACUTI, PACANCHIQUE, CUNHAMBEBE]),
     ("Mongols", [KHAN, SUBOTAI, KUSHLUK]),
     ("Muisca", [PACANCHIQUE, PACHACUTI, CUNHAMBEBE]),
-    ("Persians", [ISMAIL, OSMAN, TARIQ]),
+    ("Persians", [ISMAIL, SAVAR, OSMAN]),
     ("Poles", [JADWIGA, JOGAILA, ULRICH]),
     ("Portuguese", [PALADIN, GILBERT, BERNARD]),
-    ("Puru", [PRITHVIRAJ, ARAIYAN, QUTLUGH]),
+    ("Puru", [PORUS, PRITHVIRAJ, ARAIYAN]),
     ("Romans", [ALEXANDER, PERDICCAS, CLEITUS]),
     ("Saracens", [OSMAN, ISMAIL, TARIQ]),
-    ("Saxons", [PALADIN, GILBERT, BERNARD]),
-    ("Shu", [GUAN_YU, ZHANG_FEI, LE_LAI]),
+    ("Saxons", [TOSTIG, PALADIN, GILBERT]),
+    ("Shu", [LIU_BEI, GUAN_YU, ZHANG_FEI]),
     ("Sicilians", [ROBERT, ROGER, BOHEMOND]),
     ("Slavs", [IVAYLO, DRACULA, PALADIN]),
     ("Spanish", [PALADIN, GILBERT, BERNARD]),
-    ("Spartans", [ALEXANDER, PERDICCAS, CLEITUS]),
+    ("Spartans", [LYSANDER, BRASIDAS, CLEITUS]),
     ("Tatars", [KHAN, SUBOTAI, KUSHLUK]),
     ("Teutons", [ULRICH, JOGAILA, KESTUTIS]),
     ("Thracians", [ALEXANDER, PERDICCAS, CLEITUS]),
-    ("Tupi", [CUNHAMBEBE, PACHACUTI, PACANCHIQUE]),
+    ("Tupi", [CUNHAMBEBE, ARARIBOIA, PACHACUTI]),
     ("Turks", [OSMAN, ISMAIL, TARIQ]),
-    ("Varangians", [ULF, TOSTIG, HALLDOR]),
-    ("Vietnamese", [LE_LAI, SUN_CE, BAYINNAUNG]),
-    ("Vikings", [TOSTIG, ULF, HALLDOR]),
+    ("Varangians", [HARALD, HALLDOR, ULF]),
+    ("Vietnamese", [LE_LOI, LE_LAI, SUN_CE]),
+    ("Vikings", [HARALD, ULF, HALLDOR]),
     ("Wei", [CAO_CAO, LE_LAI, SUN_CE]),
     ("Wu", [SUN_QUAN, SUN_CE, SUN_JIAN]),
 ];
@@ -184,14 +207,22 @@ mod tests {
         }
     }
 
+    const AMERICAN: [u16; 8] = [
+        PACHACUTI,
+        CUSI,
+        PACANCHIQUE,
+        CUNHAMBEBE,
+        ARARIBOIA,
+        LAUTARO,
+        GALVARINO,
+        GUACOLDA,
+    ];
+
     #[test]
     fn the_americas_get_no_hero_from_elsewhere() {
         for civ in ["Aztecs", "Inca", "Mapuche", "Maya", "Muisca", "Tupi"] {
             for hero in heroes(civ).unwrap() {
-                assert!(
-                    [PACHACUTI, PACANCHIQUE, CUNHAMBEBE, LAUTARO].contains(&hero),
-                    "{civ}: {hero}"
-                );
+                assert!(AMERICAN.contains(&hero), "{civ}: {hero}");
             }
         }
     }

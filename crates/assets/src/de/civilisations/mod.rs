@@ -36,19 +36,20 @@ pub struct ArtReport {
 }
 
 /// Every DAT unit `aoe_core::manager_art_unit` can name (a client test pins the two together).
-pub const MANAGER_ART_UNITS: [i16; 63] = [
+pub const MANAGER_ART_UNITS: [i16; 86] = [
     434, 125, 1572, 1186, // king, monk, merchant, envoy
     // Heroes, as General, Vassal and Captain.
-    193, 223, 437, 629, 632, 698, 702, 777, 932, 943, 1035, 1036, 1066, 1074, 1080, 1160, 1165,
-    1180, 1265, 1266, 1267, 1268, 1275, 1669, 1671, 1673, 1675, 1677, 1679, 1681, 1687, 1713, 1715,
-    1718, 1721, 1725, 1727, 1764, 1766, 1769, 1815, 1821, 1822, 1954, 1978, 2034, 2038, 2040, 2042,
-    2398, 2401, 2403, 2637, 2640, 2643, 2721, 2722, 2723, 2724,
+    193, 223, 432, 437, 439, 453, 629, 632, 698, 702, 749, 777, 932, 943, 1035, 1036, 1066, 1074,
+    1080, 1106, 1109, 1157, 1160, 1165, 1178, 1180, 1265, 1266, 1267, 1268, 1275, 1281, 1669, 1671,
+    1673, 1675, 1677, 1679, 1681, 1683, 1685, 1687, 1713, 1715, 1718, 1721, 1725, 1727, 1764, 1766,
+    1769, 1815, 1821, 1822, 1954, 1966, 1978, 2034, 2038, 2040, 2042, 2308, 2309, 2310, 2313, 2315,
+    2317, 2318, 2398, 2401, 2403, 2436, 2637, 2638, 2639, 2640, 2641, 2643, 2721, 2722, 2723, 2724,
 ];
 
-/// The heroes in that list which a civilisation also trains (Cao Cao, Sun Jian): their DAT
+/// The heroes in that list which a civilisation also trains (Cao Cao, Liu Bei, Sun Jian): their DAT
 /// icon is the command card's. The list's other trained unit, the Monk, is not one of them:
 /// its icon differs from region to region.
-const TRAINED_HEROES: [i16; 2] = [1954, 1978];
+const TRAINED_HEROES: [i16; 3] = [1954, 1966, 1978];
 
 /// Whether the DAT icon of `unit` joins the roster's command-card icons.
 fn takes_icon(unit: i16) -> bool {
