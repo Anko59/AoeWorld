@@ -3,8 +3,8 @@
 //! exactly. (Wall time and memory are in `cost`.)
 use super::size::Size;
 use crate::game_score::counters::{
-    Delay, Events, GeneralTotals, ISSUERS, IssuerTotals, RouteTotals, Sample, StewardTotals,
-    TickRow,
+    Delay, Events, GeneralTotals, ISSUERS, IssuerTotals, OrderCounts, RouteTotals, Sample,
+    StewardTotals, TickRow,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -27,18 +27,28 @@ pub(in crate::game_score) struct Record<'a> {
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 pub(in crate::game_score) struct Arrival {
-    /// Movement orders seen starting in the window.
+    /// Movement orders of every kind seen starting in the window.
     pub orders_given: u64,
-    /// Orders whose unit got within two tiles of the goal in the window.
-    pub orders_arrived: u64,
-    /// Orders replaced, ended far from the goal or lost with their unit.
-    pub orders_abandoned: u64,
-    /// Arrived orders in parts per thousand of the orders that ended.
-    pub arrived_permille: Option<u64>,
-    /// From the order showing to the arrival.
-    pub order_to_arrival_ticks: Quantiles,
+    /// Orders that begin eight tiles or more from their goal, without a target
+    /// to attack: the only ones that say how well units get where they are sent.
+    pub marches: OrderCounts,
+    /// Orders that begin closer.
+    pub short_orders: OrderCounts,
+    /// Orders towards a target to attack: they end where the weapon reaches.
+    pub chases: OrderCounts,
+    /// Marches arrived in parts per thousand of the marches that ended.
+    pub marches_arrived_permille: Option<u64>,
+    /// From a march showing to its arrival.
+    pub march_ticks: Quantiles,
     /// From the order showing to the unit stepping (its position changing).
     pub order_to_first_step_ticks: Quantiles,
+}
+
+impl Arrival {
+    /// Every order that got within two tiles of its goal, whatever its kind.
+    pub fn arrived(&self) -> u64 {
+        self.marches.arrived + self.short_orders.arrived + self.chases.arrived
+    }
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
@@ -335,9 +345,9 @@ pub(in crate::game_score) fn service(
         row.first_blows += tick.first_blows;
         row.first_blow_wait_ticks += tick.first_blow_wait_ticks;
         row.units_born += tick.units_born;
-        row.orders_given += tick.orders_given;
-        row.orders_arrived += tick.orders_arrived;
-        row.orders_abandoned += tick.orders_abandoned;
+        row.marches += &tick.marches;
+        row.short_orders += &tick.short_orders;
+        row.chases += &tick.chases;
         row.income_faults += tick.income_faults;
         row.viewer_messages += tick.viewer_messages;
         row.viewer_bytes += tick.viewer_bytes;
@@ -359,7 +369,6 @@ pub(in crate::game_score) fn service(
                 .collect(),
         )
     };
-    let ended = row.orders_arrived + row.orders_abandoned;
     let orders_by_issuer = ISSUERS
         .iter()
         .zip(first.issuers.iter().zip(&last.issuers))
@@ -410,11 +419,12 @@ pub(in crate::game_score) fn service(
             trees_felled: grew(first.trees_felled, last.trees_felled),
         },
         arrival: Arrival {
-            orders_given: row.orders_given,
-            orders_arrived: row.orders_arrived,
-            orders_abandoned: row.orders_abandoned,
-            arrived_permille: (row.orders_arrived * 1000).checked_div(ended),
-            order_to_arrival_ticks: delays(&record.events.arrivals),
+            orders_given: row.marches.given + row.short_orders.given + row.chases.given,
+            marches: row.marches,
+            short_orders: row.short_orders,
+            chases: row.chases,
+            marches_arrived_permille: (row.marches.arrived * 1000).checked_div(row.marches.ended()),
+            march_ticks: delays(&record.events.arrivals),
             order_to_first_step_ticks: delays(&record.events.first_steps),
         },
         planning: Planning {

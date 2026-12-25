@@ -46,7 +46,7 @@ fn issuer(window: &WindowReport, name: &str) -> u64 {
 }
 
 /// What the table shows, in order. Every row is one number of a window.
-const ROWS: [Row; 22] = [
+const ROWS: [Row; 23] = [
     ("units alive at the end", |w| grouped(w.service.size.units)),
     ("units / buildings produced", |w| {
         pair(
@@ -57,16 +57,33 @@ const ROWS: [Row; 22] = [
     ("villagers standing idle (share)", |w| {
         percent(w.service.size.idle_villagers_permille)
     }),
-    ("movement orders given", |w| {
-        grouped(w.service.arrival.orders_given)
-    }),
-    ("orders arrived (share of orders ended)", |w| {
+    ("orders given: marches / short orders / chases", |w| {
         let arrival = &w.service.arrival;
-        let share = arrival.arrived_permille.map_or("-".to_owned(), percent);
-        format!("{} ({share})", grouped(arrival.orders_arrived))
+        [&arrival.marches, &arrival.short_orders, &arrival.chases]
+            .map(|kind| grouped(kind.given))
+            .join(" / ")
     }),
-    ("order to arrival, p50 / p95 (ticks)", |w| {
-        let delay = &w.service.arrival.order_to_arrival_ticks;
+    ("marches arrived (share of marches ended)", |w| {
+        let arrival = &w.service.arrival;
+        let share = arrival
+            .marches_arrived_permille
+            .map_or("-".to_owned(), percent);
+        format!("{} ({share})", grouped(arrival.marches.arrived))
+    }),
+    ("marches replaced / fight / stopped / lost / parked", |w| {
+        let marches = &w.service.arrival.marches;
+        [
+            marches.replaced,
+            marches.into_fight,
+            marches.stopped,
+            marches.lost,
+            marches.parked,
+        ]
+        .map(grouped)
+        .join(" / ")
+    }),
+    ("march to arrival, p50 / p95 (ticks)", |w| {
+        let delay = &w.service.arrival.march_ticks;
         quantiles(delay.p50, delay.p95)
     }),
     ("order to first step, p50 / p95 (ticks)", |w| {

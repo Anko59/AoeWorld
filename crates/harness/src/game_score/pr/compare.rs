@@ -8,6 +8,9 @@ use super::numbers::{self, Better};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
+/// The numbers of one side of a window, by path.
+type Numbers = BTreeMap<String, Option<f64>>;
+
 /// One number of one window, on both sides. `None`: the report holds no value (`null`, or the
 /// number does not exist on that side).
 #[derive(Clone, Debug, PartialEq)]
@@ -70,8 +73,8 @@ pub(super) struct WindowDiff {
     pub same: Vec<Row>,
     /// Wall time and memory: noisy, shown, never judged.
     pub noisy: Vec<Row>,
-    /// Judged numbers the merge base does not have (counters the branch adds): never "moved".
-    pub added: usize,
+    /// Numbers only one side has (counters the branch adds or retires): never "moved".
+    pub one_sided: usize,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -160,11 +163,10 @@ fn diff_window(base: Option<&Value>, branch: &Value) -> WindowDiff {
         && basis(Some(branch)) == Some("instructions");
     let base_service = numbers_of(base_window, "service", "");
     let base_efficiency = numbers_of(base_window, "efficiency", "efficiency");
-    let mut service = rows(&base_service, &numbers_of(branch, "service", ""));
-    let efficiency = rows(
-        &base_efficiency,
-        &numbers_of(branch, "efficiency", "efficiency"),
-    );
+    let branch_service = numbers_of(branch, "service", "");
+    let branch_efficiency = numbers_of(branch, "efficiency", "efficiency");
+    let mut service = rows(&base_service, &branch_service);
+    let efficiency = rows(&base_efficiency, &branch_efficiency);
     let cost = rows(
         &numbers_of(base_window, "cost", "cost"),
         &numbers_of(branch, "cost", "cost"),
@@ -182,12 +184,15 @@ fn diff_window(base: Option<&Value>, branch: &Value) -> WindowDiff {
     if counted {
         service.extend(efficiency);
     }
-    // A row the merge base does not have is new, not moved: a PR that adds counters still plays
-    // the same game (#2371).
-    let (new, service): (Vec<Row>, Vec<Row>) = service.into_iter().partition(|row| {
+    // A row only one side has is new or retired, not moved: a PR that adds counters (#2371) or
+    // replaces one (#2398) still plays the same game.
+    let known = |service: &Numbers, efficiency: &Numbers, path: &String| {
+        service.contains_key(path) || efficiency.contains_key(path)
+    };
+    let (one_sided, service): (Vec<Row>, Vec<Row>) = service.into_iter().partition(|row| {
         base.is_some()
-            && !base_service.contains_key(&row.path)
-            && !base_efficiency.contains_key(&row.path)
+            && !(known(&base_service, &base_efficiency, &row.path)
+                && known(&branch_service, &branch_efficiency, &row.path))
     });
     let (changed, same): (Vec<Row>, Vec<Row>) =
         service.into_iter().partition(|row| row.base != row.branch);
@@ -199,7 +204,7 @@ fn diff_window(base: Option<&Value>, branch: &Value) -> WindowDiff {
         unchanged: same.iter().filter(|row| row.base.is_some()).count(),
         same: same.into_iter().filter(|row| row.base.is_some()).collect(),
         noisy,
-        added: new.len(),
+        one_sided: one_sided.len(),
     }
 }
 
@@ -252,11 +257,11 @@ fn repeats(all: &[Value], window: &Value) -> bool {
         })
 }
 
-/// The verdict's note on numbers new on the branch: empty when there are none.
-pub(super) fn added_note(added: usize) -> String {
-    match added {
+/// The verdict's note on numbers only one side has: empty when there are none.
+pub(super) fn one_sided_note(one_sided: usize) -> String {
+    match one_sided {
         0 => String::new(),
-        n => format!(" ({n} new on this branch, not counted as moved)"),
+        n => format!(" ({n} new or retired on this branch, not counted as moved)"),
     }
 }
 

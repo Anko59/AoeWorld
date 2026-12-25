@@ -46,7 +46,7 @@ when the move is beyond the row's usual spread
      "no worse". Each stage's verdict has one line, "no key row worse", or
      "key rows worse or moved" beyond their spread with both values. The
      stage's summary ends with the same words. Today: instructions per
-     tick per unit alive; share of orders arrived; order to arrival, p95;
+     tick per unit alive; share of marches arrived; march to arrival, p95;
      resources delivered; villagers standing idle; route orders stuck;
      movers waiting for a route, peak; wait for a route, p95 at the worst
      sample; hits landed; kills. A key row added later needs a reason in

@@ -39,8 +39,8 @@ fn played(scenario: &'static Scenario, windows: &[(&str, u64, u64)], minutes: u6
                 let mut window = window(id, from, to);
                 window.service.size.units = 3_209;
                 window.service.arrival.orders_given = 41_000;
-                window.service.arrival.orders_arrived = 12_345;
-                window.service.arrival.arrived_permille = Some(913);
+                window.service.arrival.marches.arrived = 12_345;
+                window.service.arrival.marches_arrived_permille = Some(913);
                 window.service.economy.delivered_total = 6_789;
                 window
             })

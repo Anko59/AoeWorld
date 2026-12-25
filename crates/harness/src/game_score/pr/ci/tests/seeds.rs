@@ -35,7 +35,7 @@ impl Runner for Seeded {
 
 fn arrived(permille: u64) -> Value {
     let mut report = standard();
-    let path = "service.arrival.arrived_permille";
+    let path = "service.arrival.marches_arrived_permille";
     set(&mut report, "late", "late", path, json!(permille));
     report
 }
