@@ -1,7 +1,7 @@
 //! Short work starts immediately; long jobs share N kernel-lock slots.
 pub(crate) mod guard;
 pub(crate) mod lock;
-pub(crate) use guard::{cap_args, hold, hold_snapshot, run_forced};
+pub(crate) use guard::{cap_args, hold, run_forced};
 use std::{ffi::OsString, path::Path};
 #[cfg(test)]
 mod tests;

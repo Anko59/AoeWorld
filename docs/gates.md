@@ -2,7 +2,7 @@
 
 Generated from `gates/registry.json`. `make docs-check` detects drift.
 
-Registry v2 drives selection and dependency plans. The opt-in gate-run CLI executes cadence or complete CI-job plans with explicit budgets and local evidence. Existing Make/CI dispatch and minimum preflight remain mandatory until protected judging replaces bootstrap execution. No automatic agent interception is implied.
+Registry v2 drives selection and dependency plans.
 
 **Resources and long jobs.** There is no ticket queue or CPU quota. Every build container takes one of a few build slots; long jobs also hold one of a small fixed number of long-job slots.
 Every build/test container uses the shared `gates/container.args` policy: 4 GiB memory including swap, relative CPU shares, and four Cargo build jobs. The harness's own Docker commands use the same caps. On a hosted runner the unit leg alone uses `gates/container-hosted.args` (12 GiB); its compiler jobs follow the container's memory limit.
