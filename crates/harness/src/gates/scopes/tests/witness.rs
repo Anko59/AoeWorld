@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn historical_commit_fingerprint_binds_tree_paths_with_same_blob_set() {
+fn historical_commit_check_binds_tree_paths_with_same_blob_set() {
     let repo = repo();
     let historical = line(run(repo.path(), &["rev-parse", "HEAD"])).unwrap();
     let old_tree = line(run(repo.path(), &["rev-parse", "HEAD^{tree}"])).unwrap();
@@ -13,7 +13,7 @@ fn historical_commit_fingerprint_binds_tree_paths_with_same_blob_set() {
     let new_tree = line(run(repo.path(), &["rev-parse", "HEAD^{tree}"])).unwrap();
     let snapshot = Snapshot::prepare(repo.path(), Kind::Commit(historical)).unwrap();
     let index = index_bytes(repo.path());
-    assert!(snapshot.fingerprints().is_ok());
+    snapshot.verify_source().unwrap();
     let path = |oid: &str| {
         repo.path()
             .join(".git/objects")
@@ -26,15 +26,13 @@ fn historical_commit_fingerprint_binds_tree_paths_with_same_blob_set() {
     fs::copy(path(&new_tree), &original).unwrap();
     assert_eq!(index_bytes(repo.path()), index);
     assert!(snapshot.verify_source().is_err());
-    assert!(snapshot.fingerprints().is_err());
 }
 
 #[test]
-fn fingerprint_binds_referenced_blob_bytes_not_only_index_object_names() {
+fn source_check_binds_referenced_blob_bytes_not_only_index_object_names() {
     let repo = repo();
     let snapshot = Snapshot::prepare(repo.path(), Kind::Index).unwrap();
-    let fingerprints = snapshot.fingerprints().unwrap();
-    assert_eq!(snapshot.fingerprints().unwrap(), fingerprints);
+    snapshot.verify_source().unwrap();
     let original_index = index_bytes(repo.path());
     let original = line(run(repo.path(), &["rev-parse", "HEAD:code.rs"])).unwrap();
     let other = line(
@@ -58,5 +56,4 @@ fn fingerprint_binds_referenced_blob_bytes_not_only_index_object_names() {
     fs::copy(object_path(&other), &target).unwrap();
     assert_eq!(index_bytes(repo.path()), original_index);
     assert!(snapshot.verify_source().is_err());
-    assert!(snapshot.fingerprints().is_err());
 }

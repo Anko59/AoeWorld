@@ -58,7 +58,11 @@ fallbackTest(
     // North of the village: enemies of this scenario stand south of it.
     await setPlace(page);
     await raise(page).click();
-    await expect(page.locator("#stockpile-food")).toHaveText("9850");
+    // 150 for the men; the soldiers of the scenario eat a little meanwhile.
+    const food = async () =>
+      Number(await page.locator("#stockpile-food").textContent());
+    await expect.poll(food).toBeLessThanOrEqual(9850);
+    expect(await food()).toBeGreaterThan(9830);
     await expect(page.locator("#stockpile-gold")).toHaveText("9940");
     await expect(page.locator("#army-orders li")).toContainText(
       "0 of 3 trained",

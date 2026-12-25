@@ -46,6 +46,7 @@ fn a_town_center_reports_its_steward_and_its_governor() {
         flags: Default::default(),
         rally_point: None,
         farm_reseeds: 0,
+        upkeep: None,
         garrison: vec![
             occupant(8, UnitKind::Steward),
             occupant(9, UnitKind::Governor),

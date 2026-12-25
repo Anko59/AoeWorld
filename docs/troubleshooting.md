@@ -49,9 +49,6 @@ by the length of each suspend. A supervised child whose gap moved by more than
 `make test-unit was interrupted by a host suspend at 2026-10-17 07:10:00Z`.
 The child receives its start gap in `AOE_HARNESS_BOOT_GAP`.
 
-- **Gates run by `aoe-harness gates`** retry once. Their harness containers are
-  stopped first, because killing the `docker run` client does not stop the
-  container. A second suspend is the gate's result, reported as a monitor error.
 - **Ship gates** (`make ship`) get one suspend retry per gate, per invocation. If stopping interrupted containers
   fails, the gate is unavailable, names the containers, and starts no retry. **Duel steps** do not retry: an
   interrupted one fails and its process group is killed; containers it started are

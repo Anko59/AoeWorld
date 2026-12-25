@@ -70,8 +70,15 @@ pub(crate) fn workspace_build_jobs() -> String {
     jobs_here(false)
 }
 
-fn selection_build_jobs(packages: &[String]) -> String {
-    jobs_here(packages.iter().any(|package| package == "aoe-harness"))
+/// aoe-simulation counts like aoe-harness: the crate and its test build side by side passed 4 GiB
+/// (#2666, and the daily qualification job, #2674); one job peaked at 2.8 GiB.
+fn selection_build_jobs<P: AsRef<str>>(packages: &[P]) -> String {
+    let heavy = ["aoe-harness", "aoe-simulation"];
+    jobs_here(
+        packages
+            .iter()
+            .any(|package| heavy.contains(&package.as_ref())),
+    )
 }
 
 /// The whole-workspace unit run (a protected path such as the Makefile selects every crate)
@@ -110,7 +117,7 @@ pub(crate) fn tier_args<'a>(packages: &[&'a str], filter: &'a str) -> Vec<&'a st
 pub(crate) fn test_source_qualification() -> Result<(), ProcessError> {
     let include = tiers::include();
     let args = tier_args(tiers::SOURCE_QUALIFICATION_PACKAGES, include.as_str());
-    let jobs = workspace_build_jobs();
+    let jobs = selection_build_jobs(tiers::SOURCE_QUALIFICATION_PACKAGES);
     let environment = [("CARGO_BUILD_JOBS", jobs.as_str())];
     process::run_with_env("cargo", &args, &environment, SOURCE_BUDGET)
 }

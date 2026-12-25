@@ -226,6 +226,7 @@ pub(super) fn player(world: &GameWorld, viewer: PlayerId) -> Option<GameplayPlay
     let mut report = player_state(&state, world.recent_deliveries(viewer), counts);
     (report.held_tiles, report.held_share_ppm) = world.held_land(viewer);
     (report.food_upkeep_per_minute, report.food_upkeep_shortage) = world.food_upkeep(viewer);
+    (report.wood_upkeep_per_minute, report.wood_upkeep_shortage) = world.wood_upkeep(viewer);
     report.field_heroes = vassal::field_heroes(world, viewer);
     report.research_discounts = discounts::research_discounts(world, viewer);
     Some(report)
@@ -260,6 +261,8 @@ fn player_state(
         held_share_ppm: 0,
         food_upkeep_per_minute: 0,
         food_upkeep_shortage: false,
+        wood_upkeep_per_minute: 0,
+        wood_upkeep_shortage: false,
         field_heroes: Vec::new(),
         research_discounts: Vec::new(),
     }
@@ -301,6 +304,13 @@ pub(super) fn wire_building_state(
         los: state.los,
         food_remaining: state.food_remaining,
         farm_reseeds: state.farm_reseeds,
+        upkeep: state
+            .upkeep_from
+            .filter(|_| viewer.is_none_or(|player| state.player == player))
+            .map(|from| aoe_protocol::BuildingUpkeep {
+                from: aoe_core::Tick(from),
+                price: state.upkeep_price,
+            }),
         garrison: state
             .garrison
             .iter()

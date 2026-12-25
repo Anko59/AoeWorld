@@ -43,6 +43,7 @@ export async function barrierArt(page: Page, url: string) {
       Number(open),
       0,
       0,
+      0, // Wood upkeep
       0,
       0,
     ]);

@@ -5,12 +5,9 @@ mod paths;
 pub(crate) mod pins;
 pub(crate) mod registry;
 mod resource_limits;
-pub(crate) mod review;
-pub(crate) mod runner;
 pub(crate) mod scopes;
 pub(crate) mod select;
 pub(crate) mod trigger;
-pub(crate) mod worker;
 use registry::{Cadence, Registry};
 use select::{Graph, Rules, Scopes, UnitScope};
 use trigger::Trigger;
@@ -31,7 +28,7 @@ fn parse(bytes: &[u8]) -> Result<Registry, Box<dyn Error>> {
 }
 
 fn table(registry: &Registry) -> String {
-    let mut output = "# Implemented gate registry\n\nGenerated from `gates/registry.json`. `make docs-check` detects drift.\n\nRegistry v2 drives selection and dependency plans. The opt-in gate-run CLI executes cadence or complete CI-job plans with explicit budgets and local evidence. Existing Make/CI dispatch and minimum preflight remain mandatory until protected judging replaces bootstrap execution. No automatic agent interception is implied.\n\n".to_owned();
+    let mut output = "# Implemented gate registry\n\nGenerated from `gates/registry.json`. `make docs-check` detects drift.\n\nRegistry v2 drives selection and dependency plans.\n\n".to_owned();
     output.push_str(&resource_limits::paragraph());
     output.push_str("| Gate | Command | Depends on | Suites | Cadences | Budget (s) | Long job | Evidence |\n|---|---|---|---|---|---|---|---|\n");
     for gate in &registry.gates {
@@ -453,24 +450,6 @@ pub fn impact(base: Option<&str>, paths: Vec<String>) -> Result<(), Box<dyn Erro
 
 pub fn docs_generate(root: &Path) -> Result<(), Box<dyn Error>> {
     fs::write(root.join("docs/gates.md"), table(&Registry::load(root)?))?;
-    Ok(())
-}
-
-pub fn plan(
-    cadence: Cadence,
-    base: Option<&str>,
-    input: Vec<String>,
-) -> Result<(), Box<dyn Error>> {
-    let paths = match base {
-        Some(base) => changed_paths(base)?,
-        None => input,
-    };
-    let registry = Registry::load(&repository_root()?)?;
-    let classification = registry.classify(&paths);
-    println!(
-        "{}",
-        serde_json::to_string_pretty(&registry.plan(cadence, &classification.suites)?)?
-    );
     Ok(())
 }
 

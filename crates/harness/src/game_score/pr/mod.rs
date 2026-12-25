@@ -140,6 +140,11 @@ pub(super) struct BasePlayed {
 /// The two ways to produce a report, injected so the flow is tested without a build.
 pub(super) trait Runner {
     fn play_branch(&self, run: &Run) -> Result<BranchPlayed, BoxError>;
+    /// Looks once more for `dev`'s numbers of the commit `_base` before it is built: `dev` may have
+    /// left them while the branch played. `true` when the entry of `_key` is now in the results cache.
+    fn look_again(&self, _: &Run, _base: &str, _key: &str) -> bool {
+        false
+    }
     /// Builds and plays the merge base at one worker, the scenarios of `scenarios`.
     fn play_base(&self, run: &Run, scenarios: &[String]) -> Result<BasePlayed, BoxError>;
     /// Plays the stage of `run` at `seeds`, on the branch and on the merge base.
@@ -319,59 +324,6 @@ fn short(sha: &str) -> &str {
     &sha[..12.min(sha.len())]
 }
 
-/// The merge base's numbers: the entry of its game state, or a build and a run. A base that
-/// cannot be built is a line, not an error: the branch's numbers are still worth showing.
-fn base_side(
-    run: &Run,
-    runner: &dyn Runner,
-    (base, base_key): (&str, &str),
-    scenarios: &[String],
-) -> (Option<Value>, render::Source) {
-    let results = home::results(&run.home);
-    let started = Instant::now();
-    if let Some(entry) = cache::load(&results, base_key) {
-        let (report, source) = cached(entry, started.elapsed().as_secs_f64());
-        return (Some(report), source);
-    }
-    let unplayable = |error: &dyn std::fmt::Display| {
-        (
-            None,
-            render::Source::Unavailable(format!(
-                "the merge base {} could not be played: {error}",
-                short(base)
-            )),
-        )
-    };
-    // The scratch worktree is shared by every checkout: one merge base at a time. Whoever held it
-    // may have stored the entry this run is after.
-    let _held = match base::lock(&run.home, WAIT) {
-        Ok(held) => held,
-        Err(error) => return unplayable(&error),
-    };
-    if let Some(entry) = cache::load(&results, base_key) {
-        let (report, source) = cached(entry, started.elapsed().as_secs_f64());
-        return (Some(report), source);
-    }
-    match runner.play_base(run, scenarios) {
-        Ok(played) => {
-            store(
-                run,
-                base_key,
-                base,
-                &played.report,
-                (played.build_seconds, played.play_seconds),
-            );
-            let source = render::Source::Played {
-                build_seconds: played.build_seconds,
-                play_seconds: played.play_seconds,
-                key: Some(base_key.to_owned()),
-            };
-            (Some(played.report), source)
-        }
-        Err(error) => unplayable(&error),
-    }
-}
-
 /// Why the run is a fault, in one sentence: a crash, or two runs of one game that differ. A number
 /// that moved is never one.
 fn fault(verdicts: &verdict::Verdicts, crash: Option<&str>) -> Option<String> {
@@ -389,7 +341,7 @@ fn execute(run: &Run, runner: &dyn Runner, spread: &spread::Spread) -> Result<Ou
     let scenarios = branch.as_ref().map(scenario_ids).unwrap_or_default();
     let (base, base_source) = match (&branch, &run.base, &run.base_key) {
         (Some(_), Some(base), Some(key)) => {
-            base_side(run, runner, (base.as_str(), key.as_str()), &scenarios)
+            base::side(run, runner, (base.as_str(), key.as_str()), &scenarios)
         }
         (Some(_), ..) => (
             None,

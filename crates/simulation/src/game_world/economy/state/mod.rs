@@ -65,6 +65,8 @@ pub(crate) struct Economy {
     pub(crate) offices: crate::game_world::office::Offices,
     pub(crate) provinces: crate::game_world::office::Provinces,
     pub(crate) vassals: super::vassal::Manager,
+    /// Roads between the towns of a player; not saved (see `main_roads`).
+    pub(crate) main_roads: super::main_roads::Manager,
     pub(crate) generals: super::general::Manager,
     pub(crate) abbots: super::abbot::Manager,
     pub(crate) rangers: super::ranger::Manager,
@@ -96,6 +98,7 @@ pub(crate) struct Economy {
     pub(crate) combat_resources_credited: u64,
     /// Derived from living units, including garrisons and passengers.
     pub(crate) upkeep_units: BTreeMap<PlayerId, u32>,
+    pub(crate) wood: super::WoodUpkeep,
     pub(crate) civilisations: Vec<Option<crate::civilisation::SeatRules>>,
     pub(crate) gather_effects: Vec<Option<crate::civilisation::GatherEffects>>,
     pub(crate) harvest_progress: BTreeMap<(PlayerId, u8), gathering::HarvestProgress>,

@@ -102,6 +102,7 @@ impl GameWorld {
         }
         probe(TickPhase::Wildlife);
         self.charge_food_upkeep();
+        self.charge_wood_upkeep();
         if self.economy.gatherers.is_empty()
             && !self.has_pending_conquest()
             && self.combat.is_idle()
@@ -145,7 +146,8 @@ impl GameWorld {
             w.apply_army_turns(&mut changed, army_turns)
         });
         self.with_order_issuer(crate::OrderIssuer::Steward, |w| {
-            w.advance_stewards(&mut changed)
+            w.advance_stewards(&mut changed);
+            w.advance_main_roads(&mut changed);
         });
         self.advance_province_stewards();
         self.advance_governors();

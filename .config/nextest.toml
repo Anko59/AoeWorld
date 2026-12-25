@@ -19,6 +19,7 @@ filter = "test(/::benchmark::/) | test(/::performance::/)"
 slow-timeout = { period = "60s", terminate-after = 60 }
 
 # The instrumented coverage run is slower than any measured timing and has no per-test limit:
-# its job timeout is the guard.
+# its job timeout is the guard. A failure does not stop it, so one cannot hide the others.
 [profile.coverage]
+fail-fast = false
 slow-timeout = "60s"
