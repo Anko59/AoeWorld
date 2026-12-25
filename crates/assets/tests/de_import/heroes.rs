@@ -1,6 +1,6 @@
-//! The DAT units that draw the managers of every civilisation (#1977). Ids and file stems are
-//! pinned by `aoe_core::manager_art` (which this crate cannot read): KING 434, MONK 125,
-//! MERCHANT 1572, HERO_ASIAN 1180, HERO_AFRICAN 1035, ENVOY 1186 and the Vassals' 1687, 702, 1036.
+//! The DAT units that draw the managers of every civilisation (#1977). The ids are
+//! `MANAGER_ART_UNITS`; all but the king, monk and merchant are heroes or the envoy.
+use aoe_assets::de::civilisations::MANAGER_ART_UNITS;
 use std::{collections::BTreeSet, fs, path::Path};
 
 #[test]
@@ -21,17 +21,14 @@ fn real_all_unit_manager_art_follows_the_civilisation_records() {
     // Icons differ per region (the art importer ignores them for these ids).
     let mut regions = BTreeSet::new();
     for (index, civ) in dat.civs.iter().enumerate().skip(1) {
-        for (id, stem) in [
-            (434, "king"),
-            (125, "monk"),
-            (1572, "merchant"),
-            (1180, "hero"),
-            (1035, "hero"),
-            (1186, "hero"),
-            (1687, "hero"),
-            (702, "hero"),
-            (1036, "hero"),
-        ] {
+        for id in MANAGER_ART_UNITS {
+            let stem = match id {
+                434 => "king",
+                125 => "monk",
+                1572 => "merchant",
+                _ => "hero",
+            };
+            let id = usize::try_from(id).unwrap();
             let unit = dat
                 .unit(index, id)
                 .unwrap()

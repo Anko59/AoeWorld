@@ -113,7 +113,7 @@ impl NativeFrames {
         }
         if category
             .into_iter()
-            .any(|(count, bytes)| count > MAX_CHUNKS || bytes > MAX_TOTAL_BYTES as u64)
+            .any(|(count, bytes)| count > MAX_CHUNKS || bytes > MAX_TOTAL_BYTES)
         {
             return Err(JsValue::from_str("Native chunks exceed byte budget"));
         }

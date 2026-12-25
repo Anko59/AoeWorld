@@ -18,6 +18,8 @@ use std::{
 
 mod architecture;
 mod sources;
+#[cfg(test)]
+mod tests;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
 pub struct Object {
@@ -33,8 +35,25 @@ pub struct ArtReport {
     pub bytes: u64,
 }
 
-/// DAT units drawn for managers (`aoe_core::manager_art`, pinned by `real_all_unit_manager_art_*`).
-const MANAGER_ART_UNITS: [i16; 9] = [434, 125, 1572, 1180, 1035, 1186, 1687, 702, 1036];
+/// Every DAT unit `aoe_core::manager_art_unit` can name (a client test pins the two together).
+pub const MANAGER_ART_UNITS: [i16; 63] = [
+    434, 125, 1572, 1186, // king, monk, merchant, envoy
+    // Heroes, as General, Vassal and Captain.
+    193, 223, 437, 629, 632, 698, 702, 777, 932, 943, 1035, 1036, 1066, 1074, 1080, 1160, 1165,
+    1180, 1265, 1266, 1267, 1268, 1275, 1669, 1671, 1673, 1675, 1677, 1679, 1681, 1687, 1713, 1715,
+    1718, 1721, 1725, 1727, 1764, 1766, 1769, 1815, 1821, 1822, 1954, 1978, 2034, 2038, 2040, 2042,
+    2398, 2401, 2403, 2637, 2640, 2643, 2721, 2722, 2723, 2724,
+];
+
+/// The heroes in that list which a civilisation also trains (Cao Cao, Sun Jian): their DAT
+/// icon is the command card's. The list's other trained unit, the Monk, is not one of them:
+/// its icon differs from region to region.
+const TRAINED_HEROES: [i16; 2] = [1954, 1978];
+
+/// Whether the DAT icon of `unit` joins the roster's command-card icons.
+fn takes_icon(unit: i16) -> bool {
+    !MANAGER_ART_UNITS.contains(&unit) || TRAINED_HEROES.contains(&unit)
+}
 
 pub fn import(
     install: &Path,
@@ -114,9 +133,9 @@ pub fn import(
             catalogue.buildings.push(entry);
         } else {
             let entry = unit_art(dat, object, &unit)?;
-            // A manager unit (king, monk, merchant, hero) has one icon per region: only its art is used.
+            // A unit that only draws a manager gives its art, not an icon.
             if unit.icon >= 0
-                && !MANAGER_ART_UNITS.contains(&unit.id)
+                && takes_icon(unit.id)
                 && icon_units
                     .insert(unit.id, unit.icon)
                     .is_some_and(|old| old != unit.icon)

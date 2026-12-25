@@ -269,7 +269,7 @@ fn validate_chunks(manifest: &Manifest) -> Result<(), Error> {
         }
         total += u64::from(chunk.bytes);
     }
-    if total > frame_chunks::MAX_TOTAL_BYTES as u64 {
+    if total > frame_chunks::MAX_TOTAL_BYTES {
         return Err(invalid(
             "manifest",
             0,
