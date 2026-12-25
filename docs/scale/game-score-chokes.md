@@ -143,37 +143,36 @@ The seed deals the kinds and the places out in another order (the places are the
 open ground around the anchor, one unit to a tile): who stands where, and so which unit has which
 id, the engine's tie-break, is the layout. Seed 1 is the default and the same seed is the same game.
 
-What a layout changes is small in `march` and large in `battle`. In `march` every unit is a
-Militia, the army moves as one formation, and eight layouts give the same crossing to the tick:
-the same 800 across, the same 776 in the best minute, the same first (193) and last (1,036) unit
-across, the same stand still inside the neck; only the units within two tiles of their goal move
-(794 to 800). So a move of the choke numbers of `march` is not seed noise, and its tolerance is the
-verdict's floor (5 percent, and 10 units or 3 ticks). In `battle` the layout decides who meets whom
-first, and the fight is chaotic. Measured on 2026-11-27 at `5c5222ff`, seeds 1 to 8, one worker
+What a layout changes is small in `march` and larger in `battle`. In `march` every unit is a
+Militia, the army moves as one formation, and eight layouts give nearly the same crossing: the same
+800 across, the same first unit across (tick 99), the last one between ticks 1,131 and 1,146, and 552
+to 578 in the best minute. So a move of the choke numbers of `march` is not seed noise, and its
+tolerance is the verdict's floor or close to it. In `battle` the layout decides who meets whom first,
+and the fight is chaotic. Measured on 2026-12-25 at `25d222cd`, seeds 1 to 8, one worker
 (the numbers `march` and `battle` have; the rest of what the verdict judges is zero or flat in them:
 resources delivered, idle villagers, route orders stuck or expired, movers waiting for a route):
 
 | scenario | number | median | spread (MAD / median) | range | tolerance |
 |---|---|---|---|---|---|
-| march | share of orders arrived | 79.8% | 2.5% | 74.4% to 88.6% | 5% and 14.2% |
-| march | order to arrival, p95 (ticks) | 202.5 | 1.2% | 200 to 236 | 5% and 36 |
+| march | share of marches arrived | 82.5% | 0.5% | 78.4% to 84.5% | 5% and 6.1% |
+| march | march to arrival, p95 (ticks) | 419 | 1.7% | 408 to 428 | 5% and 20 |
 | march | units across the line | 800 | 0.0% | 800 to 800 | 5% and 10 |
-| march | most across the line in a game minute | 776 | 0.0% | 776 to 776 | 5% and 10 |
-| march | first unit across (tick) | 193 | 0.0% | 193 to 193 | 5% and 10 |
-| march | last unit across (tick) | 1,036 | 0.0% | 1,036 to 1,036 | 5% and 10 |
-| march | longest stand still inside the neck (ticks) | 1,738 | 0.0% | 1,738 to 1,738 | 5% and 3 |
+| march | most across the line in a game minute | 566 | 0.6% | 552 to 578 | 5% and 26 |
+| march | first unit across (tick) | 99 | 0.0% | 99 to 99 | 5% and 10 |
+| march | last unit across (tick) | 1,131 | 0.0% | 1,131 to 1,146 | 5% and 15 |
+| march | longest stand still inside the neck (ticks) | 30 | 0.0% | 30 to 31 | 5% and 3 |
 | march | units still waiting on the near side | 0 | 0.0% | 0 to 0 | 5% and 10 |
-| march | units within two tiles of their goal | 796 | 0.1% | 794 to 800 | 5% and 10 |
-| battle | share of orders arrived | 39.0% | 5.4% | 30.5% to 42.1% | 11% and 11.6% |
-| battle | first blow (tick) | 286 | 1.0% | 274 to 291 | 5% and 17 |
-| battle | units that only queued behind | 25 | 18.0% | 8 to 45 | 36% and 37 |
-| battle | units across the line | 325 | 4.2% | 288 to 343 | 8% and 55 |
-| battle | most across the line in a game minute | 244.5 | 2.0% | 214 to 253 | 5% and 39 |
-| battle | first unit across (tick) | 293 | 1.2% | 283 to 298 | 5% and 15 |
-| battle | last unit across (tick) | 2,540 | 12.3% | 2,015 to 4,493 | 25% and 2,478 |
-| battle | longest stand still inside the neck (ticks) | 846 | 9.3% | 617 to 940 | 19% and 323 |
-| battle | units still waiting on the near side | 89 | 21.9% | 68 to 124 | 44% and 56 |
-| battle | units within two tiles of their goal | 8.5 | 17.6% | 5 to 13 | 35% and 10 |
+| march | units within two tiles of their goal | 773 | 0.4% | 766 to 778 | 5% and 12 |
+| battle | share of marches arrived | 14.3% | 9.1% | 12.9% to 18.3% | 18% and 5.4% |
+| battle | first blow (tick) | 299 | 0.5% | 289 to 303 | 5% and 14 |
+| battle | units that only queued behind | 15.5 | 83.9% | 0 to 43 | 168% and 43 |
+| battle | units across the line | 400 | 0.0% | 400 to 400 | 5% and 10 |
+| battle | most across the line in a game minute | 347 | 0.4% | 337 to 353 | 5% and 16 |
+| battle | first unit across (tick) | 147 | 0.0% | 143 to 157 | 5% and 14 |
+| battle | last unit across (tick) | 969.5 | 1.1% | 945 to 998 | 5% and 53 |
+| battle | longest stand still inside the neck (ticks) | 0 | 0.0% | 0 to 103 | 5% and 103 |
+| battle | units still waiting on the near side | 0 | 0.0% | 0 to 0 | 5% and 10 |
+| battle | units within two tiles of their goal | 146 | 11.0% | 65 to 176 | 22% and 111 |
 
 The whole table, every judged number of every window, is
 [`scenarios/spread.json`](../../crates/harness/src/game_score/scenarios/spread.json); a test fails

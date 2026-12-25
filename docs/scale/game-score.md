@@ -424,51 +424,49 @@ done
 make game-score-spread GAME_SCORE_SPREAD_ARGS="--reports <directory> --commit <sha> --date <YYYY-MM-DD>"
 ```
 
-Measured on 2026-11-27 at `5c5222ff` (a branch of `dev` whose `natural` and `late` are `dev`'s:
-the same numbers as at `a2b432f2`), seeds 1 to 8, one worker. The 100-seat scenarios of this page
+Measured on 2026-12-25 at `25d222cd` (the branch of #2398, which changes how the score counts and
+no code of the game), on the Anatolia map, seeds 1 to 8, one worker. The 100-seat scenarios of this page
 are below; `march` and `battle` are in [the choke scenarios](game-score-chokes.md#the-usual-spread):
 
 | scenario | window | number | median | spread (MAD / median) | range | tolerance |
 |---|---|---|---|---|---|---|
-| late | late | share of orders arrived | 66.4% | 1.9% | 62.1% to 69.3% | 5% and 7.2% |
-| late | late | order to arrival, p95 (ticks) | 614.5 | 4.2% | 363 to 644 | 8% and 281 |
-| late | late | order to first step, p95 (ticks) | 5.5 | 63.6% | 1 to 16 | 127% and 15 |
-| late | late | resources delivered | 23,245 | 2.4% | 20,812 to 23,914 | 5% and 3,102 |
-| late | late | route orders expired | 0.5 | 100.0% | 0 to 7 | 200% and 10 |
-| late | late | route orders stuck | 6,384 | 18.3% | 5,175 to 9,117 | 37% and 3,942 |
-| late | late | wait for a route, p95 at the worst sample (ticks) | 1,200 | 0.0% | 293 to 1,200 | 5% and 907 |
-| late | late | movers waiting for a route, peak | 51 | 60.8% | 10 to 215 | 122% and 205 |
-| late | late | villagers standing idle | 2.9% | 10.3% | 2.1% to 4.3% | 21% and 2.2% |
-| natural | early | share of orders arrived | 97.0% | 0.3% | 94.0% to 97.5% | 5% and 3.5% |
-| natural | early | order to arrival, p95 (ticks) | 59.5 | 4.2% | 56 to 63 | 8% and 7 |
-| natural | early | order to first step, p95 (ticks) | 1 | 0.0% | 1 to 1 | 5% and 3 |
-| natural | early | resources delivered | 43,792 | 0.6% | 42,797 to 44,062 | 5% and 1,265 |
+| late | late | share of marches arrived | 80.8% | 1.6% | 70.1% to 85.6% | 5% and 15.5% |
+| late | late | march to arrival, p95 (ticks) | 1,038 | 1.4% | 871 to 1,052 | 5% and 181 |
+| late | late | order to first step, p95 (ticks) | 9 | 0.0% | 9 to 26 | 5% and 17 |
+| late | late | resources delivered | 17,395 | 0.6% | 16,859 to 17,930 | 5% and 1,071 |
+| late | late | route orders expired | 0 | 0.0% | 0 to 0 | 5% and 10 |
+| late | late | route orders stuck | 18 | 77.8% | 4 to 48 | 156% and 44 |
+| late | late | wait for a route, p95 at the worst sample (ticks) | 17.5 | 60.0% | 7 to 301 | 120% and 294 |
+| late | late | movers waiting for a route, peak | 4 | 12.5% | 3 to 6 | 25% and 10 |
+| late | late | villagers standing idle | 3.5% | 7.2% | 3.0% to 9.3% | 14% and 6.3% |
+| natural | early | share of marches arrived | 88.0% | 0.5% | 84.5% to 89.5% | 5% and 5.0% |
+| natural | early | march to arrival, p95 (ticks) | 1,405 | 10.3% | 1,001 to 1,608 | 21% and 607 |
+| natural | early | order to first step, p95 (ticks) | 9 | 0.0% | 8 to 9 | 5% and 3 |
+| natural | early | resources delivered | 32,381 | 1.5% | 31,463 to 32,954 | 5% and 1,491 |
 | natural | early | route orders expired | 0 | 0.0% | 0 to 0 | 5% and 10 |
-| natural | early | route orders stuck | 4,852 | 34.0% | 608 to 9,330 | 68% and 8,722 |
-| natural | early | wait for a route, p95 at the worst sample (ticks) | 321.5 | 85.2% | 0 to 598 | 170% and 598 |
-| natural | early | movers waiting for a route, peak | 2 | 25.0% | 0 to 3 | 50% and 10 |
-| natural | early | villagers standing idle | 0.1% | 0.0% | 0.0% to 0.3% | 5% and 1.0% |
-| natural | middle | share of orders arrived | 91.7% | 0.4% | 89.9% to 92.5% | 5% and 2.6% |
-| natural | middle | order to arrival, p95 (ticks) | 178.5 | 1.1% | 166 to 185 | 5% and 19 |
-| natural | middle | order to first step, p95 (ticks) | 1 | 0.0% | 1 to 1 | 5% and 3 |
-| natural | middle | resources delivered | 110,680 | 0.7% | 108,439 to 112,773 | 5% and 4,334 |
-| natural | middle | route orders expired | 0 | 0.0% | 0 to 5 | 5% and 10 |
-| natural | middle | route orders stuck | 13,863 | 15.7% | 10,224 to 24,786 | 31% and 14,562 |
-| natural | middle | wait for a route, p95 at the worst sample (ticks) | 105 | 11.0% | 91 to 599 | 22% and 508 |
-| natural | middle | movers waiting for a route, peak | 4.5 | 33.3% | 2 to 8 | 67% and 10 |
-| natural | middle | villagers standing idle | 2.6% | 9.4% | 2.1% to 3.0% | 19% and 1.0% |
+| natural | early | route orders stuck | 27.5 | 16.4% | 13 to 42 | 33% and 29 |
+| natural | early | wait for a route, p95 at the worst sample (ticks) | 5.5 | 18.2% | 0 to 444 | 36% and 444 |
+| natural | early | movers waiting for a route, peak | 1 | 0.0% | 0 to 1 | 5% and 10 |
+| natural | early | villagers standing idle | 0.1% | 100.0% | 0.0% to 0.4% | 200% and 1.0% |
+| natural | middle | share of marches arrived | 90.1% | 1.4% | 87.3% to 91.8% | 5% and 4.5% |
+| natural | middle | march to arrival, p95 (ticks) | 356.5 | 5.5% | 317 to 399 | 11% and 82 |
+| natural | middle | order to first step, p95 (ticks) | 9 | 0.0% | 8 to 9 | 5% and 3 |
+| natural | middle | resources delivered | 99,568 | 1.7% | 97,197 to 102,626 | 5% and 5,429 |
+| natural | middle | route orders expired | 0 | 0.0% | 0 to 0 | 5% and 10 |
+| natural | middle | route orders stuck | 356 | 27.0% | 215 to 948 | 54% and 733 |
+| natural | middle | wait for a route, p95 at the worst sample (ticks) | 6.5 | 53.8% | 1 to 198 | 108% and 197 |
+| natural | middle | movers waiting for a route, peak | 1 | 0.0% | 1 to 2 | 5% and 10 |
+| natural | middle | villagers standing idle | 0.6% | 25.0% | 0.3% to 1.4% | 50% and 1.1% |
 
-What it says. Stable across seeds, so a move of them is worth a line: the share of orders
-that arrived (spread 0.3 to 1.9 percent), the order to arrival p95 (1 to 4 percent) and the
-resources delivered (0.6 to 2.4 percent); the share of idle villagers is small enough that a
-move under a percentage point is nothing, and in the `early` window it never leaves 0.3
-percent. Not stable at all, so a move of them says little on one seed: the route orders stuck
-(16 to 34 percent, from 608 to 9,330 in `early`), the movers waiting for a route at the worst
-sample (25 to 61 percent) and the p95 of their wait (85 percent in `early`; in `late` it sits at
-the cap of 1,200 ticks on five seeds and is 293 to 566 on three), the route orders expired
-(0 on most seeds, up to 5 in `middle` and 7 in `late`), and in `late` the order to first step
-p95 (1 to 16 ticks). Their tolerance is wide on purpose: the verdict looks at them only for a
-move no seed showed.
+What it says. Stable across seeds, so a move of them is worth a line: the share of marches
+that arrived (spread 0.5 to 1.6 percent, though one seed of `late` is 10 points under the median)
+and the resources delivered (0.6 to 1.7 percent). The march to arrival p95 is as stable in `late`
+(1.4 percent) and less so in `natural` (10 percent in `early`, 5 in `middle`). The share of idle
+villagers is small: a move under a percentage point is nothing. Not stable at all, so a move of
+them says little on one seed: the route orders stuck (16 to 78 percent), the p95 of the wait
+for a route at the worst sample (18 to 60 percent, and up to 444 ticks on one seed), the hits
+landed (15 to 56 percent) and the kills (21 to 56 percent). Their tolerance is wide on purpose:
+the verdict looks at them only for a move no seed showed.
 
 
 ## What it measured on the owner's map

@@ -1,7 +1,6 @@
 //! The terminal table, and the section of the pull request comment: one block
 //! per scenario, one line per number, one column per window, in plain words.
 use super::{Played, staged};
-use crate::game_score::counters::OrderCounts;
 use crate::game_score::judge::Comparison;
 use crate::game_score::measure::Measurement;
 use crate::game_score::windows::{Minute, WindowReport};
@@ -47,7 +46,7 @@ fn issuer(window: &WindowReport, name: &str) -> u64 {
 }
 
 /// What the table shows, in order. Every row is one number of a window.
-const ROWS: [Row; 24] = [
+const ROWS: [Row; 23] = [
     ("units alive at the end", |w| grouped(w.service.size.units)),
     ("units / buildings produced", |w| {
         pair(
@@ -58,8 +57,11 @@ const ROWS: [Row; 24] = [
     ("villagers standing idle (share)", |w| {
         percent(w.service.size.idle_villagers_permille)
     }),
-    ("movement orders given", |w| {
-        grouped(w.service.arrival.orders_given)
+    ("orders given: marches / short orders / chases", |w| {
+        let arrival = &w.service.arrival;
+        [&arrival.marches, &arrival.short_orders, &arrival.chases]
+            .map(|kind| grouped(kind.given))
+            .join(" / ")
     }),
     ("marches arrived (share of marches ended)", |w| {
         let arrival = &w.service.arrival;
@@ -78,12 +80,6 @@ const ROWS: [Row; 24] = [
         ]
         .map(grouped)
         .join(" / ")
-    }),
-    ("short orders / chases, arrived of ended", |w| {
-        let of =
-            |kind: &OrderCounts| format!("{} of {}", grouped(kind.arrived), grouped(kind.ended()));
-        let arrival = &w.service.arrival;
-        format!("{} / {}", of(&arrival.short_orders), of(&arrival.chases))
     }),
     ("march to arrival, p50 / p95 (ticks)", |w| {
         let delay = &w.service.arrival.march_ticks;

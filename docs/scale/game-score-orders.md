@@ -20,10 +20,19 @@ the goal. A chase that ended closer counts as `arrived`.
 The share is a new number, `arrival.marches_arrived_permille`: it must not be compared with
 `arrival.arrived_permille` of a report made before it.
 
-## Its usual spread is not measured yet
+## The old share and the new one on the same games
 
-The eight seeds behind `scenarios/spread.json` were played on 2026-11-27, with the counter that mixed
-the three kinds. The entries of the share and of the march to arrival still hold those values, as a
-provisional tolerance for `natural`, `late`, `march` and `battle`; their medians are not those of
-marches. The stages of a pull request use the spread that the night measures. Measure the four
-scenarios again with `make game-score-spread`.
+The median of seeds 1 to 8 on 2026-12-25 (`25d222cd`, one worker, the Anatolia map). The old share is
+every kind together, arrived over ended. The difference between the first two columns is the way of
+counting: the games are the same.
+
+| scenario | window | old share | marches | short orders | chases | ended: marches / short / chases |
+|---|---|---|---|---|---|---|
+| natural | early | 94.1% | 88.0% | 97.5% | 33.5% | 293 / 821 / 19 |
+| natural | middle | 92.1% | 90.1% | 95.3% | 49.0% | 1,430 / 2,692 / 124 |
+| late | late | 80.3% | 80.8% | 92.2% | 32.7% | 2,616 / 1,239 / 337 |
+| march | crossing | 81.4% | 82.5% | 80.1% | none | 877 / 590 / 0 |
+| battle | fight | 41.2% | 14.3% | 25.6% | 42.8% | 1,024 / 79 / 18,851 |
+
+In `battle` the old share was the chases'. Few marches arrive there because they meet the enemy: most
+turn into a fight.
