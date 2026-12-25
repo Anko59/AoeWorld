@@ -89,6 +89,9 @@ pub(crate) struct Status {
     ai_hosts: usize,
     /// The person paused the match clock.
     paused: bool,
+    /// The AI levels an opponent can be given; none listed when there is one.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    levels: Vec<&'static str>,
 }
 
 #[derive(Default)]
@@ -105,6 +108,8 @@ struct Inner {
 #[derive(Default)]
 pub(crate) struct Skirmish {
     pub(crate) catalog: Option<crate::civilisations::Catalog>,
+    /// The AIs an opponent's level can name.
+    ai_levels: &'static [aoe_ai::levels::Entry],
     launch: Option<Launch>,
     inner: std::sync::Mutex<Inner>,
 }
@@ -113,6 +118,7 @@ impl Skirmish {
     pub(crate) fn new(launch: Option<Launch>) -> Self {
         Self {
             catalog: None,
+            ai_levels: aoe_ai::levels::LEVELS,
             launch,
             inner: std::sync::Mutex::default(),
         }
@@ -194,6 +200,9 @@ async fn status(state: &AppState) -> Status {
     }
     status.ai_available = skirmish.launch.is_some() || state.ai_runtime == crate::AiRuntime::Rust;
     status.max_opponents = max_opponents(state.ai_runtime);
+    if state.ai_runtime == crate::AiRuntime::Rust {
+        status.levels = levels::choices(skirmish.ai_levels);
+    }
     status.paused = gameplay.paused();
     status.ai_hosts = inner.fleet.as_mut().map_or(0, |fleet| fleet.hosts());
     match status.phase {
@@ -239,6 +248,7 @@ pub(super) async fn authorize(
         .ok_or_else(refused)
 }
 
+mod levels;
 mod request;
 use request::StartRequest;
 
@@ -279,6 +289,14 @@ async fn start(
     request
         .validate_civilisations(state.skirmish.catalog.as_ref(), resume.is_some())
         .map_err(|error| (StatusCode::BAD_REQUEST, error))?;
+    levels::requested(
+        state.skirmish.ai_levels,
+        request.levels.as_deref(),
+        request.opponents,
+        resume.is_some(),
+        state.ai_runtime,
+    )
+    .map_err(|error| (StatusCode::BAD_REQUEST, error))?;
     let hosted = state.skirmish.launch.is_some() || state.ai_runtime == crate::AiRuntime::Rust;
     if request.opponents > 0 && !hosted {
         return Err((

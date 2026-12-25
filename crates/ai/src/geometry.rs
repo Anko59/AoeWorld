@@ -14,6 +14,14 @@ pub fn dist(a: Tile, b: Tile) -> f64 {
     (dist2(a, b) as f64).sqrt()
 }
 
+/// Distance of `point` from the straight leg between `from` and `to`.
+pub fn dist_to_leg(from: Tile, to: Tile, point: Tile) -> f64 {
+    let (lx, ly) = (f64::from(to.0 - from.0), f64::from(to.1 - from.1));
+    let (px, py) = (f64::from(point.0 - from.0), f64::from(point.1 - from.1));
+    let along = ((px * lx + py * ly) / (lx * lx + ly * ly).max(1.0)).clamp(0.0, 1.0);
+    (px - along * lx).hypot(py - along * ly)
+}
+
 /// The item nearest to `origin`; the first of equally near ones.
 pub fn nearest<T>(items: &[T], origin: Tile, key: impl Fn(&T) -> Tile) -> Option<&T> {
     let mut best: Option<(&T, i64)> = None;

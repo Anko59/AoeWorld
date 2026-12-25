@@ -1,4 +1,4 @@
-use super::{Phase, StartRequest};
+use super::{Phase, StartRequest, levels};
 use crate::{
     AppState,
     gameplay_match::{MatchPaths, MatchRules, fresh_seed, hex, play_ai_seats, saves},
@@ -30,6 +30,23 @@ pub(super) async fn prepare(
         return Ok(());
     }
     let opponents = request.opponents;
+    let list = state.skirmish.ai_levels;
+    let (ai, lost_ai) = match &resume {
+        Some(loaded) => levels::saved(list, &loaded.card.ai),
+        None => {
+            let names = request.levels.as_deref();
+            let runtime = state.ai_runtime;
+            let ai = levels::requested(list, names, opponents, false, runtime)?;
+            (ai, None)
+        }
+    };
+    if let Some(warning) = lost_ai {
+        tracing::warn!(%warning);
+        let mut inner = state.skirmish.lock();
+        if inner.status.id == id {
+            inner.status.warning = Some(warning);
+        }
+    }
     let mut humans = vec![false; opponents + 1];
     humans[0] = true;
     let seed = fresh_seed();
@@ -70,6 +87,7 @@ pub(super) async fn prepare(
         restore_phases_us,
         "skirmish match created"
     );
+    service.choose_ai(&ai);
     if !state.skirmish.advance(id, Phase::StartingAi) {
         return Ok(());
     }

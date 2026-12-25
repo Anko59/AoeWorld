@@ -222,6 +222,7 @@ impl<'a> Context<'a> {
         let army_ids = Ids::new(army.iter().filter(|u| u.alive).map(|u| u.id));
         army_ids.prune(&mut board.marched);
         army_ids.prune(&mut board.march_sent);
+        army_ids.prune(&mut board.march_kept);
         land::refresh_memory(board, world, tick);
         Self {
             world,
@@ -459,7 +460,11 @@ impl<'a> Context<'a> {
         self.require_order_budget().ok()?;
         let workers = worked_units(&order);
         crate::play::constructor::errands::record(self, &order, &workers);
-        self.busy.extend(workers);
+        for unit in workers {
+            self.busy.insert(unit);
+            // Another order ends the march it was on; `march` notes its own.
+            self.board.march_sent.remove(&unit);
+        }
         let sequence = self.seat.send(order.clone());
         let tracked = &mut self.board.tracked;
         tracked.insert(

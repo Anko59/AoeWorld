@@ -48,6 +48,15 @@ export function setupView({ logo, colours }) {
               <input id="start-relic-victory" type="checkbox"> Relic victory
               <span>Hold every relic for 200 years</span>
             </label>
+            <fieldset id="opponent-levels" hidden>
+              <legend>AI thinking time</legend>
+              <p id="opponent-levels-note"></p>
+              <label class="opponent-level">Every AI player <select id="all-levels" aria-label="Level of every AI player"></select></label>
+              <details>
+                <summary>Each AI player</summary>
+                <div id="opponent-level-rows"></div>
+              </details>
+            </fieldset>
             <details id="opponent-civilisations" hidden>
               <summary>Opponent civilisations</summary>
               <div id="opponent-civilisation-rows"></div>

@@ -74,6 +74,7 @@ impl GameplayService {
                 name: slot.name.clone(),
             })
             .collect();
+        let ai = self.chosen_ai_ids();
         let guard = self.world.clone().read_owned().await;
         let started = std::time::Instant::now();
         let checkpoint = self.history.checkpoint(&guard);
@@ -124,6 +125,7 @@ impl GameplayService {
                 buildings,
                 bytes: bytes.len() as u64,
                 save_ms: started.elapsed().as_millis() as u64,
+                ai,
             };
             disk.publish(&directory, &bytes, &card)
                 .map_err(|error| error.to_string())?;

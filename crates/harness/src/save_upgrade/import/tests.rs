@@ -97,6 +97,7 @@ fn card(bytes: u64) -> SaveCard {
         buildings: 0,
         bytes,
         save_ms: 52,
+        ai: Vec::new(),
     }
 }
 

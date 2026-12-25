@@ -1,5 +1,6 @@
 use crate::SlotInfo;
 use crate::gameplay_match::result;
+use aoe_ai::levels::{Entry, TODAY, TODAY_NAME};
 use aoe_core::{FIXED_SUBUNITS_PER_TILE, PlayerId, WorldPosition};
 use aoe_simulation::{BuildingKind, GameUnit, GameWorld, UnitKind, UnitTask};
 use serde::Serialize;
@@ -284,6 +285,24 @@ pub(super) fn match_state(world: &GameWorld, seats: &[SlotInfo], tick_hz: u32) -
            "players":players.into_values().collect::<Vec<_>>(),
            "result":decided,
            "combat_per_minute":{"melee_hits":counts.melee_hits,"ranged_hits":counts.ranged_hits,"deaths":counts.deaths}})
+}
+
+/// Adds to each AI seat of a summary which AI plays it: the level it was given
+/// (null without one), the AI's id and its name.
+pub(super) fn name_ai(report: &mut Value, seats: &[(PlayerId, Option<&Entry>)]) {
+    let Some(players) = report["players"].as_array_mut() else {
+        return;
+    };
+    for player in players {
+        let id = player["id"].as_u64();
+        let seat = seats.iter().find(|(seat, _)| id == Some(u64::from(seat.0)));
+        let Some((_, entry)) = seat else {
+            continue;
+        };
+        player["level"] = json!(entry.map(|entry| entry.level.name()));
+        player["ai"] = json!(entry.map_or(TODAY, |entry| entry.id));
+        player["ai_name"] = json!(entry.map_or(TODAY_NAME, |entry| entry.name));
+    }
 }
 
 pub(super) fn player_state(

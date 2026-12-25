@@ -6,6 +6,7 @@ import { initStartSequence } from '/start/sequence.js';
 import { initMapJobs } from '/map-jobs.js';
 import { initSkirmish } from '/start/skirmish.js';
 import { initCivilisations } from '/start/civilisations.js';
+import { initLevels } from '/start/setup/levels.js';
 import { initSaves } from '/start/saves.js';
 import { initDevTools } from '/dev/tools.js';
 import { checkDrawing } from '/health/drawing.js';
@@ -27,6 +28,7 @@ const tokenHeaders = () => {
 const sequence = initStartSequence({ readJson, start: request => jobs.start(request),
   cancel: () => (skirmish.running() ? skirmish.cancel() : jobs.cancel()) });
 const civilisations = initCivilisations(readJson);
+const levels = initLevels();
 const skirmish = initSkirmish({ readJson, tokenHeaders,
   onStatus: value => { sequence.cancelable(!['ready', 'cancelled'].includes(value.phase)); sequence.match(value); } });
 const menu = sequence.menu;
@@ -34,13 +36,19 @@ sequence.menu = () => { skirmish.stop(); menu(); };
 window.aoeStart = sequence;
 initSaves({ readJson, tokenHeaders, sequence, skirmish });
 // A reload during a running skirmish resumes it (web/start/README.md).
-skirmish.status().then(value => { sequence.aiAvailable(value.ai_available, value.max_opponents); sequence.resume(value); })
+skirmish.status().then(value => {
+  sequence.aiAvailable(value.ai_available, value.max_opponents);
+  levels.available(value.levels);
+  sequence.resume(value);
+})
   .catch(() => { sequence.aiAvailable(false); sequence.resume(null); });
 const jobs = initMapJobs({ readJson, tokenHeaders,
   activate: async hash => {
     const opponents = sequence.opponents();
     const seats = await civilisations.selection(opponents);
-    if (opponents > 0 || seats) return skirmish.run(hash, opponents, undefined, seats);
+    if (opponents > 0 || seats) {
+      return skirmish.run(hash, opponents, undefined, seats, levels.selection(opponents));
+    }
   },
   onStart: sequence.begin, onProgress: sequence.progress, onActivated: sequence.activated,
   onError: sequence.error, onSettled: () => { sequence.recover(jobs.pending()); sequence.settled(); },

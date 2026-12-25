@@ -188,8 +188,13 @@ fn a_land_hop_avoids_a_destination_the_server_refused() {
     let (hop, _) = with_context(&world, &[], &mut board, &Config::default(), |ctx| {
         ctx.land_hop((60, 60), (250, 250))
     });
-    assert_ne!(hop, (93, 93));
-    assert_ne!(hop, (60, 60));
+    // Half of the 33 steps, on the way that is proven.
+    assert_eq!(hop, (76, 76));
+    board.bad_moves.insert(hop);
+    let (hop, _) = with_context(&world, &[], &mut board, &Config::default(), |ctx| {
+        ctx.land_hop((60, 60), (250, 250))
+    });
+    assert_eq!(hop, (60, 60), "refused twice: no third try");
 }
 
 #[test]
