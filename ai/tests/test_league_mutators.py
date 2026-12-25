@@ -95,6 +95,15 @@ def test_ranked_games_leave_places_for_the_mutators_at_work(monkeypatch):
         assert len(busy.games) == ranked
 
 
+def test_practice_leaves_the_last_place_to_a_ranked_game(monkeypatch):
+    monkeypatch.setattr(service, "free_memory", lambda: 9000)
+    busy, game = service.Service.__new__(service.Service), lambda purpose: (SimpleNamespace(spec={"purpose": purpose}), None)
+    busy.builds = []
+    for places, running, free in ((2, [], True), (2, ["practice"], False), (2, ["league"], True), (3, ["practice", "practice"], False), (1, [], True)):
+        busy.workers, busy.games = places, [game(purpose) for purpose in running]
+        assert busy.room("game", practice=True) == free and busy.room("game") == (len(running) < places)
+
+
 def test_a_mutator_the_machine_killed_is_cut_off_not_blamed(root):
     job = {"id": "r1_trial", "trial": True, "model": {"name": "Haiku", "model": "h", "effort": "low", "cli": "claude"}}
     one = at_work(job)
