@@ -7,6 +7,7 @@ use std::{
     ops::Bound::{Excluded, Unbounded},
 };
 
+mod reach;
 mod roster;
 #[cfg(test)]
 mod tests;
@@ -37,6 +38,9 @@ pub(crate) struct ConstructionDispatch {
     /// nothing is left to build near them. Transient like `lent`.
     pub(crate) loaned: IdMap<EntityId>,
     pub(crate) hands: super::continuation::hands::IdleHands,
+    /// Sites none of their candidates had a way to when last asked. A
+    /// restore drops it, and the next sweep finds them again.
+    parked: IdTree,
 }
 
 impl GameWorld {
@@ -198,6 +202,9 @@ impl GameWorld {
         }
         let need = self.automatic_builder_limit(&b);
         let assigned = self.economy.builders.assigned_count(id);
+        if assigned > 0 {
+            self.economy.dispatch.parked.remove(&id);
+        }
         if assigned >= need {
             return (0, 0);
         }
@@ -226,7 +233,7 @@ impl GameWorld {
             .entry(player)
             .or_insert_with(|| self.hiring_roster(player));
         self.route_metrics.crew_searches += 1;
-        let mut candidates = self.candidates_for(
+        let candidates = self.candidates_for(
             roster,
             &Vacancy {
                 footprint,
@@ -257,11 +264,9 @@ impl GameWorld {
             (need - assigned).min(capacity)
         };
         let tries = wanted + 2;
-        if candidates.len() > tries {
-            candidates.select_nth_unstable(tries);
-            candidates.truncate(tries);
-        }
-        candidates.sort_unstable();
+        // Only a crew that could be anyone's proves the site has no way.
+        let may_park = !jobless_only && assigned == 0;
+        let candidates = self.builders_with_a_way(id, candidates, tries, may_park);
         let mut admitted = 0;
         let mut borrowed = 0;
         for (tier, _, worker) in candidates {

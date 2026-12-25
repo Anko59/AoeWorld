@@ -48,6 +48,8 @@ pub struct RouteMetrics {
     pub(crate) commute_arrivals: u64,
     pub(crate) commute_fallbacks: u64,
     pub(crate) strategic_legs: u64,
+    /// Sites found to have no builder who can walk to them.
+    pub(crate) sites_cut_off: u64,
     pub(crate) crew_searches: u64,
     /// Finished buildings deleted by their owner.
     pub(crate) buildings_pulled_down: u64,

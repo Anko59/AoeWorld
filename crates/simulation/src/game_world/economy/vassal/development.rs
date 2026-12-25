@@ -10,6 +10,48 @@ pub(super) enum FoundationProgress {
 }
 
 impl GameWorld {
+    /// No builder can get to the site, so it takes no place in the works.
+    fn without_way(&self, d: &Domain, site: EntityId) -> bool {
+        self.construction_parked(site)
+            || matches!(
+                d.progress.get(&site),
+                Some(FoundationProgress::Disconnected)
+            )
+    }
+
+    /// A builder found a way to a site given up as cut off.
+    pub(in crate::game_world) fn vassal_site_has_way(&mut self, vassal: EntityId, site: EntityId) {
+        let Some(tile) = self.economy.buildings.get(&site).map(|b| b.footprint.min) else {
+            return;
+        };
+        if let Some(d) = self.economy.vassals.domains.get_mut(&vassal)
+            && matches!(
+                d.progress.get(&site),
+                Some(FoundationProgress::Disconnected)
+            )
+        {
+            d.progress.remove(&site);
+            d.refused.remove(&tile);
+        }
+    }
+
+    /// Is this planned gate still to be finished, and can it be? A standing
+    /// gate under an upgrade serves until the work starts.
+    fn gate_due(&self, d: &Domain, site: &plan::Site) -> bool {
+        let gate = |id: Option<EntityId>| {
+            id.and_then(|id| self.economy.buildings.get(&id))
+                .filter(|b| b.player == d.player && b.kind.is_gate())
+        };
+        let standing = self.building_at(site.tile);
+        if gate(standing).is_some_and(|b| b.is_complete()) || d.refused.contains_key(&site.tile) {
+            return false;
+        }
+        match gate(self.planned_at(d.player, site.tile)).or_else(|| gate(standing)) {
+            Some(founded) => !self.without_way(d, founded.id),
+            None => standing.is_none() || self.replaces_own(d.player, site),
+        }
+    }
+
     /// Own pieces stand on the site's first tile and `site` replaces them.
     fn replaces_own(&self, player: PlayerId, site: &plan::Site) -> bool {
         self.replaces_at(player, site.kind, roads::footprint_of(site), site.tile)
@@ -232,11 +274,30 @@ impl GameWorld {
         // queue with distant walls first makes builders repeatedly cross the
         // domain before its local roads and production sites are available.
         let survey_pending = d.pending.is_some() && !threatened && d.paid.is_empty();
-        let mut open = work.open.len();
+        let mut open = work
+            .open
+            .iter()
+            .filter(|(site, _)| !self.without_way(d, *site))
+            .count();
         let mut wait = d.status.wait;
         if open >= limit {
             return;
         }
+        // A side's gates come before its walls, and before those of the less
+        // exposed sides: walls closed round a village before its gate stands
+        // shut the villagers in or out (#1063).
+        let ring = settings.ring_radius();
+        let on_ring = |t: TileCoord| (t.x - anchor.x).abs().max((t.y - anchor.y).abs()) == ring;
+        let gate_due = sites
+            .iter()
+            .filter(|site| site.kind.is_gate() && on_ring(site.tile) && self.gate_due(d, site))
+            .map(|site| site.tier)
+            .min();
+        let held = |site: &plan::Site| {
+            site.kind.is_wall()
+                && on_ring(site.tile)
+                && gate_due.is_some_and(|tier| tier <= site.tier)
+        };
         // Leave work beside crews already building a line. On completion
         // they can take the next segment without crossing the domain again.
         let extensions: BTreeSet<_> = work
@@ -276,6 +337,10 @@ impl GameWorld {
                 }
                 let occupied = self.building_at_for(player, site.tile).is_some();
                 let replacement = occupied && self.replaces_own(player, &site);
+                // Upgrading a standing piece opens no line and is not held.
+                if !replacement && held(&site) {
+                    return None;
+                }
                 let distance = super::super::placement::distance_squared(anchor, site.tile);
                 let near = distance <= (VASSAL_RADIUS as u64 / 2).pow(2);
                 ((!occupied || replacement) && (!survey_pending || near || replacement)).then(
@@ -351,6 +416,7 @@ impl GameWorld {
                         || (self.building_at_for(player, *t).is_some()
                             && !self.replaces_own(player, next))
                         || self.economy.vassals.domains[&id].refused.contains_key(t)
+                        || (held(next) && self.building_at_for(player, *t).is_none())
                         || super::office::blocks_march(*next, march_goals)
                     {
                         break;
