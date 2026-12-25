@@ -72,8 +72,7 @@ impl GameWorld {
     }
 
     pub(super) fn advance_gates(&mut self) {
-        // Only the gate index is visited; `Pass::AdvanceGates` counts the
-        // whole-building scan this replaced and stays at 0.
+        // Only the gate index is visited, never every building.
         let gates: Vec<_> = self
             .economy
             .gates

@@ -37,7 +37,6 @@ pub(crate) struct Cache {
     /// across seconds: drawing was 94% of a report, and 83% of reports on the
     /// owner's Anatolia 4 had the same sources as the viewer's previous one.
     known: BTreeMap<PlayerId, Known>,
-    known_rasters: u64,
 }
 
 type Sources = Vec<(PlayerId, TileCoord, i32)>;
@@ -208,18 +207,8 @@ impl GameWorld {
         known.sources = sources;
         let rows = known.rows.clone();
         let mut cache = lock();
-        cache.known_rasters += 1;
         cache.known.insert(viewer, known);
         rows
-    }
-
-    /// Influence drawings made for viewers, for tests and diagnostics.
-    pub fn land_known_rasters(&self) -> u64 {
-        self.economy
-            .land
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .known_rasters
     }
 
     pub fn land_control_rebuilds(&self) -> u64 {
