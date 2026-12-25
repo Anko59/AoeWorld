@@ -34,6 +34,8 @@ def test_the_biggest_game_comes_first_and_never_two_at_once(judge):
     assert first["arena"]["water"] and "reference" in first["seats"]
     beside = judge.next_game([first])
     assert beside["stage"] == "ffa20" and beside["series"] != first["series"]
+    store.write(store.ROOT / "series.json", [s for s in judge.open_series() if s["stage"] == "ffa20"])
+    assert judge.next_game([beside])["stage"] == "ffa50", "an open small series does not hold up the first big ones"
     assert judge.next_game([{"purpose": "trial", "stage": "duel", "seats": []}])["stage"] == "ffa50", "a duel is no big game"
     assert judge.next_game([], big=False)["stage"] == "ffa20", "no room for a big one"
     assert judge.next_game([beside])["stage"] == "ffa50", "its series goes on, before the older small ones"

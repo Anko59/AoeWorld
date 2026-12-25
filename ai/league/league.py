@@ -267,7 +267,9 @@ class League:
                 small = series["stage"] == RANKED
                 if series["order"] == order and free and (big or small) and (not chosen or not small):
                     chosen = series, free[0]
-        if not chosen:
+        self.weigh()
+        few = big and not final and "ffa50" in self.arenas and self.basis[pick.BIGGEST]["games"] < pick.KNOWN
+        if not chosen or (few and chosen[0]["stage"] == RANKED):  # the biggest wait for no smaller ones until they can be learned from
             made = store.read(store.ROOT / "jobs.json", {})
             number, maps = made.get("series", 0), made.get("maps", {})
             stage, minutes = (RANKED, games.FINAL_MINUTES) if final else self.setting(number, big)
@@ -275,8 +277,7 @@ class League:
             arena = own[len(final["series"]) % len(own)] if own else pick.in_turn(self.arenas[stage], maps.get(stage, 0))
             store.write(store.ROOT / "jobs.json", {**made, "series": number + 1, "maps": {**maps, stage: maps.get(stage, 0) + (not own)}})
             rows.append({"id": f"s{number:04}", "stage": stage, "arena": arena, "order": order, "seats": {}, "broken": [],
-                         "seed": random.Random(f"series-{number}").randrange(1, 10**6),
-                         "minutes": minutes})
+                         "seed": random.Random(f"series-{number}").randrange(1, 10**6), "minutes": minutes})
             chosen = (rows[-1], 0)
             if final:
                 store.write(store.ROOT / "final.json", {**final, "series": [*final["series"], rows[-1]["id"]]})
@@ -285,7 +286,6 @@ class League:
         if final:
             seats = [order[(seat + turn) % len(order)] for seat in range(count)]
         else:
-            self.weigh()
             chance = random.Random(f"{series['id']}-{turn}-{len(self.games)}")
             names = pick.seats(self.estimate, self.living(), self.draws, chance, count, always=["reference"])
             seats = pick.seated(names, [row for t, row in series["seats"].items() if t != str(turn)], chance)
@@ -299,7 +299,6 @@ class League:
 
     def setting(self, number, big):
         """(size, minutes) of the next series: the kind of game that tells most about who is the best for its time."""
-        self.weigh()
         chance = random.Random(f"setting-{number}")
         self.gains = pick.gains(self.estimate, self.living(), self.draws, chance)
         able = {kind for kind in self.gains if self.arenas.get(kind.split("-")[0]) and (big or kind.startswith(RANKED))}
