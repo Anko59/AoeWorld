@@ -338,7 +338,10 @@ impl GameWorld {
             !matches!(
                 task.phase,
                 super::GatherPhase::Gathering | super::GatherPhase::Approaching
-            ) || (tile.x.abs_diff(task.tile.x) <= 1 && tile.y.abs_diff(task.tile.y) <= 1)
+            ) || match task.farm {
+                Some(farm) => self.farm_work_tiles(farm, task.tile).contains(tile),
+                None => tile.x.abs_diff(task.tile.x) <= 1 && tile.y.abs_diff(task.tile.y) <= 1,
+            }
         })
     }
 
