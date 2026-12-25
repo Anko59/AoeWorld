@@ -79,10 +79,12 @@ node within the rules table's Euclidean radius around the exhausted node.
 Wood, gold, stone and berry replacements rank that local work area from the perimeter
 of the drop-off actually used, with resource identity breaking ties. A bounded
 1,024-tile land flood excludes disconnected work spots before at most eight
-node attempts, each with at most eight perimeter-route admissions, also capped
+attempts at nodes with a free place, each with at most eight perimeter-route admissions, also capped
 by the shared route budget. This keeps the worker in its reachable forest or
 deposit area
 while preferring the side nearest its Lumber Camp, Mining Camp or Town Center.
+A woodcutter with no tree left in that radius looks once more, twice as far from
+the last tree, because a wood's edge moves away as it is cut.
 Without a replacement or after a terminal resource-route failure it becomes
 idle. A return trip remembers failed perimeter tiles and tries other owned
 drop-off tiles. Exhausting them ends the job while preserving the carried load.
@@ -255,7 +257,7 @@ Mill loses its unused queue. The Mill panel displays the server's queue count
 and add/remove availability; `FarmReseedOrder` and `farm_reseeds` carry it over
 the ordinary authenticated protocol and reconnect snapshots.
 Per-tick job work scales with active builders and gatherers. Slot lookups are
-indexed; replacement keeps the ten-tile, 1,024-flood-tile and eight-node bounds
+indexed; replacement keeps the ten-tile (twenty for trees), 1,024-flood-tile and eight-node bounds
 (at most eight perimeter admissions per node).
 Simultaneous construction completions collect builder memberships once, rather
 than scanning every builder per completed site. Synthetic tests cover 100 seats'
