@@ -96,7 +96,7 @@ pub(in super::super) fn actors(client: &Client, css_viewport: [i32; 2]) {
     let overview = crate::playground::game::strategic::active(client);
     // Header (see `header.rs`): four stockpiles, used/cap, four worker counts,
     // clock, native-art flag, actor and idle counts, upkeep rate and shortage,
-    // income per minute in wood, food, gold, stone. Each actor
+    // income per minute in wood, food, gold, stone, then the minutes the food lasts. Each actor
     // record contains nineteen numbers. Production rows follow the actors.
     // Decode immediately in JS; never retain a view of WASM memory.
     let viewport = css_viewport.map(|size| f64::from(size.max(1)));

@@ -75,3 +75,10 @@ export async function stub(page: Page, withPack: boolean) {
     }),
   );
 }
+
+// The notes under the food hang below the bar on purpose, and show or not by
+// what the test world happens to eat. A test of the bar itself leaves them out.
+export const hideFoodNotes = (page: Page) =>
+  page.addStyleTag({
+    content: "#food-lasts,#food-upkeep-shortage{display:none!important}",
+  });
