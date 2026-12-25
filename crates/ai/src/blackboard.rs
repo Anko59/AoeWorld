@@ -207,6 +207,8 @@ pub struct Blackboard {
     pub muster_idle: BTreeMap<u32, u64>,
     /// Soldier -> tick it was ordered to muster; rally leaves it there.
     pub mustered: BTreeMap<u32, u64>,
+    /// Closed ground with soldiers in it -> first tick to open a way out.
+    pub shut_in: BTreeMap<Tile, u64>,
     /// Self-limiting saving: key -> tick it began.
     pub save_since: BTreeMap<String, u64>,
     pub saving_tick: i64,
@@ -310,6 +312,7 @@ impl Default for Blackboard {
             generals: BTreeSet::new(),
             muster_idle: BTreeMap::new(),
             mustered: BTreeMap::new(),
+            shut_in: BTreeMap::new(),
             save_since: BTreeMap::new(),
             saving_tick: -1_000_000_000,
             producing: BTreeMap::new(),

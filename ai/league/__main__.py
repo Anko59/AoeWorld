@@ -5,16 +5,15 @@ install <aoe-harness>  copy this harness, its source and the league into the lea
 probe    record the fixed games that show whether two AIs give the same orders (`start` does it when needed)
 allow "<model>" <usd>  let a model that costs money spend this much in all, from the next job on; 0 ends it at once
 compare  each AI against today's AI from the very same starts, with uncertainty
-final N [games] [until]  from now on only the N best AIs and today's play ranked games, to prove who is stronger;
-         its fixed end, such as 75 2026-12-25T05:00:00Z, is for the page: pause it yourself then
-pause    end all running games at once and start nothing until `resume`"""
+final N  the N best AIs and today's play every second ranked game, until it is clear who is the strongest
+pause    freeze the league's games, end all others and start nothing until `resume`; frozen ones are given up only when memory is short"""
 
 import os
 import subprocess
 import sys
 from pathlib import Path
 
-from . import engine, games, rating, store
+from . import engine, finals, rating, store
 
 
 def status():
@@ -53,20 +52,16 @@ def compare():
     """Is an AI stronger than today's? Each against today's AI on the very same starts."""
     from .league import RANKED, League
 
-    league, final = League(), store.read(store.ROOT / "final.json")
+    league, final = League(), finals.running()
     rows = [g for g in league.games if g["stage"] == RANKED]
     if final:
-        rows = [g for g in rows if g["began_at"] >= final["since"]]
-        print(f"Only games since {final['since']}, when the best of {final['chosen_from']} AIs were chosen: {final['ratings_then']}")
-    ends = {g["id"]: games.stored(g["id"])["result"]["series"][-1]["seats"] for g in rows}
-    second = lambda game, index: rating.clearly_ahead(game, index, ends[game["id"]])
-    for title, bad, score in (
-        ("All starts:", False, None), ("Only the worst third of the starts:", True, None),
-        ("Second reading, twice the soldiers and Villagers is ahead, all starts:", False, second),
-        ("Second reading, the worst third of the starts:", True, second),
-    ):
+        rows = finals.played(league, final)
+        print(f"Only the {len(rows)} games of the final since {final['since']}.")
+        for name, (chance, lead, (low, high)) in finals.standing(league, final, rows).items():
+            print(f"  first with {chance:.0%}, {lead:+.3f} over today's AI (all ranges together 95 %: {low:+.3f} to {high:+.3f})  {league.cards[name]['name']}")
+    for title, bad in (("All starts:", False), ("Only the worst third of the starts:", True)):
         print(title)
-        for name, row in sorted(rating.versus(rows, bad=bad, score=score).items(), key=lambda kv: -kv[1]["lead"]):
+        for name, row in sorted(rating.versus(rows, bad=bad).items(), key=lambda kv: -kv[1]["lead"]):
             low, high = row["range"]
             sure = "too few maps for a range" if low is None else f"95 % range {low:+.2f} to {high:+.2f}"
             print(f"  {row['lead']:+.2f} ({row['own']:.2f} against {row['anchor']:.2f}; {sure}; {row['starts']} starts on "
@@ -128,7 +123,7 @@ def main():
         store.set_control(**{k: int(v) for k, v in (word.split("=") for word in words[1:])})
         status()
     elif words[0] == "allow":
-        from .mutators import allow
+        from .authors.mutators import allow
 
         allow(words[1], float(words[2]))
         status()
@@ -137,7 +132,7 @@ def main():
     elif words[0] == "final":
         from .league import League
 
-        print(League().final(int(words[1]), int(words[2]) if len(words) > 2 else None, words[3] if len(words) > 3 else None))
+        print(finals.start(League(), int(words[1])))
     elif words[0] == "compare":
         compare()
     elif words[0] == "status":

@@ -10,6 +10,7 @@ use std::{
 };
 
 mod ground;
+mod pockets;
 #[cfg(test)]
 mod tests;
 use ground::KnownLand;
