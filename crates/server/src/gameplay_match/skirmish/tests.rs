@@ -5,6 +5,7 @@ use axum::http::HeaderValue;
 
 mod civilisations;
 mod hosts;
+mod levels;
 fn state(launch: Option<Launch>) -> AppState {
     let config = crate::Config {
         bind: "127.0.0.1:0".parse().expect("address"),
@@ -87,6 +88,7 @@ async fn refusals_name_the_reason() {
             opponents,
             save: None,
             civilisations: None,
+            levels: None,
         })
     };
     let anonymous = start(State(state.clone()), HeaderMap::new(), request(1)).await;
@@ -148,6 +150,7 @@ async fn no_opponents_is_ready_once_the_match_is_in() {
         opponents: 0,
         save: None,
         civilisations: None,
+        levels: None,
     });
     let _ = start(State(state.clone()), headers, request)
         .await
@@ -172,6 +175,7 @@ async fn starter_authority_ends_when_an_unrelated_world_replaces_the_skirmish() 
             opponents: 0,
             save: None,
             civilisations: None,
+            levels: None,
         }),
     )
     .await
@@ -193,6 +197,7 @@ async fn starter_authority_ends_when_an_unrelated_world_replaces_the_skirmish() 
             opponents: 0,
             save: None,
             civilisations: None,
+            levels: None,
         }),
     )
     .await;

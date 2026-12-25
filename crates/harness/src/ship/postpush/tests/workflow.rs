@@ -10,59 +10,6 @@ fn read(path: &str) -> String {
 }
 
 #[test]
-fn the_workflow_calls_only_the_harness_subcommands() {
-    let workflow = read(".github/workflows/post-push.yml");
-    let runs: Vec<&str> = workflow
-        .lines()
-        .filter_map(|line| line.trim().strip_prefix("- run: "))
-        .collect();
-    assert_eq!(runs, ["make tools", "make carry-review"]);
-    for line in workflow.lines().filter(|l| l.trim().starts_with("- uses:")) {
-        assert!(
-            line.contains("actions/checkout@") || line.contains("./.github/actions/docker-setup"),
-            "{line}"
-        );
-    }
-    assert!(
-        !workflow.contains("run: |"),
-        "no shell logic in the workflow"
-    );
-}
-
-#[test]
-fn the_workflow_only_carries_the_review_with_the_tokens_the_carry_needs() {
-    let workflow = read(".github/workflows/post-push.yml");
-    for line in [
-        "pull_request_target:",
-        "types: [synchronize]",
-        "branches: [dev]",
-        "statuses: write",
-        "pull-requests: write",
-        "group: post-push-carry-",
-        "GH_TOKEN: ${{ github.token }}",
-        "CARRY_PR: ${{ github.event.pull_request.number }}",
-    ] {
-        assert!(workflow.contains(line), "{line}");
-    }
-    // The pull request's own code never runs: the dev checkout is the judge. One job, one token.
-    assert_eq!(workflow.matches("ref: dev").count(), 1);
-    for forbidden in [
-        "contents: write",
-        "actions: write",
-        "issues: write",
-        "PR_UPDATE_TOKEN",
-        "head.ref",
-        "head.sha",
-        "push:",
-        "workflow_run",
-        "update-prs",
-        "post-push-update",
-    ] {
-        assert!(!workflow.contains(forbidden), "{forbidden}");
-    }
-}
-
-#[test]
 fn the_make_targets_and_the_hook_route_reach_the_subcommands() {
     let make = read("make/ship.mk");
     assert!(make.contains("carry-review:\n\t@.agents/hooks/harness.sh exec carry-review"));

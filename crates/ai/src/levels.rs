@@ -1,0 +1,129 @@
+//! The AI levels a new game offers: for each weight class of the tournament
+//! (docs/ai-league.md) the best AI this build has, with the rating the league gave it.
+//! A level is the computing time an AI may take per decision, not a measure of its
+//! strength.
+use aoe_sdk::program::Player;
+
+use crate::Config;
+
+/// The id of today's AI, the one a seat without a level plays.
+pub const TODAY: &str = "default";
+pub const TODAY_NAME: &str = "Today's AI";
+
+/// The weight classes, lightest first.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub enum Level {
+    /// Up to 3 ms of computing per decision.
+    Light,
+    /// Up to 10 ms.
+    Middle,
+    /// Up to 25 ms.
+    Heavy,
+}
+
+impl Level {
+    pub const ALL: [Self; 3] = [Self::Light, Self::Middle, Self::Heavy];
+
+    /// The word the match request, the admin summary and the page use.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Light => "light",
+            Self::Middle => "middle",
+            Self::Heavy => "heavy",
+        }
+    }
+}
+
+/// How an entry's AI plays a seat.
+#[derive(Clone, Copy, Debug)]
+pub enum Play {
+    /// The everyday [`Brain`](crate::Brain) with these tunables.
+    Brain(fn() -> Config),
+    /// A tournament winner's own player, and how often it decides per second.
+    Player {
+        decision_hz: f64,
+        make: fn() -> Box<dyn Player + Send + Sync>,
+    },
+}
+
+/// One level and the AI that plays it.
+#[derive(Clone, Copy, Debug)]
+pub struct Entry {
+    pub level: Level,
+    /// The AI's id in the tournament, kept in saved games: unique in a list.
+    pub id: &'static str,
+    pub name: &'static str,
+    /// The league's rating: today's AI is 1500 by definition.
+    pub rating: f64,
+    /// One standard deviation of the rating.
+    pub uncertainty: f64,
+    pub play: Play,
+}
+
+/// The AIs of this build. Only today's AI is merged, so there is one level. A merged
+/// tournament winner gets a row here, with the rating and uncertainty of the league's
+/// own results (docs/ai-league.md).
+pub const LEVELS: &[Entry] = &[Entry {
+    level: Level::Light,
+    id: TODAY,
+    name: TODAY_NAME,
+    rating: 1500.0,
+    uncertainty: 0.0,
+    play: Play::Brain(Config::default),
+}];
+
+/// Whether two AIs play differently: their ratings are further apart than both
+/// uncertainties together, the league's test for "clearly better".
+pub fn differ(one: &Entry, other: &Entry) -> bool {
+    (one.rating - other.rating).abs() > one.uncertainty.hypot(other.uncertainty)
+}
+
+/// The entries a player may choose, lightest first. An entry is left out when it does
+/// not differ from a lighter one, or its level is already taken. With fewer than two
+/// there is nothing to choose.
+pub fn offered(list: &[Entry]) -> Vec<&Entry> {
+    let mut lightest_first: Vec<&Entry> = list.iter().collect();
+    lightest_first.sort_by_key(|entry| entry.level);
+    let mut offered: Vec<&Entry> = Vec::new();
+    for entry in lightest_first {
+        if offered
+            .iter()
+            .all(|kept| kept.level != entry.level && differ(kept, entry))
+        {
+            offered.push(entry);
+        }
+    }
+    offered
+}
+
+/// The AI of a seat nobody chose one for: the lightest offered. `None` is today's
+/// AI, which plays a seat without an entry.
+pub fn usual(list: &[Entry]) -> Option<&Entry> {
+    let lightest = offered(list).into_iter().next();
+    lightest.filter(|entry| entry.id != TODAY)
+}
+
+/// The offered entry of the level a request names, or why there is none.
+pub fn resolve<'a>(list: &'a [Entry], name: &str) -> Result<&'a Entry, String> {
+    let Some(level) = Level::ALL.into_iter().find(|level| level.name() == name) else {
+        let shown: String = name.chars().take(16).collect();
+        return Err(format!(
+            "unknown AI level {shown:?}: choose light, middle or heavy"
+        ));
+    };
+    let offered = offered(list);
+    offered
+        .iter()
+        .copied()
+        .find(|entry| entry.level == level)
+        .ok_or_else(|| {
+            let available: Vec<_> = offered.iter().map(|entry| entry.level.name()).collect();
+            format!(
+                "the {name} AI level is not available on this server (available: {})",
+                available.join(", ")
+            )
+        })
+}
+
+#[cfg(test)]
+mod tests;

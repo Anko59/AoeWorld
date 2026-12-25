@@ -17,7 +17,7 @@ import sys
 import tarfile
 from pathlib import Path
 
-from .. import engine, store
+from .. import engine, games, store
 from ..league import BUILT_IN, League
 from . import REPOSITORY
 
@@ -78,7 +78,7 @@ def frame(folder):
 def make(folder, there=None):
     folder = frame(folder)
     shutil.copy(store.ROOT / "notebook.md", folder / "NOTEBOOK.md")
-    arenas = {size: rows for size, rows in store.read(store.ROOT / "arenas.json").items() if size != "final"}
+    arenas = {size: rows for size, rows in games.maps().items() if size != "final"}
     store.write(folder / "arenas.json", arenas)  # the final's maps stay unknown to all authors
     for package in sorted({arena["package"] for rows in arenas.values() for arena in rows}):
         pack(package, folder / "maps")

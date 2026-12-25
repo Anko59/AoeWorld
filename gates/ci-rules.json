@@ -57,7 +57,7 @@
       "globs": [
         ".github/workflows/nightly.yml", ".github/workflows/weekly.yml",
         ".github/workflows/e2e-repeat.yml",
-        ".github/workflows/cache-trim.yml", ".github/workflows/post-push.yml",
+        ".github/workflows/cache-trim.yml",
         ".github/workflows/dev-status.yml", ".github/workflows/dev-checks.yml",
         ".github/workflows/benchmark-nightly.yml",
         ".github/workflows/site.yml", ".github/workflows/bumps.yml",

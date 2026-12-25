@@ -1,10 +1,9 @@
 # After the push
 
 `make ship` first pushes a draft into `dev` for CI alongside review. Approval
-posts the review status, marks it ready and arms auto-merge. Two pieces keep
-`harness/review` valid while the pull request waits for CI and `dev` moves; the
-workflow `.github/workflows/post-push.yml` only decides when the carry runs, the
-logic is in `crates/harness/src/ship/postpush/`.
+posts the review status, marks it ready and arms auto-merge. Two pieces let
+`harness/review` follow a head that changes without a ship; the logic is in
+`crates/harness/src/ship/postpush/`.
 
 `dev` does not require branches to be up to date (since 2026-10-19): a green
 pull request merges as it is, and nothing updates a waiting pull request with
@@ -67,9 +66,10 @@ before anything runs.
 
 ## 2. Carrying `harness/review` (`make carry-review`)
 
-On `pull_request_target` `synchronize` into `dev`, with `CARRY_PR=<number>`. The
-event is `pull_request_target` so that the workflow and the harness come from
-`dev`: the pull request's head is fetched as Git data (`refs/pull/N/head`) and
+The main session runs `make carry-review CARRY_PR=<number>` by hand when the head
+of an approved pull request into `dev` changed without `make ship`: GitHub's
+"Update branch", or a Dependabot rebase after `make review-pr`. No workflow runs
+it. The pull request's head is fetched as Git data (`refs/pull/N/head`) and
 none of its code runs. The command computes the head's own-patch identity against
 the current `dev` and the review policy fingerprint at `dev`, with the marker's
 tier. If both equal the marker's, it posts `harness/review` = success on the
@@ -81,8 +81,7 @@ or `no review marker`. A successful carry also comments on the updated head, so
 comment on their current head is a refusal, first, as `reship: <reason>`.
 Comments on older heads do not count. It never posts success for a head whose own patch
 differs. This is the rule of the local re-check carry (#367) and of the
-unchanged-patch reuse (#386), run where the update happens. Token: `statuses:
-write` and `pull-requests: write`.
+unchanged-patch reuse (#386).
 
 ## 3. The `required` status of a dispatched run
 
@@ -126,10 +125,8 @@ workflow still reports failure even when its jobs are unavailable.
 ## What only GitHub can show
 
 The commands are tested against stubbed `gh` and real Git (`cargo test`, the
-`ship::postpush` tests). After merge, on a real pull request: that
-`pull_request_target` runs from `dev`, the workflow token and permissions suffice,
-that the explicit dispatch commit status is accepted as `required` from the
-Actions app, and that the carried status is accepted for `harness/review`.
+`ship::postpush` tests). After merge, on a real pull request: that the
+explicit dispatch commit status is accepted as `required` from the Actions app.
 
 The dispatched status satisfying branch protection is verified only after merge
 on a real pull request; local stub tests do not verify that GitHub behavior.

@@ -83,7 +83,7 @@ fn run(args: &[String]) -> std::io::Result<i32> {
     };
     if code == 137 {
         eprintln!(
-            "resource: command killed (exit 137); container caps: {}; a kernel OOM kill means the memory cap was exceeded",
+            "resource: command killed (exit 137); container caps: {}; if a program was killed for memory, a line above says whether this cap or the whole machine was the cause",
             policy::cap_args().join(" ")
         );
     }

@@ -1,6 +1,7 @@
-# Upgrade a snapshot 82 save
+# Upgrade an older save
 
-This offline conversion writes snapshot 83 in save envelope 62.
+This offline conversion reads snapshots 82 to 87 in save envelope 62 and writes
+the current snapshot.
 The game accepts only its current format.
 
 Copy the original `.save`, its JSON listing card and its `.statistics`
@@ -17,13 +18,16 @@ into the server's map-package `saves/` directory. The server still needs the
 original map package and terrain pages identified by the card's map hash.
 Use **Load Game** to start the match.
 
-Snapshot 83 added kinds of saved work (a load under way, a fight under way) and
-the soldiers sharing a place. All of them come after what snapshot 82 could
-hold, so the current types read an old save unchanged and only its version
-number moves. The command checks that the save writes back the bytes it was
-read from, its listing counts and its statistics segments before publishing the
-new directory. A worker or fighter starts its current trip or approach again,
-as on every load before snapshot 83.
+The conversion reads the world type by type and gives each field added since
+its empty value (war camps, orders to raise an army, the wood bill of a
+building and of a player). `NEW_FIELDS` in `save_upgrade/import/older.rs` lists
+them: a new snapshot version with a new field adds its line there. Snapshot 83
+only added cases after what 82 could hold and needs none. Farms keep the size they were laid in.
+The command checks that the converted save is exactly as long as the original
+plus what it added, its listing counts and its statistics segments before
+publishing the new directory.
+In a snapshot 82 save a worker or fighter starts its current trip or approach
+again, as on every load before snapshot 83.
 
 An older save (snapshot 78 or 81) first needs the conversion at commit
 `b6efc423f`, which writes snapshot 82.

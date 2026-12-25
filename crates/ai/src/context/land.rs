@@ -174,20 +174,22 @@ impl Context<'_> {
         let Some(path) = self.march_route(origin, target) else {
             return origin;
         };
-        let (mut length, mut stop) = (0.0, origin);
-        for pair in path.windows(2) {
+        let (mut length, mut last) = (0.0, 0);
+        for (step, pair) in path.windows(2).enumerate() {
             length += dist(pair[0], pair[1]);
             if length > f64::from(self.config.march_hop_tiles) {
                 break;
             }
-            stop = pair[1];
+            last = step + 1;
         }
-        let target = self.unrefused(stop);
-        if target == stop || self.land_reachable(origin, target) {
-            target
-        } else {
-            origin
-        }
+        // A stop the server refused although this way is proven: something
+        // stands there, or closed the way, since it was seen. The middle of the
+        // hop is asked for once; refused too, this way is no way now.
+        [last, last / 2]
+            .into_iter()
+            .map(|step| path.get(step).copied().unwrap_or(origin))
+            .find(|stop| !self.board.bad_moves.contains(stop))
+            .unwrap_or(origin)
     }
 
     pub fn land_frontier(&mut self, origin: Tile, target: Tile) -> Option<Tile> {

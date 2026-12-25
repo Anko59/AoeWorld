@@ -1,5 +1,7 @@
 //! Ported from `ai/tests/test_geometry.py`.
-use crate::geometry::{centroid, clamp_tile, dist, dist2, near_any, nearest, ring_points};
+use crate::geometry::{
+    centroid, clamp_tile, dist, dist_to_leg, dist2, near_any, nearest, ring_points,
+};
 use crate::view::Tile;
 
 struct Point {
@@ -87,4 +89,12 @@ fn near_any_answers_like_a_scan_of_every_tile() {
         }
     }
     assert!(!near_any(&[], 30.0)((5, 5)));
+}
+
+#[test]
+fn the_distance_to_a_leg_is_measured_to_its_nearest_point() {
+    assert_eq!(dist_to_leg((0, 0), (10, 0), (5, 3)), 3.0);
+    assert_eq!(dist_to_leg((0, 0), (10, 0), (13, 4)), 5.0);
+    assert_eq!(dist_to_leg((0, 0), (10, 0), (-3, 4)), 5.0);
+    assert_eq!(dist_to_leg((2, 2), (2, 2), (5, 6)), 5.0);
 }

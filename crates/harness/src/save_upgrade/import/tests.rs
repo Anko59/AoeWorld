@@ -1,14 +1,29 @@
 use super::{SaveCard, check_archive, is_source};
 use aoe_core::{PlayerId, Seed, WorldConfig, WorldPosition};
-use aoe_simulation::{GameWorld, WORLD_SNAPSHOT_VERSION};
+use aoe_simulation::{GameWorld, WORLD_SNAPSHOT_VERSION, WorldSnapshot};
 use ciborium::value::Value;
+use serde::de::{self, Visitor};
 use std::fs;
 
-fn encode(world: &aoe_simulation::WorldSnapshot) -> Vec<u8> {
+fn encode(world: &WorldSnapshot) -> Vec<u8> {
     postcard::to_allocvec(&(62u16, Vec::<u8>::new(), world, None::<u8>)).unwrap()
 }
 
-fn small_world(seed: u64) -> aoe_simulation::WorldSnapshot {
+/// A world of one standing unit as snapshot 87 wrote it: without the `trip` that
+/// follows the unit's `move_to`.
+fn before_trips(world: &WorldSnapshot) -> Vec<u8> {
+    let mut bytes = encode(world);
+    let mut walking = world.clone();
+    walking.units[0].move_to = Some(WorldPosition::new(1, 1));
+    let walking = encode(&walking);
+    let differs = bytes.iter().zip(&walking).position(|(a, b)| a != b);
+    let move_to = differs.unwrap();
+    assert_eq!(bytes[move_to..move_to + 2], [0, 0]);
+    bytes.remove(move_to + 1);
+    bytes
+}
+
+fn small_world(seed: u64) -> WorldSnapshot {
     GameWorld::new(WorldConfig::new(64, 64, Seed(seed)).unwrap())
         .unwrap()
         .snapshot([0; 32])
@@ -32,13 +47,15 @@ fn export_with_history_requires_its_original_statistics_segment() {
 }
 
 #[test]
-fn only_snapshot_82_is_raised_to_the_current_version() {
+fn an_older_snapshot_is_raised_to_the_current_version() {
     let mut game = GameWorld::new(WorldConfig::new(64, 64, Seed(7)).unwrap()).unwrap();
     game.spawn_unit(PlayerId(1), WorldPosition::new(1024, 1024))
         .unwrap();
     let mut world = game.snapshot([0; 32]).unwrap();
-    world.version = 82;
-    let converted = super::convert(&encode(&world)).unwrap();
+    // Snapshot 87 changed only players and buildings, and this world has none.
+    assert!(world.players.is_empty() && world.buildings.is_empty());
+    world.version = 86;
+    let converted = super::convert(&before_trips(&world)).unwrap();
     world.version = WORLD_SNAPSHOT_VERSION;
     assert_eq!(postcard::to_allocvec(&converted).unwrap(), encode(&world));
     for other in [78, 81, WORLD_SNAPSHOT_VERSION] {
@@ -50,7 +67,14 @@ fn only_snapshot_82_is_raised_to_the_current_version() {
 #[test]
 fn the_saved_envelope_decides_whether_a_save_is_converted() {
     let mut world = small_world(5);
-    for (version, expected) in [(81, false), (82, true), (WORLD_SNAPSHOT_VERSION, false)] {
+    for (version, expected) in [
+        (81, false),
+        (82, true),
+        (83, true),
+        (86, true),
+        (WORLD_SNAPSHOT_VERSION - 1, true),
+        (WORLD_SNAPSHOT_VERSION, false),
+    ] {
         world.version = version;
         assert_eq!(is_source(&encode(&world)), expected);
     }
@@ -73,6 +97,7 @@ fn card(bytes: u64) -> SaveCard {
         buildings: 0,
         bytes,
         save_ms: 52,
+        ai: Vec::new(),
     }
 }
 
@@ -91,7 +116,11 @@ fn unsupported_envelopes_publish_nothing() {
         )
         .unwrap();
         let error = super::upgrade(&source, &output).unwrap_err();
-        assert!(error.to_string().contains("expected save 62 / snapshot 82"));
+        assert!(
+            error
+                .to_string()
+                .contains(&format!("snapshot 82 to {}", WORLD_SNAPSHOT_VERSION - 1))
+        );
         assert!(!output.exists());
     }
 }
@@ -106,7 +135,7 @@ fn converted_world_and_statistics_are_only_published_with_matching_counts() {
     fs::write(archive.join("history"), b"last game's history").unwrap();
     let mut world = small_world(3);
     world.tick = 123;
-    world.version = 82;
+    world.version = 86;
     let bytes = encode(&world);
     fs::write(&source, &bytes).unwrap();
     let listing = card(bytes.len() as u64);
@@ -137,4 +166,163 @@ fn converted_world_and_statistics_are_only_published_with_matching_counts() {
     assert!(super::write_current(&source, &output, card, converted()).is_err());
     assert_eq!(fs::read(&source).unwrap(), bytes);
     assert_eq!(fs::read(source.with_extension("json")).unwrap(), json);
+}
+
+#[test]
+fn a_save_with_soldiers_in_files_matches_its_listing() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("world.save");
+    let mut game = GameWorld::new(WorldConfig::new(64, 64, Seed(7)).unwrap()).unwrap();
+    game.spawn_unit(PlayerId(1), WorldPosition::new(1024, 1024))
+        .unwrap();
+    let mut world = game.snapshot([0; 32]).unwrap();
+    world.tick = 123;
+    world.version = 86;
+    // `Some`, the case `Ranks`, a file of 30 and two soldiers with their id,
+    // wounds and place.
+    let file = (1u8, 6u32, 30u16, vec![(9u32, 0u16, 1i16, 0i16); 2]);
+    world.units[0].management =
+        postcard::from_bytes(&postcard::to_allocvec(&file).unwrap()).unwrap();
+    assert_eq!((world.units.len(), world.all_unit_count()), (1, 3));
+    let bytes = before_trips(&world);
+    fs::write(&source, &bytes).unwrap();
+    // As the server lists it: every soldier counts.
+    let mut listing = card(bytes.len() as u64);
+    listing.units = 3;
+    let json = serde_json::to_vec(&listing).unwrap();
+    fs::write(source.with_extension("json"), json).unwrap();
+    super::upgrade(&source, &dir.path().join("out")).unwrap();
+}
+
+/// Answers a struct with its name and fields, as an error.
+struct Shape;
+impl<'de> serde::Deserializer<'de> for Shape {
+    type Error = serde::de::value::Error;
+
+    fn deserialize_any<V: Visitor<'de>>(self, _: V) -> Result<V::Value, Self::Error> {
+        Err(de::Error::custom("not a struct"))
+    }
+
+    fn deserialize_struct<V: Visitor<'de>>(
+        self,
+        name: &'static str,
+        fields: &'static [&'static str],
+        _: V,
+    ) -> Result<V::Value, Self::Error> {
+        Err(de::Error::custom(format!("{name} {fields:?}")))
+    }
+
+    serde::forward_to_deserialize_any! {
+        bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string bytes byte_buf
+        option unit unit_struct newtype_struct seq tuple tuple_struct map enum identifier
+        ignored_any
+    }
+}
+
+fn shape<T: de::DeserializeOwned>() -> String {
+    <T as serde::Deserialize>::deserialize(Shape)
+        .err()
+        .unwrap()
+        .to_string()
+}
+
+/// The shape of the records in a list of the world.
+fn record<T: de::DeserializeOwned>(_: fn(&WorldSnapshot) -> &Vec<T>) -> String {
+    shape::<T>()
+}
+
+#[test]
+fn every_listed_field_exists_in_the_saved_types() {
+    let saved = [
+        shape::<WorldSnapshot>(),
+        record(|world| &world.players),
+        record(|world| &world.buildings),
+        record(|world| &world.units),
+    ];
+    for (_, owner, field, _) in super::older::NEW_FIELDS {
+        let (owner, field) = (format!("{owner} ["), format!("{field:?}"));
+        assert!(
+            saved
+                .iter()
+                .any(|shape| shape.starts_with(&owner) && shape.contains(&field)),
+            "{owner}{field}] is not saved"
+        );
+    }
+}
+
+/// The shapes that changed since snapshot 82, before and after.
+mod shapes {
+    use serde::{Deserialize, Serialize};
+    use std::collections::BTreeMap;
+
+    #[derive(Serialize)]
+    pub struct Old {
+        pub economy: (u64, u32),
+        pub building: (u8, Option<u8>),
+        pub conquests: u8,
+        pub offers: u16,
+    }
+    /// Named as in the save: its fields are found by this name.
+    #[derive(Debug, Deserialize, PartialEq, Serialize)]
+    pub struct WorldSnapshot {
+        pub economy: PlayerEconomy,
+        pub building: BuildingRecord,
+        pub conquests: u8,
+        pub camps: BTreeMap<u8, u8>,
+        pub army_orders: (u32, BTreeMap<u32, u8>),
+        pub offers: u16,
+    }
+    #[derive(Debug, Deserialize, PartialEq, Serialize)]
+    pub struct PlayerEconomy {
+        pub upkeep_slow_ticks: u64,
+        pub wood_remainder: u32,
+        pub wood_short_seconds: u8,
+        pub population_cap: u32,
+    }
+    #[derive(Debug, Deserialize, PartialEq, Serialize)]
+    pub struct BuildingRecord {
+        pub farm_reseeds: u8,
+        pub rally: Option<u8>,
+        pub upkeep_from: Option<u64>,
+    }
+}
+
+#[test]
+fn an_older_save_gets_the_new_fields_empty() {
+    use super::older::{Changes, Older};
+    use serde::Deserialize;
+    let old = postcard::to_allocvec(&shapes::Old {
+        economy: (3, 200),
+        building: (5, Some(7)),
+        conquests: 6,
+        offers: 300,
+    })
+    .unwrap();
+    let changes = Changes::since(82);
+    let mut reader = postcard::Deserializer::from_bytes(&old);
+    let new = shapes::WorldSnapshot::deserialize(Older::new(&mut reader, &changes)).unwrap();
+    assert!(reader.finalize().unwrap().is_empty());
+    let expected = shapes::WorldSnapshot {
+        economy: shapes::PlayerEconomy {
+            upkeep_slow_ticks: 3,
+            wood_remainder: 0,
+            wood_short_seconds: 0,
+            population_cap: 200,
+        },
+        building: shapes::BuildingRecord {
+            farm_reseeds: 5,
+            rally: Some(7),
+            upkeep_from: None,
+        },
+        conquests: 6,
+        camps: Default::default(),
+        army_orders: Default::default(),
+        offers: 300,
+    };
+    assert_eq!(new, expected);
+    // The camps take one byte, the army orders two, the wood bill of a building
+    // one and that of a player two.
+    let current = postcard::to_allocvec(&new).unwrap();
+    assert_eq!(changes.added(), 6);
+    assert_eq!(current.len(), old.len() + 6);
 }

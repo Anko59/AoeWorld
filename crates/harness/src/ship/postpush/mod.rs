@@ -1,6 +1,6 @@
 //! What happens to a pull request after `make ship` pushed it (docs/post-push.md).
-//! The shared review publisher records what was approved ([`marker`]); a workflow carries
-//! `harness/review` to an updated head when the patch and the review policy
+//! The shared review publisher records what was approved ([`marker`]); `make carry-review`
+//! carries `harness/review` to an updated head when the patch and the review policy
 //! are unchanged ([`carry`]). Nothing here merges or approves a pull request.
 use super::{Result, git, github::gh};
 use serde::Deserialize;
@@ -104,10 +104,10 @@ pub(super) fn fetch(root: &Path, reference: &str) -> Result<String> {
     Ok(git::git(root, &["rev-parse", "FETCH_HEAD^{commit}"])?)
 }
 
-/// CI only: refuse to run for a role that is not the main session.
+/// Refuse to run for a role that is not the main session.
 pub(super) fn require_main_session(command: &str) -> Result<()> {
     if crate::agents::main_session() {
         return Ok(());
     }
-    Err(format!("make {command} is available only to the main session and CI").into())
+    Err(format!("make {command} is available only to the main session").into())
 }

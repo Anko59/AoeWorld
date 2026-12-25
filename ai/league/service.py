@@ -40,8 +40,8 @@ class Service:
         build.end_all()
         shutil.rmtree(store.RUN, ignore_errors=True)
         store.RUN.mkdir()
-        self.league = League()
-        self.games, self.builds, self.mutators = [], [], []
+        games.measure_maps(self.note)
+        self.league, self.games, self.builds, self.mutators = League(), [], [], []
         self.closed = {}  # command line tool -> time until which its subscription is out
         self.refreshed = self.reported = self.looked = 0.0
         self.guest, self.workers, self.seen = True, 0, time.time() - QUIET_SECONDS + 30

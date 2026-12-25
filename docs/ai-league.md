@@ -38,6 +38,10 @@ Before `start` the directory needs `maps/` (prepared packages) and `arenas.json`
 to play, by kind of game). With a copy of the imported `civilisations.json` there (private game data), every seat
 plays a civilisation drawn from the game's seed; without it all play the generic one.
 
+Every map must have heights. When the league starts it plays a minute on each map it has not measured (`heights.json`) and leaves
+out, also from finals, the ones where under 10 % of the tiles lie off the most common level; `log.txt` names them. It does not start when a kind of game has no map left. Until 25 December
+nothing checked this, and nine games of the second final were played on flat ground.
+
 ## The mutators
 
 `roster.json` in the league's directory, else the one in `ai/league/template`, says who may write: a list of
@@ -156,6 +160,30 @@ eight games are compared. `apart` looks finer, at 17 lines of units and seven ki
 how often a single start is put to the right one of two AIs, against the same with the names mixed. No AI of 13 was told from itself. The best AI of each style lives on; a near-copy must be better by more than both
 uncertainties.
 Computing per decision sorts AIs into light (up to 3 ms), middle (10 ms) and heavy (25 ms); waste counters are recorded for reading only.
+
+## Levels on the new-game screen
+
+Each AI opponent of a new game can be light, middle or heavy (#2440). The level is the computing time per
+decision, not strength. `LEVELS` in `crates/ai/src/levels.rs` lists the AIs this build has: level, the
+tournament's id, rating, uncertainty and how it plays. A level is offered only when its rating is further
+from every lighter offered one than both uncertainties together. With one level the screen says nothing.
+Today there is only today's AI (light, 1500 by definition): no winner is merged.
+
+`POST /skirmish` takes `levels`, one `"light"`, `"middle"`, `"heavy"` or null per opponent; null plays
+the lightest AI listed. Other names and levels not offered are refused. Levels need the server's own AI runtime. A
+saved game's card keeps each seat's AI id; should the server no longer have it, today's AI plays that
+seat and the log says so. `GET /admin/match` shows each seat's `level` and `ai`.
+
+To add a merged winner:
+
+1. Put its `ai.rs` and `ai/` into a crate that `aoe-ai` can depend on (or a module of it), with the
+   implementation of `aoe_sdk::program::Player` as a `Send + Sync` type.
+2. Add its row to `LEVELS`: the level of its `weight`, its id, rating and error from the league's results,
+   and `Play::Player { decision_hz, make }` with the `decision_hz` of its `candidate.json`. A winner that is
+   only tunables of today's AI uses `Play::Brain`. A better light AI replaces today's row.
+3. Update the test `this_build_has_todays_ai_alone_and_unique_ids`.
+
+A winner playing in process has none of the league's sandbox or query limit: review its code as any other.
 
 ## Files
 

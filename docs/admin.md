@@ -30,6 +30,9 @@ The only person of a match switches it from the game menu, *See the whole map*
 - `population` (living units), counts by kind in `units` and
   `buildings` (including foundations, excluding corpses), and `resources`
   (`food`, `wood`, `gold`, `stone`).
+- For each AI seat, `level` (`light`, `middle`, `heavy`, or `null` when it was
+  given none), and `ai` and `ai_name`, the AI that plays it (`default` is today's
+  AI; [levels](ai-league.md#levels-on-the-new-game-screen)). A person's seat has none.
 - `town_centers`, and `army` with `size` and `centroid` (`null` for no army).
   Army includes scouts and military units; villagers and fishing ships are
   excluded. All positions use game tiles, including fractional coordinates.
