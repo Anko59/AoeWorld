@@ -44,8 +44,8 @@ async function drawnWith(page: Page, renderer: string) {
   );
 }
 
-async function openMenu(page: Page) {
-  await page.goto("/?introStills=1");
+async function openMenu(page: Page, fragment = "") {
+  await page.goto(`/?introStills=1${fragment}`);
   await page.locator("#entry-intro").click();
   await expect(page.locator("#main-menu")).toBeVisible();
   await drawnWith(page, "webgpu");
@@ -94,5 +94,19 @@ test("a renderer restart in the game setup returns to it with its choices", asyn
   await expect(
     page.getByRole("radio", { name: "Purple", exact: true }),
   ).toBeChecked();
+  await expectNoIntroOrGame(page);
+});
+
+test("a renderer restart keeps the place a shared link names", async ({
+  page,
+}) => {
+  await openMenu(page, "#map=48.85,-2.35");
+  await restart(page);
+  await expect(page.locator("#main-menu")).toBeVisible();
+  await page
+    .getByRole("button", { name: "Single Player", exact: true })
+    .click();
+  await expect(page.locator("#start-latitude")).toHaveValue(/^48\.85/);
+  await expect(page.locator("#start-longitude")).toHaveValue(/^-2\.35/);
   await expectNoIntroOrGame(page);
 });
