@@ -34,13 +34,15 @@ def tell(game, row, me, mutator):
     seat = row["seats"].index(me)
     failed = [f"minute {f['minute']}: {f['reason']}" for f in row["failed"] if f["seat"] == seat]
     lines = [
-        f"Place {row['places'][seat]} of {len(row['seats'])}, fitness {row['fitness'][seat]:.2f}, after {row['game_minutes']} minutes "
+        f"Place {1 + sum(f > row['fitness'][seat] for f in row['fitness'])} of {len(row['seats'])} by fitness: {row['fitness'][seat]:.2f}, "
+        f"the best other {max(f for i, f in enumerate(row['fitness']) if i != seat):.2f}, after {row['game_minutes']} minutes "
         f"({'somebody won' if row['ended'] == 'won' else 'time limit'}) on {row['arena']} "
         f"against {', '.join(n for n in row['seats'] if n != me)}.",
         f"You were realm {seat} of game {row['id']}: ask it with `tool query` and `tool state`.",
         f"Computing: {row['cpu_us'][seat]} microseconds per decision.",
-        f"Games left: {mutator.job['plays'] - mutator.plays}.",
     ]
+    if mutator.job.get("plays"):
+        lines.append(f"Games left: {mutator.job['plays'] - mutator.plays}.")
     if failed:
         lines.append(f"YOUR PROGRAM FAILED and lost at once: {failed[0]}")
     lines += ["", games.story(row["id"], seat), "", "What your program wrote with eprintln!:", said]

@@ -116,7 +116,8 @@ is then refused, which says nothing about the tool; look at files with your read
 - `{tool} losses [id]` tells the last lost games of any AI.
 - `{tool} notes` prints the shared notebook as it is now; `{tool} note "..."` adds to it: what worked, what failed
   and why, a piece of code others can reuse and where it is. One fact each, at most 1000 characters.
-- `{tool} wait` when a tool says that it is still waiting.
+- `{tool} wait` when a tool says that it is still waiting; again until it answers. Never finish while a request still runs:
+  an AI whose check you did not see say READY may not even compile, and is thrown out then.
 
 Keep what you build or lay aside in `tmp/` of your directory, never in /tmp: that is memory here. You have about {minutes} minutes. Get a simple version of your whole plan playing early, then improve it. Stop
 when it beats today's AI reliably or when your games are used up. Leave the last version compiling.

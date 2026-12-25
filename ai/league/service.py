@@ -9,7 +9,7 @@ import time
 import traceback
 from concurrent import futures
 
-from . import build, dashboard, engine, finals, games, store
+from . import build, dashboard, engine, finals, games, guests, store
 from .authors import desk, events, mutators
 from .league import BUILT_IN, HEAVY, League
 from .store import free_memory, guest
@@ -86,6 +86,7 @@ class Service:
         else:
             self.width(settings)
             self.collect()
+            guests.look(self)
             self.admit_new()
             self.serve()
             self.launch(settings)
@@ -94,6 +95,7 @@ class Service:
             events.keep()
             if said := finals.settle(self.league):
                 self.note(said)
+            guests.share(self)
         if time.time() - self.reported > 10:
             self.reported = time.time()
             dashboard.report(self, settings)
@@ -386,7 +388,7 @@ class Service:
         while self.room("game"):
             running = [g.spec for g, _ in self.games if g.spec["purpose"] != "practice"]
             ranked = sum(spec["purpose"] == "league" for spec in running)
-            full = ranked >= self.workers - (KEPT_FREE if self.mutators else 0)
+            full = ranked >= max(1, self.workers - (KEPT_FREE if self.mutators else 0))  # one also on a narrow machine
             spec = self.league.next_trial(running) or (None if full else self.league.next_game(running))
             if not spec:
                 break
