@@ -177,9 +177,9 @@ impl Game {
         let men = self.soldiers();
         let stands: BTreeMap<EntityId, &Man> = men.iter().map(|man| (man.id, man)).collect();
         type Body = Vec<(EntityId, WorldPosition)>;
+        type Standing = BTreeMap<(i32, i32), Body>;
         // Whose they are and where they go, then where they stand.
-        let mut sent: BTreeMap<(PlayerId, (i32, i32)), BTreeMap<(i32, i32), Body>> =
-            BTreeMap::new();
+        let mut sent: BTreeMap<(PlayerId, (i32, i32)), Standing> = BTreeMap::new();
         for group in &self.world.formations {
             let goal = group.queue.last().map_or(group.destination, |leg| leg.0);
             for man in group.members.iter().filter_map(|id| stands.get(id)) {
