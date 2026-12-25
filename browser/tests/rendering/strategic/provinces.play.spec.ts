@@ -39,7 +39,8 @@ test("the province layer shows package borders and names only at far zoom", asyn
   });
 
   const scene = page.locator("#strategic-scene");
-  await expect(scene).toHaveAttribute("data-province-borders", /^[1-9]/);
+  // The player's start is held without a Governor: its province is ungoverned.
+  await expect(scene).toHaveAttribute("data-province-fills", /^[1-9]/);
   expect(provinceRequests).toBeGreaterThanOrEqual(2);
   // Ground nobody of yours has seen shows no border; without the fog all do.
   const pieces = async () =>
@@ -68,8 +69,6 @@ test("the province layer shows package borders and names only at far zoom", asyn
       return false;
     }),
   ).toBe(true);
-  // The player's start is held without a Governor: its province is ungoverned.
-  await expect(scene).toHaveAttribute("data-province-fills", /^[1-9]/);
   // One switch hides the whole layer: fills, borders and names.
   const layer = page.getByRole("button", { name: /^Provinces/ });
   await expect(layer).toHaveAttribute("aria-pressed", "true");
