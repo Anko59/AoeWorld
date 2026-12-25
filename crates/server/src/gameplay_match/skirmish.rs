@@ -178,8 +178,15 @@ async fn status(state: &AppState) -> Status {
     let gameplay = state.gameplay.read().await.clone();
     let (live_ai, _, _) = gameplay.presence().await;
     let skirmish = &state.skirmish;
+    // `prepare` replaces the world under both locks: read both together.
+    let current = state.gameplay.read().await;
     let mut inner = skirmish.lock();
     let mut status = inner.status.clone();
+    // No watcher ends a match without AI hosts: it is over once its world was replaced.
+    let replaced = inner.starter_world != Some(current.world_id());
+    if status.phase == Phase::Ready && inner.fleet.is_none() && replaced {
+        status.phase = Phase::Stopped;
+    }
     status.ai_available = skirmish.launch.is_some() || state.ai_runtime == crate::AiRuntime::Rust;
     status.max_opponents = max_opponents(state.ai_runtime);
     status.paused = gameplay.paused();

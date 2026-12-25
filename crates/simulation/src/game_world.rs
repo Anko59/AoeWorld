@@ -203,6 +203,8 @@ pub struct GameWorld {
     pub(crate) active_movers: IdSet, // in id order for Gauss-Seidel movement
     pub(crate) movement_scratch: movement_step::Scratch,
     pub(crate) yields: movement_step::Yields,
+    /// Movers asleep that wait for a route (`route_waiters`).
+    pub(crate) route_sleepers: std::collections::BTreeSet<EntityId>,
     pub(crate) rides: formation::Rides, // off-screen rides (`steering/ride.rs`)
     pub(crate) agenda: agenda::Agenda,  // wakes of sleeping movers (`agenda/`)
     pub(crate) ride_refusals: formation::RideRefusals,
@@ -275,6 +277,7 @@ impl GameWorld {
             active_movers: IdSet::default(),
             movement_scratch: Default::default(),
             yields: Default::default(),
+            route_sleepers: Default::default(),
             rides: Default::default(),
             agenda: Default::default(),
             ride_refusals: Default::default(),

@@ -120,7 +120,7 @@ impl GameWorld {
             shared_legs: self.portal_answers.leg_counts(),
             ..RouteSchedulerStats::default()
         };
-        for id in self.active_movers.union(&self.formations.waiting) {
+        for id in self.route_waiters() {
             let Some(&index) = self.lookup.get(&id) else {
                 continue;
             };
@@ -144,6 +144,7 @@ impl GameWorld {
                 unit.planner.is_some()
                     && !self.active_movers.contains(unit.state.id)
                     && !self.formations.waiting.contains(unit.state.id)
+                    && !self.route_sleepers.contains(&unit.state.id)
             })
             .count();
         stats.waiting_players = waiting.len();

@@ -138,6 +138,8 @@ Only what the page shows is kept. The men are counted in a grid of at most 24
 by 24 cells; their places, the scene's corner and the map's hash are dropped,
 since maps stay private. A scenario's newest row holds every run; when a newer
 one arrives, the older keeps its gaps and means for the chart over time.
+The means shown are the runner's: it compares the pairs of runs where both have a
+number, and the page says when some run has none (men who never arrived, an army without siege).
 
 ## The AI tournament
 

@@ -327,7 +327,8 @@ impl GameWorld {
                 capped = true;
                 break;
             }
-            let buildings = self.economy.blocked_tiles.neighborhood(tile);
+            // An own gate opens for the attacker, as it does for his route.
+            let buildings = self.blocked_round(unit.player, tile);
             for (dx, dy) in NEIGHBOURS {
                 let next = TileCoord::new(x + dx, y + dy);
                 let next_cost = cost + if dx == 0 || dy == 0 { 1024 } else { 1448 };

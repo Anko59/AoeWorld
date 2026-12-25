@@ -3,22 +3,25 @@ use crate::{BuildingKind, CarriedResource, UnitKind};
 mod controls;
 mod timers;
 fn shelter(kind: BuildingKind) -> (GameWorld, EntityId) {
+    shelter_at(kind, 100)
+}
+
+fn shelter_at(kind: BuildingKind, x: i32) -> (GameWorld, EntityId) {
     let mut world = world();
     world.set_fog_disabled(true);
     let side = kind.rules().side;
+    let ground = TileRect::from_xywh(x, 100, side, side);
     let building = world
-        .insert_building(
-            PlayerId(0),
-            kind,
-            TileRect::from_xywh(100, 100, side, side),
-            true,
-        )
+        .insert_building(PlayerId(0), kind, ground, true)
         .unwrap();
     (world, building)
 }
 
 fn enter(world: &mut GameWorld, building: EntityId, kind: UnitKind) -> EntityId {
-    let unit = world.spawn_kind(PlayerId(0), kind, at(99, 100)).unwrap();
+    let door = world.building(building).unwrap().footprint.min;
+    let unit = world
+        .spawn_kind(PlayerId(0), kind, at(door.x - 1, door.y))
+        .unwrap();
     world.issue_garrison(PlayerId(0), unit, building).unwrap();
     world.advance();
     assert!(
@@ -206,6 +209,43 @@ fn garrison_destruction_ejects_every_occupant_and_replay_is_deterministic() {
         world.canonical_hash()
     }
     assert_eq!(run(), run());
+}
+
+/// Everybody who leaves takes a tile of their own, also from the crowd that
+/// already stands round the building; with every tile taken they still come
+/// out. A building beside the edge of the map is no exception.
+#[test]
+fn a_garrison_leaves_through_a_crowd_onto_free_tiles_first() {
+    for west in [100, 2] {
+        let (mut w, building) = shelter_at(BuildingKind::TownCenter, west);
+        let inside: Vec<_> = (0..5)
+            .map(|_| enter(&mut w, building, UnitKind::Militia))
+            .collect();
+        let side = BuildingKind::TownCenter.rules().side;
+        let shut = TileRect::from_xywh(west, 100, side, side);
+        let east = west + side;
+        let free = [TileCoord::new(east + 2, 101), TileCoord::new(east + 1, 103)];
+        for y in 96..104 + side {
+            for x in (west - 4).max(0)..east + 4 {
+                let tile = TileCoord::new(x, y);
+                if !shut.contains(tile) && !free.contains(&tile) {
+                    w.spawn_kind(PlayerId(0), UnitKind::Militia, at(x, y))
+                        .unwrap();
+                }
+            }
+        }
+        w.destroy_building(building);
+        let stood: Vec<_> = inside
+            .iter()
+            .map(|&id| w.unit(id).unwrap().position.tile_floor())
+            .collect();
+        for tile in free {
+            assert_eq!(stood.iter().filter(|&&at| at == tile).count(), 1);
+        }
+        let left = stood.iter().filter(|&&at| shut.contains(at)).count();
+        // The others stand where the building was.
+        assert_eq!(left, 3, "{stood:?}");
+    }
 }
 
 #[test]
