@@ -111,19 +111,6 @@ pub(crate) fn is_long(registry: &Registry, gate: &str, env: &JobEnv) -> bool {
         .any(|g| (g.id == gate || g.command == command) && long_gate(g, env))
 }
 
-pub(crate) fn hold_plan(
-    source: &Path,
-    command: &str,
-    gates: &[&Gate],
-    env: &JobEnv,
-) -> Result<Guard> {
-    if gates.iter().any(|gate| long_gate(gate, env)) {
-        acquire_in(source, command, env)
-    } else {
-        Ok(Guard::none())
-    }
-}
-
 pub(crate) fn guard(gate: &str, env: &JobEnv) -> Result<Guard> {
     hold(Path::new("."), gate, env)
 }
@@ -142,16 +129,6 @@ pub(crate) fn hold_timed(from: &Path, gate: &str, env: &JobEnv) -> Result<Guard>
         serde_json::json!({"gate":gate}),
         || hold(from, gate, env),
     )
-}
-
-pub(crate) fn hold_snapshot(
-    root: &Path,
-    source: &Path,
-    gate: &str,
-    env: &JobEnv,
-    _cancellation: &crate::process::Cancellation,
-) -> Result<Guard> {
-    hold_in(root, source, gate, env)
 }
 
 fn hold_in(root: &Path, source: &Path, gate: &str, env: &JobEnv) -> Result<Guard> {

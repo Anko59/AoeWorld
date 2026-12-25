@@ -189,7 +189,6 @@ fn real_assertion_canary_rejects_compiled_staged_mutation_and_retains_noisy_fail
     assert!(matches!(positive.exit, CaptureExit::Success));
     assert!(!String::from_utf8_lossy(&positive.stdout).contains(SUCCESS));
     assert!(!String::from_utf8_lossy(&positive.stderr).contains(SUCCESS));
-    baseline.content_witness().unwrap();
 
     fs::write(
         root.join("src/lib.rs"),
@@ -200,7 +199,6 @@ fn real_assertion_canary_rejects_compiled_staged_mutation_and_retains_noisy_fail
     fs::write(root.join("src/lib.rs"), &source).unwrap();
     let index = fs::read(root.join(".git/index")).unwrap();
     let snapshot = Snapshot::prepare(root, Kind::Index).unwrap();
-    let before = snapshot.content_witness().unwrap();
     // Distinct source projections must not borrow each other's build artifacts.
     let mutated_target = tempfile::tempdir().unwrap();
     environment[0].1 = mutated_target.path().to_str().unwrap();
@@ -255,7 +253,6 @@ fn real_assertion_canary_rejects_compiled_staged_mutation_and_retains_noisy_fail
     assert!(tail.contains(TOKEN));
     assert!(tail.contains(TEST_NAME));
     assert!(tail.contains("assertion `left == right` failed"));
-    assert_eq!(snapshot.content_witness().unwrap(), before);
     snapshot.verify_source().unwrap();
     assert_eq!(fs::read(root.join(".git/index")).unwrap(), index);
     assert_eq!(fs::read(root.join("src/lib.rs")).unwrap(), source);
@@ -264,7 +261,7 @@ fn real_assertion_canary_rejects_compiled_staged_mutation_and_retains_noisy_fail
     let working_target = tempfile::tempdir().unwrap();
     environment[0].1 = working_target.path().to_str().unwrap();
     run_in(root, &environment).expect("unmutated working source remains a passing control");
-    assert_eq!(snapshot.content_witness().unwrap(), before);
+    snapshot.verify_source().unwrap();
     drop(retained_log);
     assert!(!retained_path.exists());
 }

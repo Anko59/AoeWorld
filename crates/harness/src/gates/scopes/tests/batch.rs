@@ -81,7 +81,6 @@ fn sha256_index_and_commit_export_keep_object_format() {
     for kind in [Kind::Index, Kind::Commit(head)] {
         let snapshot = Snapshot::prepare(repo.path(), kind).unwrap();
         assert_eq!(snapshot.identity.tree.as_ref().unwrap().len(), 64);
-        snapshot.content_witness().unwrap();
     }
     check_hidden_edit(repo.path(), "file");
 }
