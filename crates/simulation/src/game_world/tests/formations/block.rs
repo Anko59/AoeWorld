@@ -155,8 +155,14 @@ fn blocked_member_routes_out_of_a_west_facing_pocket_and_rejoins() {
         )
         .unwrap();
         let (mut detached, mut rejoined) = (false, false);
+        let (mut held, mut longest) = (0, 0);
         for _ in 0..3500 {
+            let before = w.unit(lagger).unwrap().position;
             w.advance();
+            // Trees never step aside: it looks for its own way at once.
+            let stands = w.unit(lagger).unwrap().position == before;
+            held = if stands && !detached { held + 1 } else { 0 };
+            longest = longest.max(held);
             assert!(w.formation(lagger).is_some(), "a detour keeps membership");
             if w.is_detached_member(w.lookup[&lagger]) {
                 detached = true;
@@ -167,6 +173,7 @@ fn blocked_member_routes_out_of_a_west_facing_pocket_and_rejoins() {
                 rejoined = true;
             }
         }
+        assert!(longest <= 16, "stood {longest} ticks against the trees");
         assert!(
             detached && rejoined,
             "carrier={carrier} detour={detached} rejoin={rejoined}"
