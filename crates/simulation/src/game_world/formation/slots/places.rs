@@ -1,4 +1,5 @@
 //! Turns the slots of a laid out block into places on the actual ground.
+use super::overflow::Refused;
 use super::*;
 use crate::game_world::movement_step::settling::GIVE_UP_AFTER_TICKS;
 
@@ -15,8 +16,11 @@ impl GameWorld {
         assignments: Vec<(usize, WorldPosition)>,
         largest: UnitKind,
         mut given: Given,
+        shared: &mut Grounds,
     ) {
         let goal_at = group.destination;
+        let first = &self.units[self.lookup[&group.members[0].id]];
+        let (player, leader) = (first.state.player, first.formation);
         let mut displaced = Vec::new();
         for (at, offset) in assignments {
             self.group_work.members(1);
@@ -45,15 +49,16 @@ impl GameWorld {
                         && self.slot_reach(kind, goal_at, point) == point
                 })
                 .or_else(|| {
-                    let free = |point| self.place_free(group, kind, point, &given);
-                    let mut place = grounds[0].next(self, free);
+                    let free = |point| self.try_place(group, kind, point, &given);
+                    let who = (player, kind, leader);
+                    let mut place = grounds[0].next(self, shared, who, free);
                     if place.is_none() && kind != largest {
                         let own = grounds.iter().position(|ground| ground.serves(kind));
                         let own = own.unwrap_or_else(|| {
                             grounds.push(overflow::Overflow::new(kind, goal_at.tile_floor()));
                             grounds.len() - 1
                         });
-                        place = grounds[own].next(self, free);
+                        place = grounds[own].next(self, shared, who, free);
                     }
                     self.group_work.overflow(u64::from(place.is_some()));
                     place
@@ -65,7 +70,8 @@ impl GameWorld {
                     let stands = self.units[self.lookup[&group.members[at].id]]
                         .state
                         .position;
-                    let here = grounds.iter().any(|g| g.holds(stands.tile_floor()));
+                    let tile = stands.tile_floor();
+                    let here = grounds.iter().any(|g| g.holds(shared, tile));
                     if here { stands } else { base }
                 });
             self.give_place(group, at, offset, place, &mut given);
@@ -79,46 +85,75 @@ impl GameWorld {
         point: WorldPosition,
         given: &Given,
     ) -> bool {
+        self.try_place(group, kind, point, given).is_ok()
+    }
+
+    /// Whether `point` is free, and if not, whether that holds for other
+    /// armies of the player too.
+    fn try_place(
+        &self,
+        group: &Group,
+        kind: UnitKind,
+        point: WorldPosition,
+        given: &Given,
+    ) -> Result<(), Refused> {
         let tile = point.tile_floor();
         let radius = kind.collision_radius();
-        self.static_clearance(kind, tile) > 0
-            && self.body_position_clear(kind, point)
-            && (-1..=1).all(|dy| {
-                (-1..=1).all(|dx| {
-                    given
-                        .get(&TileCoord::new(tile.x + dx, tile.y + dy))
-                        .is_none_or(|places| {
-                            places.iter().all(|&(other, other_radius)| {
-                                path::squared(point, other)
-                                    >= i64::from(radius + other_radius + 8).pow(2)
-                            })
+        if self.static_clearance(kind, tile) == 0 || !self.body_position_clear(kind, point) {
+            return Err(Refused::Everybody(None));
+        }
+        let apart = (-1..=1).all(|dy| {
+            (-1..=1).all(|dx| {
+                given
+                    .get(&TileCoord::new(tile.x + dx, tile.y + dy))
+                    .is_none_or(|places| {
+                        places.iter().all(|&(other, other_radius)| {
+                            path::squared(point, other)
+                                >= i64::from(radius + other_radius + 8).pow(2)
                         })
-                })
+                    })
             })
-            && !self.held_by_a_friend(group, kind, point)
+        });
+        if !apart {
+            return Err(Refused::Here);
+        }
+        self.friend_on(group, kind, point).map_or(Ok(()), Err)
     }
 
     /// Whether somebody friendly from outside the group stands on `point`:
     /// armies sent to one place stand beside each other there.
     fn held_by_a_friend(&self, group: &Group, kind: UnitKind, point: WorldPosition) -> bool {
+        self.friend_on(group, kind, point).is_some()
+    }
+
+    /// `held_by_a_friend`, with what it means to other armies.
+    fn friend_on(&self, group: &Group, kind: UnitKind, point: WorldPosition) -> Option<Refused> {
         let player = self.units[self.lookup[&group.members[0].id]].state.player;
         let radius = kind.collision_radius();
-        self.collisions.blocked(
+        // An overfull tile counts as held without a look at who stands there.
+        let mut refused = Refused::Here;
+        let held = self.collisions.blocked(
             (point, radius + 512),
             kind.is_naval(),
             0,
             &self.group_work,
             |id| {
-                let other = &self.units[self.collisions.unit_index(id)].state;
+                let index = self.collisions.unit_index(id);
+                let other = &self.units[index].state;
                 let reach = i64::from(radius + other.kind.collision_radius());
-                other.hp > 0
+                let holds = other.hp > 0
                     && !self.is_enemy(player, other.player)
                     && self.rests(id)
                     && path::squared(point, other.position) < reach * reach
-                    && group.members.binary_search_by_key(&id, |m| m.id).is_err()
+                    && group.members.binary_search_by_key(&id, |m| m.id).is_err();
+                if holds {
+                    refused = Refused::Everybody(self.units[index].formation);
+                }
+                holds
             },
             |_| true,
-        )
+        );
+        held.then_some(refused)
     }
 
     /// Whether a soldier stands where it means to stay. One that fights, waits
@@ -140,8 +175,13 @@ impl GameWorld {
     }
 
     /// An army at its goal: a soldier whose place somebody else took since it
-    /// set out gets another one. The others keep theirs.
-    pub(in crate::game_world::formation) fn renew_taken_places(&mut self, leader: EntityId) {
+    /// set out gets another one. The others keep theirs. `shared` is what the
+    /// armies before it in this pass found around their goals.
+    pub(in crate::game_world::formation) fn renew_taken_places(
+        &mut self,
+        leader: EntityId,
+        shared: &mut Grounds,
+    ) {
         let Some(group) = self.formations.get(&leader) else {
             return;
         };
@@ -177,7 +217,7 @@ impl GameWorld {
                 .iter()
                 .map(|t| (t.0, group.members[t.0].clone()))
                 .collect();
-            self.give_places(&mut group, taken, largest, given);
+            self.give_places(&mut group, taken, largest, given, shared);
             // Without a better place it goes on waiting where it was: its
             // counters must run, so that it comes to rest.
             for (at, old) in before {

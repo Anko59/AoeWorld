@@ -3,6 +3,7 @@ use super::*;
 
 mod overflow;
 mod places;
+pub(super) use overflow::Grounds;
 
 /// Formation band from the unit's own stats, so every roster unit lands in
 /// the right band: melee in front, ranged behind, siege and healers last.
@@ -375,7 +376,8 @@ impl GameWorld {
             }
             assignments
         };
-        self.give_places(group, assignments, largest, places::Given::new());
+        let (given, mut grounds) = (places::Given::new(), Grounds::default());
+        self.give_places(group, assignments, largest, given, &mut grounds);
         group.forget_departures();
         group.form_start = group.progress;
         group.form_distance = group
