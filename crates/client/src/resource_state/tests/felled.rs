@@ -62,13 +62,8 @@ fn the_far_view_hears_of_each_felled_tree_once_and_of_regrowth() {
 
 #[test]
 fn trees_the_match_placed_are_told_while_they_stand_and_other_deposits_never() {
-    let placed = |x, y, kind| {
-        aoe_map::ResourceNode::starting(aoe_core::TileCoord::new(x, y), kind)
-            .expect("starting node")
-            .id
-    };
-    let tree = placed(12, 30, aoe_map::ResourceKind::Wood);
-    let gold = placed(14, 30, aoe_map::ResourceKind::Gold);
+    let tree = 1 << 40 | 1 << 38 | 1 << 37 | id(12, 30);
+    let gold = 2 << 38 | 1 << 37 | id(14, 30);
     let mut cache = ResourceStateCache::default();
     let mut known = [(tree, 100), (gold, 0)];
     known.sort_unstable();

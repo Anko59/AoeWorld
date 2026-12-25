@@ -3,10 +3,12 @@
 //! changed since it last asked. A camera move resends every known amount, so
 //! the far view would otherwise repaint its whole ground each time.
 use super::ResourceStateCache;
-use aoe_map::{ResourceKind, ResourceNode};
 
 /// Set on resources the match placed; the static ground does not show them.
 const PLACED: u64 = 1 << 37;
+/// The two bits of a placed resource that give its kind, and wood's value.
+const KIND: u64 = 3 << 38;
+const WOOD: u64 = 1 << 38;
 
 #[derive(Default)]
 pub(super) struct Felled {
@@ -48,8 +50,7 @@ fn replace(known: &mut Vec<u64>, ids: Vec<u64>) -> [Vec<i32>; 2] {
 }
 
 fn placed_tree(id: u64) -> bool {
-    id & PLACED != 0
-        && ResourceNode::starting_from_id(id).is_some_and(|node| node.kind == ResourceKind::Wood)
+    id & (PLACED | KIND) == PLACED | WOOD
 }
 
 impl ResourceStateCache {
