@@ -43,7 +43,7 @@ class League:
                 }
                 store.save(self.cards[name])
         self.games = [games.measured(g) for g in store.lines(store.ROOT / "games.jsonl") if g["purpose"] != "practice"]
-        self.arenas = store.read(store.ROOT / "arenas.json", {})
+        self.arenas = games.maps()
         self.ratings, self.counts, self.seen, self.starts, self.ahead, self.spread = {}, {}, {}, {}, {}, None
         self.styles, self.differ = {}, {}  # of every large game's starts, by AI; and whose play can be told apart
         self.dirty = True
@@ -243,7 +243,7 @@ class League:
         return self.ahead.get(name, {"starts": 0})["starts"]
 
     def open_series(self):
-        return store.read(store.ROOT / "series.json", [])
+        return [s for s in store.read(store.ROOT / "series.json", []) if games.hilly(s["arena"])]
 
     def next_game(self, running, big=True):
         """The next ranked game; `big`: there is room for one of fifty. A final, while there is one, has up to half of them."""
@@ -269,7 +269,7 @@ class League:
                 if series["order"] == order and free and (big or small) and (not chosen or not small):
                     chosen = series, free[0]
         self.weigh()
-        few = big and not final and "ffa50" in self.arenas and self.basis[pick.BIGGEST]["games"] < pick.KNOWN
+        few = big and not final and self.arenas.get("ffa50") and self.basis[pick.BIGGEST]["games"] < pick.KNOWN
         if not chosen or (few and chosen[0]["stage"] == RANKED):  # the biggest wait for no smaller ones until they can be learned from
             made = store.read(store.ROOT / "jobs.json", {})
             number, maps = made.get("series", 0), made.get("maps", {})

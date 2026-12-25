@@ -11,6 +11,7 @@ from league import dashboard, games, league, pick, store
 @pytest.fixture
 def judge(tmp_path, monkeypatch):
     monkeypatch.setattr(store, "ROOT", tmp_path)
+    monkeypatch.setattr(games, "hilly", lambda arena: True)
     monkeypatch.setattr(store, "RESULTS", tmp_path / "results")
     monkeypatch.setattr(store, "CANDIDATES", tmp_path / "candidates")
     place = lambda name, wet: {"name": name, "package": "x", "cut": [0, 0, 480, 480], "water": wet}
@@ -100,3 +101,21 @@ def test_a_game_won_early_counts_as_long_as_it_could_have_been():
     assert pick.setting(won) == "ffa20-150" and pick.setting({**won, "planned": 60}) == "ffa20-60"
     said = pick.Estimate([won, {**won, "ended": "time_limit", "game_minutes": 60}], "ab").said
     assert all(precision[0][0] > 0 for precision, _ in said.values()), "the start's luck is taken out where its games are"
+
+
+def test_no_game_is_played_on_a_map_without_heights(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "ROOT", tmp_path)
+    reliefs = {"Hills": {"0": 70, "1": 20, "2": 10}, "Suffolk": {"0": 100}, "Plateau": {"4": 95, "5": 5}, "Broken": {}}
+    arenas = [{"name": name, "package": name, "cut": [0, 0, 480, 480]} for name in reliefs]
+    store.write(tmp_path / "arenas.json", {"ffa20": arenas, "final": arenas[1:]})
+    assert games.maps() == {"ffa20": [], "final": []}, "nobody has looked at them yet"
+    asked, said = [], []
+    monkeypatch.setattr(games, "relief", lambda arena: asked.append(arena["name"]) or reliefs[arena["name"]])
+    for note in (said.append, lambda text: None):
+        with pytest.raises(SystemExit, match="is left for final"):
+            games.measure_maps(note)
+    assert asked == [*reliefs, *["Broken"] * 3], "a map is measured once, and again when that failed"
+    assert games.maps() == {"ffa20": arenas[:1], "final": []}
+    assert any("Suffolk" in text for text in said) and not any("Hills" in text for text in said)
+    store.write(tmp_path / "series.json", [{"id": n, "arena": a} for n, a in enumerate(arenas)])
+    assert [s["arena"]["name"] for s in league.League.open_series(None)] == ["Hills"], "a series begun on a flat map ends"
