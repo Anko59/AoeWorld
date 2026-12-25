@@ -5,17 +5,17 @@ use crate::GameWorld;
 use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, PlayerId, WorldPosition};
 use std::collections::HashMap;
 
-const CELL: i32 = 4 * FIXED_SUBUNITS_PER_TILE;
+pub(super) const CELL: i32 = 4 * FIXED_SUBUNITS_PER_TILE;
 const RINGS: i32 = 6;
 /// Cells of the wide grid, for a fighter with no enemy within `RINGS`.
 const WIDE: i32 = 24 * FIXED_SUBUNITS_PER_TILE;
 
 #[derive(Clone, Copy)]
-struct Body {
-    id: EntityId,
-    player: PlayerId,
-    at: WorldPosition,
-    building: bool,
+pub(super) struct Body {
+    pub(super) id: EntityId,
+    pub(super) player: PlayerId,
+    pub(super) at: WorldPosition,
+    pub(super) building: bool,
 }
 
 /// The bodies of one wide cell, by player.
@@ -24,24 +24,34 @@ type Sides = Vec<(PlayerId, Vec<u32>)>;
 #[derive(Default)]
 pub(super) struct Field {
     battle: u64,
-    bodies: Vec<Body>,
+    /// In the order of their ids.
+    pub(super) bodies: Vec<Body>,
     wide: std::collections::BTreeMap<(i32, i32), Sides>,
-    cells: HashMap<
-        u64,
-        Vec<u32>,
-        std::hash::BuildHasherDefault<crate::game_world::movement_step::CellHasher>,
-    >,
+    pub(super) cells: Cells,
 }
 
-fn cell(at: WorldPosition) -> (i32, i32) {
+/// The bodies of each cell.
+pub(super) type Cells = HashMap<
+    u64,
+    Vec<u32>,
+    std::hash::BuildHasherDefault<crate::game_world::movement_step::CellHasher>,
+>;
+
+impl Field {
+    pub(super) fn index(&self, id: EntityId) -> Option<usize> {
+        self.bodies.binary_search_by_key(&id, |b| b.id).ok()
+    }
+}
+
+pub(super) fn cell(at: WorldPosition) -> (i32, i32) {
     (at.x.div_euclid(CELL), at.y.div_euclid(CELL))
 }
 
-fn key((x, y): (i32, i32)) -> u64 {
+pub(super) fn key((x, y): (i32, i32)) -> u64 {
     u64::from(x as u32) | (u64::from(y as u32) << 32)
 }
 
-fn squared(a: WorldPosition, b: WorldPosition) -> i64 {
+pub(super) fn squared(a: WorldPosition, b: WorldPosition) -> i64 {
     let (dx, dy) = (i64::from(a.x - b.x), i64::from(a.y - b.y));
     dx * dx + dy * dy
 }
@@ -86,6 +96,15 @@ impl GameWorld {
         field
     }
 
+    /// Whether a fighter of `player` may strike `b`: a living enemy still in
+    /// this battle.
+    pub(super) fn field_target(&self, field: &Field, b: &Body, player: PlayerId) -> bool {
+        self.is_enemy(player, b.player)
+            && self.combat.held.members.get(&b.id) == Some(&field.battle)
+            && self.spot(b.id).is_some()
+            && !self.spy_hidden(b.id)
+    }
+
     /// The living enemy of `player` nearest to `at`: a unit before a building.
     pub(super) fn field_enemy(
         &self,
@@ -95,13 +114,7 @@ impl GameWorld {
         ram: bool,
     ) -> Option<EntityId> {
         let bodies = &field.bodies;
-        let suits = |b: &Body| {
-            (!ram || b.building)
-                && self.is_enemy(player, b.player)
-                && self.combat.held.members.get(&b.id) == Some(&field.battle)
-                && self.spot(b.id).is_some()
-                && !self.spy_hidden(b.id)
-        };
+        let suits = |b: &Body| (!ram || b.building) && self.field_target(field, b, player);
         // Building ties use tile centres. Unit ties use exact positions,
         // as in nearest_enemy when a group enters the battle.
         let tile = at.tile_floor();

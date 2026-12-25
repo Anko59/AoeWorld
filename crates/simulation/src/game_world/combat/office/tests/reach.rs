@@ -11,16 +11,51 @@ fn field() -> GameWorld {
 }
 
 #[test]
-fn the_front_cannot_put_a_distant_tail_into_battle() {
+fn the_front_fights_while_a_distant_tail_marches_on() {
     let mut w = field();
     let front = w.spawn_militia(PlayerId(0), at(100, 100)).unwrap();
     let tail = w.spawn_militia(PlayerId(0), at(232, 100)).unwrap();
     let enemy = w.spawn_militia(PlayerId(1), at(102, 100)).unwrap();
-    assert!(!w.hold_group_clash(&[front, tail]));
+    assert!(w.hold_group_clash(&[front, tail]));
+    assert!(w.combat.held.holds(front) && w.combat.held.holds(enemy));
+    assert_eq!(w.unit(enemy).unwrap().attack_target, Some(front));
     assert!(!w.combat.held.holds(tail));
-    assert!(w.combat.attackers.is_empty());
-    assert!(w.hold_group_clash(&[front]));
-    assert!(w.combat.held.holds(enemy));
+    assert_eq!(w.unit(tail).unwrap().attack_target, None);
+}
+
+#[test]
+fn nobody_turns_to_an_enemy_who_has_to_walk_round_a_wall() {
+    let mut w = field();
+    let (us, them) = (PlayerId(0), PlayerId(1));
+    let bow = w
+        .spawn_kind(us, crate::UnitKind::Arbalester, at(100, 100))
+        .unwrap();
+    let behind = w.spawn_militia(them, at(103, 100)).unwrap();
+    let open = w.spawn_militia(them, at(100, 105)).unwrap();
+    let wall = TileRect::from_xywh(101, 99, 2, 2);
+    w.insert_building(us, BuildingKind::House, wall, true)
+        .unwrap();
+    assert!(w.hold_clash(&[bow], &[behind, open]));
+    assert_eq!(w.unit(bow).unwrap().attack_target, Some(open));
+    assert_eq!(w.unit(open).unwrap().attack_target, Some(bow));
+    assert!(!w.combat.held.holds(behind));
+    assert_eq!(w.unit(behind).unwrap().attack_target, None);
+}
+
+/// Between two rounds many targets have fallen: who arrives then strikes a
+/// fighter whose own enemy is dead all the same.
+#[test]
+fn a_fighter_whose_enemy_just_fell_can_be_struck_by_who_arrives() {
+    let mut w = field();
+    let fallen = w.spawn_militia(PlayerId(0), at(100, 100)).unwrap();
+    let foe = w.spawn_militia(PlayerId(1), at(101, 100)).unwrap();
+    assert!(w.hold_clash(&[fallen], &[foe]));
+    let i = w.lookup[&fallen];
+    w.units[i].state.hp = 0;
+    let next = w.spawn_militia(PlayerId(0), at(103, 100)).unwrap();
+    assert!(w.hold_group_clash(&[next]));
+    assert_eq!(w.unit(next).unwrap().attack_target, Some(foe));
+    assert!(w.combat.held.holds(next) && w.combat.held.holds(foe));
 }
 
 #[test]
@@ -230,7 +265,9 @@ fn the_distant_shots_and_building_strike_from_world_eleven_cannot_land() {
         let worker = w.spawn_villager(us, at(x - 1, y)).unwrap();
         let hp = w.quarters_left(other);
         w.issue_attack_in_combat_phase(us, fighter, other).unwrap();
-        assert!(!w.hold_clash(&[fighter, worker], &[fallen, other]));
+        // The clash goes on without the one whose target is out of reach.
+        w.hold_clash(&[fighter, worker], &[fallen, other]);
+        assert!(!w.combat.held.holds(fighter));
         // A legal clash cannot reach the same target by switching
         // after the death of a nearby opponent either.
         w.issue_attack_in_combat_phase(us, fighter, fallen).unwrap();

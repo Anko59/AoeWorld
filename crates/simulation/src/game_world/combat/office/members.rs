@@ -141,6 +141,33 @@ impl GameWorld {
         false
     }
 
+    /// How much nearer to each other `unit` and `target` have marched than
+    /// their positions show, along the line between them.
+    pub(super) fn marched_closer(
+        &self,
+        unit: &crate::GameUnit,
+        target: EntityId,
+        strides: &std::collections::BTreeMap<EntityId, (i64, i64)>,
+    ) -> i64 {
+        let (mine, theirs) = (strides.get(&unit.id), strides.get(&target));
+        if mine.is_none() && theirs.is_none() {
+            return 0;
+        }
+        let Some(enemy) = self.unit(target) else {
+            return 0;
+        };
+        let way = (
+            i64::from(enemy.position.x - unit.position.x),
+            i64::from(enemy.position.y - unit.position.y),
+        );
+        let (mine, theirs) = (
+            mine.copied().unwrap_or_default(),
+            theirs.copied().unwrap_or_default(),
+        );
+        let closer = (mine.0 - theirs.0) * way.0 + (mine.1 - theirs.1) * way.1;
+        closer / (way.0 * way.0 + way.1 * way.1).isqrt().max(1)
+    }
+
     pub(super) fn closing_ticks(
         &self,
         unit: &crate::GameUnit,

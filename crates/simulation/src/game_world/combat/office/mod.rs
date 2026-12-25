@@ -10,7 +10,8 @@
 //! target, dealt by the ordinary hit with the game's own attack, armour,
 //! class bonuses, research and elevation (`damage/held.rs`), so deaths,
 //! population, scores and statistics follow the detail path. A melee fighter
-//! strikes only after the time it would need to walk into reach.
+//! strikes only after the time it would need to walk into reach, and only
+//! while there is ground for it beside its enemy (`places`).
 //!
 //! A battle ends when one side is dead or has left (a member with a new move
 //! order leaves), and dissolves at once when any part of it becomes watched.
@@ -25,10 +26,13 @@ use std::collections::BTreeMap;
 mod clash;
 mod field;
 mod members;
+mod muster;
+mod places;
 mod round;
 mod snapshot;
 use members::held_weapon;
 pub(crate) use members::plain_weapon;
+use muster::Muster;
 #[cfg(test)]
 mod tests;
 
@@ -65,6 +69,9 @@ pub(crate) struct Held {
     /// Bodies hurt by the splash of held blows since the world began;
     /// diagnostics only (`counters.held_splash_victims`).
     pub(crate) splash_victims: u64,
+    /// Fighters that found no ground beside an enemy, once a round;
+    /// diagnostics only (`counters.held_waits`).
+    pub(crate) waits: u64,
     /// Groups held through `hold_group_clash`; diagnostics only.
     pub(crate) group_clashes: u64,
     /// Refused groups' clash searches that ran; diagnostics only.
@@ -173,7 +180,8 @@ impl GameWorld {
     /// held battle (the entry point for unwatched armies, #1370). Idle or
     /// attack-moving soldiers of each side are given the nearest member of
     /// the other as their target; villagers and units under other orders are
-    /// held as targets only. Returns false, changing nothing, when a member
+    /// held as targets only; who cannot come to an enemy yet is left alone
+    /// (`muster`). Returns false, changing nothing, when a member
     /// is watched, belongs to a human seat or cannot be held, or when no
     /// member of either side can strike the other.
     pub(crate) fn hold_clash(&mut self, side: &[EntityId], other: &[EntityId]) -> bool {
@@ -190,28 +198,21 @@ impl GameWorld {
         if !self.is_enemy(a.player, b.player) {
             return false;
         }
-        // Check both sides before changing orders. A bow can shoot over
-        // a wall while its victim still needs to walk around it. Folding
-        // that victim back in would stop the detour again every tick.
-        let mut orders = Vec::new();
-        for (mine, theirs) in [(side, other), (other, side)] {
-            for &id in mine {
-                let Some(unit) = self.unit(id) else { continue };
-                let target = if let Some(a) = self.combat.attackers.get(&id) {
-                    a.target
-                } else if let Some(target) = self.clash_target(&unit, theirs) {
-                    orders.push((id, target, unit.position));
-                    target
-                } else {
-                    // A ram without a siege order, like a villager, can
-                    // take blows without needing an attack of its own.
-                    continue;
-                };
-                if self.held_goal(&unit, target).is_none() {
-                    return false;
-                }
-            }
+        let Muster {
+            side,
+            other,
+            orders,
+        } = self.muster(side, other);
+        if side.is_empty() || other.is_empty() {
+            return false;
         }
+        // A column is placed once a turn: what its men have marched since
+        // counts, and their orders end the march.
+        let strides: BTreeMap<EntityId, (i64, i64)> = side
+            .iter()
+            .chain(&other)
+            .filter_map(|&id| Some((id, self.unpaid_stride(id)?)))
+            .collect();
         for (id, target, origin) in orders {
             self.begin_autonomous_attack(id, target, origin);
         }
@@ -221,19 +222,19 @@ impl GameWorld {
                 .get(id)
                 .is_some_and(|a| side.contains(&a.target) || other.contains(&a.target))
         };
-        if !side.iter().chain(other).any(fighting) {
+        if !side.iter().chain(&other).any(fighting) {
             return false;
         }
         // A clash joins the battles of its members and the battle already
         // fought at its place, so a melee of many duels is one battle.
         let places: Vec<_> = side
             .iter()
-            .chain(other)
+            .chain(&other)
             .filter_map(|&id| self.spot(id).map(|m| place(m.at)))
             .collect();
         let mut battles: Vec<u64> = side
             .iter()
-            .chain(other)
+            .chain(&other)
             .filter_map(|id| self.combat.held.members.get(id).copied())
             .chain(
                 places
@@ -292,9 +293,9 @@ impl GameWorld {
                 }
             }
         }
-        for &id in side.iter().chain(other) {
+        for &id in side.iter().chain(&other) {
             if !self.combat.held.members.contains_key(&id) {
-                self.join_battle(battle, id);
+                self.join_battle(battle, id, &strides);
             }
         }
         true
@@ -309,6 +310,12 @@ impl GameWorld {
     /// Bodies hurt by the splash of held blows since the world began.
     pub fn held_splash_victims(&self) -> u64 {
         self.combat.held.splash_victims
+    }
+
+    /// Fighters of held battles that waited behind their comrades, once a
+    /// round since the world began.
+    pub fn held_waits(&self) -> u64 {
+        self.combat.held.waits
     }
 
     /// The order an idle or attack-moving soldier would take in this clash.
@@ -327,7 +334,13 @@ impl GameWorld {
         self.nearest_enemy(unit.player, unit.position, enemies, false)
     }
 
-    fn join_battle(&mut self, battle: u64, id: EntityId) {
+    /// Ticks between two blows of `unit`.
+    fn strike_period(&self, unit: &crate::GameUnit) -> u64 {
+        let stats = self.unit_state_stats(unit);
+        u64::from(self.attack_period_ticks(stats.attack_period_centiseconds))
+    }
+
+    fn join_battle(&mut self, battle: u64, id: EntityId, strides: &BTreeMap<EntityId, (i64, i64)>) {
         let Some(&index) = self.lookup.get(&id) else {
             // A building is held as a target: it only takes blows.
             if let Some(footprint) = self.building(id).map(|b| b.footprint) {
@@ -359,12 +372,13 @@ impl GameWorld {
             let distance = self
                 .attack_goal(attacker.target, unit.player)
                 .map_or(0, |goal| goal.distance_squared(unit.position).isqrt());
-            let walk = self.closing_ticks(&unit, attacker.target, distance, range);
+            let left = distance - self.marched_closer(&unit, attacker.target, strides);
+            let walk = self.closing_ticks(&unit, attacker.target, left.max(0), range);
             if distance > range + i64::from(CONTACT_TILES * aoe_core::FIXED_SUBUNITS_PER_TILE) {
                 self.route_metrics.held_approaches += 1;
             }
             member.from = now + walk;
-            let period = u64::from(self.attack_period_ticks(stats.attack_period_centiseconds));
+            let period = self.strike_period(&unit);
             let ready = self.weapon_ready_tick(index);
             member.charge = period.saturating_sub(ready.saturating_sub(member.from));
         }
@@ -409,8 +423,7 @@ impl GameWorld {
             return;
         }
         if self.combat.attackers.contains_key(&id) && member.from <= now {
-            let stats = self.unit_state_stats(&unit);
-            let period = u64::from(self.attack_period_ticks(stats.attack_period_centiseconds));
+            let period = self.strike_period(&unit);
             self.set_weapon_cooldown(index, period.saturating_sub(member.charge));
         }
         if let Some(attacker) = self.combat.attackers.get_mut(&id) {
