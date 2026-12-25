@@ -5,7 +5,6 @@ mod paths;
 pub(crate) mod pins;
 pub(crate) mod registry;
 mod resource_limits;
-pub(crate) mod review;
 pub(crate) mod runner;
 pub(crate) mod scopes;
 pub(crate) mod select;

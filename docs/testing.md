@@ -165,9 +165,6 @@ still caught per PR. Measured under load (12 cores, load 11-16):
 | `hyde::hyde_tests::production_archive_stream_prepares_the_independent_1024_axis` | 75 s | none: the 2 and 128 axis HYDE tests run the same path; only the 1024 streaming windows are tier-only |
 | `terrain::tests::rivers::source_river_water_never_invents_invisible_crossings` | 20 s before periodic fords | `subcell_meandering_river_blocks_water...` checks blocking water and visible fords and flood-fills both banks from one seed; the tier also searches a bank-to-bank route |
 
-Tests above 20 s in the aoe-harness crate (QA source and
-gate review) stay in `test-unit`: they are the only guard of the gate machinery.
-
 **Expiring flaky-test quarantine (#391).** [gates/flaky.json](../gates/flaky.json)
 is a strict array of `{test, gate, issue, added, reason}` entries. `gate` is
 `test-wasm` or `test-e2e`, `issue` is a tracking issue such as `#391`, and
