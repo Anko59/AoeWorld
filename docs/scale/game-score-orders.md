@@ -62,3 +62,18 @@ the share said 81.4% where 97.1% of the soldiers reach their place.
 
 In `battle` the old share was the chases'. Few marches arrive there because they meet the enemy: most
 turn into a fight.
+
+## A group sent again close by
+
+Before [#2706](https://github.com/Anko59/AoeWorld/issues/2706) a soldier whose march was over was not
+counted when its group was sent again to a place less than eight tiles from the last one. Seeds 1 to 8
+on 2026-12-25 (`dev` `b60ff58e9`), counted both ways while the same games ran:
+
+- **The share of marches arrived is the same** for every seed, in every window of the score's scenarios.
+- In `late`, the short orders given go from 1,094 to 1,382 a seed to 2,613 to 3,293 (median 1,221 to
+  2,914). They are soldiers who had arrived and are moved a little further. The share of short orders
+  that arrive goes from 94.3% to 96.8% (median).
+- Two marches more were counted in one seed of `late`, and one short order more in one seed of the
+  `middle` of `natural`.
+- Three times of `late` that count these orders too move by one tick, each on a single seed: the p95 of
+  the order to first step (9 to 8, two seeds) and of the march to arrival (700 to 699, one seed).
