@@ -43,7 +43,8 @@ plays a civilisation drawn from the game's seed; without it all play the generic
 `roster.json` in the league's directory, else the one in `ai/league/template`, says who may write: a list of
 `{"name", "family", "cli", "model", "effort", "jobs", "on"}`. There are no rounds: `jobs` is a model's share of all jobs, the one
 furthest behind its share writes next, and the games go on beside them.
-One mutator of a family works at a time. With `"trial": true` a model first gets a small job; if that yields no working
+One mutator of a family works at a time, or as many as its entry says with `at_once` (never more than one that costs
+money). Practice games leave the last place to a ranked game while none is played. With `"trial": true` a model first gets a small job; if that yields no working
 AI, its jobs go to the first model of its family. Half of the jobs start from
 scratch, a third improve an AI and a sixth join two, and a model starts from different AIs each time.
 

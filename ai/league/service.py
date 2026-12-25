@@ -329,7 +329,7 @@ class Service:
         if stage == "ffa20" and mutator.large >= LARGE_PLAYS:
             mutator.answer(f"You have used your {LARGE_PLAYS} large games. Take ffa8.")
             return
-        if not self.room("game"):
+        if not self.room("game", practice=True):
             mutator.serving = "waiting"
             return
         me = mutator.job["id"]
@@ -370,10 +370,13 @@ class Service:
 
     # ----- starting work --------------------------------------------------------------------
 
-    def room(self, kind):
+    def room(self, kind, practice=False):
         if kind == "build" and self.builds:  # one compile at a time: each takes up to 3 GB
             return False
         used = len(self.games) + 2 * len(self.builds)
+        # Practice leaves the last place to a ranked game while none is played.
+        if practice and self.workers > 1 and not any(game.spec["purpose"] == "league" for game, _ in self.games):
+            used += 1
         need = max(MIN_FREE_MB[kind], MIN_FREE_MB["extra"] if used >= SURE_PLACES else 0)
         return used < self.workers and free_memory() > need
 
@@ -411,9 +414,9 @@ class Service:
                 self.note(f"{job['id']}: {model['name']} ({model['model']}, {model['effort']}) starts on '{job['title']}'")
 
     def may_start(self, entry, spent):
-        """One of a family at a time, so no subscription runs out at once and no two count on the same money.
-        A mutator that costs money needs a cap with something left."""
-        if any(m.job["model"]["family"] == entry["family"] for m in self.mutators):
+        """As many of a family at once as the roster says (`at_once`), else one. A mutator that costs money needs a cap
+        with something left, and is always alone: no two count on the same money."""
+        if sum(m.job["model"]["family"] == entry["family"] for m in self.mutators) >= (1 if entry["cli"] == "pi" else entry.get("at_once", 1)):
             return False
         if not entry["on"] or not entry["model"] or time.time() < self.closed.get(login(entry), 0):
             return False
