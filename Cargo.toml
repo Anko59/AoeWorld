@@ -92,3 +92,8 @@ overflow-checks = true
 opt-level = 2
 debug-assertions = true
 overflow-checks = true
+
+# The harness drives the games and the checks; the time goes to the game's own crates, which keep their
+# optimisation. Without its own, a release build of the harness crate takes a third of the time.
+[profile.release.package.aoe-harness]
+opt-level = 0
