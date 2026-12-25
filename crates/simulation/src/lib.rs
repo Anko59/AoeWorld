@@ -331,3 +331,12 @@ mod tests {
 
 /// Local single-unit playground simulation.
 pub mod playground;
+
+/// Experiment #2437: parts of idle spacing to run as before, to count each alone.
+/// 1: look the neighbours up for every step. 2: rank every place at once.
+/// 4: let the lists of neighbours grow.
+pub static OLD_SPACING: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+pub(crate) fn old_spacing(part: u8) -> bool {
+    OLD_SPACING.load(std::sync::atomic::Ordering::Relaxed) & part != 0
+}

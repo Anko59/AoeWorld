@@ -149,7 +149,11 @@ impl GameWorld {
         };
         let (mut px, mut py) = (0_i64, 0_i64);
         // The bodies this one gives way to: (x, y, reach) of each.
-        let mut lowers: Vec<(i64, i64, i64)> = Vec::new();
+        let mut lowers: Vec<(i64, i64, i64)> = Vec::with_capacity(if crate::old_spacing(4) {
+                0
+            } else {
+                neighbours.len()
+            });
         for id in neighbours {
             if id == unit.id || (!working && id > unit.id) {
                 continue;
@@ -213,13 +217,20 @@ impl GameWorld {
         }
         // Every step is judged among the same bodies: read their cells once.
         let cells = std::cell::OnceCell::new();
+        let around = std::cell::OnceCell::new();
         let clear = |dx, dy, squeeze| {
             let at = WorldPosition::new(unit.position.x + dx, unit.position.y + dy);
             let cells = cells.get_or_init(|| {
                 self.collisions
                     .neighborhood(unit.position, unit.kind.is_naval(), salt)
             });
-            self.separation_clear(index, at, squeeze, cells)
+            if working || crate::old_spacing(1) {
+                return self.separation_clear(index, at, squeeze, cells, None);
+            }
+            let around = (!squeeze)
+                .then(|| around.get_or_init(|| self.bodies_around(index, 4 * PUSH as i32, cells)))
+                .and_then(Option::as_ref);
+            self.separation_clear(index, at, squeeze, cells, around)
         };
         let decision = if working {
             let (x, y) = (px.clamp(-32, 32) as i32, py.clamp(-32, 32) as i32);
@@ -228,7 +239,11 @@ impl GameWorld {
                 .find(|&(dx, dy)| (dx, dy) != (0, 0) && clear(dx, dy, false))
                 .map_or(Separation::Still, |(x, y)| Separation::Step(x, y))
         } else {
-            separation_step(unit.position, &lowers, clear)
+            if crate::old_spacing(2) {
+                separation_step_ranked(unit.position, &lowers, clear)
+            } else {
+                separation_step(unit.position, &lowers, clear)
+            }
         };
         Some((decision, complete))
     }
@@ -249,6 +264,7 @@ impl GameWorld {
         at: WorldPosition,
         squeeze: bool,
         cells: &super::movement_step::Neighborhood<'_>,
+        around: Option<&super::movement_step::Around>,
     ) -> bool {
         let unit = self.units[index].state;
         let tile = at.tile_floor();
@@ -260,8 +276,10 @@ impl GameWorld {
         }) {
             return false;
         }
-        if !self.body_position_clear(unit.kind, at)
+        if around.is_some_and(|around| !self.step_around_clear(index, at, around))
+            || !self.body_position_clear(unit.kind, at)
             || !(squeeze
+                || around.is_some()
                 || self.collision_sweep_neighborhood(index, unit.position, at, true, cells))
             || !self.building_step_clear(unit.position.tile_floor(), tile)
             || !self
@@ -289,29 +307,125 @@ enum Separation {
 /// now, so a unit only ever improves against bodies that stay put, and the
 /// lowest-numbered body of a pack never moves: a crowd converges instead of
 /// passing its overlaps around.
+const DIRECTIONS: [(i64, i64); 16] = [
+    (256, 0),
+    (181, 181),
+    (0, 256),
+    (-181, 181),
+    (-256, 0),
+    (-181, -181),
+    (0, -256),
+    (181, -181),
+    (236, 98),
+    (98, 236),
+    (-98, 236),
+    (-236, 98),
+    (-236, -98),
+    (-98, -236),
+    (98, -236),
+    (236, -98),
+];
+
+/// The candidate steps, shortest first: (shell, heading, dx, dy).
+fn candidate_steps() -> impl Iterator<Item = (usize, usize, i64, i64)> {
+    [PUSH / 8, PUSH / 4, PUSH / 2, PUSH, 2 * PUSH, 4 * PUSH]
+        .into_iter()
+        .enumerate()
+        .flat_map(|(shell, length)| {
+            DIRECTIONS
+                .into_iter()
+                .enumerate()
+                .map(move |(heading, (ux, uy))| {
+                    (shell, heading, ux * length / 256, uy * length / 256)
+                })
+        })
+}
+
 fn separation_step(
     position: WorldPosition,
     lowers: &[(i64, i64, i64)],
     mut clear: impl FnMut(i32, i32, bool) -> bool,
 ) -> Separation {
-    const DIRECTIONS: [(i64, i64); 16] = [
-        (256, 0),
-        (181, 181),
-        (0, 256),
-        (-181, 181),
-        (-256, 0),
-        (-181, -181),
-        (0, -256),
-        (181, -181),
-        (236, 98),
-        (98, 236),
-        (-98, 236),
-        (-236, 98),
-        (-236, -98),
-        (-98, -236),
-        (98, -236),
-        (236, -98),
-    ];
+    let (x, y) = (i64::from(position.x), i64::from(position.y));
+    let overlaps = |x: i64, y: i64, &(ox, oy, reach): &(i64, i64, i64)| {
+        let (dx, dy) = (x - ox, y - oy);
+        dx * dx + dy * dy < reach * reach
+    };
+    let Some(mut last) = lowers.iter().position(|body| overlaps(x, y, body)) else {
+        return Separation::Still;
+    };
+    // Most bodies find a free place, and that needs no depth: one overlap
+    // rules a place out, most often with the body that ruled out the last.
+    let mut exits = Vec::new();
+    let mut free = 0_u128;
+    for (n, (_, _, dx, dy)) in candidate_steps().enumerate() {
+        let (cx, cy) = (x + dx, y + dy);
+        if overlaps(cx, cy, &lowers[last]) {
+            continue;
+        }
+        if let Some(body) = lowers.iter().position(|body| overlaps(cx, cy, body)) {
+            last = body;
+            continue;
+        }
+        if clear(dx as i32, dy as i32, false) {
+            return Separation::Step(dx as i32, dy as i32);
+        }
+        free |= 1 << n;
+        exits.push((dx as i32, dy as i32));
+    }
+    // No free place: rank the others by how deep they still overlap. Every
+    // body only adds to the sum, so one as deep as `limit` is no improvement.
+    let burial = |x: i64, y: i64, limit: i64| -> i64 {
+        let mut total = 0;
+        for &(ox, oy, reach) in lowers {
+            let (dx, dy) = (x - ox, y - oy);
+            let squared = dx * dx + dy * dy;
+            if squared < reach * reach {
+                total += reach - squared.isqrt();
+                if total >= limit {
+                    break;
+                }
+            }
+        }
+        total
+    };
+    let here = burial(x, y, i64::MAX);
+    let mut ranked = Vec::new();
+    for (n, (shell, heading, dx, dy)) in candidate_steps().enumerate() {
+        if free & (1 << n) != 0 {
+            continue;
+        }
+        let depth = burial(x + dx, y + dy, here);
+        if depth < here {
+            ranked.push((depth, shell, heading, dx as i32, dy as i32));
+        }
+    }
+    if ranked.is_empty() && exits.is_empty() {
+        return Separation::Still;
+    }
+    ranked.sort_unstable();
+    for &(_, _, _, dx, dy) in &ranked {
+        if clear(dx, dy, false) {
+            return Separation::Step(dx, dy);
+        }
+    }
+    for (dx, dy) in exits
+        .into_iter()
+        .chain(ranked.into_iter().map(|(_, _, _, dx, dy)| (dx, dy)))
+    {
+        if clear(dx, dy, true) {
+            return Separation::Step(dx, dy);
+        }
+    }
+    Separation::Blocked
+}
+
+/// Experiment #2437: the search before free places came first, to compare both.
+fn separation_step_ranked(
+    position: WorldPosition,
+    lowers: &[(i64, i64, i64)],
+    mut clear: impl FnMut(i32, i32, bool) -> bool,
+) -> Separation {
     // Every body only adds to the sum, so a point as deep as `limit` needs no
     // more of them: it is neither an exit nor an improvement.
     let burial = |x: i64, y: i64, limit: i64| -> i64 {

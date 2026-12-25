@@ -3,10 +3,12 @@
 use crate::{GameWorld, UnitKind, UnitTask};
 use aoe_core::WorldPosition;
 
+mod around;
 #[path = "collision/bridge.rs"]
 mod bridge;
 mod index;
 mod terrain;
+pub(in crate::game_world) use around::Around;
 pub(crate) use index::{CellHasher, CollisionIndex, Neighborhood, key};
 
 /// Hard shares of the radii sum: friendly traffic 50%, workers 75%, others 100%.

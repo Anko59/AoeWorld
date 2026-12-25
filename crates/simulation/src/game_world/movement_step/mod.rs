@@ -24,6 +24,7 @@ mod contact;
 mod fast_paths;
 mod group;
 mod static_collision;
+pub(in crate::game_world) use collision::Around;
 pub(crate) use collision::{CellHasher, CollisionIndex, Neighborhood, key as tile_key};
 mod lookahead;
 mod refinement;

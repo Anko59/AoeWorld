@@ -98,8 +98,73 @@ fn stages_start(mut world: GameWorld) -> GameWorld {
     gungraun::client_requests::callgrind::stop_instrumentation();
     black_box(world)
 }
+/// Piles of idle soldiers stepping apart (#2437): 200 piles of 60 on open ground.
+fn crowds(old: u8, spread: i32) -> GameWorld {
+    use aoe_core::{PlayerId, Seed, TileCoord, WorldConfig, WorldPosition};
+    use aoe_simulation::UnitKind;
+    aoe_simulation::OLD_SPACING.store(old, std::sync::atomic::Ordering::Relaxed);
+    let _ = rayon::ThreadPoolBuilder::new()
+        .num_threads(1)
+        .use_current_thread()
+        .build_global();
+    let mut world = GameWorld::new(WorldConfig::new(512, 512, Seed(7)).unwrap()).unwrap();
+    world.set_fog_disabled(true);
+    for pile in 0..200 {
+        for n in 0..60 {
+            let kind = [UnitKind::Militia, UnitKind::Knight, UnitKind::Archer][n as usize % 3];
+            let tile = TileCoord::new(
+                20 + pile % 20 * 24 + n % spread,
+                20 + pile / 20 * 24 + n / spread % spread,
+            );
+            let at = WorldPosition::from_tile_center(tile).unwrap();
+            world.spawn_kind(PlayerId((pile % 4) as u16), kind, at).unwrap();
+        }
+    }
+    for _ in 0..if spread > 2 { 4 } else { 40 } {
+        world.advance();
+    }
+    world
+}
+
+#[library_benchmark(config = counted())]
+#[bench::dev_tight(crowds(7, 2))]
+#[bench::lookup_tight(crowds(6, 2))]
+#[bench::free_tight(crowds(5, 2))]
+#[bench::lists_tight(crowds(3, 2))]
+#[bench::lookup_lists_tight(crowds(2, 2))]
+#[bench::all_tight(crowds(0, 2))]
+#[bench::dev_loose(crowds(7, 4))]
+#[bench::lookup_loose(crowds(6, 4))]
+#[bench::free_loose(crowds(5, 4))]
+#[bench::lists_loose(crowds(3, 4))]
+#[bench::lookup_lists_loose(crowds(2, 4))]
+#[bench::all_loose(crowds(0, 4))]
+fn spacing(mut world: GameWorld) -> GameWorld {
+    for _ in 0..20 {
+        world.advance_with_probe(&mut |_| true, &mut |phase| match phase {
+            TickPhase::Movement => {
+                gungraun::client_requests::callgrind::start_instrumentation();
+            }
+            TickPhase::Spacing => {
+                gungraun::client_requests::callgrind::stop_instrumentation();
+            }
+            _ => {}
+        });
+    }
+    let c = world.counters();
+    eprintln!(
+        "spacing: hash {} turns {} still {} blocked {} stepped {} partial {}",
+        world.canonical_hash_hex(),
+        c["spacing_turns"],
+        c["spacing_still"],
+        c["spacing_blocked"],
+        c["spacing_stepped"],
+        c["spacing_partial"]
+    );
+    black_box(world)
+}
 library_benchmark_group!(
     name = simulation,
-    benchmarks = [movement, stages_steady, stages_start]
+    benchmarks = [movement, stages_steady, stages_start, spacing]
 );
 main!(library_benchmark_groups = simulation);

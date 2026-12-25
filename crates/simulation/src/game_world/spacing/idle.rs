@@ -87,7 +87,7 @@ impl IdleSpacing {
     /// whole. A stack beyond it returns a window that rotates with `salt`,
     /// flagged incomplete: the caller stays awake until a whole look.
     pub(crate) fn nearby(&self, tile: TileCoord, salt: u64) -> (Vec<EntityId>, bool) {
-        let mut found = Vec::new();
+        let mut found = Vec::with_capacity(if crate::old_spacing(4) { 0 } else { 64 });
         let mut complete = true;
         for other in std::iter::once(tile).chain(adjacent(tile)) {
             let Some(cell) = self.cells.get(&key(other)) else {

@@ -113,6 +113,14 @@ game-score-counted-admitted: job-bootstrap
 	@$(MAKE) --no-print-directory analysis-tools
 	@$(AI_COST_RUN) cargo run --release --locked -p aoe-harness -- game-score $(GAME_SCORE_ARGS)
 
+# Experiment #2437: idle crowds stepping apart, before and after (Callgrind).
+.PHONY: exp-spacing exp-spacing-steps
+exp-spacing: resource-bootstrap
+	@$(RESOURCE_LONG) exp-spacing -- $(MAKE) --no-print-directory exp-spacing-steps
+exp-spacing-steps:
+	@$(MAKE) --no-print-directory analysis-tools
+	@$(AI_COST_RUN) cargo bench --locked -p aoe-simulation --bench group_instructions -- --nocapture=stderr '*spacing*'
+
 # What one game of each start costs (#2408): wall, peak memory, Callgrind multiplier, games in parallel.
 # One 11g container (the long-job cap is 4g): the late stage alone needs more. Inputs: AI_BUDGETS_ARGS,
 # e.g. "--budget-world <hash>.json --budget-stage late.json --packages <late map directory>" (docs/ai-sdk.md).

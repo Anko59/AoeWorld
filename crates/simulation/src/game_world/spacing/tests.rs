@@ -125,3 +125,50 @@ fn shared_selection_slots_stay_connected_and_queue_the_original_click() {
         );
     }
 }
+
+/// Free places are looked for before any depth is known; the places tried,
+/// their order and the answer stay those of the full ranking.
+#[test]
+fn looking_for_a_free_place_first_tries_the_same_places_in_the_same_order() {
+    let mut seed = 0x2437_u64;
+    let mut next = |bound: u64| {
+        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        (seed >> 33) % bound
+    };
+    let mut answers = [0; 3];
+    for round in 0..20_000 {
+        let spread = [64, 512, 1400][round % 3];
+        let bodies = (0..next(24))
+            .map(|_| {
+                let mut at = || 4096 + next(2 * spread) as i64 - spread as i64;
+                let (x, y) = (at(), at());
+                (x, y, 384 + 48 * next(4) as i64)
+            })
+            .collect::<Vec<_>>();
+        // One place in `open` is clear; none at all when it is zero.
+        let (open, salt) = ([0, 1, 3, 40][round % 4], next(1 << 20) as i64);
+        let answer = |old: bool| {
+            let mut visits = Vec::new();
+            let at = WorldPosition::new(4096, 4096);
+            let clear = |x: i32, y: i32, squeeze: bool| {
+                visits.push((x, y, squeeze));
+                let n = i64::from(x) * 31 + i64::from(y) * 17 + salt + i64::from(squeeze);
+                open != 0 && n.rem_euclid(open) == 0
+            };
+            let step = if old {
+                separation_step_ranked(at, &bodies, clear)
+            } else {
+                separation_step(at, &bodies, clear)
+            };
+            (step, visits)
+        };
+        let (old, new) = (answer(true), answer(false));
+        assert_eq!(old, new, "round {round}: {bodies:?}");
+        answers[match new.0 {
+            Separation::Still => 0,
+            Separation::Step(..) => 1,
+            Separation::Blocked => 2,
+        }] += 1;
+    }
+    assert!(answers.iter().all(|&n| n > 500), "{answers:?}");
+}
