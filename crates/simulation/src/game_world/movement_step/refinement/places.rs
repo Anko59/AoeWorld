@@ -2,12 +2,14 @@
 //! A search asks about many points of one small lattice. Each map cell is read
 //! once, when a point first comes near it, and marks every point its bodies
 //! cover; a question about a point is then one bit.
-use super::{CELLS, RADIUS, SIDE};
+use super::{CELLS, RADIUS, SIDE, STEP};
 use crate::GameWorld;
 use aoe_core::{TileCoord, WorldPosition};
 
-/// Cells the lattice and the reach around it can touch, on each axis.
-const TILES: i32 = 8;
+/// Cells the widest lattice (half-tile steps) and the widest reach around it
+/// can touch, on each axis.
+const TILES: i32 = ((SIDE as i32 - 1) * 2 * STEP + 2 * 1024) / 1024 + 1;
+const _: () = assert!(TILES * TILES <= 128);
 
 pub(super) struct Places<'a> {
     world: &'a GameWorld,
@@ -19,7 +21,7 @@ pub(super) struct Places<'a> {
     /// The map cell of bit 0 of `read`.
     corner: TileCoord,
     reach: i32,
-    read: u64,
+    read: u128,
     covered: [u64; CELLS.div_ceil(64)],
 }
 
@@ -31,6 +33,7 @@ impl<'a> Places<'a> {
         step: i32,
         stationary: bool,
     ) -> Self {
+        debug_assert!(step <= 2 * STEP);
         let first = TileCoord::new(start.x - RADIUS, start.y - RADIUS);
         // No hull is wider than 512, so no body beyond this touches a point.
         let reach = world.units[index].state.kind.collision_radius() + 512;
