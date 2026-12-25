@@ -6,8 +6,6 @@ import table from './titles.js';
 const civs = table.civs;
 const index = new Map(table.roles.map((role, at) => [role, at]));
 
-export const civilisationGroup = civ => civs[civ]?.group;
-
 export function managerTitle(role, civ) {
   const at = index.get(role);
   if (at === undefined) return role;

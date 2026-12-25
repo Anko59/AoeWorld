@@ -78,7 +78,6 @@ html[data-batch] #command-grid button:not(:disabled) .train-batch { display:bloc
 .unit-token { width:38px; height:38px; display:grid; place-items:center;  }
 .unit-token .icon { width:29px; height:29px; }
 #production { margin-top:8px; max-width:430px; }
-.queue-heading { display:flex; align-items:center; justify-content:space-between; font-size:11px; margin-bottom:4px; }
 progress { width:100%; height:9px; display:block; border:1px solid #9b8b61; background:#19231b; accent-color:#bba15e; }
 progress::-webkit-progress-bar { background:#19231b; }
 progress::-webkit-progress-value { background:linear-gradient(90deg,#8b9b62,#dec58b); }
@@ -192,7 +191,6 @@ html[data-interface-art=original] #selection-task { color:#493c25; font-size:11p
 html[data-interface-art=original] #selection-load { color:#675126; font-size:10px; margin:2px 0; }
 html[data-interface-art=original] #unit-hp, html[data-interface-art=original] #unit-combat { color:#3c3323; font-size:10px; }
 html[data-interface-art=original] #selection[data-count]:not([data-count="1"]) #selection-task { display:none; }
-html[data-interface-art=original] .queue-heading { font-size:10px; margin-bottom:3px; }
 html[data-interface-art=original] #building-panel { font-size:10px; gap:3px 8px; margin-top:3px; }
 html[data-interface-art=original] #selection-empty { padding:0; color:#685532; }
 html[data-interface-art=original] #selection-empty h2 { color:#4c3a24; }

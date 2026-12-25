@@ -1,4 +1,4 @@
-import { entityIcon, icon } from '/interface/ui-art.js';
+import { icon } from '/interface/ui-art.js';
 
 // One-click icon grid. Each cell shows original art, a one-line name and a
 // state; there are no drop-downs. `cells` = [{ id, label, art, note }].
@@ -28,5 +28,4 @@ export function iconGrid(label, cells, pick) {
     get: id => buttons.get(id),
   };
 }
-export const unitArt = kind => entityIcon(kind);
 export const techArt = id => icon('technologies', id, 'technology');
