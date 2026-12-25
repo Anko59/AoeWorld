@@ -32,6 +32,12 @@ impl SearchRecord {
         Self((edge << Self::COST_BITS) | cost)
     }
 
+    /// The cost and the edge from the parent, the same for a compact and a
+    /// wide record. With the tile it is all a record says.
+    pub(super) fn bits(self) -> u64 {
+        self.0
+    }
+
     pub(super) fn cost(self) -> u64 {
         self.0 & Self::COST_MASK
     }

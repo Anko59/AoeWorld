@@ -87,6 +87,69 @@ fn search_hash_ignores_record_and_frontier_insertion_history() {
     assert_eq!(hash(false), hash(true));
 }
 
+/// One change to a search that its hash must see.
+type Change<'a> = &'a dyn Fn(&mut SearchState);
+
+#[test]
+fn search_hash_sees_every_part_of_every_record_and_open_node() {
+    let origin = TileCoord::new(0, 0);
+    let destination = TileCoord::new(8, 8);
+    let hash = |change: Change<'_>| {
+        let mut planner = super::super::RoutePlanner::new(origin, destination, 1024);
+        let mut search = SearchState::new(origin, destination);
+        // The last ones are too far or too dear for a compact record.
+        for (x, cost) in [(1, 5), (2, 9), (3, 9), (40_000, 7), (4, 1 << 40)] {
+            let tile = TileCoord::new(x, 0);
+            search.records.insert(tile, SearchRecord::new(cost, (1, 0)));
+            search.open.insert(OpenNode::new(cost + 3, cost, tile));
+        }
+        change(&mut search);
+        planner.search = Some(search);
+        let mut hash = blake3::Hasher::new();
+        planner.update_hash(&mut hash);
+        *hash.finalize().as_bytes()
+    };
+    let record = |x, cost, edge| {
+        move |search: &mut SearchState| {
+            search
+                .records
+                .insert(TileCoord::new(x, 0), SearchRecord::new(cost, edge));
+        }
+    };
+    let open = |total, cost, x| {
+        move |search: &mut SearchState| {
+            // One node leaves and another comes: the number stays the same.
+            search.open.pop_first();
+            search
+                .open
+                .insert(OpenNode::new(total, cost, TileCoord::new(x, 0)));
+        }
+    };
+    let cases: [(&str, Change<'_>); 12] = [
+        ("nothing", &|_| {}),
+        ("a near cost", &record(1, 6, (1, 0))),
+        ("a near parent", &record(1, 5, (0, 1))),
+        ("a far cost", &record(40_000, 8, (1, 0))),
+        ("a far parent", &record(40_000, 7, (0, 1))),
+        ("a dear cost", &record(4, (1 << 40) + 1, (1, 0))),
+        ("a new record", &record(5, 5, (1, 0))),
+        ("two costs exchanged", &|search| {
+            record(1, 9, (1, 0))(search);
+            record(2, 5, (1, 0))(search);
+        }),
+        ("an open node", &open(8, 5, 6)),
+        ("its total", &open(9, 5, 6)),
+        ("its cost", &open(8, 6, 6)),
+        ("its tile", &open(8, 5, 7)),
+    ];
+    let mut seen = std::collections::HashMap::new();
+    for (name, change) in cases {
+        if let Some(other) = seen.insert(hash(change), name) {
+            panic!("{name} has the hash of {other}");
+        }
+    }
+}
+
 #[test]
 fn revisiting_a_neighbor_does_not_duplicate_its_frontier_entry() {
     let origin = TileCoord::new(0, 0);
