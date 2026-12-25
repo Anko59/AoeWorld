@@ -13,7 +13,7 @@ make site-backfill SITE_FROM=<dir>                # add the first metrics page's
 
 The logic is the `site` module of `aoe-harness`; one style
 (`look/site.css`) and one chart script (`look/site.js`) serve every page. The pages load
-nothing from another place (but the AI tournament's, which reads its results, and a film of what changed, once it is played), follow the light or dark theme and read at 375 px.
+nothing from another place (but the AI tournament's and the first one, which read the tournament's results, and a film of what changed, once it is played), follow the light or dark theme and read at 375 px.
 
 ## Pages
 
@@ -34,6 +34,15 @@ nothing from another place (but the AI tournament's, which reads its results, an
 over the stretches: a new place is a different game, so a change across a
 place change means nothing. It is left out when a stretch starts at zero or,
 for counts, under 20.
+
+## The band
+
+Every page starts with a dark band in the colours and heading letters (Cinzel)
+of the game's start menu. On the first page `look/face.js` puts the newest film
+of the tournament that has a still and the strongest AI with its arms into it,
+from the tournament's results. The strongest is the first in the order of the
+tournament's page. No film loads before it is played, and without results both
+are left out.
 
 ## Charts
 

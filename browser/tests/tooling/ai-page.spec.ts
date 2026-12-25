@@ -18,15 +18,18 @@ const types: Record<string, string> = {
 
 type Results = ReturnType<typeof awkwardResults>;
 
-async function open(page: Page, results: Results) {
+async function serve(page: Page, results: Results) {
   await page.route("**/*", async (route) => {
     const url = route.request().url();
     if (!url.startsWith(site)) return route.abort();
     const name = url.slice(site.length).replace(/#.*$/, "").replace("ai/", "");
     if (name === "results.json") return route.fulfill({ json: results });
+    if (name === "index.html")
+      return route.fulfill({ contentType: "text/html", body: await first() });
     const contentType = types[name.split(".").at(-1) ?? ""];
     if (!contentType) return route.abort();
-    const from = name === "site.css" ? "../../look/site.css" : name;
+    const shared = name === "site.css" || name === "face.js";
+    const from = shared ? `../../look/${name}` : name;
     const text = await readFile(new URL(from, files), "utf8");
     return route.fulfill({
       contentType,
@@ -36,6 +39,20 @@ async function open(page: Page, results: Results) {
       ),
     });
   });
+}
+
+/** The band of the first page, with the places the site build leaves for the game. */
+async function first() {
+  const rust = await readFile(new URL("../../pages/today.rs", files), "utf8");
+  const face = /const FACE: &str = r#"(.*?)"#;/s.exec(rust)?.[1];
+  return `<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="site.css">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <header class="masthead"><div><nav class="site"></nav><h1>Are we getting better?</h1>
+    <p class="lede">The work is down 60%.</p>${face}</div></header><main></main>`;
+}
+
+async function open(page: Page, results: Results) {
+  await serve(page, results);
   await page.goto(`${site}ai.html`);
   await expect(page.locator("#tabs a")).toHaveCount(5);
 }
@@ -158,8 +175,11 @@ test("the AI tournament page leaves out what nobody has and tells a final from t
   Object.assign(filmed, { picture: still });
   await open(page, results);
   const view = page.locator("#view");
-  await expect(view).toContainText("Winners of round 1 (23 December)");
-  await expect(view).toContainText("Final of round 2: being played now");
+  await expect(view).toContainText("Winners of final 1 (23 December)");
+  await expect(view).toContainText("A final is being played now");
+  await expect(
+    view.locator("th", { hasText: "Chance to be the best" }).first(),
+  ).toBeAttached();
   await expect(view).toContainText("Result by 25 Dec");
   await expect(view).not.toContainText("Server load");
   await expect(view.locator("option", { hasText: "server" })).toHaveCount(0);
@@ -188,4 +208,42 @@ test("the AI tournament page leaves out what nobody has and tells a final from t
   const player = film.locator("video");
   await expect(player).toHaveAttribute("poster", still);
   await expect(player).toHaveAttribute("preload", "none");
+});
+
+for (const width of [375, 1440])
+  test(`the first page shows the strongest AI and the newest film with a still at ${width} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const results = awkwardResults();
+    const [best, lucky] = results.ais;
+    if (!best || !lucky) throw new Error("no AI");
+    // The highest rating does not lead while it is this uncertain, here as on
+    // the tournament's page.
+    Object.assign(lucky, { state: "champion", rating: 1700, error: 80 });
+    const still = "https://github.com/user-attachments/assets/still";
+    Object.assign(results.videos[1] ?? {}, { picture: still });
+    await serve(page, results);
+    const asked: string[] = [];
+    page.on("request", (request) => asked.push(request.url()));
+    await page.goto(`${site}index.html`);
+    await expect(page.locator("#champion")).toContainText(best.name);
+    await expect(page.locator("#champion svg")).toBeVisible();
+    const film = page.locator("#newest video");
+    await expect(film).toHaveAttribute("src", results.videos[1]?.url ?? "");
+    await expect(film).toHaveAttribute("poster", still);
+    expect(await faults(page)).toEqual([]);
+    // Nothing of a film is loaded before somebody plays it.
+    expect(asked.filter((url) => url.includes("/assets/film"))).toEqual([]);
+  });
+
+test("the first page stands without the tournament's results", async ({
+  page,
+}) => {
+  await serve(page, awkwardResults());
+  await page.route("**/results.json", (route) => route.abort());
+  await page.goto(`${site}index.html`);
+  await expect(page.locator("#newest")).toHaveCount(0);
+  await expect(page.locator("#champion")).toHaveCount(0);
+  await expect(page.locator("h1")).toBeVisible();
 });

@@ -28,13 +28,20 @@ pub(crate) fn pulls(site: &Site) -> BTreeMap<String, (u64, String)> {
 /// Every page: file name and HTML.
 pub(crate) fn render(site: &Site) -> Vec<(String, String)> {
     let pulls = pulls(site);
-    let page = |file: &str, title: &str, body: &dyn Fn(&mut Sheet) -> String| {
+    let whole = |file: &str, title: &str, parts: &dyn Fn(&mut Sheet) -> (String, String)| {
         let places = site.stretches.iter().map(|s| s.place.clone()).collect();
         let mut sheet = Sheet::new(places);
-        let body = body(&mut sheet) + &sheet.block(&pulls);
-        (file.to_owned(), layout::page(file, title, site, &body))
+        let (lead, body) = parts(&mut sheet);
+        let body = body + &sheet.block(&pulls);
+        (
+            file.to_owned(),
+            layout::page(file, title, site, &lead, &body),
+        )
     };
-    let mut pages = vec![page("index.html", "Are we getting better?", &|sheet| {
+    let page = |file: &str, title: &str, body: &dyn Fn(&mut Sheet) -> String| {
+        whole(file, title, &|sheet| (String::new(), body(sheet)))
+    };
+    let mut pages = vec![whole("index.html", "Are we getting better?", &|sheet| {
         today::today(site, sheet)
     })];
     for (index, (file, title)) in [

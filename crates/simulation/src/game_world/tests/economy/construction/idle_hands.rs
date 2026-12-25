@@ -3,6 +3,8 @@
 use super::super::{buildings::*, *};
 use aoe_core::TileRect;
 
+mod parked;
+
 fn at(x: i32, y: i32) -> TileCoord {
     TileCoord::new(x, y)
 }

@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 import tarfile
+import time
 from pathlib import Path
 
 import pytest
@@ -264,3 +265,17 @@ def test_nothing_private_is_published(tmp_path):
     for name, text in {"key": "ghp_" + "a" * 30, "mail": "a.b@example.com", "civ": '{"dat_blake3": "1"}'}.items():
         (tmp_path / name).write_text(text)
     assert [line.split(":")[0] for line in kit_maker.found(tmp_path)] == ["civ", "game.gz", "key", "mail"]
+
+
+def test_a_slow_computer_gets_more_time_and_a_stopped_game_says_so(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "ALONE", True)
+    asked = [sys.executable, "-c", "from league import games; print(games.PATIENCE)"]
+    paths = {**os.environ, "PYTHONPATH": str(Path(games.__file__).parents[1])}
+    assert [int(subprocess.run(asked, capture_output=True, text=True, env={**paths, **more}).stdout) for more in ({}, {"AOE_LEAGUE_ALONE": "1"})] == [1, 6]
+    played = games.Game.__new__(games.Game)
+    played.dir, played.memory, played.scope, played.frozen, played.late = tmp_path, 0, "none", None, False
+    played.started, played.limit = time.time() - 61, 60
+    with open(tmp_path / "log", "wb") as played.log:
+        played.process = subprocess.Popen(["sleep", "60"], start_new_session=True)
+        assert played.done() and played.late
+    assert "stopped, because it took over 1 minutes of real time" in serve.desk.tell(played, None, "mine", None)

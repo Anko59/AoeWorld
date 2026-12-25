@@ -1,6 +1,6 @@
-use super::{backfill, game, guard, store};
+use super::{backfill, game, guard, look, store};
 use serde_json::{Value, json};
-use std::fs;
+use std::{fs, path::Path};
 
 fn row(value: Value) -> store::Row {
     value.as_object().cloned().unwrap()
@@ -291,4 +291,15 @@ fn a_place_id_reads_as_a_name() {
     assert_eq!(game::display("paris-basin"), "Paris Basin");
     let names = game::places(r#"{"places":[{"id":"meseta","package_hash":"276294c3ff"}]}"#);
     assert_eq!(names["276294c3"], "Meseta");
+}
+
+#[test]
+fn the_heading_letters_come_from_the_repository_and_may_be_published() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let out = tempfile::tempdir().unwrap();
+    look::letters(&root, out.path()).unwrap();
+    for (file, _) in look::LETTERS {
+        assert!(fs::metadata(out.path().join(file)).unwrap().len() > 0);
+    }
+    assert_eq!(guard::check(out.path()), Vec::<String>::new());
 }

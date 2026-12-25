@@ -90,6 +90,31 @@ fn a_vassal_bridges_a_real_river_and_its_builders_cross() {
             );
         }
     }
+    // Surveys forced one after another find every standing span and add none
+    // beside it.
+    let bridges = |world: &GameWorld| {
+        world
+            .player_buildings_of(PlayerId(0), BuildingKind::Bridge)
+            .filter_map(|b| b.bridge_span.map(|s| (b.id, s.from)))
+            .collect::<std::collections::BTreeMap<_, _>>()
+    };
+    let kept = bridges(world);
+    for _ in 0..5 {
+        world.start_vassal_survey(v);
+        for _ in 0..400 {
+            world.advance();
+        }
+    }
+    let after = bridges(world);
+    for (id, a) in &kept {
+        assert!(after.contains_key(id), "bridge {id:?} is gone");
+        for (other, b) in &after {
+            assert!(
+                kept.contains_key(other) || (a.x - b.x).abs().max((a.y - b.y).abs()) > 30,
+                "a bridge was added beside {a:?}: {b:?}"
+            );
+        }
+    }
 }
 
 /// With fog of war on (as in a played match) the Vassal still develops the

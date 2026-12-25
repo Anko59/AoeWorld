@@ -206,6 +206,7 @@ impl GameWorld {
         &mut self,
         site: EntityId,
     ) -> Option<EntityId> {
+        self.economy.dispatch.parked.remove(&site);
         let original = self.economy.dispatch.sites.remove(&site).flatten()?;
         let holder = self
             .office(crate::OfficeId::master_builder(site))

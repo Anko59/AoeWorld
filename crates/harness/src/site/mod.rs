@@ -251,6 +251,7 @@ fn build(root: &Path, data: &Path, out: &Path) -> Result<()> {
     );
     let site = load(root, data, now)?;
     write(&site, data, out)?;
+    look::letters(root, out)?;
     println!(
         "site: {} stage rows, {} CI runs, {} pull requests -> {}",
         site.stage_rows.len(),
