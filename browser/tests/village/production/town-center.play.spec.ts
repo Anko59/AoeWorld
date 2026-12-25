@@ -79,9 +79,9 @@ test("a Castle Age village with a Palace shows the six council seats at 1000 gol
   await expect(screen).toBeVisible();
   await expect(screen).toContainText("The council gives no orders yet");
   await expect(screen.locator(".palace-seat")).toHaveCount(6);
-  await expect(
-    screen.getByRole("button", { name: "Appoint · 1000 gold" }),
-  ).toHaveCount(6);
+  // Nothing is sold while a seat does nothing.
+  await expect(screen.getByRole("button", { name: /Appoint/ })).toHaveCount(0);
+  await expect(screen.getByText("Opens with the council")).toHaveCount(6);
   await expect(screen.locator('[data-seat="Marshal"]')).toContainText(
     "(Castle)",
   );

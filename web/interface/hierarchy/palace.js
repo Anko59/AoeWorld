@@ -1,6 +1,6 @@
-// The Palace screen (#2027, first step): who sits in each council seat, what the seat does
-// for the player today, which managers of its track can be trained, and the button that
-// fills an empty seat. Councillors take no orders yet, and the screen says so.
+// The Palace screen (#2027, first step): who sits in each council seat, what the seat will
+// head, and which managers of its track the player orders meanwhile. Councillors take no
+// orders yet, so the screen says so once and sells no seat; training can be cancelled.
 import { portraitArt } from '/interface/ui-art.js';
 import { portrait } from './portrait.js';
 import { ownTitle } from './civ-titles.js';
@@ -16,17 +16,14 @@ export const TRACKS = {
   MasterOfCoin: { role: 'Master of Coin', work: 'trade', ranks: [['Merchant', null]] },
 };
 
-export function seatHelp(seat, state) {
+export function seatHelp(seat) {
   const { work, ranks } = TRACKS[seat];
-  const today = state === 'seated' ? 'Seated. Takes no orders yet.'
-    : state === 'training' ? 'On the way. Will take no orders yet.'
-      : 'Empty. Filling it changes nothing yet.';
   const trained = ranks.filter(([, at]) => at)
     .map(([role, at]) => `${ownTitle(role)} (${at})`);
   const own = trained.length
     ? `Until then, order ${work} yourself through: ${trained.join(', ')}.`
     : `${ownTitle(ranks[0][0])}s cannot be trained yet: order ${work} yourself.`;
-  return { duty: `Will head ${work}.`, today, own };
+  return { duty: `Will head ${work}.`, own };
 }
 
 function element(tag, className, text) {
@@ -36,33 +33,29 @@ function element(tag, className, text) {
   return node;
 }
 
-function seatCard({ seat, state, note, blocked }, act) {
+function seatCard({ seat, state, note }, act) {
   const node = element('li', 'palace-seat');
   node.dataset.seat = seat;
   node.dataset.state = state;
   const face = portrait({ role: seat, image: portraitArt(seat), size: 72,
     state: state === 'vacant' ? 'vacant' : 'present', badge: state === 'seated' });
   const words = element('div', 'palace-words');
-  const help = seatHelp(seat, state);
+  const help = seatHelp(seat);
   words.append(element('h3', '', ownTitle(TRACKS[seat].role)), element('p', 'palace-state', note),
-    element('p', '', `${help.duty} ${help.today}`), element('p', 'palace-own', help.own));
-  if (state !== 'seated') {
-    const button = element('button', 'palace-act',
-      state === 'training' ? 'Cancel training' : 'Appoint · 1000 gold');
+    element('p', '', help.duty), element('p', 'palace-own', help.own));
+  if (state === 'training') {
+    const button = element('button', 'palace-act', 'Cancel training');
     button.type = 'button';
-    button.disabled = Boolean(blocked);
     button.addEventListener('click', act);
     words.append(button);
-    if (blocked) words.append(element('p', 'palace-blocked', blocked));
-  }
+  } else if (state === 'vacant') words.append(element('p', 'palace-opens', 'Opens with the council'));
   node.append(face, words);
   return node;
 }
 
-// `act(seat)` presses the seat's button. `update` takes the seats of the selected Palace,
-// each with a `blocked` reason when it cannot be filled now, or null when the Palace is no
-// longer selected.
-export function palaceScreen(act) {
+// `cancel(seat)` cancels the seat's training. `update` takes the seats of the selected
+// Palace, or null when the Palace is no longer selected.
+export function palaceScreen(cancel) {
   const dialog = element('dialog');
   dialog.id = 'palace-screen';
   dialog.setAttribute('aria-labelledby', 'palace-title');
@@ -84,7 +77,7 @@ export function palaceScreen(act) {
     if (key === shown) return;
     shown = key;
     const focused = document.activeElement?.closest?.('.palace-seat')?.dataset.seat;
-    list.replaceChildren(...seats.map(seat => seatCard(seat, () => act(seat))));
+    list.replaceChildren(...seats.map(seat => seatCard(seat, () => cancel(seat))));
     if (focused) list.querySelector(`[data-seat="${focused}"] .palace-act`)?.focus();
   };
   return {

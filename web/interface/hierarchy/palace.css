@@ -7,7 +7,9 @@ html[data-theme-art=original] #palace-screen { background:none; }
 #palace-screen .palace-seats { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:6px; margin:0; padding:0; list-style:none; }
 #palace-screen .palace-seat { display:flex; gap:10px; min-width:0; padding:6px 8px; border:1px solid var(--rule-faint); background:#8c735014; }
 #palace-screen .palace-seat[data-state=vacant] { border-style:dashed; }
-#palace-screen .palace-seat[data-state=seated] { border-bottom:3px solid var(--accent); }
+#palace-screen .palace-seat[data-state=seated] { border-bottom:2px solid var(--accent); }
+/* The game's gold, dark enough to read on parchment, over the theme's player-colour outline. */
+#palace-screen button:focus-visible { outline:3px solid #b8860b !important; outline-offset:2px !important; }
 #palace-screen .portrait { --portrait-size:72px !important; flex:none; }
 /* The state line beside it already says it. */
 #palace-screen .portrait-note { display:none; }
@@ -15,7 +17,7 @@ html[data-theme-art=original] #palace-screen { background:none; }
 #palace-screen h3 { margin:0; font:600 15px var(--font-heading); letter-spacing:var(--heading-spacing); }
 #palace-screen .palace-words p { margin:2px 0 0; font-size:var(--size-secondary); line-height:1.25; }
 #palace-screen .palace-state, #palace-screen .palace-words .palace-own { color:var(--ink-soft); }
-#palace-screen .palace-words .palace-blocked { color:var(--urgent); }
+#palace-screen .palace-words .palace-opens { margin-top:5px; font-style:italic; }
 #palace-screen .palace-act { margin-top:5px; }
 /* The themed frame leaves no padding under the last row: without its own, the button is cut. */
 #palace-screen .palace-close { display:flex; justify-content:center; margin-top:6px; padding-bottom:6px; }

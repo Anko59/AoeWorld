@@ -73,10 +73,7 @@ export function councilSeats(send) {
   head.append(rule, open);
   host.append(head, list);
   let shown = '', notes = [], palaceId;
-  // The screen presses the same commands as the tiles.
-  const grid = seat => document.getElementById('train-' + id(seat));
-  const screen = palaceScreen(({ seat, entry }) =>
-    entry ? send(25, entry.low, palaceId, entry.high, 0) : grid(seat)?.click());
+  const screen = palaceScreen(({ entry }) => send(25, entry.low, palaceId, entry.high, 0));
   open.addEventListener('click', () => screen.open());
   return (card, progress, seated, queue) => {
     const palace = card.owned && card.count === 1 && card.kind === 'Wonder' && progress >= 1000;
@@ -100,9 +97,6 @@ export function councilSeats(send) {
       list.replaceChildren(...tiles);
     }
     seats.forEach(({ note }, i) => { if (notes[i].textContent !== note) notes[i].textContent = note; });
-    screen.update(seats.map(seat => {
-      const command = seat.state === 'vacant' ? grid(seat.seat) : null;
-      return command?.disabled ? { ...seat, blocked: command.title || 'It cannot be trained now.' } : seat;
-    }));
+    screen.update(seats);
   };
 }
