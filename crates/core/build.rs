@@ -6,7 +6,7 @@ type Row = (
     usize,
     String,
     String,
-    u16,
+    Option<u16>,
     Option<u16>,
     Option<u16>,
     Vec<(String, usize)>,

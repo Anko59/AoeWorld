@@ -1,4 +1,5 @@
 import units from './units.js';
+import managerIcons from './manager-icons.js';
 // The metadata follows protocol order. Rules and eligibility arrive from the game.
 const words = text => text.trim().split(/\s+/);
 export const trainingKinds = units.map(([, kind]) => kind);
@@ -31,6 +32,7 @@ export const techKinds = words(`
 
 export const portraitIds = {
   ...Object.fromEntries(units.map(([, kind, , portrait]) => [kind, portrait])),
+  ...managerIcons,
   TownCenter: 109,
   House: 70,
   LumberCamp: 562,
