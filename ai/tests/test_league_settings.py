@@ -111,9 +111,10 @@ def test_no_game_is_played_on_a_map_without_heights(tmp_path, monkeypatch):
     assert games.maps() == {"ffa20": [], "final": []}, "nobody has looked at them yet"
     asked, said = [], []
     monkeypatch.setattr(games, "relief", lambda arena: asked.append(arena["name"]) or reliefs[arena["name"]])
-    games.measure_maps(said.append)
-    games.measure_maps(lambda text: None)
-    assert asked == list(reliefs), "each map is measured once"
+    for note in (said.append, lambda text: None):
+        with pytest.raises(SystemExit, match="is left for final"):
+            games.measure_maps(note)
+    assert asked == [*reliefs, *["Broken"] * 3], "a map is measured once, and again when that failed"
     assert games.maps() == {"ffa20": arenas[:1], "final": []}
     assert any("Suffolk" in text for text in said) and not any("Hills" in text for text in said)
     store.write(tmp_path / "series.json", [{"id": n, "arena": a} for n, a in enumerate(arenas)])

@@ -39,7 +39,7 @@ to play, by kind of game). With a copy of the imported `civilisations.json` ther
 plays a civilisation drawn from the game's seed; without it all play the generic one.
 
 Every map must have heights. When the league starts it plays a minute on each map it has not measured (`heights.json`) and leaves
-out, also from finals, the ones where under 10 % of the tiles lie off the most common level; `log.txt` names them. Until 25 December
+out, also from finals, the ones where under 10 % of the tiles lie off the most common level; `log.txt` names them. It does not start when a kind of game has no map left. Until 25 December
 nothing checked this, and nine games of the second final were played on flat ground.
 
 ## The mutators

@@ -7,6 +7,7 @@ import os
 import shutil
 import signal
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -209,10 +210,15 @@ def measure_maps(note):
     known = store.read(store.ROOT / "heights.json", {})
     for arena in [a for rows in store.read(store.ROOT / "arenas.json", {}).values() for a in rows]:
         if place(arena) not in known:
-            known[place(arena)] = round(heights(relief(arena)), 3)
+            if not (found := relief(arena)):
+                note(f"no game on {arena['name']}: the game did not start there; the next start of the league tries again")
+                continue
+            known[place(arena)] = round(heights(found), 3)
             store.write(store.ROOT / "heights.json", known)
         if known[place(arena)] < HEIGHTS:
             note(f"no game on {arena['name']}: only {known[place(arena)]:.0%} of it lies higher or lower than the rest, and {HEIGHTS:.0%} must")
+    if bare := [stage for stage, rows in maps().items() if not rows]:
+        sys.exit(f"no map with heights is left for {', '.join(bare)}: add one to arenas.json")
 
 
 def relief(arena):
