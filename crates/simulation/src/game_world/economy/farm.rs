@@ -107,7 +107,8 @@ impl GameWorld {
         building.hp = 1;
         building.food_remaining = Some(food);
         self.land_building_changed(farm);
-        if self.issue_construct(old.player, &[worker], farm).is_err() {
+        // The owner paid for this sowing: an enemy near it does not take the field.
+        if !self.assign_builders(&[worker], |_| farm) {
             self.economy.buildings.insert(farm, old);
             self.mark_building_changed(farm);
             self.refund_reseed(mill);

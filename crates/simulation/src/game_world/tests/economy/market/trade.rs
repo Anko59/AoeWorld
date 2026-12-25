@@ -125,3 +125,67 @@ fn ordering_a_cart_parked_at_the_far_market_pays_only_after_it_walked_the_leg() 
     assert!(paid, "the A to B leg pays once walked");
     let _ = b;
 }
+
+#[test]
+fn carts_trade_again_when_lost_markets_are_rebuilt() {
+    let (mut world, a, b) = feudal_world_with_markets(40);
+    train_cart(&mut world, a);
+    world.destroy_building(a);
+    world.destroy_building(b);
+    // Long enough for the cart to end its walk and find no Market.
+    advance(&mut world, 2000);
+    let saved = world.snapshot([0; 32]).unwrap();
+    let mut loaded = GameWorld::new(world.config()).unwrap();
+    loaded.restore_snapshot(&saved, [0; 32], &|| false).unwrap();
+    for mut world in [world, loaded] {
+        set_stock(&mut world, 0, 0, 0, 0);
+        market(&mut world, 90, 80);
+        market(&mut world, 130, 80);
+        assert!(earns(&mut world, 9000), "the cart never traded again");
+    }
+}
+
+/// Whether a cart brings gold home within `ticks`.
+fn earns(world: &mut GameWorld, ticks: u32) -> bool {
+    (0..ticks).any(|_| {
+        world.advance();
+        stock(world).2 > 0
+    })
+}
+
+/// A Market nobody can walk to: walls stand all round it.
+fn sealed_market(world: &mut GameWorld, x: i32) -> EntityId {
+    let id = market(world, x, 80);
+    let rect = TileRect::from_xywh(x, 80, 4, 4);
+    for tile in crate::game_world::economy::placement::perimeter(rect) {
+        let wall = TileRect::from_xywh(tile.x, tile.y, 1, 1);
+        world
+            .insert_building(PlayerId(0), BuildingKind::StoneWall, wall, true)
+            .unwrap();
+    }
+    id
+}
+
+#[test]
+fn a_cart_sent_to_a_sealed_market_starts_from_another() {
+    let (mut world, a, _) = feudal_world_with_markets(40);
+    let sealed = sealed_market(&mut world, 170);
+    let cart = train_cart(&mut world, a);
+    set_stock(&mut world, 0, 0, 0, 0);
+    world.issue_trade(PlayerId(0), cart, sealed).unwrap();
+    assert!(earns(&mut world, 9000), "the cart stands and waits");
+}
+
+#[test]
+fn a_cart_finds_the_reachable_market_behind_two_sealed_ones() {
+    let (mut world, a, _) = feudal_world_with_markets(20);
+    for x in [150, 170] {
+        sealed_market(&mut world, x);
+    }
+    train_cart(&mut world, a);
+    set_stock(&mut world, 0, 0, 0, 0);
+    assert!(
+        earns(&mut world, 6000),
+        "the cart never reached the near market"
+    );
+}

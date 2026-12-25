@@ -44,6 +44,7 @@
     { "paths": ["crates/rendering/**"], "specs": ["tests/rendering/**", "tests/landscape/**", "tests/camera/land/**", "tests/proofs/**", "tests/memory/**"] }
   ],
   "pull_request": [
+    "tests/landscape/seats/far-trade-quote.play.spec.ts",
     "tests/play.spec.ts",
     "tests/rendering/startup.play.spec.ts",
     "tests/rendering/recovery/client-stop.play.spec.ts",

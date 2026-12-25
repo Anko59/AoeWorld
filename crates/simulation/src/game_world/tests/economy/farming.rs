@@ -401,3 +401,62 @@ fn a_load_is_the_same_as_each_food_harvested_at_the_same_tick() {
     }
     assert_eq!(batch.building(farm).unwrap().food_remaining, Some(0));
 }
+
+/// An armed enemy near the field: the cells an office would mark.
+fn raid(world: &mut GameWorld) {
+    let cells = (11..=14)
+        .flat_map(|x| (11..=14).map(move |y| (x, y)))
+        .collect::<Vec<_>>();
+    world.economy.safety.restore(&[(PlayerId(0), cells)], &[]);
+}
+
+#[test]
+fn a_prepaid_field_that_runs_empty_during_a_raid_is_sown_again() {
+    let (mut world, worker, mill, farm) = mill_and_farm();
+    finish(&mut world, farm, 700);
+    world.issue_farm_reseed(PlayerId(0), mill, true).unwrap();
+    world.building_mut(farm).unwrap().food_remaining = Some(1);
+    let mut after_delivery = 0;
+    for _ in 0..3000 {
+        raid(&mut world);
+        world.advance();
+        assert!(world.building(farm).is_some(), "a prepaid field stays");
+        after_delivery += u32::from(stock(&world).0 > 0);
+        if after_delivery == 100 {
+            break;
+        }
+    }
+    assert_eq!(after_delivery, 100, "the last load was delivered");
+    world.economy.safety.restore(&[], &[]);
+    let farming = (0..3000).any(|_| {
+        world.advance();
+        world.building(farm).unwrap().is_complete()
+            && world.unit(worker).unwrap().task == UnitTask::Farming
+    });
+    assert!(farming, "the same farmer works the field again");
+    assert_eq!(world.building(mill).unwrap().farm_reseeds, 0);
+}
+
+#[test]
+fn a_field_finished_during_a_raid_is_worked_once_the_enemy_has_left() {
+    let (mut world, worker, _, farm) = mill_and_farm();
+    world.set_human_seats(&[PlayerId(0)]);
+    for _ in 0..700 {
+        raid(&mut world);
+        world.advance();
+        if world.building(farm).unwrap().is_complete() {
+            break;
+        }
+    }
+    assert!(world.building(farm).unwrap().is_complete());
+    for _ in 0..100 {
+        raid(&mut world);
+        world.advance();
+    }
+    world.economy.safety.restore(&[], &[]);
+    let farming = (0..2000).any(|_| {
+        world.advance();
+        world.economy.gatherers.contains_key(&worker)
+    });
+    assert!(farming, "its builder works the field after the raid");
+}
