@@ -66,13 +66,39 @@ impl GameWorld {
         }
     }
 
+    /// Everyone who may wait for a route, in id order: the movers awake, the
+    /// groups parked for a route, and the movers asleep. A unit nobody
+    /// watches sleeps between its steps; its search goes on every tick.
+    pub(crate) fn route_waiters(&self) -> Vec<aoe_core::EntityId> {
+        let mut ids: Vec<_> = self.active_movers.union(&self.formations.waiting).collect();
+        if !self.route_sleepers.is_empty() {
+            ids.extend(&self.route_sleepers);
+            ids.sort_unstable();
+            ids.dedup();
+        }
+        ids
+    }
+
+    /// A sleeper that has its route, was woken or is gone waits no more.
+    pub(crate) fn forget_answered_sleepers(&mut self) {
+        let mut sleepers = std::mem::take(&mut self.route_sleepers);
+        sleepers.retain(|id| {
+            !self.active_movers.contains(*id)
+                && self
+                    .lookup
+                    .get(id)
+                    .is_some_and(|&index| self.waiting_for_route(index))
+        });
+        self.route_sleepers = sleepers;
+    }
+
     /// The queue as it stands; an off-tick read, linear in active movers.
     pub fn route_queue_breakdown(&self) -> RouteQueueBreakdown {
         let mut out = RouteQueueBreakdown {
             tick: self.tick.0,
             ..RouteQueueBreakdown::default()
         };
-        for id in self.active_movers.union(&self.formations.waiting) {
+        for id in self.route_waiters() {
             let Some(&index) = self.lookup.get(&id) else {
                 continue;
             };
