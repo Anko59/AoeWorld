@@ -12,6 +12,12 @@ let shown = PAGE;
 
 export const stageName = (name) => STAGES[name] ?? name.replace(/^ffa(\d+)$/, '$1 players');
 
+/** What sets a game apart from one that starts anew on dry land. */
+const special = (game) => [
+  game.water && 'water to cross',
+  game.from_minute > 0 && `started from a save at minute ${number(game.from_minute)}`,
+];
+
 function field(game, data, focus) {
   const seats = game.places.map(([id, place]) =>
     h('li', { class: id === focus && 'focus' }, h('span', { class: 'medal' }, place), aiLink(data.byId.get(id), id)),
@@ -60,7 +66,7 @@ export function gameTable(games, data, focus) {
       as: 'who',
       cell: (game) => [
         h('b', {}, game.map || 'Unnamed map'),
-        h('small', {}, `${stageName(game.stage)}${game.ranked ? '' : ' · a test, not ranked'} · ${ago(game.finished)}`),
+        h('small', {}, [stageName(game.stage), ...special(game), !game.ranked && 'a test, not ranked', ago(game.finished)].filter(Boolean).join(' · ')),
         game.notable && h('p', { class: 'why' }, game.notable),
         game.broke.length > 0 &&
           h('small', {}, h('em', {}, `Stopped working: ${game.broke.map((id) => data.byId.get(id)?.name ?? id).join(', ')}`)),
