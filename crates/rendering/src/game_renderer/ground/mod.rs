@@ -320,8 +320,11 @@ fn farm(face: &mut ProjectedSurfaceTriangle, farms: &[[f64; 2]], art: &GameArt) 
     // Each ground tile samples a stable cell of the farm's texture: a
     // side x side grid over the footprint.
     let side = farm_side();
-    let x = (center[0] - farm[0] + half).floor().clamp(0.0, side - 1.0) as f32;
-    let y = (center[1] - farm[1] + half).floor().clamp(0.0, side - 1.0) as f32;
+    let cell = |axis: usize| {
+        let cell = (center[axis] - farm[axis] + half).floor();
+        aoe_core::clamp_f64(cell, 0.0, side - 1.0) as f32
+    };
+    let (x, y) = (cell(0), cell(1));
     let cells = side as f32;
     atlas.uv[0] += atlas.uv[2] * x / cells;
     atlas.uv[1] += atlas.uv[3] * y / cells;

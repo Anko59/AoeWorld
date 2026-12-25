@@ -18,8 +18,6 @@ pub use camp::{
 };
 mod bridge;
 pub use bridge::{BridgeSpan, raster_bridge_line, snap_bridge_start};
-#[cfg(test)]
-mod chat_tests;
 mod clamp;
 mod combat;
 mod diplomacy;
@@ -39,6 +37,8 @@ pub use combat::{CombatStance, DiplomaticStance};
 mod formation;
 pub use formation::{Formation, MAX_FORMATION_MEMBERS};
 mod projection;
+mod sorting;
+pub use sorting::{sort_by_u64, tile_key};
 
 pub use clamp::clamp_f64;
 pub use coordinates::*;

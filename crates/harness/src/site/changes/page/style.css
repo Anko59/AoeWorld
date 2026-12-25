@@ -1,0 +1,16 @@
+/* The merged pull requests: only what the look of the site (look/site.css) does not hold already. */
+/* 16px keeps a phone from zooming in on the fields. */
+#words { flex: 1 1 100%; min-width: 0; font-size: 16px; }
+#area { min-height: 40px; font-size: 16px; }
+#state { margin: 12px 0; }
+#entries { min-width: 0; }
+#entries h2 { margin-top: 28px; }
+#entries h2:first-child { margin-top: 0; }
+#more { margin-top: 20px; }
+.entry { overflow-wrap: anywhere; }
+.entry > small a, .entry > small time { display: inline-block; padding: 6px 10px 6px 0; }
+.entry ul { padding-left: 20px; max-width: 74ch; }
+.film img { display: block; width: min(440px, 100%); border-radius: 6px; }
+.film { margin-bottom: 4px; }
+/* A film whose still picture is not made yet is a quiet box, not a black one. */
+.film video:not([poster]) { background: var(--surface); }

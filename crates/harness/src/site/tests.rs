@@ -84,7 +84,20 @@ fn the_guard_refuses_a_stage_list_or_a_map_package_inside_an_allowed_file() {
         "units": [{"player": 1, "kind": "villager", "position": [1, 2]}]});
     fs::write(out.join("data/stage_rows.jsonl"), format!("{list}\n")).unwrap();
     fs::write(out.join("ci.html"), "{ \"package_hash\": \"084f\" }").unwrap();
+    // A description may quote such words; the same shape itself is refused.
+    let quoted = json!({"text": "It refuses \"pages/ab\" and \"units\": [{ files"});
+    fs::write(out.join("data/notes.jsonl"), format!("{quoted}\n")).unwrap();
     let problems = guard::check(out);
+    assert!(
+        !problems.iter().any(|p| p.contains("notes")),
+        "{problems:?}"
+    );
+    fs::write(out.join("data/notes.jsonl"), format!("{list}\n")).unwrap();
+    assert!(
+        guard::check(out)
+            .iter()
+            .any(|p| p.starts_with("data/notes.jsonl"))
+    );
     assert!(
         problems
             .iter()
@@ -194,6 +207,8 @@ fn the_build_writes_every_page_and_the_history_and_passes_its_own_guard() {
         client: vec![],
         daily: vec![],
         pulls: vec![],
+        notes: vec![],
+        stills: Default::default(),
         unseen: vec![],
     };
     super::write(&site, &data, &out).unwrap();
