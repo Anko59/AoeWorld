@@ -1,0 +1,31 @@
+name: AoeWorld night art key
+
+# Tries the owner's key to the original art (docs/scale/nightly-film.md): downloads it, checks that it is whole,
+# and leaves nothing behind. The close-ups of the nightly film will use the same key. By hand and on `dev` only.
+# The variable comes first: a job that names an environment GitHub does not know makes GitHub create it,
+# open to every branch. Until the owner sets NIGHT_ART, this job is skipped and no environment is named.
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: night-art
+  cancel-in-progress: false
+
+jobs:
+  key:
+    if: github.ref == 'refs/heads/dev' && vars.NIGHT_ART == 'on'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: night-art
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { ref: dev, persist-credentials: false }
+      - uses: ./.github/actions/docker-setup
+      # Built before the key is there: the one step that has it only downloads.
+      - run: make night-art-build
+      - run: make night-art
+        env: { NIGHT_ART_TOKEN: "${{ secrets.NIGHT_ART_TOKEN }}" }

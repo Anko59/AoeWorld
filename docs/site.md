@@ -198,7 +198,8 @@ minutes old.
 - A video is a link to a GitHub attachment (`gh issue comment <issue> --attach <file>`); others are left out. One with
   a `game` also stands in that game's own row, where it loads when it is opened.
   The two newest stand on top of the ranking. A film with a `picture` (its still, also an attachment) loads nothing until
-  it is played; one without loads its first picture. Films are never on GitHub Pages, whose size and traffic are limited.
+  it is played; one without loads its first picture. These films are never on GitHub Pages, whose size and traffic are limited;
+  only the one [film of the nightly game](scale/nightly-film.md) is, about 3 MB.
 
 `browser/tests/tooling/ai-page.spec.ts` opens every view of the page at 375, 768 and 1440 px with long names and
 a deep descent, and fails when two texts overlap or one is cut off. It runs on
@@ -210,8 +211,8 @@ The `pages` job of `site.yml` runs after every `collect` job, even one where a
 source failed: `make site-pages` checks out `site-data` as it is on `origin`,
 builds the pages into `reports/site` (the guard runs there) and the pinned
 `actions/upload-pages-artifact` and `actions/deploy-pages` publish them to
-the `github-pages` environment. Its token reads contents and may write Pages
-only. Pages must be turned on for the repository, with GitHub Actions as its
+the `github-pages` environment. Its token reads contents and artifacts (the
+[film of the nightly game](scale/nightly-film.md)) and may write Pages only. Pages must be turned on for the repository, with GitHub Actions as its
 source; that is a repository setting only the owner changes.
 
 ## On a phone
@@ -223,7 +224,7 @@ It fails when a page does not open or its script fails; a finding is for a reade
 
 ## What may be published
 
-The build writes only the pages, the files of the tournament page and of what changed, its still pictures and the history files above, then reads every
+The build writes only the pages, the files of the tournament page and of what changed, its still pictures, the film of the nightly game and the history files above, then reads every
 file it wrote and fails, with nothing to deploy, on any other file, a link, or
 content shaped like a stage list (the fields of `StageList`) or a map package
 (`package_hash`, `pages/`). Map hashes appear only as their first 8 digits,

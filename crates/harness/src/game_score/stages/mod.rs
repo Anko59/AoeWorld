@@ -5,7 +5,9 @@
 //! its time budget writes a checkpoint, a stage list of where it stopped, and the next job lays the
 //! checkpoint and plays on. The AIs start again from what they own, exactly as a pull request does
 //! when it plays from a stage. Stage lists are kept private, like the maps they lie on.
+pub(crate) mod art;
 pub(crate) mod nightly;
+pub(crate) mod notes;
 pub(crate) mod reference;
 pub(crate) mod save;
 pub(crate) mod spread;
@@ -218,6 +220,16 @@ pub(crate) fn run(options: Options) -> Result<()> {
             }
             None => (HeadlessMatch::start(&plan).await?, 0),
         };
+        let about = notes::About {
+            name: locations
+                .places
+                .iter()
+                .find(|known| known.id == place)
+                .map_or(place.as_str(), |known| known.name.as_str()),
+            packages: &plan.package_directory,
+            package_hash: &package_hash,
+        };
+        let mut notes = notes::Notes::open(&options.out, about, &game, resumed.is_some()).await?;
         let began = Instant::now();
         let last = stages.stages.last().map_or(0, |stage| stage.tick);
         let mut tick = start;
@@ -225,6 +237,7 @@ pub(crate) fn run(options: Options) -> Result<()> {
             game.tick().await?;
             let _ = game.take_delivered().await;
             tick += 1;
+            notes.take(&game, tick).await?;
             let stage = stages.stages.iter().find(|stage| stage.tick == tick);
             let out_of_time = began.elapsed() >= budget;
             if stage.is_none() && !out_of_time {
@@ -248,6 +261,7 @@ pub(crate) fn run(options: Options) -> Result<()> {
             // Out of time on a stage tick too: the next job resumes from the checkpoint alone.
             if out_of_time && tick < last {
                 write(&options.out, "checkpoint", &stored("checkpoint"))?;
+                notes.end(&options.out, began.elapsed())?;
                 eprintln!(
                     "benchmark-stages: out of time at tick {tick} after {:.0} min; the next job resumes from checkpoint.json",
                     began.elapsed().as_secs_f64() / 60.0
@@ -255,6 +269,7 @@ pub(crate) fn run(options: Options) -> Result<()> {
                 return Ok(());
             }
         }
+        notes.end(&options.out, began.elapsed())?;
         let _ = fs::remove_file(options.out.join("checkpoint.json"));
         eprintln!("benchmark-stages: {place} reached tick {last}");
         Ok::<(), Box<dyn std::error::Error>>(())
