@@ -135,7 +135,7 @@ impl GameWorld {
         group_state(&mut state, motion, position);
         Some(FastStep {
             index,
-            vision_stale: self.unit_vision_stale(&state, tables.economy(self, state.player)),
+            sight: self.new_sight(&state, tables.economy(self, state.player)),
             bucket: ChunkCoord::from_position(position),
             state,
             order: stored.order,
@@ -202,8 +202,7 @@ impl GameWorld {
             step.state = self.units[index].state;
             group_state(&mut step.state, motion, position);
             step.bucket = ChunkCoord::from_position(position);
-            step.vision_stale =
-                self.unit_vision_stale(&step.state, self.player_economy(step.state.player));
+            step.sight = self.new_sight(&step.state, self.player_economy(step.state.player));
         }
     }
 }

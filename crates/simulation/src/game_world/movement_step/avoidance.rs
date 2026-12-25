@@ -1,5 +1,7 @@
 //! Short-range unit obstruction complements the shared static route planner.
 //! Fine collision cells bound every probe; full refinements share a tick budget.
+use super::collision::{Around, Neighborhood, SweepContext};
+use super::fast_paths::Stopper;
 use crate::{GameWorld, MovementOrder, UnitTask};
 use aoe_core::WorldPosition;
 
@@ -18,15 +20,18 @@ impl GameWorld {
             .is_multiple_of(self.config.ticks(8))
     }
 
+    /// `told` is who stopped this step when a worker proposed it, if a body did.
     pub(crate) fn refine_occupied_step(
         &mut self,
         index: usize,
         order: &mut MovementOrder,
         proposed: WorldPosition,
         step: u32,
+        told: Option<aoe_core::EntityId>,
     ) -> (WorldPosition, bool) {
         let unit = self.units[index].state;
-        if self.local_unit_step_clear(index, unit.position, proposed) {
+        let stopper = Stopper::new(told.or(self.last_stopper(index)));
+        if self.straight_step_clear(index, proposed, &stopper) {
             return (proposed, false);
         }
         // A foundation can invalidate the next static waypoint while the body
@@ -52,6 +57,9 @@ impl GameWorld {
             return (unit.position, true);
         }
         self.record_unit_obstruction(index);
+        if let Some(obstruction) = &mut self.units.unreported(index).obstruction {
+            obstruction.stopper = stopper.get();
+        }
         let retry = self.take_local_retry(index);
         let blocked = self.units[index].obstruction.map_or(0, |o| o.blocked);
         let arrival_first = blocked >= 48;
@@ -238,7 +246,7 @@ impl GameWorld {
         from: WorldPosition,
         to: WorldPosition,
         repairing_spawn: bool,
-        neighbors: &super::collision::Neighborhood<'_>,
+        neighbors: &Neighborhood<'_>,
     ) -> bool {
         let _span = self.fine_span("body_sweep");
         let clear = self.collision_sweep_impl::<true>(
@@ -247,9 +255,9 @@ impl GameWorld {
             to,
             false,
             repairing_spawn,
-            super::collision::SweepContext {
-                bounds: None,
+            SweepContext {
                 neighbors: Some(neighbors),
+                ..SweepContext::default()
             },
         );
         #[cfg(test)]
@@ -262,17 +270,27 @@ impl GameWorld {
         clear
     }
 
+    /// `around` are the bodies the steps of one decision may run into, looked up
+    /// once. A step they refuse is refused by its own sweep too; one they let
+    /// pass is swept, which also judges the bodies the unit already overlaps.
     fn neighborhood_step_clear(
         &self,
         index: usize,
         from: WorldPosition,
         to: WorldPosition,
-        neighbors: &super::collision::Neighborhood<'_>,
+        neighbors: &Neighborhood<'_>,
+        around: Option<&Around>,
     ) -> bool {
         if from == to {
             return true;
         }
         let _span = self.fine_span("avoidance_query");
+        if around.is_some_and(|around| !self.step_around_clear(index, to, around)) {
+            if let Some(full) = self.sweep_oracle(index, from, to, false, false, None) {
+                assert!(!full, "a step looked up and refused passes its sweep");
+            }
+            return false;
+        }
         self.collision_sweep_neighborhood(index, from, to, false, neighbors)
             && self.body_step_clear(self.units[index].state.kind, from, to)
     }
@@ -289,7 +307,7 @@ impl GameWorld {
         let unit = self.units[index].state;
         let from = unit.position;
         if self.config.valid_ground_position(proposed)
-            && self.local_unit_step_clear(index, from, proposed)
+            && self.straight_step_clear(index, proposed, &Stopper::new(self.last_stopper(index)))
             && self
                 .unit_position_step_clear(unit.kind, from, proposed)
                 .unwrap_or(false)
@@ -316,6 +334,13 @@ impl GameWorld {
         let yield_back = self.units[index]
             .obstruction
             .is_some_and(|o| o.blocked >= 32);
+        // A body blocked this long tries up to eight steps, most of them refused:
+        // it looks up once whom they may run into. Earlier it tries four, often
+        // with the first one free. Plain traffic may pass others by now, which
+        // only a sweep can tell.
+        let around = (yield_back && unit.task != UnitTask::Moving)
+            .then(|| self.bodies_around(index, budget as i32, &neighbors))
+            .flatten();
         // Traffic also needs the wider probes to leave fractional parking
         // wedges. Combat pursuits retain their established sidestep policy;
         // independent traffic still has no corridor-only lateral refinement.
@@ -354,7 +379,7 @@ impl GameWorld {
             );
             if next != from
                 && self.config.valid_ground_position(next)
-                && self.neighborhood_step_clear(index, from, next, &neighbors)
+                && self.neighborhood_step_clear(index, from, next, &neighbors, around.as_ref())
                 && self
                     .unit_position_step_clear(unit.kind, from, next)
                     .unwrap_or(false)
@@ -469,3 +494,6 @@ impl GameWorld {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
