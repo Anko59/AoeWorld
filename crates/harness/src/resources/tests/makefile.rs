@@ -308,3 +308,24 @@ fn every_container_that_compiles_reports_a_memory_kill() {
     }
     assert!(through_a_variable >= 40, "{through_a_variable}");
 }
+
+#[test]
+fn make_help_prints_every_line_it_holds() {
+    let output = std::process::Command::new("make")
+        .current_dir(root())
+        .args(["--no-print-directory", "help"])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let held = fs::read_to_string(root().join("make/help.mk"))
+        .unwrap()
+        .lines()
+        .filter(|line| line.starts_with("\t@echo "))
+        .count();
+    let printed = String::from_utf8(output.stdout).unwrap().lines().count();
+    assert_eq!(printed, held);
+}
