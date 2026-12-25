@@ -8,7 +8,8 @@
 //! asks Git to prune, repair or clean worktrees as a whole. It touches one worktree, `<home>/base`
 //! and nothing else, and it refuses to touch any other path.
 use super::super::BoxError;
-use super::home;
+use super::{Run, Runner, WAIT, cache, cached, home, render, short, store};
+use serde_json::Value;
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -224,6 +225,67 @@ pub(super) fn prepare(repo: &Path, home: &Path, rev: &str) -> Result<PathBuf, Bo
         )?;
     }
     Ok(checkout)
+}
+
+/// The merge base's numbers: the entry of its game state, or a build and a run. A base that
+/// cannot be built is a line, not an error: the branch's numbers are still worth showing.
+pub(super) fn side(
+    run: &Run,
+    runner: &dyn Runner,
+    (base, base_key): (&str, &str),
+    scenarios: &[String],
+) -> (Option<Value>, render::Source) {
+    let results = home::results(&run.home);
+    let started = Instant::now();
+    let found = || {
+        let entry = cache::load(&results, base_key)?;
+        let (report, source) = cached(entry, started.elapsed().as_secs_f64());
+        Some((Some(report), source))
+    };
+    if let Some(side) = found() {
+        return side;
+    }
+    let unplayable = |error: &dyn std::fmt::Display| {
+        (
+            None,
+            render::Source::Unavailable(format!(
+                "the merge base {} could not be played: {error}",
+                short(base)
+            )),
+        )
+    };
+    // The scratch worktree is shared by every checkout: one merge base at a time. Whoever held it
+    // may have stored the entry this run is after.
+    let _held = match lock(&run.home, WAIT) {
+        Ok(held) => held,
+        Err(error) => return unplayable(&error),
+    };
+    if let Some(side) = found() {
+        return side;
+    }
+    if runner.look_again(run, base, base_key)
+        && let Some(side) = found()
+    {
+        return side;
+    }
+    match runner.play_base(run, scenarios) {
+        Ok(played) => {
+            store(
+                run,
+                base_key,
+                base,
+                &played.report,
+                (played.build_seconds, played.play_seconds),
+            );
+            let source = render::Source::Played {
+                build_seconds: played.build_seconds,
+                play_seconds: played.play_seconds,
+                key: Some(base_key.to_owned()),
+            };
+            (Some(played.report), source)
+        }
+        Err(error) => unplayable(&error),
+    }
 }
 
 #[cfg(test)]

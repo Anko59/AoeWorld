@@ -186,10 +186,16 @@ fn write_output(artifact: &str) {
     }
 }
 
-/// The reference of this game state, from `dev`'s artifacts into the results cache, when there is
-/// one. A failed look is a miss.
-fn find(root: &Path, repository: &str, key: &str, results: &Path) -> bool {
-    match reference::fetch(root, repository, key, results) {
+/// The reference of the game state `key`, from `dev`'s artifacts into the results cache, when there is
+/// one (of the commit `revision` alone, when it is given). A failed look is a miss.
+pub(super) fn find(
+    root: &Path,
+    repository: &str,
+    (key, revision): (&str, Option<&str>),
+    results: &Path,
+) -> bool {
+    let gh = |arguments: &[&str]| crate::ship::gh(root, arguments);
+    match reference::fetch(&gh, repository, (key, revision), results) {
         Ok(found) => found,
         Err(error) => {
             eprintln!(
@@ -278,7 +284,7 @@ pub fn run(options: Options) -> Result<(), BoxError> {
             let look = |key: &str| {
                 repository
                     .as_deref()
-                    .is_some_and(|repository| find(&root, repository, key, &results))
+                    .is_some_and(|repository| find(&root, repository, (key, None), &results))
             };
             let known = have(&run.branch_key) || look(&run.branch_key);
             if let Some(base_key) = run.base_key.as_deref()
@@ -300,7 +306,11 @@ pub fn run(options: Options) -> Result<(), BoxError> {
             if !line.is_empty() {
                 run.notes.push(line);
             }
-            let mut outcome = execute(&run, &Real::CI, &spread)?;
+            let real = Real {
+                repository: repository.clone(),
+                ..Real::CI
+            };
+            let mut outcome = execute(&run, &real, &spread)?;
             if let Some(entry) = cache::load(&results, &run.branch_key) {
                 if outcome.fault.is_none() {
                     outcome.fault =
