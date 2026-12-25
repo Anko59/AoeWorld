@@ -1,4 +1,4 @@
-use super::fanout::{self, AI_FOG_TICKS, Built, Changed, View, build_passes};
+use super::fanout::{self, AI_FOG_TICKS, Built, Changed, View, build_for_seats};
 use super::{GameplayService, Session, deliver::deliver_on};
 use aoe_core::PlayerId;
 use aoe_protocol::GameplayServerMessage;
@@ -302,9 +302,8 @@ impl GameplayService {
             })
             .collect();
         let seat_ids: std::collections::BTreeSet<u64> = seats.keys().copied().collect();
-        let split = self.fanout_probe.split_kinds();
         let built = tokio::task::spawn_blocking(move || {
-            let built = build_passes(&world, &slots, &views, &changes, last, &seats, split);
+            let built = build_for_seats(&world, &slots, &views, &changes, last, &seats);
             built.map(|mut built| {
                 let seen =
                     fanout::observation::take_observations(&world, &slots, &mut built, &seats);
