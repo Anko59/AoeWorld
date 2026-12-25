@@ -3,6 +3,8 @@
 The root page opens the cinematic once per browser session, then the main menu.
 `?skipIntro=1` opens the menu immediately; `?play=1` opens the game directly.
 The menu's *Watch Game* opens it as a spectator ([watching](../../docs/spectator.md)).
+`?menu=1`, which a spectator who quits is sent to, shows the menu once instead of
+returning to a running match.
 Existing camera fragments also open the game directly, preserving capture links.
 When WebGPU fails on a start screen, the restart to WebGL2 adds `restart=menu` or
 `restart=setup` beside `renderer=webgl2` in the fragment. The page then returns to

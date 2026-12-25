@@ -35,6 +35,8 @@ test("the main menu offers no game that may not be watched", async ({
   );
   await page.goto("/?skipIntro=1");
   await expect(page.locator("#main-menu")).toBeVisible();
+  // The button starts disabled: ask once more, so the menu has had its answer.
+  await page.evaluate(() => fetch("/spectate").then(() => undefined));
   await expect(
     page.getByRole("button", { name: "Watch Game" }),
   ).toBeDisabled();
@@ -42,6 +44,20 @@ test("the main menu offers no game that may not be watched", async ({
 
 test("a spectator who leaves does not end the match", async ({ page }) => {
   await skirmish(page, []);
+  // The person's match goes on: a page that holds their token would resume it.
+  await page.route("**/skirmish", (route) =>
+    route.fulfill({
+      json: {
+        id: 5,
+        phase: "ready",
+        ai_available: true,
+        max_opponents: 99,
+        opponents: 3,
+        ai_hosts: 1,
+        content_hash: process.env["AOE_E2E_LANDSCAPE_HASH"],
+      },
+    }),
+  );
   // Seen as issued: leaving loads another page, which may cut the answer off.
   const stops: string[] = [];
   page.on("request", (request) => {
@@ -54,4 +70,9 @@ test("a spectator who leaves does not end the match", async ({ page }) => {
   await expect(page.locator("#connection")).toHaveText("connected");
   await quit(page);
   expect(stops).toEqual([]);
+  await expect(page).toHaveURL(/skipIntro=1$/);
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-start-state",
+    "menu",
+  );
 });

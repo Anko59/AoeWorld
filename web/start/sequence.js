@@ -75,7 +75,14 @@ export function initStartSequence({ readJson, start, cancel }) {
   let canCancel = false;
   // A tab holding a resume token first asks the server for
   // a running match (resume) before choosing the cinematic or the menu.
-  let resuming = /^[0-9a-f]{48}$/i.test(getToken() || '');
+  // A spectator who left asked for the menu, once: a later reload resumes again.
+  const address = new URL(location.href);
+  const menuAsked = address.searchParams.get('menu') === '1';
+  if (menuAsked) {
+    address.searchParams.delete('menu');
+    history.replaceState(history.state, '', address);
+  }
+  let resuming = !menuAsked && /^[0-9a-f]{48}$/i.test(getToken() || '');
   let finishResume = () => {};
   const resumeDecided = resuming
     ? new Promise(resolve => { finishResume = resolve; }) : Promise.resolve();

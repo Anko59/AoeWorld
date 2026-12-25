@@ -33,8 +33,13 @@ const levels = initLevels();
 const skirmish = initSkirmish({ readJson, tokenHeaders,
   onStatus: value => { sequence.cancelable(!['ready', 'cancelled'].includes(value.phase)); sequence.match(value); } });
 const menu = sequence.menu;
-// A spectator who leaves ends nothing, also in a browser that holds the person's token.
-sequence.menu = () => { if (!spectating()) skirmish.stop(); menu(); };
+// A spectator who leaves ends nothing, also in a browser that holds the person's
+// token: there `menu` keeps the next page from returning to the running match.
+sequence.menu = () => {
+  if (spectating()) { location.assign('/?skipIntro=1&menu=1'); return; }
+  skirmish.stop();
+  menu();
+};
 window.aoeStart = sequence;
 initSaves({ readJson, tokenHeaders, sequence, skirmish });
 // A reload during a running skirmish resumes it (web/start/README.md).
