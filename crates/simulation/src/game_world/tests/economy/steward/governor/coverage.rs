@@ -250,3 +250,54 @@ fn the_card_names_the_towns_of_its_province_nearest_first_and_the_seats_it_calls
         .find_map(|g| g.governor);
     assert_eq!(wire.map(|status| status.towns), Some(card.towns));
 }
+
+#[test]
+fn an_ordered_town_beside_a_taken_place_is_founded_once() {
+    let (mut w, first) = world_with_provinces([1, 2]);
+    let governor = governor_at(&mut w, first);
+    let near = TileCoord::new(100, 120);
+    // A House on every site of the search within eight tiles of the click.
+    for d in [0, 4, 8] {
+        for (x, y) in [
+            (0, 0),
+            (1, 0),
+            (0, 1),
+            (-1, 0),
+            (0, -1),
+            (1, 1),
+            (-1, 1),
+            (1, -1),
+            (-1, -1),
+        ] {
+            if (d == 0) != ((x, y) == (0, 0)) {
+                continue;
+            }
+            w.insert_building(
+                P0,
+                BuildingKind::House,
+                TileRect::from_xywh(near.x + x * d, near.y + y * d, 2, 2),
+                true,
+            )
+            .unwrap();
+        }
+    }
+    for x in 0..4 {
+        w.spawn_villager(
+            P0,
+            WorldPosition::from_tile_center(TileCoord::new(90 + 2 * x, 100)).unwrap(),
+        )
+        .unwrap();
+    }
+    w.issue_governor_order(P0, governor, GovernorOrder::FoundTown(near))
+        .unwrap();
+    let ticks = 30 * tick_hz(&w);
+    advance(&mut w, ticks);
+    let founded = w
+        .player_buildings_of(P0, BuildingKind::TownCenter)
+        .filter(|b| {
+            (b.footprint.min.x - near.x).abs() <= 24 && (b.footprint.min.y - near.y).abs() <= 24
+        })
+        .count();
+    assert_eq!(founded, 1, "one order, one town");
+    assert!(!w.governor_card(governor).unwrap().held_by_king);
+}

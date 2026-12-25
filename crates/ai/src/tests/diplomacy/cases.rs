@@ -412,3 +412,35 @@ fn an_outmatched_camp_requests_help_once_and_a_stronger_force_does_not_request_i
     world.units = units;
     assert!(!play_fresh(&world).1.orders.contains(&request));
 }
+
+#[test]
+fn an_attack_on_a_far_town_ends_neutrality_too() {
+    use crate::tests::fake::{building, soldier};
+    let (units, mut buildings) = base(6);
+    let town = building(501, aoe_sdk::BuildingKind::TownCenter, (200, 200));
+    let at = town.center();
+    buildings.push(town);
+    let mut world = FakeWorld::new(units, buildings);
+    let neutral = PlayerId(1);
+    world.enemies = vec![crate::view::Unit {
+        owner: neutral.0,
+        mine: false,
+        attack_target: Some(501),
+        ..soldier(800, at)
+    }];
+    world.diplomacy = Some(DiplomacyView {
+        revision: 1,
+        seats: vec![DiplomacySeat {
+            player: neutral,
+            name: None,
+            stance: DiplomaticStance::Neutral,
+            offer: AllianceOffer::None,
+        }],
+        ..Default::default()
+    });
+    let (_, orders) = play_fresh(&world);
+    assert!(orders.orders.contains(&Order::Diplomacy {
+        player: neutral,
+        stance: DiplomaticStance::Enemy,
+    }));
+}

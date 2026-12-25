@@ -229,3 +229,26 @@ fn a_governor_with_six_full_stewards_appoints_another() {
     assert!(sitting(&w, spare, UnitKind::Steward).is_some());
     assert_eq!(w.governor_card(governor).unwrap().stewards, 7);
 }
+
+#[test]
+fn a_governor_leaves_a_vassal_on_the_players_march_alone() {
+    let (mut w, first) = province_one_with_resources(40_000);
+    governor_at(&mut w, first);
+    w.insert_building(
+        P0,
+        BuildingKind::Castle,
+        TileRect::from_xywh(40, 120, 4, 4),
+        true,
+    )
+    .unwrap();
+    let at = |x, y| WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap();
+    let vassal = w.spawn_kind(P0, UnitKind::Vassal, at(46, 125)).unwrap();
+    w.issue_move(vassal, at(110, 125)).unwrap();
+    for _ in 0..(8 * tick_hz(&w)) {
+        w.advance();
+        assert!(
+            !w.economy.garrison_orders.contains_key(&vassal),
+            "the Governor overruled the player's march"
+        );
+    }
+}

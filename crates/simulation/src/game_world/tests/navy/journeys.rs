@@ -52,3 +52,33 @@ fn boarding_chooses_a_shore_reachable_by_the_ship_instead_of_the_nearest_disconn
     assert_eq!(world.transport_cargo(boat), &[passenger]);
     assert!(world.unit(boat).unwrap().position.tile_floor().x >= main_bank - 2);
 }
+
+#[test]
+fn a_second_group_called_to_the_ship_joins_the_first() {
+    let mut world = river();
+    let (west, _, east_water, _) = banks(&world);
+    let inland = TileCoord::new(west.x - 4, west.y);
+    let boat = ship(&mut world, UnitKind::TransportShip, east_water, 0);
+    let first = world.spawn_militia(PlayerId(0), at(inland)).unwrap();
+    let second = world.spawn_militia(PlayerId(0), at(inland)).unwrap();
+    world.issue_load(PlayerId(0), &[first], boat).unwrap();
+    world.issue_load(PlayerId(0), &[second], boat).unwrap();
+    advance(&mut world, 1_200);
+    assert_eq!(world.transport_cargo(boat), &[first, second]);
+}
+
+#[test]
+fn a_death_on_the_way_does_not_leave_the_others_ashore() {
+    let mut world = river();
+    let (west, _, east_water, _) = banks(&world);
+    let inland = TileCoord::new(west.x - 4, west.y);
+    let boat = ship(&mut world, UnitKind::TransportShip, east_water, 0);
+    let lost = world.spawn_militia(PlayerId(0), at(inland)).unwrap();
+    let left = world.spawn_militia(PlayerId(0), at(inland)).unwrap();
+    world.issue_load(PlayerId(0), &[lost, left], boat).unwrap();
+    advance(&mut world, 2);
+    assert!(world.transport_cargo(boat).is_empty());
+    world.kill_unit(world.lookup[&lost]);
+    advance(&mut world, 1_200);
+    assert_eq!(world.transport_cargo(boat), &[left]);
+}

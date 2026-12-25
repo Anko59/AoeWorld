@@ -8,7 +8,7 @@ use crate::config::Config;
 use crate::play::buildorder::{self, Stage};
 use crate::play::management::ManagementManager;
 use crate::roster::price;
-use crate::tests::fake::{Recorder, enemy, foreign_building, unit_of};
+use crate::tests::fake::{Recorder, building, enemy, foreign_building, unit_of};
 
 fn town_center_builds(tape: &super::Tape) -> Vec<(BuildingKind, (i32, i32))> {
     tape.orders()
@@ -232,4 +232,22 @@ fn test_saving_the_first_steward_can_begin_before_imperial_buildings_stand() {
     ManagementManager::default().save(&mut ctx, UnitKind::Steward, price(UnitKind::Steward));
     assert_eq!(ctx.spent[2], 600);
     assert_eq!(ctx.spent[0], 800);
+}
+
+#[test]
+fn a_castle_training_soldiers_is_drained_for_a_missing_general() {
+    let mut realm = kingdom(40, 1);
+    let mut castle = building(700, BuildingKind::Castle, (80, 60));
+    castle.queue_length = 1;
+    castle.queued_units = vec![UnitKind::Spearman];
+    castle.idle = false;
+    realm.push_building(castle);
+    let mut ctx = realm.ctx();
+    ManagementManager::default()
+        .recruit(&mut ctx)
+        .expect("the order budget holds");
+    assert!(
+        ctx.draining.contains(&700),
+        "the army must leave the Castle's queue to the General"
+    );
 }

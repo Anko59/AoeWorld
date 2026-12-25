@@ -30,3 +30,26 @@ fn queued_attack_move_leg_keeps_the_units_earlier_move_and_queue() {
     }
     assert_eq!(world.unit(unit).unwrap().position, at(10, 30));
 }
+
+#[test]
+fn a_patrol_turns_back_although_friends_rest_at_its_far_point() {
+    let mut world = world();
+    let guard = world
+        .spawn_kind(PlayerId(0), UnitKind::Militia, at(10, 10))
+        .unwrap();
+    for (x, y) in [(30, 10), (29, 10), (31, 10), (30, 9), (30, 11)] {
+        world
+            .spawn_kind(PlayerId(0), UnitKind::Militia, at(x, y))
+            .unwrap();
+    }
+    world.issue_patrol(PlayerId(0), guard, at(30, 10)).unwrap();
+    let (mut arrived, mut returned) = (false, false);
+    for _ in 0..3000 {
+        world.advance();
+        let x = world.unit(guard).unwrap().position.x;
+        arrived |= x >= at(27, 10).x;
+        returned |= arrived && x <= at(12, 10).x;
+    }
+    assert!(arrived, "fixture: the guard reaches the crowd");
+    assert!(returned, "the patrol goes on");
+}

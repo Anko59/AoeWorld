@@ -281,3 +281,63 @@ fn losing_an_ai_town_center_transfers_survivors_and_stock_to_its_destroyer() {
         DiplomacyMessage::Surrender
     );
 }
+
+#[test]
+fn a_captured_castles_vassal_serves_the_winner() {
+    let mut world = world();
+    let castle = world
+        .insert_building(
+            SECOND,
+            BuildingKind::Castle,
+            TileRect::from_xywh(200, 60, 4, 4),
+            true,
+        )
+        .unwrap();
+    let vassal = world
+        .spawn_kind(SECOND, UnitKind::Vassal, at(206, 62))
+        .unwrap();
+    world.issue_garrison(SECOND, vassal, castle).unwrap();
+    for _ in 0..200 {
+        world.advance();
+    }
+    assert!(world.vassal_status(vassal).is_some(), "he took his seat");
+    world.transfer_conquered_assets(SECOND, FIRST, &mut Vec::new());
+    assert_eq!(world.building(castle).unwrap().player, FIRST);
+    assert!(
+        world
+            .issue_vassal_settings(FIRST, vassal, crate::VassalSettings::new(60, 40, 50))
+            .is_ok(),
+        "the winner cannot command him"
+    );
+}
+
+#[test]
+fn a_surrendered_allys_team_bonus_ends_with_the_alliance() {
+    use crate::civilisation::CivilisationRules;
+    use aoe_core::{Seed, WorldConfig};
+    let mut world = crate::GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
+    let third = PlayerId(2);
+    // Rules are accepted only before the seat owns anything.
+    let mut rules = CivilisationRules::new(8);
+    rules.set_team_sight(UnitKind::Knight, 2);
+    world.set_civilisation_rules(SECOND, rules).unwrap();
+    let mut homes = Vec::new();
+    for (player, x, y) in [(FIRST, 30, 30), (SECOND, 190, 30), (third, 110, 100)] {
+        let rect = TileRect::from_xywh(x, y, 4, 4);
+        homes.push(
+            world
+                .insert_building(player, BuildingKind::TownCenter, rect, true)
+                .unwrap(),
+        );
+    }
+    world.set_diplomacy_ai_seats(&[SECOND]);
+    world
+        .set_diplomatic_stance(FIRST, SECOND, crate::DiplomaticStance::Ally)
+        .unwrap();
+    assert_eq!(world.team_sight(FIRST, UnitKind::Knight, 4), 6);
+    let attacker = world.spawn_militia(third, at(180, 40)).unwrap();
+    lethal_hit(&mut world, (attacker, third), homes[1]);
+    world.advance();
+    assert_eq!(world.surrendered_to(SECOND), Some(third));
+    assert_eq!(world.team_sight(FIRST, UnitKind::Knight, 4), 4);
+}
