@@ -84,6 +84,10 @@ impl GameWorld {
     /// The open orders of `player`, the oldest first.
     pub fn army_orders(&self, player: PlayerId) -> ArmyReports {
         let open = self.economy.army_orders.open.iter();
+        let leads = |general: &&EntityId| {
+            self.unit(**general)
+                .is_some_and(|g| g.hp > 0 && g.player == player)
+        };
         let own = open
             .filter(|(_, order)| order.player == player)
             .map(|(&id, order)| ArmyReport {
@@ -91,7 +95,13 @@ impl GameWorld {
                 place: order.place,
                 lines: order.lines.clone(),
                 waits: order.waits,
-                generals: order.generals.len().try_into().unwrap_or(u8::MAX),
+                generals: order
+                    .generals
+                    .iter()
+                    .filter(leads)
+                    .count()
+                    .try_into()
+                    .unwrap_or(u8::MAX),
             });
         ArmyReports(own.collect())
     }

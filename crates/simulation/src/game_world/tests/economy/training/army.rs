@@ -377,3 +377,49 @@ fn a_councillor_counts_and_keeps_his_seat() {
     assert_eq!(men.len(), 3);
     assert!(men.iter().all(|man| near(man, place, 3)));
 }
+
+/// A General whom the player sends somewhere is not free, however empty his
+/// army is; the soldiers gather without him.
+#[test]
+fn a_general_under_orders_of_the_player_is_left_alone() {
+    let (mut world, start, _) = town(10);
+    let home = at(start.x + 4, start.y + 12);
+    let general = world.spawn_kind(PLAYER, UnitKind::General, home).unwrap();
+    let place = at(start.x + 16, start.y + 16);
+    let mix = ArmyMix(vec![(MILITIA, 12)]);
+    world.issue_raise_army(PLAYER, place, &mix).unwrap();
+    let ends = [at(start.x - 16, start.y + 12), home];
+    let (mut walks, mut target) = (0, home);
+    while soldiers(&world, UnitKind::Militia).is_empty() {
+        let leader = world.unit(general).unwrap();
+        if !world.general_has_owner_order(leader) {
+            target = ends[walks % 2];
+            world.issue_general_move(PLAYER, general, target).unwrap();
+            walks += 1;
+        }
+        world.advance();
+        assert!(world.tick().0 < 5_000, "no soldier was trained");
+    }
+    let man = soldiers(&world, UnitKind::Militia).remove(0);
+    assert!(!world.economy.generals.controlled.contains_key(&man.id));
+    assert_eq!(world.army_orders(PLAYER).0[0].generals, 0);
+    let leader = world.unit(general).unwrap();
+    assert!(world.general_has_owner_order(leader), "he walks on");
+    advance(&mut world, 60);
+    let leader = world.unit(general).unwrap();
+    assert!(!near(&leader, place, 8), "he goes to {target:?}");
+}
+
+#[test]
+fn a_fallen_general_leads_nobody() {
+    let (mut world, start, _) = town(10);
+    let home = at(start.x + 4, start.y + 12);
+    let general = world.spawn_kind(PLAYER, UnitKind::General, home).unwrap();
+    let place = at(start.x + 16, start.y + 16);
+    let mix = ArmyMix(vec![(MILITIA, 12)]);
+    world.issue_raise_army(PLAYER, place, &mix).unwrap();
+    advance(&mut world, 1_300);
+    assert_eq!(world.army_orders(PLAYER).0[0].generals, 1);
+    world.kill_unit(world.lookup[&general]);
+    assert_eq!(world.army_orders(PLAYER).0[0].generals, 0);
+}

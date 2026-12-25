@@ -118,7 +118,9 @@ impl GameWorld {
                     .is_none_or(|man| self.is_ranger_scout(man.player, man.kind))
             }) && army.pending.is_empty()
                 && !army.training
-                && army.owner_march.is_none()
+                && self
+                    .unit(**id)
+                    .is_some_and(|general| !self.general_has_owner_order(general))
                 && army.state == GeneralState::Idle
                 && army.room_for(u.kind)
                 && !order.generals.contains(id)
