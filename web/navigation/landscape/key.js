@@ -17,7 +17,8 @@ export function initMapKey() {
       for (const [layer, items] of samples) for (const item of items) {
         if (item.hidden === enabled[layer]) item.hidden = !enabled[layer];
       }
-      const pixels = Math.hypot(64,32)*zoom*scale;
+      // From left to right on the screen, which is across the tiles' corners.
+      const pixels = 64*Math.SQRT2*zoom*scale;
       if (!(pixels > 0) || !Number.isFinite(pixels)) return;
       const power = 10**Math.floor(Math.log10(90/pixels));
       const span = [1,2,5,10].map(n=>n*power).find(n=>n*pixels>=55) ?? power;
@@ -25,7 +26,7 @@ export function initMapKey() {
       if (next === previous) return;
       previous = next;
       key.querySelector('i').style.width = `${span*pixels}px`;
-      key.querySelector('b').textContent = `${span.toLocaleString()} tiles`;
+      key.querySelector('b').textContent = `${span.toLocaleString()} tiles across`;
     },
   };
 }
