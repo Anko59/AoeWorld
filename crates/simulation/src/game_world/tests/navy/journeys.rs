@@ -68,6 +68,21 @@ fn a_second_group_called_to_the_ship_joins_the_first() {
 }
 
 #[test]
+fn a_group_called_on_another_shore_does_not_wait_for_the_first() {
+    let mut world = river();
+    let (west, _, east_water, east) = banks(&world);
+    let boat = ship(&mut world, UnitKind::TransportShip, east_water, 0);
+    let far = TileCoord::new(west.x - 4, west.y);
+    let near = TileCoord::new(east.x + 4, east.y);
+    let left = world.spawn_militia(PlayerId(0), at(far)).unwrap();
+    let called = world.spawn_militia(PlayerId(0), at(near)).unwrap();
+    world.issue_load(PlayerId(0), &[left], boat).unwrap();
+    world.issue_load(PlayerId(0), &[called], boat).unwrap();
+    advance(&mut world, 1_200);
+    assert_eq!(world.transport_cargo(boat), &[called]);
+}
+
+#[test]
 fn a_death_on_the_way_does_not_leave_the_others_ashore() {
     let mut world = river();
     let (west, _, east_water, _) = banks(&world);

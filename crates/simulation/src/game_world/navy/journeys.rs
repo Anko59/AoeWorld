@@ -149,14 +149,22 @@ impl GameWorld {
             && !self.embarked(id)
     }
 
-    /// Those already on their way to the ship, together with `called`; `called` alone when the
-    /// ship has no room for both.
+    /// Those already on their way to the ship who can walk to `land` too, together with `called`;
+    /// `called` alone when the ship has no room for both.
     pub(super) fn with_waiting_passengers(
         &self,
         ship: EntityId,
         player: PlayerId,
         called: &BTreeSet<EntityId>,
+        land: TileCoord,
     ) -> BTreeSet<EntityId> {
+        let walks = |id| {
+            self.unit(id).is_some_and(|u| {
+                aoe_map::LandBucket::for_radius(u.kind.collision_radius()).is_none_or(|bucket| {
+                    self.land_reachable(player, bucket, u.position.tile_floor(), land) == Ok(true)
+                })
+            })
+        };
         let mut all = called.clone();
         if let Some(job) = self.economy.transport_journeys.get(&ship)
             && !job.unloading
@@ -164,7 +172,7 @@ impl GameWorld {
             all.extend(
                 job.passengers
                     .iter()
-                    .filter(|&&id| self.may_board(player, id)),
+                    .filter(|&&id| self.may_board(player, id) && walks(id)),
             );
         }
         if all.len() > self.transport_open_seats(ship) {

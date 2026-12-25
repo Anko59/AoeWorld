@@ -280,6 +280,7 @@
   {"path": "fights.first_blows", "label": "first blows after contact", "kind": "effect", "better": "neither"},
   {"path": "fights.first_blow_wait_ticks", "label": "ticks the first blows waited", "kind": "effect", "better": "neither"},
   {"path": "fights.kills", "label": "kills", "kind": "effect", "better": "neither", "key": true},
+  {"path": "counters.building_volleys", "label": "volleys shot by towers, Castles and Town Centers", "kind": "effect", "better": "neither"},
   {"path": "fights.losses", "label": "units and buildings lost", "kind": "effect", "better": "neither"},
   {"path": "fights.combat_rewards", "label": "resources credited by combat rewards", "kind": "effect", "better": "neither"},
   {"path": "fights.counter_attacks", "label": "AI counter-attacks ordered after raids", "kind": "effect", "better": "neither"},

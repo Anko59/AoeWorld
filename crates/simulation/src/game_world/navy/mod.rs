@@ -100,11 +100,12 @@ impl GameWorld {
             let (land, water) = self
                 .boarding_shore(passengers[0].2.tile_floor(), bank)
                 .ok_or(EconomyError::InvalidTarget)?;
+            // First: the soldiers of a ferry it releases were not called by the player.
+            self.navy_player_override(transport);
             let passengers = self
-                .with_waiting_passengers(transport, player, &canonical)
+                .with_waiting_passengers(transport, player, &canonical, land)
                 .into_iter()
                 .collect();
-            self.navy_player_override(transport);
             self.queue_transport_journey(
                 transport,
                 Journey {

@@ -169,6 +169,7 @@ impl GameWorld {
             let target =
                 manual.or_else(|| self.acquire_target(&area, BuildingTargets::Ordinary).target);
             if let Some(target) = target {
+                self.route_metrics.building_volleys += 1;
                 self.combat.tower_ready.insert(
                     id,
                     self.tick.0

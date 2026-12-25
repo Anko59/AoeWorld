@@ -39,6 +39,8 @@ pub struct RouteMetrics {
     /// Ship routes that turn round land on the way.
     pub(crate) ship_courses: u64,
     pub(crate) field_steps: u64,
+    /// Volleys shot by towers, Castles and Town Centers.
+    pub(crate) building_volleys: u64,
     pub(crate) outpost_rallies: u64,
     pub(crate) outpost_relays: u64,
     pub(crate) outpost_turns: u64,

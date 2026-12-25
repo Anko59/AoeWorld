@@ -125,4 +125,5 @@ fn a_tower_keeps_its_reload_among_thousands_of_quiet_towers() {
     // 400 ticks at 20 Hz are ten reloads of two seconds.
     let (shots, _) = volleys(&mut world, firing, 400);
     assert!(shots >= 9, "{shots} volleys in ten reloads");
+    assert!(world.counters()["building_volleys"] >= 9);
 }
