@@ -290,14 +290,15 @@ export function initNavigation() {
   }
 
   window.aoeNavigation = {
-    clearGroups() {
+    clearWorld(keepGroups) {
       views.reset();
       view.actors([]);
       view.minimap([]);
       alerts.clear();
       strategic.reset();
-      groups.forEach(group => group.clear());
       groupTap = null;
+      if (keepGroups) return;
+      groups.forEach(group => group.clear());
       groupPositions.clear();
     },
     groupMembers: () => groups.reduce((count, group) => count + group.size, 0),

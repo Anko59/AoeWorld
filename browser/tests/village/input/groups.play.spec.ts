@@ -1,4 +1,4 @@
-import { expect } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { test } from "../../../server.js";
 import { inputFixture, screen, selectWorker } from "./fixture.js";
 
@@ -82,4 +82,53 @@ test("all ten control groups assign, select, extend and double-tap center", asyn
   });
   expect(retained).toEqual([[2, 3], []]);
   await expect(canvas).toBeVisible();
+});
+
+async function reconnect(page: Page) {
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await page.getByRole("button", { name: "Reconnect to server" }).click();
+  await expect(page.locator("#connection")).toHaveText("connected");
+}
+
+test("a reconnection keeps the control groups without the dead, another world starts with none", async ({
+  page,
+}, info) => {
+  test.setTimeout(90_000);
+  const { keyboard } = page;
+  const session = { world: 1, dead: [] as number[] };
+  await inputFixture(
+    page,
+    info.project.name === "webgpu" ? "webgpu" : "webgl2",
+    [],
+    false,
+    0,
+    undefined,
+    { session },
+  );
+  const members = () =>
+    page.evaluate(() =>
+      Reflect.get(window, "aoeNavigation").group(11, [], new Float64Array()),
+    );
+  await selectWorker(page);
+  await keyboard.press("Control+1");
+  await selectWorker(page, 3);
+  await keyboard.press("Shift+1");
+  expect(await members()).toEqual([2, 3]);
+  await reconnect(page);
+  await page.waitForTimeout(500);
+  expect(await members()).toEqual([2, 3]);
+  // He dies far from the camera: the first picture still tells of all others.
+  await page.evaluate(() => {
+    location.hash = "x=8400&y=8400&zoom=.6";
+  });
+  await expect(page.locator("#minimap")).toHaveAttribute(
+    "data-camera-x",
+    "8400",
+  );
+  session.dead = [3];
+  await reconnect(page);
+  await expect.poll(members).toEqual([2]);
+  session.world = 2;
+  await reconnect(page);
+  await expect.poll(members).toEqual([]);
 });

@@ -39,7 +39,7 @@ export function capture_update(canvas, pending, failed, frame, painted) {
   }
   presentations.set(canvas, values);
 }
-export function navigation_map(hash) { window.aoeNavigation?.clearGroups(); window.aoeNavigation?.map(hash); }
+export function navigation_map(hash, keepGroups) { window.aoeNavigation?.clearWorld(keepGroups); window.aoeNavigation?.map(hash); }
 export function control_group(action, selected, positions) {
   return Uint32Array.from(window.aoeNavigation?.group(action, selected, positions) ?? []);
 }
@@ -106,7 +106,7 @@ extern "C" {
         frame: u64,
         painted: bool,
     );
-    fn navigation_map(hash: &[u8]);
+    fn navigation_map(hash: &[u8], keep_groups: bool);
     pub(super) fn control_group(
         action: u32,
         selected: &[u32],
@@ -117,8 +117,9 @@ extern "C" {
     pub(super) fn gameplay_key(event: &web_sys::Event) -> u32;
 }
 
-pub(super) fn map_changed(hash: Option<[u8; 32]>) {
-    navigation_map(hash.as_ref().map_or(&[], |hash| hash.as_slice()));
+pub(super) fn map_changed(hash: Option<[u8; 32]>, keep_groups: bool) {
+    let hash = hash.as_ref().map_or(&[][..], |hash| hash.as_slice());
+    navigation_map(hash, keep_groups);
 }
 
 type Press = dyn FnMut(f64, f64, bool, bool, bool) -> u32;
