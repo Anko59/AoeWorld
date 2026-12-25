@@ -157,4 +157,15 @@ async fn a_file_is_encoded_once_and_served_from_the_cache() {
     let packed = get(address, "/fonts/packed.woff2", &gzip).await;
     assert!(packed.header("content-encoding").is_empty());
     assert_eq!(state.static_compressions(), 4);
+
+    // An asset manifest of tens of megabytes is what a client waits for at start.
+    let manifest = text(5, 20 * KIB * KIB);
+    write_at(
+        &root.path().join("web/manifest.json"),
+        &manifest,
+        1_700_000_000,
+    );
+    let sent = get(address, "/manifest.json", &gzip).await;
+    assert_eq!(sent.header("content-encoding"), ["gzip"]);
+    assert_eq!(sent.decoded(), manifest);
 }
