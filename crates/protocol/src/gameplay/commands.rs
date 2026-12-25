@@ -414,6 +414,18 @@ pub enum ClientMessage {
         vertical: bool,
         queued: bool,
     },
+    /// Raises an army at `place`: the men are trained at the producers nearest
+    /// to it and gather there, until all are trained or the order is cancelled.
+    RaiseArmyOrder {
+        sequence: u64,
+        place: WorldPosition,
+        mix: aoe_core::ArmyMix,
+    },
+    /// Ends one of the player's army orders; its men in the queues are paid back.
+    CancelArmyOrder {
+        sequence: u64,
+        order: u32,
+    },
 }
 
 pub const MAX_TRAIN_BATCH: usize = 5;

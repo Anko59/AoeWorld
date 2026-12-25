@@ -188,6 +188,7 @@
   {"path": "counters.war_camps", "label": "war camps players laid out themselves and keep", "kind": "effect", "better": "neither"},
   {"path": "counters.column_proposals", "label": "Columns deciding together before movement", "kind": "effect", "better": "neither"},
   {"path": "counters.radial_visits", "label": "AI town visits using nearest centre jurisdiction", "kind": "effect", "better": "neither"},
+  {"path": "counters.army_soldiers", "label": "soldiers trained by orders to raise an army", "kind": "effect", "better": "neither"},
   {"path": "counters.ai_plans", "label": "AI Vassal plans completed with weighted road search", "kind": "effect", "better": "neither"},
   {"path": "counters.scout_reports_shared", "label": "AI sight changes covered by an occupied sector", "kind": "effect", "better": "neither"},
   {"path": "counters.route_work_restored", "label": "route work: restored routes", "kind": "effect", "better": "neither"},
