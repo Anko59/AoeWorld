@@ -126,7 +126,7 @@ impl GameWorld {
         {
             return false;
         }
-        let Some((dest, to)) = self.nearest_steward_with_room(player, at) else {
+        let Some((dest, to)) = self.nearest_steward_with_room(player, at, &mut 0) else {
             return false;
         };
         if !self.walk_to_steward_domain(worker, to) {
@@ -283,7 +283,12 @@ impl GameWorld {
                 continue;
             }
             self.route_metrics.stray_searches += 1;
-            let Some((steward, to)) = self.nearest_steward_with_room(player, unit.position) else {
+            let mut tried = 0;
+            let span = self.steward_span("steward_stray_search");
+            let found = self.nearest_steward_with_room(player, unit.position, &mut tried);
+            drop(span);
+            self.route_metrics.stray_tiles += tried;
+            let Some((steward, to)) = found else {
                 self.route_metrics.stray_misses += 1;
                 continue;
             };
@@ -356,10 +361,12 @@ impl GameWorld {
         &self,
         player: PlayerId,
         at: WorldPosition,
+        tried: &mut u64,
     ) -> Option<(EntityId, WorldPosition)> {
         let towns = self.economy.stewards.by_player.get(&player)?;
         let towns = towns.iter().map(|(&id, &center)| (id, center));
-        self.nearest_walkable_steward(player, at, towns, |id| self.steward_has_room(id))
+        let room = |id| self.steward_has_room(id);
+        self.nearest_walkable_steward_counted(player, at, towns, room, tried)
     }
 
     /// The idle clocks as saved records.

@@ -105,6 +105,8 @@ pub struct RouteMetrics {
     /// found none, and the maps of all towns built to tell who stands outside.
     pub(crate) stray_searches: u64,
     pub(crate) stray_misses: u64,
+    /// Tiles those searches tried to walk to.
+    pub(crate) stray_tiles: u64,
     pub(crate) town_maps: u64,
     pub(crate) tree_hires: u64,
     pub(crate) wood_surveys: u64,
