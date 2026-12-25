@@ -173,7 +173,7 @@ tests and wire follow. Values are Age of Empires II: Definitive Edition's.
 | Lumber Camp | 100 wood | 35 s | 600 | 2x2 | wood drop-off |
 | Mining Camp | 100 wood | 35 s | 600 | 2x2 | gold and stone drop-off |
 | Mill | 100 wood | 35 s | 600 | 2x2 | food drop-off |
-| Farm | 60 wood | 15 s | 480 | 4x4 | 140 food, needs a Mill, walked on |
+| Farm | 60 wood | 15 s | 480 | 5x5 | 140 food, needs a Mill, walked on |
 | Barracks | 175 wood | 50 s | 1200 | 3x3 | infantry training queue |
 | Palisade Wall | 2 wood a tile | 6 s a tile | 250 | 1x1 | blocks movement |
 | Outpost | 25 wood, 5 stone | 15 s | 500 | 1x1 | line of sight 20 |

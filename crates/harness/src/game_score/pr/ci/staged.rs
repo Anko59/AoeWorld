@@ -1,6 +1,6 @@
-//! One stage of the nightly benchmark game, played alone by a `game-stage` job of CI (#1109,
-//! step 6): the stage's list names the map, and its scenario and its content join the key, so a
-//! list of another night is another game state and is never compared with this one.
+//! One stage of the nightly benchmark game, played by a `game-stage` job of CI, which plays one or
+//! two (#1109, step 6): the stage's list names the map, and its scenario and its content join the
+//! key, so a list of another night is another game state and is never compared with this one.
 use crate::game_score::stages::Stored;
 use std::{
     fs,

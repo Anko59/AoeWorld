@@ -1,6 +1,6 @@
 use super::*;
 
-fn ring_distance(rect: aoe_core::TileRect, tile: TileCoord) -> i32 {
+pub(super) fn ring_distance(rect: aoe_core::TileRect, tile: TileCoord) -> i32 {
     let dx = tile.x - tile.x.clamp(rect.min.x - 1, rect.max.x);
     let dy = tile.y - tile.y.clamp(rect.min.y - 1, rect.max.y);
     dx * dx + dy * dy

@@ -18,7 +18,7 @@ impl GameWorld {
         let origin = tree.tile;
         clear_kingdom_plot(
             &mut world,
-            TileRect::from_xywh(origin.x - 31, origin.y - 24, 31, 44),
+            TileRect::from_xywh(origin.x - 31, origin.y - 24, 31, 50),
         )?;
         let castle_at = TileCoord::new(origin.x - 25, origin.y - 20);
         let castle = kingdom_building(&mut world, BuildingKind::TownCenter, castle_at)?;
@@ -41,24 +41,25 @@ impl GameWorld {
             TileCoord::new(origin.x - 5, origin.y - 7),
         )?;
         let mut farms = Vec::new();
-        for (dx, dy) in [(-7, 0), (-16, 12), (-25, 0)] {
+        for (dx, dy) in [(-9, 1), (-24, 1), (-16, 16)] {
             let at = TileCoord::new(origin.x + dx, origin.y + dy);
             kingdom_building(&mut world, BuildingKind::Mill, at)?;
+            // A Mill of 2x2 tiles in the middle of its ring of 5x5 fields.
             for (x, y) in [
-                (-4, -4),
-                (0, -4),
-                (4, -4),
-                (-4, 0),
-                (4, 0),
-                (-4, 4),
-                (0, 4),
+                (-6, -6),
+                (-1, -6),
+                (4, -6),
+                (-6, -1),
+                (4, -1),
+                (-6, 4),
+                (-1, 4),
                 (4, 4),
             ] {
                 if farms.len() == 20 {
                     break;
                 }
                 let at = TileCoord::new(at.x + x, at.y + y);
-                // A 4x4 field may not fit the terrain at every grid spot; the
+                // A field may not fit the terrain at every grid spot; the
                 // demo keeps the spots that do.
                 let Ok(farm) = kingdom_building(&mut world, BuildingKind::Farm, at) else {
                     continue;

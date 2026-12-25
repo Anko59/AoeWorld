@@ -304,9 +304,12 @@ perf-late-game-steps:
 	@$(RESOURCE_RUN) docker run --rm --init $(JOB_ENV) $(RESOURCE_CAP) --user $(UID):$(GID) --group-add $(shell stat -L -c %g /var/run/docker.sock) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) -v /var/run/docker.sock:/var/run/docker.sock -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --release --locked -p aoe-harness -- perf-late-game $(AOE_LATE_GAME_ARGS)
 
 # The performance job's gate: the optimized gzip client bundle against baselines/perf/wasm.json
-# (reports/perf/bundle.json, which the performance comment and release-build read).
+# (reports/perf/bundle.json, which the performance comment and release-build read). It compares sizes, so
+# the debug harness will do. In CI, when the Rust cache of the leg is not exact, the job is about to save a
+# new one for `game-stage`: the release build then fills it with that harness's dependencies.
 perf-bundle: perf-wasm-size job-bootstrap
-	@$(DOCKER_RUN) cargo run --release --locked -p aoe-harness -- perf-bundle
+	@$(if $(filter true,$(GITHUB_ACTIONS)),$(if $(filter true,$(RUST_CACHE_EXACT)),,$(DOCKER_RUN) cargo build --release --locked -p aoe-harness))
+	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- perf-bundle
 
 perf-full: resource-bootstrap
 	@$(RESOURCE_LONG) perf-full -- $(MAKE) --no-print-directory perf-full-admitted

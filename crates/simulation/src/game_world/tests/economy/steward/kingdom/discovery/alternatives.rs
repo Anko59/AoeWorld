@@ -150,7 +150,7 @@ fn alternative_fixture(kind: ResourceKind, bad_count: usize, layout: Layout) -> 
         },
     );
     let mill = building(BuildingKind::Mill, TileCoord::new(start.x + 3, start.y - 1));
-    // A 4x4 Farm whose centre (its gather tile) is still `start`.
+    // A 5x5 Farm whose centre (its gather tile) is still `start`.
     let farm = building(BuildingKind::Farm, TileCoord::new(start.x - 2, start.y - 2));
     let footprint = w.building(town_center).unwrap().footprint;
     let center = TileCoord::new(footprint.min.x + 2, footprint.min.y + 2);
