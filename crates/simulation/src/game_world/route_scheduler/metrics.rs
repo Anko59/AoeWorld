@@ -260,7 +260,7 @@ pub trait PlanningProbe: std::fmt::Debug + Send + Sync {
 /// The rest split a real tick's movement: the parallel proposals, the groups,
 /// and the attack searches that run on the tick thread. The index span
 /// measures presence-bucket relocation, not spatial queries.
-pub const PLANNING_SPANS: [&str; 20] = [
+pub const PLANNING_SPANS: [&str; 22] = [
     "plan_serve",
     "plan_fast",
     "plan_fair",
@@ -281,6 +281,8 @@ pub const PLANNING_SPANS: [&str; 20] = [
     "columns_look",
     "columns_propose",
     "columns_apply",
+    "engage_look",
+    "engage_resume",
 ];
 
 impl GameWorld {

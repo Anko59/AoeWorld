@@ -1,7 +1,7 @@
 //! Idle acquisition and stance control; controller ownership is irrelevant.
 use super::{
     MELEE_RANGE_SUBUNITS,
-    targeting::{BuildingTargets, TargetArea},
+    targeting::{BuildingTargets, Look, TargetArea},
     tick::Goal,
 };
 use crate::{EconomyError, GameWorld, UnitKind, UnitTask};
@@ -387,7 +387,8 @@ impl GameWorld {
 
     /// Fight the next contact before rejoining the march.
     pub(crate) fn probe_for_resume_target(
-        &mut self,
+        &self,
+        look: &mut Look,
         id: EntityId,
         after_building: bool,
     ) -> Option<EntityId> {
@@ -401,7 +402,7 @@ impl GameWorld {
         } else {
             BuildingTargets::Unit
         };
-        self.acquire_target(&area, buildings).target
+        self.acquire_target_in(look, &area, buildings).target
     }
 
     pub(crate) fn begin_autonomous_attack(

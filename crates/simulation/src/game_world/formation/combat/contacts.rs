@@ -1,5 +1,7 @@
 //! Find opponents in the path of a marching formation.
 use super::*;
+use crate::game_world::combat::targeting::refusals::Refusals;
+
 impl GameWorld {
     /// After a breach keep advancing toward visible defenders on the
     /// march, but resume raiding as soon as the way ahead is clear.
@@ -8,7 +10,7 @@ impl GameWorld {
         player: PlayerId,
         from: WorldPosition,
         destination: WorldPosition,
-        units: &mut Contacts,
+        units: &Sightings,
     ) -> bool {
         let tile = from.tile_floor();
         let r = LOOK_MARGIN_TILES;
@@ -16,9 +18,9 @@ impl GameWorld {
             .clamp(self.config.width_tiles, self.config.height_tiles);
         let remaining = Goal::Unit(from, 0).distance_squared(destination);
         look_chunks(area, SPATIAL_CHUNK_TILES).any(|chunk| {
-            let (cells, contacts) = units
-                .entry(chunk)
-                .or_insert_with(|| self.formation_unit_contacts(player, chunk));
+            let Some((cells, contacts)) = self.sighting(units, player, chunk) else {
+                return false;
+            };
             *cells & cell_mask(chunk, area) != 0
                 && contacts.iter().any(|&(_, goal)| {
                     goal.distance_squared(from)
@@ -30,11 +32,12 @@ impl GameWorld {
 
     pub(super) fn reachable_group_contact(
         &self,
+        refusals: &mut Refusals,
         id: EntityId,
         contacts: &mut Vec<(bool, i64, EntityId)>,
     ) -> Option<EntityId> {
         let &(_, _, first) = contacts.iter().min()?;
-        if self.attack_spot_free(id, first) {
+        if self.attack_spot_among(refusals, id, first) {
             return Some(first);
         }
         contacts.sort_unstable();
@@ -42,7 +45,7 @@ impl GameWorld {
         contacts
             .iter()
             .map(|&(_, _, enemy)| enemy)
-            .find(|&enemy| enemy != first && self.attack_spot_free(id, enemy))
+            .find(|&enemy| enemy != first && self.attack_spot_among(refusals, id, enemy))
             .or_else(|| {
                 contacts
                     .iter()
@@ -52,8 +55,6 @@ impl GameWorld {
             })
     }
 
-    /// Every visible living enemy unit in `chunk`; none at all is read where
-    /// the presence summary shows no other player.
     /// Whether any other player's unit or building stands in a chunk within
     /// `LOOK_MARGIN_TILES` of a member: with none, the look would find
     /// nothing, so a group far from everyone skips it (#1524 W1 slice 3).
@@ -93,11 +94,20 @@ impl GameWorld {
         })
     }
 
-    pub(super) fn formation_unit_contacts(
+    /// The enemies `player` sees in `chunk`, one of those `releases` laid out.
+    pub(super) fn sighting<'a>(
         &self,
+        units: &'a Sightings,
         player: PlayerId,
         chunk: ChunkCoord,
-    ) -> (u16, Vec<(EntityId, Goal)>) {
+    ) -> Option<&'a Sighting> {
+        let seen = units.get(&(player, chunk))?;
+        Some(seen.get_or_init(|| self.formation_unit_contacts(player, chunk)))
+    }
+
+    /// Every visible living enemy unit in `chunk`; none at all is read where
+    /// the presence summary shows no other player.
+    fn formation_unit_contacts(&self, player: PlayerId, chunk: ChunkCoord) -> Sighting {
         let mut out = (0, Vec::new());
         if !self.enemies_present(&self.chunks.presence, chunk, player) {
             return out;
