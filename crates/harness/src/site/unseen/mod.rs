@@ -21,7 +21,7 @@ const SIDES: usize = 4;
 const CELLS: usize = 24;
 const TEXT: usize = 200;
 
-/// One thing compared, with one number per run.
+/// One thing compared.
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(default)]
 pub(crate) struct Figure {
@@ -30,8 +30,12 @@ pub(crate) struct Figure {
     pub(crate) unit: String,
     /// One of the few its scenario is judged by.
     pub(crate) main: bool,
+    /// One number per run that has one: men who never arrive have no arrival time.
     pub(crate) watched: Vec<f64>,
     pub(crate) unwatched: Vec<f64>,
+    /// The runner's means, watched then unwatched, over the pairs of runs where
+    /// both have a number. The gap is between these, not between the runs above.
+    pub(crate) means: [f64; 2],
     /// Unwatched against watched, in percent of the watched mean; none where that is 0.
     pub(crate) gap_pct: Option<f64>,
     /// How far watched runs of the same start lie from each other, in percent of the mean.
@@ -164,10 +168,6 @@ impl Scenario {
     }
 }
 
-pub(crate) fn mean(runs: &[f64]) -> f64 {
-    runs.iter().sum::<f64>() / runs.len().max(1) as f64
-}
-
 /// `new` rows, and the `stored` ones they replace as the latest of their
 /// scenario, cut down to what the chart over time needs.
 pub(crate) fn with_older_slim(stored: &[Row], new: Vec<Row>) -> Vec<Row> {
@@ -186,8 +186,8 @@ pub(crate) fn with_older_slim(stored: &[Row], new: Vec<Row>) -> Vec<Row> {
             let mut scenario = old.scenario;
             scenario.places = None;
             for figure in &mut scenario.figures {
-                figure.watched = vec![mean(&figure.watched)];
-                figure.unwatched = vec![mean(&figure.unwatched)];
+                let [watched, unwatched] = figure.means;
+                (figure.watched, figure.unwatched) = (vec![watched], vec![unwatched]);
             }
             let mut row = row.clone();
             row.insert("scenario".into(), json!(scenario));
