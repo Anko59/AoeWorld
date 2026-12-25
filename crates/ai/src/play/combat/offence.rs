@@ -244,7 +244,7 @@ impl CombatManager {
             points = vec![clamp_tile(aim, size, 3)];
         }
         let leg = |index: usize| clamp_tile(points[index % points.len()], size, 3);
-        let mut target = ctx.unrefused(leg(ctx.board.search_index));
+        let mut target = leg(ctx.board.search_index);
         if dist(middle, target) <= 10.0 {
             if countering {
                 end_counter_search(ctx);
@@ -252,7 +252,7 @@ impl CombatManager {
             }
             ctx.board.search_index += 1;
             ctx.board.bump("search_legs");
-            target = ctx.unrefused(leg(ctx.board.search_index));
+            target = leg(ctx.board.search_index);
         }
         if self.stalled(ctx, middle, target) {
             if countering {

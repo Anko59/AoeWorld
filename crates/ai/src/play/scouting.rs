@@ -14,34 +14,31 @@ use crate::view::Tile;
 
 /// Pick a public destination and let the server plan the full route.
 pub fn mission_destination(ctx: &Context<'_>, goal: Tile) -> Option<Tile> {
-    for radius in [0, 2, 4, 8] {
-        let offsets = if radius == 0 {
-            vec![(0, 0)]
-        } else {
-            vec![
-                (radius, 0),
-                (-radius, 0),
-                (0, radius),
-                (0, -radius),
-                (radius, radius),
-                (-radius, radius),
-                (radius, -radius),
-                (-radius, -radius),
-            ]
-        };
-        for (dx, dy) in offsets {
-            let tile = clamp_tile((goal.0 + dx, goal.1 + dy), ctx.world.map_size(), 3);
-            if ctx.board.bad_moves.contains(&tile) {
-                continue;
-            }
-            if ctx.world.visibility(tile) == Visibility::Unexplored
+    plausible_destinations(ctx, goal).find(|tile| !ctx.board.bad_moves.contains(tile))
+}
+
+/// The goal and the tiles around it that are not known to be blocked, the
+/// nearest ring first. The server may have refused some of them.
+pub fn plausible_destinations(ctx: &Context<'_>, goal: Tile) -> impl Iterator<Item = Tile> {
+    let ring = |radius: i32| {
+        [
+            (radius, 0),
+            (-radius, 0),
+            (0, radius),
+            (0, -radius),
+            (radius, radius),
+            (-radius, radius),
+            (radius, -radius),
+            (-radius, -radius),
+        ]
+    };
+    std::iter::once((0, 0))
+        .chain([2, 4, 8].into_iter().flat_map(ring))
+        .map(move |(dx, dy)| clamp_tile((goal.0 + dx, goal.1 + dy), ctx.world.map_size(), 3))
+        .filter(move |&tile| {
+            ctx.world.visibility(tile) == Visibility::Unexplored
                 || ctx.world.passable(tile) != Some(false)
-            {
-                return Some(tile);
-            }
-        }
-    }
-    None
+        })
 }
 
 #[derive(Clone, Copy, Debug, Default)]
