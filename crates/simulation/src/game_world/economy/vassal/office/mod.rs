@@ -4,6 +4,7 @@ use crate::game_world::office::worker::map_due;
 use crate::{Goal, Intent, OfficeAlert, OfficeId, OfficeRank, OfficeReport, OfficeThreat};
 
 mod demo;
+mod main_roads;
 mod march;
 mod members;
 mod orders;

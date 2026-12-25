@@ -1,8 +1,8 @@
 name: Share the harness build with the run
 description: >-
   Upload the debug harness this job compiled, with cargo's records of it, for the other jobs of the same
-  run (docs/ci-cache.md). `rust-cache-restore` unpacks it. Only the workspace crates' own artifacts go in:
-  the dependencies come from the leg's cache.
+  run (docs/ci-cache.md). `rust-cache-restore` unpacks it. The workspace crates' own artifacts go in, and
+  blake3; the other dependencies come from the leg's cache.
 runs:
   using: composite
   steps:
@@ -12,8 +12,16 @@ runs:
       run: |
         set -euo pipefail
         git rev-parse 'HEAD^{tree}' > target/debug/aoe-harness-tree
+        # blake3 too: its build script lists its C files in the order the disk gives them, cargo records that
+        # order, and the crates built on another leg's record would all compile again. It takes the date of the
+        # oldest workspace crate: newer than the libraries of any leg's cache, which it is built on, and not
+        # newer than the crates built on it. Otherwise cargo calls one of them stale.
+        oldest=$(find target/debug/deps -name 'libaoe_*' -printf '%T@ %p\n' | sort -n | sed -n '1s/^[^ ]* //p')
+        find target/debug/{.fingerprint,build,deps} \( -path '*/blake3-*' -o -path '*/libblake3-*' \) \
+          -exec touch --no-dereference --reference="$oldest" {} +
         find target/debug/aoe-* target/debug/.fingerprint/aoe-* target/debug/build/aoe-* \
-          target/debug/deps/aoe_* target/debug/deps/libaoe_* -prune -print0 |
+          target/debug/deps/aoe_* target/debug/deps/libaoe_* target/debug/.fingerprint/blake3-* \
+          target/debug/build/blake3-* target/debug/deps/blake3-* target/debug/deps/libblake3-* -prune -print0 |
           tar --null --files-from=- --create --file - | zstd -q -T0 -3 -o "$RUNNER_TEMP/harness-build.tar.zst"
         du -h "$RUNNER_TEMP/harness-build.tar.zst"
     - if: steps.pack.outcome == 'success'
