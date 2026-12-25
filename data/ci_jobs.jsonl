@@ -250,5 +250,5 @@
 {"day":"2026-12-25","id":"2026-12-25|game-stage (late)","job":"game-stage (late)","jobs":14,"median_minutes":16.0}
 {"day":"2026-12-25","id":"2026-12-25|game-stage (middle)","job":"game-stage (middle)","jobs":2,"median_minutes":11.4}
 {"day":"2026-12-25","id":"2026-12-25|static (checks)","job":"static (checks)","jobs":14,"median_minutes":5.1}
-{"day":"2026-12-25","id":"2026-12-25|static (unit)","job":"static (unit)","jobs":13,"median_minutes":21.6}
+{"day":"2026-12-25","id":"2026-12-25|static (unit)","job":"static (unit)","jobs":14,"median_minutes":19.9}
 {"day":"2026-12-25","id":"2026-12-25|target-performance","job":"target-performance","jobs":14,"median_minutes":8.2}
