@@ -12,7 +12,7 @@ function card(civ) {
   button.className = 'civilisation-card';
   button.dataset.civilisationId = civ ? String(civ.id) : '';
   if (civ) button.append(civilisationEmblem(civ));
-  button.append(make('strong', civ?.name ?? 'Homeland'), make('span', civ ? civ.summary : 'The civilisation nearest the start'));
+  button.append(make('strong', civ?.name ?? 'Homeland'), make('span', civ ? civ.summary : 'A civilisation from near the start'));
   return { button, search: [civ?.name ?? 'Homeland', civ?.summary].filter(Boolean).join(' ').toLocaleLowerCase() };
 }
 

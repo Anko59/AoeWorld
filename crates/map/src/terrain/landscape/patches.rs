@@ -14,6 +14,8 @@
 //! to the four neighboring nodes. They are cleared only inside the
 //! large-forest domain (lobes plus an 8-tile apron), so every large forest is
 //! crossed by open corridors while smaller forests and groves stay solid.
+//! Behind a solid rim a large forest is thinned by clearings on a 40-tile
+//! lattice, joined by narrow paths: about half of the inside is open ground.
 //!
 //! Stands, glades and trails share one continuously warped world coordinate
 //! space (64- and 20-tile lattices, at most 15 tiles per axis); nothing is
@@ -37,7 +39,9 @@ const GROVE_REACH: i64 = 24;
 const EDGE_WIDTH: i64 = 2;
 const CORE_DENSITY: u16 = 900;
 const EDGE_DENSITY: u16 = 650;
-const SAVANNA_DENSITY: u16 = 80;
+const SAVANNA_DENSITY: u16 = 90;
+/// Solid rim of a large forest, outside its clearings.
+const RIM: i64 = 6;
 const DIRECTIONS: [(i64, i64); 8] = [
     (1000, 0),
     (707, 707),
@@ -318,6 +322,7 @@ impl Patches {
         let (wx, wy) = self.warped(x, y);
         let (cx, cy) = (wx.div_euclid(CELL_TILES), wy.div_euclid(CELL_TILES));
         let (mut zone, mut domain, mut glade) = (Zone::Exterior, false, false);
+        let (mut large, mut deep) = (false, false);
         for my in cy - 1..=cy + 1 {
             for mx in cx - 1..=cx + 1 {
                 let node = self.node(mx, my);
@@ -336,6 +341,8 @@ impl Patches {
                         zone = Zone::Edge;
                     }
                     domain |= forest.large && distance <= (radius + APRON).pow(2);
+                    large |= forest.large && distance <= radius.pow(2);
+                    deep |= forest.large && distance <= (radius - RIM).max(0).pow(2);
                 }
                 // A glade, or the narrow path linking it to the hub at the node.
                 glade |= forest.glades.iter().any(|(px, py, radius)| {
@@ -351,7 +358,7 @@ impl Patches {
             Stand::Forest
         };
         if domain {
-            if glade {
+            if glade || (large && self.clearing(wx, wy, deep)) {
                 return Ok((Zone::Exterior, stand, Opening::Glade));
             }
             if corridor || self.trail(wx, wy) {
@@ -411,12 +418,13 @@ impl Patches {
         mix(self.key ^ mix(domain) ^ mix(x as u64) ^ mix(y as u64 ^ 0xd1b5_4a32_d192_ed03))
     }
 }
-/// Grove presence per thousand lattice cells: none without wildness, rising
-/// with it, then giving way to forests so the most forested regions keep
-/// open ground.
+/// Grove presence per thousand lattice cells: none without wildness, over a
+/// tenth where a little is left (steppe and farmland need wood too), rising
+/// with it, then giving way to forests so the most forested regions keep open
+/// ground.
 fn grove_presence(wildness: i64) -> i64 {
     match wildness {
-        ..300 => wildness.max(0),
+        ..300 => (wildness.max(0) * 3).min(100 + wildness * 2 / 3),
         300..500 => 300 + (wildness - 300) * 120 / 200,
         _ => 420 - (wildness.min(1000) - 500) * 120 / 500,
     }

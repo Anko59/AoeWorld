@@ -32,6 +32,12 @@ fn world(buildings: Vec<GameplayBuildingState>) -> World {
     world
 }
 
+/// The way out of the yard for soldiers worth more than any.
+fn out(world: &World, price: &dyn Fn(BuildingKind) -> Option<u32>) -> Option<(EntityId, u32)> {
+    let way = world.way_out(&[(YARD, 1_000)], price);
+    way.map(|(_, building, cost)| (building, cost))
+}
+
 fn price(kind: BuildingKind) -> Option<u32> {
     match kind {
         BuildingKind::House => Some(75),
@@ -51,16 +57,41 @@ fn a_yard_between_buildings_is_closed_until_one_of_them_falls() {
     assert_eq!(closed, [tiles.to_vec()]);
     world.buildings.remove(&EntityId(12));
     assert!(world.closed_grounds(&[inside, outside, YARD]).is_empty());
-    assert_eq!(world.way_out(YARD, &price), None, "it is open already");
+    assert_eq!(out(&world, &price), None, "it is open already");
 }
 
 #[test]
 fn the_way_out_takes_the_cheapest_own_building_and_no_other_player_s() {
     let world = world(yard());
-    assert_eq!(world.way_out(YARD, &price), Some((EntityId(10), 75)));
+    assert_eq!(out(&world, &price), Some((EntityId(10), 75)));
     let no_house = |kind| price(kind).filter(|_| kind != BuildingKind::House);
-    assert_eq!(world.way_out(YARD, &no_house), Some((EntityId(11), 150)));
-    assert_eq!(world.way_out(YARD, &|_| None), None);
+    assert_eq!(out(&world, &no_house), Some((EntityId(11), 150)));
+    assert_eq!(out(&world, &|_| None), None);
+}
+
+#[test]
+fn the_first_place_whose_soldiers_are_worth_the_way_is_opened() {
+    // A second yard, shut in by a Castle and three Mills.
+    let mut buildings = yard();
+    buildings.extend([
+        placed(30, ME, BuildingKind::Castle, [79, 78, 4, 2]),
+        placed(31, ME, BuildingKind::Mill, [79, 82, 4, 2]),
+        placed(32, ME, BuildingKind::Mill, [78, 80, 2, 2]),
+        placed(33, ME, BuildingKind::Mill, [82, 80, 2, 2]),
+    ]);
+    let world = world(buildings);
+    let other = TileCoord::new(80, 80);
+    let open = TileCoord::new(10, 10);
+    let way = |places: &[(TileCoord, u32)]| world.way_out(places, &price);
+    assert_eq!(way(&[]), None);
+    assert_eq!(way(&[(open, 900), (other, 149), (YARD, 74)]), None);
+    let first = way(&[(other, 149), (YARD, 75)]);
+    assert_eq!(first, Some((1, EntityId(10), 75)));
+    let first = way(&[(other, 150), (YARD, 75)]);
+    assert_eq!(
+        first.map(|(number, _, cost)| (number, cost)),
+        Some((0, 150))
+    );
 }
 
 #[test]
@@ -82,7 +113,7 @@ fn a_way_out_through_a_second_closed_yard_counts_both_walls() {
         BuildingKind::Mill => Some(151),
         kind => price(kind),
     };
-    assert_eq!(world.way_out(YARD, &dear_mill), Some((EntityId(10), 150)));
+    assert_eq!(out(&world, &dear_mill), Some((EntityId(10), 150)));
 }
 
 #[test]

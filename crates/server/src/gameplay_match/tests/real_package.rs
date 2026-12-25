@@ -1,6 +1,6 @@
 //! Village placement on the real 16,000-tile France package (local assets).
 //! Skipped when the package is not present, as in CI.
-use super::super::seats::place_villages_observed;
+use super::super::seats::{Plan, place_villages_observed};
 use super::super::*;
 use crate::map_store::PageResidency;
 use aoe_simulation::GameWorld;
@@ -34,10 +34,12 @@ fn france_hundred_seats_place_within_twenty_seconds() {
     let started = std::time::Instant::now();
     let mut rows = Vec::new();
     let partial_before = world.partial_starting_kits();
+    let Ok(plan) = Plan::new(&world, 100, None, &|| false) else {
+        panic!("France has room for 100 seats");
+    };
     let placed = place_villages_observed(
         &mut world,
-        100,
-        None,
+        &plan,
         &AtomicUsize::new(0),
         &|| false,
         &mut super::super::seats::default_rules,
@@ -83,10 +85,12 @@ fn france_starts_vary_by_seed_and_use_large_land_masses() {
         };
         eprintln!("France land masses: {}", masses.count());
         let mut tiles = Vec::new();
+        let Ok(plan) = Plan::new(&world, 100, Some(seed), &|| false) else {
+            panic!("France has room for 100 seats");
+        };
         let placed = place_villages_observed(
             &mut world,
-            100,
-            Some(seed),
+            &plan,
             &AtomicUsize::new(0),
             &|| false,
             &mut super::super::seats::default_rules,

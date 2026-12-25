@@ -298,7 +298,8 @@ coarse lattice is a preference, not a claim of a certified route between samples
 
 Natural ore patches use one jittered cluster per 384×192 tiles for gold and
 192×96 for stone (at most eight candidates per cell, before terrain/access
-filtering). A gold patch holds 2–4 tiles, since gold never runs out (#2112);
+filtering). A quarter of the gold cells have no patch; the others hold 2–4
+tiles, since gold never runs out (#2112);
 forage and stone patches hold 4–8. Each gold tile takes five miners
 (`GOLD_MINERS_PER_TILE`); a sixth is sent to a free gold tile nearby or refused the order.
 Decorative rocks retain relief influence, with less lowland dirt

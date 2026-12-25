@@ -13,7 +13,7 @@ pub(super) fn appearance(base: Tile, density: DensitySample) -> LandscapeAppeara
         Biome::Temperate => EcologicalPalette::Temperate,
         Biome::Boreal => EcologicalPalette::Boreal,
         Biome::Tropical => EcologicalPalette::Tropical,
-        Biome::Woodland => EcologicalPalette::DryScrub,
+        Biome::Woodland | Biome::Steppe => EcologicalPalette::DryScrub,
         Biome::Savanna => EcologicalPalette::Savanna,
         _ => EcologicalPalette::Treeless,
     };

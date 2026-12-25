@@ -34,7 +34,7 @@ pub struct ArtReport {
 }
 
 /// DAT units drawn for managers (`aoe_core::manager_art`, pinned by `real_all_unit_manager_art_*`).
-const MANAGER_ART_UNITS: [i16; 5] = [434, 125, 1572, 1180, 1035];
+const MANAGER_ART_UNITS: [i16; 9] = [434, 125, 1572, 1180, 1035, 1186, 1687, 702, 1036];
 
 pub fn import(
     install: &Path,

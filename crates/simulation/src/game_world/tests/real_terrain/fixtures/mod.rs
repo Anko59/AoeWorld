@@ -16,6 +16,8 @@ pub use measurement::{
 #[cfg(test)]
 pub(crate) use pages::FLAT_SEED;
 pub(crate) use pages::flat_fixture;
+#[cfg(test)]
+pub(crate) use pages::flat_fixture_seeded;
 
 mod bridges;
 mod environment;

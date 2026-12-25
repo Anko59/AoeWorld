@@ -1,4 +1,4 @@
-pub(crate) use crate::game_world::terrain_fixtures::flat_fixture;
+pub(crate) use crate::game_world::terrain_fixtures::{flat_fixture, flat_fixture_seeded};
 
 /// Survey legal build sites without leaving an observer that could mask
 /// construction sight. Economy fixtures still place through ordinary orders.

@@ -93,7 +93,7 @@ async fn with_the_python_runtime_no_seat_is_played_in_process() {
 
 #[tokio::test]
 async fn the_rust_ai_gathers_and_trains_villagers_inside_the_server() {
-    let state = match_state(7).await;
+    let state = match_state(21).await;
     let gameplay = state.gameplay.read().await.clone();
     let mut seats = SteppedSeats::new(&state, &gameplay).await;
     assert_eq!(seats.len(), 2, "both AI slots, not the person's");

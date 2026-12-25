@@ -2,14 +2,44 @@
 use super::overflow::Refused;
 use super::*;
 use crate::game_world::movement_step::settling::GIVE_UP_AFTER_TICKS;
+use std::collections::{BTreeSet, VecDeque};
 
 /// Places already given, by tile.
-pub(super) type Given = BTreeMap<TileCoord, Vec<(WorldPosition, i32)>>;
+pub(super) type Given = BTreeMap<TileCoord, Vec<Place>>;
+
+pub(super) struct Place {
+    at: WorldPosition,
+    radius: i32,
+    hold: Hold,
+}
+
+/// How firmly a place is held against a comrade who cannot leave the ground
+/// it stands on.
+#[derive(Clone, Copy, PartialEq)]
+enum Hold {
+    /// Given in this round to the member of this index, who can get another.
+    Round(usize),
+    /// Another member's from before, still on its way there.
+    Before,
+    /// Somebody stays there, or found no room and heads there all the same.
+    Stays,
+}
+
+impl Place {
+    fn overlaps(&self, point: WorldPosition, radius: i32) -> bool {
+        path::squared(point, self.at) < i64::from(radius + self.radius + 8).pow(2)
+    }
+}
+
+fn tiles_around(tile: TileCoord) -> impl Iterator<Item = TileCoord> {
+    (-1..=1).flat_map(move |dy| (-1..=1).map(move |dx| TileCoord::new(tile.x + dx, tile.y + dy)))
+}
 
 impl GameWorld {
     /// Members whose own slot is usable keep it. Only then do the others get
     /// ground: beside their slot, or else around the goal. Served in one
     /// round, a blocked flank took the open slots of the comrades after it.
+    /// Returns the members for whom there was no room at all.
     pub(super) fn give_places(
         &self,
         group: &mut Group,
@@ -17,11 +47,11 @@ impl GameWorld {
         largest: UnitKind,
         mut given: Given,
         shared: &mut Grounds,
-    ) {
+    ) -> BTreeSet<usize> {
         let goal_at = group.destination;
         let first = &self.units[self.lookup[&group.members[0].id]];
         let (player, leader) = (first.state.player, first.formation);
-        let mut displaced = Vec::new();
+        let mut displaced = VecDeque::new();
         for (at, offset) in assignments {
             self.group_work.members(1);
             let kind = self.units[self.lookup[&group.members[at].id]].state.kind;
@@ -31,16 +61,17 @@ impl GameWorld {
             // back along the line to the last point it can reach directly.
             let base = self.slot_reach(kind, goal_at, desired);
             if base == desired && self.place_free(group, kind, base, &given) {
-                self.give_place(group, at, offset, base, &mut given);
+                self.give_place(group, at, offset, base, Hold::Round(at), &mut given);
             } else {
-                displaced.push((at, offset, kind, base));
+                displaced.push_back((at, offset, kind, base));
             }
         }
         // The ground the widest body can walk serves everybody. Where that is
         // full, a narrower one still gets what only it can reach.
         let mut grounds = vec![overflow::Overflow::new(largest, goal_at.tile_floor())];
-        for (at, offset, kind, base) in displaced {
-            let place = SLOT_SHIFTS
+        let mut without_room = BTreeSet::new();
+        while let Some((at, offset, kind, base)) = displaced.pop_front() {
+            let found = SLOT_SHIFTS
                 .iter()
                 .map(|&(x, y)| WorldPosition::new(base.x + x * 1024, base.y + y * 1024))
                 .find(|&point| {
@@ -62,20 +93,54 @@ impl GameWorld {
                     }
                     self.group_work.overflow(u64::from(place.is_some()));
                     place
-                })
-                .unwrap_or_else(|| {
-                    // No room is left on the ground around the goal: a soldier
-                    // on it stays where it stands. One who cannot walk to that
-                    // ground heads for the goal, as far as it gets.
-                    let stands = self.units[self.lookup[&group.members[at].id]]
-                        .state
-                        .position;
-                    let tile = stands.tile_floor();
-                    let here = grounds.iter().any(|g| g.holds(shared, tile));
-                    if here { stands } else { base }
                 });
-            self.give_place(group, at, offset, place, &mut given);
+            if let Some(place) = found {
+                self.give_place(group, at, offset, place, Hold::Round(at), &mut given);
+                continue;
+            }
+            // No room is left on the ground around the goal: a soldier on it
+            // stays where it stands, and a comrade who was given that spot in
+            // this round is served again. Nobody is moved off a spot where
+            // somebody stays, so every soldier stays at most once.
+            let stands = self.units[self.lookup[&group.members[at].id]]
+                .state
+                .position;
+            let radius = kind.collision_radius();
+            let tile = stands.tile_floor();
+            let here = grounds.iter().any(|g| g.holds(shared, tile))
+                && !tiles_around(tile)
+                    .filter_map(|tile| given.get(&tile))
+                    .flatten()
+                    .any(|place| place.hold == Hold::Before && place.overlaps(stands, radius));
+            if !here {
+                // One who cannot walk to that ground heads for the goal, as
+                // far as it gets.
+                without_room.insert(at);
+                self.give_place(group, at, offset, base, Hold::Stays, &mut given);
+                continue;
+            }
+            for tile in tiles_around(tile) {
+                let Some(places) = given.get_mut(&tile) else {
+                    continue;
+                };
+                places.retain(|place| {
+                    let Hold::Round(other) = place.hold else {
+                        return true;
+                    };
+                    if !place.overlaps(stands, radius) {
+                        return true;
+                    }
+                    let member = &group.members[other];
+                    let kind = self.units[self.lookup[&member.id]].state.kind;
+                    let desired = layout::oriented(goal_at, member.offset, group.heading);
+                    let base = self.slot_reach(kind, goal_at, desired);
+                    displaced.push_back((other, member.offset, kind, base));
+                    false
+                });
+            }
+            self.give_place(group, at, offset, stands, Hold::Stays, &mut given);
         }
+        without_room
     }
 
     fn place_free(
@@ -102,18 +167,10 @@ impl GameWorld {
         if self.static_clearance(kind, tile) == 0 || !self.body_position_clear(kind, point) {
             return Err(Refused::Everybody(None));
         }
-        let apart = (-1..=1).all(|dy| {
-            (-1..=1).all(|dx| {
-                given
-                    .get(&TileCoord::new(tile.x + dx, tile.y + dy))
-                    .is_none_or(|places| {
-                        places.iter().all(|&(other, other_radius)| {
-                            path::squared(point, other)
-                                >= i64::from(radius + other_radius + 8).pow(2)
-                        })
-                    })
-            })
-        });
+        let apart = tiles_around(tile)
+            .filter_map(|tile| given.get(&tile))
+            .flatten()
+            .all(|place| !place.overlaps(point, radius));
         if !apart {
             return Err(Refused::Here);
         }
@@ -200,10 +257,16 @@ impl GameWorld {
         let mut given = Given::new();
         for (at, member) in group.members.iter().enumerate() {
             if taken.binary_search_by_key(&at, |t| t.0).is_err() {
-                given
-                    .entry(member.goal.tile_floor())
-                    .or_default()
-                    .push((member.goal, kind(member).collision_radius()));
+                let place = Place {
+                    at: member.goal,
+                    radius: kind(member).collision_radius(),
+                    hold: if member.arrived {
+                        Hold::Stays
+                    } else {
+                        Hold::Before
+                    },
+                };
+                given.entry(place.at.tile_floor()).or_default().push(place);
             }
         }
         let largest = group
@@ -217,13 +280,13 @@ impl GameWorld {
                 .iter()
                 .map(|t| (t.0, group.members[t.0].clone()))
                 .collect();
-            self.give_places(&mut group, taken, largest, given, shared);
+            let without_room = self.give_places(&mut group, taken, largest, given, shared);
             // Without a better place it goes on waiting where it was: its
             // counters must run, so that it comes to rest.
             for (at, old) in before {
                 let member = &group.members[at];
                 let kind = self.units[self.lookup[&member.id]].state.kind;
-                if self.held_by_a_friend(&group, kind, member.goal) {
+                if without_room.contains(&at) || self.held_by_a_friend(&group, kind, member.goal) {
                     group.members[at] = old;
                 }
             }
@@ -237,6 +300,7 @@ impl GameWorld {
         at: usize,
         offset: WorldPosition,
         place: WorldPosition,
+        hold: Hold,
         given: &mut Given,
     ) {
         let member = &mut group.members[at];
@@ -251,9 +315,10 @@ impl GameWorld {
         member.arrived = false;
         member.detached = false;
         member.following_corridor = false;
-        given
-            .entry(place.tile_floor())
-            .or_default()
-            .push((place, unit.kind.collision_radius()));
+        given.entry(place.tile_floor()).or_default().push(Place {
+            at: place,
+            radius: unit.kind.collision_radius(),
+            hold,
+        });
     }
 }

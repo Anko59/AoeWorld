@@ -13,8 +13,8 @@ pub(super) struct StartRequest {
     /// Resume this saved game instead of placing new villages.
     #[serde(default)]
     pub(super) save: Option<String>,
-    /// Human first, then AI seats in setup order. A null slot takes the
-    /// civilisation whose homeland is nearest its start.
+    /// Human first, then AI seats in setup order. A null slot takes a
+    /// civilisation from near its start, shared out over the roster.
     #[serde(default)]
     pub(super) civilisations: Option<Vec<Option<u16>>>,
     /// The AI level of each opponent in setup order (`light`, `middle`, `heavy`).

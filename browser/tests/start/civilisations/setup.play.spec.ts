@@ -2,7 +2,7 @@ import { expect } from "@playwright/test";
 import { PNG } from "pngjs";
 import { test } from "../../../server.js";
 import { gameAssets } from "../../game-assets.js";
-import { hideFoodNotes, stub } from "./theme-stub.js";
+import { hideStockNotes, stub } from "./theme-stub.js";
 import { completedJob, setup, skirmish } from "../skirmish.js";
 
 test("compares the two chosen civilisations", async ({ page, request }) => {
@@ -389,7 +389,7 @@ for (const width of [1920, 1366]) {
       "data-theme-art",
       "original",
     );
-    await hideFoodNotes(page);
+    await hideStockNotes(page);
     await page.locator("#top-bar").evaluate((bar) => {
       const get = (selector: string) => {
         const el = bar.querySelector<HTMLElement>(selector);

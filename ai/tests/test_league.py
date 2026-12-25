@@ -107,9 +107,9 @@ def test_league_games_fill_their_seats_and_the_page_gets_each_line_once(root):
     judge = league.League()
     for name in "abcde":
         judge.cards[name] = card(name)
-    spec = judge.next_game([])
+    spec = judge.next_game([], big=False)
     assert spec["stage"] == "ffa20" and len(spec["seats"]) == 20
-    assert "reference" in spec["seats"] and spec["minutes"] == 90 and len(set(spec["seats"])) >= 4
+    assert "reference" in spec["seats"] and spec["minutes"] in (60, 90, 150) and len(set(spec["seats"])) >= 4
     judge.add(game(["a", "b"], [1, 2], "ffa20"))
     judge.refresh()
     first = game(["a", "reference"], [1, 2])

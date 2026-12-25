@@ -209,7 +209,7 @@ fn answers(world: &aoe_sdk::World) -> Vec<String> {
 
 #[tokio::test]
 async fn an_observation_answers_every_query_as_the_frames_do() {
-    let state = ai_test_state(7).await;
+    let state = ai_test_state(12).await;
     let game = state.gameplay.read().await.clone();
     let slot = game
         .slot_infos()

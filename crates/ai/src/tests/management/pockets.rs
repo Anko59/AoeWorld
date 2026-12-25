@@ -52,6 +52,17 @@ fn a_realm_opens_a_lasting_pocket_with_its_cheapest_building() {
 }
 
 #[test]
+fn a_yard_that_grew_and_stays_closed_keeps_its_turn() {
+    let mut realm = shut_in(10);
+    assert!(pulled_down(&mut realm, 0).is_empty());
+    assert_eq!(pulled_down(&mut realm, 40), [HOUSE]);
+    // The place of the House joins the yard, above its old first tile.
+    realm.world.buildings.retain(|b| b.id != HOUSE);
+    realm.world.closed = vec![vec![(63, 61), YARD, (63, 62)]];
+    assert_eq!(pulled_down(&mut realm, 60), [MILL]);
+}
+
+#[test]
 fn a_pocket_that_opened_meanwhile_costs_nothing() {
     let mut realm = shut_in(10);
     assert!(pulled_down(&mut realm, 0).is_empty());

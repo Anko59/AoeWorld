@@ -43,7 +43,9 @@ def due(league, row, running):
 def standing(league, row, rows):
     """What its games alone say: {id: (chance to be the first, lead over today's AI, range of it)}. The ranges
     hold for all of its AIs together 95 times in 100."""
-    estimate = pick.Estimate(rows, row["ais"])
+    # They are all of one kind, and only this kind is asked: how it differs from bigger games is not part of the answer.
+    same = {kind: (*numbers[:3], 0.0) for kind, numbers in pick.SETTINGS.items()}
+    estimate = pick.Estimate(rows, row["ais"], settings=same)
     draws, today = estimate.draws(4000), estimate.at["reference"]
     out, tail = {}, 0.025 / max(1, len(row["ais"]) - 1)
     for name in row["ais"]:

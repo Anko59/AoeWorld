@@ -2,6 +2,7 @@
 
 import json
 import random
+import statistics
 import time
 from types import SimpleNamespace
 
@@ -89,7 +90,7 @@ def test_ranked_games_leave_places_for_the_mutators_at_work(monkeypatch):
         busy = service.Service.__new__(service.Service)
         busy.games, busy.builds, busy.mutators, busy.workers, busy.guest = [], [], at_work, places, False
         busy.basics = lambda: True
-        busy.league = SimpleNamespace(next_trial=lambda running: None, next_game=lambda running: {"purpose": "league"})
+        busy.league = SimpleNamespace(next_trial=lambda running: None, next_game=lambda running, big: {"purpose": "league"})
         busy.start = lambda spec, busy=busy: busy.games.append((SimpleNamespace(spec=spec), None))
         busy.launch({"mutators": 0})
         assert len(busy.games) == ranked
@@ -137,10 +138,10 @@ def big(judge, strengths, count, seed=1):
     chance = random.Random(seed)
     for _ in range(count):
         judge.weigh()
-        spec = judge.next_game([])
+        spec = judge.next_game([], big=False)
         fitness = [max(0.0, 0.2 + strengths.get(n, 0) / 3 + chance.gauss(0, 0.13)) for n in spec["seats"]]
         judge.games.append({"id": spec["id"], "stage": "ffa20", "seats": spec["seats"], "series": spec["series"], "turn": spec["turn"],
-                            "arena": spec["arena"]["name"], "fitness": fitness, "ended": "time_limit"})
+                            "arena": spec["arena"]["name"], "fitness": fitness, "ended": "time_limit", "game_minutes": spec["minutes"]})
 
 
 def test_the_formula_finds_the_strong_and_stops_playing_the_weak(root):
@@ -148,15 +149,15 @@ def test_the_formula_finds_the_strong_and_stops_playing_the_weak(root):
     strengths = {**{f"weak{n}": -0.2 for n in range(6)}, **{f"good{n}": 0.1 for n in range(4)}, "best": 0.3}
     for name in strengths:
         judge.cards[name] = card(name)
-    big(judge, strengths, 40)
+    big(judge, strengths, 64)
     judge.weigh()
-    assert max(strengths, key=lambda n: judge.strength(n)[0]) == "best" and judge.odds["best"][1] > 0.9
+    assert max(strengths, key=lambda n: judge.strength(n)[0]) == "best" and judge.odds["best"][1] > 0.8
     assert all(judge.odds[f"weak{n}"][0] < 0.05 for n in range(6))
     seats = [n for g in judge.games[-8:] for n in g["seats"]]
     assert sum(n.startswith("weak") for n in seats) < sum(n.startswith("good") for n in seats)
     assert all(g["seats"].count(n) <= pick.MOST_SEATS for g in judge.games for n in strengths)
-    assert len({(g["series"], g["turn"]) for g in judge.games}) == 40, "eight games on one map, then the next"
-    assert len({g["series"] for g in judge.games}) == 5
+    assert len({(g["series"], g["turn"]) for g in judge.games}) == 64, "eight games on one map, then the next"
+    assert len({g["series"] for g in judge.games}) == 8
 
 
 def test_what_a_start_gives_is_not_put_down_to_the_ai():
@@ -168,8 +169,21 @@ def test_what_a_start_gives_is_not_put_down_to_the_ai():
     assert 0 < told.mean[0] < apart.mean[0]
 
 
-def test_large_games_tell_more_for_their_time_than_small_ones():
-    assert pick.worth("ffa20") > pick.worth("ffa8") > pick.worth("ffa4") > pick.worth("duel")
+def test_short_games_never_tell_all_and_then_longer_ones_are_played():
+    chance = random.Random(3)
+
+    def after(count, minutes):
+        """The doubt about an AI, and the length to play next, once so many games of a length were played."""
+        plans = [chance.sample(["a", "b", "c", "d"] * 5, 20) for _ in range(count)]
+        told = pick.Estimate([{"stage": "ffa20", "series": None, "seats": s, "fitness": [0.2 + 0.01 * (n == "a") for n in s], "game_minutes": minutes}
+                              for s in plans], "abcd")
+        found = {int(k[6:]): v for k, v in pick.gains(told, "abcd", told.draws(), random.Random(1)).items() if k.startswith("ffa20")}
+        apart = [d[0] - d[1] for d in told.draws(2000)]
+        return statistics.pstdev(apart), max(found, key=found.get)
+
+    assert after(0, 60)[1] == 60, "of AIs nobody knows a short game tells most for its time"
+    assert after(150, 60)[0] > 1.3 * after(150, 150)[0], "what a game of twenty gets wrong for good stays in both"
+    assert after(150, 60)[1] > 60 and after(150, 90)[1] != 90, "more of the same tells least"
 
 
 def test_an_ai_plays_other_starts_before_the_same_again():

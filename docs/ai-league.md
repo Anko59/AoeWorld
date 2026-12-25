@@ -99,7 +99,7 @@ hands requests to the league, lies outside it.
 1. Source and orders: the same code, or the same orders on the recorded games, as an earlier AI ends it.
 2. Trial: one duel against today's AI, which only shows that the program works; losing it ends nothing. Two failed games, two
    games over their time or memory limit, or more than 25 ms of computing per decision end an AI.
-3. Ranked games: all against all, 20 realms on the largest cuts. The ranking rests on them; the duel of the trial counts a little.
+3. Ranked games: all against all, 20 or 50 realms. The ranking rests on them; the duel of the trial counts a little.
 
 **Fitness** is what a game gives an AI. Who conquers all the others has 1 and they have 0. In a game that ends before that, it is the
 square root of a realm's share of the strength of all realms: its soldiers by cost and health, and 50 for a Villager. A realm that
@@ -111,8 +111,16 @@ gives each AI a strength and an uncertainty. From that the league draws what may
 about which two draws disagree: on who is the best, and on who is among the best five. So seats go where the answer is
 still open. Today's AI has one seat in every game, no AI more than five.
 
-- **Which size tells most** was measured on 211 large games and 136 duels (2026-12-24): how far apart AIs are, and how much luck there
-  is. The duel's numbers rest on 27 duels and are uncertain; sizes four and eight are estimated to lie between.
+- **Short and small games mislead**: they judge the same AI wrongly in the same way every time, and more of them do not cure it. Each
+  stored game holds every minute, so 214 large games were judged as if they had ended early (2026-12-24). The lasting error at 20, 60,
+  90 and 120 minutes was 0.116, 0.046, 0.025 and 0.004 of fitness, and 0.1 in duels, while true strengths differ by about 0.05. Sizes four and eight are estimated to lie between.
+- **The kind of the next games** (size and length together: 20 realms for 60, 90 or 150 minutes, 50 realms on 768 x 768 tiles for 90 or
+  150) is what tells most, for its core-seconds, about the AIs still open, judged by the biggest games. Every eighth series has any
+  kind. Four of the biggest are played first of all, for only they can say how wrong smaller ones are. `pick.learned` then takes
+  from the games themselves what each kind costs, how much of a strength it shows and its lasting error; until enough AIs played both, these
+  numbers are guesses, and `status.json` (`settings`) says which. One game of 50 at a time, and only with 4.5 GB of memory free.
+- **Water**: every second series is on a map where realms start on both sides of water (`"water": true` in `arenas.json`), so an AI must
+  cross it to conquer all. `ratings.json` has each AI's results by kind of map (`by_kind`: starts, fitness, times an even share).
   After its one duel an AI plays large games only.
 - **Same starts**: a start decides more of a result than the difference between two AIs. Eight games are played on one map
   and seed, and each AI gets starts there that it had least often, so the model can tell a good start from a good AI.
@@ -127,7 +135,7 @@ true best (before: 1.8), the truly best AI had been thrown out in none (18 %), a
 the gain is early: with equal seats for all and only the 1 % rule it was 0.7 points after 20 core-hours, and after 36 all but the same.
 With all 36 AIs handed in at once the formula threw out the best in 2 of 51.
 
-Ranked games stop after 90 minutes of game time. Such picking favours lucky AIs, so that one is the strongest is proven only in a
+Such picking favours lucky AIs, so that one is the strongest is proven only in a
 **final** (`finals.py`): fixed AIs, 150 minutes, maps of its own (`final` in `arenas.json`; without them the ranked ones), and
 series in which every AI plays every start in turn. Its maps must have relief. It has at most half of the ranked games, so the league goes on. After each whole series it
 looks at the games of whole series only and, once each of its maps was played, ends when one AI is the strongest with a chance of 95 %, or after 75 games; the result is

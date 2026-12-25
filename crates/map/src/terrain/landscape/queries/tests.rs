@@ -6,6 +6,8 @@ use crate::{
 };
 use std::sync::Arc;
 
+#[path = "tests/welcome.rs"]
+mod welcome;
 #[path = "tests/wildness.rs"]
 mod wildness;
 

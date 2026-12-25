@@ -12,10 +12,10 @@ fn a_seeded_flat_match_scout_clears_the_starting_traffic() {
     let mut world = GameWorld::from_prepared_map(package, pages, vec![], vec![], vec![]).unwrap();
     world.prepare_navigation(&|| false).unwrap();
     let placed = std::sync::atomic::AtomicUsize::new(0);
+    let plan = super::seats::Plan::new(&world, 2, Some(3), &|| false).unwrap();
     let scouts = place_villages(
         &mut world,
-        2,
-        Some(3),
+        &plan,
         &placed,
         &|| false,
         &mut super::seats::default_rules,

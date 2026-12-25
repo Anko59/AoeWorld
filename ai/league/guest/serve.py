@@ -200,11 +200,11 @@ class Desk:
     def play(self, *said):
         if wrong := self.mine():
             return f"NOT READY: {wrong}"
-        stage = next((word for word in said if word in games.STAGES), "ffa8")
-        asked = [word for word in said if word not in games.STAGES]
+        stage = next((word for word in said if word in games.PRACTICE), "ffa8")
+        asked = [word for word in said if word not in games.PRACTICE]
         ranking = [row["id"] for row in store.read(KIT / "ranking.json", []) if row["id"] != TODAY]
         if any(name not in self.cards and name != TODAY for name in asked):
-            return f"No such opponent. Opponents are the folders in ais/ and {TODAY}, sizes are {', '.join(games.STAGES)}."
+            return f"No such opponent. Opponents are the folders in ais/ and {TODAY}, sizes are {', '.join(games.PRACTICE)}."
         rivals = list(dict.fromkeys([*asked, *ranking, TODAY]))
         return self.tried(self.spec(stage, [rivals[i % len(rivals)] for i in range(games.STAGES[stage]["seats"] - 1)]), False)
 

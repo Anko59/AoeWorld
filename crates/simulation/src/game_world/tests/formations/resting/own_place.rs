@@ -103,6 +103,34 @@ fn soldiers_shut_in_a_full_yard_are_never_given_the_place_of_a_comrade() {
     assert_eq!(places_in_each_other(&w, &ids), 0);
 }
 
+/// The smallest world is a yard itself: 49 soldiers can stand in it, and it has
+/// 25 places to give. Who gets none stays where it stands, and a comrade who
+/// was given that spot before is given another.
+#[test]
+fn soldiers_who_stay_in_an_overfull_yard_keep_the_spot_to_themselves() {
+    let mut stayed = 0;
+    for count in [24, 28, 34, 41, 49] {
+        for (x, y) in [(1, 1), (0, 0), (2, 2)] {
+            let mut w = GameWorld::new(WorldConfig::new(3, 3, Seed(1)).unwrap()).unwrap();
+            let ids: Vec<_> = (0..count)
+                .map(|n| {
+                    let at = WorldPosition::new(256 + n % 7 * 415, 256 + n / 7 * 415);
+                    w.spawn_kind(PlayerId(0), UnitKind::Militia, at).unwrap()
+                })
+                .collect();
+            let goal = WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap();
+            w.issue_formation_move(PlayerId(0), &ids, Formation::Line, goal, false, false)
+                .unwrap();
+            assert_eq!(places_in_each_other(&w, &ids), 0, "{count} to {goal:?}");
+            let stays = |id: &&EntityId| {
+                w.formation_destination_slot(**id) == Some(w.unit(**id).unwrap().position)
+            };
+            stayed += ids.iter().filter(stays).count();
+        }
+    }
+    assert!(stayed > 0, "fixture: the yard was never full");
+}
+
 fn places_in_each_other(w: &GameWorld, ids: &[EntityId]) -> usize {
     let place = |id: &EntityId| w.formation_destination_slot(*id).unwrap();
     let close = |a: WorldPosition, b: WorldPosition| {

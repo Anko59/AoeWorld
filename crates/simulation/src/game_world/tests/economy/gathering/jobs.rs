@@ -8,6 +8,8 @@ use crate::game_world::terrain_fixtures::FLAT_SEED;
 struct Outcome {
     admitted: usize,
     dropped: usize,
+    /// Gave up where no way leads to the Town Center.
+    closed_in: usize,
     idle_ticks: u64,
     delivered: u32,
 }
@@ -73,7 +75,7 @@ fn worksite(
         assert!(ids.len() >= villagers / 2, "only {} took a job", ids.len());
     }
     let mut idle_ticks = 0;
-    let mut dropped = 0;
+    let (mut dropped, mut closed_in) = (0, 0);
     for tick in 0..ticks {
         if tick % 100 == 0 {
             // Soldiers keep crossing the worksite from one side to the other.
@@ -93,7 +95,11 @@ fn worksite(
                 && world.gather_target(i).is_none()
                 && world.resource_remaining(node).is_some_and(|left| left > 0)
             {
-                dropped += 1;
+                if walks_to_town(&world, i) {
+                    dropped += 1;
+                } else {
+                    closed_in += 1;
+                }
             }
         }
         idle_ticks += ids
@@ -104,9 +110,38 @@ fn worksite(
     Outcome {
         admitted: ids.len(),
         dropped,
+        closed_in,
         idle_ticks,
         delivered: stock(&world, kind) - before,
     }
+}
+
+/// Whether open ground leads from the villager to its Town Center, whoever
+/// stands in the way. Asks the tiles alone, not the routes under test.
+fn walks_to_town(world: &GameWorld, id: EntityId) -> bool {
+    let town = world
+        .buildings()
+        .find(|b| b.kind == BuildingKind::TownCenter)
+        .unwrap()
+        .footprint;
+    let start = world.unit(id).unwrap().position.tile_floor();
+    let mut seen = std::collections::BTreeSet::from([start]);
+    let mut open = vec![start];
+    while let Some(from) = open.pop() {
+        for (dx, dy) in (-1..=1).flat_map(|dy| (-1..=1).map(move |dx| (dx, dy))) {
+            let to = TileCoord::new(from.x + dx, from.y + dy);
+            if town.contains(to) {
+                return true;
+            }
+            if world.tile_passable(to)
+                && world.terrain().crossable(from, to, world.config())
+                && seen.insert(to)
+            {
+                open.push(to);
+            }
+        }
+    }
+    false
 }
 
 fn stock(world: &GameWorld, kind: ResourceKind) -> u32 {
@@ -212,10 +247,10 @@ fn tree_lines(watch: bool) {
         eprintln!("villager-jobs wood, map {seed}: {got:?}");
     }
     for (seed, got) in &got {
-        // On map 4 three start in a pocket the trees close: they fill up and
-        // find no way to deliver.
-        let closed_in = if *seed == 4 { 3 } else { 0 };
-        assert!(got.dropped <= closed_in, "map {seed}: {got:?}");
+        // On some maps a few start in a pocket the trees close: they fill up
+        // and find no way to deliver.
+        assert_eq!(got.dropped, 0, "map {seed}: {got:?}");
+        assert!(got.closed_in <= 3, "map {seed}: {got:?}");
         assert!(got.delivered >= 1_000, "map {seed}: {got:?}");
         assert!(got.idle_ticks <= 25_000, "map {seed}: {got:?}");
     }

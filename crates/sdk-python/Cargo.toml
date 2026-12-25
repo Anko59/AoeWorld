@@ -22,3 +22,13 @@ tokio = { version = "1.47", features = ["rt-multi-thread", "time", "sync"] }
 # The bindings need a Python toolchain, so they stay out of the main workspace
 # (and its gates); `make sdk-python` builds them.
 [workspace]
+
+# A workspace of its own takes no profile from the main one: these are its lines. With full debug
+# info the build of aoe-simulation took 3.6 of the 4 GiB of the build container (2026-12-25).
+# The other crates of the repository are dependencies here, so `"*"` leaves them without any.
+[profile.dev]
+incremental = false
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = 0

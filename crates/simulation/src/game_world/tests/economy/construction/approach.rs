@@ -1,5 +1,7 @@
 use super::*;
 
+mod saved_trips;
+
 #[test]
 fn a_builder_starts_work_on_a_free_perimeter_spot_before_an_occupied_goal() {
     let (mut world, _, _) = village();

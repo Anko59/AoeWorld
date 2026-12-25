@@ -22,7 +22,7 @@ The developer timing overlay uses F8 here and retains F3 at sprite zoom.
 | F5 | Resources | Discovered deposits, retained across camera subscriptions and terrain eviction |
 | F6 | Roads & bridges | Known bridges; road-network data is unavailable |
 | F7 | Buildings | Settlements and building plots |
-| F9 | Provinces | Borders, names and holders; your colour, paler and marked "no Governor" while none sits there |
+| F9 | Provinces | Borders, names and holders, on explored ground only; your colour, paler and marked "no Governor" while none sits there |
 
 The Threats layer keeps enemies that left sight on the map for two minutes, as
 faded armies with a dashed ring where they were last seen. Units last seen in

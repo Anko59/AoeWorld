@@ -383,13 +383,14 @@ pub trait View {
     fn closed_grounds(&self, _stand: &[Tile]) -> Vec<Vec<Tile>> {
         Vec::new()
     }
-    /// The first own building on the cheapest way out of a closed ground, and
-    /// the price of all on that way.
+    /// The first of `places`, each on a closed ground with what its soldiers
+    /// are worth, that has a way out for no more: its number and the first own
+    /// building on the cheapest way.
     fn way_out(
         &self,
-        _from: Tile,
+        _places: &[(Tile, u32)],
         _price: &dyn Fn(BuildingKind) -> Option<u32>,
-    ) -> Option<(u32, u32)> {
+    ) -> Option<(usize, u32)> {
         None
     }
 }

@@ -66,9 +66,10 @@ fn forage_patch_candidates_are_always_between_four_and_eight() {
 }
 
 #[test]
-fn gold_patches_hold_two_to_four_tiles_and_keep_their_origins() {
+fn a_quarter_of_the_gold_cells_are_empty_and_the_others_hold_two_to_four_tiles() {
     let key = [11; 32];
     let mut roots = std::collections::BTreeSet::new();
+    let mut empty = 0;
     let mut stone_sizes = std::collections::BTreeSet::new();
     for y in 0..32 {
         for x in 0..32 {
@@ -80,15 +81,17 @@ fn gold_patches_hold_two_to_four_tiles_and_keep_their_origins() {
                 y * GOLD_ROWS + (value.rotate_left(13) % GOLD_ROWS as u64) as i32,
             );
             assert_eq!(root, expected);
-            assert!((2..=4).contains(&count), "gold patch of {count} tiles");
+            assert!(matches!(count, 0 | 2..=4), "gold patch of {count} tiles");
+            empty += usize::from(count == 0);
             roots.insert((root.x, root.y));
             let (_, stone_value, _) =
                 patch_origin(key, DOMAINS[2], x, y, STONE_COLUMNS, STONE_ROWS);
             stone_sizes.insert(patch_count(DOMAINS[2], stone_value.rotate_left(29)));
         }
     }
-    // One patch per cell: 1024 cells give 1024 distinct roots.
+    // One root per cell: 1024 cells give 1024 distinct roots.
     assert_eq!(roots.len(), 32 * 32);
+    assert!((205..=307).contains(&empty), "{empty} of 1024 cells empty");
     assert!(stone_sizes.iter().any(|&size| size > 4));
 }
 
@@ -177,7 +180,7 @@ fn fixed_flat_gold_patch_accepts_open_member_with_three_thousand_two_hundred_pil
         .flat_map(|y| (0..16).map(move |x| (x, y)))
         .find_map(|(x, y)| {
             let (root, _, count) = patch_origin(detail_key, b"gold-patch-v2", x, y, 384, 192);
-            assert!((2..=4).contains(&count), "gold patch of {count} tiles");
+            assert!(matches!(count, 0 | 2..=4), "gold patch of {count} tiles");
             patch_members(root, count).into_iter().find_map(|tile| {
                 let node = terrain.object_at(tile)?;
                 (node.kind == ResourceKind::Gold && node.initial_amount == 3_200)

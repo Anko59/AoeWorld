@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Page, type Response } from "@playwright/test";
 import { test } from "../../../server.js";
 import { gameAssets } from "../../game-assets.js";
 import { freshHud } from "../fixtures/resources.js";
@@ -57,7 +57,7 @@ test("a real fight reports replacement value and the selected soldier's kills", 
     payload: number;
     status: number;
   }[] = [];
-  page.on("response", async (response) => {
+  const sample = async (response: Response) => {
     if (new URL(response.url()).pathname !== "/match/combat-statistics") return;
     const sizes = await response.request().sizes();
     samples.push({
@@ -66,7 +66,8 @@ test("a real fight reports replacement value and the selected soldier's kills", 
       payload: sizes.responseBodySize,
       status: response.status(),
     });
-  });
+  };
+  page.on("response", sample);
   await page.mouse.click(paladin.x, paladin.y);
   await expect(page.locator("#selection-name")).toHaveText("Paladin");
   await expect(page.locator("#unit-record")).toBeVisible();
@@ -96,6 +97,8 @@ test("a real fight reports replacement value and the selected soldier's kills", 
   await expect
     .poll(() => samples.some((sample) => sample.status === 204))
     .toBe(true);
+  // A reply that comes as the page closes has no sizes and would fail the test.
+  page.off("response", sample);
   info.annotations.push({
     type: "stats HTTP bytes",
     description: JSON.stringify(samples),

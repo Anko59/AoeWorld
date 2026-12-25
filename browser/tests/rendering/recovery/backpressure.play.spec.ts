@@ -1,6 +1,7 @@
 import { expect } from "@playwright/test";
 import { test } from "../../../server.js";
 import { gameAssets } from "../../game-assets.js";
+import { freshHud } from "../../village/fixtures/resources.js";
 import { bluePixels, retainedBluePixels } from "../play-pixels.js";
 
 test("WebGL2 bounds unfinished frames before uploading and resumes on completion", async ({
@@ -28,33 +29,28 @@ test("WebGL2 bounds unfinished frames before uploading and resumes on completion
         let submissions = 0;
         let polls = 0;
         const fences: WebGLSync[] = [];
-        // Unit art enters the atlas in batches, one before each frame, and only
-        // when every earlier frame has completed. Held frames hold the art
-        // back, so the release starts all of it. Two frames without a batch,
-        // or two display frames with nothing unfinished, mean the art is in.
-        let artFrame = 0;
-        const art = gl.texSubImage3D.bind(gl) as (...values: unknown[]) => void;
-        gl.texSubImage3D = ((...values: unknown[]) => {
-          artFrame = fences.length;
-          art(...values);
-        }) as typeof gl.texSubImage3D;
+        // The renderer deletes a fence once it saw its frame completed.
         const completed = (fence: WebGLSync | undefined) =>
           fence !== undefined &&
           (!gl.isSync(fence) ||
             gl.getSyncParameter(fence, gl.SYNC_STATUS) === gl.SIGNALED);
-        Reflect.set(window, "art-drawn", async (held: number) => {
-          let quiet = 0;
-          for (;;) {
-            const before = artFrame;
-            const first = Math.max(held, artFrame);
-            if (completed(fences[first + 2])) return;
+        // The first frame after the release can still show the view before
+        // Home. Wait until the client painted the view at another place, then
+        // until that frame is completed: no frame is unfinished, or two later
+        // ones, the most that can queue, are completed as well.
+        Reflect.set(window, "view-drawn", async (left: string) => {
+          const painted = () => {
+            const map = document.getElementById("minimap")?.dataset;
+            const scene = document.getElementById("scene")?.dataset;
+            return (
+              `${map?.["cameraX"]},${map?.["cameraY"]}` !== left &&
+              scene?.["viewPainted"] === "true"
+            );
+          };
+          while (!painted()) await new Promise(requestAnimationFrame);
+          const frame = fences.length - 1;
+          while (!fences.every(completed) && !completed(fences[frame + 2])) {
             await new Promise(requestAnimationFrame);
-            // The renderer deletes a fence once it saw its frame completed.
-            const idle =
-              fences.length > first &&
-              !fences.some((fence) => gl.isSync(fence));
-            quiet = idle && artFrame === before ? quiet + 1 : 0;
-            if (quiet === 2) return;
           }
         });
         gl.bufferSubData = ((...values: Parameters<typeof upload>) => {
@@ -138,8 +134,13 @@ test("WebGL2 bounds unfinished frames before uploading and resumes on completion
   });
   expect(await submissions()).toBeLessThanOrEqual(2);
   const beforeCompletion = await uploads();
-  const held = await submissions();
   if (queuedUploads !== null) expect(beforeCompletion).toBe(queuedUploads);
+  // The minimap shows the camera with a delay: read it once the last pan is in.
+  await freshHud(page);
+  const left = await page.locator("#minimap").evaluate((map) => {
+    const { cameraX, cameraY } = (map as HTMLElement).dataset;
+    return `${cameraX},${cameraY}`;
+  });
   await page.evaluate(() => Reflect.set(window, "complete-frames", true));
   await page.keyboard.press("Home");
   await expect.poll(uploads).toBeGreaterThan(beforeCompletion);
@@ -148,13 +149,13 @@ test("WebGL2 bounds unfinished frames before uploading and resumes on completion
   await expect(scene).toHaveCSS("opacity", "1");
   await expect(page.locator("#strategic-scene")).toBeHidden();
   // Reading pixels blocks the page until the GPU has done all queued work. In
-  // software the held art takes over ten seconds, so wait until it is drawn.
+  // software the view at Home can take over ten seconds, so wait for its frame.
   await page.evaluate(
-    (index) =>
-      (Reflect.get(window, "art-drawn") as (held: number) => Promise<void>)(
-        index,
+    (before) =>
+      (Reflect.get(window, "view-drawn") as (left: string) => Promise<void>)(
+        before,
       ),
-    held,
+    left,
   );
   await expect.poll(() => retainedBluePixels(scene)).toBeGreaterThan(10);
 });

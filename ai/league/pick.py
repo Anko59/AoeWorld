@@ -5,30 +5,55 @@ holds all finished games together: a seat's fitness is its AI's strength, less t
 game, plus how good the start is, plus luck. Games on the same map and seed share their
 starts, so the model learns a start from all that had it and takes its luck out.
 
-The numbers below were measured on 211 large games and 136 duels (2026-12-24).
+A game that is smaller or shorter than the longest ones misjudges the same AIs the same way every time.
 """
 
 import math
+import operator
 import random
 
 SPREAD = 0.05  # how much the true strength differs between AIs (one standard deviation)
 START = 0.009  # variance of a seat's fitness from its start
 LUCK = 0.024  # variance left when AI and start are known; the map itself adds next to nothing
-# What a game of each size says: how much of a difference in strength shows there, the variance of one fitness,
-# and its core-seconds. The winner of a duel has all, so differences look larger there, and luck far larger. The
-# measured 4.1 of a duel is uncertain by 1.7 and taken lower; four and eight realms are drawn between.
-SIZES = {"duel": (2.5, 0.75, 96), "ffa4": (2.0, 0.12, 199), "ffa8": (1.5, 0.06, 350), "ffa20": (1.0, LUCK, 730)}
+# What a game of each setting, its size and its minutes, says: how much of a difference in strength shows there, the
+# variance of one fitness, its core-seconds, and its lasting error: how far such games judge the same AI wrongly every
+# time, in strength, compared with the biggest and longest ones. More games take the luck out, never the lasting error.
+# The lengths of twenty were measured on 214 games, each cut at every length, the duel on 202 (2026-12-24). All else, the
+# error of a game of twenty against one of fifty above all, is a guess until `learned` has games to say it. The errors of
+# two settings count as independent, which flatters a change of setting a little.
+SETTINGS = {
+    "duel": (2.5, 0.48, 96, 0.1), "ffa4": (2.0, 0.12, 199, 0.08), "ffa8": (1.5, 0.06, 350, 0.052),
+    "ffa20-60": (0.77, 0.014, 490, 0.048), "ffa20-90": (1.0, 0.02, 730, 0.029), "ffa20-150": (1.0, LUCK, 1240, 0.015),
+    "ffa50-90": (0.65, 0.01, 4000, 0.025), "ffa50-150": (0.65, 0.01, 7000, 0.0),
+}
+BIGGEST = "ffa50-150"  # what all others are judged by: nearest to the games the AIs are meant for
+STAGES = {name.split("-")[0] for name in SETTINGS}
 BEST = 5  # the first question: could it be among the best five; the second: which one is the best
-GAMES_PER_MAP = 8  # on one map and seed, then new starts
+GAMES_PER_MAP = {"ffa20": 8, "ffa50": 4}  # on one map and seed, then new starts
+EXPLORE = 8  # one series in so many has any setting, so that what the settings tell stays measured
+KNOWN = 4  # games with whole results before a setting's numbers are learned from them
 MOST_SEATS = 5  # of one AI in one game: more would mostly outlast each other
 UNLIKELY = 0.01  # an AI with a smaller chance to be among the best five gets no more games
 DRAWS = 400
 
 
-def worth(stage):
-    """What a core-second of such a game tells, for all its seats together."""
-    shown, luck, seconds = SIZES[stage]
-    return {"duel": 2, "ffa4": 4, "ffa8": 8, "ffa20": 20}[stage] * shown**2 / luck / seconds
+def worth(kind):
+    """What a core-second of such a game tells, for all its seats together, its lasting error left out."""
+    shown, luck, seconds, _ = SETTINGS[kind]
+    return (2 if kind == "duel" else int(kind.split("-")[0][3:])) * shown**2 / luck / seconds
+
+
+def setting(game):
+    """The setting of a game or of the plan for one. One that somebody won early counts as long
+    as it could have been, which older games do not say: the longest."""
+    if game["stage"] in SETTINGS:
+        return game["stage"]
+    minutes = game.get("planned") or (150 if game.get("ended") == "won" else game.get("game_minutes") or game.get("minutes") or 90)
+    return min((name for name in SETTINGS if name.startswith(game["stage"] + "-")), key=lambda name: abs(length(name) - minutes))
+
+
+def length(name):
+    return int(name.split("-")[1])
 
 
 def scores(fitness):
@@ -37,61 +62,110 @@ def scores(fitness):
     return [mine - (total - mine) / others for mine in fitness]
 
 
+def lower(matrix):
+    """The lower triangle whose square `matrix` is."""
+    low = []
+    for i, given in enumerate(matrix):
+        line = []
+        for j in range(i + 1):
+            rest = given[j] - sum(map(operator.mul, line, low[j] if j < i else line))
+            line.append(math.sqrt(max(rest, 1e-12)) if i == j else rest / low[j][j])
+        low.append(line)
+    return low
+
+
+def forward(low, right):
+    out = []
+    for line, value in zip(low, right):
+        out.append((value - sum(map(operator.mul, line, out))) / line[-1])
+    return out
+
+
+def lasting(precision, told, error):
+    """What games say about strength when they judge each AI wrongly by `error` every time: however many they are, an AI
+    is known no better than that."""
+    if not error:
+        return precision, told
+    size = len(told)
+    low = lower([[a + (i == j) / error**2 for j, a in enumerate(line)] for i, line in enumerate(precision)])
+    half = [forward(low, line) for line in precision]  # symmetric: its lines are its columns
+    right = forward(low, told)
+    return ([[precision[i][j] - sum(map(operator.mul, half[i], half[j])) for j in range(size)] for i in range(size)],
+            [told[i] - sum(map(operator.mul, half[i], right)) for i in range(size)])
+
+
 class Estimate:
     """The strength of the AIs `names`: `mean`, and draws from what is still possible (`draw`)."""
 
-    def __init__(self, games, names, chance=None):
+    def __init__(self, games, names, chance=None, settings=None):
+        self.settings = settings or SETTINGS
         self.names, self.chance = list(names), chance or random.Random(0)
         self.at = {name: i for i, name in enumerate(self.names)}
-        size = len(self.names)
-        self.precision = [[0.0] * size for _ in range(size)]
-        for i in range(size):
-            self.precision[i][i] = 1 / SPREAD**2
-        self.told = [0.0] * size
+        self.said = {}  # what the games of each setting say, by themselves
         starts = {}
         for number, game in enumerate(games):
-            if any(name not in self.at for name in game["seats"]) or game["stage"] not in SIZES:
+            if any(name not in self.at for name in game["seats"]) or game["stage"] not in STAGES:
                 continue
-            seats = [self.at[name] for name in game["seats"]]
-            shown, luck, _ = SIZES[game["stage"]]
-            others = len(seats) - 1
-            count = {i: seats.count(i) for i in set(seats)}
-            for seat, (mine, score) in enumerate(zip(seats, scores(game["fitness"]))):
-                row = {i: -shown * n / others for i, n in count.items()}
-                row[mine] += shown * (1 + 1 / others)
-                self.add(row, score, 1 / luck)
-                if game["stage"] == "ffa20":
-                    key = (game.get("series") or number, seat)
-                    whole = starts.setdefault(key, [0, 0.0, {}])
+            kind = setting(game)
+            luck = self.settings[kind][1]
+            for seat, (row, score) in enumerate(zip(self.rows(kind, game["seats"]), scores(game["fitness"]))):
+                self.add(kind, row, score, 1 / luck)
+                if game["stage"] in GAMES_PER_MAP:
+                    key = (game.get("series") or number, seat, kind)
+                    whole = starts.setdefault(key, [0, 0.0, {}, kind])
                     whole[0] += 1
                     whole[1] += score
                     for i, value in row.items():
                         whole[2][i] = whole[2].get(i, 0.0) + value
-        for count, total, row in starts.values():  # the start's own luck, taken out
-            self.add(row, total, -START / (LUCK + count * START) / LUCK)
+        for count, total, row, kind in starts.values():  # the start's own luck, taken out
+            luck = self.settings[kind][1]
+            self.add(kind, row, total, -START / (luck + count * START) / luck)
         self.solve()
 
-    def add(self, row, score, weight):
+    def rows(self, kind, names):
+        """What each seat of a game compares: its own AI with the others."""
+        seats, shown = [self.at[name] for name in names], self.settings[kind][0]
+        share = shown / (len(seats) - 1)
+        count = {i: -share * seats.count(i) for i in set(seats)}
+        return [{**count, mine: count[mine] + shown + share} for mine in seats]
+
+    def add(self, kind, row, score, weight):
+        size = len(self.names)
+        precision, told = self.said.setdefault(kind, ([[0.0] * size for _ in range(size)], [0.0] * size))
         for i, a in row.items():
-            self.told[i] += weight * a * score
-            line = self.precision[i]
+            told[i] += weight * a * score
+            line = precision[i]
             for j, b in row.items():
                 line[j] += weight * a * b
 
     def solve(self):
-        size, low = len(self.names), []
-        for i in range(size):
-            line = []
-            for j in range(i + 1):
-                rest = self.precision[i][j] - sum(a * b for a, b in zip(line, low[j] if j < i else line))
-                line.append(math.sqrt(max(rest, 1e-12)) if i == j else rest / low[j][j])
-            low.append(line)
-        half = []
-        for i in range(size):
-            half.append((self.told[i] - sum(a * b for a, b in zip(low[i], half))) / low[i][i])
+        size = len(self.names)
+        self.precision = [[(i == j) / SPREAD**2 for j in range(size)] for i in range(size)]
+        self.told = [0.0] * size
+        for kind, (precision, told) in self.said.items():
+            precision, told = lasting(precision, told, self.settings[kind][3])
+            for i in range(size):
+                self.told[i] += told[i]
+                self.precision[i] = [a + b for a, b in zip(self.precision[i], precision[i])]
+        self.low = low = lower(self.precision)
         self.columns = [[(j, low[j][i]) for j in range(i + 1, size)] for i in range(size)]
         self.diagonal = [low[i][i] for i in range(size)]
-        self.mean = self.back(half)
+        self.mean = self.back(forward(low, self.told))
+
+    def likely(self):
+        """The logarithm of how likely the results are under these settings, but for a part that is the same for all."""
+        size = len(self.names)
+        out = sum(v * v for v in forward(self.low, self.told)) / 2 - sum(map(math.log, self.diagonal)) - size * math.log(SPREAD)
+        for kind, (precision, told) in self.said.items():
+            if error := self.settings[kind][3]:
+                low = lower([[a + (i == j) / error**2 for j, a in enumerate(line)] for i, line in enumerate(precision)])
+                out += sum(v * v for v in forward(low, told)) / 2 - sum(math.log(low[i][i]) for i in range(size)) - size * math.log(error)
+        return out
+
+    def doubts(self):
+        """The variance of each AI's strength."""
+        unit = lambda i: [float(i == j) for j in range(len(self.names))]
+        return [sum(value**2 for value in forward(self.low, unit(i))) for i in range(len(self.names))]
 
     def back(self, right):
         out = [0.0] * len(right)
@@ -151,6 +225,82 @@ def seats(estimate, among, draws, chance, count=20, always=()):
                 break
         out.append(chance.choice(free) if pick is None else pick)
     return [estimate.names[i] for i in out]
+
+
+def next_setting(found, basis, able, chance, number):
+    """The setting of the next series, of those that are possible now (`able`): the biggest games until there are enough
+    to learn from, every eighth series (`number`) any, else the one that tells most for its time (`gains`)."""
+    able = [kind for kind in found if kind in able]
+    if BIGGEST in able and basis.get(BIGGEST, {"games": 0})["games"] < KNOWN:
+        return BIGGEST
+    return chance.choice(able) if number % EXPLORE == 0 else max(able, key=found.get)
+
+
+def in_turn(arenas, turn):
+    """The map of the `turn`th series of a size: in turn one where realms start on both sides of water, and one of land."""
+    kinds = [kind for wet in (True, False) if (kind := [a for a in arenas if bool(a.get("water")) == wet])]
+    pool = kinds[turn % len(kinds)]
+    return pool[turn // len(kinds) % len(pool)]
+
+
+def gains(estimate, among, draws, chance):
+    """{setting: how much less doubt a core-hour of such games leaves}, for the AIs of whom it is open whether they are the
+    best or among the best five. Small and short games are cheap, but only the biggest take their lasting error out."""
+    odds = chances(estimate, among, draws)
+    open_ = {estimate.at[n]: a * (1 - a) + b * (1 - b) for n, (a, b) in odds.items()}
+    settings, before, out = estimate.settings, estimate.doubts(), {}
+    for kind in (kind for kind in settings if kind.split("-")[0] in GAMES_PER_MAP):
+        stage = kind.split("-")[0]
+        after = Estimate([], estimate.names, settings=settings)
+        after.said = {k: ([list(line) for line in p], list(t)) for k, (p, t) in estimate.said.items()}
+        for _ in range(GAMES_PER_MAP[stage]):
+            for row in after.rows(kind, seats(estimate, among, draws, chance, int(stage[3:]))):
+                after.add(kind, row, 0.0, 1 / settings[kind][1])
+        after.solve()
+        less = sum(open_.get(i, 0) * (old - new) for i, (old, new) in enumerate(zip(before, after.doubts())))
+        out[kind] = less / (GAMES_PER_MAP[stage] * settings[kind][2] / 3600)
+    return out
+
+
+def learned(games):
+    """({setting: its numbers}, {setting: what they rest on}) as the games so far show them. Costs are what games took. How
+    much of a strength shows in a setting and how wrong it is for good are the pair under which the results of the AIs that
+    also played the biggest games are the most likely, beside what was thought before."""
+    games = [g for g in games if g["stage"] in STAGES]
+    by, settings, told = {}, dict(SETTINGS), {}
+    for game in games:
+        by.setdefault(setting(game), []).append(game)
+    for kind, rows in by.items():
+        if len(rows) >= KNOWN:
+            shown, luck, _, error = settings[kind]
+            walls = sorted(g["wall_seconds"] for g in rows)
+            settings[kind] = (shown, luck, walls[len(walls) // 2], error)
+    biggest = by.get(BIGGEST, [])
+    names = sorted({n for g in biggest for n in g["seats"]})
+    for kind in settings:
+        both = [g for g in by.get(kind, []) if set(g["seats"]) <= set(names)]
+        told[kind] = {"games": len(by.get(kind, [])), "with_the_biggest": len(both) if kind != BIGGEST else len(biggest)}
+        if kind == BIGGEST or len(biggest) < KNOWN or len(both) < KNOWN:
+            continue
+        shown, luck, seconds, error = settings[kind]
+        found = {}
+        for times in (0.5, 0.7, 1.0, 1.4, 2.0):
+            for wrong in (0.5, 0.7, 1.0, 1.4, 2.0, 2.8):
+                tried = {**settings, kind: (shown * times, luck, seconds, error * wrong)}
+                before = -(math.log(times) ** 2 + math.log(wrong) ** 2) / (2 * math.log(2) ** 2)  # off by twice is not rare
+                found[tried[kind]] = before + Estimate([*biggest, *both], names, settings=tried).likely()
+        settings[kind] = max(found, key=found.get)
+        told[kind]["learned"] = True
+    return settings, told
+
+
+def counted(basis, games):
+    """`basis` with the games of each setting as they are now: `learned` takes its time and does not run after every game."""
+    had, names = {}, {n for g in games if setting(g) == BIGGEST for n in g["seats"]}
+    for game in games:
+        rows = had.setdefault(setting(game), [0, 0])
+        rows[0], rows[1] = rows[0] + 1, rows[1] + (set(game["seats"]) <= names)
+    return {kind: {**row, **dict(zip(("games", "with_the_biggest"), had.get(kind, (0, 0))))} for kind, row in basis.items()}
 
 
 def seated(names, before, chance):
