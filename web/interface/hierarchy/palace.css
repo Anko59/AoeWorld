@@ -3,9 +3,9 @@
 #palace-screen { width:min(980px, 96vw); max-height:96vh; padding:16px; background:#e9dcbd; color:var(--ink); overflow:auto; }
 html[data-theme-art=original] #palace-screen { background:none; }
 #palace-screen h2 { margin:0; text-align:center; color:var(--ink); }
-#palace-screen .palace-rule { margin:6px 0 10px; text-align:center; font-size:var(--size-body); }
-#palace-screen .palace-seats { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; margin:0; padding:0; list-style:none; }
-#palace-screen .palace-seat { display:flex; gap:10px; min-width:0; padding:8px; border:1px solid var(--rule-faint); background:#8c735014; }
+#palace-screen .palace-rule { margin:4px 0 6px; text-align:center; font-size:var(--size-body); }
+#palace-screen .palace-seats { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:6px; margin:0; padding:0; list-style:none; }
+#palace-screen .palace-seat { display:flex; gap:10px; min-width:0; padding:6px 8px; border:1px solid var(--rule-faint); background:#8c735014; }
 #palace-screen .palace-seat[data-state=vacant] { border-style:dashed; }
 #palace-screen .palace-seat[data-state=seated] { border-bottom:3px solid var(--accent); }
 #palace-screen .portrait { --portrait-size:72px !important; flex:none; }
@@ -17,5 +17,6 @@ html[data-theme-art=original] #palace-screen { background:none; }
 #palace-screen .palace-state, #palace-screen .palace-words .palace-own { color:var(--ink-soft); }
 #palace-screen .palace-words .palace-blocked { color:var(--urgent); }
 #palace-screen .palace-act { margin-top:5px; }
-#palace-screen .palace-close { display:flex; justify-content:center; margin-top:10px; }
+/* The themed frame leaves no padding under the last row: without its own, the button is cut. */
+#palace-screen .palace-close { display:flex; justify-content:center; margin-top:6px; padding-bottom:6px; }
 @media (max-width:760px) { #palace-screen .palace-seats { grid-template-columns:minmax(0, 1fr); } }
