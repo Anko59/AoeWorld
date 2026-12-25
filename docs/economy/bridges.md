@@ -70,5 +70,5 @@ for the single-lane tile cadence; the deck renders behind crossing actors.
 Missing art retains semantic markers. `make assets-import-de` imports it and,
 without `AOE_ASSET_PACK`, attaches it to the only pack that still lacks a
 `buildings` overlay; set `AOE_ASSET_PACK=<base>` to choose explicitly. Verify
-DAT identifiers with `make test-assets-dat`. `make test-bridges` covers
-the focused simulation, navigation, protocol, SDK and catalog regressions.
+DAT identifiers with `make test-assets-dat`. `make test-unit` covers
+the simulation, navigation, protocol, SDK and catalog regressions.
