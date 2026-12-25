@@ -267,6 +267,8 @@ pub struct Economy {
     pub food: u32,
     pub food_upkeep_per_minute: u32,
     pub food_upkeep_shortage: bool,
+    /// What buildings older than an hour cost in wood per game minute.
+    pub wood_upkeep_per_minute: u32,
     pub wood: u32,
     pub gold: u32,
     pub stone: u32,
@@ -306,6 +308,7 @@ impl From<aoe_sdk::Economy> for Economy {
             food: s.food,
             food_upkeep_per_minute: economy.state.food_upkeep_per_minute,
             food_upkeep_shortage: economy.state.food_upkeep_shortage,
+            wood_upkeep_per_minute: economy.state.wood_upkeep_per_minute,
             wood: s.wood,
             gold: s.gold,
             stone: s.stone,

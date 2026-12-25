@@ -84,8 +84,11 @@ impl WorldSnapshot {
 impl GameWorld {
     /// Steps this world at `tick_hz`, speeds per second unchanged. Call it
     /// before the world advances or restores a save: tick stamps already held
-    /// are not moved.
+    /// are not moved, but for the free hour of buildings that stand at the start.
     pub fn set_tick_hz(&mut self, tick_hz: u32) {
         self.config = crate::movement_speed::at_tick_hz(self.config, tick_hz);
+        if self.tick.0 == 0 {
+            self.restart_free_hours();
+        }
     }
 }

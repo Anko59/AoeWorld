@@ -81,6 +81,15 @@ impl GameWorld {
         self.upkeep_starts_at(id, self.tick.0 + free);
     }
 
+    /// The world has not advanced yet and changed its pace: an hour is another
+    /// number of ticks now.
+    pub(crate) fn restart_free_hours(&mut self) {
+        let waiting: Vec<_> = self.economy.wood.waiting.iter().map(|row| row.1).collect();
+        for id in waiting {
+            self.begin_upkeep(id);
+        }
+    }
+
     /// Upkeep of a finished building runs from tick `from`, which may be past.
     pub(crate) fn upkeep_starts_at(&mut self, id: EntityId, from: u64) {
         self.end_upkeep(id);

@@ -1,5 +1,6 @@
 //! One decision's view: the world, the budget and the order helpers
 //! (`ai/aoe_ai/context.py`).
+mod bill;
 mod civilisation;
 mod enemies;
 mod ids;
@@ -407,14 +408,6 @@ impl<'a> Context<'a> {
             }
             lines
         })
-    }
-
-    pub fn can_afford(&self, cost: Cost) -> bool {
-        let Some(e) = &self.economy else {
-            return false;
-        };
-        let have = [e.food, e.wood, e.gold, e.stone];
-        (0..4).all(|i| have[i] >= self.spent[i] && have[i] - self.spent[i] >= cost[i])
     }
 
     pub fn spend(&mut self, cost: Cost) -> Result<(), OrderBudgetExhausted> {
