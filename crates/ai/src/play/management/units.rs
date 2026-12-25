@@ -104,7 +104,10 @@ impl ManagementManager {
         let queued = ctx
             .buildings
             .iter()
-            .filter(|b| b.kind == BuildingKind::Castle && !b.queued_units.is_empty())
+            .filter(|b| b.kind == BuildingKind::Castle)
+            // Managers on their way. A soldier in training is none.
+            .flat_map(|b| &b.queued_units)
+            .filter(|&&kind| matches!(kind, UnitKind::Vassal | UnitKind::General))
             .count();
         let frontier_castles = ctx
             .buildings
@@ -174,6 +177,7 @@ impl ManagementManager {
     ) -> Done {
         let cost = ctx.unit_price(kind);
         let mut busy = false;
+        let mut castle: Option<(usize, u32)> = None;
         for i in 0..ctx.buildings.len() {
             let b = &ctx.buildings[i];
             if b.kind != house || !b.complete || ctx.draining.contains(&b.id) || !wants(ctx, b) {
@@ -182,6 +186,10 @@ impl ManagementManager {
             let id = b.id;
             if b.queue_length > 0 || b.researching.is_some() {
                 busy = true; // a Town Center queued with villagers: save so the queue drains
+                if house == BuildingKind::Castle {
+                    let queue = (b.queue_length, id);
+                    castle = Some(castle.map_or(queue, |shortest| shortest.min(queue)));
+                }
                 continue;
             }
             let key = format!("train:{id}");
@@ -211,6 +219,11 @@ impl ManagementManager {
             }
             self.save(ctx, kind, cost);
             return Ok(());
+        }
+        // The army leaves one Castle to a manager who can be paid for: rich realms never
+        // let the queue of a Castle run empty.
+        if let Some((_, id)) = castle.filter(|_| ctx.can_afford(cost)) {
+            ctx.draining.insert(id);
         }
         if busy {
             self.save(ctx, kind, cost);

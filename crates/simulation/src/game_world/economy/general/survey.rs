@@ -101,10 +101,15 @@ impl GameWorld {
             .filter(|m| m.hp > 0 && !self.embarked(m.id))
             .map(|m| m.position)
             .collect();
+        // A player who made war on the General's owner is fought back, whatever the owner declared.
+        let hostile = |other| {
+            self.is_enemy(u.player, other)
+                || (self.at_war(u.player, other) && !self.allied_seats(u.player, other))
+        };
         let mut wide = 0;
         let enemies = units
             .into_iter()
-            .filter(|v| v.player != u.player && self.unit_visible_to(u.player, v.id))
+            .filter(|v| hostile(v.player) && self.unit_visible_to(u.player, v.id))
             .filter(|v| {
                 if distance(u.position, v.position) <= (12 * 1024_i64).pow(2) {
                     return true;
@@ -126,7 +131,7 @@ impl GameWorld {
                 if let Some(b) = self
                     .building_at_tile(TileCoord::new(x, y))
                     .and_then(|id| self.building(id))
-                    && b.player != u.player
+                    && hostile(b.player)
                     && b.hp > 0
                     && self.building_visible_to(u.player, b.footprint)
                 {

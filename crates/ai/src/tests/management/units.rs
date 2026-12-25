@@ -206,3 +206,29 @@ fn only_idle_stewards_without_an_order_or_a_roof_walk_to_a_free_town_center() {
         assert_eq!(board.seated.into_iter().collect::<Vec<_>>(), expected);
     }
 }
+
+#[test]
+fn a_general_too_weak_to_attack_comes_home_from_far_away() {
+    let (mut units, buildings) = castle_base(40, 0);
+    let far = (250, 250);
+    units.push(general(20, GeneralState::Idle, far));
+    let (_, seat) = play_new(&world_of(units, buildings, rich()), Config::default());
+    let mut goals: Vec<(i32, i32)> = seat
+        .orders
+        .moves()
+        .into_iter()
+        .filter(|(unit, _)| *unit == 902)
+        .map(|(_, to)| to)
+        .collect();
+    goals.extend(
+        seat.orders
+            .formation_moves()
+            .into_iter()
+            .filter(|(members, ..)| members == &[902])
+            .map(|(_, to, _)| to),
+    );
+    assert!(
+        goals.iter().any(|to| to.0 < far.0 && to.1 < far.1),
+        "expected a march toward home, got {goals:?}"
+    );
+}
