@@ -181,6 +181,8 @@ async fn starter_authority_ends_when_an_unrelated_world_replaces_the_skirmish() 
     assert!(authorize(&state, &starter).await.is_ok());
     let replacement = self::state(None).gameplay.read().await.clone();
     *state.gameplay.write().await = replacement;
+    // A page that reloads now must not wait for the replaced match.
+    assert_eq!(status(&state).await.phase, Phase::Stopped);
     // No watcher sleep: authority must end synchronously with replacement.
     let refused = start(
         State(state.clone()),

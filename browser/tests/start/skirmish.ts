@@ -1,11 +1,18 @@
 import { expect, type Page, type Route } from "@playwright/test";
+import { forceWebGl } from "../rendering/backends.js";
 
 // Scripted skirmish endpoints for the start specs. The E2E server has no AI
 // host, so phases are served here; the map, its activation and the terrain
 // wait stay real.
 export type Status = Record<string, unknown>;
 
-export async function setup(page: Page) {
+/**
+ * Opens the game setup. A page whose WebGPU draws nothing for five seconds
+ * restarts itself with WebGL2: a test that edits the page starts with
+ * `webgl2`, so that no restart undoes its edits.
+ */
+export async function setup(page: Page, renderer?: "webgl2") {
+  if (renderer) await forceWebGl(page);
   await page.goto("/?skipIntro=1");
   await page
     .getByRole("button", { name: "Single Player", exact: true })
