@@ -85,18 +85,23 @@ test("the General panel moves the army and the Town Center panel manages workers
     "aria-current",
     "true",
   );
+  // Tasks come with each update, places with each drawn picture. A slow machine
+  // draws one in five seconds, which is the whole march: the soldier seen moving
+  // must be drawn elsewhere, then or later.
+  const marching = new Set<number>();
   await expect
     .poll(
       async () =>
         (await actors(page)).some((actor) => {
           const start = startingPositions.get(actor.id);
+          if (!start) return false;
+          if (actor.task === "Moving") marching.add(actor.id);
           return (
-            start &&
-            actor.task === "Moving" &&
+            marching.has(actor.id) &&
             Math.hypot(actor.x - start.x, actor.y - start.y) > 15
           );
         }),
-      { timeout: 20_000 },
+      { timeout: 20_000, intervals: [100, 250, 500] },
     )
     .toBe(true);
 
