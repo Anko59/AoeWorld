@@ -314,6 +314,35 @@ fn a_failing_job_names_its_step_its_failing_tests_and_links_the_log() {
     );
 }
 
+/// The programs of a job colour their output, and `gh` refuses such a log unless told otherwise.
+#[test]
+fn a_log_with_colours_is_read_and_quoted_without_them() {
+    let mut stub = Stub::new(&serde_json::json!([]));
+    stub.set("GH_JOBS_JSON", &run_jobs());
+    stub.set(
+        "GH_JOB_LOG",
+        "2026-11-26T11:40:31.2Z \x1b[31;1m        FAIL\x1b[0m [   0.4s] (2/9) aoe-server \x1b[36mmap_worker\x1b[0m::slow_start\n\
+         2026-11-26T11:40:33.5Z \x1b[1m\x1b[31merror\x1b[0m: could not\x07 compile `aoe-simulation`\n",
+    );
+    triage(
+        &stub.root,
+        &needs(&[("full-functional", "failure")]),
+        Some("123"),
+    )
+    .unwrap();
+    let body = stub.bodies();
+    for quoted in [
+        "  - `FAIL [   0.4s] (2/9) aoe-server map_worker::slow_start`\n",
+        "  - `error: could not compile aoe-simulation`\n",
+    ] {
+        assert!(body.contains(quoted), "{body}");
+    }
+    assert!(
+        !body.chars().any(|c| c.is_control() && c != '\n'),
+        "{body:?}"
+    );
+}
+
 #[test]
 fn failure_lines_are_capped_and_cannot_break_the_markdown() {
     let log: String = (0..40)
