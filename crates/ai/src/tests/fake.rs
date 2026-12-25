@@ -480,11 +480,15 @@ impl View for FakeWorld {
     fn closed_grounds(&self, _: &[Tile]) -> Vec<Vec<Tile>> {
         self.closed.clone()
     }
-    fn way_out(&self, _: Tile, price: &dyn Fn(BuildingKind) -> Option<u32>) -> Option<(u32, u32)> {
+    fn way_out(
+        &self,
+        places: &[(Tile, u32)],
+        price: &dyn Fn(BuildingKind) -> Option<u32>,
+    ) -> Option<(usize, u32)> {
         let doors = self.buildings.iter().filter(|b| self.doors.contains(&b.id));
-        doors
-            .filter_map(|b| Some((b.id, price(b.kind)?)))
-            .min_by_key(|&(id, cost)| (cost, id))
+        let (cost, door) = doors.filter_map(|b| Some((price(b.kind)?, b.id))).min()?;
+        let number = places.iter().position(|&(_, worth)| cost <= worth)?;
+        Some((number, door))
     }
 }
 

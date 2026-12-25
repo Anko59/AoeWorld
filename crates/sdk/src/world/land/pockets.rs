@@ -151,6 +151,59 @@ impl<'a> Footing<'a> {
         let ground = self.ground(tile);
         self.grounds[ground].is_none()
     }
+
+    /// The cheapest way from a closed ground into the open for no more than
+    /// `worth`: its first building, and the `price` of all on the way.
+    fn way_out(
+        &mut self,
+        (from, worth): (TileCoord, u32),
+        price: &dyn Fn(BuildingKind) -> Option<u32>,
+    ) -> Option<(EntityId, u32)> {
+        if self.open(from) {
+            return None;
+        }
+        let world = self.world;
+        let mut settled = Tiles::default();
+        let mut queue = BinaryHeap::from([Reverse((0_u32, from.y, from.x, None))]);
+        while let Some(Reverse((cost, y, x, first))) = queue.pop() {
+            let at = TileCoord::new(x, y);
+            if !settled.insert(at) {
+                continue;
+            }
+            let inside = self.standing(at).flatten();
+            if inside.is_none()
+                && let Some(first) = first
+                && self.open(at)
+            {
+                return Some((first, cost));
+            }
+            for to in sides(at) {
+                if settled.contains(&to) {
+                    continue;
+                }
+                let (first, toll) = match self.step(at, to) {
+                    Step::Clear => (first, 0),
+                    Step::Into(id) if inside == Some(id) => (first, 0),
+                    Step::Into(id) => {
+                        let own = world
+                            .buildings
+                            .get(&id)
+                            .filter(|building| Some(building.player) == world.me);
+                        let Some(toll) = own.and_then(|building| price(building.kind)) else {
+                            continue;
+                        };
+                        (first.or(Some(id)), toll)
+                    }
+                    Step::Shut | Step::Unknown => continue,
+                };
+                // Nobody pays more than the soldiers are worth.
+                if cost + toll <= worth {
+                    queue.push(Reverse((cost + toll, to.y, to.x, first)));
+                }
+            }
+        }
+        None
+    }
 }
 
 fn sides(at: TileCoord) -> impl Iterator<Item = TileCoord> {
@@ -173,54 +226,23 @@ impl World {
         footing.grounds.into_iter().flatten().collect()
     }
 
-    /// The cheapest way from a closed ground into the open through buildings
-    /// of this slot: the first of them, and the `price` of all on the way.
-    /// `price` gives `None` for a kind that has to stay.
+    /// The first of `places`, each a tile of a closed ground and what the
+    /// soldiers there are worth, that has a way out for no more than that: its
+    /// number, the first building on the cheapest way, and the `price` of all
+    /// on it. Only buildings of this slot fall, and `price` gives `None` for a
+    /// kind that has to stay. The buildings are read once for all places.
     pub fn way_out(
         &self,
-        from: TileCoord,
+        places: &[(TileCoord, u32)],
         price: &dyn Fn(BuildingKind) -> Option<u32>,
-    ) -> Option<(EntityId, u32)> {
-        let mut footing = Footing::new(self);
-        if footing.open(from) {
+    ) -> Option<(usize, EntityId, u32)> {
+        if places.is_empty() {
             return None;
         }
-        let mut settled = Tiles::default();
-        let mut queue = BinaryHeap::from([Reverse((0_u32, from.y, from.x, None))]);
-        while let Some(Reverse((cost, y, x, first))) = queue.pop() {
-            let at = TileCoord::new(x, y);
-            if !settled.insert(at) {
-                continue;
-            }
-            let inside = footing.standing(at).flatten();
-            if inside.is_none()
-                && let Some(first) = first
-                && footing.open(at)
-            {
-                return Some((first, cost));
-            }
-            for to in sides(at) {
-                if settled.contains(&to) {
-                    continue;
-                }
-                let (first, toll) = match footing.step(at, to) {
-                    Step::Clear => (first, 0),
-                    Step::Into(id) if inside == Some(id) => (first, 0),
-                    Step::Into(id) => {
-                        let own = self
-                            .buildings
-                            .get(&id)
-                            .filter(|building| Some(building.player) == self.me);
-                        let Some(toll) = own.and_then(|building| price(building.kind)) else {
-                            continue;
-                        };
-                        (first.or(Some(id)), toll)
-                    }
-                    Step::Shut | Step::Unknown => continue,
-                };
-                queue.push(Reverse((cost + toll, to.y, to.x, first)));
-            }
-        }
-        None
+        let mut footing = Footing::new(self);
+        places.iter().enumerate().find_map(|(number, &place)| {
+            let (building, cost) = footing.way_out(place, price)?;
+            Some((number, building, cost))
+        })
     }
 }
