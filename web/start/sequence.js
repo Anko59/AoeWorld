@@ -107,6 +107,9 @@ export function initStartSequence({ readJson, start, cancel }) {
         menu.classList.remove('art-pending');
       });
       el('single-player').focus();
+      // Enabled while the server lets its match be watched (docs/spectator.md).
+      el('watch-game').disabled = true;
+      fetch('/spectate').then(response => { el('watch-game').disabled = !response.ok; }, () => {});
     }
     if (next === 'game') el('scene').focus();
   }
@@ -182,6 +185,7 @@ export function initStartSequence({ readJson, start, cancel }) {
   const openSetup = () => { show('setup'); estimateMap(); };
   el('single-player').addEventListener('click', openSetup);
   el('setup-back').addEventListener('click', () => show('menu'));
+  el('watch-game').addEventListener('click', () => location.assign('/?play=1&spectate=1'));
   function startReady() {
     const connected = el('playground').dataset.controllerReady === 'true';
     const seated = /^[0-9a-f]{48}$/i.test(getToken() || '');

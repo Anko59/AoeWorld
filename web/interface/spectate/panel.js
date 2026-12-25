@@ -57,8 +57,10 @@ export function pathAt(path, minute) {
   return { x: a.x + (b.x - a.x) * part, y: a.y + (b.y - a.y) * part };
 }
 
+// A browser that also holds the person's seat keeps its token; the clock is theirs.
+const controller = () => ({ 'X-AoeWorld-Controller-Token': localStorage.getItem('aoeworld.resume-token') || '' });
 const post = (path, body) => fetch(path, { method: 'POST', body: JSON.stringify(body),
-  headers: { 'Content-Type': 'application/json', 'X-AoeWorld-Controller-Token': localStorage.getItem('aoeworld.resume-token') || '' } });
+  headers: { 'Content-Type': 'application/json', ...controller() } });
 
 export function initSpectator() {
   const root = document.getElementById('spectator');
@@ -132,7 +134,7 @@ export function initSpectator() {
     let node = rows.get(player.id);
     if (!node) {
       node = document.createElement('tr');
-      node.innerHTML = '<th scope="row"><button type="button" class="spectator-name"></button></th><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td><button type="button" class="spectator-follow">Follow</button></td>';
+      node.innerHTML = '<th scope="row"><button type="button" class="spectator-name"></button></th><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td><button type="button" class="spectator-follow">Follow</button></td>';
       node.querySelector('.spectator-name').addEventListener('click', () => watch(player.id));
       node.querySelector('.spectator-follow').addEventListener('click', () => { attribute(root, 'data-player', player.id); tell(); follow({ kind: 'player', id: player.id }); });
       rows.set(player.id, node);
@@ -161,7 +163,7 @@ export function initSpectator() {
       node.style.setProperty('--seat', actorColour(seats.get(player.id)?.colour));
       attribute(node, 'data-shown', String(player.id === shown));
       attribute(node, 'data-status', player.status);
-      const values = [player.total, player.age, player.population, player.army.size, ...RESOURCES.slice(0, 3).map(kind => Math.floor(player.resources[kind]))];
+      const values = [player.total, player.age, player.population, player.army.size, ...RESOURCES.map(kind => Math.floor(player.resources[kind]))];
       values.forEach((value, column) => set(node.children[column + 1], 'textContent', typeof value === 'number' ? value.toLocaleString('en-US') : value));
       attribute(node.querySelector('.spectator-follow'), 'aria-pressed', String(following?.kind === 'player' && following.id === player.id));
     });
@@ -172,7 +174,7 @@ export function initSpectator() {
     set(part('pause'), 'textContent', state.paused ? 'Resume' : 'Pause');
     const recorded = state.recorded;
     part('seek').hidden = !recorded;
-    part('clock').hidden = state.human;
+    part('clock').hidden = !state.clock;
     const notes = !recorded ? '' : recorded.differs_at != null ? `This server plays another game than the recorded one since ${gameTime(recorded.differs_at, state.tick_hz)}.`
       : recorded.seeking ? 'Running there…' : recorded.ended ? 'The recording ends here.' : '';
     set(part('note'), 'textContent', notes);
@@ -180,7 +182,7 @@ export function initSpectator() {
 
   async function refresh() {
     try {
-      const response = await fetch('/spectate');
+      const response = await fetch('/spectate', { headers: controller() });
       if (!response.ok) { set(part('note'), 'textContent', await response.text()); return; }
       state = await response.json();
       if (root.dataset.following === 'false' && !film) following = fight = null;

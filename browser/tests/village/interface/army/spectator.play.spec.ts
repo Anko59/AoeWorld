@@ -6,7 +6,7 @@ const table = {
   tick_hz: 10,
   paused: false,
   speed_percent: 100,
-  human: true,
+  clock: false,
   players: [1, 2, 3].map((id) => ({
     id,
     name: `Realm ${id}`,
@@ -15,7 +15,7 @@ const table = {
     age: "Castle",
     population: 10,
     army: { size: 5 },
-    resources: { food: 1, wood: 1, gold: 1 },
+    resources: { food: 1, wood: 2, gold: 3, stone: 4 },
   })),
   armies: [{ general: 40, player: 2, size: 5, x: 300, y: 310 }],
   fights: [{ fighters: 9, x: 500, y: 510, players: { "2": 3, "3": 6 } }],
@@ -46,6 +46,14 @@ test("a followed army or fight is shown through the eyes of a player who sees it
   });
   const panel = page.locator("#spectator");
   await expect(panel.locator("tbody tr")).toHaveCount(3);
+  // Stone is the last stock column; a page that may not set the clock shows none.
+  await expect(
+    panel.locator("tbody tr").first().locator("td").nth(7),
+  ).toHaveText("4");
+  await expect(panel.locator('[data-part="clock"]')).toHaveAttribute(
+    "hidden",
+    "",
+  );
 
   await panel.locator('[data-part="army"]').selectOption("40");
   await expect(panel).toHaveAttribute("data-x", "300");

@@ -2,10 +2,15 @@
 //! resources, armies, where the fights are. One table is made for all
 //! spectators at most every [`KEPT`], so watchers cost the match no more.
 use super::{Error, summary};
+use crate::gameplay_match::pause::may_set_clock;
 use crate::{AppState, GameplayService};
 use aoe_core::{FIXED_SUBUNITS_PER_TILE, PlayerId};
 use aoe_simulation::{GameWorld, UnitKind, UnitTask};
-use axum::{Json, extract::State, http::StatusCode};
+use axum::{
+    Json,
+    extract::State,
+    http::{HeaderMap, StatusCode},
+};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -19,7 +24,10 @@ const FIGHT_TILES: i32 = 48;
 #[derive(Default)]
 pub(crate) struct Kept(Option<(Instant, u64, Value)>);
 
-pub(super) async fn report(State(state): State<AppState>) -> Result<Json<Value>, Error> {
+pub(super) async fn report(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<Value>, Error> {
     let service = state.gameplay.read().await.clone();
     if !service.may_spectate() {
         let message = "several people play this match, so nobody may watch it".to_owned();
@@ -40,7 +48,8 @@ pub(super) async fn report(State(state): State<AppState>) -> Result<Json<Value>,
     };
     drop(kept);
     table["recorded"] = json!(service.playback());
-    table["human"] = json!(service.clock_is_a_persons().await);
+    // Whether this page may pause and change speed; outside the shared table.
+    table["clock"] = json!(may_set_clock(&state, &headers).await.is_ok());
     table["paused"] = json!(service.paused());
     table["speed_percent"] = json!((service.speed() * 100.0).round());
     Ok(Json(table))

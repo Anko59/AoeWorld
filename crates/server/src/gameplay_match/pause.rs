@@ -57,7 +57,11 @@ impl GameplayService {
     }
 }
 
-async fn may_set_clock(state: &AppState, headers: &HeaderMap) -> Result<(), (StatusCode, String)> {
+/// Whether this request may pause the match and change its speed.
+pub(super) async fn may_set_clock(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> Result<(), (StatusCode, String)> {
     let service = state.gameplay.read().await.clone();
     if service.clock_is_a_persons().await {
         skirmish::authorize(state, headers).await?;

@@ -10,6 +10,7 @@ import { initLevels } from '/start/setup/levels.js';
 import { initSaves } from '/start/saves.js';
 import { initDevTools } from '/dev/tools.js';
 import { checkDrawing } from '/health/drawing.js';
+import { spectating } from '/interface/spectate/panel.js';
 const clientHealth = window.aoeClientHealth;
 initDevTools();
 checkDrawing(document.getElementById('drawing-notice'));
@@ -32,7 +33,8 @@ const levels = initLevels();
 const skirmish = initSkirmish({ readJson, tokenHeaders,
   onStatus: value => { sequence.cancelable(!['ready', 'cancelled'].includes(value.phase)); sequence.match(value); } });
 const menu = sequence.menu;
-sequence.menu = () => { skirmish.stop(); menu(); };
+// A spectator who leaves ends nothing, also in a browser that holds the person's token.
+sequence.menu = () => { if (!spectating()) skirmish.stop(); menu(); };
 window.aoeStart = sequence;
 initSaves({ readJson, tokenHeaders, sequence, skirmish });
 // A reload during a running skirmish resumes it (web/start/README.md).
