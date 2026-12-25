@@ -20,8 +20,8 @@ const armed = mode => `#scene#scene[data-order-mode="${mode}"]`;
 const RULES = [
   ['#scene', 'default', 'default'],
   [command('move'), 'default', 'crosshair'],
-  // The game has no forbidden cursor: it keeps its pointer.
-  [command('forbidden'), 'default', 'not-allowed'],
+  // The game has no forbidden cursor: the browser's sign says it.
+  [command('forbidden'), null, 'not-allowed'],
   [command('attack'), 'attack', 'crosshair'],
   [command('hunt'), 'hunt', 'crosshair'],
   [command('convert'), 'convert', 'crosshair'],
@@ -59,7 +59,7 @@ const RULES = [
   ['#minimap-map', 'default', 'crosshair'],
   ['#minimap-map.flare-cursor', 'flare', 'cell'],
 ];
-export const CURSOR_FILES = [...new Set(RULES.map(rule => rule[1]))];
+export const CURSOR_FILES = [...new Set(RULES.map(rule => rule[1]).filter(Boolean))];
 
 // The pointer over the menus, dragging included, once there is art for it. Text
 // fields keep their caret and the map picker's corners their resize arrows.
