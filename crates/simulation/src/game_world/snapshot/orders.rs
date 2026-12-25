@@ -183,7 +183,8 @@ impl GameWorld {
             {
                 self.resume_timed_load(id, load);
             }
-            if result.is_ok()
+            // A refused job can still walk its last load home (above).
+            if self.movement_order(id).is_some()
                 && let Some((trip, to)) = record.trip.zip(record.move_to)
             {
                 self.restore_commute(id, trip, to);

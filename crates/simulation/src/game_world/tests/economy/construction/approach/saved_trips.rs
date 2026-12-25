@@ -136,6 +136,46 @@ fn a_loaded_gatherer_keeps_its_trip_to_work() {
     assert_eq!(loaded.economy.commuting.get(&id), Some(&trip));
 }
 
+/// The source runs out while a load is on its way home: the loaded game can
+/// no longer give the gatherer its job, only the way home.
+#[test]
+fn a_loaded_villager_keeps_its_trip_home_from_an_exhausted_tree() {
+    let (mut played_on, wood, _) = resource_world(ResourceKind::Wood);
+    let near =
+        |x, y| WorldPosition::from_tile_center(at(wood.tile.x + x, wood.tile.y + y)).unwrap();
+    (18..40)
+        .find_map(|x| {
+            played_on
+                .place_town_center(PlayerId(0), at(wood.tile.x + x, wood.tile.y))
+                .ok()
+        })
+        .unwrap();
+    let id = (2..6)
+        .find_map(|y| played_on.spawn_villager(PlayerId(0), near(0, y)).ok())
+        .unwrap();
+    let load = crate::CarriedResource {
+        kind: ResourceKind::Wood,
+        amount: 10,
+    };
+    let index = played_on.lookup[&id];
+    played_on.units[index].state.carried = Some(load);
+    played_on.set_human_seats(&[PlayerId(1)]);
+    // It walks its load home instead of banking it where it stands.
+    played_on.economy.no_sleep = true;
+    played_on.issue_gather(PlayerId(0), id, wood.id).unwrap();
+    let trip = played_on.economy.commuting[&id];
+    let left = played_on.resource_remaining(wood.id).unwrap();
+    played_on.deplete_resource(wood.id, left).unwrap();
+    advance(&mut played_on, 30);
+    assert_eq!(played_on.economy.commuting.get(&id), Some(&trip));
+    let mut fresh = flat().0;
+    fresh.set_human_seats(&[PlayerId(1)]);
+    let (loaded, report) = roundtrip(&played_on, fresh);
+    assert_eq!(report.jobs_lost, 1, "the tree is gone");
+    assert_eq!(loaded.unit(id).unwrap().carried, Some(load));
+    assert_eq!(loaded.economy.commuting.get(&id), Some(&trip));
+}
+
 #[test]
 fn a_saved_trip_lands_at_the_same_time_at_another_tick_rate() {
     let (mut saved, ids) = two_trips();
