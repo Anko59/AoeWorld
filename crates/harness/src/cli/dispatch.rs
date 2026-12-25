@@ -177,7 +177,6 @@ pub(super) fn run(
             baseline,
         } => perf_hardware::check(&environment, &samples, &baseline)?,
         Command::GateRun(options) => gates::runner::execute(Path::new("."), options, slots)?,
-        Command::ReviewSubject(options) => gates::review::execute(Path::new("."), options)?,
         Command::PreCommit => gates::scopes::pre_commit(Path::new("."))?,
         Command::Preflight { part } => {
             if part.runs_checks() {

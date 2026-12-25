@@ -134,12 +134,7 @@ fn data_under_docs_and_manifests_under_harness_paths_take_no_narrow_lane() {
         ),
         Lane::Harness
     );
-    for path in [
-        ".codex/config.toml",
-        ".dsh/hooks.json",
-        ".pi/settings.json",
-        "docs/exact-review.md",
-    ] {
+    for path in [".codex/config.toml", ".dsh/hooks.json", ".pi/settings.json"] {
         assert_eq!(lane("b", None, &[path]), Lane::Harness, "{path}");
     }
 }
