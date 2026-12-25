@@ -1,10 +1,12 @@
 use super::moments::{Cast, Game};
 use super::play::{self, Job, Run};
 use super::report::{compare, rows, table};
-use super::scenarios::{CLASSES, Figure, Kind, SCENARIOS};
+use super::scenarios::{ARMIES, CLASSES, Figure, Kind, SCENARIOS, Size, TOWNS};
 use aoe_core::{EntityId, Formation, PlayerId, Seed, TileCoord, WorldConfig, WorldPosition};
 use aoe_simulation::{GameWorld, Terrain, UnitKind};
 use std::path::Path;
+
+mod places;
 
 const LOST: Figure = Figure {
     id: "lost",
@@ -80,11 +82,54 @@ fn every_id_is_its_own() {
     for scenario in SCENARIOS {
         own(scenario.figures.iter().map(|figure| figure.id).collect());
     }
-    let battle = SCENARIOS.iter().find(|s| s.id == "f1-200").unwrap();
+    let battle = SCENARIOS.iter().find(|s| s.id == "f1-300").unwrap();
     for class in CLASSES {
         let id = format!("lost_small_{class}");
         assert!(battle.figures.iter().any(|figure| figure.id == id), "{id}");
     }
+}
+
+/// Every count of villagers and of men belongs to one size, and each size to what it is called.
+#[test]
+fn sizes_neither_overlap_nor_leave_a_gap() {
+    for sizes in [&TOWNS[..], &ARMIES[..]] {
+        for pair in sizes.windows(2) {
+            assert_eq!(pair[0].to + 1, pair[1].from);
+        }
+        for size in sizes {
+            assert_eq!(size.off(size.about), Some(0.0));
+            let ends = [size.from - 1, size.from, size.to, size.to + 1];
+            let inside = ends.map(|count| size.off(count).is_some());
+            assert_eq!(inside, [false, true, true, false]);
+        }
+    }
+}
+
+#[test]
+fn a_scenario_is_asked_for_by_its_id_or_its_group() {
+    let asked = |wanted: &str| {
+        let named = SCENARIOS.iter().filter(|s| s.is(wanted));
+        named.map(|s| s.id).collect::<Vec<_>>()
+    };
+    assert_eq!(asked("f1-100"), ["f1-100"]);
+    assert_eq!(asked("e1"), ["e1-20", "e1-60", "e1-200"]);
+    assert_eq!(asked("").len(), SCENARIOS.len());
+}
+
+#[test]
+fn a_glance_looks_every_other_minute() {
+    let looks = |id: &str, watched| {
+        let job = Job {
+            scenario: SCENARIOS.iter().position(|s| s.id == id).unwrap(),
+            moment: 0,
+            nudge: 0,
+            watched,
+        };
+        [0, 59, 60, 119, 120].map(|second| job.looks(second))
+    };
+    assert_eq!(looks("t1-town", false), [true, true, false, false, true]);
+    assert_eq!(looks("t1-town", true), [true; 5]);
+    assert_eq!(looks("e1-60", false), [false; 5]);
 }
 
 /// Open ground of 384 by 384 tiles with nobody on it: no water or wood stops an army.
@@ -168,7 +213,7 @@ fn a_battle_is_found_cut_out_and_played_both_ways() {
             .issue_formation_move(realms[side], &men, line, to, false, true)
             .unwrap();
     }
-    let small = Kind::Battle([60, 450]);
+    let small = Kind::Battle(ARMIES[0]);
     // They stand together, but nobody strikes yet.
     assert!(game(&world, NO_MAP).moments(small, 5, 1).is_empty());
     let fighting = |world: &GameWorld| world.units().filter(|u| u.attack_target.is_some()).count();
@@ -179,7 +224,7 @@ fn a_battle_is_found_cut_out_and_played_both_ways() {
     }
     assert!(fighting(&world) >= 20);
     let game = game(&world, NO_MAP);
-    let large = Kind::Battle([450, 5_000]);
+    let large = Kind::Battle(ARMIES[1]);
     assert!(game.moments(large, 5, 1).is_empty());
     let found = game.moments(small, 5, 1);
     assert_eq!(found.len(), 1);
@@ -187,7 +232,7 @@ fn a_battle_is_found_cut_out_and_played_both_ways() {
         panic!("{:?}", found[0].cast);
     };
     assert_eq!((large.len(), small.len()), (100, 90));
-    let scenario = SCENARIOS.iter().position(|s| s.id == "f1-200").unwrap();
+    let scenario = SCENARIOS.iter().position(|s| s.id == "f1-100").unwrap();
     let fight = |watched, nudge| {
         let job = Job {
             scenario,
@@ -211,7 +256,7 @@ fn a_battle_is_found_cut_out_and_played_both_ways() {
     assert_eq!(rows.len(), 1);
     assert!(table(&rows).contains("| **The larger army wins** (won) |"));
     let written = serde_json::to_value(&rows[0]).unwrap();
-    assert_eq!(written["id"], "f1-200");
+    assert_eq!(written["id"], "f1-100");
     assert_eq!(written["ends"]["size"], serde_json::json!([144, 144]));
     // Nothing of a person's own save says where it was.
     moments[scenario][0].public = false;
@@ -231,7 +276,7 @@ fn a_march_is_found_by_where_its_men_are_sent() {
         .issue_formation_move(PlayerId(0), &men, line, goal, false, false)
         .unwrap();
     let game = game(&world, NO_MAP);
-    let found = game.moments(Kind::March(100), 5, 1);
+    let found = game.moments(Kind::March(ARMIES[0]), 5, 1);
     assert_eq!(found.len(), 1, "{:?}", game.world.formations);
     let Cast::March(sent) = &found[0].cast else {
         panic!("{:?}", found[0].cast);
@@ -241,30 +286,4 @@ fn a_march_is_found_by_where_its_men_are_sent() {
     assert!(sent.iter().all(|&(id, to)| men.contains(&id) && to == goal));
     assert!(found[0].place.contains(at) && found[0].place.contains(goal.tile_floor()));
     assert_eq!(found[0].start.units.len(), 80);
-}
-
-#[test]
-fn a_town_needs_a_steward_and_belongs_to_no_person() {
-    let dir = tempfile::tempdir().unwrap();
-    let (mut world, hash) = map(dir.path());
-    let at = field(&world);
-    let realm = PlayerId(0);
-    world.initialize_village(realm, at).unwrap();
-    for x in -6..6 {
-        let tile = TileCoord::new(at.x + x, at.y + 9);
-        world
-            .spawn_kind(realm, UnitKind::Villager, centre(tile))
-            .unwrap();
-    }
-    world.set_diplomacy_ai_seats(&[realm]);
-    let content = *blake3::Hash::from_hex(&hash).unwrap().as_bytes();
-    let nobody = game(&world, content).moments(Kind::Town, 5, 1);
-    assert!(nobody.is_empty());
-    world.seat_start_stewards();
-    let mut game = game(&world, content);
-    let found = game.moments(Kind::Town, 5, 1);
-    assert_eq!(found.len(), 1);
-    assert_eq!(found[0].cast, Cast::Town(realm));
-    game.people = vec![realm];
-    assert!(game.moments(Kind::Town, 5, 1).is_empty());
 }

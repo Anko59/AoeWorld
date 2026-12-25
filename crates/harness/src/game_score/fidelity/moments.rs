@@ -4,19 +4,17 @@
 //! everybody in it and the orders they had.
 use super::super::BoxError;
 use super::super::staging::place::{Mix, shuffled};
-use super::scenarios::Kind;
+use super::scenarios::{FLEET, Kind, Size, THRONG};
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect, WorldPosition};
-use aoe_simulation::{BuildingKind, ConstructionState, UnitKind, UnitRecord, WorldSnapshot};
+use aoe_simulation::{UnitKind, WorldSnapshot};
 use std::collections::BTreeMap;
 
 /// A tile side of the squares the men are counted in; a battle's place is three by three of them.
 const CELL: i32 = 48;
 /// Tiles left around a march, and from a Town Center to the edge of its town.
-const AROUND: i32 = 48;
+pub(super) const AROUND: i32 = 48;
 /// How far a march goes: shorter says little, and much longer crosses half the realms.
 const WAY: std::ops::RangeInclusive<i32> = 90..=320;
-/// Villagers of a town.
-const TOWN: std::ops::RangeInclusive<usize> = 10..=60;
 
 /// A game a moment is looked for in.
 pub(super) struct Game {
@@ -35,12 +33,19 @@ pub(super) struct Game {
 /// Who is watched in a moment.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Cast {
-    /// The realm whose town it is.
-    Town(PlayerId),
+    /// The realm whose town it is, and the enemies in it.
+    Town(PlayerId, Vec<EntityId>),
     /// Each man and where he goes.
     March(Vec<(EntityId, WorldPosition)>),
     /// The men of the larger army, then of the smaller.
     Battle([Vec<(EntityId, UnitKind)>; 2]),
+    /// The realm whose town it is, the men who attack it, and those who defend it.
+    Siege(PlayerId, [Vec<EntityId>; 2]),
+    /// The realm whose shore it is, the building the men are sent to, the ships, the men aboard
+    /// them, and those who defend the shore.
+    Landing(PlayerId, TileCoord, Vec<EntityId>, [Vec<EntityId>; 2]),
+    /// The realm whose boats fish.
+    Fishery(PlayerId),
 }
 
 /// One place of a real game at one instant, ready to be played again.
@@ -57,20 +62,20 @@ pub(super) struct Moment {
 
 /// A place found, not yet cut out.
 #[derive(Clone, Debug, PartialEq)]
-struct Found {
-    place: TileRect,
-    cast: Cast,
+pub(super) struct Found {
+    pub place: TileRect,
+    pub cast: Cast,
     /// How far it is from what is wanted: 0 is right.
-    off: f64,
+    pub off: f64,
 }
 
-struct Man {
-    id: EntityId,
-    player: PlayerId,
-    kind: UnitKind,
-    tile: TileCoord,
+pub(super) struct Man {
+    pub id: EntityId,
+    pub player: PlayerId,
+    pub kind: UnitKind,
+    pub tile: TileCoord,
     /// Has somebody or something to strike.
-    fights: bool,
+    pub fights: bool,
 }
 
 fn cell(tile: TileCoord) -> (i32, i32) {
@@ -81,23 +86,33 @@ fn overlap(a: TileRect, b: TileRect) -> bool {
     a.min.x < b.max.x && b.min.x < a.max.x && a.min.y < b.max.y && b.min.y < a.max.y
 }
 
-/// How far `count` is from `wanted`, if it is near enough to be called that.
-fn off(count: usize, wanted: usize) -> Option<f64> {
-    let ratio = count as f64 / wanted as f64;
-    (0.55..=1.8).contains(&ratio).then(|| ratio.ln().abs())
+/// Whether it is a ship built to fight.
+pub(super) fn is_warship(kind: UnitKind) -> bool {
+    kind.is_naval()
+        && !matches!(
+            kind,
+            UnitKind::FishingShip | UnitKind::TransportShip | UnitKind::TradeCog
+        )
+}
+
+/// Whether he fights, and on land.
+pub(super) fn is_soldier(kind: UnitKind) -> bool {
+    kind.needs_food_upkeep() && !kind.is_naval() && kind != UnitKind::Monk
 }
 
 impl Game {
-    /// Everybody who fights and stands outdoors, of the realms no person plays.
-    fn soldiers(&self) -> Vec<Man> {
+    /// Everybody who fights on land and stands outdoors, of the realms no person plays.
+    pub fn soldiers(&self) -> Vec<Man> {
+        self.outdoors(is_soldier)
+    }
+
+    /// Everybody of the kinds asked for who stands outdoors, of the realms no person plays.
+    pub fn outdoors(&self, wanted: impl Fn(UnitKind) -> bool) -> Vec<Man> {
         self.world
             .units
             .iter()
             .filter(|u| u.garrison_in.is_none() && u.embarked_in.is_none() && u.unit.hp > 0)
-            .filter(|u| {
-                let kind = u.unit.kind;
-                kind.needs_food_upkeep() && !kind.is_naval() && kind != UnitKind::Monk
-            })
+            .filter(|u| wanted(u.unit.kind))
             .filter(|u| !self.people.contains(&u.unit.player))
             .map(|u| Man {
                 id: u.unit.id,
@@ -109,13 +124,12 @@ impl Game {
             .collect()
     }
 
-    /// Places where two armies at war stand in the same square and fight, the smaller of a size in
-    /// `sizes`. The more men fight, the nearer it is to what is wanted.
-    fn battles(&self, sizes: [usize; 2]) -> Vec<Found> {
-        let men = self.soldiers();
+    /// Places where two armies at war stand in the same square and fight, the smaller of `size`.
+    /// The more men fight, the nearer it is to what is wanted.
+    fn battles(&self, men: &[Man], size: Size) -> Vec<Found> {
         // Of each realm in a square: its men, and those who fight.
         let mut cells: BTreeMap<(i32, i32), BTreeMap<PlayerId, [usize; 2]>> = BTreeMap::new();
-        for man in &men {
+        for man in men {
             let here = cells.entry(cell(man.tile)).or_default();
             let [all, fighting] = here.entry(man.player).or_default();
             *all += 1;
@@ -147,7 +161,7 @@ impl Game {
             };
             let fighting = around[&sides[0]][1] + around[&sides[1]][1];
             // Armies may stand side by side for an hour and nobody strikes.
-            if !(sizes[0]..=sizes[1]).contains(&smaller) || fighting * 10 < smaller {
+            if size.off(smaller).is_none() || fighting * 10 < smaller {
                 continue;
             }
             sides.sort_by_key(|side| (std::cmp::Reverse(around[side][0]), *side));
@@ -171,9 +185,9 @@ impl Game {
         found
     }
 
-    /// Bodies of about `wanted` men of one realm that stand together (in three by three squares,
-    /// the fullest in the middle), have the same goal a long way off, and hardly an enemy between.
-    fn marches(&self, wanted: usize) -> Vec<Found> {
+    /// Bodies of `size` of one realm that stand together (in three by three squares, the fullest
+    /// in the middle), have the same goal a long way off, and hardly an enemy between.
+    fn marches(&self, size: Size) -> Vec<Found> {
         let men = self.soldiers();
         let stands: BTreeMap<EntityId, &Man> = men.iter().map(|man| (man.id, man)).collect();
         type Body = Vec<(EntityId, WorldPosition)>;
@@ -205,7 +219,7 @@ impl Game {
         for (player, from, to, body) in bodies {
             let (dx, dy) = ((to.0 - from.0) * CELL, (to.1 - from.1) * CELL);
             let way = f64::from(dx).hypot(f64::from(dy)) as i32;
-            let Some(off) = off(body.len(), wanted).filter(|_| WAY.contains(&way)) else {
+            let Some(off) = size.off(body.len()).filter(|_| WAY.contains(&way)) else {
                 continue;
             };
             let place = TileRect::new(
@@ -233,56 +247,6 @@ impl Game {
         found
     }
 
-    /// Towns of ten to sixty villagers with a Steward and no enemy in sight.
-    fn towns(&self) -> Vec<Found> {
-        let men = self.soldiers();
-        let mut folk: BTreeMap<PlayerId, Vec<&UnitRecord>> = BTreeMap::new();
-        for unit in &self.world.units {
-            if matches!(unit.unit.kind, UnitKind::Villager | UnitKind::Steward) {
-                folk.entry(unit.unit.player).or_default().push(unit);
-            }
-        }
-        let mut found = Vec::new();
-        for town in &self.world.buildings {
-            if town.kind != BuildingKind::TownCenter
-                || town.state != ConstructionState::Complete
-                || self.people.contains(&town.player)
-            {
-                continue;
-            }
-            let (x, y) = (town.footprint.min.x, town.footprint.min.y);
-            let place = TileRect::new(
-                TileCoord::new(x - AROUND, y - AROUND),
-                TileCoord::new(x + AROUND, y + AROUND),
-            );
-            let lives = |kind: UnitKind| {
-                folk.get(&town.player)
-                    .into_iter()
-                    .flatten()
-                    .filter(|u| u.unit.kind == kind)
-                    .filter(|u| {
-                        u.garrison_in == Some(town.id)
-                            || place.contains(u.unit.position.tile_floor())
-                    })
-                    .count()
-            };
-            let threatened = men
-                .iter()
-                .any(|man| place.contains(man.tile) && self.world.at_war(town.player, man.player));
-            if !threatened
-                && TOWN.contains(&lives(UnitKind::Villager))
-                && lives(UnitKind::Steward) > 0
-            {
-                found.push(Found {
-                    place,
-                    cast: Cast::Town(town.player),
-                    off: 0.0,
-                });
-            }
-        }
-        found
-    }
-
     /// Whether anything of a person's stands in `place`.
     fn a_persons(&self, place: TileRect) -> bool {
         let of = |player: &PlayerId| self.people.contains(player);
@@ -299,14 +263,27 @@ impl Game {
                     .any(|b| of(&b.player) && place.contains(b.footprint.min)))
     }
 
-    /// Up to `count` moments of `kind`, the nearest to what is wanted first and no two on the same
-    /// ground; `seed` decides between equals.
-    pub fn moments(&self, kind: Kind, count: usize, seed: u64) -> Vec<Moment> {
-        let found = match kind {
-            Kind::Town => self.towns(),
-            Kind::March(men) => self.marches(men),
-            Kind::Battle(sizes) => self.battles(sizes),
-        };
+    /// Every place of `kind`. Whether a march has a gap to pass is for `passage` to say.
+    pub fn found(&self, kind: Kind) -> Vec<Found> {
+        match kind {
+            Kind::Town(size) => self.quiet_towns(size),
+            Kind::LateTown => self.late_towns(),
+            Kind::Raid => self.raids(),
+            Kind::March(size) => self.marches(size),
+            Kind::Passage => self.marches(THRONG),
+            Kind::Battle(size) => self.battles(&self.soldiers(), size),
+            Kind::Siege => self.sieges(),
+            Kind::Fleet => self.battles(&self.outdoors(is_warship), FLEET),
+            Kind::Landing => self.landings(),
+            Kind::Fishing => self.fisheries(),
+            // Nothing is cut out of it: `whole`.
+            Kind::Whole => Vec::new(),
+        }
+    }
+
+    /// Up to `count` places, the nearest to what is wanted first and no two on the same ground;
+    /// `seed` decides between equals.
+    pub fn apart<'a>(&self, found: &'a [Found], count: usize, seed: u64) -> Vec<&'a Found> {
         let mut order = shuffled(found.len(), seed);
         order.sort_by(|&a, &b| found[a].off.total_cmp(&found[b].off));
         let mut taken: Vec<&Found> = Vec::new();
@@ -321,17 +298,26 @@ impl Game {
             }
         }
         taken
-            .into_iter()
-            .map(|found| Moment {
-                game: self.name.clone(),
-                minute: self.minute,
-                map: self.map.clone(),
-                place: found.place,
-                cast: found.cast.clone(),
-                start: self.world.clone().cut(found.place),
-                public: self.public,
-            })
-            .collect()
+    }
+
+    /// The place with everybody in it.
+    pub fn cut(&self, found: &Found) -> Moment {
+        Moment {
+            game: self.name.clone(),
+            minute: self.minute,
+            map: self.map.clone(),
+            place: found.place,
+            cast: found.cast.clone(),
+            start: self.world.clone().cut(found.place),
+            public: self.public,
+        }
+    }
+
+    /// Up to `count` moments of `kind`, which is not a passage: that needs the ground.
+    pub fn moments(&self, kind: Kind, count: usize, seed: u64) -> Vec<Moment> {
+        let found = self.found(kind);
+        let taken = self.apart(&found, count, seed);
+        taken.into_iter().map(|found| self.cut(found)).collect()
     }
 }
 
@@ -354,9 +340,33 @@ impl Moment {
     /// In a few words, for the table.
     pub fn told(&self) -> String {
         let who = match &self.cast {
-            Cast::Town(player) => format!("a town of realm {}", player.0),
+            Cast::Fishery(player) => format!("fishing boats of realm {}", player.0),
+            Cast::Town(player, raiders) if raiders.is_empty() => {
+                format!("a town of realm {}", player.0)
+            }
+            Cast::Town(player, raiders) => {
+                format!(
+                    "a town of realm {}, {} enemies in it",
+                    player.0,
+                    raiders.len()
+                )
+            }
             Cast::March(men) => format!("{} men on their way", men.len()),
             Cast::Battle([a, b]) => format!("{} men against {}", a.len(), b.len()),
+            Cast::Landing(player, _, ships, [land, defend]) => {
+                let (land, ships, defend) = (land.len(), ships.len(), defend.len());
+                format!(
+                    "{land} men aboard {ships} ships off a shore of realm {}, {defend} defend it",
+                    player.0
+                )
+            }
+            Cast::Siege(player, [attack, defend]) => {
+                let (attack, defend) = (attack.len(), defend.len());
+                format!(
+                    "{attack} men attack a town of realm {}, {defend} defend it",
+                    player.0
+                )
+            }
         };
         let (at, to) = (self.place.min, self.place.max);
         format!(

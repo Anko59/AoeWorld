@@ -1,0 +1,294 @@
+//! Towns, raids, sieges and passages: found in a made-up game, cut out and played.
+use super::*;
+use crate::game_score::fidelity::landing::beaches;
+use crate::game_score::fidelity::moments::Moment;
+use crate::game_score::fidelity::passage::narrowest;
+use crate::game_score::fidelity::scene::{dead, ordered, villagers};
+use crate::game_score::fidelity::whole::{self, agree};
+use aoe_core::TileRect;
+use aoe_simulation::{BuildingKind, StageBuilding};
+
+/// A village on open ground with 16 villagers or so and its Steward, led by the computer.
+fn village(directory: &Path) -> (GameWorld, [u8; 32], TileCoord) {
+    let (mut world, hash) = map(directory);
+    let at = field(&world);
+    world.initialize_village(PlayerId(0), at).unwrap();
+    for x in -6..6 {
+        let tile = TileCoord::new(at.x + x, at.y + 9);
+        world
+            .spawn_kind(PlayerId(0), UnitKind::Villager, centre(tile))
+            .unwrap();
+    }
+    world.set_diplomacy_ai_seats(&[PlayerId(0)]);
+    let content = *blake3::Hash::from_hex(&hash).unwrap().as_bytes();
+    (world, content, at)
+}
+
+/// A town of any size.
+const ANY: Size = Size {
+    about: 20,
+    from: 1,
+    to: 400,
+};
+
+#[test]
+fn a_town_needs_a_steward_and_belongs_to_no_person() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut world, content, _) = village(dir.path());
+    let town = Kind::Town(ANY);
+    assert!(game(&world, content).moments(town, 5, 1).is_empty());
+    world.seat_start_stewards();
+    let mut game = game(&world, content);
+    let found = game.moments(town, 5, 1);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].cast, Cast::Town(PlayerId(0), Vec::new()));
+    // It has no Farm yet, and nobody raids it.
+    assert!(game.moments(Kind::LateTown, 5, 1).is_empty());
+    assert!(game.moments(Kind::Raid, 5, 1).is_empty());
+    game.people = vec![PlayerId(0)];
+    assert!(game.moments(town, 5, 1).is_empty());
+}
+
+/// Plays on until one of `men` has somebody to strike.
+fn until_struck(world: &mut GameWorld, men: &[EntityId]) {
+    let strikes = |world: &GameWorld| {
+        let of = |id: &EntityId| world.unit(*id).is_some_and(|u| u.attack_target.is_some());
+        men.iter().any(of)
+    };
+    for _ in 0..100 {
+        if !strikes(world) {
+            world.advance();
+        }
+    }
+}
+
+/// Every run of the scenario `id` on `found`, watched and unwatched.
+fn both_ways(directory: &Path, id: &str, found: &Moment) -> [Run; 2] {
+    let scenario = SCENARIOS.iter().position(|s| s.id == id).unwrap();
+    [true, false].map(|watched| {
+        let job = Job {
+            scenario,
+            moment: 0,
+            nudge: 0,
+            watched,
+        };
+        play::play(play::bare(directory, &found.map).unwrap(), found, job).unwrap()
+    })
+}
+
+/// A few enemies who strike in a town make it a raid, which is played both ways: who falls, and
+/// how long an enemy stands in the town.
+#[test]
+fn a_raid_is_found_and_played_both_ways() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut world, content, at) = village(dir.path());
+    world.seat_start_stewards();
+    let raider = PlayerId(1);
+    let men = stand(&mut world, raider, TileCoord::new(at.x, at.y + 21), 6);
+    until_struck(&mut world, &men);
+    let game = game(&world, content);
+    assert!(game.moments(Kind::Town(ANY), 5, 1).is_empty());
+    let found = game.moments(Kind::Raid, 5, 1);
+    assert_eq!(found.len(), 1);
+    let Cast::Town(realm, raiders) = &found[0].cast else {
+        panic!("{:?}", found[0].cast);
+    };
+    assert_eq!((*realm, raiders.len()), (PlayerId(0), men.len()));
+    for run in both_ways(dir.path(), "e3", &found[0]) {
+        for figure in SCENARIOS[run.scenario].figures {
+            assert!(run.figures.contains_key(figure.id), "{}", figure.id);
+        }
+        assert!(run.figures["raided"] > 0.0, "{:?}", run.figures);
+    }
+}
+
+/// Walls make a town a fortified one, and an army in it an attack on it: what falls is counted.
+#[test]
+fn an_attack_on_a_fortified_town_is_found_and_played_both_ways() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut world, content, at) = village(dir.path());
+    world.seat_start_stewards();
+    let mut walls = world.stage_list();
+    walls.players.clear();
+    walls.units.clear();
+    walls.buildings = (0..6)
+        .map(|n| StageBuilding {
+            player: PlayerId(0),
+            kind: BuildingKind::PalisadeWall,
+            footprint: TileRect::from_xywh(at.x - 3 + n, at.y - 12, 1, 1),
+        })
+        .collect();
+    assert_eq!(world.apply_stage_list(&walls).buildings_placed, 6);
+    let enemy = PlayerId(1);
+    let men = stand(&mut world, enemy, TileCoord::new(at.x + 20, at.y), 40);
+    let to = centre(at);
+    world
+        .issue_formation_move(enemy, &men, Formation::Line, to, false, true)
+        .unwrap();
+    let mut found = Vec::new();
+    for _ in 0..40 {
+        for _ in 0..20 {
+            world.advance();
+        }
+        found = game(&world, content).moments(Kind::Siege, 5, 1);
+        if !found.is_empty() {
+            break;
+        }
+    }
+    let Some(Cast::Siege(realm, [attack, _])) = found.first().map(|found| &found.cast) else {
+        panic!("no siege");
+    };
+    assert_eq!(*realm, PlayerId(0));
+    assert!(attack.iter().all(|id| men.contains(id)));
+    for run in both_ways(dir.path(), "b1", &found[0]) {
+        let fell = ["killed", "razed", "lost_attackers"].map(|id| run.figures[id]);
+        assert!(fell.iter().sum::<f64>() > 0.0, "{:?}", run.figures);
+        for id in ["works", "taken"] {
+            assert!(run.figures.contains_key(id), "{id}");
+        }
+    }
+}
+
+/// The world's list of units leaves out who is inside a building: he is not dead for that.
+#[test]
+fn a_villager_who_shelters_is_not_counted_as_killed() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut world, _, _) = village(dir.path());
+    let folk = villagers(&world, PlayerId(0));
+    let center = world
+        .buildings()
+        .find(|b| b.kind == BuildingKind::TownCenter)
+        .unwrap()
+        .id;
+    world.issue_garrison(PlayerId(0), folk[0], center).unwrap();
+    for _ in 0..600 {
+        if world.unit(folk[0]).is_some() {
+            world.advance();
+        }
+    }
+    assert!(world.unit(folk[0]).is_none());
+    assert_eq!(dead(&world, &folk), 0);
+    assert_eq!(villagers(&world, PlayerId(0)).len(), folk.len());
+    assert_eq!(dead(&world, &[EntityId(u32::MAX)]), 1);
+}
+
+/// A wall across the place with a gap of four tiles; a second gap decides when it is wider.
+#[test]
+fn the_widest_way_says_how_narrow_a_passage_is() {
+    let place = TileRect::from_xywh(1_000, 500, 120, 60);
+    let (from, to) = (TileCoord::new(1_015, 530), TileCoord::new(1_105, 530));
+    let width = |gaps: &'static [(i32, i32)]| {
+        let open = move |y: i32| gaps.iter().any(|&(top, end)| (top..end).contains(&y));
+        narrowest(place, from, to, move |tile| {
+            // Half tiles to the nearest solid tile, as `GameWorld::static_clearance` has it.
+            (0..8)
+                .find(|&far| {
+                    (tile.x - far..=tile.x + far).contains(&1_060)
+                        && (tile.y - far..=tile.y + far).any(|y| !open(y))
+                })
+                .map_or(15, |far| (2 * far).try_into().unwrap())
+        })
+    };
+    let one = width(&[(528, 532)]).unwrap();
+    let two = width(&[(528, 532), (505, 517)]).unwrap();
+    assert!(one <= 5, "{one}");
+    assert!(two > 5, "{two}");
+    assert_eq!(width(&[]), None);
+}
+
+#[test]
+fn arrivals_are_judged_by_the_order_the_men_stood_in() {
+    assert_eq!(ordered(&[(10.0, 5), (20.0, 9), (30.0, 12)]), Some(100.0));
+    assert_eq!(ordered(&[(10.0, 12), (20.0, 9), (30.0, 5)]), Some(0.0));
+    // Side by side, or in the same second: neither was first.
+    assert_eq!(ordered(&[(10.0, 5), (10.5, 9), (30.0, 5)]), Some(0.0));
+    assert_eq!(ordered(&[(10.0, 5)]), None);
+}
+
+#[test]
+fn two_games_are_alike_when_the_same_realms_are_the_larger_ones() {
+    let people = |of: &[(u16, u64)]| -> std::collections::BTreeMap<_, _> {
+        of.iter().map(|&(p, n)| (PlayerId(p), n)).collect()
+    };
+    let one = people(&[(0, 50), (1, 30), (2, 10)]);
+    assert_eq!(agree(&one, &people(&[(0, 9), (1, 8), (2, 7)])), Some(100.0));
+    assert_eq!(agree(&one, &people(&[(0, 1), (1, 2), (2, 3)])), Some(0.0));
+    // A realm that is gone has nobody.
+    let gone = agree(&one, &people(&[(0, 5), (2, 6)])).unwrap();
+    assert!((gone - 100.0 / 3.0).abs() < 1e-9, "{gone}");
+    assert_eq!(agree(&people(&[(0, 5)]), &people(&[(0, 6)])), None);
+}
+
+/// Two villages of computer players, a minute of the game each way.
+#[test]
+fn a_whole_game_is_played_both_ways_from_a_stage_list() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut world, content, at) = village(dir.path());
+    let around = [(40, 0), (-40, 0), (0, 40), (0, -40), (60, 60), (-60, -60)];
+    let settles = around.iter().any(|&(x, y)| {
+        let there = TileCoord::new(at.x + x, at.y + y);
+        world.initialize_village(PlayerId(1), there).is_ok()
+    });
+    assert!(settles, "no room for a second village");
+    let hash = blake3::Hash::from_bytes(content).to_hex().to_string();
+    let stage = serde_json::json!({
+        "place": "nowhere", "package_hash": hash, "commit": "0", "stage": "early", "tick": 600,
+        "list": world.stage_list(),
+    });
+    let path = dir.path().join("early.json");
+    std::fs::write(&path, stage.to_string()).unwrap();
+    let (runs, told) = whole::play_all(&[path], dir.path(), 1, 2, 1).unwrap();
+    assert_eq!((runs.len(), told.len()), (4, 1));
+    for run in &runs {
+        for figure in SCENARIOS[run.scenario].figures {
+            assert!(run.figures.contains_key(figure.id), "{}", figure.id);
+        }
+        assert_eq!(run.figures["realms"], 2.0);
+    }
+}
+
+#[test]
+fn a_ship_lands_at_the_water_nearest_the_goal() {
+    let tile = TileCoord::new;
+    // Water west of x = 10, and a pond at the goal that no ship reaches.
+    let water = |at: TileCoord| Some(at.x < 10 || at == tile(20, 4));
+    let found = beaches(tile(0, 0), tile(20, 5), water);
+    assert_eq!(found[0], tile(10, 5));
+    assert!(found.iter().all(|at| at.x == 10));
+    assert!(beaches(tile(0, 0), tile(20, 5), |_| Some(true)).is_empty());
+}
+
+/// No ship floats in the made-up game, so its save is told that a soldier is one.
+#[test]
+fn soldiers_aboard_near_a_defended_shore_are_a_landing() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut world, content, at) = village(dir.path());
+    let men = stand(&mut world, PlayerId(1), TileCoord::new(at.x + 20, at.y), 7);
+    let mut game = game(&world, content);
+    let (ship, party) = (men[0], &men[1..]);
+    assert!(game.moments(Kind::Landing, 5, 1).is_empty());
+    for man in &mut game.world.units {
+        if man.unit.id == ship {
+            man.unit.kind = UnitKind::TransportShip;
+        } else if party.contains(&man.unit.id) {
+            man.embarked_in = Some(ship);
+        }
+    }
+    for man in &mut game.world.units {
+        if man.unit.player == PlayerId(0) && man.unit.kind == UnitKind::Villager {
+            man.unit.kind = UnitKind::ManAtArms;
+        }
+    }
+    let found = game.moments(Kind::Landing, 5, 1);
+    assert_eq!(found.len(), 1);
+    let Cast::Landing(realm, _, ships, [land, defend]) = &found[0].cast else {
+        panic!("a landing");
+    };
+    assert_eq!(*realm, PlayerId(0));
+    assert_eq!(ships[..], [ship]);
+    assert_eq!(land, party);
+    assert!(defend.len() >= 12);
+    // The men aboard come with their ship.
+    let aboard = found[0].start.units.iter();
+    assert_eq!(aboard.filter(|u| u.embarked_in == Some(ship)).count(), 6);
+}

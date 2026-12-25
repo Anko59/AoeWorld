@@ -85,10 +85,10 @@ jobs:
       - run: make deny
 
   # What the simpler rules of unwatched play cost in truth (docs/scale/fidelity.md): it reports, no gap fails it.
-  # Moments of two games in turn: the frozen late stage, the same every night, and the newest nightly game.
+  # Moments of two games in turn: the frozen late stage, the same every night, and the newest nightly game, middle and late.
   fidelity:
     runs-on: ubuntu-24.04
-    timeout-minutes: 150
+    timeout-minutes: 240
     # The frozen game and its map come from a draft release, listed only to a token that can push; nothing is pushed.
     permissions:
       contents: write
@@ -108,7 +108,7 @@ jobs:
           restore-keys: benchmark-stages-
           fail-on-cache-miss: true
       - run: cp -rn .cache/benchmark/reference/map/. .cache/benchmark/map/
-      - run: make fidelity FIDELITY_ARGS="--stage .cache/benchmark/reference/stages/late.json --stage .cache/benchmark/stages/late.json --package-directory .cache/benchmark/map"
+      - run: make fidelity FIDELITY_ARGS="--stage .cache/benchmark/reference/stages/late.json --stage .cache/benchmark/stages/middle.json --stage .cache/benchmark/stages/late.json --whole .cache/benchmark/stages/early.json --package-directory .cache/benchmark/map"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: fidelity
