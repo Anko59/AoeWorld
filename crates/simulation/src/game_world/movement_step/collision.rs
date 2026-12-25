@@ -29,9 +29,15 @@ struct SweepPolicy {
     blocked: u16,
 }
 
+#[derive(Default)]
 pub(super) struct SweepContext<'a, 'b> {
     pub(super) bounds: Option<(i32, i32)>,
     pub(super) neighbors: Option<&'a Neighborhood<'b>>,
+    /// Ask only whoever stands exactly here. A step they let pass is not
+    /// clear: the others were not asked.
+    pub(super) only: Option<WorldPosition>,
+    /// Left naming the body that stopped the step.
+    pub(super) stopper: Option<&'a super::fast_paths::Stopper>,
 }
 
 /// The centre distance below which `unit` may never enter `other`.
@@ -167,7 +173,7 @@ impl GameWorld {
             repairing_spawn,
             SweepContext {
                 bounds,
-                neighbors: None,
+                ..SweepContext::default()
             },
         )
     }
@@ -183,7 +189,7 @@ impl GameWorld {
         repairing_spawn: bool,
         context: SweepContext<'_, '_>,
     ) -> bool {
-        let SweepContext { bounds, neighbors } = context;
+        let (bounds, neighbors) = (context.bounds, context.neighbors);
         let unit = &self.units[index].state;
         let dx = i64::from(to.x) - i64::from(from.x);
         let dy = i64::from(to.y) - i64::from(from.y);
@@ -204,8 +210,9 @@ impl GameWorld {
         });
         // Overflow keeps whole-tile bounds; otherwise use the half-step swept AABB.
         let swept = maximum_radius + padding + ((dx.abs().max(dy.abs()) + 1) / 2) as i32;
+        let overfull = self.collisions.overfull_near(from, to);
         let reach = own_radius
-            + if self.collisions.overfull_near(from, to) {
+            + if overfull {
                 768 + padding
             } else if bounds.is_some() {
                 swept
@@ -231,9 +238,24 @@ impl GameWorld {
                 clamp(i64::from(from.y.max(to.y)) + broad_radius),
             )
         };
+        let (at, reach, window) = match context.only {
+            // Whoever stops the step here stops the whole sweep too, unless
+            // that sweep might not read them: then nobody is asked.
+            Some(at)
+                if overfull
+                    || reach < own_radius + swept
+                    || !(window.0..=window.1).contains(&at.x)
+                    || !(window.2..=window.3).contains(&at.y) =>
+            {
+                return true;
+            }
+            Some(at) => (at, 0, (at.x, at.x, at.y, at.y)),
+            None => (midpoint, reach, window),
+        };
+        let mut asked = None;
         let clear = !self.collisions.blocked_in_with(
             index::BodyQuery {
-                at: midpoint,
+                at,
                 reach,
                 window,
                 naval: unit.kind.is_naval(),
@@ -245,6 +267,7 @@ impl GameWorld {
                 if id == unit.id {
                     return false;
                 }
+                asked = Some(id);
                 let record = &self.units[self.collisions.unit_index(id)];
                 let other = &record.state;
                 if other.hp == 0 || (stationary && other.moving) {
@@ -337,7 +360,11 @@ impl GameWorld {
                 }
             },
         );
-        if FAST && policy.is_none() {
+        // The first body to stop the step ends the sweep: it was asked last.
+        if let Some(stopper) = context.stopper {
+            stopper.set(asked.filter(|_| !clear));
+        }
+        if FAST && context.only.is_none() && policy.is_none() {
             if let Some(full) =
                 self.sweep_oracle(index, from, to, stationary, repairing_spawn, bounds)
             {
@@ -418,7 +445,7 @@ impl GameWorld {
 #[cfg(not(test))]
 impl GameWorld {
     #[inline(always)]
-    fn sweep_oracle(
+    pub(super) fn sweep_oracle(
         &self,
         _: usize,
         _: WorldPosition,
@@ -450,11 +477,11 @@ impl GameWorld {
             repairing_spawn,
             SweepContext {
                 bounds,
-                neighbors: None,
+                ..SweepContext::default()
             },
         )
     }
-    fn sweep_oracle(
+    pub(super) fn sweep_oracle(
         &self,
         index: usize,
         from: WorldPosition,

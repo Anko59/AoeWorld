@@ -93,9 +93,34 @@ fn unchanged_step(world: &GameWorld, index: usize) -> FastStep {
         pops: 0,
         keeps_moving: true,
         bucket: unit.bucket,
-        vision_stale: false,
+        sight: None,
         member: None,
     }
+}
+
+/// `see_after_step` compares every sight it is given with the unit's own; here
+/// the proposal carries one exactly when the step brings news.
+#[test]
+fn a_step_carries_its_sight_only_onto_another_tile() {
+    let mut world = GameWorld::new(WorldConfig::new(256, 256, Seed(0)).unwrap()).unwrap();
+    let from = WorldPosition::from_tile_center(TileCoord::new(20, 20)).unwrap();
+    let id = world.spawn_unit(PlayerId(0), from).unwrap();
+    let goal = WorldPosition::new(from.x + 10 * 1024, from.y);
+    world.issue_move(id, goal).unwrap();
+    let mut steps = [0; 2];
+    for _ in 0..80 {
+        let tile = world.unit(id).unwrap().position.tile_floor();
+        if let Some(step) = world.propose_steps(&[id], 0).pop().unwrap() {
+            let news = step.state.position.tile_floor() != tile;
+            let sight = world.unit_observer(&step.state);
+            assert_eq!(step.sight, news.then_some(sight));
+            steps[usize::from(news)] += 1;
+        }
+        world.advance();
+        let unit = world.unit(id).unwrap();
+        assert!(!world.unit_vision_stale(&unit, world.player_economy(unit.player)));
+    }
+    assert!(steps[1] > 0 && steps[0] > steps[1], "{steps:?}");
 }
 
 /// Called by every no-op hit in unit tests: execute the entire old apply and
@@ -161,7 +186,7 @@ fn unchanged_apply_skips_only_when_every_shared_write_is_inert() {
     route.pops = 1;
     assert!(!world.apply_is_stationary(&route));
     let mut vision = unchanged_step(&world, index);
-    vision.vision_stale = true;
+    vision.sight = Some(None);
     assert!(!world.apply_is_stationary(&vision));
     let mut bucket = unchanged_step(&world, index);
     bucket.bucket = ChunkCoord::from_position(WorldPosition::new(100000, 100000));

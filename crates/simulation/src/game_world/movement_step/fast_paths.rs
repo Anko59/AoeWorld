@@ -1,9 +1,92 @@
 //! Exact shortcuts; required bookkeeping stays ordered on the tick thread.
+use super::collision::SweepContext;
 use super::*;
 use crate::UnitKind;
 use aoe_core::TileCoord;
 
+/// Who stopped a unit's last try at its step. A hint for the next try, which
+/// asks that body first, where it stands by then: never an answer.
+pub(super) type Stopper = std::cell::Cell<Option<EntityId>>;
+
+/// What a unit observes: owner, tile and line of sight.
+pub(super) type Sight = Option<(PlayerId, TileCoord, u8)>;
+
 impl GameWorld {
+    /// One mover's proposal: its step, or else who stopped it.
+    pub(super) fn propose(&self, index: usize, tables: &Tables, group_phase: bool) -> Proposal {
+        if group_phase {
+            return self.propose_group_step(index, tables).ok_or(None);
+        }
+        let stopper = Stopper::new(self.last_stopper(index));
+        let step = self.propose_step(index, tables, &stopper);
+        step.ok_or(stopper.get())
+    }
+
+    pub(super) fn last_stopper(&self, index: usize) -> Option<EntityId> {
+        self.units[index].obstruction.and_then(|o| o.stopper)
+    }
+
+    /// Whether the unit may walk straight to `to`. One body still in the way
+    /// refuses the step whoever else is near, so the last stopper is asked
+    /// before the whole sweep.
+    pub(super) fn straight_step_clear(
+        &self,
+        index: usize,
+        to: WorldPosition,
+        stopper: &Stopper,
+    ) -> bool {
+        let unit = &self.units[index].state;
+        let from = unit.position;
+        if from == to {
+            return true;
+        }
+        let _span = self.fine_span("avoidance_query");
+        let sweep = |only| {
+            let _span = self.fine_span("body_sweep");
+            let context = SweepContext {
+                only,
+                stopper: Some(stopper),
+                ..SweepContext::default()
+            };
+            self.collision_sweep_impl::<true>(index, from, to, false, false, context)
+        };
+        let last = stopper
+            .get()
+            .filter(|&id| self.collisions.sampling_slot(id) != u64::MAX)
+            .and_then(|id| self.units.get(self.collisions.unit_index(id)))
+            .map(|unit| unit.state.position);
+        if last.is_some() && !sweep(last) {
+            if let Some(full) = self.sweep_oracle(index, from, to, false, false, None) {
+                assert!(!full, "a step one body refuses passes its sweep");
+            }
+            return false;
+        }
+        // Crowded candidates need no terrain query once their sweep fails.
+        sweep(None) && self.body_step_clear(unit.kind, from, to)
+    }
+
+    /// The unit's sight after a step, when `update_unit_vision` would find it new.
+    pub(super) fn new_sight(
+        &self,
+        unit: &GameUnit,
+        economy: Option<PlayerEconomy>,
+    ) -> Option<Sight> {
+        self.unit_vision_stale(unit, economy).then(|| {
+            self.unit_observer_with(unit, economy)
+                .filter(|_| !self.embarked(unit.id))
+        })
+    }
+
+    /// `update_unit_vision` for a step whose proposal worked out the sight:
+    /// nothing it is made of but the step itself changes while units move.
+    pub(super) fn see_after_step(&mut self, id: EntityId, sight: Sight) {
+        #[cfg(test)]
+        assert_eq!(sight, self.unit(id).and_then(|u| self.unit_observer(&u)));
+        self.combat.quiet.sighted(id, sight.map(|(_, _, los)| los));
+        self.combat.healing.wake(id);
+        self.update_observer(id, sight);
+    }
+
     /// The proposal's body sweep still holds: a plain lone mover (no group,
     /// attack or obstruction record, on land) reads only the bodies in its
     /// window, and none was written there since the proposals (#978).
@@ -119,7 +202,7 @@ impl GameWorld {
                 && stored.state == step.state
                 && stored.obstruction.is_none()
                 && step.pops == 0
-                && !step.vision_stale
+                && step.sight.is_none()
                 && stored.bucket == step.bucket
         })
     }
