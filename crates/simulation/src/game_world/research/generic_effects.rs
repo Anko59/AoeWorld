@@ -255,6 +255,7 @@ impl crate::GameWorld {
             )
         });
         for &id in &ids {
+            let upkeep = self.end_upkeep(id);
             if let Some(building) = self.economy.buildings.get_mut(&id) {
                 building.kind = to;
                 refresh_hit_points(building, hp[building.age as usize]);
@@ -263,6 +264,9 @@ impl crate::GameWorld {
                 self.land_building_changed(id);
                 self.steward_building_removed(id, player, footprint);
                 self.steward_site_added(id, player, to, footprint);
+            }
+            if let Some(from) = upkeep {
+                self.upkeep_starts_at(id, from);
             }
         }
         let bucket = self.economy.dropoffs.entry((player, to)).or_default();

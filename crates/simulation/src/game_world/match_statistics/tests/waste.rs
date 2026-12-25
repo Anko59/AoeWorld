@@ -311,6 +311,8 @@ fn enemy_knowledge_reads_the_presence_totals_like_the_scan_did() {
                 upkeep_remainder: 0,
                 upkeep_shortage: false,
                 upkeep_slow_ticks: 0,
+                wood_remainder: 0,
+                wood_short_seconds: 0,
                 population_cap: 5,
                 age: crate::Age::Dark,
                 researched: 0,

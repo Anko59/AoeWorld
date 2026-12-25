@@ -420,6 +420,7 @@ async fn authoritative_gate_stays_open_when_the_holding_enemy_is_not_resident() 
         flags: aoe_protocol::BuildingFlags::new(true, false),
         rally_point: None,
         farm_reseeds: 0,
+        upkeep: None,
         garrison: Vec::new(),
         bridge_span: None,
     });

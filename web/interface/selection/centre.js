@@ -188,7 +188,7 @@ export function selectionCentre(send) {
     production(state, card, snapshot);
     council(card, state.progress, inside, snapshot.queue);
     if (card.building && card.count === 1) {
-      card.load = describeBuilding(card, rules.buildings[state.kind], state.tower);
+      card.load = describeBuilding(card, rules.buildings[state.kind], state.tower, snapshot.upkeep);
     }
     if (state.cargo !== null) card.load = state.cargo + '/5 passengers';
     identity(card, selected, kind => actorCost(kind, rules)?.reduce((sum, amount) => sum + amount, 0));

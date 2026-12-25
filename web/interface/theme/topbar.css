@@ -109,16 +109,20 @@ html[data-theme-art=original] #top-bar .worker-count :is(.icon, .art-icon) {
   width: calc(var(--tb-unit) * 12);
   height: calc(var(--tb-unit) * 12);
 }
-/* Stack the two secondary food figures in the last column. */
-html[data-theme-art=original] #top-bar #counter-food {
+/* Stack the two secondary figures of food and wood in the last column. */
+html[data-theme-art=original] #top-bar #counter-food,
+html[data-theme-art=original] #top-bar #counter-wood {
   display: grid;
   grid-template-columns: auto auto auto;
   grid-template-rows: 1fr 1fr;
   row-gap: 0;
 }
-html[data-theme-art=original] #top-bar #counter-food > :nth-child(-n+2) { grid-row: 1 / 3; }
-html[data-theme-art=original] #top-bar #counter-food .worker-count { grid-area: 1 / 3; }
-html[data-theme-art=original] #top-bar #food-upkeep {
+html[data-theme-art=original] #top-bar #counter-food > :nth-child(-n+2),
+html[data-theme-art=original] #top-bar #counter-wood > :nth-child(-n+2) { grid-row: 1 / 3; }
+html[data-theme-art=original] #top-bar #counter-food .worker-count,
+html[data-theme-art=original] #top-bar #counter-wood .worker-count { grid-area: 1 / 3; }
+html[data-theme-art=original] #top-bar #food-upkeep,
+html[data-theme-art=original] #top-bar #wood-upkeep {
   grid-area: 2 / 3;
   font-size: calc(var(--tb-unit) * 11);
   color: var(--cream-soft);

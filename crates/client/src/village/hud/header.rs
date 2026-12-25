@@ -1,11 +1,12 @@
 //! The header of the HUD wire: stockpiles, population, the clock, idle counts,
-//! food upkeep, how long the food lasts and the owner's income per minute. The HUD adds the worker counts
-//! and the actor count while it walks the actors.
+//! food and wood upkeep, the selected building's own, how long the food lasts
+//! and the owner's income per minute. The HUD adds the worker counts and the
+//! actor count while it walks the actors.
 use super::super::{Client, owner};
 use super::flag;
 
 /// Header slots; actor records start after them.
-pub(crate) const LEN: usize = 34;
+pub(crate) const LEN: usize = 38;
 /// End of the combat details, which start at slot 21.
 const COMBAT_END: usize = 33;
 
@@ -43,6 +44,12 @@ pub(super) fn values(client: &Client) -> Vec<f64> {
         values[21] = crate::unit_visuals::native_walk_speed(unit.kind);
     }
     values[22] = f64::from(client.config.tick_hz.max(1));
+    if let Some(upkeep) = super::super::production::selected(client).and_then(|b| b.upkeep) {
+        let minute = 60 * u64::from(client.config.tick_hz.max(1));
+        let left = upkeep.from.0.saturating_sub(client.village.tick);
+        values[35] = left.div_ceil(minute) as f64;
+        values[36] = f64::from(upkeep.price) / f64::from(aoe_simulation::WOOD_UPKEEP_PRICE_MINUTES);
+    }
     values[13] = client.village.idle_villagers.len() as f64;
     values[14] = client.village.idle_military.len() as f64;
     values[10] = (client.village.tick / u64::from(client.config.tick_hz.max(1))) as f64;
@@ -51,6 +58,8 @@ pub(super) fn values(client: &Client) -> Vec<f64> {
         let s = player.stockpile;
         values[15] = f64::from(player.food_upkeep_per_minute);
         values[16] = flag(player.food_upkeep_shortage);
+        values[33] = f64::from(player.wood_upkeep_per_minute);
+        values[34] = flag(player.wood_upkeep_shortage);
         values[..6].copy_from_slice(&[
             f64::from(s.wood),
             f64::from(s.food),
@@ -61,7 +70,7 @@ pub(super) fn values(client: &Client) -> Vec<f64> {
         ]);
         values[17..21].copy_from_slice(&income(player.recent_deliveries));
         let eaten = f64::from(player.food_upkeep_per_minute);
-        values[33] = food_lasts(f64::from(s.food), eaten, values[18]).unwrap_or(-1.0);
+        values[37] = food_lasts(f64::from(s.food), eaten, values[18]).unwrap_or(-1.0);
     }
     values
 }

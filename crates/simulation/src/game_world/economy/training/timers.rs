@@ -16,6 +16,8 @@ pub(super) struct Clock {
     since: u64,
     until: Option<u64>,
     running: bool,
+    /// Works on even ticks only (`queue_is_slow`).
+    slow: bool,
     #[cfg(test)]
     input: (u8, u64, u64),
     population: Option<bool>,
@@ -30,6 +32,15 @@ pub(crate) struct WorkClock {
 }
 
 impl WorkClock {
+    /// The tick at which `work` more ticks of progress are done.
+    fn finish(now: u64, work: u64, slow: bool) -> u64 {
+        if slow {
+            (now / 2).saturating_add(work).saturating_mul(2)
+        } else {
+            now.saturating_add(work)
+        }
+    }
+
     fn remove(&mut self, id: EntityId) {
         if let Some(clock) = self.clocks.remove(&id)
             && let Some(until) = clock.until
@@ -49,10 +60,12 @@ impl WorkClock {
 
     fn elapsed(&self, id: EntityId, now: u64) -> u64 {
         self.clocks.get(&id).map_or(0, |clock| {
-            if clock.running {
-                now.saturating_sub(clock.since)
-            } else {
+            if !clock.running {
                 0
+            } else if clock.slow {
+                (now / 2).saturating_sub(clock.since / 2)
+            } else {
+                now.saturating_sub(clock.since)
             }
         })
     }
