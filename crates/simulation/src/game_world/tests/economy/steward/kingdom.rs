@@ -101,7 +101,7 @@ fn wood_realm_in(
     world: (GameWorld, ResourceNode, EntityId),
     count: usize,
 ) -> (GameWorld, EntityId, Vec<EntityId>, ResourceNode) {
-    let (mut w, node, _, steward) = super::resources::wood_domain_in(world, 1);
+    let (mut w, node, _, steward) = super::resources::wood_domain(world, 1);
     w.set_fog_disabled(true);
     let wolves: Vec<_> = w
         .animals()

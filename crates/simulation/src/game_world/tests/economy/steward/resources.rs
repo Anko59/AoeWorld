@@ -1,9 +1,5 @@
 use super::*;
-pub(super) fn wood_domain(workers: usize) -> (GameWorld, ResourceNode, EntityId, EntityId) {
-    wood_domain_in(resource_world(ResourceKind::Wood), workers)
-}
-
-pub(super) fn wood_domain_in(
+pub(super) fn wood_domain(
     (mut w, node, worker): (GameWorld, ResourceNode, EntityId),
     workers: usize,
 ) -> (GameWorld, ResourceNode, EntityId, EntityId) {
