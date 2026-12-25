@@ -59,6 +59,13 @@ pub(crate) fn failure_blocks(text: &str) -> Vec<String> {
     let mut index = 0;
     while index < lines.len() {
         let line = lines[index].trim();
+        if let Some(signal) = killed_by(line) {
+            if !blocks.contains(&vec![signal]) {
+                blocks.push(vec![signal]);
+            }
+            index += 1;
+            continue;
+        }
         let take = if line.contains("panicked at ") {
             let following = lines[index + 1..]
                 .iter()
@@ -152,6 +159,17 @@ pub(crate) fn is_passing_line(line: &str) -> bool {
 /// Blocks repeat with different indentation (runner output vs. its failures summary).
 fn trimmed<'a>(block: &[&'a str]) -> Vec<&'a str> {
     block.iter().map(|line| line.trim()).collect()
+}
+
+/// The signal that ended a compiler or build step, from the end of cargo's report of it. The
+/// command before it fills the whole line, and without the signal a kill for memory reads
+/// like a compiler error that says nothing.
+fn killed_by(line: &str) -> Option<&str> {
+    let at = line.rfind("(signal: ")?;
+    // A report short enough to be shown whole names the program as well.
+    let long = line.chars().count() > MAX_LINE_CHARS;
+    line.contains("process didn't exit successfully")
+        .then(|| if long { &line[at..] } else { line })
 }
 
 fn is_failure_line(line: &str) -> bool {
