@@ -150,6 +150,11 @@ impl GameWorld {
         for id in std::mem::take(&mut self.economy.builders.dirty) {
             self.wake_construction(id);
         }
+        for id in self.economy.builders.take_freed() {
+            if let Some(unit) = self.unit(id) {
+                self.wake_construction_at(unit.position.tile_floor());
+            }
+        }
         self.economy.builders.wake_retries(self.tick.0);
         if self.economy.no_sleep {
             self.economy.builders.wake_retries(u64::MAX);

@@ -18,6 +18,9 @@ pub(crate) struct Builders {
     retry_due: BTreeSet<(u64, EntityId)>,
     /// Sites whose last builder left since the last look (`hands.rs`).
     left: BTreeSet<EntityId>,
+    /// Builders who lost their job since the last look: a worker pressed
+    /// against another site's edge is in its way from then on.
+    freed: IdTree,
 }
 
 impl Builders {
@@ -42,6 +45,7 @@ impl Builders {
     pub(crate) fn remove(&mut self, id: &EntityId) -> Option<BuildTask> {
         let task = self.tasks.remove(id)?;
         self.assigned.remove(*id);
+        self.freed.insert(*id);
         self.dirty.insert(task.building);
         self.awake.remove(id);
         self.unhold(*id);
@@ -61,6 +65,10 @@ impl Builders {
 
     pub(super) fn take_left(&mut self) -> BTreeSet<EntityId> {
         std::mem::take(&mut self.left)
+    }
+
+    pub(super) fn take_freed(&mut self) -> IdTree {
+        std::mem::take(&mut self.freed)
     }
 
     pub(crate) fn get_mut(&mut self, id: &EntityId) -> Option<&mut BuildTask> {
