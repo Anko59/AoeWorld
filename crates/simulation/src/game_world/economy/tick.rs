@@ -136,25 +136,7 @@ impl GameWorld {
             self.start_production_head(building);
         }
         probe(TickPhase::ResearchTraining);
-        let army_turns = self.prepare_army_turns();
-        self.with_order_issuer(crate::OrderIssuer::Steward, |w| w.advance_office_safety());
-        self.with_order_issuer(crate::OrderIssuer::Vassal, |w| {
-            w.advance_vassals(&mut changed)
-        });
-        self.dispatch_construction(&mut changed);
-        self.with_order_issuer(crate::OrderIssuer::General, |w| {
-            w.apply_army_turns(&mut changed, army_turns)
-        });
-        self.with_order_issuer(crate::OrderIssuer::Steward, |w| {
-            w.advance_stewards(&mut changed);
-            w.advance_main_roads(&mut changed);
-        });
-        self.advance_province_stewards();
-        self.advance_governors();
-        self.advance_abbots();
-        self.advance_rangers();
-        self.advance_spies();
-        self.flush_alerts();
+        self.advance_managers(&mut changed);
         probe(TickPhase::StewardEconomy);
         self.remember_visible_buildings();
         probe(TickPhase::BuildingMemory);
@@ -163,6 +145,37 @@ impl GameWorld {
         let collected = self.collect_changed(changed);
         probe(TickPhase::Changed);
         collected
+    }
+
+    /// The offices' turn, each under a timer of its own (`STEWARD_SPANS`).
+    fn advance_managers(&mut self, changed: &mut Vec<EntityId>) {
+        use crate::OrderIssuer::{General, Steward, Vassal};
+        let span = self.steward_span("generals_look");
+        let army_turns = self.prepare_army_turns();
+        drop(span);
+        let span = self.steward_span("office_safety");
+        self.with_order_issuer(Steward, |w| w.advance_office_safety());
+        drop(span);
+        let span = self.steward_span("vassals");
+        self.with_order_issuer(Vassal, |w| w.advance_vassals(changed));
+        drop(span);
+        let span = self.steward_span("send_builders");
+        self.dispatch_construction(changed);
+        drop(span);
+        let span = self.steward_span("generals_act");
+        self.with_order_issuer(General, |w| w.apply_army_turns(changed, army_turns));
+        drop(span);
+        let span = self.steward_span("stewards");
+        self.with_order_issuer(Steward, |w| w.advance_stewards(changed));
+        drop(span);
+        let _span = self.steward_span("other_offices");
+        self.with_order_issuer(Steward, |w| w.advance_main_roads(changed));
+        self.advance_province_stewards();
+        self.advance_governors();
+        self.advance_abbots();
+        self.advance_rangers();
+        self.advance_spies();
+        self.flush_alerts();
     }
 
     /// Every phase reports only the ids it touched. Their dirty bits dedupe

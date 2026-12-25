@@ -174,15 +174,16 @@ impl GameWorld {
             .collect::<Vec<_>>();
         jobs.sort_unstable();
         for (_, site) in jobs {
-            work.orders += 1;
-            if self.issue_farm(player, worker, site).is_ok() {
+            if work.order(Errand::Farm, self.issue_farm(player, worker, site).is_ok()) {
                 return Some(kind);
             }
         }
         nodes.sort_unstable_by_key(|n| (n.tile.x.abs_diff(at.x) + n.tile.y.abs_diff(at.y), n.id));
         for n in nodes {
-            work.orders += 1;
-            if self.issue_gather(player, worker, n.id).is_ok() {
+            if work.order(
+                Errand::Gather,
+                self.issue_gather(player, worker, n.id).is_ok(),
+            ) {
                 return Some(kind);
             }
         }

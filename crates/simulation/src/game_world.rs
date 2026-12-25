@@ -86,9 +86,9 @@ pub use formation::{FormationMoveRequest, GroupProbe, PreparedFormationMove};
 pub use research::*;
 pub use resources::PreparedResourceDepletion;
 pub use route_scheduler::{
-    PASS_NAMES, PLANNING_SPANS, PassCount, PlanningProbe, ROUTE_CATEGORIES, ROUTE_DISTANCES,
-    ROUTE_FAILURES, ROUTE_REACH, ROUTE_REQUESTERS, RouteAttribution, RouteCaller, RouteClass,
-    RouteQueueBreakdown, RouteQueueCell, RouteSchedulerStats,
+    COLUMN_SPANS, PASS_NAMES, PLANNING_SPANS, PassCount, PlanningProbe, ROUTE_CATEGORIES,
+    ROUTE_DISTANCES, ROUTE_FAILURES, ROUTE_REACH, ROUTE_REQUESTERS, RouteAttribution, RouteCaller,
+    RouteClass, RouteQueueBreakdown, RouteQueueCell, RouteSchedulerStats,
 };
 pub use visibility::{HumanView, StateCensus, TileVisibility, UnwatchedProbe};
 pub use wildlife::*;

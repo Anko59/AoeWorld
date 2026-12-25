@@ -1,5 +1,5 @@
 use super::{
-    STEWARD_RULES, StewardWork, construction::CAMP_DISTANCE_SQUARED, rules::Budget,
+    Errand, STEWARD_RULES, StewardWork, construction::CAMP_DISTANCE_SQUARED, rules::Budget,
     snapshot::Snapshot,
 };
 use crate::game_world::IdMap;
@@ -86,11 +86,10 @@ impl GameWorld {
     ) -> Option<ResourceKind> {
         let unit = self.unit(worker)?;
         if let Some(load) = unit.carried {
-            if !self.economy.gatherers.contains_key(&worker) {
-                budget.order(work);
-                if self.issue_cargo_return(worker).is_ok() {
-                    return Some(load.kind);
-                }
+            if !self.economy.gatherers.contains_key(&worker)
+                && budget.order(work, Errand::Other, self.issue_cargo_return(worker).is_ok())
+            {
+                return Some(load.kind);
             }
             // Existing waiting gather jobs keep trying their delivery.
             // A new local camp can give a loaded worker somewhere to go.
@@ -109,7 +108,6 @@ impl GameWorld {
             .copied()
         {
             use super::super::gathering::WorkTarget;
-            budget.order(work);
             let accepted = match job.target {
                 WorkTarget::Farm(farm) => self.issue_farm(s.player, worker, farm).is_ok(),
                 WorkTarget::Node(node) => self.issue_gather(s.player, worker, node).is_ok(),
@@ -120,7 +118,7 @@ impl GameWorld {
                 .get_mut(&s.steward)?
                 .held_jobs
                 .remove(&worker);
-            if accepted {
+            if budget.order(work, Errand::at(job.target), accepted) {
                 return Some(job.kind);
             }
         }
@@ -224,9 +222,9 @@ impl GameWorld {
             if s.buildings
                 .iter()
                 .any(|b| b.is_complete() && b.kind.accepts(kind))
-                && budget.order(work)
             {
                 let accepted = self.issue_gather(s.player, worker, node.id).is_ok();
+                budget.order(work, Errand::Gather, accepted);
                 self.steward_resource_result(worker, kind, node.id, accepted, s);
                 if accepted {
                     return true;
@@ -466,7 +464,8 @@ impl GameWorld {
             if nearer >= limit - used {
                 continue;
             }
-            if budget.order(work) && self.issue_construct(s.player, &[worker], building).is_ok() {
+            let sent = self.issue_construct(s.player, &[worker], building);
+            if budget.order(work, Errand::Construct, sent.is_ok()) {
                 return Some(match kind {
                     BuildingKind::Mill | BuildingKind::Farm => ResourceKind::Food,
                     BuildingKind::MiningCamp => ResourceKind::Gold,

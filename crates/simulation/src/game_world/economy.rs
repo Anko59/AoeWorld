@@ -30,7 +30,7 @@ pub use garrison::GarrisonedUnit;
 pub(super) use gathering::DELIVERY_ONLY;
 #[cfg(test)]
 pub(crate) use gathering::GOLD_MINERS_PER_TILE;
-pub(crate) use gathering::{HarvestProgress, WorkTarget};
+pub(crate) use gathering::{GATHER_REFUSALS, HarvestProgress, WorkTarget};
 mod hash;
 mod land;
 mod limits;
@@ -77,6 +77,7 @@ mod steward;
 pub use abbot::{AbbotGoal, AbbotOrder, AbbotStatus};
 pub use general::{GeneralState, GeneralStatus, GeneralWork, SquadKind, SquadStatus};
 pub use ranger::{RangerGoal, RangerOrder, RangerStatus};
+pub(crate) use steward::ERRANDS;
 #[cfg(test)]
 pub(in crate::game_world) use steward::farming::FarmSite;
 pub use steward::{

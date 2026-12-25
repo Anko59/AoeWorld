@@ -46,8 +46,8 @@ impl GameWorld {
                 // A later worker may be on the other side of a barrier.
                 continue;
             };
-            budget.order(work);
-            if !self.steward_start_transfer(worker, dest, center, incoming, changed) {
+            let left = self.steward_start_transfer(worker, dest, center, incoming, changed);
+            if !budget.order(work, Errand::Transfer, left) {
                 continue;
             }
             if openings.is_some() {

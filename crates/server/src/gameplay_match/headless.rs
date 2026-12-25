@@ -347,6 +347,7 @@ impl HeadlessMatch {
         record: bool,
     ) -> Self {
         gameplay.ai_seats.record_orders(plan.record_orders);
+        gameplay.probe().time_parts();
         let seats = tokio::sync::Mutex::new(
             SteppedSeats::with_candidates(state, &gameplay, candidates, record).await,
         );
@@ -418,9 +419,11 @@ impl HeadlessMatch {
         }
     }
 
-    /// The tick phases drained by `take_viewer_micros` since the last call, and the seats'
-    /// decisions (`ai_seats`), microseconds: where the ticks of a run went.
+    /// The tick phases drained by `take_viewer_micros` since the last call, the parts of the
+    /// managers' and columns' phases, and the seats' decisions (`ai_seats`), microseconds: where
+    /// the ticks of a run went.
     pub fn take_phase_totals(&self) -> std::collections::BTreeMap<&'static str, u64> {
+        self.add_phases(self.gameplay.probe().take_part_micros());
         std::mem::take(&mut *self.phase_totals.lock().unwrap_or_else(|e| e.into_inner()))
     }
 
