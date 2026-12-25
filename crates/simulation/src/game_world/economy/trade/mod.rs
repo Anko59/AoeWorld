@@ -8,12 +8,13 @@
 //! 0.3) * d + 0.5`, with `d = sqrt(max(0, dx - 5)^2 + max(0, dy - 5)^2)` the
 //! centre-to-centre distance in tiles, `size` the map edge and `w` the unit's
 //! work rate: 0.23 for a Cart and 0.299 for a Cog (AoE2 DE forum "An accurate
-//! formula for trade", measured in the DE client). The run is not saved:
-//! a restored world re-registers its trade units (`rebind_trade_units`).
+//! formula for trade", measured in the DE client). `saved.rs` keeps the runs in a save.
 use crate::game_world::agenda::Phase;
 use crate::{BuildingKind, CarriedResource, EconomyError, GameWorld, UnitKind};
 use aoe_core::{EntityId, PlayerId};
 use std::cmp::Reverse;
+
+mod saved;
 
 /// Ticks between partner searches of a run that has no reachable partner.
 const RETRY_TICKS: u64 = 40;
@@ -290,7 +291,7 @@ impl GameWorld {
         }
     }
 
-    /// A restored world has no runs: every living trader restarts from the
+    /// For a save that names no runs: every living trader restarts from the
     /// nearest own building of its kind, or waits for one: its own id is no building.
     pub(crate) fn rebind_trade_units(&mut self) {
         let traders: Vec<_> = self

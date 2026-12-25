@@ -162,6 +162,8 @@ pub struct Blackboard {
     pub raid_started: i64,
     pub raid_until: i64,
     pub raid_workers: BTreeMap<u32, (Option<u32>, u64)>,
+    /// Who stood sheltered when this brain began has been taken over.
+    pub(crate) shelters_taken_over: bool,
     pub raid_needs_help: bool,
     pub counter_owner: Option<u16>,
     pub counter_bearing: Option<Tile>,
@@ -291,6 +293,7 @@ impl Default for Blackboard {
             raid_started: -1,
             raid_until: -1,
             raid_workers: BTreeMap::new(),
+            shelters_taken_over: false,
             raid_needs_help: false,
             counter_owner: None,
             counter_bearing: None,

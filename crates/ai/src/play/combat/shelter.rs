@@ -163,6 +163,24 @@ fn reserve(ctx: &mut Context<'_>) -> BTreeMap<u32, usize> {
     free
 }
 
+/// A brain that begins in a running game (a loaded one) does not know whom its
+/// realm sheltered, and nobody else lets them out. It takes over every villager
+/// inside, once: later on the game's own offices shelter and release theirs.
+pub(super) fn take_over(ctx: &mut Context<'_>) {
+    if std::mem::replace(&mut ctx.board.shelters_taken_over, true) {
+        return;
+    }
+    for building in &ctx.buildings {
+        for (id, kind, _, _) in &building.garrison {
+            if *kind == aoe_sdk::UnitKind::Villager {
+                ctx.board
+                    .raid_workers
+                    .insert(*id, (Some(building.id), ctx.tick));
+            }
+        }
+    }
+}
+
 pub(super) fn release(ctx: &mut Context<'_>) -> Result<(), OrderBudgetExhausted> {
     if ctx.board.raid_workers.is_empty() {
         return Ok(());

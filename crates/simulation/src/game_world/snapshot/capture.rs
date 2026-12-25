@@ -58,6 +58,7 @@ impl GameWorld {
                     patrol: None,
                     gather: SavedWork::Idle,
                     build: None,
+                    build_queue: Vec::new(),
                     garrison_in: Some(building.id),
                     move_to: None,
                     trip: None,
@@ -129,6 +130,9 @@ impl GameWorld {
             units: Vec::new(),
             formations: self.formation_records(),
             animals: self.animal_records(),
+            carcasses: self.carcass_records(),
+            trades: Some(self.trade_records()),
+            vassal_released: self.vassal_releases(),
             graze_steps: self.wildlife_graze_steps(),
             relics: self.relics.clone(),
             herd_recovery: self.herd_records(),
@@ -191,6 +195,11 @@ impl GameWorld {
                 .builders
                 .get(&stored.state.id)
                 .map(|task| (task.building, task.works_repair)),
+            build_queue: self
+                .economy
+                .builders
+                .get(&stored.state.id)
+                .map_or_else(Vec::new, |task| task.queue.clone()),
             garrison_in: None,
             move_to: stored
                 .formation

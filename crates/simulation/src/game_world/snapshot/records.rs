@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{SavedFormationRoute, SavedRoute};
 
-pub const WORLD_SNAPSHOT_VERSION: u16 = 88;
+pub const WORLD_SNAPSHOT_VERSION: u16 = 89;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldSnapshot {
@@ -50,6 +50,13 @@ pub struct WorldSnapshot {
     pub(crate) navy: super::super::navy::FleetCheckpoint,
     pub formations: Vec<FormationRecord>,
     pub animals: Vec<AnimalRecord>,
+    /// Dead animals with meat left.
+    pub carcasses: Vec<CarcassRecord>,
+    /// Trade Carts and Cogs on a route; the others stand where their owner stopped
+    /// them. Absent in a save from before it was kept: every trader starts again.
+    pub trades: Option<Vec<TradeRecord>>,
+    /// Soldiers their owner took from a Vassal, who leaves them alone from then on.
+    pub vassal_released: Vec<EntityId>,
     pub(crate) graze_steps: u64,
     pub(crate) relics: super::super::relics::Relics,
     pub(crate) herd_recovery: Vec<HerdRecord>,
@@ -113,6 +120,24 @@ pub struct AnimalRecord {
     pub(crate) speed_carry: u64,
 }
 
+/// A dead animal: when it died, and the hundredths of food already rotting.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CarcassRecord {
+    pub animal: AnimalRecord,
+    pub(crate) died: u64,
+    pub(crate) decay_carry: u64,
+}
+
+/// The route of one trader (`economy/trade/mod.rs`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TradeRecord {
+    pub unit: EntityId,
+    pub from: EntityId,
+    /// It has stood at `from`, so it is paid at `to`.
+    pub visited: bool,
+    pub to: Option<EntityId>,
+}
+
 /// What a management unit was set to.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Management {
@@ -168,10 +193,16 @@ impl WorldSnapshot {
             && self.units.iter().all(|u| ordinary_id(u.unit.id))
             && self.buildings.iter().all(|b| ordinary_id(b.id))
             && self.combat_records.valid_ids(ordinary_id)
-            && self.animals.iter().all(|a| {
-                a.hp_quarters < 4
-                    && (ordinary_id(a.id) || (HERD_RECRUIT_ID_START..recruit_end).contains(&a.id.0))
-            })
+            && self.vassal_released.iter().all(|&id| ordinary_id(id))
+            && self
+                .animals
+                .iter()
+                .chain(self.carcasses.iter().map(|c| &c.animal))
+                .all(|a| {
+                    a.hp_quarters < 4
+                        && (ordinary_id(a.id)
+                            || (HERD_RECRUIT_ID_START..recruit_end).contains(&a.id.0))
+                })
     }
 }
 
@@ -324,6 +355,8 @@ pub struct UnitRecord {
     pub(crate) gather: SavedWork,
     /// The building this villager was working on and whether Works assigned the repair.
     pub build: Option<(EntityId, bool)>,
+    /// The foundations it goes on to after that one.
+    pub build_queue: Vec<EntityId>,
     /// The building this unit was sheltering in.
     pub garrison_in: Option<EntityId>,
     /// The scalar movement destination of a unit outside formations.
