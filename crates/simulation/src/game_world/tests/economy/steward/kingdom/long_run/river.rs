@@ -275,12 +275,11 @@ fn observe(
                     if lays_road(&w, now) {
                         road_hands.insert(id);
                     }
-                    out.starts_from_idle += u64::from(
-                        !road_hands.contains(&id)
-                            && old.kind.is_none()
-                            && old.builder.is_none()
-                            && (now.kind.is_some() || now.builder.is_some()),
-                    );
+                    let started = old.kind.is_none()
+                        && old.builder.is_none()
+                        && (now.kind.is_some() || now.builder.is_some());
+                    // Only the one restart after its road is left out.
+                    out.starts_from_idle += u64::from(started && !road_hands.remove(&id));
                     out.walking += u64::from(u.moving || u.planning);
                     out.idle_ticks += u64::from(idle(&w, id));
                     previous[index] = now;

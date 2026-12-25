@@ -3,9 +3,17 @@
 //! danger or human view switches back to physical navigation.
 use crate::game_world::agenda::Phase;
 use crate::game_world::interpolate;
-use crate::{GameWorld, UnitKind};
+use crate::{GameUnit, GameWorld, MovementOrder, UnitKind};
 use aoe_core::{ChunkCoord, EntityId, TileRect, WorldPosition};
 use aoe_map::LandBucket;
+
+/// A booked trip and its walker as they were before an order ended it.
+pub(crate) struct BookedTrip {
+    due: u64,
+    to: WorldPosition,
+    unit: GameUnit,
+    order: Option<MovementOrder>,
+}
 
 impl GameWorld {
     fn quiet_commute(&self, index: usize, to: WorldPosition) -> bool {
@@ -137,16 +145,20 @@ impl GameWorld {
     /// not where it set out: a crew sent on from tile to tile of a road would
     /// lose every way it had begun. Only a clear straight way has such a
     /// point; behind an obstacle the walker still starts again.
-    pub(crate) fn interrupt_commute(&mut self, index: usize) {
+    pub(crate) fn interrupt_commute(&mut self, index: usize) -> Option<BookedTrip> {
         let id = self.units[index].state.id;
-        let Some((due, to)) = self.economy.commuting.remove(&id) else {
-            return;
-        };
+        let (due, to) = self.economy.commuting.remove(&id)?;
         let actor = &self.units[index];
         let (unit, start) = (actor.state, actor.planning_since);
+        let trip = Some(BookedTrip {
+            due,
+            to,
+            unit,
+            order: actor.order,
+        });
         let elapsed = self.tick.0.min(due).saturating_sub(start);
         let Some(mut order) = actor.order.filter(|o| o.destination == to) else {
-            return;
+            return trip;
         };
         if elapsed == 0
             || unit.hp == 0
@@ -154,7 +166,7 @@ impl GameWorld {
             || self.embarked(id)
             || !self.interaction_line_clear(unit.kind, unit.position, to)
         {
-            return;
+            return trip;
         }
         let way = order;
         let mut done = (u64::from(way.segment_length) * elapsed / (due - start)) as u32;
@@ -167,13 +179,29 @@ impl GameWorld {
             done = done.saturating_sub(512);
         };
         if done == 0 {
-            return;
+            return trip;
         }
         order.origin = at;
         order.segment_length = way.segment_length - done;
         order.travelled = 0;
         self.units[index].order = Some(order);
         self.place_commuter(index, at);
+        trip
+    }
+
+    /// The order that ended the trip was refused: the walker is where it was
+    /// and arrives as booked.
+    pub(super) fn resume_commute(&mut self, index: usize, trip: Option<BookedTrip>) {
+        let Some(trip) = trip else {
+            return;
+        };
+        self.units[index].order = trip.order;
+        if self.units[index].state.position != trip.unit.position {
+            self.place_commuter(index, trip.unit.position);
+        }
+        self.units[index].state = trip.unit;
+        let id = trip.unit.id;
+        self.economy.commuting.insert(id, (trip.due, trip.to));
     }
 
     fn place_commuter(&mut self, index: usize, to: WorldPosition) {

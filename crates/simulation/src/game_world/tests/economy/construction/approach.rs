@@ -230,6 +230,41 @@ fn a_distant_commute_that_ends_early_keeps_the_way_walked() {
 }
 
 #[test]
+fn a_refused_order_leaves_a_distant_commute_as_it_was() {
+    let (mut w, id, _) = commuting_builder();
+    let (due, end) = w.economy.commuting[&id];
+    let whole = due - w.tick.0;
+    while w.tick.0 + whole / 2 < due {
+        w.advance();
+    }
+    // Wherever the villager is on its way, this tile cannot be reached.
+    let closed = at(85, 100);
+    for x in 88..=100 {
+        w.navigation_cache.insert(
+            (false, PlayerId(0)),
+            at(x, 100),
+            closed,
+            0,
+            aoe_core::TileRect::new(at(0, 0), at(1, 1)),
+            aoe_map::MovementOutcome::Unreachable,
+        );
+    }
+    let (unit, order) = (w.unit(id).unwrap(), w.movement_order(id));
+    for _ in 0..2 {
+        let refused = w.issue_move(id, WorldPosition::from_tile_center(closed).unwrap());
+        assert_eq!(refused, Err(GameWorldError::Unreachable));
+        assert_eq!(w.unit(id).unwrap(), unit);
+        assert_eq!(w.movement_order(id), order);
+        assert_eq!(w.economy.commuting.get(&id), Some(&(due, end)));
+    }
+    while w.tick.0 < due {
+        w.advance();
+    }
+    assert_eq!(w.unit(id).unwrap().position, end);
+    assert_eq!(w.route_metrics.commute_arrivals, 1);
+}
+
+#[test]
 fn distant_commute_never_lands_on_a_new_occupant() {
     let (mut w, id, _) = commuting_builder();
     let (due, end) = w.economy.commuting[&id];
