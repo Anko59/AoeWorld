@@ -6,6 +6,8 @@ import { fallbackTest, forceWebGl } from "../../rendering/backends.js";
 import { openTab } from "../../rendering/fixtures/cockpit-tabs.js";
 import { sint, uint } from "../input/fixture.js";
 
+/** Its code in the unit table. */
+const MAN_AT_ARMS = 7;
 const unit = (page: Page, kind: string) =>
   page
     .getByRole("group", { name: "Unit type" })
@@ -29,6 +31,11 @@ fallbackTest(
     ).toBe(204);
     await forceWebGl(page);
     await gameAssets(page);
+    // The last match ended with Men-at-Arms; this one trains Militia again.
+    await page.addInitScript(
+      (kept) => localStorage.setItem("aoeworld.army", kept),
+      JSON.stringify({ men: 7, mix: [[MAN_AT_ARMS, 1]] }),
+    );
     await page.goto("/?play=1#x=128&y=128&zoom=.04");
     await expect(page.locator("#playground")).toHaveAttribute(
       "data-renderer",
@@ -37,13 +44,17 @@ fallbackTest(
     );
     await expect(page.locator("#connection")).toHaveText("connected");
     await openTab(page, "train");
-    await unit(page, "Militia").click();
+    await expect(page.locator("#army-mix li")).toHaveText([/7 Militia/]);
     await men(page).fill("3");
     // The current authoritative Militia table charges 50 food and 20 gold.
     const price = page.locator("#army-price");
     await expect(price.getByTitle("food")).toHaveText("150");
     await expect(price.getByTitle("gold")).toHaveText("60");
     await expect(price).toContainText(/a minute · food lasts/);
+    await page.getByRole("button", { name: "Set the place" }).click();
+    await page.mouse.click(200, 600);
+    await expect(status(page)).toHaveText("That ground is outside the map.");
+    await expect(raise(page)).toBeDisabled();
     // North of the village: enemies of this scenario stand south of it.
     await setPlace(page);
     await raise(page).click();
@@ -102,6 +113,11 @@ test("Units here orders any number of a kept mix and shows and cancels what is u
   await men(page).fill("1500");
   const mix = page.locator("#army-mix li");
   await expect(mix).toHaveText([/1,000 Militia/, /500 Archer/]);
+  // The units stay in sight while the number is typed anew.
+  await men(page).fill("");
+  await expect(mix).toHaveText([/Militia/, /Archer/]);
+  await men(page).fill("1500");
+  await expect(mix).toHaveText([/1,000 Militia/, /500 Archer/]);
   await expect(raise(page)).toBeDisabled();
   await setPlace(page);
   await raise(page).click();
@@ -142,6 +158,18 @@ test("Units here orders any number of a kept mix and shows and cancels what is u
     .toEqual([4]);
   send([21, 0]);
   await expect(status(page)).toHaveText("The order is cancelled.");
+
+  // The connection is lost while the form is folded, and the order is over
+  // when it is back: the whole form is there again.
+  send([21, 1, 5, ...place, 1, ...line, 3, 1]);
+  await expect(men(page)).toBeHidden();
+  await page.evaluate(() => {
+    const { aoeNavigation } = window as unknown as {
+      aoeNavigation: { production: { reset(world: boolean): void } };
+    };
+    aoeNavigation.production.reset(true);
+  });
+  await expect(men(page)).toBeVisible();
 
   await page.reload();
   await openTab(page, "train");

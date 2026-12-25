@@ -103,8 +103,8 @@ export function initProduction(changed = () => {}) {
     mixKey = key;
     const held = mixList.contains(document.activeElement) ? document.activeElement.dataset.step : null;
     mixList.innerHTML = rows.map(({ kind, men: own, parts }, at) => {
-      const name = names[trainingKinds[kind]], note = ready(kind) ? '' : reasons[codes[kind]] ?? '';
-      return `<li data-kind="${trainingKinds[kind]}">${entityIcon(trainingKinds[kind])}<span><b>${number(own)} ${name}</b>${note ? `<small>${note}</small>` : ''}</span>
+      const name = names[trainingKinds[kind]], note = ready(kind) ? '' : reasons[codes[kind]] || 'Not available';
+      return `<li data-kind="${trainingKinds[kind]}">${entityIcon(trainingKinds[kind])}<span><b>${own === null ? '' : `${number(own)} `}${name}</b>${note ? `<small>${note}</small>` : ''}</span>
         <button type="button" class="far-chip" data-step="${at},-1" aria-label="Fewer ${name}">−</button><i title="Its part of the army">${parts}</i><button type="button" class="far-chip" data-step="${at},1" aria-label="More ${name}">+</button></li>`;
     }).join('');
     if (held) mixList.querySelector(`[data-step="${held}"]`)?.focus();
@@ -143,7 +143,8 @@ export function initProduction(changed = () => {}) {
     again.parentElement.toggleAttribute('data-folded', folded);
     if (folded) return;
     const bill = men > 0 && mix.length ? quote() : null;
-    drawMix(bill?.rows ?? []);
+    // Without a number the chosen units stay, only their figures are gone.
+    drawMix(bill?.rows ?? mix.map(([kind, parts]) => ({ kind, men: null, parts })));
     const price = !bill ? '–' : resources.map((name, at) => bill.cost[at] ? `<span title="${name}">${icon('resources', name, name)}${number(bill.cost[at])}</span>` : '').join('');
     if (cost.dataset.price !== price) { cost.dataset.price = price; cost.innerHTML = price; }
     set(food, 'textContent', !bill ? '–' : `${number(bill.eats)} a minute · ${bill.lasts < 0 ? 'nobody eats' : bill.lasts === 0 ? 'the stock does not last for all of them' : `food lasts ${minutes(bill.lasts)}`}`);
@@ -234,8 +235,9 @@ export function initProduction(changed = () => {}) {
       draw();
     },
     armed: () => visible && armed,
-    placed(x, y) {
+    placed(x, y, inside) {
       cancel();
+      if (!inside) { status.textContent = 'That ground is outside the map.'; return; }
       place = [x, y];
       status.textContent = 'The army will gather at the flag.';
       draw(); changed();
@@ -271,7 +273,7 @@ export function initProduction(changed = () => {}) {
     // Another order of the far view takes over; a new world also forgets the place.
     reset(world = false) {
       waiting = world ? -1 : waiting;
-      if (world) { place = null; open = []; status.textContent = HINT; drawOrders(); changed(); }
+      if (world) { place = null; open = []; folded = false; status.textContent = HINT; drawOrders(); changed(); }
       cancel(); draw();
     },
   };

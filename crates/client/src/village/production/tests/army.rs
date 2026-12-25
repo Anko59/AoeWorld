@@ -53,3 +53,21 @@ fn a_kept_mix_follows_the_upgrades_of_its_kinds() {
     let now = f64::from(UnitKind::ManAtArms as u16);
     assert_eq!(men[6..], [now, 30.0, now, 0.0]);
 }
+
+/// The page keeps the kinds of the last match; the next one starts without
+/// its upgrades.
+#[wasm_bindgen_test]
+fn a_mix_kept_from_an_upgraded_army_starts_over_in_a_new_match() {
+    let row = |kind: UnitKind| [f64::from(kind as u16), 30.0];
+    for (kept, first) in [
+        (UnitKind::ManAtArms, UnitKind::Militia),
+        (UnitKind::Champion, UnitKind::Militia),
+        (UnitKind::Halberdier, UnitKind::Spearman),
+        (UnitKind::Paladin, UnitKind::Knight),
+        (UnitKind::Hussar, UnitKind::Scout),
+        (UnitKind::Monk, UnitKind::Monk),
+    ] {
+        let men = quote(&player(), 30, &[kept as u32, 1]);
+        assert_eq!(men[6..], row(first), "{kept:?}");
+    }
+}

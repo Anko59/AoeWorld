@@ -8,24 +8,29 @@ use wasm_bindgen::prelude::*;
 #[wasm_bindgen(inline_js = "
 export function army_bind(quote, raise, cancel) { window.aoeNavigation?.production?.bind(quote, raise, cancel); }
 export function army_armed() { return window.aoeNavigation?.production?.armed() ?? false; }
-export function army_placed(x, y) { window.aoeNavigation?.production?.placed(x, y); }
+export function army_placed(x, y, inside) { window.aoeNavigation?.production?.placed(x, y, inside); }
 export function army_orders(orders) { window.aoeNavigation?.production?.orders(orders); }
 export function army_answered(sequence, ok) { window.aoeNavigation?.production?.answered(sequence, ok); }
 ")]
 extern "C" {
     fn army_bind(quote: &js_sys::Function, raise: &js_sys::Function, cancel: &js_sys::Function);
     fn army_armed() -> bool;
-    fn army_placed(x: f64, y: f64);
+    fn army_placed(x: f64, y: f64, inside: bool);
     fn army_orders(orders: &js_sys::Array);
     fn army_answered(sequence: f64, ok: bool);
 }
 
-/// What the player's own upgrades made of a kind chosen earlier.
+/// What the player trains now of the line of a kind chosen earlier: his own
+/// upgrades change it, and so does a new match that lacks those of the last.
 fn current(kind: UnitKind, researched: u128) -> UnitKind {
-    let Some(known) = aoe_simulation::UnitKind::from_code(kind as u16) else {
+    use aoe_simulation::UnitKind as Known;
+    let Some(known) = Known::from_code(kind as u16) else {
         return kind;
     };
-    UnitKind::from_code(known.upgraded(researched) as u16).unwrap_or(kind)
+    let last = known.upgraded(u128::MAX);
+    let mut line = Known::ALL.into_iter();
+    let first = line.find(|k| k.required_tech().is_none() && k.upgraded(u128::MAX) == last);
+    UnitKind::from_code(first.unwrap_or(known).upgraded(researched) as u16).unwrap_or(kind)
 }
 
 /// The men of each kind for `total` and the parts the page shows. Two kinds
@@ -90,7 +95,7 @@ pub(in super::super::super) fn click(client: &mut Client, point: ScreenPoint) ->
         return false;
     }
     let [x, y] = crate::playground::game::strategic::world_at_screen(client, point);
-    army_placed(x, y);
+    army_placed(x, y, position(client, x, y).is_some());
     true
 }
 
