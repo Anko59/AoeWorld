@@ -225,12 +225,32 @@ fn building_binding(
 pub(crate) fn far_building_key(state: &GameplayBuildingState) -> i32 {
     let facing = crate::building_ui::building_facing(state.kind, 1000, state.footprint, |_| false);
     let stock = super::standing_building_kind(state).oriented_building_id(facing);
-    building_art(state.player, state.kind, stock)
+    picture_key(state.player, state.kind, stock)
+}
+
+fn picture_key(player: aoe_core::PlayerId, kind: BuildingKind, stock: Option<i32>) -> i32 {
+    building_art(player, kind, stock)
         .and_then(|(catalogue, index)| catalogue.buildings[index].idle)
         .map_or_else(
-            || stock.filter(|_| !state.kind.is_imported()).unwrap_or(-1),
+            || stock.filter(|_| !kind.is_imported()).unwrap_or(-1),
             crate::game_assets::civilisation_thumbnail_key,
         )
+}
+
+/// The far view's picture of a building nobody has built yet.
+pub(crate) fn building_picture(
+    player: aoe_core::PlayerId,
+    kind: BuildingKind,
+    age: aoe_protocol::Age,
+    [side, depth]: [i32; 2],
+    turned: bool,
+) -> i32 {
+    let [width, height] = if turned { [depth, side] } else { [side, depth] };
+    let footprint = aoe_core::TileRect::from_xywh(0, 0, width, height);
+    let facing = crate::building_ui::building_facing(kind, 1000, footprint, |_| false);
+    let slot = crate::building_ui::age_sprite_slot(kind, 1000, false, age) as u8;
+    let stock = aoe_rendering::SceneUnitKind::building(slot).oriented_building_id(facing);
+    picture_key(player, kind, stock)
 }
 
 pub(super) fn rubble_millis(state: &GameplayBuildingState) -> Option<u64> {

@@ -77,7 +77,7 @@ fn native_construction_clears_the_uphill_ground_without_moving_its_art_anchor() 
     let depths = crate::game_renderer::ground::contacts::depths;
     let shared = depths(&[building], crate::SceneGround::Patches(&patches));
     assert_eq!(shared, depths(&[building], (&[far, uphill][..]).into()));
-    assert!(shared[&building.id] > 0.0);
+    assert!(shared.raise(building.id, 0.0) > 0.0);
 }
 
 #[wasm_bindgen_test]

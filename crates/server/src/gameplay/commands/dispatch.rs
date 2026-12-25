@@ -22,8 +22,11 @@ impl GameplayService {
             | GameplayClientMessage::MatchChatOrder { .. }
             | GameplayClientMessage::TributeOrder { .. }
             | GameplayClientMessage::AlliedFlareOrder { .. }
-            | GameplayClientMessage::AlliedVictoryOrder { .. } => {
-                super::diplomacy::dispatch(service, session_id, message).await
+            | GameplayClientMessage::AlliedVictoryOrder { .. }
+            | GameplayClientMessage::RelicOrder { .. }
+            | GameplayClientMessage::CampOrder { .. }
+            | GameplayClientMessage::BuildGateOrder { .. } => {
+                super::direct::dispatch(service, session_id, message).await
             }
             GameplayClientMessage::TrainOrder { .. }
             | GameplayClientMessage::TrainBatchOrder { .. }
@@ -31,11 +34,6 @@ impl GameplayService {
             | GameplayClientMessage::CancelProductionOrder { .. }
             | GameplayClientMessage::CancelProductionBatchOrder { .. } => {
                 super::production::dispatch(service, session_id, message).await
-            }
-            GameplayClientMessage::RelicOrder { sequence, action } => {
-                service
-                    .queue_command(session_id, sequence, super::PendingAction::Relic(action))
-                    .await
             }
             GameplayClientMessage::StanceOrder {
                 sequence,

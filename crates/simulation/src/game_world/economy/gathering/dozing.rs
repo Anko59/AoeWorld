@@ -170,10 +170,13 @@ impl GameWorld {
 
     /// A technology changed `player`'s rates or carry capacity.
     pub(crate) fn wake_player_gatherers(&mut self, player: aoe_core::PlayerId) {
-        for id in self.economy.gatherers.dozing() {
-            if self.unit(id).is_none_or(|u| u.player == player) {
-                self.economy.gatherers.wake(id);
-            }
+        let gatherers = &self.economy.gatherers;
+        let own = self
+            .units
+            .matching(player, |unit| gatherers.contains_key(&unit.id));
+        for at in own {
+            let id = self.units[at].state.id;
+            self.economy.gatherers.wake(id);
         }
     }
 

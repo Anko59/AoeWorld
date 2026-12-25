@@ -32,6 +32,7 @@ pub struct WorldSnapshot {
     pub(crate) flares: super::super::diplomacy::SavedFlares,
     pub(crate) chat: super::super::diplomacy::Chat,
     pub(crate) conquests: super::super::diplomacy::Conquests,
+    pub(crate) camps: super::super::economy::SavedCamps,
     pub(crate) alliance_offers: Vec<(PlayerId, PlayerId)>,
     /// Last damage tick for each unordered pair of seats that fought.
     pub(crate) last_hostile_ticks: Vec<((PlayerId, PlayerId), u64)>,
@@ -374,6 +375,8 @@ pub enum SnapshotError {
     Recovery,
     #[error("invalid saved diplomacy records")]
     Diplomacy,
+    #[error("invalid saved war camps")]
+    Camps,
     #[error("invalid saved civilisation rules")]
     Civilisation,
     #[error("invalid saved entity identities")]

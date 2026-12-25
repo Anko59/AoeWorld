@@ -290,18 +290,16 @@ impl crate::GameWorld {
             .flat_map(|rules| rules.imported_buildings())
             .map(|(kind, _)| (kind, ages.map(|age| hit_points(kind, age))))
             .collect();
-        for b in self
-            .economy
-            .buildings
-            .values_mut()
-            .filter(|b| b.player == player)
-        {
+        for id in self.player_building_ids(player) {
+            let Some(b) = self.economy.buildings.get_mut(&id) else {
+                continue;
+            };
             if let Some(&target) = hp[b.age as usize]
                 .get(b.kind as usize)
                 .or_else(|| imported.get(&b.kind).map(|stats| &stats[b.age as usize]))
                 && refresh_hit_points(b, target)
             {
-                self.vision.dirty_buildings.insert(b.id);
+                self.vision.dirty_buildings.insert(id);
             }
         }
     }
@@ -429,9 +427,13 @@ impl crate::GameWorld {
     /// Conscription: queued military training finishes 33% sooner; the share
     /// already done is kept.
     pub(super) fn speed_up_training(&mut self, player: aoe_core::PlayerId) {
-        for b in self.economy.buildings.values_mut().filter(|b| {
-            b.player == player && training_speed_percent(b.kind, Tech::Conscription.bit()) != 100
-        }) {
+        for id in self.player_building_ids(player) {
+            let Some(b) = self.economy.buildings.get_mut(&id) else {
+                continue;
+            };
+            if training_speed_percent(b.kind, Tech::Conscription.bit()) == 100 {
+                continue;
+            }
             for entry in b
                 .production_queue
                 .iter_mut()
@@ -446,14 +448,13 @@ impl crate::GameWorld {
     /// Treadmill Crane: foundations take a sixth less work (rate x1.2); the
     /// share already built is kept. Foundations placed later start smaller.
     pub(super) fn speed_up_construction(&mut self, player: aoe_core::PlayerId) {
-        for b in self
-            .economy
-            .buildings
-            .values_mut()
-            .filter(|b| b.player == player && !b.is_complete())
-        {
-            b.work_done = b.work_done * 100 / 120;
-            b.work_total = (b.work_total * 100 / 120).max(1);
+        for id in self.player_building_ids(player) {
+            if let Some(b) = self.economy.buildings.get_mut(&id)
+                && !b.is_complete()
+            {
+                b.work_done = b.work_done * 100 / 120;
+                b.work_total = (b.work_total * 100 / 120).max(1);
+            }
         }
     }
 }

@@ -179,6 +179,7 @@ impl GameWorld {
             vision.push(s.id);
         }
         self.change_unit_census(player, Some(from), Some(to), upgraded);
+        let own = self.player_building_ids(player);
         let team = self.economy.team_bonuses.get(&player);
         let profile = self
             .economy
@@ -186,13 +187,11 @@ impl GameWorld {
             .get(usize::from(player.0))
             .and_then(Option::as_ref)
             .map(|seat| &seat.rules);
-        for b in self
-            .economy
-            .buildings
-            .values_mut()
-            .filter(|b| b.player == player)
-        {
-            self.vision.dirty_buildings.insert(b.id);
+        for id in own {
+            let Some(b) = self.economy.buildings.get_mut(&id) else {
+                continue;
+            };
+            self.vision.dirty_buildings.insert(id);
             for e in &mut b.production_queue {
                 if e.kind.unit() == Some(from) {
                     e.kind = crate::ProductionKind::Unit(to);

@@ -49,6 +49,19 @@ export async function monitorCommands(page: Page) {
         const enabled = await button.isEnabled();
         await scene.focus();
         await page.keyboard.press(key.length === 1 ? key.toLowerCase() : key);
+        // This one opens a window over the grid and orders nothing.
+        if (id === "edit-camp") {
+          const editor = page.locator("#camp-editor");
+          await expect(editor, selection).toBeVisible();
+          await editor.getByRole("button", { name: "Close war camp" }).click();
+          await expect(editor, selection).toBeHidden();
+          await button.click();
+          await expect(editor, selection).toBeVisible();
+          await editor.getByRole("button", { name: "Close war camp" }).click();
+          await expect(editor, selection).toBeHidden();
+          expect(await orders(), `${selection} ${id}`).toEqual([]);
+          continue;
+        }
         const viaKey = await orders();
         if (!enabled) {
           expect(viaKey, `${selection} ${id}`).toEqual([]);

@@ -7,6 +7,7 @@ mod benchmark;
 mod buildings;
 mod construction;
 pub use construction::ConstructionWork;
+pub(crate) use construction::camps::SavedCamps;
 #[path = "economy/construction/demo.rs"]
 mod demo;
 pub use demo::{BehaviourScene, LateGameSeat, LateGameSeeded};

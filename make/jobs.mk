@@ -82,14 +82,16 @@ perf-groups-steps:
 	@$(MAKE) --no-print-directory tools
 	@$(DOCKER_RUN) cargo run --release --locked -p aoe-harness -- perf-groups $(PERF_GROUPS_ARGS)
 
-# Per-function Binaryen metrics retain the names in wasm-bindgen's output.
+# Players download the client without its function names, a quarter of the file. The
+# same code with them is target/named-client: put it in place of web/pkg's file to
+# read a CPU profile, or look up a crash's address in it.
 .PHONY: perf-wasm-functions perf-wasm-functions-steps
 perf-wasm-functions: build-wasm analysis-tools job-bootstrap
 	@$(JOB_RUN) perf-wasm-functions -- make --no-print-directory perf-wasm-functions-steps
 
 perf-wasm-functions-steps:
 	@mkdir -p reports/perf
-	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) $(ROOT_MOUNTS) -w $(ROOT) $(ANALYSIS_IMAGE) $(RESOURCE_OBSERVER) wasm-opt web/pkg/aoe_client_bg.wasm --func-metrics -o /dev/null > reports/perf/wasm-functions.txt
+	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) $(ROOT_MOUNTS) -w $(ROOT) $(ANALYSIS_IMAGE) $(RESOURCE_OBSERVER) wasm-opt target/named-client/aoe_client_bg.wasm --func-metrics -o /dev/null > reports/perf/wasm-functions.txt
 
 perf-wasm-size: build-wasm analysis-tools job-bootstrap
 	@$(JOB_RUN) perf-wasm-size -- make --no-print-directory perf-wasm-size-steps
@@ -114,7 +116,8 @@ build-wasm: job-bootstrap
 build-wasm-steps:
 	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- assets browser-shaders
 	@$(DOCKER_RUN) cargo build --locked --profile wasm-release --target wasm32-unknown-unknown -p aoe-client
-	@$(DOCKER_RUN) wasm-bindgen --target web --out-dir web/pkg --out-name aoe_client target/wasm32-unknown-unknown/wasm-release/aoe_client.wasm
+	@$(DOCKER_RUN) wasm-bindgen --target web --remove-name-section --out-dir web/pkg --out-name aoe_client target/wasm32-unknown-unknown/wasm-release/aoe_client.wasm
+	@$(DOCKER_RUN) wasm-bindgen --target web --out-dir target/named-client --out-name aoe_client target/wasm32-unknown-unknown/wasm-release/aoe_client.wasm
 	@$(DOCKER_RUN) wasm-bindgen --target web --out-dir web/diagnostics-pkg --out-name aoe_client target/wasm32-unknown-unknown/wasm-release/aoe_diagnostics.wasm
 
 test-e2e: resource-bootstrap
