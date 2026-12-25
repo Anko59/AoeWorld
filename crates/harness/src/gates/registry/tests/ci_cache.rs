@@ -129,6 +129,9 @@ fn the_run_shares_the_harness_build_of_select_only_for_the_same_tree() {
     ] {
         assert!(share.contains(&format!("target/debug/{part}")), "{part}");
     }
+    // Older than the leg's own copies of its dependencies, it would be stale there.
+    let dated = share.find("--reference=\"$oldest\"").expect("dated");
+    assert!(dated < share.find("tar --null").unwrap());
     // One artifact per run, replaced when the run starts again: two archives never land on one file.
     assert!(share.contains("name: harness-build\n") && share.contains("overwrite: true"));
     assert!(restore.contains("name: harness-build,") && !restore.contains("merge-multiple"));

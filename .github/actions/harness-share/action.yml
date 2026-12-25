@@ -13,7 +13,12 @@ runs:
         set -euo pipefail
         git rev-parse 'HEAD^{tree}' > target/debug/aoe-harness-tree
         # blake3 too: its build script lists its C files in the order the disk gives them, cargo records that
-        # order, and the crates built on another leg's record would all compile again.
+        # order, and the crates built on another leg's record would all compile again. It takes the date of the
+        # oldest workspace crate: newer than the libraries of any leg's cache, which it is built on, and not
+        # newer than the crates built on it. Otherwise cargo calls one of them stale.
+        oldest=$(find target/debug/deps -name 'libaoe_*' -printf '%T@ %p\n' | sort -n | sed -n '1s/^[^ ]* //p')
+        find target/debug/{.fingerprint,build,deps} \( -path '*/blake3-*' -o -path '*/libblake3-*' \) \
+          -exec touch --no-dereference --reference="$oldest" {} +
         find target/debug/aoe-* target/debug/.fingerprint/aoe-* target/debug/build/aoe-* \
           target/debug/deps/aoe_* target/debug/deps/libaoe_* target/debug/.fingerprint/blake3-* \
           target/debug/build/blake3-* target/debug/deps/blake3-* target/debug/deps/libblake3-* -prune -print0 |

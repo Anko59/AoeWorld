@@ -52,7 +52,8 @@ now. So the archive names the Git tree it was built from; only when it is the tr
 are the tracked files given an old date. Before that the job deletes any other workspace artifact.
 The archive also holds blake3. Its build script names its C files in the order the disk lists them, and cargo
 keeps that order in its record, so the record of another leg's cache would make every crate above it compile
-again: the `browser` job lost 91 s that way (run 51722253244).
+again: the `browser` job lost 91 s that way (run 51722253244). It is dated like the oldest workspace crate, so that
+it is not older than the libraries it is built on, which stay those of the leg's cache.
 Cargo still decides: a dependency, a profile or a feature that differs is compiled as before. If the
 artifact is missing (an old run started again) or is of another tree, the job compiles the harness itself.
 
