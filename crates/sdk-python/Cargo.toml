@@ -22,3 +22,13 @@ tokio = { version = "1.47", features = ["rt-multi-thread", "time", "sync"] }
 # The bindings need a Python toolchain, so they stay out of the main workspace
 # (and its gates); `make sdk-python` builds them.
 [workspace]
+
+# This workspace does not inherit the profile of the main one, and the bindings
+# compile aoe-simulation too. Full debug info for it is killed for memory in the
+# 4 GiB container (PR #1898), so these settings are the main workspace's own.
+[profile.dev]
+incremental = false
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = 0

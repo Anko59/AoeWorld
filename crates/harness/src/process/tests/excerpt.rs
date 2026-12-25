@@ -47,6 +47,22 @@ fn nextest_failures_are_listed() {
     assert!(!text.contains("PASS"));
 }
 
+/// Cargo names the signal at the end of a line that holds the whole compiler command. A kill
+/// for memory was read as a compiler error without a message (2026-12-25).
+#[test]
+fn a_killed_compiler_names_its_signal() {
+    let command = "rustc --crate-name aoe_simulation ".repeat(20);
+    let report = format!(
+        "error: could not compile `aoe-simulation` (lib)\n\nCaused by:\n  process didn't exit successfully: `{command}` (signal: 9, SIGKILL: kill)\n"
+    );
+    let text = excerpt("", &report);
+    assert!(
+        text.contains("could not compile `aoe-simulation` (lib)\n(signal: 9, SIGKILL: kill)\n"),
+        "{text}"
+    );
+    assert!(!text.contains("--crate-name"), "{text}");
+}
+
 #[test]
 fn compile_errors_keep_their_location() {
     let text = excerpt(

@@ -33,6 +33,20 @@ fn bindings_paths_match_the_repository_layout() {
     }
 }
 
+/// The bindings are a workspace of their own and compile aoe-simulation without the main
+/// workspace's profile. With cargo's full debug info that build was killed at the 4 GiB cap
+/// of the container on every run once the crate had grown (2026-12-25).
+#[test]
+fn the_bindings_build_with_the_debug_info_of_the_main_workspace() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let profile = |manifest: &str| {
+        let text = std::fs::read_to_string(root.join(manifest)).unwrap();
+        let manifest: toml::Value = toml::from_str(&text).unwrap();
+        manifest["profile"]["dev"].clone()
+    };
+    assert_eq!(profile(MANIFEST), profile("Cargo.toml"));
+}
+
 #[test]
 fn every_ai_test_without_a_server_runs_in_the_logic_suite() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
