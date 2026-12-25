@@ -44,7 +44,7 @@ pub(super) fn frame(art: &GameArt, resource: SceneResource) -> Option<GameFrame>
             .get(usize::from(resource.visual_variant) % 3)
             .copied(),
         SceneResource::ROCK => rock(art, resource),
-        SceneResource::PLANT => dressing(art, resource),
+        // Plants draw only native DE art (environment compositions).
         _ => None,
     }
 }
@@ -57,14 +57,6 @@ fn rock(art: &GameArt, resource: SceneResource) -> Option<GameFrame> {
     // Low loose rocks are distinct from the tall gatherable ore piles.
     const PILES: [usize; 3] = [0, 2, 4];
     Some(rocks[PILES[usize::from(resource.visual_variant) % PILES.len()]])
-}
-
-fn dressing(_art: &GameArt, _resource: SceneResource) -> Option<GameFrame> {
-    // Plants draw only native DE art (environment compositions); the trial
-    // pack's patches read as ore or stumps. Fallen-log dressing is gone:
-    // log/stump art reads as a choppable tree, so only real depleted trees
-    // (`CHOPPED_TREE`/`TREE_STUMP`) draw it.
-    None
 }
 
 // Every atlas backend reserves this opaque texel, including the trial pack

@@ -407,10 +407,6 @@ const fn variety(role: AssetRole, id: u32, interpretation: &'static str) -> Spri
     }
 }
 
-/// Object roles without reviewed source art. Keep this empty while every
-/// supported resource role has an approved source mapping.
-pub const UNAVAILABLE_RESOURCE_ART: [&str; 0] = [];
-
 #[path = "catalog/tests/private_pack.rs"]
 #[cfg(not(target_arch = "wasm32"))]
 #[cfg(test)]
