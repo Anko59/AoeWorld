@@ -56,6 +56,8 @@ pub struct RouteMetrics {
     pub(crate) steward_places_kept: u64,
     /// Sites with nobody free near them that the Vassal of the land took over.
     pub(crate) sites_to_vassal: u64,
+    /// Planned Vassal bridges dropped for one already standing beside them.
+    pub(crate) bridges_reused: u64,
     pub(crate) column_proposals: u64,
     pub(crate) radial_visits: u64,
     pub(crate) field_rallies: u64,

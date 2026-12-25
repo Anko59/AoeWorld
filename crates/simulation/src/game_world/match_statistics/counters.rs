@@ -121,6 +121,7 @@ impl GameWorld {
         counters.insert("idle_hands_sent".to_owned(), routes.idle_hands_sent);
         counters.insert("steward_places_kept".to_owned(), routes.steward_places_kept);
         counters.insert("sites_to_vassal".to_owned(), routes.sites_to_vassal);
+        counters.insert("bridges_reused".to_owned(), routes.bridges_reused);
         let camps = self.economy.camps.values();
         let camps = camps.map(|camps| camps.0.len() as u64).sum::<u64>();
         counters.insert("war_camps".to_owned(), camps);

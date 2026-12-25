@@ -25,6 +25,7 @@ fn pocket(bridge: bool) -> Network {
         out: Vec::new(),
         roads: BTreeSet::new(),
         fixed,
+        unroutable: Vec::new(),
         planned_spans: BTreeSet::new(),
         dead: BTreeSet::new(),
     }

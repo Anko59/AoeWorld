@@ -1,5 +1,6 @@
 use super::*;
 use crate::Stockpile;
+use aoe_core::BridgeSpan;
 use std::collections::BinaryHeap;
 
 #[derive(Debug)]
@@ -120,6 +121,26 @@ impl GameWorld {
             self.vassal_build(id, &sites, &work, march_goals);
         }
         self.publish_vassal_work(id, work);
+    }
+
+    /// Drops a running road survey and asks for one that reads the world
+    /// as it is now.
+    fn resurvey_vassal_roads(&mut self, id: EntityId) {
+        let tick = self.tick.0;
+        let Some(d) = self.economy.vassals.domains.get_mut(&id) else {
+            return;
+        };
+        d.network_dirty = true;
+        d.request_replan(tick);
+        d.pending = None;
+        self.economy.vassals.planning.remove(&id);
+    }
+
+    /// Starts a new road survey at once.
+    #[cfg(test)]
+    pub(crate) fn start_vassal_survey(&mut self, id: EntityId) {
+        self.resurvey_vassal_roads(id);
+        self.vassal_plan(id);
     }
 
     fn observe_vassal_progress(&mut self, id: EntityId, work: &super::work::Workload) {
@@ -275,6 +296,7 @@ impl GameWorld {
             })
             .collect();
         let mut placed = BTreeSet::new();
+        let mut resurvey = false;
         while open < limit {
             let Some(std::cmp::Reverse(Priority { index: i, .. })) = candidates.pop() else {
                 break;
@@ -286,7 +308,8 @@ impl GameWorld {
                 vertical,
                 ..
             } = site;
-            if placed.contains(&tile) {
+            let network = matches!(kind, BuildingKind::Road | BuildingKind::Bridge);
+            if placed.contains(&tile) || (network && resurvey) {
                 continue;
             }
             // A neighbour may have gone up since the plan was drawn, and a
@@ -295,6 +318,21 @@ impl GameWorld {
                 if let Some(d) = self.economy.vassals.domains.get_mut(&id) {
                     d.refuse(tile, self.tick.0);
                 }
+                continue;
+            }
+            // A bridge can have gone up beside this one since the survey
+            // looked. Survey again, so the roads join the standing one; those
+            // of the old survey may lead to the crossing given up here.
+            if let Some(span) = site.end.and_then(|end| BridgeSpan::new(tile, end))
+                && self.bridge_crowded(player, span, sites)
+            {
+                if let Some(d) = self.economy.vassals.domains.get_mut(&id) {
+                    d.plan
+                        .retain(|s| !matches!(s.kind, BuildingKind::Road | BuildingKind::Bridge));
+                }
+                resurvey = true;
+                self.route_metrics.bridges_reused += 1;
+                self.resurvey_vassal_roads(id);
                 continue;
             }
             // A wall extends along its side over the following deficits, as
