@@ -106,10 +106,6 @@ pub(super) struct Built {
     /// Wall stages: viewers, frame and nearby (the join's branches), then the
     /// sessions pass, then the seats' observations.
     pub phases: [std::time::Duration; 5],
-    /// The sessions pass as Rust seats, humans, ordinary AIs: the sessions
-    /// built of each kind, and (in a split run only) the time of each pass.
-    pub kind_counts: [usize; 3],
-    pub kind_phases: [std::time::Duration; 3],
 }
 
 /// Sessions one worker task builds at least.
@@ -225,20 +221,18 @@ pub(super) fn build(
     (previous, generation): (Option<Arc<UnitFrame>>, u64),
 ) -> Option<Built> {
     let last = (previous, generation);
-    build_passes(world, slots, views, changes, last, &BTreeMap::new(), false)
+    build_for_seats(world, slots, views, changes, last, &BTreeMap::new())
 }
 
-/// `build`, with the sessions pass optionally run as three sequential passes
-/// (Rust seats, humans, ordinary AIs), each timed. The sessions come out in
-/// view order either way.
-pub(super) fn build_passes(
+/// `build`, for a tick whose computer seats are already playing: their views
+/// carry no waypoint markers. The sessions come out in view order.
+pub(super) fn build_for_seats(
     world: &GameWorld,
     slots: &[super::Slot],
     views: &[View],
     changes: &Changed,
     (previous, generation): (Option<Arc<UnitFrame>>, u64),
     seats: &BTreeMap<u64, observation::Seat>,
-    split: bool,
 ) -> Option<Built> {
     let started = std::time::Instant::now();
     let threads = rayon::current_num_threads().min(8);
@@ -300,54 +294,26 @@ pub(super) fn build_passes(
     };
     // Sessions differ widely in cost (a crowded camera against an idle AI),
     // so they are stolen a few at a time rather than split into fixed parts.
-    let pass = |part: &[(usize, &View)]| -> Vec<(usize, SessionBuild)> {
-        if threads <= 1 || part.len() < 2 * SESSIONS_PER_TASK {
-            let mut scratch = scratch();
-            part.iter()
-                .filter_map(|&(at, view)| one(&mut scratch, view).map(|built| (at, built)))
-                .collect()
-        } else {
-            part.par_iter()
-                .with_min_len(SESSIONS_PER_TASK)
-                .map_init(&scratch, |scratch, &(at, view)| {
-                    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| one(scratch, view)))
-                        .ok()
-                        .flatten()
-                        .map(|built| (at, built))
-                })
-                .collect::<Vec<_>>()
-                .into_iter()
-                .flatten()
-                .collect()
-        }
-    };
-    let mut kinds: [Vec<(usize, &View)>; 3] = Default::default();
-    for (at, view) in views.iter().enumerate() {
-        let kind = if view.watch_towns {
-            0
-        } else if view.ai {
-            2
-        } else {
-            1
-        };
-        kinds[kind].push((at, view));
-    }
-    let kind_counts = kinds.each_ref().map(Vec::len);
-    let mut kind_phases = [std::time::Duration::ZERO; 3];
-    let sessions: Vec<(usize, SessionBuild)> = if split {
-        let mut sessions = Vec::new();
-        for (part, took) in kinds.iter().zip(&mut kind_phases) {
-            let started = std::time::Instant::now();
-            sessions.extend(pass(part));
-            *took = started.elapsed();
-        }
-        sessions.sort_by_key(|(at, _)| *at);
-        sessions
+    let sessions: Vec<SessionBuild> = if threads <= 1 || views.len() < 2 * SESSIONS_PER_TASK {
+        let mut scratch = scratch();
+        views
+            .iter()
+            .filter_map(|view| one(&mut scratch, view))
+            .collect()
     } else {
-        let all: Vec<(usize, &View)> = views.iter().enumerate().collect();
-        pass(&all)
+        views
+            .par_iter()
+            .with_min_len(SESSIONS_PER_TASK)
+            .map_init(&scratch, |scratch, view| {
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| one(scratch, view)))
+                    .ok()
+                    .flatten()
+            })
+            .collect::<Vec<_>>()
+            .into_iter()
+            .flatten()
+            .collect()
     };
-    let sessions = sessions.into_iter().map(|(_, built)| built).collect();
     let done = started.elapsed();
     let built = Built {
         #[cfg(test)]
@@ -363,14 +329,8 @@ pub(super) fn build_passes(
             done - frame_done,
             std::time::Duration::ZERO,
         ],
-        kind_counts,
-        kind_phases,
     };
-    tracing::trace!(
-        slowest = built.slowest_join_branch(),
-        kinds = ?built.kind_counts,
-        "fan-out join"
-    );
+    tracing::trace!(slowest = built.slowest_join_branch(), "fan-out join");
     Some(built)
 }
 
