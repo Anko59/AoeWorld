@@ -143,6 +143,9 @@ pub(crate) struct Manager {
     /// Transient within one domain's visit, like `ordering`.
     pub(super) visiting: Option<(EntityId, PlayerId)>,
     pub(super) work: StewardWork,
+    /// The towns by the cells of the map they may reach, until one appears,
+    /// moves or goes. Derived: never saved or hashed.
+    pub(super) town_cells: Option<manager::DomainCells>,
     /// Each tracked unit's domain (if any) and the tile it was placed from.
     pub(super) member_of: IdMap<(Option<EntityId>, aoe_core::TileCoord)>,
     /// The buildings domains sweep, by player and cell; derived, not saved.
@@ -161,6 +164,7 @@ impl GameWorld {
             .entry(player)
             .or_default()
             .insert(id);
+        self.economy.stewards.town_cells = None;
         self.economy.steward_homes.insert(
             id,
             Home {
@@ -276,7 +280,10 @@ impl GameWorld {
                 h.restart_sweeps();
             }
             h.town_center = town_center;
-            if let Some(center) = center {
+            if let Some(center) = center
+                && h.center != center
+            {
+                self.economy.stewards.town_cells = None;
                 h.center = center;
             }
         }
@@ -375,6 +382,7 @@ impl GameWorld {
     pub(crate) fn forget_steward(&mut self, id: EntityId) {
         self.forget_steward_worker(id);
         self.set_steward_town_center(id, None);
+        self.economy.stewards.town_cells = None;
         if let Some(home) = self.economy.steward_homes.remove(&id)
             && let Some(own) = self.economy.stewards.homes.get_mut(&home.player)
         {
