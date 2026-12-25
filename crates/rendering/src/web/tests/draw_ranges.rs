@@ -112,3 +112,34 @@ async fn production_submission_keeps_program_runs_and_equal_depth_painter_order(
     }
     renderer.device.destroy();
 }
+
+#[wasm_bindgen_test]
+async fn ground_grouped_by_program_shows_the_same_pixels() {
+    use super::terrain_blend::{read_pixels, surface_renderer_with_atlas};
+    use crate::surface_mesh::mix::fixture;
+    let mut renderer = surface_renderer_with_atlas(&fixture::atlas()).await;
+    let packets: Vec<_> = fixture::scene(0)
+        .iter()
+        .map(|face| surface_instance(face, [128.0; 2], 0.0))
+        .collect();
+    let (mixed, plain): (Vec<_>, Vec<_>) = packets.iter().copied().partition(Sprite::mixes_ground);
+    assert!(!mixed.is_empty() && !plain.is_empty());
+    let grouped = [plain, mixed].concat();
+    assert_eq!(draw_ranges(&grouped).len(), 2);
+    assert!(draw_ranges(&packets).len() > 2);
+    let mut seen = Vec::new();
+    for ground in [packets, grouped] {
+        renderer.render_sprites(&ground).unwrap();
+        let count = ground.len() as u32;
+        let probes = fixture::PROBES;
+        let west: [_; 5] = probes[..5].try_into().unwrap();
+        let east: [_; 5] = probes[5..].try_into().unwrap();
+        seen.push([
+            read_pixels(&renderer, count, west).await,
+            read_pixels(&renderer, count, east).await,
+        ]);
+        submitted_frame(&renderer).await;
+    }
+    assert_eq!(seen[0], seen[1]);
+    renderer.device.destroy();
+}

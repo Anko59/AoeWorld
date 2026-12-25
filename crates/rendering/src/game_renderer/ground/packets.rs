@@ -1,5 +1,7 @@
 //! A terrain plan belongs to one camera and mesh. Keep its GPU packets in
 //! painter order, before fog, depth normalization and dynamic cliff addresses.
+//! Between two cliffs, faces of one GPU program stand together: in map order
+//! nearly every face would change the program and cost a draw call of its own.
 use super::*;
 
 #[derive(PartialEq)]
@@ -13,14 +15,15 @@ struct Inputs {
 
 #[derive(Default)]
 pub(crate) struct GroundPackets {
-    order: Vec<(usize, f64)>,
+    painted: Vec<usize>,
+    order: Vec<usize>,
     packets: Vec<Sprite>,
     inputs: Option<Inputs>,
 }
 
 impl GroundPackets {
     pub(crate) fn resident_bytes(&self) -> usize {
-        self.order.capacity() * size_of::<(usize, f64)>()
+        (self.painted.capacity() + self.order.capacity()) * size_of::<usize>()
             + self.packets.capacity() * size_of::<Sprite>()
             + self.inputs.as_ref().map_or(0, |key| {
                 (key.ground.centers.capacity() + key.ground.farms.capacity())
@@ -28,29 +31,49 @@ impl GroundPackets {
             })
     }
 
+    fn append(&mut self, run: &mut Vec<(usize, Sprite)>) {
+        for (index, packet) in run.drain(..) {
+            self.order.push(index);
+            self.packets.push(packet);
+        }
+    }
+
     fn prepare(&mut self, plan: &PreparedTerrain, art: &GameArt, inputs: Inputs) {
         if self.inputs.as_ref() == Some(&inputs) {
             return;
         }
         let faces = plan.geometry();
-        if self.order.is_empty() {
-            self.order.extend(
-                faces
-                    .iter()
-                    .enumerate()
-                    .map(|(index, face)| (index, world_layers::triangle_depth(face))),
-            );
+        if self.painted.is_empty() {
+            let depths: Vec<_> = faces.iter().map(world_layers::triangle_depth).collect();
+            self.painted.extend(0..faces.len());
             // Same depth and original-index tie break as LayerSort.
-            self.order
-                .sort_unstable_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
+            self.painted
+                .sort_unstable_by(|&a, &b| depths[a].total_cmp(&depths[b]).then(a.cmp(&b)));
         }
+        self.order.clear();
         self.packets.clear();
-        self.packets.extend(self.order.iter().map(|&(index, _)| {
+        self.order.reserve_exact(faces.len());
+        self.packets.reserve_exact(faces.len());
+        let mut mixed = Vec::new();
+        for position in 0..self.painted.len() {
+            let index = self.painted[position];
             let mut face = faces[index];
             inputs.ground.apply(&mut face);
             inputs.ground.farm(&mut face, art);
-            crate::web::surface_instance(&face, inputs.viewport, inputs.depth_origin)
-        }));
+            let packet = crate::web::surface_instance(&face, inputs.viewport, inputs.depth_origin);
+            // Ground is opaque and its faces share only edges, so the depth
+            // test alone places it. Cliff art has soft edges and keeps its
+            // place among the ground drawn before and after it.
+            if face.skirt && face.tint == 13 {
+                self.append(&mut mixed);
+            } else if packet.mixes_ground() {
+                mixed.push((index, packet));
+                continue;
+            }
+            self.order.push(index);
+            self.packets.push(packet);
+        }
+        self.append(&mut mixed);
         self.inputs = Some(inputs);
     }
 }
@@ -85,7 +108,7 @@ impl PreparedTerrain {
                 .order
                 .iter()
                 .zip(&cache.packets)
-                .map(|(&(index, _), &packet)| {
+                .map(|(&index, &packet)| {
                     let face = &self.geometry()[index];
                     // Streamed cliff skirts never carry farm or Town Center wear.
                     let mut packet = if self.streamed(face) {
