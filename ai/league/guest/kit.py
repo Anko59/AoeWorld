@@ -75,14 +75,14 @@ def frame(folder):
     return folder
 
 
-def make(folder):
+def make(folder, there=None):
     folder = frame(folder)
     shutil.copy(store.ROOT / "notebook.md", folder / "NOTEBOOK.md")
     arenas = {size: rows for size, rows in store.read(store.ROOT / "arenas.json").items() if size != "final"}
     store.write(folder / "arenas.json", arenas)  # the final's maps stay unknown to all authors
     for package in sorted({arena["package"] for rows in arenas.values() for arena in rows}):
         pack(package, folder / "maps")
-    ais(League(), folder)
+    return ais(there or shown(League()), folder)
 
 
 def pack(package, target):
@@ -98,27 +98,42 @@ def nobody(entry):
     return entry
 
 
-def ais(league, folder):
-    cards = [c for c in league.cards.values() if c["id"] not in BUILT_IN and c["state"] not in ("new", "building", "failed")]
-    for card in cards:
+def shown(league):
+    """What the kit tells of the league, as it is now: the league goes on while the files are written."""
+    living = {*league.living(), "reference"}
+    return {
+        "cards": [{**c} for c in league.cards.values() if c["id"] not in BUILT_IN and c["state"] not in ("new", "building", "failed")],
+        "living": living,
+        "rated": [{"id": n, "name": league.cards[n]["name"], "rating": round(league.rated(n)[0])} for n in living if league.counts.get(n)],
+        "games": [*league.games],
+    }
+
+
+def ais(there, folder):
+    """Writes them; those that are left out, because their author wrote what must not be published."""
+    out = {}
+    for card in there["cards"]:
         home = folder / "ais" / card["id"]
         shutil.copytree(store.CANDIDATES / card["id"] / "src", home / "src")
         author = {key: card["author"].get(key, "") for key in ("model", "effort", "by")}
         store.write(home / "candidate.json", {**{key: card.get(key) for key in SHOWN}, "author": author})
-    living = {*league.living(), "reference"}
-    rated = [{"id": n, "name": league.cards[n]["name"], "rating": round(league.rated(n)[0])} for n in living if league.counts.get(n)]
-    store.write(folder / "ranking.json", sorted(rated, key=lambda row: -row["rating"]))
+        if wrong := found(home):
+            out[card["id"]] = wrong
+            shutil.rmtree(home)
+    living = there["living"] - set(out)
+    store.write(folder / "ranking.json", sorted((row for row in there["rated"] if row["id"] in living), key=lambda row: -row["rating"]))
     lost = {}
-    for row in reversed(league.games):
+    for row in reversed(there["games"]):
         for name in {n for n, place in zip(row["seats"], row["places"]) if place > 1} & living:
             if len(lost.setdefault(name, [])) < LOST:
                 lost[name].append(row["id"])
     chosen = {game for games in lost.values() for game in games}
     (folder / "games").mkdir()
-    rows = [row for row in league.games if row["id"] in chosen and (store.GAMES / f"{row['id']}.json.gz").exists()]
+    rows = [row for row in there["games"] if row["id"] in chosen and (store.GAMES / f"{row['id']}.json.gz").exists()]
     (folder / "games.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows))
     for row in rows:
         shutil.copy(store.GAMES / f"{row['id']}.json.gz", folder / "games")
+    return "; ".join(f"{name} is left out: {', '.join(wrong)}" for name, wrong in out.items())
 
 
 def never(data):
@@ -175,15 +190,16 @@ def publish(folder):
     return f"{REPOSITORY} is at {commit}: {len(tree)} files, {new} of them new"
 
 
-def refresh():
-    """What the league does after a round."""
+def refresh(there):
+    """What the league does every few hours."""
     folder = store.RUN / "kit"
     shutil.rmtree(folder, ignore_errors=True)
-    make(folder)
+    left_out = make(folder, there)
     said = publish(folder)
     shutil.rmtree(folder)
-    return said
+    return f"{said}. {left_out}" if left_out else said
 
 
 if __name__ == "__main__":
+    store.save = lambda card: None  # by hand beside the running league: it only reads
     print({"game": game, "make": make, "publish": publish}[sys.argv[1]](*sys.argv[2:]) or "made")

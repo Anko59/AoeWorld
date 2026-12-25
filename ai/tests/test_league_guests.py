@@ -2,12 +2,15 @@
 
 import gzip
 import json
+import os
 import subprocess
+import sys
 import tarfile
 from pathlib import Path
 
 import pytest
 from league import build, dashboard, games, guests, store
+from league.guest import confine
 from league.guest import kit as kit_maker
 from league.guest import serve
 
@@ -17,10 +20,12 @@ CODE = "pub fn new() -> impl Player { Mine }"
 
 @pytest.fixture
 def kit(tmp_path, monkeypatch):
-    for name, place in {"KIT": tmp_path, "WORK": tmp_path / ".work", "MINE": tmp_path / "mine"}.items():
+    places = {"KIT": tmp_path, "WORK": tmp_path / ".work", "MINE": tmp_path / "mine", "BOX": tmp_path / "box", "TAKEN": tmp_path / "taken"}
+    for name, place in places.items():
         monkeypatch.setattr(serve, name, place)
     monkeypatch.setattr(store, "CANDIDATES", tmp_path / "ais")
     (tmp_path / ".work").mkdir()
+    (tmp_path / "box").mkdir()
     (tmp_path / "mine" / "src").mkdir(parents=True)
     (tmp_path / "mine" / "src" / "ai.rs").write_text(CODE)
     store.write(tmp_path / "arenas.json", {size: [{"name": "Hills", "package": "p", "cut": [0, 0, 9, 9]}] for size in games.STAGES})
@@ -40,9 +45,9 @@ def entry(path, size=10, mode="100644"):
 
 def test_only_the_source_and_the_card_are_taken_from_a_branch(monkeypatch):
     monkeypatch.setattr(guests, "text", lambda sha: f"text of {sha}")
-    names = ("ai.rs", "ai/war.rs", "ai/war/siege.rs", "card.json", "main.rs", "build.rs", "Cargo.toml", "ai/../x.rs", "ai/run.sh", ".cargo/config.toml")
+    names = ("ai.rs", "ai/war.rs", "ai/war/Siege.rs", "card.json", "main.rs", "build.rs", "Cargo.toml", "ai/../x.rs", "ai/run.sh", ".cargo/config.toml")
     tree = [entry(f"submission/{p}") for p in names] + [entry("submission/ai/link.rs", mode="120000"), entry("ai.rs"), entry("ais/old/src/ai.rs")]
-    assert set(guests.files({"tree": tree})) == {"ai.rs", "ai/war.rs", "ai/war/siege.rs", "card.json"}
+    assert set(guests.files({"tree": tree})) == {"ai.rs", "ai/war.rs", "ai/war/Siege.rs", "card.json"}
     with pytest.raises(ValueError):
         guests.files({"tree": [entry("submission/ai.rs", size=10**7)]})
 
@@ -51,7 +56,7 @@ def test_only_named_people_and_new_commits_are_looked_at(monkeypatch):
     pulls = [{"number": n, "user": {"login": login}, "head": {"sha": sha}} for n, login, sha in ((4, "ann", "1"), (5, "bob", "2"), (6, "eve", "3"))]
     asked = []
     monkeypatch.setattr(guests, "get", lambda path: asked.append(path) or (pulls if path.startswith("pulls") else {"tree": []}))
-    assert [row[:3] for row in guests.fetch({"2"}, ["ann", "bob"])] == [("ann", 4, "1")]
+    assert [row[:3] for row in guests.fetch({"2"}, {"ann": 6, "bob": 6})] == [("ann", 4, "1")]
     assert asked == ["pulls?state=open&per_page=100", "git/trees/1?recursive=1"], "nothing of a stranger is fetched"
 
 
@@ -76,10 +81,67 @@ def test_a_guest_has_six_ais_a_day(tmp_path, monkeypatch):
     league, asked = Fake(), []
     league.cards |= {str(n): {"id": str(n), "author": {"by": "ann"}, "commit": str(n), "created": store.now()} for n in range(6)}
     service = type("S", (), {"league": league, "beside": lambda self, work, then: work[0]()})()
-    monkeypatch.setattr(guests, "fetch", lambda known, allowed: asked.append((known, allowed)))
+    monkeypatch.setattr(guests, "fetch", lambda known, left: asked.append((known, left)))
     guests.look(service)
     guests.look(service)  # not again at once
-    assert asked == [({None, *"012345"}, ["bob"])]
+    assert asked == [({None, *"012345"}, {"ann": 0, "bob": 6})]
+
+
+def test_many_pull_requests_at_once_are_not_more_than_six_a_day(monkeypatch):
+    pulls = [{"number": n, "user": {"login": "ann"}, "head": {"sha": str(n)}} for n in range(20)]
+    monkeypatch.setattr(guests, "get", lambda path: pulls if path.startswith("pulls") else {"tree": []})
+    assert len(guests.fetch(set(), {"ann": 6})) == 6 and len(guests.fetch(set(), {"ann": 1})) == 1 and not guests.fetch(set(), {"ann": 0})
+
+
+def test_a_strange_card_is_a_plain_one(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "CANDIDATES", tmp_path / "candidates")
+    monkeypatch.setattr(store, "ROOT", tmp_path)
+    for number, card in enumerate(('{"decision_hz": 1' + "0" * 400 + "}", "[" * 100_000, '{"decision_hz": NaN, "name": "a"}', '{"name": "x\\ud800\\u0000\\u001b[31my"}')):
+        made = guests.enter(Fake(), "ann", 4, f"{number:010}", {"ai.rs": CODE, "card.json": card}, None)
+        assert 0.2 <= made["decision_hz"] <= 4 and made["state"] == "new"
+        (tmp_path / "note").write_text(made["name"])
+    assert made["name"] == "x [31my"
+
+
+def test_the_public_repository_is_brought_up_to_date_every_few_hours(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "ROOT", tmp_path)
+    monkeypatch.setattr(kit_maker, "shown", lambda league: "as it is now")
+    monkeypatch.setattr(kit_maker, "refresh", lambda there: f"published {there}")
+    said = []
+    service = type("S", (), {"league": None, "note": said.append, "beside": lambda self, work, then: then(work[0]())})()
+    guests.share(service)
+    assert not said, "there is no kit here"
+    (tmp_path / "kit").mkdir()
+    (tmp_path / "kit" / "engine.txt").write_text("1")
+    guests.share(service)
+    guests.share(service)
+    assert said == ["published as it is now"]
+    os.utime(tmp_path / "kit" / "shared", (0, 0))
+    guests.share(service)
+    assert len(said) == 2
+
+
+def test_an_ai_with_a_mail_address_in_it_is_left_out_and_the_others_are_published(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "CANDIDATES", tmp_path / "candidates")
+    for name, code in {"fine": CODE, "mail": "// ask kim@example.com\n" + CODE}.items():
+        (tmp_path / "candidates" / name / "src").mkdir(parents=True)
+        (tmp_path / "candidates" / name / "src" / "ai.rs").write_text(code)
+    rows = [{"id": name, "name": name, "rating": 1500, "author": {}} for name in ("fine", "mail")]
+    (tmp_path / "kit").mkdir()
+    out = kit_maker.ais({"cards": rows, "living": {"fine", "mail"}, "rated": rows, "games": []}, tmp_path / "kit")
+    assert out == "mail is left out: src/ai.rs: a mail address" and [f.name for f in (tmp_path / "kit" / "ais").iterdir()] == ["fine"]
+    assert [row["id"] for row in store.read(tmp_path / "kit" / "ranking.json")] == ["fine"] and kit_maker.found(tmp_path / "kit") == []
+
+
+def test_a_confined_program_reads_and_writes_nothing_else(tmp_path):
+    (tmp_path / "file").write_text("private")
+    run = lambda *words: subprocess.run([sys.executable, "-I", str(games.CONFINE), *words], capture_output=True, text=True)
+    if confine.MISSING in run("/usr/bin/true").stderr:
+        pytest.skip("this kernel has no Landlock")
+    assert run("/usr/bin/echo", "runs").stdout == "runs\n"
+    for words in (["cat", "file"], ["touch", "new"], ["ln", "-s", "/etc", "link"], ["mkdir", "dir"], ["mv", "file", "other"], ["truncate", "-s0", "file"]):
+        assert run(f"/usr/bin/{words[0]}", *[str(tmp_path / w) if w in ("file", "new", "link", "dir", "other") else w for w in words[1:]]).returncode, words
+    assert [f.name for f in tmp_path.iterdir()] == ["file"] and (tmp_path / "file").read_text() == "private"
 
 
 def test_a_guests_ai_becomes_a_candidate_that_names_him(tmp_path, monkeypatch):
@@ -110,13 +172,27 @@ def test_only_a_version_that_was_checked_is_sent(kit, monkeypatch):
     assert kit.submit("anyway").startswith("Sent: Lance") and sent == ["submit"]
     store.write(serve.WORK / "better.json", {"digest": build.digest(serve.MINE / "src")})
     assert kit.submit().startswith("Sent: Lance") and len(sent) == 2
-    tree = {e["path"]: e["content"] for e in store.read(serve.WORK / "send.json")["tree"]}
+    tree = {e["path"]: e["content"] for e in store.read(serve.BOX / "send.json")["tree"]}
     assert set(tree) == {"submission/ai.rs", "submission/card.json"} and "secret" not in tree["submission/card.json"]
     assert store.read(serve.WORK / "sent.json")[0]["commit"] == "a" * 40
     monkeypatch.setattr(kit, "outside", lambda what: (False, "no fork"))
-    assert "submission.tar.gz" in kit.submit() and tarfile.open(serve.KIT / "submission.tar.gz").getnames() == ["submission/ai.rs", "submission/card.json"]
+    assert "submission.tar.gz" in kit.submit() and tarfile.open(serve.MINE / "submission.tar.gz").getnames() == ["submission/ai.rs", "submission/card.json"]
     (serve.MINE / "src" / "ai.rs").write_text(CODE + "\nstruct Mine;")
     assert "./tool check" in kit.submit()
+
+
+def test_what_was_played_counts_not_what_was_written_meanwhile(kit, monkeypatch):
+    monkeypatch.setattr(serve, "compiled", lambda source, *_: played.append((source / "ai.rs").read_text()))
+
+    def tried(spec, checking):
+        (serve.MINE / "src" / "ai.rs").write_text("fn broken(")
+        return "READY"
+
+    played = []
+    monkeypatch.setattr(kit, "tried", tried)
+    store.write(serve.MINE / "card.json", {"name": "Lance", "idea": "Charge.", "assistant": "gpt"})
+    assert kit.check() == "READY" and played == [CODE]
+    assert "was not found READY yet" in kit.submit("anyway")
 
 
 def test_a_copy_and_a_file_that_would_be_ignored_are_named(kit, monkeypatch):
@@ -126,7 +202,7 @@ def test_a_copy_and_a_file_that_would_be_ignored_are_named(kit, monkeypatch):
     (theirs / "ai.rs").write_text("mod war; " + CODE)
     (theirs / "ai" / "war.rs").write_text("struct War;")
     assert "Which one?" in kit.copy("../best") and "now holds the code of best" in kit.copy("best")
-    assert (serve.MINE / "src" / "ai" / "war.rs").exists() and next(serve.WORK.glob("before-copy-*/ai.rs")).read_text() == CODE
+    assert (serve.MINE / "src" / "ai" / "war.rs").exists() and next(serve.MINE.glob("before-copy-*/ai.rs")).read_text() == CODE
     store.write(serve.MINE / "card.json", {"name": "Lance", "idea": "Charge.", "assistant": "gpt"})
     store.write(serve.WORK / "checked.json", {"digest": build.digest(serve.MINE / "src"), "ready": True})
     assert "unchanged code of best" in kit.submit("anyway")

@@ -23,6 +23,7 @@ STAGES = {
 FINAL_MINUTES = 150  # a final runs longer: it proves who is stronger, the ranking only sorts
 SEAT_MEMORY = 1 << 30
 LONGEST_LOG = 64 << 20
+CONFINE = Path(__file__).parent / "guest" / "confine.py"  # what bwrap is here, on a guest's computer
 CIVILISATIONS = store.ROOT / "civilisations.json"  # private game data: a copy of the owner's import
 
 
@@ -30,7 +31,7 @@ def sandbox(program, *arguments):
     """The command line of one seat: no network, no files but its own program, no other process."""
     command = ["prlimit", f"--as={SEAT_MEMORY}", "--core=0", "--"]
     if store.ALONE:
-        return [*command, str(program), *arguments]
+        return [*command, "python3", "-I", str(CONFINE), str(program), *arguments]
     command += ["bwrap", "--unshare-all"]
     command += ["--die-with-parent", "--clearenv", "--cap-drop", "ALL", "--proc", "/proc"]
     command += ["--ro-bind", "/usr", "/usr", "--symlink", "usr/lib", "/lib"]

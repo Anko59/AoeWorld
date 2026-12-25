@@ -1,6 +1,7 @@
 """What runs in a guest's container: answers the requests of his `tool`, one after another. Requests and answers are
 files in his folder, so whoever writes them needs neither network nor any right to start containers. The container has no
-network either; what must go through it, the part of `tool` outside does (`network`)."""
+network either; what must go through it, the part of `tool` outside does (`outside`). It takes that from `BOX`, a place in
+the container that neither the assistant nor an AI can write to."""
 
 import hashlib
 import io
@@ -9,6 +10,7 @@ import os
 import random
 import re
 import shutil
+import subprocess
 import sys
 import tarfile
 import threading
@@ -21,6 +23,7 @@ from ..authors import desk, events
 
 KIT = Path(os.environ.get("AOE_KIT", "/kit"))
 WORK, MINE = KIT / ".work", KIT / "mine"
+BOX, TAKEN = store.ROOT / "box", store.RUN / "mine-src"  # out of reach from the folder
 ME, TODAY = "mine", "reference"
 HEAVY = 25_000  # microseconds of a decision, as in the league
 CHECK_MINUTES = 10  # of the game a check plays
@@ -38,6 +41,7 @@ def prepare():
         place.mkdir(parents=True, exist_ok=True)
         if not (store.ROOT / name).exists():
             (store.ROOT / name).symlink_to(place)
+    BOX.mkdir(exist_ok=True)
     store.RUN.mkdir(exist_ok=True)
     store.MAPS.mkdir(exist_ok=True)
     for pack in KIT.glob("maps/*.tar.xz"):
@@ -51,6 +55,25 @@ def prepare():
         (MINE / "card.json").write_text('{"name": "", "idea": "", "assistant": "", "decision_hz": 2.0, "parents": []}\n')
     if (WORK / "civilisations.json").exists() and not games.CIVILISATIONS.exists():
         games.CIVILISATIONS.symlink_to(WORK / "civilisations.json")
+
+
+def confined():
+    """Nothing starts where the programs of other people could write into this folder."""
+    escaped = WORK / "escaped"
+    tried = [subprocess.run([*games.sandbox("/usr/bin/" + name), *more], capture_output=True, text=True) for name, more in (("true", []), ("touch", [str(escaped)]))]
+    if tried[0].returncode or not tried[1].returncode or escaped.exists():
+        raise SystemExit(tried[0].stderr.strip() or "the programs of other people are not confined here")
+
+
+def taken(source, target):
+    """Copies an AI's source, so that what is compiled, played and sent is one and the same."""
+    shutil.rmtree(target, ignore_errors=True)
+    target.mkdir(parents=True)
+    for file in build.sources(source):
+        to = target / file.relative_to(source)
+        to.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(file, to)
+    return build.digest(target)
 
 
 def compiled(source, target, name):
@@ -73,6 +96,7 @@ class Desk:
     """The requests, with what the league's own desk wants to know about an author."""
 
     plays = 0
+    built = None  # the digest of the source that `mine` compiled
 
     def __init__(self):
         self.job = {"id": ME}
@@ -102,7 +126,8 @@ class Desk:
         src = MINE / "src"
         if lost := sorted(str(f.relative_to(KIT)) for f in src.rglob("*.rs") if f != src / "ai.rs" and src / "ai" not in f.parents):
             return f"{', '.join(lost[:5])} would be ignored: only mine/src/ai.rs and files under mine/src/ai/ count. Move or delete them; to start from another AI use ./tool copy <id>"
-        return build.problems(MINE / "src") or compiled(MINE / "src", WORK / "bots" / ME, ME)
+        self.built = taken(src, TAKEN)
+        return build.problems(TAKEN) or compiled(TAKEN, WORK / "bots" / ME, ME)
 
     def known(self):
         """The AI whose code the guest's is, if it is not his own yet."""
@@ -114,14 +139,10 @@ class Desk:
         """Starts from another AI; what was there is kept."""
         if not (store.CANDIDATES / name / "src" / "ai.rs").exists() or name not in self.cards:
             return "Which one? ./tool copy <id>, a folder in ais/."
-        old = WORK / f"before-copy-{time.strftime('%H%M%S')}"
+        old = MINE / f"before-copy-{time.strftime('%H%M%S')}"
         (MINE / "src").rename(old)
-        (MINE / "src").mkdir()
-        for file in build.sources(store.CANDIDATES / name / "src"):
-            to = MINE / "src" / file.relative_to(store.CANDIDATES / name / "src")
-            to.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(file, to)
-        return (f"mine/src now holds the code of {name}; what was there is in .work/{old.name}. Change how it plays, and write your own mine/card.json "
+        taken(store.CANDIDATES / name / "src", MINE / "src")
+        return (f"mine/src now holds the code of {name}; what was there is in mine/{old.name}. Change how it plays, and write your own mine/card.json "
                 f"with \"parents\": [\"{name}\"]. An unchanged copy cannot be submitted.")
 
     def card(self, name):
@@ -159,7 +180,7 @@ class Desk:
             self.practice.append(row)
             won = {name: fitness for name, fitness in zip(row["seats"], row["fitness"])}
             if not checking and won.get(TODAY, 1) < won[ME]:
-                store.write(WORK / "better.json", {"digest": build.digest(MINE / "src")})
+                store.write(WORK / "better.json", {"digest": self.built})
             with open(WORK / "practice.jsonl", "a") as out:
                 out.write(json.dumps(row) + "\n")
         told = desk.tell(played, row, ME, self)
@@ -172,7 +193,7 @@ class Desk:
             return f"NOT READY: {wrong}"
         said = self.tried(self.spec("duel", [TODAY], CHECK_MINUTES), True)
         ready = said.startswith("READY")
-        store.write(WORK / "checked.json", {"digest": build.digest(MINE / "src"), "ready": ready})
+        store.write(WORK / "checked.json", {"digest": self.built, "ready": ready})
         same = self.known()
         return f"NOTE: this is still the unchanged code of {same}, not an AI of your own yet.\n{said}" if ready and same else said
 
@@ -202,13 +223,12 @@ class Desk:
 
     def outside(self, what):
         """Has the part of the tool that runs outside the container do what needs the network."""
-        (WORK / "said").unlink(missing_ok=True)
-        fresh = WORK / "network.new"
-        fresh.write_text(what)
-        fresh.rename(WORK / "network")
+        (BOX / "said").unlink(missing_ok=True)
+        (BOX / "want").write_text(what)
+        (WORK / "network").touch()  # only a bell
         for _ in range(1200):
-            if (WORK / "said").exists():
-                text, _, code = (WORK / "said").read_text().rpartition("code ")
+            if (BOX / "said").exists():
+                text, _, code = (BOX / "said").read_text().rpartition("code ")
                 return code.strip() == "0", text.strip()
             time.sleep(0.1)
         return False, "nobody answered: is ./tool start still running?"
@@ -218,28 +238,28 @@ class Desk:
         if not isinstance(card, dict) or not all(isinstance(card.get(key), str) and card[key].strip() for key in ("name", "idea", "assistant")):
             return "Not sent: mine/card.json must be JSON with the texts name, idea and assistant (the model that wrote it)."
         checked = store.read(WORK / "checked.json", {})
-        if not checked.get("ready") or checked["digest"] != build.digest(MINE / "src"):
+        if not checked.get("ready") or checked["digest"] != taken(MINE / "src", TAKEN):
             return "Not sent: this version was not found READY yet. Run ./tool check first."
         if same := self.known():
             return f"Not sent: this is the unchanged code of {same}. The tournament throws copies away; change how it plays."
         if anyway != "anyway" and store.read(WORK / "better.json", {}).get("digest") != checked["digest"]:
             return ("Not sent yet: this version has not beaten today's AI in a whole game. Play ./tool play reference duel, find out from the game why it "
                     "loses, and improve it. If the person wants it sent as it is: ./tool submit anyway")
-        files = {str(f.relative_to(MINE / "src")): f.read_text() for f in build.sources(MINE / "src")}
+        files = {str(f.relative_to(TAKEN)): f.read_text() for f in build.sources(TAKEN)}
         files["card.json"] = json.dumps({key: card[key] for key in ("name", "idea", "assistant", "decision_hz", "parents") if key in card})
-        (WORK / "title").write_text(" ".join(card["name"].split())[:60])
-        store.write(WORK / "send.json", {"base_tree": "@BASE@", "tree": [{"path": f"submission/{path}", "mode": "100644", "type": "blob", "content": text} for path, text in files.items()]})
+        (BOX / "title").write_text(" ".join(card["name"].split())[:60])
+        store.write(BOX / "send.json", {"base_tree": "@BASE@", "tree": [{"path": f"submission/{path}", "mode": "100644", "type": "blob", "content": text} for path, text in files.items()]})
         done, said = self.outside("submit")
         if not done:
             self.pack(files)
-            return f"Not sent. GitHub said: {said[-600:]}\nThe AI is packed in submission.tar.gz in this folder: the person can send us that file."
+            return f"Not sent. GitHub said: {said[-600:]}\nThe AI is packed in mine/submission.tar.gz: the person can send us that file."
         sent = re.findall(r"^commit ([0-9a-f]{40})$", said, re.M)
         link = re.findall(r"^https://github\.com/\S+$", said, re.M)
         store.write(WORK / "sent.json", [*store.read(WORK / "sent.json", []), {"at": store.now(), "name": card["name"], "commit": (sent or [""])[0], "at_github": (link or [""])[0]}])
         return f"Sent: {card['name']}, {(link or [''])[0]}. The league looks every few minutes; ./tool status tells how it does."
 
     def pack(self, files):
-        with tarfile.open(KIT / "submission.tar.gz", "w:gz") as out:
+        with tarfile.open(MINE / "submission.tar.gz", "w:gz") as out:
             for path, text in files.items():
                 entry = tarfile.TarInfo(f"submission/{path}")
                 entry.size = len(text.encode())
@@ -249,9 +269,8 @@ class Desk:
         done, said = self.outside("status")
         if not done:
             return f"The results could not be fetched. GitHub said: {said[-600:]}"
-        login = (WORK / "login").read_text().strip()
-        found = store.read(WORK / "results.json", {})
-        return told(login, store.read(WORK / "sent.json", []), found)
+        found = store.read(BOX / "results.json", {})
+        return told(os.environ.get("AOE_LOGIN", ""), store.read(WORK / "sent.json", []), found)
 
 
 def told(login, sent, results):
@@ -282,6 +301,7 @@ def main():
     WORK.mkdir(exist_ok=True)
     threading.Thread(target=beat, daemon=True).start()
     prepare()
+    confined()
     work = Desk()
     (WORK / "ready").touch()
     request, answer = WORK / "request", WORK / "answer"

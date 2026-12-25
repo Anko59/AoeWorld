@@ -13,10 +13,11 @@ from . import build, store
 from .guest import REPOSITORY
 
 LOOK_SECONDS = 300
+SHARE_SECONDS = 6 * 3600
 A_DAY = 6
 FILES = 200
 FOLDER = "submission/"
-SOURCE = re.compile(r"ai(\.rs|(/[a-z0-9_]+)+\.rs)")
+SOURCE = re.compile(r"ai(\.rs|(/[A-Za-z0-9_]+)+\.rs)")
 MOST = 1900  # letters of an answer
 
 
@@ -32,13 +33,14 @@ def text(sha):
     return base64.b64decode(get(f"git/blobs/{sha}")["content"]).decode()
 
 
-def fetch(known, allowed):
-    """The new AIs in the pull requests of the guests in `allowed`: login, number, commit, files as text or what is wrong."""
+def fetch(known, left):
+    """The new AIs in the pull requests of the guests in `left`, no more than it says of each: login, number, commit, files as text or what is wrong."""
     found = []
     for pull in get("pulls?state=open&per_page=100"):
         login, commit = pull["user"]["login"], pull["head"]["sha"]
-        if login not in allowed or commit in known:
+        if left.get(login, 0) < 1 or commit in known:
             continue
+        left = {**left, login: left[login] - 1}
         try:
             found.append((login, pull["number"], commit, files(get(f"git/trees/{commit}?recursive=1")), None))
         except (ValueError, KeyError, UnicodeDecodeError) as error:
@@ -62,7 +64,7 @@ def look(service):
     service.asked = time.time()
     cards = service.league.cards.values()
     today = [c["author"]["by"] for c in cards if c["author"].get("by") and c["created"][:10] == store.now()[:10]]
-    allowed = [login for login in allowed if today.count(login) < A_DAY]
+    left = {login: A_DAY - today.count(login) for login in allowed}
     known = {c.get("commit") for c in cards}
     news = [(c, answer(c)) for c in cards if c.get("pull") and c["state"] not in ("new", "building", "trial") and c.get("answered") != c["state"]]
 
@@ -72,7 +74,7 @@ def look(service):
                 get(f"issues/{card['pull']}/comments", {"body": words})
                 card["answered"] = card["state"]
                 store.save(card)
-            return fetch(known, allowed), None
+            return fetch(known, left), None
         except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired) as error:
             return [], str(error)
 
@@ -88,15 +90,18 @@ def look(service):
 
 
 def share(service):
-    """After a round the public repository gets its AIs and results."""
-    if not (store.ROOT / "kit" / "engine.txt").exists():
+    """Every few hours the public repository gets the league's AIs and results."""
+    last = store.ROOT / "kit" / "shared"
+    if not (store.ROOT / "kit" / "engine.txt").exists() or (last.exists() and time.time() - last.stat().st_mtime < SHARE_SECONDS):
         return
+    last.touch()
+    from .guest import kit  # it needs the league, which needs the service that needs this
+
+    shown = kit.shown(service.league)  # here, where nothing changes meanwhile
 
     def work():
-        from .guest import kit  # it needs the league, which needs the service that needs this
-
         try:
-            return kit.refresh()
+            return kit.refresh(shown)
         except (RuntimeError, OSError, ValueError) as error:
             return f"the guests' repository was not brought up to date: {error}"
 
@@ -104,7 +109,9 @@ def share(service):
 
 
 def said(card, key, most):
-    return " ".join(str(card.get(key) or "").split())[:most]
+    """One line of plain letters: a guest can write anything, and it goes into files, pages and other authors' notes."""
+    text = str(card.get(key) or "")[: 4 * most]
+    return " ".join("".join(c if c.isprintable() else " " for c in text).split())[:most]
 
 
 def answer(card):
@@ -120,7 +127,7 @@ def enter(league, login, pull, commit, sources, wrong):
         told = json.loads(sources.pop("card.json", "{}"))
         told = told if isinstance(told, dict) else {}
         hz = min(4.0, max(0.2, float(told.get("decision_hz", 2.0))))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError, RecursionError):
         told, hz = {}, 2.0
     ident = f"g_{re.sub('[^a-z0-9]', '', login.lower())}_{commit[:8]}"
     home = store.CANDIDATES / ident

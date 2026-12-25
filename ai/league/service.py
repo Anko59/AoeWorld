@@ -95,7 +95,7 @@ class Service:
             events.keep()
             if said := finals.settle(self.league):
                 self.note(said)
-                guests.share(self)
+            guests.share(self)
         if time.time() - self.reported > 10:
             self.reported = time.time()
             dashboard.report(self, settings)
