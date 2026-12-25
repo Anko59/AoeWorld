@@ -222,6 +222,7 @@ impl<'a> Context<'a> {
         let army_ids = Ids::new(army.iter().filter(|u| u.alive).map(|u| u.id));
         army_ids.prune(&mut board.marched);
         army_ids.prune(&mut board.march_sent);
+        army_ids.prune(&mut board.march_kept);
         land::refresh_memory(board, world, tick);
         Self {
             world,

@@ -144,6 +144,33 @@ fn a_recalled_army_is_turned_when_it_is_needed_elsewhere() {
     assert_eq!(recalled_again((70, 70), (200, 20)), 1, "far to one side");
 }
 
+/// Five raid points beside the goal, five seconds apart, for an army at
+/// `at(n)` when the n-th comes: the orders it gets.
+fn orders_while(at: impl Fn(i32) -> (i32, i32)) -> Vec<usize> {
+    let mut board = Blackboard::default();
+    let idle = spearmen(300, 14, (60, 60));
+    new_event(Purpose::Recall, 100, &mut board);
+    march_at(110, &idle, GOAL, Purpose::Recall, &mut board);
+    (1..=5)
+        .map(|n| {
+            let tick = 110 + 100 * n as u64;
+            new_event(Purpose::Recall, tick, &mut board);
+            let army = walking(300, at(n));
+            march_at(tick, &army, (200, 200 + n), Purpose::Recall, &mut board)
+        })
+        .collect()
+}
+
+/// The order still serves, but nobody gets anywhere on it: a crowd or a wall
+/// holds them. They are told again, as before this rule.
+#[test]
+fn a_blocked_army_gets_a_new_order_and_a_walking_one_keeps_its_own() {
+    assert_eq!(orders_while(|n| (60 + 5 * n, 60 + 5 * n)), vec![0; 5]);
+    let blocked = orders_while(|_| (70, 70));
+    assert_eq!(blocked[0], 0, "it may have just stopped");
+    assert!(blocked.iter().sum::<usize>() >= 1, "{blocked:?}");
+}
+
 /// A recalled soldier stood idle at home and was sent away to muster: the
 /// recall it once followed says nothing about where it walks now.
 #[test]
@@ -181,9 +208,9 @@ fn a_raid_that_creeps_away_turns_the_army_once() {
     let idle = spearmen(300, 14, (60, 60));
     new_event(Purpose::Recall, 100, &mut board);
     march_at(110, &idle, (100, 60), Purpose::Recall, &mut board);
-    let army = walking(300, (70, 60));
     let mut orders = Vec::new();
     for step in 1..=6 {
+        let army = walking(300, (64 + 3 * step, 60));
         let tick = 100 + 100 * step as u64;
         new_event(Purpose::Recall, tick, &mut board);
         let goal = (100, 60 + 10 * step);

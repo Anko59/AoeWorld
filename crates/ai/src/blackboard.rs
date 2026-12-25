@@ -133,6 +133,9 @@ pub struct Blackboard {
     pub march_progress: BTreeMap<u32, (Tile, u64)>,
     /// soldier id -> (its tile, the hop, the goal) of its last march order
     pub march_sent: BTreeMap<u32, (Tile, Tile, Tile)>,
+    /// soldier id -> (its tile, the tick) when a recall last left it the
+    /// order it had, and the tick of that order
+    pub march_kept: BTreeMap<u32, (Tile, u64, i64)>,
     /// villager id -> (resource node, tick) of its last gather order
     pub gather_sent: BTreeMap<u32, (u64, u64)>,
     pub(crate) scout_legs: BTreeMap<u32, ScoutLeg>,
@@ -262,6 +265,7 @@ impl Default for Blackboard {
             marched: BTreeMap::new(),
             march_progress: BTreeMap::new(),
             march_sent: BTreeMap::new(),
+            march_kept: BTreeMap::new(),
             gather_sent: BTreeMap::new(),
             scout_legs: BTreeMap::new(),
             scout_progress: BTreeMap::new(),

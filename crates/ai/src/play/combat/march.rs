@@ -60,6 +60,18 @@ fn still_serves(ctx: &Context<'_>, at: Tile, sent: (Tile, Tile, Tile), goal: Til
     rest + dist(hop, goal) - dist(at, goal) <= rest / 4.0
 }
 
+/// Whether a soldier has moved since a recall last left it its order. One
+/// who stands blocked is told again, as every raid point used to do: near
+/// enemies `recover_marches` does not stop it, so nothing else would.
+fn gets_on(ctx: &mut Context<'_>, soldier: &Unit, ordered: i64, pause: i64) -> bool {
+    let now = (soldier.tile(), ctx.tick, ordered);
+    let kept = ctx.board.march_kept.entry(soldier.id).or_insert(now);
+    if kept.2 != ordered || dist(kept.0, now.0) >= 2.0 {
+        *kept = now;
+    }
+    (ctx.tick.saturating_sub(kept.1) as i64) < pause
+}
+
 pub(crate) fn plan(
     ctx: &mut Context<'_>,
     army: &[Unit],
@@ -96,10 +108,13 @@ pub(crate) fn plan(
         // soldiers sent elsewhere or idle, not of those already on their way
         // (stage-late: most formation orders were replaced 10 to 100 ticks
         // after they began, 32 to 128 tiles from where they were going, #2246).
-        let sent = ctx.board.march_sent.get(&soldier.id);
+        let sent = ctx.board.march_sent.get(&soldier.id).copied();
         let under_way = !soldier.idle
             && sent.is_some_and(|sent| {
-                sent.2 == goal || (recalling && still_serves(ctx, soldier.tile(), *sent, goal))
+                sent.2 == goal
+                    || (recalling
+                        && still_serves(ctx, soldier.tile(), sent, goal)
+                        && gets_on(ctx, soldier, last, pause))
             });
         let replace = !under_way
             && ((recalling && last < ctx.board.raid_started)
