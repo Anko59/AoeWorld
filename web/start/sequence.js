@@ -39,8 +39,10 @@ const save = (key, value) => { try { sessionStorage.setItem(key, value); } catch
 
 export function initStartSequence({ readJson, start, cancel }) {
   const root = document.getElementById('start-sequence');
+  // The screen a renderer restart left (the client's recovery.js sets the mark).
+  const restarted = /(?:^#|&)restart=(menu|setup)(?:&|$)/.exec(location.hash)?.[1];
   const direct = new URLSearchParams(location.search).get('play') === '1'
-    || /(?:^#|&)\s*(?:x|y|zoom|renderer)=/.test(location.hash);
+    || !restarted && /(?:^#|&)\s*(?:x|y|zoom|renderer)=/.test(location.hash);
   const el = id => document.getElementById(id);
   function gameColour(name) {
     const selected = colours.find(([value]) => value === name) ?? colours[0];
@@ -176,7 +178,8 @@ export function initStartSequence({ readJson, start, cancel }) {
     picker.place(lat, lon, size);
     estimateMap();
   });
-  el('single-player').addEventListener('click', () => { show('setup'); estimateMap(); });
+  const openSetup = () => { show('setup'); estimateMap(); };
+  el('single-player').addEventListener('click', openSetup);
   el('setup-back').addEventListener('click', () => show('menu'));
   function startReady() {
     const connected = el('playground').dataset.controllerReady === 'true';
@@ -350,7 +353,8 @@ export function initStartSequence({ readJson, start, cancel }) {
   });
   el('skip-cinematic').addEventListener('click', skipIntro);
   function entry() {
-    if (getSaved(introKey) || new URLSearchParams(location.search).get('skipIntro') === '1') show('menu');
+    if (restarted === 'setup') openSetup();
+    else if (restarted || getSaved(introKey) || new URLSearchParams(location.search).get('skipIntro') === '1') show('menu');
     else {
       show('intro');
       save(introKey, '1');

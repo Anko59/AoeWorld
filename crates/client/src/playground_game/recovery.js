@@ -21,11 +21,19 @@ export function restart_renderer(reason, view) {
   try { sessionStorage.setItem(reasonKey, Array.from(reason).slice(0, 4096).join('')); }
   catch { /* A fresh document can recover without persisted diagnostics. */ }
   const params = new URLSearchParams(location.hash.slice(1));
-  // Camera links do not follow panning/zooming. Snapshot the live view;
-  // startup failures have no view yet and retain the requested fragment.
-  ['x', 'y', 'zoom'].forEach((key, index) => {
-    if (view.length) params.set(key, String(view[index]));
-  });
+  const screen = document.body.dataset.startState;
+  if (['menu', 'setup', 'load'].includes(screen)) {
+    // Only a restart sets this mark: `renderer` alone opens the game directly,
+    // the mark brings the player back to the start screens (sequence.js).
+    params.set('restart', screen === 'setup' ? 'setup' : 'menu');
+  } else {
+    params.delete('restart');
+    // Camera links do not follow panning/zooming. Snapshot the live view;
+    // startup failures have no view yet and retain the requested fragment.
+    ['x', 'y', 'zoom'].forEach((key, index) => {
+      if (view.length) params.set(key, String(view[index]));
+    });
+  }
   params.set('renderer', 'webgl2');
   const reload = () => {
     location.hash = params.toString();

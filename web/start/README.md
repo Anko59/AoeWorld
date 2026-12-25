@@ -3,6 +3,11 @@
 The root page opens the cinematic once per browser session, then the main menu.
 `?skipIntro=1` opens the menu immediately; `?play=1` opens the game directly.
 Existing camera fragments also open the game directly, preserving capture links.
+When WebGPU fails on a start screen, the restart to WebGL2 adds `restart=menu` or
+`restart=setup` beside `renderer=webgl2` in the fragment. The page then returns to
+the menu (also from Load Game) or to the setup with its saved choices, without the
+cinematic. The mark stays in the address, so a later reload by hand keeps the
+start screens too; a running match still resumes first.
 `?introStills=1` keeps the cinematic timing but uses its animated poster fallback.
 The game renderer starts after the cinematic finishes or is skipped, so GPU
 recovery cannot replace the entry document during its playback. Its module
