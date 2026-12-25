@@ -10,6 +10,7 @@ impl GameWorld {
         self.economy.town_bells.remove(&id);
         self.wake_construction(id);
         self.forget_queues(id);
+        self.end_upkeep(id);
         self.cancel_general_recruit(id);
         self.economy.farm_production.remove(&id);
         self.economy

@@ -82,6 +82,8 @@ export function initInterface() {
       const income = state.income?.[resource];
       const parts = [`${name}: ${amount(state.stockpile[index])}`, `${amount(state.workers[index])} ${gathererWord(resource)}`];
       if (income !== undefined) parts.push(`+${amount(income)}/min`);
+      if (resource === 'wood' && state.woodUpkeep) parts.push(`Upkeep of old buildings −${amount(state.woodUpkeep)}/min`);
+      if (resource === 'wood' && state.woodUpkeepShortage) parts.push('Too little wood for upkeep, which leaves the last 100: these buildings, except Town Centers, train and research at half speed');
       if (resource === 'food') parts.push(`Army upkeep −${amount(state.foodUpkeep)}/min`);
       if (resource === 'food' && falls) parts.push(`At this rate the food ${lasts}`);
       if (resource === 'food' && state.foodUpkeepShortage) parts.push('Army food shortage: recruitment blocked, army attacks half as often');
@@ -90,6 +92,9 @@ export function initInterface() {
     });
     text('food-upkeep',`−${state.foodUpkeep}/min`);
     set(byId('food-upkeep-shortage'), 'hidden', !state.foodUpkeepShortage);
+    text('wood-upkeep',`−${state.woodUpkeep}/min`);
+    set(byId('wood-upkeep'), 'hidden', !state.woodUpkeep);
+    set(byId('wood-upkeep-shortage'), 'hidden', !state.woodUpkeepShortage);
     text('food-lasts', lasts);
     set(byId('food-lasts'), 'hidden', !falls || state.foodUpkeepShortage);
     byId('food-lasts').classList.toggle('soon', state.foodLasts < 5);
@@ -130,8 +135,11 @@ export function initInterface() {
     state.foodUpkeepShortage=values[16]===1;
     // Income per minute: wood, food, gold, stone (the owner's last twelve five-second buckets).
     state.income={wood:values[17],food:values[18],gold:values[19],stone:values[20]};
-    state.foodLasts=values[33];
-    const headerLength = 34;
+    [state.woodUpkeep, state.woodUpkeepShortage] = [values[33], values[34] === 1];
+    // The selected building's own: minutes it is still free, then wood a minute (0 = never costs).
+    state.upkeep = { free: values[35], wood: values[36] };
+    state.foodLasts=values[37];
+    const headerLength = 38;
     const [speed,tickHz,baseAttack,reload,sight,...bonuses]=Array.from(values.subarray(21,33));
     const details={speed,tickHz,baseAttack,reload,sight,bonuses};
     let at=headerLength;

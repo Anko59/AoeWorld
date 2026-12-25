@@ -73,6 +73,9 @@ impl GameWorld {
                 *reserve = reserve.saturating_add(amount);
             }
         }
+        // The buildings take their wood before anyone can spend it.
+        let wood = &mut reserves[ResourceKind::Wood as usize];
+        *wood = wood.saturating_sub(u64::from(self.wood_upkeep(player).0));
         Some(Priority {
             reserves,
             weights: weights.map(u64::from),

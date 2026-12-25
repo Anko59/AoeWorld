@@ -133,6 +133,8 @@ impl Economy {
             hash.update(&player.upkeep_remainder.to_le_bytes());
             hash.update(&[u8::from(player.upkeep_shortage)]);
             hash.update(&player.upkeep_slow_ticks.to_le_bytes());
+            hash.update(&player.wood_remainder.to_le_bytes());
+            hash.update(&[player.wood_short_seconds]);
             hash.update(&player.population_cap.to_le_bytes());
             hash.update(&[player.age as u8]);
             hash.update(&player.researched.to_le_bytes());
@@ -157,6 +159,7 @@ impl Economy {
                 hash.update(&building.id.0.to_le_bytes());
             }
             hash.update(&[building.farm_reseeds]);
+            hash.update(&building.upkeep_from.unwrap_or(u64::MAX).to_le_bytes());
             if let Some(span) = building.bridge_span {
                 for c in [span.from.x, span.from.y, span.to.x, span.to.y] {
                     hash.update(&c.to_le_bytes());

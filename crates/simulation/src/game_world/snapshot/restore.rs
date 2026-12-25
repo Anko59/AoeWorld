@@ -78,6 +78,9 @@ impl GameWorld {
                     .insert((record.player, tech as u8));
             }
         }
+        if complete && let Some(from) = record.upkeep_from {
+            self.upkeep_starts_at(id, from);
+        }
         self.start_production_head(id);
         if complete && record.kind.is_gate() {
             self.restore_gate(id, record.gate_open);

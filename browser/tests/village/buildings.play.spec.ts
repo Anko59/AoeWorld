@@ -142,16 +142,22 @@ test("villager build menu places a House and watches authoritative completion", 
   await expect(page.locator("#selection-task")).toHaveText("Building");
 
   // The second builder can start the Mill while the first finishes the House.
-  const place = async (id: "mill" | "farm", x: number, y: number) => {
+  // The first of the given spots that is free takes the building.
+  const place = async (id: "mill" | "farm", spots: [number, number][]) => {
     await selectWorker(id === "mill" ? 1 : 0);
     await page.locator("#build-menu").click();
     await page.locator(`#build-${id}`).click();
-    await page.mouse.move(x, y);
-    await expect(page.locator("#scene")).toHaveAttribute(
-      "data-placement-valid",
-      "true",
-    );
-    await page.mouse.click(x, y);
+    const scene = page.locator("#scene");
+    for (const [x, y] of spots) {
+      await page.mouse.move(x, y);
+      await expect(scene).toHaveAttribute("data-order-mode", "build");
+      await page.waitForTimeout(300);
+      if ((await scene.getAttribute("data-placement-valid")) === "true") {
+        await page.mouse.click(x, y);
+        return;
+      }
+    }
+    throw new Error(`no free spot for the ${id}`);
   };
   const waitForCompletion = async (kind: "Mill" | "Farm") => {
     await expect
@@ -171,7 +177,7 @@ test("villager build menu places a House and watches authoritative completion", 
     });
     return foundation;
   };
-  await place("mill", 900, 380);
+  await place("mill", [[900, 380]]);
   await page.mouse.click(house.x, house.y);
   await expect(page.locator("#building-panel")).toBeVisible();
   await expect(page.locator("#selection-name")).toHaveText("House");
@@ -182,7 +188,13 @@ test("villager build menu places a House and watches authoritative completion", 
   await expect(page.locator("#population")).toHaveText("4/10");
   await expect(page.locator("#building-hp")).toHaveText("550 / 550 HP");
   await waitForCompletion("Mill");
-  await place("farm", 300, 200);
+  // A Farm reaches five tiles down from the pointer: only the strip north-west
+  // of the Town Center is explored and clear of the House and the Mill.
+  await place("farm", [
+    [320, 104],
+    [384, 88],
+    [256, 136],
+  ]);
 
   // Keep the Mill builder on the east side for the wall. The House builder farms.
   await selectWorker(1);

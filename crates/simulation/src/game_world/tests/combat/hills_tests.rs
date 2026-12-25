@@ -142,6 +142,8 @@ fn hilltop_house() -> (GameWorld, EntityId, EntityId, EntityId) {
             upkeep_remainder: 0,
             upkeep_shortage: false,
             upkeep_slow_ticks: 0,
+            wood_remainder: 0,
+            wood_short_seconds: 0,
             population_cap: 200,
             age: crate::Age::Feudal,
             researched: crate::Tech::FeudalAge.bit(),
