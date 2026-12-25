@@ -109,7 +109,8 @@ fn run(case: &str, count: usize, limit: u32) {
                 "crossing" => (3278, 1933, 2842097),
                 "bridge" => (479, 354, 12365),
                 "siege" => (1556, 867, 33972),
-                "gap" => (580, 512, 8908),
+                // Asking the last stopper first saves 51 comparisons (#2434).
+                "gap" => (580, 512, 8857),
                 _ => unreachable!(),
             };
             assert_eq!(
