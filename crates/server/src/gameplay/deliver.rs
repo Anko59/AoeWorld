@@ -330,6 +330,14 @@ fn deliver_session(
             return (applied, failed);
         }
     }
+    if session.resident_armies != build.armies {
+        let armies = GameplayServerMessage::Armies(build.armies.clone());
+        if send(session, armies, &mut failed, id) {
+            session.resident_armies.clone_from(&build.armies);
+        } else {
+            return (applied, failed);
+        }
+    }
     if session.resident_relics != build.relics {
         let view = build.relics.clone().unwrap_or(aoe_protocol::RelicView {
             revision: build.revision,

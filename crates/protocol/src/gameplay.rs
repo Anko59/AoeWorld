@@ -50,12 +50,11 @@ pub use projectiles::{ProjectileKind, ProjectileState};
 pub use resources::{MAX_RESOURCE_CACHE, MAX_RESOURCE_CHANGES, ResourceAmount, ResourceState};
 pub use wildlife::*;
 
-pub const VERSION: u16 = 66;
+pub const VERSION: u16 = 68;
 pub const MAX_OFFICE_ZONE_CHUNKS: usize = 64;
 /// Coordinates in 32-tile chunks, then one row of x bits per local y.
 pub type OfficeZoneChunk = (TileCoord, [u32; 32]);
-/// One gameplay frame: room for 65,536 units alongside bounded buildings,
-/// training queues and other view state. This is a memory guard, not housing.
+/// One frame of 65,536 units and all other view state: a memory guard, not housing.
 pub const MAX_MESSAGE: usize = 16 * 1_048_576;
 pub const MAX_SUBSCRIPTION_TILES: i32 = 512;
 pub const MAX_SUBSCRIBED_UNITS: usize = 65_536;
@@ -406,6 +405,7 @@ pub enum ServerMessage {
         left: Vec<EntityId>,
     },
     Camps(aoe_core::Camps),
+    Armies(aoe_core::ArmyReports),
 }
 
 #[derive(Debug, thiserror::Error)]

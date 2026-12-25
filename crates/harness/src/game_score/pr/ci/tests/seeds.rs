@@ -175,3 +175,40 @@ fn each_side_keeps_its_own_program_and_a_rebuild_sees_its_own_files() {
         assert!(modified.expect("time") > other_build, "{source}");
     }
 }
+
+#[test]
+fn a_merge_base_built_into_the_shared_target_leaves_both_sides_to_compile() {
+    use super::super::super::real::build_beside;
+    use std::{fs, path::Path, time::SystemTime};
+    let checkout = || {
+        let root = tempfile::tempdir().expect("root");
+        let source = root.path().join("crates/core/src/lib.rs");
+        fs::create_dir_all(source.parent().expect("parent")).expect("folder");
+        let file = fs::File::create(&source).expect("source");
+        file.set_modified(SystemTime::UNIX_EPOCH).expect("old");
+        root
+    };
+    let modified = |root: &Path| {
+        let source = root.join("crates/core/src/lib.rs");
+        fs::metadata(source).and_then(|meta| meta.modified())
+    };
+    let pause = || std::thread::sleep(std::time::Duration::from_millis(20));
+
+    let (branch, base) = (checkout(), checkout());
+    // The early stage built the branch, and the merge base's files are from before that.
+    let branch_built = SystemTime::now();
+    pause();
+    let shared = branch.path().join("target");
+    let base_built = build_beside(branch.path(), (base.path(), &shared), || {
+        let seen = modified(base.path()).expect("time");
+        assert!(seen > branch_built, "the merge base is compiled");
+        pause();
+        let built = SystemTime::now();
+        pause();
+        built
+    })
+    .expect("built");
+    // The middle stage of the same job builds the branch again.
+    let next = modified(branch.path()).expect("time");
+    assert!(next > base_built, "the branch is compiled after it");
+}

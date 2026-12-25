@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{SavedFormationRoute, SavedRoute};
 
-pub const WORLD_SNAPSHOT_VERSION: u16 = 85;
+pub const WORLD_SNAPSHOT_VERSION: u16 = 87;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldSnapshot {
@@ -33,6 +33,7 @@ pub struct WorldSnapshot {
     pub(crate) chat: super::super::diplomacy::Chat,
     pub(crate) conquests: super::super::diplomacy::Conquests,
     pub(crate) camps: super::super::economy::SavedCamps,
+    pub(crate) army_orders: super::super::economy::ArmyOrders,
     pub(crate) alliance_offers: Vec<(PlayerId, PlayerId)>,
     /// Last damage tick for each unordered pair of seats that fought.
     pub(crate) last_hostile_ticks: Vec<((PlayerId, PlayerId), u64)>,
@@ -377,6 +378,8 @@ pub enum SnapshotError {
     Diplomacy,
     #[error("invalid saved war camps")]
     Camps,
+    #[error("invalid saved army orders")]
+    ArmyOrders,
     #[error("invalid saved civilisation rules")]
     Civilisation,
     #[error("invalid saved entity identities")]
