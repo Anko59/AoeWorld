@@ -1,6 +1,7 @@
 //! Held battles: plausibility against detail combat (spec section 6), the
 //! transition back to detail when a person looks, and the clash entry point.
 mod clocks;
+mod places;
 mod reach;
 mod splash;
 mod targets;

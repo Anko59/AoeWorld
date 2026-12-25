@@ -436,5 +436,6 @@ impl GameWorld {
 
 mod geometry;
 mod room;
-use geometry::{circle_positions, direct_firing_tile, tile_along_ray};
+pub(super) use geometry::circle_positions;
+use geometry::{direct_firing_tile, tile_along_ray};
 pub(super) use room::Room;

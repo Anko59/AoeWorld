@@ -91,6 +91,7 @@
   {"path": "counters.pass_rider_groups_placed_attack", "label": "riding attack-move groups placed on their turn", "kind": "effect", "better": "neither"},
   {"path": "counters.held_battles", "label": "unwatched fights held as battles", "kind": "effect", "better": "neither"},
   {"path": "counters.held_group_clashes", "label": "unwatched army groups held at a clash", "kind": "effect", "better": "neither"},
+  {"path": "counters.held_waits", "label": "unwatched fighters standing behind their comrades without a place beside an enemy (once a second)", "kind": "effect", "better": "neither"},
   {"path": "counters.held_splash_victims", "label": "bodies hurt by the splash of unwatched fights (held blows)", "kind": "effect", "better": "neither"},
   {"path": "counters.office_villagers_lost", "label": "villagers killed while on an office's job", "kind": "effect", "better": "neither"},
   {"path": "counters.office_sorties", "label": "times sheltered villagers came out to fight the few raiders beside their town", "kind": "effect", "better": "neither"},
