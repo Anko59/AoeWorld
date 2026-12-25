@@ -97,6 +97,27 @@ fn a_fight_played_once_is_shown_without_a_judgement_and_with_processor_time() {
 }
 
 #[test]
+fn a_figure_some_runs_never_reach_shows_the_means_its_gap_compares() {
+    // Of two starts one never arrives when watched: the runner compares the other.
+    let mut file = file("200b5a49", "2026-12-25T03:00:00Z", -9.2);
+    let one = &mut file["scenarios"][0];
+    one["figures"][0]["watched"]["mean"] = json!(278.5);
+    one["figures"][0]["unwatched"]["mean"] = json!(253.0);
+    for (at, lost) in [(0, 293.0), (1, 264.0), (3, 257.0), (4, 249.0), (5, 59.0)] {
+        one["runs"][at]["figures"]["lost_a"] = json!(lost);
+    }
+    one["runs"][2]["figures"]
+        .as_object_mut()
+        .unwrap()
+        .remove("lost_a");
+    let html = page::body(&rows(&file), &mut Sheet::default());
+    assert!(html.contains("watched 279, unseen 253 men"));
+    assert!(html.contains("only 2 of 3 watched and 3 of 3 unseen runs got there"));
+    // The other figure has a number from every run.
+    assert_eq!(html.matches("runs got there").count(), 1);
+}
+
+#[test]
 fn scenes_stand_in_the_order_of_the_issue_and_by_size() {
     let mut file = file("200b5a49", "2026-12-25T03:00:00Z", 10.0);
     let one = file["scenarios"][0].clone();

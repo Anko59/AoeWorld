@@ -1,6 +1,6 @@
 //! The page: one row per scenario with its gap, the normal spread and the
 //! price; each opens to its figures, a chart over time and where the men stand.
-use super::{Figure, Measured, Places, Scenario, Side, mean, measured};
+use super::{Figure, Measured, Places, Scenario, Side, measured};
 use crate::{
     ci_report::format::{escape, signed},
     site::{
@@ -105,8 +105,7 @@ fn row(scenario: &Scenario) -> String {
     )
 }
 
-fn amount(runs: &[f64], unit: &str) -> String {
-    let mean = mean(runs);
+fn amount(runs: &[f64], mean: f64, unit: &str) -> String {
     if unit == WON {
         let won = runs.iter().filter(|v| **v > 0.5).count();
         return format!("{won} of {}", runs.len());
@@ -130,9 +129,10 @@ fn dots(figure: &Figure) -> String {
     // In percent of the width, so that dots stay round at any width.
     let x = |v: f64| 2.0 + 96.0 * (v - low) / (high - low);
     let mut svg = String::from(r#"<svg aria-hidden="true">"#);
-    for (class, y, runs) in [
-        ("watched", 8, &figure.watched),
-        ("unwatched", 22, &figure.unwatched),
+    let [watched, unwatched] = figure.means;
+    for (class, y, runs, mean) in [
+        ("watched", 8, &figure.watched, watched),
+        ("unwatched", 22, &figure.unwatched, unwatched),
     ] {
         let _ = write!(
             svg,
@@ -145,7 +145,7 @@ fn dots(figure: &Figure) -> String {
                 x(*run)
             );
         }
-        let at = x(mean(runs));
+        let at = x(mean);
         let _ = write!(
             svg,
             r#"<line class="mean" x1="{at:.1}%" x2="{at:.1}%" y1="{}" y2="{}"/>"#,
@@ -157,7 +157,21 @@ fn dots(figure: &Figure) -> String {
     svg
 }
 
-fn figure(figure: &Figure) -> String {
+/// Said where some run has no such number, for example men who never arrived.
+fn missing(figure: &Figure, of: [usize; 2]) -> String {
+    let (watched, unwatched) = (figure.watched.len(), figure.unwatched.len());
+    if [watched, unwatched] == of {
+        return String::new();
+    }
+    format!(
+        "<br><small>only {watched} of {} watched and {unwatched} of {} unseen runs got there; compared where both did</small>",
+        of[0], of[1]
+    )
+}
+
+/// `of` is how many runs the scenario has, watched and unwatched.
+fn figure(figure: &Figure, of: [usize; 2]) -> String {
+    let [watched, unwatched] = figure.means;
     let unit = if figure.unit == WON { "" } else { &figure.unit };
     let gap = figure
         .gap_pct
@@ -168,11 +182,12 @@ fn figure(figure: &Figure) -> String {
         None => "",
     };
     format!(
-        r#"<div class="figure"><span>{}<br><small>watched {}, unseen {} {}</small></span><span class="gap">{gap}<br>{verdict}</span>{}</div>"#,
+        r#"<div class="figure"><span>{}<br><small>watched {}, unseen {} {}</small>{}</span><span class="gap">{gap}<br>{verdict}</span>{}</div>"#,
         escape(&figure.name),
-        amount(&figure.watched, &figure.unit),
-        amount(&figure.unwatched, &figure.unit),
+        amount(&figure.watched, watched, &figure.unit),
+        amount(&figure.unwatched, unwatched, &figure.unit),
         escape(unit),
+        missing(figure, of),
         dots(figure)
     )
 }
@@ -306,9 +321,11 @@ fn scene(all: &[Measured], one: &Measured, sheet: &mut Sheet) -> String {
         one.when.get(..10).unwrap_or(""),
         one.sha
     ));
-    let figures: String = scenario.figures.iter().map(figure).collect();
+    let most = |runs: fn(&Figure) -> usize| scenario.figures.iter().map(runs).max().unwrap_or(0);
+    let of = [most(|f| f.watched.len()), most(|f| f.unwatched.len())];
+    let figures: String = scenario.figures.iter().map(|f| figure(f, of)).collect();
     format!(
-        r#"<details class="scene" id="{}">{}<div class="open"><p>{}</p><p class="note">{}.</p><p class="key"><span><svg viewBox="0 0 10 10" aria-hidden="true"><circle class="watched" cx="5" cy="5" r="4"/></svg>a watched run</span><span><svg viewBox="0 0 10 10" aria-hidden="true"><circle class="unwatched" cx="5" cy="5" r="4"/></svg>an unseen run</span><span>upright line: their mean</span><span>runs from different starts lie further apart than the normal spread</span></p>{figures}{}{}</div></details>"#,
+        r#"<details class="scene" id="{}">{}<div class="open"><p>{}</p><p class="note">{}.</p><p class="key"><span><svg viewBox="0 0 10 10" aria-hidden="true"><circle class="watched" cx="5" cy="5" r="4"/></svg>a watched run</span><span><svg viewBox="0 0 10 10" aria-hidden="true"><circle class="unwatched" cx="5" cy="5" r="4"/></svg>an unseen run</span><span>upright line: the mean compared</span><span>runs from different starts lie further apart than the normal spread</span></p>{figures}{}{}</div></details>"#,
         escape(&scenario.id),
         row(scenario),
         escape(&scenario.what),
