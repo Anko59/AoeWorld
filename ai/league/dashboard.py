@@ -5,7 +5,6 @@ import time
 
 from . import finals, games, pick, store
 from .authors import mutators
-from .league import RANKED
 
 
 def shown(card, champion):
@@ -35,7 +34,7 @@ def game_row(game):
     row = {
         "id": game["id"], "round": game["round"], "finished": game["finished_at"], "stage": game["stage"],
         "purpose": game["purpose"],
-        "map": {"name": game["arena"]}, "seats": game["seats"], "places": game["places"],
+        "map": {"name": game["arena"], "water": bool(game.get("water"))}, "seats": game["seats"], "places": game["places"],
         "end": "last_standing" if game["ended"] == "won" else "cap",
         "game_minutes": game["game_minutes"], "failed": game["failed"],
     }
@@ -59,19 +58,44 @@ def at_work(mutator):
 
 def limits(league):
     """What the ranking does not cover, in plain sentences."""
-    sides = sorted({a["cut"][2] for a in league.arenas.get(RANKED, [])})
-    said = [f"Ranked games have {games.STAGES[RANKED]['seats']} realms on maps of {side} x {side} tiles, far smaller than the maps "
-            "the AIs are meant for." for side in sides[-1:]]
+    sizes = [f"{games.STAGES[stage]['seats']} realms on {league.arenas[stage][0]['cut'][2]} x {league.arenas[stage][0]['cut'][3]} tiles"
+             for stage in pick.GAMES_PER_MAP if league.arenas.get(stage)]
+    said = [f"Ranked games have {' or '.join(sizes)}, still far smaller than the maps the AIs are meant for."] if sizes else []
+    known = [kind for kind, row in league.basis.items() if row.get("learned")]
+    said.append("Which size and length the next games have is decided by what they tell about the biggest games for their time. " + (
+        f"Learned from games so far: {', '.join(known)}." if known else "How well small games predict the biggest is still a guess: too few of the biggest were played."))
     said.insert(0, "A formula picks every next game: a seat goes to an AI of whom it is still open whether it is among the best five, or the best "
                 f"of all. An AI whose chance for that falls under {pick.UNLIKELY:.0%} gets no more games. Who is really stronger than today's AI is proven in a final.")
     said.insert(1, "The one duel of a new AI is a check that its program works. It counts only a little for the ranking: in the same computing time "
-                f"a duel tells about {pick.worth('duel') / pick.worth(RANKED):.0%} of what a game of 20 realms does, and that number is itself uncertain.")
+                f"a duel tells about {pick.worth('duel') / pick.worth('ffa20-90'):.0%} of what a game of 20 realms does, and that number is itself uncertain.")
     said.append("From round 2 on, finals are played on maps that no ranked game uses." if league.arenas.get("final") else
                 "Finals are played on the same maps as the ranked games, so they do not show how an AI does on a map it was not bred on.")
     if not games.CIVILISATIONS.exists():
         said.append("Every realm plays the same civilization.")
-    said.append(f"Ranked games stop after {games.STAGES[RANKED]['minutes']} minutes of game time, those of a final after {games.FINAL_MINUTES}. Realms still standing then are told apart by their strength.")
+    said.append(f"Ranked games stop after 60, 90 or 150 minutes of game time, those of a final after {games.FINAL_MINUTES}. Realms still standing then are told apart by their strength.")
     return said + store.read(store.ROOT / "limits.json", [])  # what is known to be wrong in this round
+
+
+def settings_told(league):
+    """Every kind of ranked game, what it tells, and whether that was learned from games or is still a guess."""
+    found = getattr(league, "gains", {})
+    return [{"setting": kind, "realms": games.STAGES[kind.split("-")[0]]["seats"], "minutes": pick.length(kind) if "-" in kind else None,
+             "core_seconds": round(seconds), "shows": round(shown, 2), "lasting_error": round(error, 3), "gain": round(found[kind] * 1e6, 2) if kind in found else None,
+             **league.basis.get(kind, {})} for kind, (shown, _, seconds, error) in league.settings.items()]
+
+
+def by_kind(league):
+    """{AI: {kind of map: [starts, mean fitness, as many times an even share]}} of the ranked games."""
+    out = {}
+    for game in league.games:
+        if game["stage"] not in pick.GAMES_PER_MAP or game["purpose"] != "league":
+            continue
+        kind = f"{'water' if game.get('water') else 'land'}-{len(game['seats'])}"
+        even = sum(game["fitness"]) / len(game["fitness"]) or 1
+        for name, own in zip(game["seats"], game["fitness"]):
+            row = out.setdefault(name, {}).setdefault(kind, [0, 0.0, 0.0])
+            row[0], row[1], row[2] = row[0] + 1, row[1] + own, row[2] + own / even
+    return {name: {kind: [n, round(own / n, 3), round(times / n, 2)] for kind, (n, own, times) in kinds.items()} for name, kinds in out.items()}
 
 
 def postponed(league):
@@ -121,10 +145,10 @@ class Report:
             self.games.add(game["id"])
         if not fresh:
             return
-        at, none = store.now(), {"games": 0, "wins": 0}
+        at, none, kinds = store.now(), {"games": 0, "wins": 0}, by_kind(league)
         rows = [
             {"id": name, "rating": round(points), "error": round(error), **league.counts.get(name, none),
-             "starts": league.starts.get(name)}
+             "starts": league.starts.get(name), "by_kind": kinds.get(name, {})}
             for name, (points, error) in league.ratings.items()
         ]
         store.write(store.RESULTS / "ratings.json", {"updated": at, "round": store.control()["round"], "rows": rows})
@@ -160,6 +184,7 @@ def report(service, settings):
         "waiting": [{"id": c["id"], "state": c["state"], "why": c["why"]} for c in service.league.cards.values()
                     if c["state"] in ("new", "building", "trial")],
         "limits": limits(service.league),
+        "settings": settings_told(service.league),
         "postponed": postponed(service.league),
         "costs": [{"name": m["name"], "on": m["on"], "jobs": m["jobs"], "usd": round(spent.get(m["name"], 0), 2), "cap_usd": m.get("cap_usd")}
                   for m in mutators.roster()],

@@ -33,6 +33,11 @@ WINDOW = 45.0  # minutes that count: later ones say who won, not how an AI plays
 SMALL_GAME = 40.0  # minutes after which a late event counts as "not in this game"
 
 
+def whole(game):
+    """Whether a game had all the parts in which `apart` compares AIs: large, and as long or won before."""
+    return game["stage"] == "ffa20" and (game["game_minutes"] >= PARTS[-1][1] - 1 or game["ended"] == "won")
+
+
 def branch(kind):
     building = kind in TRAINERS or (kind.endswith("Tower") and kind != "SiegeTower")
     if building or kind in CIVILIAN or kind in MANAGERS:

@@ -101,7 +101,7 @@ is then refused, which says nothing about the tool; look at files with your read
   whether the AI compiles, crashes, is too slow or does nothing. As often as you like; run it before you finish.
 - `{tool} play [opponent] [duel|ffa4|ffa8|ffa20]` compiles and plays one real game: without more words one of 8 realms against
   the strongest AIs of different styles; an opponent is any id from `LESSONS.md`. It prints the story of the game for you and the best
-  other realm. You have {plays} games, three of them may be large (ffa20, 90 minutes, what counts). Look at where it goes wrong, fix that, play again.
+  other realm. You have {plays} games, three of them may be large (ffa20, 90 minutes; the games that count last 60 to 150). Look at where it goes wrong, fix that, play again.
 - `{tool} games [id]` lists the games you can ask, of one AI or of all, your own practice games too.
 - `{tool} query <game> "SELECT ..."` asks one of them anything (SQLite, read only, 200 rows an answer). This is how you find out *why*:
   do it after every game. A tick is a tenth of a second, a minute 600 ticks; `player` is the realm's number; x and y are tiles. Tables:
