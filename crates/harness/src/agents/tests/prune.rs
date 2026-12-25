@@ -55,6 +55,22 @@ fn removes_young_judges_beyond_the_two_after_a_build() {
 }
 
 #[test]
+fn keeps_the_newest_judge_of_each_of_the_fifteen_newest_sets_of_rules() {
+    let (_temp, home) = home();
+    let current = judge(&home, &hash(1), Duration::ZERO);
+    let with_rules = |n: u8, rules: u8| {
+        let dir = judge(&home, &hash(n), u32::from(n) * HOUR);
+        fs::write(dir.join("rules"), hash(rules)).expect("rules");
+        dir
+    };
+    let sets: Vec<_> = (2..=18).map(|n| with_rules(n, n)).collect();
+    let same_rules = with_rules(19, 2);
+    assert_eq!(prune(&home, &hash(1)).unwrap(), 3);
+    assert!(current.is_dir() && sets[..15].iter().all(|dir| dir.is_dir()));
+    assert!(sets[15..].iter().all(|dir| !dir.exists()) && !same_rules.exists());
+}
+
+#[test]
 fn leaves_unrelated_entries_alone() {
     let (_temp, home) = home();
     judge(&home, &hash(1), HOUR);

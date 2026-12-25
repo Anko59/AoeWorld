@@ -454,7 +454,7 @@ fn linux_ignores_the_mac_route() {
 }
 
 #[test]
-fn the_program_event_names_dev_judge_unless_the_branch_is_behind_on_the_gates() {
+fn the_program_event_names_a_judge_with_the_rules_of_the_branch_or_its_own_build() {
     let mac = linux_fixture();
     // The launcher finds dev's judge by the adapter file it probes.
     mac.file("crates/harness/src/agents/runtime.rs", "dev\n");
@@ -468,7 +468,6 @@ fn the_program_event_names_dev_judge_unless_the_branch_is_behind_on_the_gates() 
         }
         let output = linux.output().unwrap();
         assert_eq!(output.status.code(), Some(0), "{output:?}");
-        // The program alone on standard output: a recipe substitutes it into a command.
         let text = |bytes| String::from_utf8(bytes).unwrap();
         (text(output.stdout), text(output.stderr))
     };
@@ -484,12 +483,18 @@ fn the_program_event_names_dev_judge_unless_the_branch_is_behind_on_the_gates() 
     mac.git(&["checkout", "-q", "feature"]);
     assert_eq!(program(false).0, judge());
     mac.git(&["checkout", "-q", "dev"]);
+    // Dev changes a rule: the branch runs a judge built from its own rules, not dev's.
     mac.file("crates/harness/src/gates/new.rs", "dev\n");
     mac.advance_dev();
+    assert_eq!(program(false).0, judge());
     mac.git(&["checkout", "-q", "feature"]);
+    let kept = program(false).0;
+    assert!(Path::new(kept.trim_end()).is_file(), "{kept}");
+    assert_ne!(kept, judge(), "dev's judge has other rules");
+    fs::remove_dir_all(mac.judges()).unwrap();
     let (out, err) = program(false);
     assert_eq!(out, own);
     assert!(err.contains("behind origin/dev on the gates"), "{err}");
-    assert_eq!(mac.read("make").lines().count(), 2, "no judge built for it");
+    assert_eq!(mac.read("make").lines().count(), 3, "no judge built for it");
     assert!(mac.read("judged").is_empty(), "the judge itself never ran");
 }
