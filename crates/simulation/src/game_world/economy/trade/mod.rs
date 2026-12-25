@@ -291,7 +291,7 @@ impl GameWorld {
     }
 
     /// A restored world has no runs: every living trader restarts from the
-    /// nearest own building of its kind.
+    /// nearest own building of its kind, or waits for one: its own id is no building.
     pub(crate) fn rebind_trade_units(&mut self) {
         let traders: Vec<_> = self
             .units
@@ -307,9 +307,8 @@ impl GameWorld {
             })
             .collect();
         for (id, player, kind, at) in traders {
-            if let Some(home) = self.nearest_trade_home(player, kind, at) {
-                self.begin_trade(id, home);
-            }
+            let home = self.nearest_trade_home(player, kind, at);
+            self.begin_trade(id, home.unwrap_or(id));
         }
     }
 
