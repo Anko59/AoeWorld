@@ -25,11 +25,12 @@ test("a layer that is switched off gives its pictures back, and shows the same w
       { disabled: true, canvas: create("canvas"), revision: 0 },
       { records: () => [], revision: () => 0 },
     );
-    const state = [1024, 1024, 500, 500, 1280, 720, 0.05, 1, 1];
+    // The camera moves a little and back: each place is a redraw, and what is
+    // kept is painted from the second redraw of a zoom on.
     const frames = async () => {
-      for (const end = performance.now() + 700; performance.now() < end;) {
-        strategic.frame(state);
-        await new Promise((resolve) => setTimeout(resolve, 10));
+      for (const x of [501, 502, 501, 500]) {
+        strategic.frame([1024, 1024, x, 500, 1280, 720, 0.05, 1, 1]);
+        await new Promise((resolve) => setTimeout(resolve, 50));
       }
     };
     const far = document.getElementById("strategic-scene") as HTMLCanvasElement;

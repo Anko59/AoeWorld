@@ -1,4 +1,4 @@
-//! Farms: they need a mill, hold 140 food on 4x4 tiles, take one farmer and then vanish.
+//! Farms: they need a mill, hold 140 food on 5x5 tiles, take one farmer and then vanish.
 use super::{buildings::*, *};
 mod contact;
 mod group_builders;
@@ -13,20 +13,20 @@ fn completed_farm(world: &mut GameWorld) -> EntityId {
         .insert_building(
             PlayerId(0),
             BuildingKind::Farm,
-            aoe_core::TileRect::from_xywh(100, 100, 4, 4),
+            aoe_core::TileRect::from_xywh(100, 100, 5, 5),
             true,
         )
         .unwrap()
 }
 
 #[test]
-fn a_farm_is_four_tiles_square_and_holds_140_food() {
+fn a_farm_is_five_tiles_square_and_holds_140_food() {
     let rules = BuildingKind::Farm.rules();
-    assert_eq!((rules.side, rules.depth, rules.food), (4, 4, 140));
+    assert_eq!((rules.side, rules.depth, rules.food), (5, 5, 140));
     let mut world = world();
     let farm = completed_farm(&mut world);
     assert_eq!(world.building(farm).unwrap().food_remaining, Some(140));
-    assert_eq!(world.building(farm).unwrap().footprint.width(), 4);
+    assert_eq!(world.building(farm).unwrap().footprint.width(), 5);
 }
 
 #[test]
@@ -113,7 +113,7 @@ pub(super) fn mill_and_farm() -> (GameWorld, EntityId, EntityId, EntityId) {
         Err(EconomyError::RequirementMissing)
     );
     finish(&mut world, mill, 800);
-    // The 4x4 footprint's far corner lies 2.8 tiles from its centre.
+    // The 5x5 footprint's far corner lies 2.8 tiles from its centre.
     fixture::survey(&mut world, PlayerId(0), at(105, 102), 3);
     let farm = world
         .issue_build(PlayerId(0), &[worker], BuildingKind::Farm, farm_site, false)

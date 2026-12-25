@@ -12,6 +12,7 @@ mod income;
 mod land;
 pub(crate) use income::Income;
 mod query;
+pub(crate) mod roads;
 use blocked::BlockedTiles;
 
 #[cfg(test)]
@@ -133,7 +134,7 @@ pub(crate) struct Economy {
     /// removed; completion is checked per query.
     pub(crate) dropoffs: BTreeMap<(PlayerId, BuildingKind), Vec<EntityId>>,
     /// Derived complete road tiles; empty worlds skip all road lookups.
-    pub(crate) roads: BlockedTiles,
+    pub(crate) roads: roads::Roads,
     pub(crate) blocked_tiles: BlockedTiles,
     pub(crate) open_gates: IdTree,
     /// Every gate building, ascending by id, maintained as buildings are

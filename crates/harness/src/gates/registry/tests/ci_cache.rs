@@ -70,6 +70,18 @@ fn the_game_score_job_reads_the_release_dependencies_of_the_performance_leg_and_
     let performance = job(&workflow, "target-performance");
     assert!(performance.contains("rust-cache-save, with: { leg: perf }"));
     assert!(performance.contains("run: make perf-bundle"));
+    // The size comparison itself runs in the debug harness; a leg that will be saved anew gets the
+    // release dependencies first.
+    let make = read("make/jobs.mk");
+    let goal = make.split_once("\nperf-bundle:").expect("goal").1;
+    let goal = goal.split_once("\n\n").unwrap().0;
+    let build = goal
+        .find("$(if $(filter true,$(RUST_CACHE_EXACT)),,$(DOCKER_RUN) cargo build --release")
+        .expect("release dependencies");
+    let run = goal
+        .find("cargo run --locked -p aoe-harness -- perf-bundle")
+        .expect("debug comparison");
+    assert!(build < run);
 }
 
 #[test]

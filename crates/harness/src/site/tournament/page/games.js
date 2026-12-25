@@ -32,7 +32,7 @@ export const newestFilms = (videos, most, data) => {
 };
 
 /** With a still nothing of the film loads until it is played; without one the start time makes phones draw its first picture. */
-const player = (video) =>
+export const player = (video) =>
   h('video', {
     src: video.picture ? video.url : `${video.url}#t=0.001`,
     ...(video.picture && { poster: video.picture }),

@@ -30,8 +30,8 @@ fallbackTest(
       "webgl2",
       [
         building(20, 0, 8190, 8190, 4),
-        building(21, 5, 8188, 8195, 3, 200, false, 0, 175),
-        building(22, 5, 8191, 8195, 3, 900, true, 0, 175),
+        building(21, 5, 8186, 8195, 5, 200, false, 0, 175),
+        building(22, 5, 8191, 8195, 5, 900, true, 0, 175),
       ],
       false,
       0,
@@ -43,8 +43,8 @@ fallbackTest(
     await expect(scene).toHaveAttribute("data-chunks-pending", "0", {
       timeout: 60_000,
     });
-    const bare = screen(8189.5, 8196.5);
-    const seeded = screen(8192.5, 8196.5);
+    const bare = screen(8188.5, 8197.5);
+    const seeded = screen(8193.5, 8197.5);
     await expect
       .poll(
         async () => {

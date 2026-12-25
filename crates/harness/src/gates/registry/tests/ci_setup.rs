@@ -72,7 +72,12 @@ fn the_game_score_job_is_selected_like_the_others_and_the_required_check_waits_f
     // The stage jobs run when the rule selects them; the join runs after them, whatever they ended.
     let stages = job(&workflow, "game-stage");
     assert!(stages.contains("if: ${{ needs.select.outputs.game_score == 'true' }}"));
-    assert!(stages.contains("matrix: { stage: [early, middle, late] }"));
+    // Every stage plays, on two runners at most (the daily counted run too): the second of a job also after the first one failed.
+    assert!(stages.contains("include: [{ stage: early, then: middle }, { stage: late }]"));
+    assert!(stages.contains("game-stage, with: { stage: '${{ matrix.stage }}' }"));
+    assert!(stages.contains(
+        r#"{ if: "!cancelled() && matrix.then != ''", uses: ./.github/actions/game-stage, with: { stage: '${{ matrix.then }}' } }"#
+    ));
     let block = job(&workflow, "game-score");
     assert!(block.contains("needs: [select, game-stage]"));
     assert!(block.contains("if: ${{ !cancelled() && needs.select.outputs.game_score == 'true' }}"));
@@ -80,13 +85,6 @@ fn the_game_score_job_is_selected_like_the_others_and_the_required_check_waits_f
     let required = job(&workflow, "required");
     assert!(required.contains("game-score, qualification, exhaustive]"));
     assert!(required.contains(r#""game-score":"${{ needs['game-score'].result }}""#));
-}
-
-#[test]
-fn daily_counted_game_stages_have_two_slots() {
-    let workflow = read(".github/workflows/ci.yml");
-    let stages = job(&workflow, "game-stage");
-    assert!(stages.contains(r#"max-parallel: "${{ github.event_name == 'schedule' && 2 || 3 }}""#));
 }
 
 #[test]
@@ -98,13 +96,15 @@ fn the_game_score_job_keeps_its_token_out_of_the_checkout_and_the_games() {
     assert!(stages.contains("persist-credentials: false"));
     // One step runs the game, with the token in its environment; the harness removes it from the
     // environment of the build and of the games (`launch::TOKENS`).
-    assert_eq!(stages.matches("github.token").count(), 1, "{stages}");
-    assert!(stages.contains("run: 'make game-score-ci"));
+    let stage = read(".github/actions/game-stage/action.yml");
+    assert!(!stages.contains("github.token"), "{stages}");
+    assert_eq!(stage.matches("github.token").count(), 1, "{stage}");
+    assert!(stage.contains("run: make game-score-ci"));
     let launch = read("crates/harness/src/game_score/pr/launch.rs");
     assert!(launch.contains(r#"["GITHUB_TOKEN", "GH_TOKEN"]"#));
     // The lists and the map come from the nightly game's cache; no list is not a failure.
     assert!(stages.contains("restore-keys: benchmark-stages-"));
-    assert!(stages.contains("--package-directory .cache/benchmark/map"));
+    assert!(stage.contains("--package-directory .cache/benchmark/map"));
     // The join writes the comment: the token is in that one step, not in the checkout.
     let block = job(&workflow, "game-score");
     assert!(block.contains("permissions: { contents: read, actions: read, pull-requests: write }"));
@@ -116,21 +116,19 @@ fn the_game_score_job_keeps_its_token_out_of_the_checkout_and_the_games() {
 #[test]
 fn only_a_push_to_dev_leaves_the_reference_and_the_job_uploads_nothing_else() {
     let workflow = read(".github/workflows/ci.yml");
-    let block = job(&workflow, "game-stage");
+    assert!(!job(&workflow, "game-stage").contains("upload-artifact"));
+    let block = read(".github/actions/game-stage/action.yml");
     // The harness names the reference only for the entry a push to dev played itself; the other
     // upload is the stage's outcome, which the join reads.
     assert_eq!(block.matches("upload-artifact").count(), 2);
-    assert!(block.contains(r#"if: "steps.score.outputs.artifact != ''""#));
-    assert!(block.contains("name: '${{ steps.score.outputs.artifact }}'"));
-    assert!(
-        block.contains("path: 'reports/game-stages/game-stage-${{ matrix.stage }}/entry.json'")
-    );
-    assert!(block.contains("name: 'game-stage-${{ matrix.stage }}'"));
-    assert!(
-        block.contains("path: 'reports/game-stages/game-stage-${{ matrix.stage }}/outcome.json'")
-    );
+    assert!(block.contains("if: steps.score.outputs.artifact != ''"));
+    assert!(block.contains("name: ${{ steps.score.outputs.artifact }}"));
+    let dir = "path: reports/game-stages/game-stage-${{ inputs.stage }}";
+    assert!(block.contains(&format!("{dir}/entry.json")));
+    assert!(block.contains("name: game-stage-${{ inputs.stage }}"));
+    assert!(block.contains(&format!("{dir}/outcome.json")));
     // The map and the lists are never an artifact (docs/geodata/licences.md): only those two files.
-    assert_eq!(block.matches("path: 'reports/").count(), 2, "{block}");
+    assert_eq!(block.matches("path: reports/").count(), 2, "{block}");
     assert!(!job(&workflow, "game-score").contains("upload-artifact"));
 }
 
@@ -150,4 +148,18 @@ fn the_game_score_build_never_has_the_token_and_the_run_does() {
     assert!(goal[1].contains("-e GITHUB_TOKEN"));
     assert!(goal[1].contains("target/release/aoe-harness game-score-ci"));
     assert!(!goal[1].contains("cargo "), "{}", goal[1]);
+}
+
+#[test]
+fn required_always_runs_and_fails_at_once_after_a_failed_or_cancelled_job() {
+    let workflow = read(".github/workflows/ci.yml");
+    let required = job(&workflow, "required");
+    // GitHub counts a skipped required check as passed, so no condition may skip this job.
+    assert!(required.contains("\n    if: always()"));
+    // The early end can only fail, and `ci-check` refuses both results as well (gates/tests.rs).
+    let early = required
+        .find(r#"(contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))", run: "echo '::error::a needed job failed or was cancelled'; exit 1" }"#)
+        .expect("early end");
+    assert!(early < required.find("actions/checkout@").unwrap());
+    assert!(required.contains("run: make ci-check"));
 }

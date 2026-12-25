@@ -357,6 +357,6 @@ fn snapshot_preserves_existing_farm_but_uses_current_rules_for_new_plots() {
         .issue_build(player, &[], kind, TileCoord::new(53, 50), false)
         .unwrap();
     let next = restored.building(id).unwrap();
-    assert_eq!(next.footprint, TileRect::from_xywh(53, 50, 4, 4));
+    assert_eq!(next.footprint, TileRect::from_xywh(53, 50, 5, 5));
     assert_eq!(next.food_remaining, Some(140));
 }

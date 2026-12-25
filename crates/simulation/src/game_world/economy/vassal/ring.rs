@@ -7,6 +7,7 @@
 use super::plan::{Site, TIER_ROAD};
 use super::*;
 use crate::TileVisibility;
+mod way;
 
 /// Half side of the wall square: its area (4 R^2) is close to the Steward
 /// circle's (pi r^2) and its corners stay inside the domain radius.
@@ -211,5 +212,6 @@ pub(super) fn sites(
             }
         }
     }
+    way::keep_a_way(w, center, player, radius, &mut out);
     out
 }

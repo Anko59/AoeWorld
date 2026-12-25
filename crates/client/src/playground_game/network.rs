@@ -381,7 +381,11 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                 village::relics::sync(&mut client, view);
             }
             // A camera request advances the revision while the prior view drains.
-            Ok(GameplayServerMessage::Diplomacy(_) | GameplayServerMessage::Relics(_)) => {}
+            Ok(
+                GameplayServerMessage::Diplomacy(_)
+                | GameplayServerMessage::Relics(_)
+                | GameplayServerMessage::Armies(_),
+            ) => {}
             Ok(GameplayServerMessage::Camps(camps)) => {
                 village::construction::editor::sync(&mut client, camps);
             }

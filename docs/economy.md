@@ -171,7 +171,7 @@ tests and wire follow. Values are Age of Empires II: Definitive Edition's.
 | Lumber Camp | 100 wood | 35 s | 600 | 2x2 | wood drop-off |
 | Mining Camp | 100 wood | 35 s | 600 | 2x2 | gold and stone drop-off |
 | Mill | 100 wood | 35 s | 600 | 2x2 | food drop-off |
-| Farm | 60 wood | 15 s | 480 | 4x4 | 140 food, needs a Mill, walked on |
+| Farm | 60 wood | 15 s | 480 | 5x5 | 140 food, needs a Mill, walked on |
 | Barracks | 175 wood | 50 s | 1200 | 3x3 | infantry training queue |
 | Palisade Wall | 2 wood a tile | 6 s a tile | 250 | 1x1 | blocks movement |
 | Outpost | 25 wood, 5 stone | 15 s | 500 | 1x1 | line of sight 20 |
@@ -463,9 +463,12 @@ Roads are Dark Age dirt tracks: 1 wood per tile, two seconds for one villager,
 100 HP, no collision. Drag a line (up to 64 tiles), as for walls; Shift appends
 construction. Every tile must be explored, walkable and free of structures or
 resources. The whole line is validated before spending. Completed tiles give
-all land units, including enemies, 25% more movement speed while their centres
-occupy the tile. Foundations and demolished roads give no bonus. Routes and
-pathfinding costs are unchanged; an empty road index skips tile lookups.
+all land units, including enemies, 60% more movement speed while their centres
+occupy the tile; a group takes the pace of the tile under its anchor. Land
+nobody watches gives the same. Foundations and demolished roads give no bonus.
+Marches of soldiers, and trips of villagers and traders over 12 tiles, go by a
+road when the way to it, along it and on from it takes less time than the way
+without it. An empty road index skips tile lookups.
 
 The close view paints the pack's native dirt sheet into the shared terrain;
 the far map's F6 Roads & bridges layer shows known roads and crossings. Vassals

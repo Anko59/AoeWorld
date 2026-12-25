@@ -145,13 +145,13 @@ async fn a_paused_match_still_sends_every_building_of_the_whole_map() {
     let mut world = GameWorld::new(WorldConfig::new(1024, 1024, Seed(7)).unwrap()).unwrap();
     world.set_limits(WorldLimits::for_match(100));
     let count = MAX_ECONOMY_BUILDINGS + 100;
-    let farms = LateGameSeat {
-        buildings: vec![(BuildingKind::Farm, count as u32)],
+    let town = LateGameSeat {
+        buildings: vec![(BuildingKind::House, count as u32)],
         radius: 480,
         ..LateGameSeat::default()
     };
     let enemy = world
-        .seed_late_game(PlayerId(1), TileCoord::new(512, 512), &farms)
+        .seed_late_game(PlayerId(1), TileCoord::new(512, 512), &town)
         .unwrap();
     assert!(enemy.buildings > MAX_ECONOMY_BUILDINGS as u64);
     let at = WorldPosition::from_tile_center(TileCoord::new(2, 2)).unwrap();
@@ -181,7 +181,7 @@ async fn a_paused_match_still_sends_every_building_of_the_whole_map() {
             }
         }
     }
-    assert_eq!(held.len() as u64, enemy.buildings, "a farm is missing");
+    assert_eq!(held.len() as u64, enemy.buildings, "a house is missing");
     assert_eq!(
         service.world.read().await.tick(),
         tick,
@@ -197,14 +197,14 @@ async fn what_the_camera_shows_comes_before_a_large_realms_other_buildings() {
     let mut world = GameWorld::new(WorldConfig::new(1024, 1024, Seed(7)).unwrap()).unwrap();
     world.set_limits(WorldLimits::for_match(100));
     let mut seed = |player, center, count, radius| {
-        let farms = LateGameSeat {
-            buildings: vec![(BuildingKind::Farm, count)],
+        let town = LateGameSeat {
+            buildings: vec![(BuildingKind::House, count)],
             radius,
             ..LateGameSeat::default()
         };
-        world.seed_late_game(player, center, &farms).unwrap()
+        world.seed_late_game(player, center, &town).unwrap()
     };
-    // His own farms are older and more than one message holds.
+    // His own houses are older and more than one message holds.
     let own = seed(
         PlayerId(0),
         TileCoord::new(400, 400),

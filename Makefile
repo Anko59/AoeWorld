@@ -118,8 +118,6 @@ LIGHT_GATE = $(LIGHT_FIND) $(DOCKER_RUN) $(LIGHT_PROGRAM)
   fmt \
   fmt-check \
   lint \
-  qa-validate \
-  qa-serve \
   repo-policy-check
 .PHONY: \
   tools \
@@ -327,13 +325,6 @@ perf-comment: orchestrator-tools
 
 perf-hardware-check: tools
 	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- perf-hardware-check
-
-qa-validate:
-	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- qa-validate
-
-qa-serve:
-	@$(MAKE) --no-print-directory orchestrator-tools browser-deps 1>&2
-	@$(RESOURCE_RUN) docker run --rm --init $(JOB_ENV) $(RESOURCE_CAP) -i --network host --user $(UID):$(GID) --group-add $(shell stat -L -c %g /var/run/docker.sock) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) -e AOE_QA_BASE_URL $(ROOT_MOUNTS) -v /var/run/docker.sock:/var/run/docker.sock -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness -- qa-serve
 
 # CI's static job runs these two halves as parallel legs.
 preflight-checks: disk-precheck

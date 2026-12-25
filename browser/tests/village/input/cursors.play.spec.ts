@@ -33,7 +33,7 @@ test("a completed farm offers work feedback and receives a farm order", async ({
   const commands = await inputFixture(
     page,
     info.project.name === "webgpu" ? "webgpu" : "webgl2",
-    [building(30, 5, 8197, 8188, 4, 900, true, 0, 175)],
+    [building(30, 5, 8197, 8188, 5, 900, true, 0, 175)],
   );
   await selectWorker(page);
   const farm = screen(8199, 8190);

@@ -40,6 +40,7 @@ mod market;
 pub(crate) use limits::MAX_ECONOMY_PLAYERS;
 pub use limits::{BUILDINGS_PER_PLAYER, WorldLimits};
 mod movement;
+pub(crate) use movement::{road_cost, road_pace, road_reach};
 mod navigation;
 mod trade;
 #[cfg(test)]

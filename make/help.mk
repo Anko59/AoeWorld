@@ -149,8 +149,6 @@ help:
 	@echo '  make perf-wasm-functions Report Binaryen metrics for each client function'
 	@echo '  make perf-baseline-propose Write a reviewable baseline proposal'
 	@echo '  make perf-comment   Post the informational CI performance comment on a pull request'
-	@echo '  make qa-validate     Validate reports/qa/session.json'
-	@echo '  make qa-serve        Serve restricted MCP browser tools on stdio'
 	@echo '  make release-build  Build local runtime images from clean dev with evidence'
 	@echo '  AOE_RELEASE_MANIFEST=... make release-verify  Verify a local release'
 	@echo '  AOE_RELEASE_CANDIDATE=... AOE_RELEASE_PREVIOUS=... make release-rehearse'

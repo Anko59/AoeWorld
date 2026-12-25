@@ -1,7 +1,7 @@
 // The page of the AI tournament (docs/site.md). It reads one file,
 // `results.json`, which the machine that plays the games keeps fresh on the
 // `ai-results` branch, and draws the view the address names.
-import { ago, empty, h, plural, seconds } from './dom.js';
+import { ago, empty, h, plural, seconds, SOURCE } from './dom.js';
 import { gamesView } from './games.js';
 import { agentsView, familiesView } from './groups.js';
 import { profileView } from './profile.js';
@@ -9,10 +9,6 @@ import { rankingView } from './ranking.js';
 import { setFamilies } from './shields.js';
 import { workshopView } from './workshop.js';
 
-const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
-const SOURCE = LOCAL
-  ? 'results.json'
-  : 'https://raw.githubusercontent.com/Anko59/AoeWorld/ai-results/results.json';
 const REFRESH_MS = 2 * 60 * 1000;
 /** The publisher writes at least every 20 minutes: past this it has stopped. */
 const SILENT_S = 45 * 60;

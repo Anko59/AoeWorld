@@ -8,6 +8,8 @@ mod budget;
 mod help;
 #[path = "vassal/ownership.rs"]
 mod ownership;
+#[path = "vassal/ring.rs"]
+mod ring;
 #[path = "vassal/roads.rs"]
 mod roads;
 #[path = "vassal/safety.rs"]

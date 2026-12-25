@@ -108,6 +108,39 @@ fn a_unit_on_the_shore_footprint_refuses_a_dock_until_it_leaves() {
     );
 }
 
+/// The way off a foundation is over water for a ship: asked for a tile a
+/// villager could stand on as well, it found none and stayed for good.
+#[test]
+fn a_ship_on_a_new_dock_foundation_leaves_by_water_and_the_dock_is_built() {
+    let mut world = coast();
+    world
+        .place_town_center(PlayerId(0), TileCoord::new(10, 10))
+        .unwrap();
+    let origin = site(&world);
+    let dock = order_dock(&mut world, origin);
+    let footprint = world.building(dock).unwrap().footprint;
+    let ship = (footprint.min.y..footprint.max.y)
+        .flat_map(|y| (footprint.min.x..footprint.max.x).map(move |x| TileCoord::new(x, y)))
+        .find_map(|tile| {
+            let at = WorldPosition::from_tile_center(tile).unwrap();
+            world
+                .spawn_kind(PlayerId(0), UnitKind::FishingShip, at)
+                .ok()
+        })
+        .expect("a ship fits on the water side of the dock");
+    advance(&mut world, 36 * 20);
+    let at = world.unit(ship).unwrap().position.tile_floor();
+    assert!(!footprint.contains(at), "the ship still stands at {at:?}");
+    assert!(
+        world
+            .unit_tile_passable(UnitKind::FishingShip, at, &|| false)
+            .unwrap(),
+        "the ship was put ashore at {at:?}"
+    );
+    assert!(world.building(dock).unwrap().is_complete());
+    assert_eq!(world.counters()["no_way_off_foundation"], 0);
+}
+
 #[test]
 fn shore_fisher_and_deep_fishing_ship_gather_and_deliver_at_dat_rates() {
     let mut world = coast();
@@ -270,6 +303,14 @@ fn site(world: &GameWorld) -> TileCoord {
 }
 
 fn build_dock(world: &mut GameWorld, origin: TileCoord) -> EntityId {
+    let dock = order_dock(world, origin);
+    advance(world, 36 * 20);
+    assert!(world.building(dock).unwrap().is_complete());
+    dock
+}
+
+/// A villager beside the site is told to build a dock there.
+fn order_dock(world: &mut GameWorld, origin: TileCoord) -> EntityId {
     let mut worker = None;
     for y in origin.y - 1..=origin.y + 3 {
         for x in origin.x - 1..=origin.x + 3 {
@@ -301,7 +342,7 @@ fn build_dock(world: &mut GameWorld, origin: TileCoord) -> EntityId {
         TileCoord::new(origin.x + 1, origin.y + 1),
         2,
     );
-    let dock = world
+    world
         .issue_build(
             PlayerId(0),
             &[worker.unwrap()],
@@ -309,8 +350,5 @@ fn build_dock(world: &mut GameWorld, origin: TileCoord) -> EntityId {
             origin,
             false,
         )
-        .unwrap();
-    advance(world, 36 * 20);
-    assert!(world.building(dock).unwrap().is_complete());
-    dock
+        .unwrap()
 }

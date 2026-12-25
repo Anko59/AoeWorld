@@ -22,8 +22,8 @@ pub use hierarchy::{NAVIGATION_FORMAT_VERSION, NavigationChunk, navigation_check
 pub use hierarchy::{NavigationSnapshot, NavigationStorage};
 pub use planner::{
     MAX_ROUTE_PLANNER_NODES, MAX_ROUTE_PLANNER_WORK, MAX_ROUTE_TILES, ROUTE_LEG_COMMIT_WORK,
-    ROUTE_LEG_PROGRESS_TILES, RouteOriginPocket, RoutePlanner, RoutePlannerPoll, RouteTerrain,
-    route_neighbor_clear,
+    ROUTE_LEG_PROGRESS_TILES, RoadWay, RouteOriginPocket, RoutePlanner, RoutePlannerPoll,
+    RouteTerrain, route_neighbor_clear,
 };
 pub use regions::{
     ANY_PLAYER, LandBucket, MapRegionGround, RegionChunk, RegionGround, RegionReachability,
@@ -332,6 +332,11 @@ fn walkable_with_overlay(
     terrain
         .route_walkable(overlay, tile, &|| false)
         .unwrap_or(false)
+}
+
+/// Walking cost of the straight way between two tiles on open ground.
+pub fn straight_cost(from: TileCoord, to: TileCoord) -> u64 {
+    heuristic(from, to)
 }
 
 fn heuristic(from: TileCoord, to: TileCoord) -> u64 {
