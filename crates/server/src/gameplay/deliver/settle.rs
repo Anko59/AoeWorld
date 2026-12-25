@@ -11,6 +11,10 @@ impl GameplayService {
     /// Sends each session what its last subscription still lacks. The world
     /// is only read and does not advance.
     pub(crate) async fn settle_paused(&self) {
+        // Its pages hold a note, nothing of this world.
+        if self.tape.noted().is_some() {
+            return;
+        }
         let world = self.world.read().await;
         let mut sessions = self.sessions.lock().await;
         // A camera that moved while its client was behind is answered by the

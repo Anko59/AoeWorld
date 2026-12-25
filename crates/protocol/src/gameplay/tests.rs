@@ -95,6 +95,23 @@ fn gameplay_collections_are_bounded() {
         };
         MAX_SUBSCRIBED_UNITS + 1
     ];
+    // A view of any size is sent whole: what one message cannot hold follows in a tick.
+    let view = ServerMessage::view((4, Tick(9)), &too_many, &[], &[]);
+    let [
+        ServerMessage::Snapshot { units: first, .. },
+        ServerMessage::Tick {
+            revision: 4,
+            tick: Tick(9),
+            changed_units: rest,
+            ..
+        },
+    ] = &view[..]
+    else {
+        panic!("one snapshot and one tick");
+    };
+    assert_eq!((first.len(), rest.len()), (MAX_SUBSCRIBED_UNITS, 1));
+    let small = ServerMessage::view((4, Tick(9)), &too_many[..2], &[], &[]);
+    assert_eq!(small.len(), 1);
     assert!(matches!(
         encode_server(&ServerMessage::Snapshot {
             revision: 1,
@@ -163,19 +180,3 @@ fn selection_orders_have_current_wire_and_bounded_unique_ids() {
 mod chat;
 mod diplomacy;
 mod relics;
-
-#[test]
-fn subscription_windows_cover_a_map_once() {
-    let side = MAX_SUBSCRIPTION_TILES;
-    let small = TileRect::from_xywh(0, 0, side, 3);
-    assert_eq!(subscription_windows(small).collect::<Vec<_>>(), [small]);
-    let wide: Vec<_> =
-        subscription_windows(TileRect::from_xywh(0, 0, side + 88, side + 1)).collect();
-    let expected = [
-        TileRect::from_xywh(0, 0, side, side),
-        TileRect::from_xywh(side, 0, 88, side),
-        TileRect::from_xywh(0, side, side, 1),
-        TileRect::from_xywh(side, side, 88, 1),
-    ];
-    assert_eq!(wide, expected);
-}

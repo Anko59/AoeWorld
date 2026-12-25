@@ -76,7 +76,7 @@ async fn a_recorded_ai_game_plays_again_tick_for_tick() {
     let rows = std::fs::read_to_string(folder.join("orders.jsonl")).unwrap();
     assert!(rows.contains("orders"), "the AIs gave orders");
 
-    let played = GameplayService::from_recorded_game(&folder, maps.path(), 0)
+    let played = GameplayService::from_recorded_game(&folder, maps.path())
         .await
         .unwrap();
     while let Clock::Step { .. } = played.clock().await {
@@ -93,7 +93,8 @@ async fn a_recorded_ai_game_plays_again_tick_for_tick() {
     assert_eq!(civilisations(&world), played_with);
 }
 
-/// Saves taken while a recorded game plays change nothing in it, and it plays on from any of them.
+/// Saves taken while a recorded game plays change nothing in it. It goes on from any of them, to its
+/// last tick, and says that it is only nearly the recorded game; from its start it is exactly that.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_recorded_game_goes_on_from_a_save_in_its_middle() {
     let maps = tempfile::tempdir().unwrap();
@@ -121,7 +122,7 @@ async fn a_recorded_game_goes_on_from_a_save_in_its_middle() {
             .await
             .unwrap();
         if saved {
-            game.save_every(400, &to.folder).await.unwrap();
+            game.save_every(405, &to.folder).await.unwrap();
         }
         for _ in 0..1500 {
             game.tick().await.unwrap();
@@ -133,19 +134,35 @@ async fn a_recorded_game_goes_on_from_a_save_in_its_middle() {
     assert_eq!(ends[0], ends[1], "saving changes nothing");
 
     let folder = games.path().join("true");
-    for (asked, from) in [(399, 0), (400, 400), (1100, 800), (9000, 1200)] {
-        let played = GameplayService::from_recorded_game(&folder, maps.path(), asked)
-            .await
-            .unwrap();
+    let from_save = |tick| GameplayService::from_save_of_recorded_game(&folder, maps.path(), tick);
+    assert!(from_save(404).await.is_err(), "no save by then");
+    for (asked, from) in [(405, 405), (1100, 810), (9000, 1215)] {
+        let played = from_save(asked).await.unwrap();
         assert_eq!(played.world.read().await.tick().0, from);
-        while let Clock::Step { .. } = played.clock().await {
-            played.tick().await;
-            played.check_playback().await;
-        }
-        assert_eq!(played.playback().unwrap().differs_at, None, "from {from}");
+        let state = played.playback().unwrap();
+        assert!(state.from_save);
+        assert_eq!(state.differs_at, Some(from));
+        play_out(&played).await;
         let world = played.world.read().await;
-        assert_eq!((world.tick(), world.canonical_hash()), ends[1]);
+        assert_eq!(world.tick(), ends[1].0);
+        assert_eq!(world.players().count(), plan.seats);
     }
+    let played = GameplayService::from_recorded_game(&folder, maps.path())
+        .await
+        .unwrap();
+    play_out(&played).await;
+    let state = played.playback().unwrap();
+    assert_eq!((state.from_save, state.differs_at), (false, None));
+    let world = played.world.read().await;
+    assert_eq!((world.tick(), world.canonical_hash()), ends[1]);
+}
+
+async fn play_out(played: &GameplayService) {
+    while let Clock::Step { .. } = played.clock().await {
+        played.tick().await;
+        played.check_playback().await;
+    }
+    assert!(played.playback().unwrap().ended);
 }
 
 /// Nobody plays in a recording, so whoever watches it holds the clock, also
@@ -176,7 +193,7 @@ async fn the_clock_of_a_persons_recorded_game_belongs_to_its_watchers() {
     service.finish_recording().await.unwrap();
     assert!(service.clock_is_a_persons().await);
 
-    let played = GameplayService::from_recorded_game(&folder, maps.path(), 0)
+    let played = GameplayService::from_recorded_game(&folder, maps.path())
         .await
         .unwrap();
     assert!(!played.clock_is_a_persons().await);
@@ -250,7 +267,7 @@ async fn watchers_of_a_game_on_a_part_of_a_map_get_the_ground_of_that_part() {
     };
     // The far corner of the part: no village's first look fetched it.
     let whole = served(3, 3).await;
-    state.play_recorded_game(&folder, 0).await.unwrap();
+    state.play_recorded_game(&folder, 0, false).await.unwrap();
     let part = served(3, 3).await;
 
     let played = state.gameplay.read().await.clone();

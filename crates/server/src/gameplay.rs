@@ -240,6 +240,11 @@ impl GameplayService {
             session.resource_revision = None;
             return;
         }
+        if let Some(note) = self.tape.noted() {
+            session.asked = Some(subscription);
+            note.show(session);
+            return;
+        }
         // A client that lost its place is still lost when its camera moves on.
         let whole = whole || session.asked_whole;
         let later = !whole && self.left_to_tick(session);

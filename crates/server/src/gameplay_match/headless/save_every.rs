@@ -54,7 +54,7 @@ impl HeadlessMatch {
         }
         if let Some((_, notes)) = kept.notes.as_mut().filter(|k| tick.is_multiple_of(k.0)) {
             let written = match self.gameplay.note().await {
-                Ok(note) => notes.write(tick, &note),
+                Ok(note) => notes.write(&note),
                 Err(error) => Err(error),
             };
             if let Err(error) = written {

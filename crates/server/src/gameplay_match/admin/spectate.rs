@@ -53,11 +53,13 @@ pub(super) struct Seek {
     /// Shows the note of the map taken by then, and leaves the game where it stands.
     #[serde(default)]
     noted: bool,
+    /// Goes on from the last save before that tick: soon there, but only nearly the recorded game.
+    #[serde(default)]
+    saved: bool,
 }
 
 /// `POST /spectate/seek`: shows a recorded game at another tick. Forward, the
-/// clock runs there, also while paused; back, or past a later save of the game,
-/// it goes on from the last save before that tick, once at a time.
+/// clock runs there, also while paused; back, it starts again, once at a time.
 pub(super) async fn seek(
     State(state): State<AppState>,
     Json(request): Json<Seek>,
@@ -80,12 +82,18 @@ pub(super) async fn seek(
             .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?
             .map_err(|error| (StatusCode::NOT_FOUND, error))?
             .ok_or((StatusCode::NOT_FOUND, "no note by then".to_owned()))?;
-        service.show_note(&note).await;
+        service.show_note(note).await;
         return Ok(StatusCode::NO_CONTENT);
     }
     let now = service.world.read().await.tick().0;
-    let nearer = crate::replay::save_before(&folder, now, request.tick);
-    if request.tick >= now && nearer.is_none() {
+    let ahead = request.tick >= now;
+    let on = if request.saved {
+        ahead && crate::replay::save_before(&folder, now, request.tick).is_none()
+    } else {
+        // What went on from a save is never the recorded game again.
+        ahead && !service.playback().is_some_and(|played| played.from_save)
+    };
+    if on {
         service.play_to(request.tick);
     } else {
         let Some(alone) = service.restart() else {
@@ -95,7 +103,8 @@ pub(super) async fn seek(
         // A task of its own: a page that leaves does not end it half-way.
         tokio::spawn(async move {
             let _alone = alone;
-            state.play_recorded_game(&folder, request.tick).await
+            let (tick, saved) = (request.tick, request.saved);
+            state.play_recorded_game(&folder, tick, saved).await
         })
         .await
         .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?

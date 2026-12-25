@@ -45,7 +45,7 @@ mod resources;
 pub use rally::{RallyPoint, RallyTarget};
 mod wildlife;
 pub use economy::*;
-pub use fog::{FogDelta, FogError, FogState, subscription_windows};
+pub use fog::{FogDelta, FogError, FogState};
 pub use projectiles::{ProjectileKind, ProjectileState};
 pub use resources::{MAX_RESOURCE_CACHE, MAX_RESOURCE_CHANGES, ResourceAmount, ResourceState};
 pub use wildlife::*;

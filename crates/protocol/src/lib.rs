@@ -12,7 +12,7 @@ pub use gameplay::{
     DiplomacySeat, DiplomacyView, DiplomaticStance, ScoreboardSeat, valid_diplomacy_name,
 };
 pub use gameplay::{AnimalKind, AnimalState, AnimalTask, MAX_ANIMALS};
-pub use gameplay::{CombatStance, FogDelta, FogError, FogState, Formation, subscription_windows};
+pub use gameplay::{CombatStance, FogDelta, FogError, FogState, Formation};
 pub use gameplay::{
     GroundRelic, MAX_RELICS, MonasteryRelics, RelicAction, RelicVictory, RelicView,
 };

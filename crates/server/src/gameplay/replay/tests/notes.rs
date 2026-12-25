@@ -1,9 +1,39 @@
 use super::*;
+use crate::gameplay::Access;
 use crate::{HeadlessMatch, HeadlessPlan};
-use aoe_core::Tick;
+use tokio::sync::mpsc;
 
-fn snapshot(note: &[Message]) -> (u64, Tick, usize) {
-    note.iter()
+/// Room for one view and the Welcome before it.
+const ROOM: usize = 64;
+
+async fn started(maps: &Path, side: u32, seats: usize) -> HeadlessMatch {
+    let plan = HeadlessPlan {
+        package_directory: maps.to_owned(),
+        map_hash: HeadlessMatch::store_square_package(maps, side, 5).unwrap(),
+        seats,
+        seed: 5,
+        late_game_percent: None,
+        record_orders: false,
+        human: false,
+    };
+    HeadlessMatch::start(&plan).await.unwrap()
+}
+
+/// A page that connects and looks at `region`: its messages after the first view, and its session.
+async fn page(service: &GameplayService, region: TileRect) -> (mpsc::Receiver<Message>, u64) {
+    let (sender, told) = mpsc::channel(ROOM);
+    let joined = service.register_access(Access::Spectate, sender).await;
+    let (session, _) = joined.unwrap();
+    service.subscribe(session, 7, region, false).await;
+    (told, session)
+}
+
+fn read(told: &mut mpsc::Receiver<Message>) -> Vec<Message> {
+    std::iter::from_fn(|| told.try_recv().ok()).collect()
+}
+
+fn snapshot(view: &[Message]) -> (u64, Tick, usize) {
+    view.iter()
         .find_map(|message| match message {
             Message::Snapshot {
                 revision,
@@ -16,25 +46,17 @@ fn snapshot(note: &[Message]) -> (u64, Tick, usize) {
         .unwrap()
 }
 
-/// A noted game is the same game, and a page of a server that stands still is shown any note of it.
+/// A noted game is the same game, and a page of a server that stands still is shown any note of it,
+/// earlier or later than the one before, then the game again.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_page_is_shown_the_noted_map_without_the_game_being_played() {
     let maps = tempfile::tempdir().unwrap();
     let games = tempfile::tempdir().unwrap();
-    let plan = HeadlessPlan {
-        package_directory: maps.path().to_owned(),
-        map_hash: HeadlessMatch::store_square_package(maps.path(), 128, 5).unwrap(),
-        seats: 2,
-        seed: 5,
-        late_game_percent: None,
-        record_orders: false,
-        human: false,
-    };
     let folder = games.path().join("notes");
     let mut ends = Vec::new();
     let mut units = 0;
     for noted in [false, true] {
-        let game = HeadlessMatch::start(&plan).await.unwrap();
+        let game = started(maps.path(), 128, 2).await;
         if noted {
             game.note_every(100, &folder).await.unwrap();
         }
@@ -48,57 +70,64 @@ async fn a_page_is_shown_the_noted_map_without_the_game_being_played() {
     assert_eq!(ends[0], ends[1], "taking notes changes nothing");
     assert!(note_at(&folder, 99).unwrap().is_none());
     let early = note_at(&folder, 399).unwrap().unwrap();
-    assert_eq!(snapshot(&early).1, Tick(300));
+    assert_eq!(early.tick, Tick(300));
     let last = note_at(&folder, 9000).unwrap().unwrap();
-    assert_eq!(snapshot(&last), (1, Tick(600), units));
-    assert!(last.iter().any(|m| matches!(m, Message::Holdings { .. })));
+    assert_eq!((last.tick, last.units.len()), (Tick(600), units));
 
-    let still = HeadlessMatch::start(&plan).await.unwrap();
+    let still = started(maps.path(), 128, 2).await;
     let service = still.gameplay();
-    let (sender, mut told) = mpsc::channel(VIEW_MESSAGES);
-    let joined = service.register_access(Access::Spectate, sender).await;
-    let (page, _) = joined.unwrap();
     let whole = TileRect::from_xywh(0, 0, 128, 128);
-    service.subscribe(page, 7, whole, false).await;
-    while told.try_recv().is_ok() {}
-    service.show_note(&last).await;
-    let shown: Vec<_> = std::iter::from_fn(|| told.try_recv().ok()).collect();
+    let (mut told, _) = page(service, whole).await;
+    let live = snapshot(&read(&mut told)).2;
+
+    // The page held the game: it connects again, and what it asks for then is the note.
+    service.show_note(last).await;
+    assert!(told.recv().await.is_none());
+    let (mut told, session) = page(service, whole).await;
+    let shown = read(&mut told);
     assert_eq!(snapshot(&shown), (7, Tick(600), units));
+    assert!(shown.iter().any(|m| matches!(m, Message::Holdings { .. })));
+    // Moving the camera, and the clock of the game that stands, leave it at the note.
+    service.settle_paused().await;
+    assert!(read(&mut told).is_empty());
+    service.subscribe(session, 8, whole, false).await;
+    assert_eq!(snapshot(&read(&mut told)), (8, Tick(600), units));
+
+    // An earlier note: again a new connection. A later one after it: the same page.
+    service.show_note(early.clone()).await;
+    assert!(told.recv().await.is_none());
+    let (mut told, _) = page(service, whole).await;
+    assert_eq!(snapshot(&read(&mut told)).1, Tick(300));
+    service.show_note(early).await;
+    assert_eq!(snapshot(&read(&mut told)).1, Tick(300));
+
+    service.end_note().await;
+    assert!(told.recv().await.is_none());
+    let (mut told, _) = page(service, whole).await;
+    assert_eq!(snapshot(&read(&mut told)), (7, Tick(0), live));
 }
 
-/// A map wider than one page is noted in windows: a page on the seam is shown both sides of it once.
+/// A map wider than a page may ask for is noted whole, and each page is shown its own part, once.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_page_on_the_seam_of_two_windows_is_shown_both_sides() {
+async fn a_page_is_shown_its_own_part_of_a_wide_map() {
     let maps = tempfile::tempdir().unwrap();
-    let plan = HeadlessPlan {
-        package_directory: maps.path().to_owned(),
-        map_hash: HeadlessMatch::store_square_package(maps.path(), 640, 5).unwrap(),
-        seats: 4,
-        seed: 5,
-        late_game_percent: None,
-        record_orders: false,
-        human: false,
-    };
-    let game = HeadlessMatch::start(&plan).await.unwrap();
+    let game = started(maps.path(), 640, 4).await;
     let service = game.gameplay();
     let note = service.note().await.unwrap();
-    let windows = note
-        .iter()
-        .filter(|m| matches!(m, Message::Snapshot { .. }));
-    assert_eq!(windows.count(), 4);
     let world = service.world.read().await;
-    let whole = TileRect::from_xywh(0, 0, 640, 640);
-    let seen = seen_from(&note, whole);
-    let Some(Message::Snapshot {
-        units, buildings, ..
-    }) = seen.iter().find(|m| matches!(m, Message::Snapshot { .. }))
-    else {
-        panic!("no snapshot");
-    };
-    assert_eq!(units.len(), world.units().count());
-    assert_eq!(buildings.len(), world.buildings().count());
-    let unit = world.units().next().unwrap().position.tile_floor();
-    let near = seen_from(&note, TileRect::from_xywh(unit.x, unit.y, 1, 1));
-    assert!(snapshot(&near).2 >= 1);
-    assert!(snapshot(&near).2 < units.len());
+    assert_eq!(note.units.len(), world.units().count());
+    assert_eq!(note.buildings.len(), world.buildings().count());
+    assert_eq!(note.animals.len(), world.animals().count());
+    // Two halves of the map show every unit and animal once.
+    let halves = [(0, 320), (320, 320)].map(|(x, wide)| {
+        let half = note.seen_from(3, TileRect::from_xywh(x, 0, wide, 640));
+        let animals = half.iter().find_map(|m| match m {
+            Message::WildlifeState { animals, .. } => Some(animals.len()),
+            _ => None,
+        });
+        (snapshot(&half).2, animals.unwrap())
+    });
+    assert_eq!(halves[0].0 + halves[1].0, note.units.len());
+    assert_eq!(halves[0].1 + halves[1].1, note.animals.len());
+    assert!(halves.iter().all(|half| half.0 > 0 && half.1 > 0));
 }

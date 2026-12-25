@@ -239,21 +239,24 @@ impl GameReader {
     /// world at `tick` when it was written down. None when the file does not reach `tick` yet.
     pub(crate) fn skip_to(&mut self, tick: u64) -> Result<Option<PlayedTick>> {
         let mut at = PlayedTick::default();
-        while self.reached < tick {
+        while self.reached < tick && !self.ended {
             let Some(row) = self.read_row()? else {
                 return Ok(None);
             };
+            if let GameRow::Reached { tick, .. } | GameRow::End { tick } = &row {
+                self.reached = *tick;
+                self.ended = matches!(row, GameRow::End { .. });
+            }
             match row {
-                GameRow::Reached { tick: to, hash } => {
-                    self.reached = to;
-                    at.hash = hash.filter(|_| to == tick);
-                }
+                GameRow::Reached { tick: to, hash } if to == tick => at.hash = hash,
+                // A mark says how far the game is only now and then: what it closes lies on both
+                // sides of `tick`.
+                row if row.step() >= tick => self.ahead.push_back(row),
                 GameRow::Views { views, .. } => at.views = Some(views),
-                GameRow::End { .. } => return Ok(None),
                 _ => {}
             }
         }
-        Ok((self.reached == tick).then_some(at))
+        Ok((self.reached >= tick).then_some(at))
     }
 
     /// Everything of the step from `tick`, or why there is none (yet).

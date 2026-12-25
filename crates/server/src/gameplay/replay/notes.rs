@@ -1,24 +1,135 @@
-//! Notes of the whole map, taken while a game plays: what a spectator's page far out is sent at that
-//! tick, in the page's own messages. Later any page shows them without the game being played again
-//! (docs/spectator.md).
+//! Notes of the whole map, taken while a game plays: what a spectator far out sees at that tick.
+//! Later any page shows them without the game being played again (docs/spectator.md).
 use super::Result;
 use crate::GameplayService;
-use crate::gameplay::{Access, economy::overlaps};
-use aoe_core::TileRect;
-use aoe_protocol::{GameplayServerMessage as Message, subscription_windows};
+use crate::gameplay::{Session, Slot, sight::Sight};
+use crate::gameplay::{
+    diplomacy, economy, fanout::subscription::Delivery, minimap, relics, wildlife,
+};
+use aoe_core::{Tick, TileRect};
+use aoe_protocol::{
+    AnimalState, FogState, GameplayBuildingState, GameplayPlayerState,
+    GameplayServerMessage as Message, GameplayUnitState, ProjectileState,
+};
+use aoe_simulation::GameWorld;
 use flate2::{Compression, read::GzDecoder, write::GzEncoder};
+use serde::{Deserialize, Serialize};
 use std::{
     fs::File,
     io::{Read, Seek, SeekFrom, Write},
     path::Path,
+    sync::Arc,
 };
-use tokio::sync::mpsc;
 
 const NOTES: &str = "map.notes";
-/// More messages than one view of the whole map has.
-const VIEW_MESSAGES: usize = 1024;
 
-/// Writes notes one after the other: tick, length, then the messages, packed. A game that is killed
+/// All a spectator can see of a world at one tick.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Note {
+    tick: Tick,
+    units: Vec<GameplayUnitState>,
+    buildings: Vec<GameplayBuildingState>,
+    animals: Vec<AnimalState>,
+    projectiles: Vec<ProjectileState>,
+    /// The first seat, whose panel a spectator starts with.
+    players: Vec<GameplayPlayerState>,
+    /// What belongs to no place: land, scores, small map, relics.
+    everywhere: Vec<Message>,
+}
+
+impl Note {
+    /// Reads the world only: no page watches, so the game stays the same.
+    fn of(world: &GameWorld, slots: &[Slot]) -> Option<Self> {
+        let first = slots.first()?;
+        let config = world.config();
+        let whole = TileRect::from_xywh(0, 0, config.width_tiles, config.height_tiles);
+        let player = first.player;
+        let sight = Sight { player, all: true };
+        let tick = world.tick();
+        let units = economy::query_units(world, whole, first.primary_unit_id, sight);
+        let state = |unit| economy::unit_state(world, unit).for_viewer(player);
+        let (buildings, _) = economy::first_buildings(world, sight, whole, false, usize::MAX);
+        let land = world.land_control_seen(player, true);
+        let scores = diplomacy::scores::Scores::new(world, slots);
+        let seats = diplomacy::view(world, slots, player, 0, false, Some(&scores));
+        let found = relics::view(world, sight, 0, whole, relics::markers(world));
+        let mut everywhere = vec![
+            economy::holdings::message(&land, 0, tick),
+            diplomacy::replacement(player, 0, seats.as_ref()),
+            minimap::overview(world, sight),
+        ];
+        everywhere.extend(found.map(Message::Relics));
+        Some(Self {
+            tick,
+            units: units.iter().map(state).collect(),
+            buildings: buildings.into_values().collect(),
+            animals: wildlife::animals(world, whole, sight),
+            projectiles: wildlife::projectiles(world, whole, sight),
+            players: economy::player(world, player).into_iter().collect(),
+            everywhere,
+        })
+    }
+
+    /// This note as the answer to the view of `region` a page asked for as `revision`.
+    fn seen_from(&self, revision: u64, region: TileRect) -> Vec<Message> {
+        let tick = self.tick;
+        let here = |at: aoe_core::WorldPosition| region.contains(at.tile_floor());
+        let within = |b: &&GameplayBuildingState| economy::overlaps(b.footprint, region);
+        let units = self.units.iter().filter(|u| here(u.position));
+        let buildings = self.buildings.iter().filter(within);
+        let mut shown = Message::view(
+            (revision, tick),
+            &units.copied().collect::<Vec<_>>(),
+            &self.players,
+            &buildings.cloned().collect::<Vec<_>>(),
+        );
+        // Before the animals and relics: it says whose view they are remembered for.
+        shown.push(Message::FogState(FogState {
+            revision,
+            tick,
+            region,
+            disabled: true,
+            tiles: Vec::new(),
+            overview: Vec::new(),
+        }));
+        let animals = self.animals.iter().filter(|a| here(a.position));
+        shown.push(Message::WildlifeState {
+            revision,
+            tick,
+            animals: animals.copied().collect(),
+        });
+        let flying = self.projectiles.iter();
+        let flying = flying.filter(|p| here(p.from) || here(p.to));
+        shown.push(Message::Projectiles {
+            revision,
+            tick,
+            projectiles: flying.copied().collect(),
+        });
+        for message in &self.everywhere {
+            let mut message = message.clone();
+            match &mut message {
+                Message::Holdings { revision: of, .. } => *of = revision,
+                Message::Relics(view) => view.revision = revision,
+                Message::Diplomacy(view) => view.revision = revision,
+                _ => {}
+            }
+            shown.push(message);
+        }
+        shown
+    }
+
+    /// Sends a page its part, when it said where it looks.
+    pub(in crate::gameplay) fn show(&self, session: &mut Session) {
+        if let Some(asked) = session.asked {
+            let view = self.seen_from(asked.revision, asked.region);
+            let delivery = &mut session.subscription_delivery;
+            // A page that is gone is taken off by its own connection.
+            Delivery::offer(delivery, &session.sender, Box::new(view.into_iter()));
+        }
+    }
+}
+
+/// Writes notes one after the other: tick, length, then the note, packed. A game that is killed
 /// leaves whole notes and at most one torn one.
 pub(crate) struct NoteWriter(File);
 
@@ -28,20 +139,20 @@ impl NoteWriter {
         Ok(Self(File::create_new(folder.join(NOTES))?))
     }
 
-    pub(crate) fn write(&mut self, tick: u64, messages: &[Message]) -> Result<()> {
+    pub(crate) fn write(&mut self, note: &Note) -> Result<()> {
         let mut packed = GzEncoder::new(Vec::new(), Compression::fast());
-        packed.write_all(&postcard::to_allocvec(messages)?)?;
+        packed.write_all(&postcard::to_allocvec(note)?)?;
         let packed = packed.finish()?;
-        let mut note = tick.to_le_bytes().to_vec();
-        note.extend(u32::try_from(packed.len())?.to_le_bytes());
-        note.extend(packed);
-        self.0.write_all(&note)?;
+        let mut row = note.tick.0.to_le_bytes().to_vec();
+        row.extend(u32::try_from(packed.len())?.to_le_bytes());
+        row.extend(packed);
+        self.0.write_all(&row)?;
         Ok(())
     }
 }
 
 /// The last note of `folder` not after `tick`.
-pub(crate) fn note_at(folder: &Path, tick: u64) -> Result<Option<Vec<Message>>> {
+pub(crate) fn note_at(folder: &Path, tick: u64) -> Result<Option<Note>> {
     let mut file = File::open(folder.join(NOTES))?;
     let size = file.metadata()?.len();
     let (mut at, mut found) = (0, None);
@@ -66,116 +177,34 @@ pub(crate) fn note_at(folder: &Path, tick: u64) -> Result<Option<Vec<Message>>> 
     Ok(Some(postcard::from_bytes(&bytes)?))
 }
 
-/// The message as an answer to the view a page asked for as `revision`.
-fn answering(mut message: Message, asked: u64) -> Message {
-    match &mut message {
-        Message::Snapshot { revision, .. }
-        | Message::WildlifeState { revision, .. }
-        | Message::Projectiles { revision, .. }
-        | Message::Holdings { revision, .. }
-        | Message::MoveQueues { revision, .. }
-        | Message::HierarchyAlerts { revision, .. } => *revision = asked,
-        Message::FogState(fog) => fog.revision = asked,
-        Message::Relics(view) => view.revision = asked,
-        Message::Diplomacy(view) => view.revision = asked,
-        _ => {}
-    }
-    message
-}
-
-/// What of a note a page looking at `region` is shown: one snapshot, made of every window the region
-/// touches, and what belongs to no place. Fog stays as the page has it: a spectator sees all.
-fn seen_from(note: &[Message], region: TileRect) -> Vec<Message> {
-    let mut shown = Vec::new();
-    let mut whole: Option<usize> = None;
-    let mut known = std::collections::BTreeSet::new();
-    for message in note {
-        let Message::Snapshot {
-            units, buildings, ..
-        } = message
-        else {
-            if !matches!(message, Message::FogState(_)) {
-                shown.push(message.clone());
-            }
-            continue;
-        };
-        let units = units
-            .iter()
-            .filter(|unit| region.contains(unit.position.tile_floor()))
-            .cloned();
-        // A building on the seam of two windows is in both.
-        let buildings: Vec<_> = buildings
-            .iter()
-            .filter(|b| overlaps(b.footprint, region) && known.insert(b.id))
-            .cloned()
-            .collect();
-        if let Some(Message::Snapshot {
-            units: all,
-            buildings: standing,
-            ..
-        }) = whole.and_then(|at| shown.get_mut(at))
-        {
-            all.extend(units);
-            standing.extend(buildings);
-            continue;
-        }
-        let units = units.collect();
-        let mut first = message.clone();
-        if let Message::Snapshot {
-            units: all,
-            buildings: standing,
-            ..
-        } = &mut first
-        {
-            (*all, *standing) = (units, buildings);
-        }
-        whole = Some(shown.len());
-        shown.push(first);
-    }
-    shown
-}
-
 impl GameplayService {
-    /// What a spectator of the whole map is sent now. It comes and goes between two ticks, so the
-    /// match never has a watcher.
-    pub(crate) async fn note(&self) -> Result<Vec<Message>> {
-        let (sender, mut told) = mpsc::channel(VIEW_MESSAGES);
-        let joined = self.register_access(Access::Spectate, sender).await;
-        let (session, _) = joined.map_err(|_| "nobody can watch this match")?;
-        let config = self.world.read().await.config();
-        let whole = TileRect::from_xywh(0, 0, config.width_tiles, config.height_tiles);
-        let mut note = Vec::new();
-        let mut windows = 0;
-        for window in subscription_windows(whole) {
-            windows += 1;
-            self.subscribe(session, windows, window, false).await;
-            let view = std::iter::from_fn(|| told.try_recv().ok());
-            // What is not of one place comes with every window; once is enough.
-            note.extend(view.filter(|m| windows == 1 || matches!(m, Message::Snapshot { .. })));
-        }
-        self.disconnect(session).await;
-        let seen = note
-            .iter()
-            .filter(|m| matches!(m, Message::Snapshot { .. }));
-        if seen.count() as u64 != windows {
-            return Err("a part of the map holds more units than one page may be sent".into());
-        }
-        Ok(note)
+    pub(crate) async fn note(&self) -> Result<Note> {
+        let world = self.world.read().await;
+        Ok(Note::of(&world, &self.slots).ok_or("a match without seats has no watchers")?)
     }
 
-    /// Sends a note to every page that watches, in place of what it was shown.
-    pub(crate) async fn show_note(&self, note: &[Message]) {
-        let pages: Vec<_> = {
-            let sessions = self.sessions.lock().await;
-            let asked = |s: &crate::gameplay::Session| Some((s.sender.clone(), s.subscription?));
-            sessions.values().filter_map(asked).collect()
-        };
-        for (page, asked) in pages {
-            for message in seen_from(note, asked.region) {
-                if page.send(answering(message, asked.revision)).await.is_err() {
-                    break;
-                }
+    /// Shows every page `note` in place of the game, which stands still, until the game goes on. A
+    /// page takes only what is newer than what it has, so for the first note, and for an earlier one,
+    /// the pages connect again, which they do by themselves.
+    pub(crate) async fn show_note(&self, note: Note) {
+        let note = Arc::new(note);
+        let mut sessions = self.sessions.lock().await;
+        let before = self.tape.show(Some(note.clone()));
+        if before.is_some_and(|before| before.tick <= note.tick) {
+            for session in sessions.values_mut() {
+                note.show(session);
             }
+        } else {
+            sessions.clear();
+        }
+    }
+
+    /// Before the game goes on: pages that hold a note connect again and see the game.
+    pub(super) async fn end_note(&self) {
+        if self.tape.noted().is_some() {
+            let mut sessions = self.sessions.lock().await;
+            self.tape.show(None);
+            sessions.clear();
         }
     }
 }

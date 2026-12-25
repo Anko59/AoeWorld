@@ -38,14 +38,20 @@ line names.
 - Saves in its middle: `--save-every 3000 --save-to <the recording's folder>` also
   saves the game every five minutes, as ordinary saves named by their tick
   (`…-t3000.save`). They change nothing in the game.
-- Notes of the whole map: `--note-every 100` with `--save-to` writes what a page
-  far out is sent into `map.notes`. `POST /spectate/seek` with `{"tick": 9000,
-  "noted": true}` shows a page that note while the game stands still: a film of
-  the map needs no second play. It is taken in windows of 512
-  tiles, the most a page may ask for, and each page is shown its own part.
-- Move through it: *Go there* goes on from the last save before that minute, or
-  from where the game is when that is nearer, and runs from there as fast as the
-  server can.
+- Notes of the whole map: `--note-every 100` with `--save-to` writes what a
+  spectator far out sees into `map.notes`. `POST /spectate/seek` with `{"tick":
+  9000, "noted": true}` shows every page that note while the game stands still: a
+  film of the map needs no second play. The pages stay at the note, wherever
+  their cameras go, until the game goes on. They connect again before the first
+  note, before an earlier one and when the game goes on. A note does not hold
+  how much wood or gold is left.
+- Move through it: *Go there* runs forward to a minute as fast as the server
+  can. Going back starts again from the save.
+- Soon near a minute: `POST /spectate/seek` with `{"tick": 9000, "saved": true}`
+  goes on from the last save before that tick. Every unit has its place and its
+  job there, but a save does not hold the middle of a step, so from then on the
+  game is only nearly the recorded one: a fight can end otherwise. The panel says
+  so, and `recorded.from_save` in `GET /spectate`.
 
 ## Films
 
