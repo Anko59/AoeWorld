@@ -1,8 +1,7 @@
-use super::{Client, availability, building_ui, owner};
-use aoe_protocol::{
-    BuildingKind, ConstructionState, GameplayClientMessage as Message, GameplayPlayerState,
-    ResearchDiscount, Tech, UnitKind,
-};
+//! Units and buildings only the seated civilisation's installation knows.
+//! Technologies are not here: imported ones are rows of the one technology list.
+use super::{Client, building_ui, owner};
+use aoe_protocol::{BuildingKind, GameplayPlayerState, UnitKind};
 use aoe_simulation::civilisation::{PriceTarget, unit_production_price};
 use js_sys::Array;
 use wasm_bindgen::{JsValue, prelude::wasm_bindgen};
@@ -94,22 +93,10 @@ pub(super) fn install_catalog() {
             );
         }
     }
-    for (tech, r) in &mine.research {
-        insert(
-            2,
-            *tech as u16,
-            &r.name,
-            r.native_id,
-            mine.prices().research_price(*tech, 0, r.cost),
-            false,
-            [false; 2],
-            0,
-        );
-    }
     native_catalog(&rows);
 }
 
-pub(super) fn update_prices(researched: u128, discounts: &[ResearchDiscount]) {
+pub(super) fn update_prices(researched: u128) {
     let view = building_ui::content::native_roster();
     let Some(own) = view.as_ref().and_then(|view| view.owner()) else {
         return;
@@ -136,18 +123,6 @@ pub(super) fn update_prices(researched: u128, discounts: &[ResearchDiscount]) {
                 .price(PriceTarget::Building(*kind), researched, building.cost),
         );
     }
-    for (tech, research) in &own.research {
-        append(
-            2.0,
-            *tech as u16,
-            availability::discounted(
-                own.prices()
-                    .research_price(*tech, researched, research.cost),
-                discounts,
-                *tech as u8,
-            ),
-        );
-    }
     native_prices(&rows);
 }
 
@@ -158,7 +133,7 @@ pub(super) fn update(
     builders: bool,
 ) {
     let view = building_ui::content::native_roster();
-    let Some((own, player)) = view.as_ref().and_then(|v| v.owner()).zip(player) else {
+    let Some((own, _)) = view.as_ref().and_then(|v| v.owner()).zip(player) else {
         native_actions(&[]);
         return;
     };
@@ -170,7 +145,7 @@ pub(super) fn update(
             actions.extend([1.0, f64::from(kind as u8), if enabled { 1.0 } else { 11.0 }]);
         }
     }
-    if let Some(site) = building.filter(|b| b.player == owner(client)) {
+    if building.is_some_and(|b| b.player == owner(client)) {
         for &(kind, _) in &own.units {
             let kind = UnitKind::from_code(kind as u16).unwrap_or(UnitKind::Villager);
             let code = super::super::production::availability(client, kind).number();
@@ -178,57 +153,6 @@ pub(super) fn update(
                 actions.extend([0.0, f64::from(kind as u16), code]);
             }
         }
-        let queued = client
-            .village
-            .buildings
-            .iter()
-            .filter(|site| site.player == owner(client))
-            .flat_map(|site| site.queued_technologies())
-            .fold(0, |mask, tech| mask | tech.bit());
-        for (tech, row) in &own.research {
-            if site.kind as u8 != row.site as u8
-                || player.researched & tech.bit() != 0
-                || (player.age as u8) < row.age as u8
-                || row
-                    .requirement
-                    .is_some_and(|required| !required.met(player.researched))
-            {
-                continue;
-            }
-            let r = if site.construction != ConstructionState::Complete {
-                availability::Availability::Construction
-            } else if queued & tech.bit() != 0 {
-                availability::Availability::ResearchBusy
-            } else if site.production_queue.len() >= aoe_protocol::MAX_PRODUCTION_QUEUE {
-                availability::Availability::QueueFull
-            } else {
-                let price = availability::discounted(
-                    own.prices()
-                        .research_price(*tech, player.researched, row.cost),
-                    &player.research_discounts,
-                    *tech as u8,
-                );
-                availability::cost(player.stockpile, building_ui::stock(price))
-            };
-            actions.extend([2.0, f64::from(*tech as u8), r.number()]);
-        }
     }
     native_actions(&actions);
-}
-
-pub(super) fn research(client: &mut Client, code: u8) {
-    let Some(tech) = Tech::from_code(code).filter(|tech| tech.is_imported()) else {
-        return;
-    };
-    let Some(building) =
-        super::super::production::selected(client).filter(|b| b.player == owner(client))
-    else {
-        return;
-    };
-    let message = Message::ResearchOrder {
-        sequence: client.next_sequence,
-        building_id: building.id,
-        tech,
-    };
-    super::send(client, message);
 }

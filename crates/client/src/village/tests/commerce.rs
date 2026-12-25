@@ -62,6 +62,39 @@ fn research_goes_to_the_idle_town_center_not_the_first_busy_one() {
 }
 
 #[wasm_bindgen_test]
+fn an_imported_technology_appears_in_the_far_view_report() {
+    use crate::building_ui::content;
+    use aoe_simulation::civilisation::{CivilisationRules, ImportedResearch, ResearchBaseline};
+
+    let tech = aoe_simulation::Tech::from_imported_slot(0).unwrap();
+    let mut civ = CivilisationRules::new(1);
+    civ.add_imported_research(
+        tech,
+        ImportedResearch {
+            native_id: 1401,
+            name: "Keen Arrows".into(),
+            site: aoe_simulation::BuildingKind::Castle,
+            age: aoe_simulation::Age::Dark,
+            baseline: ResearchBaseline {
+                cost: Default::default(),
+                seconds: 1,
+                requirement: None,
+            },
+            upgrades: Vec::new(),
+        },
+    );
+    let words = aoe_simulation::browser_content_for(Some(&civ));
+    let seated = aoe_simulation::BrowserContent::decode(&words).unwrap();
+    let mut castle = building(1);
+    castle.kind = aoe_protocol::BuildingKind::Castle;
+    let old = content::replace_seat_rules(Some(std::sync::Arc::new(seated)));
+    let v = report(&[castle], Some(&player()), PlayerId(0), u32::MAX);
+    content::replace_seat_rules(old);
+    let at = 4 + tech as usize * 2;
+    assert_eq!((v[at], v[at + 1]), (1.0, 1.0));
+}
+
+#[wasm_bindgen_test]
 fn unit_report_is_independent_of_selection_and_names_missing_producers() {
     let tc = building(1);
     let player = player();

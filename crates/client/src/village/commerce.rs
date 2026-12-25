@@ -4,10 +4,10 @@ use super::{Client, construction, owner, production};
 use crate::building_ui::{self, availability};
 use aoe_core::PlayerId;
 use aoe_protocol::{
-    BuildingKind, ConstructionState, GameplayBuildingState, GameplayPlayerState, UnitKind,
+    BuildingKind, ConstructionState, GameplayBuildingState, GameplayPlayerState, Tech, UnitKind,
 };
 
-/// Market id (-1 none), wood/food/stone prices, then per technology its
+/// Market id (-1 none), wood/food/stone prices, then per technology code its
 /// availability code and the building that would research it (-1 none), then
 /// per unit kind (`UnitKind` order) the best availability code over all owned
 /// buildings that can train it: 1 when one could train it now, 11 when no owned
@@ -21,7 +21,7 @@ pub(super) fn report<'a>(
 ) -> Vec<f64> {
     let mut market = None;
     let mut researching: aoe_protocol::TechMask = 0;
-    let mut candidate: [Option<&GameplayBuildingState>; 32] = [None; 32];
+    let mut candidate: [Option<&GameplayBuildingState>; 256] = [None; 256];
     // For completed owned sites, training depends only on the kind (including
     // imported kinds), a full queue and an existing or queued Steward.
     // Research still considers each actual queue and building id below.
@@ -48,10 +48,7 @@ pub(super) fn report<'a>(
             market = Some(b.id);
         }
         // Shorter queues start research sooner.
-        if b.kind.is_imported() {
-            continue;
-        }
-        let slot = &mut candidate[(b.kind as usize) & 31];
+        let slot = &mut candidate[b.kind as usize];
         if (*slot)
             .is_none_or(|c| (b.production_queue.len(), b.id) < (c.production_queue.len(), c.id))
         {
@@ -65,16 +62,16 @@ pub(super) fn report<'a>(
         f64::from(prices.food),
         f64::from(prices.stone),
     ];
-    for r in building_ui::content::menu_rules().techs.iter() {
-        let duplicate = researching & (1 << r.tech) != 0;
-        match candidate[(r.building as usize) & 31] {
-            Some(b) => {
-                v.push(availability::research(b, player, owner, completed, duplicate, r).number());
-                v.push(f64::from(b.id.0));
-            }
-            None => v.extend([availability::Availability::Unavailable.number(), -1.0]),
+    let none = [availability::Availability::Unavailable.number(), -1.0];
+    let mut research = [none; Tech::CODE_COUNT];
+    for r in &building_ui::content::menu_rules().techs {
+        let duplicate = researching & (1_u128 << r.tech) != 0;
+        if let Some(b) = candidate[usize::from(r.building)] {
+            let code = availability::research(b, player, owner, completed, duplicate, r).number();
+            research[usize::from(r.tech)] = [code, f64::from(b.id.0)];
         }
     }
+    v.extend_from_slice(research.as_flattened());
     for kind in UnitKind::ALL {
         v.push(unit_code(&producers, player, owner, kind));
     }

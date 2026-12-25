@@ -60,6 +60,7 @@ function nativeCatalog() {
     255,
     2,
     ...u32(5000),
+    ...u16(0), // No research button places.
   ]);
 }
 

@@ -54,6 +54,11 @@ pub(crate) fn native_roster() -> Option<Arc<NativeBrowserContent>> {
 }
 
 #[cfg(test)]
+pub(crate) fn replace_seat_rules(seat: Option<Arc<BrowserContent>>) -> Option<Arc<BrowserContent>> {
+    SEAT.replace(seat)
+}
+
+#[cfg(test)]
 pub(crate) fn replace_native_roster(
     roster: Option<Arc<NativeBrowserContent>>,
 ) -> Option<Arc<NativeBrowserContent>> {
