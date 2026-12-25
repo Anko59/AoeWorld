@@ -63,7 +63,6 @@ pub(super) fn protect(
         ctx.board
             .raid_workers
             .insert(worker.id, (building, ctx.tick));
-        ctx.board.builders.remove(&worker.id);
         // A cancelled gather job is not evidence that the resource was unreachable.
         ctx.board.gather_sent.remove(&worker.id);
         ctx.board.assigned.remove(&worker.id);

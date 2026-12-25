@@ -119,11 +119,12 @@ impl GameWorld {
         }
     }
 
-    /// The villager looked for work in this domain once and found none.
+    /// The villager looked for work in this domain once more and found none.
     #[cfg(test)]
     pub(crate) fn steward_note_search_in_vain(&mut self, id: EntityId, worker: EntityId) {
         let home = self.economy.steward_homes.get_mut(&id).unwrap();
-        home.unemployed.entry(worker).or_default().tries = 1;
+        let entry = home.unemployed.entry(worker).or_default();
+        entry.tries = entry.tries.saturating_add(1);
     }
 
     #[cfg(test)]

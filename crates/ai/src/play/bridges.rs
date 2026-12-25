@@ -95,16 +95,13 @@ impl BridgeManager {
             to: TileCoord::new(end.0, end.1),
         };
         ctx.order_or_stop("build_bridge", order)?;
-        let (tick, id) = (ctx.tick, worker.id);
+        let tick = ctx.tick;
         let board = &mut *ctx.board;
         board.plans.push(Plan {
             kind: BuildingKind::Bridge,
             tile: (start.0.min(end.0), start.1.min(end.1)),
             tick,
         });
-        board
-            .builders
-            .insert(id, (format!("{:?}", BuildingKind::Bridge), start));
         board.bump("bridges");
         Ok(())
     }

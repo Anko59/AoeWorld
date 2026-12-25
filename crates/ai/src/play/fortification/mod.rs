@@ -343,9 +343,6 @@ impl FortificationManager {
             tile: site,
             tick,
         });
-        ctx.board
-            .builders
-            .insert(builder.id, (format!("{kind:?}"), site));
         ctx.board.bump("fortifications_placed");
         Ok(true)
     }

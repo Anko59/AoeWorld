@@ -12,6 +12,7 @@
 //! - `play::naval::NavalManager` (`Default`) with `step`.
 //! - `play::fortification::{FortificationManager, frontier}`: the manager
 //!   (`Default`) with `step` and `lane(ctx, center, &rejected)`.
+mod errands;
 mod expansion;
 mod fortifications;
 mod kingdom;
