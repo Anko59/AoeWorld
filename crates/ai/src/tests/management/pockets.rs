@@ -1,7 +1,8 @@
-//! Soldiers shut in between the realm's buildings are let out, one building
-//! at a time.
+//! Soldiers and jobless villagers shut in between the realm's buildings are
+//! let out, one building at a time.
 use super::*;
 use crate::play::management::ManagementManager;
+use aoe_sdk::UnitTask;
 
 const YARD: Tile = (62, 62);
 const HOUSE: u32 = 700;
@@ -88,5 +89,38 @@ fn a_town_center_a_last_mill_and_a_dear_way_out_stay() {
         for seconds in [0, 40, 100, 160] {
             assert!(pulled_down(&mut realm, seconds).is_empty(), "{door}");
         }
+    }
+}
+
+/// A villager in the yard who does `task`; only the House leads out.
+fn villager_shut_in(task: UnitTask) -> Kingdom {
+    let mut realm = shut_in(0);
+    let mut villager = unit_of(300, UnitKind::Villager, YARD);
+    villager.task = task;
+    realm.world.units.push(villager);
+    realm.world.doors = vec![HOUSE];
+    realm
+}
+
+#[test]
+fn a_jobless_villager_is_let_out_and_one_at_work_in_its_yard_is_not() {
+    for (task, pulled) in [
+        (UnitTask::Idle, vec![HOUSE]),
+        (UnitTask::Carrying, vec![HOUSE]),
+        (UnitTask::Farming, vec![]),
+        (UnitTask::Gathering, vec![]),
+    ] {
+        let mut realm = villager_shut_in(task);
+        assert!(pulled_down(&mut realm, 0).is_empty(), "it may still open");
+        assert_eq!(pulled_down(&mut realm, 60), pulled, "{task:?}");
+    }
+}
+
+#[test]
+fn a_dear_way_out_is_not_opened_for_one_villager() {
+    let mut realm = villager_shut_in(UnitTask::Idle);
+    realm.world.doors = vec![MILL];
+    for seconds in [0, 60, 120] {
+        assert!(pulled_down(&mut realm, seconds).is_empty());
     }
 }
