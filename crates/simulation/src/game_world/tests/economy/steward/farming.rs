@@ -3,6 +3,7 @@ use std::collections::BTreeSet;
 mod gaps;
 mod latch;
 mod repair;
+mod sowing;
 
 fn at(x: i32, y: i32) -> WorldPosition {
     WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap()
@@ -188,23 +189,20 @@ fn managed_farmer_reseeds_the_same_plot_without_leaving_an_extra_farm() {
     advance(&mut w, 600);
     assert_eq!(w.steward_controller(workers[0]), Some(steward));
     let wood = w.player_economy(PlayerId(0)).unwrap().stockpile.wood;
-    w.building_mut(plot).unwrap().food_remaining = Some(1);
+    w.building_mut(plot).unwrap().food_remaining = Some(20);
     let mut rebuilding = false;
     for _ in 0..3_000 {
         w.advance();
         let building = w.building(plot).expect("prepaid plot survives reseeding");
         rebuilding |= !building.is_complete();
         if rebuilding && building.is_complete() && worker_farm(&w, workers[0]) == Some(plot) {
-            assert!(building.food_remaining.unwrap() > 1);
+            assert!(building.food_remaining.unwrap() > 20);
             assert_eq!(w.steward_controller(workers[0]), Some(steward));
             assert_eq!(
                 w.player_buildings_of(PlayerId(0), BuildingKind::Farm)
                     .count(),
                 1
             );
-            // Reseeding consumes a prepaid entry; replacement payment occurs
-            // on the next bounded manager pass rather than at completion.
-            super::manager::pass(&mut w);
             assert!(w.player_economy(PlayerId(0)).unwrap().stockpile.wood < wood);
             return;
         }

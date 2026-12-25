@@ -34,6 +34,7 @@ def building(id, kind, tile=(50, 50), complete=True, queue=0, researching=None, 
         idle=complete and queue == 0 and researching is None,
         mine=mine, visible=visible, owner=0 if mine else 1, hp=hp, max_hp=1000,
         progress=0 if not complete else 1000, farm_reseeds=0, garrison=[],
+        food_remaining=175 if kind == BuildingKind.FARM else None,
         rally_position=None, rally_resource=None,
     )
 

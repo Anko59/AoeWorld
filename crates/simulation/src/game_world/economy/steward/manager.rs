@@ -250,6 +250,10 @@ impl GameWorld {
             let span = self.steward_span("steward_support");
             let wait = self.steward_train(&mut snapshot, &mut budget, &mut work);
             self.steward_house_for_busy(&mut snapshot, &mut budget, &mut work, changed);
+            drop(span);
+            // A missing camp comes before the wood for the next fields.
+            let span = self.steward_span("steward_wood");
+            self.steward_refresh_wood(&mut snapshot, &mut budget, &mut work);
             self.steward_reseeds(&snapshot, &mut budget, &mut work);
             drop(span);
             let span = self.steward_span("steward_rebalance");
@@ -268,9 +272,6 @@ impl GameWorld {
             drop(span);
             let span = self.steward_span("steward_farms");
             self.steward_refresh_farms(&mut snapshot, &mut budget, &mut work, changed);
-            drop(span);
-            let span = self.steward_span("steward_wood");
-            self.steward_refresh_wood(&mut snapshot, &mut budget, &mut work);
             drop(span);
             let span = self.steward_span("steward_retire");
             self.steward_retire_lumber_camp(&mut snapshot, &mut budget, &mut work);
