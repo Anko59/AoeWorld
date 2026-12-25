@@ -72,12 +72,13 @@ impl GameWorld {
             if self.naval_route_disconnected(from, trap_contact(rect)) {
                 continue;
             }
-            let result = if complete {
-                self.issue_farm(s.player, boat.id, trap)
+            let (errand, result) = if complete {
+                (Errand::Farm, self.issue_farm(s.player, boat.id, trap))
             } else {
-                self.issue_construct(s.player, &[boat.id], trap)
+                let sent = self.issue_construct(s.player, &[boat.id], trap);
+                (Errand::Construct, sent)
             };
-            if budget.order(work, Errand::Construct, result.is_ok()) {
+            if budget.order(work, errand, result.is_ok()) {
                 return true;
             }
         }

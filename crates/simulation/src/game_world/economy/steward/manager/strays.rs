@@ -263,6 +263,7 @@ impl GameWorld {
             .filter(|&(_, &(since, _))| now >= since + due)
             .map(|(&(_, worker), &(_, at))| (worker, at))
             .collect();
+        let mut builds = 0;
         for (worker, at) in waiting {
             let stray = self.unit(worker).filter(|unit| self.is_stray_idle(unit));
             let Some(unit) = stray else {
@@ -274,7 +275,10 @@ impl GameWorld {
                 || self.economy.stewards.manual.contains(&worker)
                 || self.economy.stewards.transfers.contains_key(&worker)
                 || domains
-                    .get_or_insert_with(|| self.domains_by_cell())
+                    .get_or_insert_with(|| {
+                        builds += 1;
+                        self.domains_by_cell()
+                    })
                     .get(&cell(unit.position.tile_floor()))
                     .is_some_and(|near| near.iter().any(|h| self.domain_holds(*h, unit.position)))
             {
@@ -287,7 +291,9 @@ impl GameWorld {
                     .insert((player, worker), (now, unit.position));
                 continue;
             }
+            self.route_metrics.stray_searches += 1;
             let Some((steward, to)) = self.nearest_steward_with_room(player, unit.position) else {
+                self.route_metrics.stray_misses += 1;
                 continue;
             };
             if !work.order(Errand::Transfer, self.walk_to_steward_domain(worker, to)) {
@@ -299,6 +305,7 @@ impl GameWorld {
             self.route_metrics.steward_strays_adopted += 1;
             changed.push(worker);
         }
+        self.route_metrics.town_maps += builds;
     }
 
     /// Every domain, of any player, by the cells of the map it may reach.

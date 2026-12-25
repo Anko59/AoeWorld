@@ -32,8 +32,6 @@ pub const STEWARD_RULES: StewardRules = StewardRules {
     unit_visits_per_domain: 1_024,
     building_visits_per_domain: 2_048,
 };
-/// Counts for the most recent tick, including refused command attempts.
-/// Ordinary movement/pathfinding retains its own shared simulation budgets.
 /// What a Steward orders, as the counters name it (`ERRANDS`).
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Errand {
@@ -59,6 +57,8 @@ impl Errand {
 /// The names of `Errand`, in its order.
 pub(crate) const ERRANDS: [&str; 6] = ["gather", "farm", "construct", "build", "transfer", "other"];
 
+/// Counts for the most recent tick, including refused command attempts.
+/// Ordinary movement/pathfinding retains its own shared simulation budgets.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct StewardWork {
     pub domains: usize,
@@ -170,7 +170,7 @@ impl StewardSettings {
 /// Inclusive spans of the `steward_economy` phase, timed in a replay and a
 /// headless game and never on a live server: first each kind of office, then
 /// the parts of a Steward or Vassal pass.
-pub const STEWARD_SPANS: [&str; 46] = [
+pub const STEWARD_SPANS: [&str; 50] = [
     "generals_look",
     "office_safety",
     "vassals",
@@ -182,6 +182,10 @@ pub const STEWARD_SPANS: [&str; 46] = [
     "steward_prepare",
     "steward_apply_view",
     "steward_gather_check",
+    "steward_strays",
+    "steward_due",
+    "steward_queues",
+    "steward_publish",
     "steward_gather_start",
     "steward_walk",
     "steward_members",
