@@ -1,17 +1,14 @@
 //! What `make ship` asks of the issue a change delivers (docs/planning.md#ship): the pull
-//! request description says `Closes #N` only when merging finishes the issue (a Task, a Bug, a
-//! Story with no open sub-issue or unticked box) and `Refs #N` for a Goal, an untyped tracking issue or a Story
-//! with work left (an untyped issue is only referenced: give it a type for the merge to close
+//! request description says `Closes #N` only when merging finishes the issue (a Task, a Bug or a
+//! Story with no open sub-issue, and no unticked box in its body) and `Refs #N` for a Goal, an
+//! untyped tracking issue or an issue with work left (an untyped issue is only referenced: give it a type for the merge to close
 //! it); a product change must name its issue or say why it has none.
 use crate::lanes::issue::Facts;
 
 /// Whether merging the pull request finishes an issue with these facts.
 pub(crate) fn finishes(facts: &Facts) -> bool {
-    match facts.kind.as_str() {
-        "Task" | "Bug" => true,
-        "Story" => facts.children.0 == facts.children.1 && !facts.open_boxes,
-        _ => false,
-    }
+    let done = facts.children.0 == facts.children.1 && !facts.open_boxes;
+    done && matches!(facts.kind.as_str(), "Task" | "Bug" | "Story")
 }
 
 /// `Closes` or not for the issue `contributor` names, from one read of it. An issue GitHub cannot
@@ -24,7 +21,14 @@ pub(crate) fn closes(
         return false;
     };
     match crate::lanes::issue::of_issue(root, number) {
-        Ok(facts) => finishes(&facts),
+        Ok(facts) => {
+            if facts.open_boxes {
+                eprintln!(
+                    "ship: #{number} has unticked boxes: the merge leaves it open. Tick what this change delivers, with its proof"
+                );
+            }
+            finishes(&facts)
+        }
         Err(error) => {
             eprintln!("ship: #{number} unreadable ({error}); the description says `Refs`");
             false
