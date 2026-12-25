@@ -32,7 +32,7 @@ def told(root, monkeypatch):  # noqa: F811
     seat = {"alive": True, "features": {"military": 100}, "census": {}}
     result = {"winners": [], "elimination_order": [], "ended_at_tick": 1300, "series": [{"tick": 1300, "seats": [seat, seat]}]}
     with gzip.open(store.GAMES / "g1.json.gz", "wt") as out:
-        json.dump({"spec": {"seats": ["mine", "other"]}, "seats": 2, "programs": {"seats": [{}, {}]}, "result": result}, out)
+        json.dump({"spec": {"seats": ["mine", "other"]}, "seats": 2, "programs": {"seats": [{"player": 0}, {"player": 1}]}, "result": result}, out)
     return root
 
 

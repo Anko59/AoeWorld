@@ -1,10 +1,15 @@
 //! A headless match put back from the bytes of a snapshot (the game score's counted plays): the
 //! world is restored as a save restores it, and the AIs start again from what their players own.
-use super::{HeadlessError, HeadlessMatch, HeadlessPlan, open};
-use crate::GameplayService;
+use super::{HeadlessError, HeadlessMatch, HeadlessPlan, open, open_source};
 use crate::gameplay::SlotSetup;
-use aoe_simulation::WorldSnapshot;
-use std::collections::BTreeMap;
+use crate::gameplay_match::{MatchRules, construction};
+use crate::{AppState, Config, GameplayService};
+use aoe_core::{PlayerId, TileRect};
+use aoe_map::{EnvironmentPageProvider, MapPackage};
+use aoe_simulation::{GameWorld, WorldSnapshot};
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
+use std::sync::{Arc, atomic::AtomicBool};
 
 impl HeadlessMatch {
     /// The world now, as the bytes `from_snapshot` reads.
@@ -25,13 +30,43 @@ impl HeadlessMatch {
             .ok_or_else(|| HeadlessError("this world cannot be snapshotted".to_owned()))
     }
 
-    /// The match of a snapshot's `bytes` on the plan's map. Each player that owns a unit gets a
-    /// seat, the first a person when the plan asks for one.
-    pub async fn from_snapshot(plan: &HeadlessPlan, bytes: &[u8]) -> Result<Self, HeadlessError> {
+    /// The tick, and the players that own a unit: the seats `from_snapshot` makes, in slot order.
+    pub async fn seats_now(&self) -> (u64, Vec<PlayerId>) {
+        self.gameplay
+            .inspect_scale_world(|world| {
+                let owners: BTreeSet<_> = world.units().map(|unit| unit.player).collect();
+                (world.tick().0, owners.into_iter().collect())
+            })
+            .await
+    }
+
+    /// The match of a snapshot's `bytes` on the plan's map, or on the part `cut` of it that the
+    /// game was played on. Each player that owns a unit gets a seat, the first a person when the
+    /// plan asks for one. `candidates` has one config a seat; without it all are the default.
+    pub async fn from_snapshot(
+        plan: &HeadlessPlan,
+        bytes: &[u8],
+        cut: Option<TileRect>,
+        candidates: Option<&[aoe_ai::Config]>,
+    ) -> Result<Self, HeadlessError> {
         let snapshot: WorldSnapshot =
             postcard::from_bytes(bytes).map_err(|error| HeadlessError(error.to_string()))?;
-        let (state, package) = open(&plan.package_directory, &plan.map_hash).await?;
-        let mut world = Self::bare_world(&plan.package_directory, &plan.map_hash).await?;
+        let (directory, hash) = (&plan.package_directory, &plan.map_hash);
+        let (state, package, mut world) = match cut {
+            Some(cut) => {
+                let (state, package) = open_source(directory, hash, false).await?;
+                let world = cut_world(&state, package.clone(), directory, cut).await?;
+                (state, package, world)
+            }
+            None => {
+                let (state, package) = open(directory, hash).await?;
+                (state, package, Self::bare_world(directory, hash).await?)
+            }
+        };
+        if cut.is_some() {
+            let owners: BTreeSet<_> = snapshot.units.iter().map(|unit| unit.unit.player).collect();
+            world.set_limits(MatchRules::default().limits(owners.len()));
+        }
         world
             .restore_snapshot_with_probe(
                 std::borrow::Cow::Owned(snapshot),
@@ -59,8 +94,43 @@ impl HeadlessMatch {
                 "the snapshot leaves no player a unit".to_owned(),
             ));
         }
+        if let Some(configs) = candidates
+            && configs.len() != setups.len() - usize::from(plan.human)
+        {
+            return Err(HeadlessError(format!(
+                "expected one candidate per AI seat, the snapshot has {}",
+                setups.len()
+            )));
+        }
         let service =
             GameplayService::from_world_slots(world, setups, Some(package.content_hash), None);
-        Ok(Self::with_gameplay(&state, service, plan, None, false).await)
+        Ok(Self::with_gameplay(&state, service, plan, candidates, false).await)
     }
+}
+
+/// The empty world of a part of a map, as a match on it is built.
+async fn cut_world(
+    state: &AppState,
+    package: MapPackage,
+    directory: &Path,
+    cut: TileRect,
+) -> Result<GameWorld, HeadlessError> {
+    let provider = crate::maps::page_residency(state, &package, Arc::new(AtomicBool::new(false)))
+        .await
+        .map_err(|(_, message)| HeadlessError(message))?
+        .map(|provider| provider as Arc<dyn EnvironmentPageProvider>);
+    let directory = directory.to_owned();
+    tokio::task::spawn_blocking(move || {
+        let failed = |error: &dyn std::fmt::Display| HeadlessError(error.to_string());
+        let mut world =
+            construction::ground(package, provider, Some(cut), Some(&directory), &|| false)
+                .map_err(|error| failed(&error))?;
+        world.set_tick_hz(Config::sim_hz_from_env());
+        world
+            .prepare_navigation(&|| false)
+            .map_err(|error| failed(&error))?;
+        Ok(world)
+    })
+    .await
+    .map_err(|_| HeadlessError("the world task failed".to_owned()))?
 }

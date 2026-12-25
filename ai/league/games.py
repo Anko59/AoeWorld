@@ -23,12 +23,14 @@ STAGES = {
     "ffa50": {"memory": 3000, "seats": 50, "minutes": 150, "wall": 18000},
 }
 HEIGHTS = 0.1  # of a map's tiles must lie higher or lower than the most common level; without heights hills decide nothing
+LEAST_REALMS, ENDS = 8, 12  # that must be left at the end of a game for others to go on from it; how many ends are kept of a size
 LARGE = 50  # realms: such a game takes over an hour
 PRACTICE = [stage for stage in STAGES if stage != "ffa50"]  # what an author may play: one of fifty takes too long
 FINAL_MINUTES = 150  # a final runs longer: it proves who is stronger, the ranking only sorts
 PATIENCE = 6 if store.ALONE else 1  # times the wall limit: a container on an old Mac took over ten times as long as the league's machine
 SEAT_MEMORY = 1 << 30
 LONGEST_LOG = 64 << 20
+MOST_RECORDED = 3 << 30  # bytes of all recordings together
 CONFINE = Path(__file__).parent / "guest" / "confine.py"  # what bwrap is here, on a guest's computer
 CIVILISATIONS = store.ROOT / "civilisations.json"  # private game data: a copy of the owner's import
 
@@ -86,6 +88,22 @@ def recording(name):
     return folder
 
 
+def keep_recordings():
+    """The oldest recordings go when all together take too much, before the chooser of films has seen to it. Those of a
+    final stay, and so does one of a game that is not over."""
+    folders = sorted((store.ROOT / "recordings").glob("*/*"), key=lambda p: p.stat().st_mtime)
+    sizes = [sum(f.stat().st_size for f in folder.rglob("*") if f.is_file()) for folder in folders]
+    total = sum(sizes)
+    for folder, size in zip(folders, sizes):
+        played = store.GAMES / f"{folder.name}.json.gz"
+        if total <= MOST_RECORDED or not played.exists():
+            continue
+        with gzip.open(played, "rt") as text:
+            if not json.load(text)["spec"].get("final", True):
+                shutil.rmtree(folder)
+                total -= size
+
+
 def scoped(what, scope, *more):
     """Asks systemd to do something with a scope; a guest's container has neither."""
     if not store.ALONE:
@@ -109,15 +127,19 @@ class Game:
         command = [str(store.ENGINE / "aoe-harness"), "ai-games", "--games", "1"]
         command += ["--source-package", str(store.MAPS / f"{arena['package']}.json")]
         command += ["--cut", ",".join(str(n) for n in arena["cut"])]
+        if start := arena.get("save"):
+            command += ["--from-end", str(ends_kept() / start["file"])]
         command += ["--seats", str(len(spec["seats"])), "--seed", str(spec["seed"])]
         command += ["--ticks", str(minutes * 60 * TICK_HZ), "--workers", "1"]
         # Generous, because the machine is shared: only a program that hangs takes this long. An AI in
         # a league game has shown before that it answers, and its game may be frozen for hours.
         command += ["--answer-seconds", "36000" if spec["purpose"] == "league" else "30", "--programs", str(self.dir / "seats.json"), "--out", str(self.dir / "game.json")]
-        if CIVILISATIONS.exists():
+        if CIVILISATIONS.exists() and not start:  # a realm that goes on has its own already
             command += ["--civilisations", str(CIVILISATIONS)]
         store.EVENTS.mkdir(parents=True, exist_ok=True)
         command += ["--events", str(self.dir / "events.tsv.gz")]
+        if spec["purpose"] == "league" and not spec.get("final"):  # its maps stay unseen
+            command += ["--save-end", str(self.dir / "end")]
         if spec.get("record"):
             command += ["--record", str(recording(spec["id"]))]
         self.log = open(self.dir / "log", "ab")
@@ -187,6 +209,8 @@ class Game:
             json.dump({"spec": self.spec, **line}, out)
         if (told := self.dir / "events.tsv.gz").exists():
             shutil.move(told, store.EVENTS / f"{self.spec['id']}.tsv.gz")
+        if (self.dir / "end.json").exists():
+            keep_end(self.spec, line, self.dir)
         row = summary(self.spec, line, round(time.time() - self.started, 1), self.began)
         return {**row, "memory_mb": self.memory}
 
@@ -243,18 +267,57 @@ def relief(arena):
     return store.read(out, {}).get("cut", {}).get("relief", {})  # a map on which no game starts has none
 
 
+def ends_kept():
+    """Where the ends of games lie: only the engine that wrote one can go on from it."""
+    return store.ROOT / "ends" / store.read(store.ENGINE / "engine.json", {}).get("commit", "unknown")[:12]
+
+
+def ends(stage):
+    """The ends of earlier games of a size, as maps to play on, the oldest first."""
+    return [end for file in sorted(ends_kept().glob("*.json")) if (end := store.read(file, {})).get("stage") == stage]
+
+
+def begun(game):
+    """What to say of a game that did not start from scratch."""
+    return f" (on from minute {game['from_minute']} of another game)" if game.get("from_minute") else ""
+
+
+def realms(series):
+    """How many play in the games of a series."""
+    return series["arena"].get("save", {}).get("realms") or STAGES[series["stage"]]["seats"]
+
+
+def keep_end(spec, line, folder):
+    """Keeps how a game stood at its end, for others to go on from, when enough realms are left; the oldest one goes
+    when there are many, unless a series still plays on it."""
+    told, home = store.read(folder / "end.json", {}), ends_kept()
+    if line["result"]["winners"] or len(told["seats"]) < LEAST_REALMS:
+        return
+    home.mkdir(parents=True, exist_ok=True)
+    shutil.move(folder / "end", home / f"{spec['id']}.end")
+    start = {"file": f"{spec['id']}.end", "minute": round(told["tick"] / TICK_HZ / 60), "realms": len(told["seats"])}
+    store.write(home / f"{spec['id']}.json", {**spec["arena"], "stage": spec["stage"], "save": start})
+    used = {s["arena"].get("save", {}).get("file") for s in store.read(store.ROOT / "series.json", [])}
+    for old in [end["save"]["file"] for end in ends(spec["stage"])][:-ENDS]:
+        if old not in used:
+            (home / old).unlink(missing_ok=True)
+            (home / old).with_suffix(".json").unlink()
+
+
 def places(line):
     """1 is best, equal means tied. Whoever lasts longer is ahead; a program that failed is out
     from the moment it failed; the realms still standing at the time limit share the place."""
     result, count = line["result"], line["seats"]
     out = {}
+    # A game that goes on from another has only the realms that were left there: a player is not its seat.
+    seat_of = {seat["player"]: i for i, seat in enumerate(line["programs"]["seats"])}
     for fall in result["elimination_order"]:
-        out[fall["player"]] = fall["tick"]
+        out[seat_of[fall["player"]]] = fall["tick"]
     for index, seat_report in enumerate(line["programs"]["seats"]):
         if "forfeit" in seat_report:
             tick = seat_report["forfeit"][0]
             out[index] = min(out.get(index, tick), tick)
-    winners = set(result["winners"])
+    winners = {seat_of[player] for player in result["winners"]}
     lasted = [float("inf") if i not in out else out[i] for i in range(count)]
     if winners:
         lasted = [
@@ -289,6 +352,7 @@ def summary(spec, line, wall, began):
         for i, s in enumerate(programs["seats"])
         if "forfeit" in s
     ]
+    begun = spec["arena"].get("save", {}).get("minute", 0)
     standing = sum(place == 1 for place in places(line))
     return {
         "id": spec["id"],
@@ -305,7 +369,8 @@ def summary(spec, line, wall, began):
         "places": places(line),
         "fitness": fitness(line),
         "ended": "won" if standing == 1 else "time_limit",
-        "game_minutes": round(result["ended_at_tick"] / TICK_HZ / 60, 1),
+        "game_minutes": round(result["ended_at_tick"] / TICK_HZ / 60 - begun, 1),
+        "from_minute": begun,  # 0: from scratch
         "planned": spec.get("minutes"),
         "wall_seconds": wall,
         "began_at": began,

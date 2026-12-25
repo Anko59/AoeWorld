@@ -185,7 +185,7 @@ def known(rows, name=None, most=40):
             continue
         seats = [(i, ai) for i, ai in enumerate(game["seats"]) if not name or ai == name or len(game["seats"]) <= 4]
         told = ", ".join(f"{i}: {ai} ({game['places'][i]}, {game['fitness'][i]:.2f})" for i, ai in seats)
-        out.append(f"{game['id']} | {len(game['seats'])} | {game['game_minutes']:.0f} | {game['arena']} | {told}")
+        out.append(f"{game['id']} | {len(game['seats'])} | {game['game_minutes']:.0f}{games.begun(game)} | {game['arena']} | {told}")
         if len(out) > most:
             break
     return "\n".join(out) if len(out) > 1 else "No game with events yet."
@@ -198,3 +198,4 @@ def keep():
         total += path.stat().st_size
         if total > MOST_BYTES:
             path.unlink()
+    games.keep_recordings()

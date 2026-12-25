@@ -62,7 +62,7 @@ def test_the_better_ai_gets_the_better_rating_and_todays_stays_at_1500(root):
 def line(falls, forfeits=(), winners=(), seats=4, end=900):
     return {
         "seats": seats,
-        "programs": {"seats": [{"forfeit": [dict(forfeits)[i], "ended"]} if i in dict(forfeits) else {} for i in range(seats)]},
+        "programs": {"seats": [{"player": i, **({"forfeit": [dict(forfeits)[i], "ended"]} if i in dict(forfeits) else {})} for i in range(seats)]},
         "result": {
             "elimination_order": [{"player": p, "tick": t} for p, t in falls],
             "winners": list(winners), "ended_at_tick": end,

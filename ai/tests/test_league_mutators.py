@@ -1,6 +1,8 @@
 """What becomes of a mutator that is cut off, and how its model's money is shared out."""
 
+import gzip
 import json
+import os
 import random
 import statistics
 import time
@@ -177,7 +179,7 @@ def test_short_games_never_tell_all_and_then_longer_ones_are_played():
         plans = [chance.sample(["a", "b", "c", "d"] * 5, 20) for _ in range(count)]
         told = pick.Estimate([{"stage": "ffa20", "series": None, "seats": s, "fitness": [0.2 + 0.01 * (n == "a") for n in s], "game_minutes": minutes}
                               for s in plans], "abcd")
-        found = {int(k[6:]): v for k, v in pick.gains(told, "abcd", told.draws(), random.Random(1)).items() if k.startswith("ffa20")}
+        found = {int(k[6:]): v for k, v in pick.gains(told, "abcd", told.draws(), random.Random(1)).items() if k.startswith("ffa20") and not pick.saved(k)}
         apart = [d[0] - d[1] for d in told.draws(2000)]
         return statistics.pstdev(apart), max(found, key=found.get)
 
@@ -224,10 +226,11 @@ def test_a_weak_ai_goes_and_its_new_style_stays_as_a_parent(root):
     assert judge.choose("improve", models, kids)[1][0]["id"] == "weak", "an author may still start from it"
 
 
-def test_the_games_of_a_final_are_recorded_and_a_game_played_again_starts_a_new_recording(root, monkeypatch):
+def test_ranked_games_are_recorded_and_a_game_played_again_starts_a_new_recording(root, monkeypatch):
     judge, started = league.League(), []
     judge.cards.update({name: card(name) for name in "ab"})
-    assert not judge.next_game([])["record"], "a ranked game is not"
+    ranked = judge.next_game([])
+    assert ranked["record"] and not ranked["final"], "any game may have the best story"
     store.write(root / "final.json", {"ais": ["a", "b", "reference"], "series": [], "of_games": 75, "since": ""})
     spec = judge.next_game([])
     store.write(store.ENGINE / "engine.json", {"commit": "0123456789abcdef"})
@@ -240,6 +243,24 @@ def test_the_games_of_a_final_are_recorded_and_a_game_played_again_starts_a_new_
     assert started[0][started[0].index("--record") + 1] == str(place) and not place.exists()
     games.Game({**spec, "record": False}, judge.cards)
     assert "--record" not in started[1]
+    assert "--save-end" not in started[0], "nobody starts from the maps of a final"
+    games.Game({**spec, "final": False}, judge.cards)
+    assert "--save-end" in started[2] and "--record" in started[2], "any other ranked game is filmed and gone on from"
+
+
+def test_the_oldest_recordings_go_but_never_those_of_a_final(root, monkeypatch):
+    monkeypatch.setattr(games, "MOST_RECORDED", 250)
+    store.GAMES.mkdir(exist_ok=True)
+    for age, (name, spec) in enumerate((("final", {"final": True}), ("before", {}), ("old", {"final": False}), ("new", {"final": False}), ("runs", None))):
+        folder = root / "recordings" / "0123456789ab" / name
+        folder.mkdir(parents=True)
+        (folder / "orders.jsonl").write_text("x" * 60)
+        os.utime(folder, (1000 + age, 1000 + age))
+        if spec is not None:
+            with gzip.open(store.GAMES / f"{name}.json.gz", "wt") as out:
+                json.dump({"spec": spec}, out)
+    games.keep_recordings()
+    assert sorted(p.name for p in (root / "recordings" / "0123456789ab").iterdir()) == ["before", "final", "new", "runs"]
 
 
 def test_more_than_five_games_only_while_memory_is_plenty(root, monkeypatch):
