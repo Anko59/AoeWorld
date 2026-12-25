@@ -85,39 +85,54 @@ impl GameWorld {
         }
         wait
     }
+    /// Prepays a reseed for every field here in its last minute and for no
+    /// other: wood waiting at the Mills builds no camp. A field without one is
+    /// lost with its last load and its farmer looks for other work, which is
+    /// wanted while the store holds far more food than wood. However busy the
+    /// visit, it pays: the next one may come after the field's last load.
     pub(super) fn steward_reseeds(
         &mut self,
         s: &Snapshot,
         budget: &mut Budget,
         work: &mut StewardWork,
     ) {
-        if !s.units.iter().any(|u| {
-            self.steward_controller(u.id).is_some()
-                && self
-                    .economy
-                    .gatherers
-                    .get(&u.id)
-                    .is_some_and(|t| t.farm.is_some())
-        }) {
+        let ending = self.steward_ending_fields(s);
+        if ending == 0 {
             return;
         }
-        for b in &s.buildings {
-            if b.kind != BuildingKind::Mill || !b.is_complete() || b.farm_reseeds >= 2 {
-                continue;
-            }
-            if self
-                .player_economy(s.player)
-                .is_none_or(|p| p.stockpile.wood < BuildingKind::Farm.rules().cost.wood)
-            {
+        let mills: Vec<_> = s
+            .buildings
+            .iter()
+            .filter(|b| b.kind == BuildingKind::Mill && b.is_complete())
+            .collect();
+        let prepaid: usize = mills.iter().map(|b| usize::from(b.farm_reseeds)).sum();
+        let missing = ending.saturating_sub(prepaid);
+        if missing == 0 || mills.is_empty() {
+            return;
+        }
+        if self.steward_store_full_of_food(s.player, s.home.settings.weights) {
+            self.route_metrics.fields_left += missing as u64;
+            return;
+        }
+        for mill in mills.iter().cycle().take(missing) {
+            let paid = self.issue_farm_reseed(s.player, mill.id, true);
+            if !budget.order(work, Errand::Other, paid.is_ok()) {
                 break;
             }
-            if !budget.support_available() {
-                break;
-            }
-            let paid = self.issue_farm_reseed(s.player, b.id, true);
-            budget.order(work, Errand::Other, paid.is_ok());
+            self.route_metrics.fields_prepaid += 1;
         }
     }
+
+    /// Fields of this domain's farmers that can give their last food within a minute.
+    fn steward_ending_fields(&self, s: &Snapshot) -> usize {
+        self.economy.steward_homes[&s.steward]
+            .workers
+            .iter()
+            .filter_map(|worker| self.economy.gatherers.get(worker)?.farm)
+            .filter(|&farm| self.farm_ends_within(farm, 60))
+            .count()
+    }
+
     pub(super) fn steward_refresh_wood(
         &mut self,
         s: &mut Snapshot,

@@ -148,6 +148,8 @@ impl GameWorld {
         counters.insert("woodlot_returns".to_owned(), routes.woodlot_returns);
         counters.insert("distant_timber".to_owned(), routes.distant_timber);
         counters.insert("woodlot_paid".to_owned(), routes.woodlot_paid);
+        counters.insert("fields_prepaid".to_owned(), routes.fields_prepaid);
+        counters.insert("fields_left".to_owned(), routes.fields_left);
         counters.insert("labour_neighbours".to_owned(), routes.labour_neighbours);
         counters.insert("labour_rounds".to_owned(), routes.labour_rounds);
         counters.insert("labour_wakes".to_owned(), routes.labour_wakes);

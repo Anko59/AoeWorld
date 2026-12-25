@@ -139,6 +139,8 @@
   {"path": "counters.woodlot_returns", "label": "Timed deliveries from collective wood surveys", "kind": "effect", "better": "neither"},
   {"path": "counters.distant_timber", "label": "Surveyed trees beyond two minutes of walking per first delivery", "kind": "effect", "better": "neither"},
   {"path": "counters.woodlot_paid", "label": "Wood credited by timed trips on orders from a collective survey", "kind": "effect", "better": "neither"},
+  {"path": "counters.fields_prepaid", "label": "Fields whose next sowing a Steward paid in their last minute", "kind": "effect", "better": "neither"},
+  {"path": "counters.fields_left", "label": "Ending fields a Steward's visits left unpaid because the store holds far more food than wood", "kind": "effect", "better": "neither"},
   {"path": "counters.labour_neighbours", "label": "Idle villagers sharing a failed town search", "kind": "effect", "better": "neither"},
   {"path": "counters.labour_rounds", "label": "Town hiring rounds after a shortage", "kind": "effect", "better": "neither"},
   {"path": "counters.labour_wakes", "label": "Town hiring rounds brought forward by timber or a new site", "kind": "effect", "better": "neither"},

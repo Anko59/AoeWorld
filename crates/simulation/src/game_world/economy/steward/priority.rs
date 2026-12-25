@@ -81,6 +81,24 @@ impl GameWorld {
             weights: weights.map(u64::from),
         })
     }
+
+    /// The food in store alone is so plentiful beside the wood that another
+    /// field is not worth its wood. The bill of the buildings does not count
+    /// here: a realm that is short because of it still has to eat.
+    pub(super) fn steward_store_full_of_food(&self, player: PlayerId, weights: [u8; 4]) -> bool {
+        self.player_economy(player).is_some_and(|p| {
+            let (food, wood) = (ResourceKind::Food, ResourceKind::Wood);
+            let mut reserves = [0; 4];
+            reserves[food as usize] = u64::from(p.stockpile.food);
+            reserves[wood as usize] =
+                u64::from(p.stockpile.wood) + self.recent_deliveries(player)[wood as usize];
+            let store = Priority {
+                reserves,
+                weights: weights.map(u64::from),
+            };
+            store.severe(wood, food)
+        })
+    }
 }
 
 impl GameWorld {

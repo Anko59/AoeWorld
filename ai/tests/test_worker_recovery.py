@@ -59,6 +59,7 @@ def test_paid_barracks_foundation_or_plan_does_not_keep_reserving_its_wood():
 def test_prepaid_reseeds_cannot_drain_the_missing_first_barracks_budget():
     world = advancing_village(200)
     world._buildings.append(building(904, BuildingKind.FARM))
+    world._buildings[-1].food_remaining = 20
     _, client = play(world)
     assert not client.named("farm_reseed")
 
@@ -247,11 +248,12 @@ def test_a_loaded_wood_return_is_not_pulled_off_its_delivery_to_build_a_camp():
     assert not [args for args in client.named("build") if args[1] == BuildingKind.LUMBER_CAMP]
 
 
-def test_ai_prepays_reseeds_only_with_farms_and_spare_wood():
+def test_ai_prepays_only_for_a_field_in_its_last_minute_and_with_spare_wood():
     units, buildings = base(1)
     mill = building(901, BuildingKind.MILL)
     mill.farm_reseeds = 0
     farm = building(902, BuildingKind.FARM, tile=(55, 55))
+    farm.food_remaining = 20
     world = FakeWorld(units, buildings + [mill, farm])
     ctx = Context(FakeClient(), decision(world), Blackboard(), Config())
     queue_reseeds(ctx)
@@ -259,8 +261,10 @@ def test_ai_prepays_reseeds_only_with_farms_and_spare_wood():
     assert ctx.spent[1] == 60
     queue_reseeds(ctx)
     assert len(ctx.client.named("farm_reseed")) == 1, "wait for authoritative count"
-    for wood, farms, queued in [(59, True, 0), (200, False, 0), (200, True, 4)]:
+    for wood, farms, queued, food in [(59, True, 0, 20), (200, False, 0, 20), (200, True, 1, 20),
+                                      (200, True, 0, 100)]:
         world.economy.wood = wood
+        farm.food_remaining = food
         world._buildings = buildings + [mill] + ([farm] if farms else [])
         mill.farm_reseeds = queued
         ctx = Context(FakeClient(), decision(world), Blackboard(), Config())
