@@ -33,7 +33,6 @@
 - [Geographic map workflow](geodata/workflow.md)
 - [Geodata sources and licences](geodata/licences.md)
 - [Release](release.md)
-- [QA](qa.md)
 - [Troubleshooting](troubleshooting.md)
 - [ADRs](adr/index.md)
 - Movement rework plan (v4):
