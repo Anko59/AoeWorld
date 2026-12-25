@@ -34,5 +34,7 @@ fn manifest_parser_checks_counts_paths_and_frame_bounds_before_file_access() {
     assert!(parse(&value).is_err());
     value["version"] = 2.into();
     assert!(parse(&value).is_err());
-    assert!(parse_manifest(&vec![0u8; 64 * 1024 * 1024 + 1]).is_err());
+    let oversize = usize::try_from(MAX_MANIFEST_BYTES).expect("bound") + 1;
+    let error = parse_manifest(&vec![b' '; oversize]).expect_err("oversize manifest");
+    assert!(error.to_string().contains("exceeds 128 MiB"), "{error}");
 }
