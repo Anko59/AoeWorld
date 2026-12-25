@@ -184,6 +184,7 @@ impl GameplayService {
             }
             None => crate::gameplay_match::history::History::new(&mut world),
         });
+        let config = world.config();
         let world = Arc::new(RwLock::new(world));
         super::probe::track(&world);
         Self {
@@ -192,6 +193,7 @@ impl GameplayService {
             slots,
             next_session: Arc::new(AtomicU64::new(1)),
             world_id,
+            size: (config.width_tiles, config.height_tiles),
             history,
             telemetry: Arc::default(),
             map_content_hash,
@@ -324,6 +326,7 @@ impl GameplayService {
                 sender,
                 subscription_delivery: None,
                 asked: None,
+                asked_whole: false,
                 subscription: None,
                 subscription_tick: None,
                 last_sequence: None,

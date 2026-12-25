@@ -13,7 +13,7 @@ make site-backfill SITE_FROM=<dir>                # add the first metrics page's
 
 The logic is the `site` module of `aoe-harness`; one style
 (`look/site.css`) and one chart script (`look/site.js`) serve every page. The pages load
-nothing from another place (but the AI tournament's, which reads its results), follow the light or dark theme and read at 375 px.
+nothing from another place (but the AI tournament's, which reads its results, and a film of what changed, once it is played), follow the light or dark theme and read at 375 px.
 
 ## Pages
 
@@ -25,6 +25,7 @@ nothing from another place (but the AI tournament's, which reads its results), f
 | Browser | the client bundle and the browser counters on `dev` |
 | CI health | how pushes to `dev` ended, minutes per run and per job |
 | Delivery | pull requests merged per day, hours from opening to merge, by lane, review grades, rounds and reships |
+| What changed | every merged pull request with its why, its what and its videos ([below](#what-changed)) |
 | Unseen land | what simplified play of land nobody looks at costs ([below](#unseen-land)); written and linked from the first measurement on |
 | AI tournament | the AIs that coding agents write and how they fare ([below](#the-ai-tournament)) |
 | Contributors | per agent runtime and model, and per human: merged pull requests, sessions, lines, grades, reverts; the share of merges whose trailer says `Agent-Model: unknown` |
@@ -61,8 +62,8 @@ themes stand in `plain.rs`; a tracked row without one shows its own label.
 The `site-data` branch holds one JSON-lines file per source under `data/`,
 one row per line, each with a key: `stage_rows` (`id`: commit and stage),
 `ci_runs` (`run`), `ci_jobs` (`id`: day and job), `client_rows` (`id`: commit
-and metric), `daily_counts` (`id`: day, stage and part), `pulls`
-(`number`) and `unseen` (`id`: commit and scenario). A new row replaces the stored row with the same key; rows are
+and metric), `daily_counts` (`id`: day, stage and part), `pulls` and `notes`
+(both `number`), and `unseen` (`id`: commit and scenario). A new row replaces the stored row with the same key; rows are
 kept in time order. The tracked rows and the places are derived at build time
 from `gates/benchmark/rows.json` and `gates/benchmark/pool.json`.
 
@@ -75,7 +76,7 @@ collected from 3 December 2026 (`make site-backfill`).
 (default `.cache/site-data`, an orphan branch when `origin` has none), adds
 what GitHub knows now, and, in GitHub Actions only, commits and pushes the
 branch; anywhere else it leaves the result for `make site`. It runs in the
-`collect` job of `.github/workflows/site.yml`: after a run of `ci.yml` or the
+`collect` job of `.github/workflows/site.yml`: after each push to `dev`, after a run of `ci.yml` or the
 nightly on `dev` ends (never a pull request's run), once a day, and by hand;
 one run at a time, never cancelled halfway. The job checks out `dev` and its
 token can write contents (to push `site-data`) and read the rest.
@@ -88,6 +89,8 @@ token can write contents (to push `site-data`) and read the rest.
 | `daily_counts` | the `game-stage-<stage>` artifacts (`outcome.json`) of new scheduled runs | 7-day retention |
 | `client_rows` | CI's performance comments edited since two days before the newest row | `dev`'s commit must be on `origin/dev` |
 | `pulls` | pull requests into `dev` merged since a day before the newest row; their merge commit's lines and trailers from `git`; the delivery line of their trusted review-marker comment | one comments call per new pull request |
+| `notes` | pull requests into any branch, changed since a day before the newest row: the part of the description for people, its attachments, and the files of the merge commit | all of them when nothing is stored |
+| `data/stills/` | the first 4 MB of each attached video without a still picture, newest first | no new batch after four minutes; the next run goes on |
 | `unseen` | the artifacts named `fidelity` (`fidelity.json`) of any workflow's run on `dev`, never of a pull request or a fork | created since a day before the newest row; a scenario that breaks a bound is said and left out |
 
 An empty history is seeded once from the assets of the draft release
@@ -96,6 +99,24 @@ name is refused, and without it the history starts from what GitHub still
 keeps. A failed read fails its source, which stores nothing, so the next
 collection reads it again; new runs are stored only once their artifacts were
 read. The other sources are still written, and the job then fails.
+
+## What changed
+
+`changes.html` ([#2584](https://github.com/Anko59/AoeWorld/issues/2584)) is for a phone: newest first, by day, each
+entry with its title, Why, What and videos, a search and switches for videos and for changes in the game or in tools and tests.
+The code is `crates/harness/src/site/changes/`.
+
+- The page itself holds the newest 12 entries. The others are files of 100 entries (`changes/<n>.html`, counted from the
+  oldest, so a merge changes the newest one only) that the script loads for "Show more" or while a search has too few matches.
+- A description without the template's parts shows what it has: a section with a similar name, else its first section, cut
+  after about 700 characters. What follows the How, a rule or the part for agents is never read.
+- All HTML is made and escaped at build time (`changes/text.rs`). Links in descriptions become words. Media addresses are
+  built from an attachment's id, so they can only lead to GitHub's attachment store.
+- GitHub's store lets a request fail or hang now and then: a film is asked for again after an error or 5 seconds, twice.
+- Before play a video is a still picture of about 10 KB, made by the collector with the ffmpeg of `make ship-tools`. A
+  video without one shows an empty frame; the next collection tries again.
+- A change is in the game when it touches the sources of a game crate, `web/` or `ai/aoe_ai/`; tests, documents and tools are not.
+- A push to `dev` starts the site build, so a merge does not wait for CI to end. Of several waiting runs only the newest stays.
 
 ## Unseen land
 
@@ -176,12 +197,12 @@ source; that is a repository setting only the owner changes.
 
 ## What may be published
 
-The build writes only the pages, the files of the tournament page and the history files above, then reads every
+The build writes only the pages, the files of the tournament page and of what changed, its still pictures and the history files above, then reads every
 file it wrote and fails, with nothing to deploy, on any other file, a link, or
 content shaped like a stage list (the fields of `StageList`) or a map package
 (`package_hash`, `pages/`). Map hashes appear only as their first 8 digits,
 which `gates/benchmark/pool.json` already shows. The site is public, as the
-repository and its issues are: only numbers and titles go out.
+repository and its issues are: numbers, titles and the text of merged pull requests go out.
 
 ## Limits
 

@@ -230,11 +230,7 @@ pub(super) fn emit_world_sprite_frames(
         let unit_index = indices.next().unwrap();
         let ground =
             projection.world_to_screen_at_height(unit.position, f64::from(unit.elevation_meters));
-        let above_foundation = |depth: f64| {
-            foundation_depths
-                .get(&unit.id)
-                .map_or(depth, |&ground| depth.max(ground))
-        };
+        let above_foundation = |depth: f64| foundation_depths.raise(unit.id, depth);
         let plane = Plane::at(unit.position, f64::from(unit.elevation_meters), camera);
         if unit.kind.building_side().is_some() {
             let flat = village::lies_flat(art, unit);

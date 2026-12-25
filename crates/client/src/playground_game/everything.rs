@@ -132,7 +132,10 @@ pub(crate) fn listen(shared: &Rc<RefCell<Client>>) -> Result<(), JsValue> {
     };
     let (target, source) = (shared.clone(), panel.clone());
     let callback = Closure::<dyn FnMut(Event)>::new(move |event: Event| {
-        let number = |name: &str| source.get_attribute(name)?.parse::<f64>().ok();
+        // The browser reads the number: Rust's own reader is 15 KB of the client.
+        let number = |name: &str| {
+            Some(js_sys::parse_float(&source.get_attribute(name)?)).filter(|n| n.is_finite())
+        };
         let client = &mut *target.borrow_mut();
         client.watching.follow = number("data-x").zip(number("data-y")).map(|(x, y)| Follow {
             unit: number("data-unit").map(|id| EntityId(id as u32)),

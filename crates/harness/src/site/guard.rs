@@ -19,6 +19,10 @@ pub(crate) fn allowed(relative: &str) -> bool {
         || super::tournament::FILES
             .iter()
             .any(|(file, _)| *file == relative)
+        || super::changes::FILES
+            .iter()
+            .any(|(file, _)| *file == relative)
+        || super::changes::allowed(relative)
         || relative == ".nojekyll"
         || relative == MARK
     {
@@ -66,8 +70,19 @@ pub(crate) fn check(out: &Path) -> Vec<String> {
                 stack.push(path);
             } else if !allowed(&relative) {
                 problems.push(format!("{relative}: not on the allow-list"));
+            } else if super::changes::still(&relative).is_some() {
+                if !fs::read(&path).is_ok_and(|b| super::changes::stills::is_still(&b)) {
+                    problems.push(format!("{relative}: not a small still picture"));
+                }
             } else {
                 let text = fs::read_to_string(&path).unwrap_or_default();
+                // Descriptions may quote anything. A quotation mark inside their
+                // prose is stored escaped; those of a package or list are not.
+                let text = if relative == "data/notes.jsonl" {
+                    text.replace("\\\"", "")
+                } else {
+                    text
+                };
                 let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
                 for marker in FORBIDDEN {
                     if compact.contains(marker) {

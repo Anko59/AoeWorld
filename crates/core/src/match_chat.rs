@@ -102,3 +102,6 @@ fn bounded_text<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
     }
     Ok(text.into_owned())
 }
+
+#[cfg(test)]
+mod tests;
