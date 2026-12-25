@@ -114,6 +114,10 @@ repository's code/config file-count limit. Values compare
 exactly; labels and worker metadata do not enter repeatability equality.
 Reports contain aggregate metrics and scenario parameters, not raw unit states.
 
+A Steward under an owner's limit sends villagers only to a neighbouring domain, so on
+a longer march its transfer goal lies on the same line, at most 152 tiles from the
+start. The Steward rows of the long marches recorded below are from before that rule.
+
 ## Instrumentation cost
 
 Damage recording is opt-in and excluded from snapshots and gameplay hashes.
