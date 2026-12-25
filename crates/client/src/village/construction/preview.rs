@@ -46,12 +46,14 @@ pub(crate) fn show(client: &Client, units: &mut Vec<SceneUnit>) {
 /// The camp as a click would build it; what does not fit is red.
 fn camp(client: &Client, at: TileCoord, units: &mut Vec<SceneUnit>) {
     let plan = compound::plan(client, at);
-    let sites = plan.sites.iter().map(|&site| (site, true));
-    let blocked = plan.blocked.iter().map(|&site| (site, false));
-    for (index, ((kind, tile), legal)) in sites.chain(blocked).enumerate() {
-        let rect = footprint(client, kind, tile);
-        let site = (kind, rect, None);
-        units.push(ghost(client, site, index, legal, &BTreeSet::new()));
+    let joined = compound::walls(&plan.sites);
+    let sites = plan.sites.iter().map(|site| (site, true));
+    let blocked = plan.blocked.iter().map(|site| (site, false));
+    for (index, (site, legal)) in sites.chain(blocked).enumerate() {
+        if let (Some(kind), Some(rect)) = (compound::kind_of(site.kind), compound::footprint(site))
+        {
+            units.push(ghost(client, (kind, rect, None), index, legal, &joined));
+        }
     }
     let state = [
         f64::from(u8::from(!plan.sites.is_empty())),
@@ -146,5 +148,7 @@ fn wall_neighbours(
                 .flat_map(move |y| (r.min.x..r.max.x).map(move |x| TileCoord::new(x, y)))
         });
     let laid = tiles.iter().zip(&span.fits).filter(|(_, fits)| **fits);
-    laid.map(|(&tile, _)| tile).chain(standing).collect()
+    let mut joined = BTreeSet::new();
+    joined.extend(laid.map(|(&tile, _)| tile).chain(standing));
+    joined
 }

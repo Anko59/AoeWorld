@@ -225,7 +225,10 @@ verification kernel. Both are built by `make build-wasm`, and `make perf-wasm-ca
 requires both optimized gzip artifacts to fit the same unchanged baseline cap.
 `make perf-wasm-functions` writes per-function Binaryen metrics to
 `reports/perf/wasm-functions.txt`
-for diagnosing size growth; it does not change the baseline.
+for diagnosing size growth; it does not change the baseline. Players download
+`web/pkg` without function names; `target/named-client/aoe_client_bg.wasm` is the
+same code with them. Copy it over the file in `web/pkg` before a CPU profile, and
+look a crash's address up in it.
 
 `make build-wasm` also emits the current build-assembled WGSL programs into
 ignored `web/pkg/*.wgsl`. WebGPU downloads and validates both before creating

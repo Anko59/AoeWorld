@@ -1,7 +1,7 @@
 //! Resolve overlaps between standing actors and nearby footprint-sorted sprites.
 use super::*;
 use bounds::{ROCK_HALF_EXTENT, bridge_deck, building_half_extent, footprint_depth};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 
 /// Cell side, in tiles, of the lookup that keeps the scan off distant buildings.
 const CELL: f64 = 8.0;
@@ -31,7 +31,7 @@ impl Fronts {
         art: &GameArt,
         units: &[SceneUnit],
         resources: &[SceneResource],
-        foundation_depths: &BTreeMap<aoe_core::EntityId, f64>,
+        foundation_depths: &crate::game_renderer::ground::contacts::Depths,
     ) -> Self {
         let mut fronts = Self::default();
         for unit in units {
@@ -60,9 +60,7 @@ impl Fronts {
                 building_half_extent(*unit, art)
             };
             let depth = footprint_depth(unit.position, f64::from(unit.elevation_meters), half);
-            let depth = foundation_depths
-                .get(&unit.id)
-                .map_or(depth, |&ground| depth.max(ground));
+            let depth = foundation_depths.raise(unit.id, depth);
             fronts.insert_footprint(unit.position, half, depth);
         }
         for &rock in resources.iter().filter(|r| r.kind == SceneResource::ROCK) {

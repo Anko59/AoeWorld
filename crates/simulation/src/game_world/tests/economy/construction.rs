@@ -2,6 +2,7 @@
 use super::{buildings::*, *};
 
 mod approach;
+mod camps;
 mod chunk_edge;
 mod continuation;
 mod crowd;
@@ -11,7 +12,6 @@ mod next_foundation;
 mod orders;
 mod over_walls;
 mod own_farm;
-mod parked;
 mod placement_groups;
 mod streets;
 mod timers;

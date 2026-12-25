@@ -1,5 +1,5 @@
 //! Builders are chosen among those who can reach the site (#1063).
-use super::*;
+use super::super::*;
 use aoe_core::TileRect;
 
 const OWNER: PlayerId = PlayerId(0);

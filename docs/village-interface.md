@@ -191,6 +191,15 @@ building with red ground under it is refused locally. Escape or
 right-click cancels placement. Right-click a foundation to resume construction,
 or a completed Farm to assign its first selected villager as farmer.
 
+**War camps.** One click lays out a group of ordinary buildings, each with its own
+building order; what does not fit is left out and the rest stands as drawn. The game's
+own camp mixes the military buildings with a house for each, 5 to 100 at a time.
+**Edit war camp** (villager card, or Build in the far view) opens a ground plan where a
+player puts down any land building, drags walls and roads, sets gates into them, moves,
+takes away and turns. The plan shows the total price and what still lacks its age: those
+buildings are left out until they can be built. Up to 32 named camps are kept with the
+match and its saves, not in the browser. **R** turns the armed camp as a whole.
+
 Building selection shows hit points, construction and queue progress, Farm
 food, and research. Q trains a Villager at the Town Center or Militia at the
 Barracks. Town Center buttons research Loom, Town Watch and Feudal Age, with

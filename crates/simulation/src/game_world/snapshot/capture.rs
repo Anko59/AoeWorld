@@ -104,6 +104,7 @@ impl GameWorld {
             flares: self.diplomacy.saved_flares(self.tick.0),
             chat: self.diplomacy.chat.clone(),
             conquests: self.diplomacy.conquests.clone(),
+            camps: self.economy.camps.clone(),
             alliance_offers: self.diplomacy.offers.iter().copied().collect(),
             last_hostile_ticks: self
                 .diplomacy

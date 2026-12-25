@@ -261,8 +261,10 @@ impl<'a> Input<'a> {
             }
             _ => return None,
         };
+        let mut by_target = std::collections::BTreeMap::new();
+        by_target.extend(self.keyed(512, Input::price_row)?);
         let prices = NativePrices {
-            by_target: self.keyed(512, Input::price_row)?.into_iter().collect(),
+            by_target,
             research_cost_factors,
         };
         Some((

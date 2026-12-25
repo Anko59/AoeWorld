@@ -18,6 +18,7 @@ import { initRelics } from '/interface/relics/panel.js';
 import { initDiplomacy } from '/interface/diplomacy/panel.js';
 import { initPlayerCivilisations } from '/interface/diplomacy/civilisations.js';
 import { initActivity } from '/interface/activity/panel.js';
+import { initCamps } from '/interface/camp/window.js';
 import { updateButtonTooltip } from '/interface/controls/tooltip.js';
 // Original interface artwork and DOM presentation. Authoritative values arrive
 // from Rust at most four times per second; no frame loop or gameplay rules here.
@@ -28,6 +29,7 @@ const text = (id,value) => { const node = byId(id); if (node) set(node, 'textCon
 export function initInterface() {
   initPlayerCivilisations();
   initBuildings();
+  initCamps();
   initActivity();
   initRelics();
   initDiplomacy();

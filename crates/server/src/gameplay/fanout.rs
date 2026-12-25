@@ -86,6 +86,8 @@ pub(super) struct SessionBuild {
     pub animals: Vec<AnimalState>,
     pub relics: Option<aoe_protocol::RelicView>,
     pub diplomacy: Option<Option<aoe_protocol::DiplomacyView>>,
+    /// The player's own war camps; none for an AI seat.
+    pub camps: Option<Arc<aoe_core::Camps>>,
     pub projectiles: Vec<ProjectileState>,
     pub move_queues: Arc<Vec<aoe_protocol::MoveQueue>>,
     pub office_zones: super::deliver::OfficeZones,
@@ -182,6 +184,7 @@ fn build_session(
             sight,
         ),
         diplomacy: None,
+        camps: (!view.ai).then(|| world.camps(view.viewer)).flatten(),
         relics: super::relics::view(
             world,
             sight,

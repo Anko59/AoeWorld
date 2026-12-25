@@ -112,11 +112,14 @@ impl GameWorld {
         counters.insert("commute_arrivals".to_owned(), routes.commute_arrivals);
         counters.insert("commute_fallbacks".to_owned(), routes.commute_fallbacks);
         counters.insert("strategic_legs".to_owned(), routes.strategic_legs);
+        counters.insert("sites_cut_off".to_owned(), routes.sites_cut_off);
         counters.insert("crew_searches".to_owned(), routes.crew_searches);
         counters.insert("builders_carried_on".to_owned(), routes.builders_carried_on);
         counters.insert("idle_hands_sent".to_owned(), routes.idle_hands_sent);
         counters.insert("sites_to_vassal".to_owned(), routes.sites_to_vassal);
-        counters.insert("sites_cut_off".to_owned(), routes.sites_cut_off);
+        let camps = self.economy.camps.values();
+        let camps = camps.map(|camps| camps.0.len() as u64).sum::<u64>();
+        counters.insert("war_camps".to_owned(), camps);
         counters.insert("column_proposals".to_owned(), routes.column_proposals);
         counters.insert("formation_landings".to_owned(), self.formations.arrivals);
         counters.insert("file_soldier_ticks".to_owned(), self.ranks.soldier_ticks);
