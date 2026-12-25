@@ -119,6 +119,10 @@ impl GameWorld {
         );
         counters.insert("builders_carried_on".to_owned(), routes.builders_carried_on);
         counters.insert("idle_hands_sent".to_owned(), routes.idle_hands_sent);
+        counters.insert(
+            "loaned_builders_returned".to_owned(),
+            routes.loaned_builders_returned,
+        );
         counters.insert("steward_places_kept".to_owned(), routes.steward_places_kept);
         counters.insert("sites_to_vassal".to_owned(), routes.sites_to_vassal);
         counters.insert("bridges_reused".to_owned(), routes.bridges_reused);

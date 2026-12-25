@@ -111,11 +111,15 @@ impl GameWorld {
     /// Its site is done or gone: a builder left without a job answers the
     /// next foundation placed near it, whoever else is on the way there.
     pub(super) fn rest_after_building(&mut self, builder: EntityId) {
-        if !self.economy.builders.contains_key(&builder)
-            && !self.economy.gatherers.contains_key(&builder)
-            && self
-                .unit(builder)
-                .is_some_and(|u| self.vision.human_seats.contains(&u.player))
+        if self.economy.builders.contains_key(&builder)
+            || self.economy.gatherers.contains_key(&builder)
+            || self.steward_takes_back(builder)
+        {
+            return;
+        }
+        if self
+            .unit(builder)
+            .is_some_and(|u| self.vision.human_seats.contains(&u.player))
         {
             self.economy.dispatch.hands.resting.insert(builder);
         }

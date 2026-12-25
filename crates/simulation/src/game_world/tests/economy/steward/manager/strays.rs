@@ -399,6 +399,7 @@ fn detour_world() -> (GameWorld, EntityId, EntityId) {
     (w, steward, other)
 }
 
+mod loaned;
 mod selection;
 
 fn long_detour(office: bool) -> (GameWorld, EntityId) {

@@ -178,6 +178,7 @@
   {"path": "counters.buildings_pulled_down", "label": "finished buildings their owner pulled down", "kind": "effect", "better": "neither"},
   {"path": "counters.builders_carried_on", "label": "Builders going on to the next foundation instead of standing idle", "kind": "effect", "better": "neither"},
   {"path": "counters.idle_hands_sent", "label": "idle villagers of a person sent to an unfinished foundation nearby", "kind": "effect", "better": "neither"},
+  {"path": "counters.loaned_builders_returned", "label": "Stewards' builders walking back to them after a foundation outside the domain", "kind": "effect", "better": "neither"},
   {"path": "counters.steward_places_kept", "label": "Steward visits that trained nobody because the places belong to villagers outside, on their way or waiting next door", "kind": "effect", "better": "neither"},
   {"path": "counters.sites_to_vassal", "label": "foundations nobody was near, taken over by the Vassal of the land", "kind": "effect", "better": "neither"},
   {"path": "counters.bridges_reused", "label": "planned Vassal bridges dropped for one already standing beside them", "kind": "effect", "better": "neither"},
