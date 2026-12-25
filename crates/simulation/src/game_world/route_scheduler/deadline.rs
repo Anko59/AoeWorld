@@ -11,24 +11,23 @@ use crate::GameWorldError;
 use aoe_core::{EntityId, PlayerId};
 use aoe_map::RoutePlanner;
 
-/// Work a near route may spend while other units queue for its slot. An
-/// ordinary detour commits its first leg by `ROUTE_LEG_COMMIT_WORK`; a route of
-/// at most `NEAR_ROUTE_TILES` that has spent three times that is most likely
-/// searching ground it cannot enter. With no queue it searches on (a forest's
-/// one distant gap is worth it) until `NEAR_ROUTE_ANSWER_TICKS`.
+/// Search work under which a group's expired near wait is renewed: three legs'
+/// worth. A search that has spent this much and has no first leg is most likely
+/// flooding ground it cannot enter; one that has spent less was restarted.
 pub(crate) const MAX_NEAR_ROUTE_WORK: u32 = 3 * aoe_map::ROUTE_LEG_COMMIT_WORK;
 /// Ticks a near order may wait for its route: one minute at 20 Hz.
 pub(crate) const NEAR_ROUTE_ANSWER_TICKS: u64 = 1_200;
 /// Ticks a far order may wait for its next leg: three minutes at 20 Hz.
 pub(crate) const FAR_ROUTE_ANSWER_TICKS: u64 = 3_600;
-/// Times a formation's far wait is renewed before the group is ended. In a
-/// 99-AI match every far group order of the probe was ended whole at 3,600
-/// ticks while its route was still being searched or queued for a slot; a
-/// group is many units and the owner's order, so it waits longer. The bound
-/// stays: an order into sealed ground (the reason for the deadline) is still
-/// answered, by the planner's own proof or after `1 + MAX` waits. A near
-/// group's wait is renewed only while its search has spent under
-/// `MAX_NEAR_ROUTE_WORK`: it waited for a slot rather than searched.
+/// Times a formation's wait is renewed before the group is ended. The case it
+/// serves is rare: ground inside the area a near group searches changes on
+/// every tick for over a minute, so each change restarts the search before its
+/// first leg. The group keeps its order and marches once the ground is quiet;
+/// without the renewal it stops where it stands
+/// (`a_near_group_whose_search_is_restarted_every_tick_still_arrives`). A
+/// change every second tick is already slow enough to need none. Sealed ground
+/// needs none either: the region layer proves it at once. The bound stays, so
+/// ground that never settles still ends the order, after `1 + MAX` waits.
 pub(crate) const MAX_GROUP_ROUTE_RENEWALS: u8 = 4;
 
 /// Renewal and exhaustion use the same definition of a lightly searched route.
@@ -67,14 +66,13 @@ impl GameWorld {
             };
             let far = self.waits_for_far_route(index);
             let unit = &mut self.units[index];
-            // A near carrier that searched little only queued for a slot: in
-            // a 100-AI probe 35 group orders, nearly all near, ended so after
-            // one minute. One that searched its bound (sealed ground) ends.
-            let queued = unit
+            // A near carrier that searched little was restarted by changes to
+            // its ground; one that searched its bound (sealed ground) ends.
+            let restarted = unit
                 .planner
                 .as_deref()
                 .is_none_or(has_near_route_work_remaining);
-            if (far || queued)
+            if (far || restarted)
                 && unit.formation == Some(id)
                 && unit.route_renewals < MAX_GROUP_ROUTE_RENEWALS
             {
