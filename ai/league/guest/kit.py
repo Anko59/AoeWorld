@@ -1,7 +1,8 @@
-"""python3 -m league.guest.kit game <commit or tree> <words> | make <folder> | publish <folder>
+"""python3 -m league.guest.kit game <commit or tree> <words> | make <folder> | publish <folder> [branch]
 
 Makes the kit out of this machine's league: a folder with the tool, the rules, the maps and all AIs so far. `publish` makes it
-the next commit of the public repository, after a look for what must never be in it.
+the next commit of the public repository, after a look for what must never be in it; on another branch than main it is a trial
+(kit.yml, run by hand there) that no guest gets.
 `game` packs the source the guests' image is built from, once for each version; `words` say where it came from."""
 
 import base64
@@ -24,7 +25,7 @@ from . import REPOSITORY
 HERE = Path(__file__).parent
 LOST = 3  # lost games of each AI that go along, for `losses`
 GAME = store.ROOT / "kit"  # the packed source and what it is
-BUILT_FROM = ["crates", "ai/league", "gates", "web/interface", "fuzz/corpus", "Cargo.toml", "Cargo.lock", "LICENSE"]
+BUILT_FROM = ["crates", "ai/league", "gates", "web", "fuzz/corpus", "Cargo.toml", "Cargo.lock", "LICENSE"]
 SHOWN = ("id", "name", "idea", "family", "kind", "parents", "state", "decision_hz")
 OWN = {"tool": "tool", "try.sh": "try.sh", "AGENTS.md": "AGENTS.md", "CLAUDE.md": "CLAUDE.md", "README.md": "README.md", "kit.yml": ".github/workflows/kit.yml"}
 NEVER = {
@@ -164,7 +165,7 @@ def api(method, path, body=None):
     return json.loads(done.stdout)
 
 
-def publish(folder):
+def publish(folder, branch="main"):
     folder = Path(folder)
     if wrong := found(folder):
         raise ValueError("not published, " + "; ".join(wrong[:20]))
@@ -186,7 +187,10 @@ def publish(folder):
         tree.append({"path": path, "mode": "100755" if path == "tool" else "100644", "type": "blob", "sha": sha})
     made = api("POST", "git/trees", {"tree": tree})["sha"]  # the whole tree: what is not in the folder goes
     commit = api("POST", "git/commits", {"message": f"The tournament's AIs and results of {store.now()}", "tree": made, "parents": [parent], "author": who, "committer": who})["sha"]
-    api("PATCH", "git/refs/heads/main", {"sha": commit, "force": False})
+    if branch == "main":
+        api("PATCH", "git/refs/heads/main", {"sha": commit, "force": False})
+    else:
+        api("POST", "git/refs", {"ref": f"refs/heads/{branch}", "sha": commit})
     return f"{REPOSITORY} is at {commit}: {len(tree)} files, {new} of them new"
 
 

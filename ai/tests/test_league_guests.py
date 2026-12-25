@@ -13,7 +13,7 @@ import pytest
 from league import build, dashboard, games, guests, store
 from league.guest import confine
 from league.guest import kit as kit_maker
-from league.guest import serve
+from league.guest import serve, watch
 
 TOOL = Path(serve.__file__).parent / "tool"
 CODE = "pub fn new() -> impl Player { Mine }"
@@ -240,6 +240,68 @@ def test_a_game_has_the_guests_ai_once_and_known_opponents(kit, monkeypatch):
     assert sorted(played[0]["seats"]) == sorted(["mine", *["best", "reference"] * 3, "best"]) and sorted(played[1]["seats"]) == ["mine", "reference"]
     assert "No such opponent" in kit.play("../best") and len(played) == 2
     assert kit.card("best")["decision_hz"] == 4.0
+
+
+def test_the_newest_whole_games_can_be_watched(kit, monkeypatch):
+    monkeypatch.setattr(serve, "RECORDINGS", 2)
+    assert kit.spec("duel", ["reference"])["record"] and "record" not in kit.spec("duel", ["reference"], serve.CHECK_MINUTES)
+    for number in (1, 2, 3):
+        place = serve.WORK / "recordings" / "ab12" / f"mine-{number}"
+        place.mkdir(parents=True)
+        (place / "orders.jsonl").write_text('{"header":{"cut":{"min":{"x":5,"y":5},"max":{"x":165,"y":165}}}}\n')
+        assert serve.recorded(place.name)
+    assert not serve.recorded("mine-4") and sorted(p.name for p in place.parent.iterdir()) == ["mine-2", "mine-3"]
+    assert [p.name for p in place.iterdir()] == ["orders.jsonl.gz"]
+    game = watch.unpacked(place, serve.WORK / "copy")
+    assert watch.page(game).endswith("#x=80&y=80&zoom=0.0625") and (place / "orders.jsonl.gz").exists()
+
+
+def test_the_art_is_the_pack_that_brings_the_others(tmp_path):
+    assert watch.pack(tmp_path) is None
+    for path in ("a", "b", "b/buildings", "c", "c/buildings", "c/civilisations"):
+        (tmp_path / path).mkdir()
+        (tmp_path / path / "manifest.json").write_text("{}")
+    assert watch.pack(tmp_path).name == "c"
+
+
+def test_watch_shows_a_game_to_this_computer_only_and_follows_no_link(tmp_path):
+    (tmp_path / "bin").mkdir()
+    # What docker was asked, and a server that ends when it was looked at three times.
+    (tmp_path / "bin" / "docker").write_text(
+        'case "$1" in run) shift; printf "%s\\n" "$@" > "$KIT/asked" ;; image) echo 00ff; echo ab12cd34ef567890 ;; logs) echo "ART yes"; echo "PAGE /?play=1" ;;\n'
+        'inspect) echo x >> "$KIT/looked"; [ $(wc -l < "$KIT/looked") -lt 3 ] && echo true ;; esac\nexit 0\n'
+    )
+    for name in ("open", "xdg-open"):
+        (tmp_path / "bin" / name).write_text("exit 0\n")
+    for file in (tmp_path / "bin").iterdir():
+        file.chmod(0o755)
+    kit, art = tmp_path / "kit", tmp_path / "my art"
+    for folder in (kit / "maps", kit / ".work" / "recordings" / "ab12cd34ef56" / "mine-3", art / "local-assets" / "packs"):
+        folder.mkdir(parents=True)
+    (kit / "tool").write_text(TOOL.read_text())
+    (kit / "engine.txt").write_text("ab12cd34ef567890\n")
+    (kit / ".work" / "recordings" / "ab12cd34ef56" / "mine-3" / "orders.jsonl.gz").write_text("")
+    surroundings = {**os.environ, "PATH": f"{tmp_path / 'bin'}:/usr/bin:/bin", "HOME": str(tmp_path), "KIT": str(kit)}
+    run = lambda *words: subprocess.run(["sh", "kit/tool", "watch", *words], cwd=tmp_path, env=surroundings, capture_output=True, text=True).stdout
+    assert "mine-3" in run("../mine-9") and "no folder packs" in run("mine-3", "kit") and not (kit / "asked").exists()
+    assert "READY: http://127.0.0.1:8377/?play=1" in run("mine-3", "my art")
+    asked = (kit / "asked").read_text().splitlines()
+    assert [asked[n + 1] for n, word in enumerate(asked) if word == "-p"] == ["127.0.0.1:8377:8377"]
+    mounts = [asked[n + 1] for n, word in enumerate(asked) if word == "-v"]
+    assert mounts[-1] == f"{art}/local-assets:/league/watch/local-assets:ro" and all(m.endswith(":ro") for m in mounts) and "aoeworld-ai-kit:ab12cd34ef567890" in asked
+    (kit / "asked").unlink()
+    (kit / ".work" / "recordings" / "ab12cd34ef56" / "mine-4").symlink_to(art)
+    (art / "orders.jsonl.gz").write_text("")
+    assert "link to another place" in run("mine-4") and not (kit / "asked").exists()
+
+
+def test_a_trial_of_the_kit_leaves_the_guests_branch_alone(tmp_path, monkeypatch):
+    asked = []
+    monkeypatch.setattr(kit_maker, "api", lambda method, path, body=None: asked.append((method, path)) or {"object": {"sha": "p"}, "tree": [], "sha": "c"})
+    monkeypatch.setattr(kit_maker.subprocess, "run", lambda *_, **__: type("R", (), {"stdout": '{"login": "a", "id": 1}'})())
+    (tmp_path / "README.md").write_text("fine")
+    kit_maker.publish(tmp_path, "trial-1")
+    assert asked[-1] == ("POST", "git/refs") and not any(method == "PATCH" for method, _ in asked)
 
 
 def test_the_tool_leaves_a_request_and_says_when_nobody_answers(tmp_path):
