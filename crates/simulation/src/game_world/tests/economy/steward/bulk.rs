@@ -390,6 +390,10 @@ fn every_office_is_timed_and_the_timed_game_is_the_same_game() {
         "steward_hires",
         "steward_prepare",
         "steward_apply_view",
+        "steward_strays",
+        "steward_due",
+        "steward_queues",
+        "steward_publish",
     ] {
         assert!(names.contains(part), "{part} is not timed");
         assert!(crate::STEWARD_SPANS.contains(&part), "{part} is not listed");
