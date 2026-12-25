@@ -26,6 +26,8 @@ const icon = name => name === 'relic' ? packIcon('units',285,'gold') : packIcon(
 const byId = id => document.getElementById(id);
 const text = (id,value) => { const node = byId(id); if (node) set(node, 'textContent', String(value)); };
 
+const duration = minutes => minutes < 1 ? 'lasts under a minute' : minutes < 120 ? `lasts ${Math.floor(minutes)} min` : `lasts ${Math.floor(minutes / 60)} hours`;
+
 export function initInterface() {
   initPlayerCivilisations();
   initBuildings();
@@ -73,6 +75,7 @@ export function initInterface() {
   const update = state => {
     const amount = value => Number(value).toLocaleString('en-US');
     const gathererWord = resource => resource === 'food' ? 'gatherers' : 'villagers';
+    const falls = state.foodLasts >= 0 && state.stockpile[1] > 0, lasts = duration(state.foodLasts);
     ['wood','food','gold','stone'].forEach((resource,index) => {
       text(`stockpile-${resource}`,state.stockpile[index]); text(`workers-${resource}`,state.workers[index]);
       const name = resource[0].toUpperCase() + resource.slice(1);
@@ -82,6 +85,7 @@ export function initInterface() {
       if (resource === 'wood' && state.woodUpkeep) parts.push(`Upkeep of old buildings −${amount(state.woodUpkeep)}/min`);
       if (resource === 'wood' && state.woodUpkeepShortage) parts.push('Too little wood for upkeep, which leaves the last 100: these buildings, except Town Centers, train and research at half speed');
       if (resource === 'food') parts.push(`Army upkeep −${amount(state.foodUpkeep)}/min`);
+      if (resource === 'food' && falls) parts.push(`At this rate the food ${lasts}`);
       if (resource === 'food' && state.foodUpkeepShortage) parts.push('Army food shortage: recruitment blocked, army attacks half as often');
       const counter = byId(`counter-${resource}`);
       if (counter) updateButtonTooltip(counter, parts.join(' · '), name);
@@ -91,6 +95,9 @@ export function initInterface() {
     text('wood-upkeep',`−${state.woodUpkeep}/min`);
     set(byId('wood-upkeep'), 'hidden', !state.woodUpkeep);
     set(byId('wood-upkeep-shortage'), 'hidden', !state.woodUpkeepShortage);
+    text('food-lasts', lasts);
+    set(byId('food-lasts'), 'hidden', !falls || state.foodUpkeepShortage);
+    byId('food-lasts').classList.toggle('soon', state.foodLasts < 5);
     text('population',state.population.join('/'));
     const population = byId('counter-population');
     if (population) updateButtonTooltip(population, `Population: ${amount(state.population[0])}/${amount(state.population[1])} · ${amount(state.population[1] - state.population[0])} free`, 'Population');
@@ -131,7 +138,8 @@ export function initInterface() {
     [state.woodUpkeep, state.woodUpkeepShortage] = [values[33], values[34] === 1];
     // The selected building's own: minutes it is still free, then wood a minute (0 = never costs).
     state.upkeep = { free: values[35], wood: values[36] };
-    const headerLength = 37;
+    state.foodLasts=values[37];
+    const headerLength = 38;
     const [speed,tickHz,baseAttack,reload,sight,...bonuses]=Array.from(values.subarray(21,33));
     const details={speed,tickHz,baseAttack,reload,sight,bonuses};
     let at=headerLength;

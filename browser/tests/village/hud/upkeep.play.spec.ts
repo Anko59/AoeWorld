@@ -26,6 +26,9 @@ test("the food HUD shows the upkeep bill, deduction and shortage in a live match
   await expect(upkeep).toHaveText(`−${rate}/min`);
   await expect(shortage).toBeHidden();
   await expect(page.locator("#wood-upkeep-shortage")).toBeHidden();
+  const lasts = page.locator("#food-lasts");
+  await expect(lasts).toHaveText("lasts under a minute");
+  await expect(lasts).toBeVisible();
   await expect(food).toHaveText(String(startingFood));
   // A building past its free hour says on its card what it costs.
   const smith = await page.locator("#scene").evaluate((scene) => {
@@ -46,6 +49,7 @@ test("the food HUD shows the upkeep bill, deduction and shortage in a live match
   await expect(food).toHaveText("0", { timeout: drainMs + 4_000 });
   await expect(shortage).toBeVisible({ timeout: 4_000 });
   await expect(shortage).toHaveText("Army food shortage");
+  await expect(lasts).toBeHidden();
 
   // The village is past its free hour and holds one wood more than upkeep leaves.
   await expect(page.locator("#wood-upkeep")).toHaveText(/^−[1-9]\d*\/min$/);

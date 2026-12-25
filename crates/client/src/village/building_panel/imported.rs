@@ -32,7 +32,8 @@ pub(super) fn install_catalog() {
                   id: u16,
                   prices: aoe_simulation::Stockpile,
                   naval: bool,
-                  commands: [bool; 2]| {
+                  commands: [bool; 2],
+                  eats: u32| {
         let row = Array::new();
         for value in [
             f64::from(category),
@@ -51,6 +52,7 @@ pub(super) fn install_catalog() {
         for allowed in commands {
             row.push(&JsValue::from_f64(f64::from(u8::from(allowed))));
         }
+        row.push(&JsValue::from_f64(f64::from(eats)));
         rows.push(&row);
     };
     let Some(mine) = catalogue.owner() else {
@@ -76,6 +78,7 @@ pub(super) fn install_catalog() {
                     protocol_kind(*kind).is_some_and(super::super::orders::can_form),
                     protocol_kind(*kind).is_some_and(super::super::orders::can_choose_stance),
                 ],
+                kind.food_upkeep_weight(),
             );
         }
         for (kind, building) in &seat.buildings {
@@ -87,6 +90,7 @@ pub(super) fn install_catalog() {
                 building.cost,
                 building.attacks,
                 [false; 2],
+                0,
             );
         }
     }
@@ -99,6 +103,7 @@ pub(super) fn install_catalog() {
             mine.prices().research_price(*tech, 0, r.cost),
             false,
             [false; 2],
+            0,
         );
     }
     native_catalog(&rows);

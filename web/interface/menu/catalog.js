@@ -109,11 +109,11 @@ export function installNative(rows) {
     }
     entries.clear();
   }
-  for (const [group, code, id, f, w, g, s, flag, name, formation, stance] of rows) {
+  for (const [group, code, id, f, w, g, s, flag, name, formation, stance, eats] of rows) {
     const kind = nativeKind(group, code);
     names[kind] = name;
     portraitIds[kind] = id;
-    native[group].set(code, { kind, id, cost: [f, w, g, s], flag: flag === 1, name, formation: formation === 1, stance: stance === 1 });
+    native[group].set(code, { kind, id, cost: [f, w, g, s], flag: flag === 1, name, formation: formation === 1, stance: stance === 1, eats });
   }
   for (const listener of nativeCatalogListeners) listener();
 }

@@ -1,12 +1,12 @@
 //! The header of the HUD wire: stockpiles, population, the clock, idle counts,
-//! food and wood upkeep, the selected building's own, and the owner's income per
-//! minute. The HUD adds the worker counts and the actor count while it walks
-//! the actors.
+//! food and wood upkeep, the selected building's own, how long the food lasts
+//! and the owner's income per minute. The HUD adds the worker counts and the
+//! actor count while it walks the actors.
 use super::super::{Client, owner};
 use super::flag;
 
 /// Header slots; actor records start after them.
-pub(crate) const LEN: usize = 37;
+pub(crate) const LEN: usize = 38;
 /// End of the combat details, which start at slot 21.
 const COMBAT_END: usize = 33;
 
@@ -69,8 +69,20 @@ pub(super) fn values(client: &Client) -> Vec<f64> {
             f64::from(player.population_cap),
         ]);
         values[17..21].copy_from_slice(&income(player.recent_deliveries));
+        let eaten = f64::from(player.food_upkeep_per_minute);
+        values[37] = food_lasts(f64::from(s.food), eaten, values[18]).unwrap_or(-1.0);
     }
     values
+}
+
+/// Minutes until `stock` is eaten, when the army eats `eaten` a minute and
+/// `arrives` came in during the last one. None while the stock does not fall,
+/// or so slowly that it lasts for a day.
+pub(super) fn food_lasts(stock: f64, eaten: f64, arrives: f64) -> Option<f64> {
+    let falls = eaten - arrives;
+    (falls > 0.0)
+        .then(|| stock / falls)
+        .filter(|minutes| *minutes < 24.0 * 60.0)
 }
 
 /// Twelve live five-second buckets already sum to one minute. The protocol
