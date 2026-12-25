@@ -3,6 +3,7 @@ files in his folder, so whoever writes them needs neither network nor any right 
 network either; what must go through it, the part of `tool` outside does (`outside`). It takes that from `BOX`, a place in
 the container that neither the assistant nor an AI can write to."""
 
+import gzip
 import hashlib
 import io
 import json
@@ -27,6 +28,7 @@ BOX, TAKEN = store.ROOT / "box", store.RUN / "mine-src"  # out of reach from the
 ME, TODAY = "mine", "reference"
 HEAVY = 25_000  # microseconds of a decision, as in the league
 CHECK_MINUTES = 10  # of the game a check plays
+RECORDINGS = 10  # the newest games that can be watched; one takes some MB
 FIXED = {"id": "same", "stage": "duel", "purpose": "league", "round": 0, "seats": [TODAY, TODAY], "seed": 7, "minutes": 10}
 
 
@@ -37,7 +39,7 @@ def doing(text):
 def prepare():
     """The league's folder in the container: its engine is there, all else comes from the guest's folder."""
     for name, place in {"candidates": KIT / "ais", "games": KIT / "games", "events": WORK / "events", "results": WORK / "results",
-                        "work": WORK / "work"}.items():
+                        "work": WORK / "work", "recordings": WORK / "recordings"}.items():
         place.mkdir(parents=True, exist_ok=True)
         if not (store.ROOT / name).exists():
             (store.ROOT / name).symlink_to(place)
@@ -48,6 +50,8 @@ def prepare():
         with tarfile.open(pack) as packed:
             # The image's Python is too old for `filter="data"`.
             packed.extractall(store.MAPS, [m for m in packed if m.isfile() and not m.name.startswith("/") and ".." not in m.name])
+    # A recording plays only on the version of the game that made it: its image has the same name.
+    store.write(store.ENGINE / "engine.json", {"commit": os.environ.get("AOE_ENGINE") or "unknown"})
     if not (MINE / "src" / "ai.rs").exists():
         (MINE / "src").mkdir(parents=True, exist_ok=True)
         shutil.copy(build.TEMPLATE / "src" / "ai.rs", MINE / "src" / "ai.rs")
@@ -90,6 +94,18 @@ def compiled(source, target, name):
         return error
     (target / "mark").write_text(mark)
     return None
+
+
+def recorded(name):
+    """Packs the recording of a game and lets the oldest ones go; whether there is one."""
+    for orders in WORK.glob(f"recordings/*/{name}/orders.jsonl"):
+        with open(orders, "rb") as plain, gzip.open(f"{orders}.gz", "wb") as out:
+            shutil.copyfileobj(plain, out)
+        orders.unlink()
+    there = sorted(WORK.glob("recordings/*/*/orders.jsonl.gz"), key=lambda file: file.stat().st_mtime_ns)
+    for old in there[:-RECORDINGS]:
+        shutil.rmtree(old.parent)
+    return any(file.parent.name == name for file in there)
 
 
 class Desk:
@@ -171,7 +187,7 @@ class Desk:
         chance.shuffle(seats)
         spec = {"id": f"mine-{number}", "stage": stage, "purpose": "practice", "round": 0, "seats": seats, "seed": chance.randrange(1, 10**6),
                 "arena": chance.choice(self.arenas[stage])}
-        return {**spec, "minutes": minutes} if minutes else spec
+        return {**spec, "minutes": minutes} if minutes else {**spec, "record": True}
 
     def tried(self, spec, checking):
         began = time.time()
@@ -186,6 +202,8 @@ class Desk:
         told = desk.tell(played, row, ME, self)
         shutil.rmtree(played.dir, ignore_errors=True)
         events.keep()
+        if spec.get("record") and recorded(spec["id"]):
+            told += f"\nThe person can watch this game in a browser: ./tool watch {spec['id']} <folder with the game's art>, in a Terminal."
         return (desk.verdict(row, ME, time.time() - began, HEAVY) if checking else "") + told
 
     def check(self):
