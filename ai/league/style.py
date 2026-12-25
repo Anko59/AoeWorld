@@ -2,6 +2,10 @@
 distance between two ways of playing. Style never adds to strength: it decides who gets games and
 which AIs are kept as the best of their kind (`keep`)."""
 
+import math
+import random
+import statistics
+
 ARMY = {
     "infantry": "Militia ManAtArms LongSwordsman TwoHandedSwordsman Champion Spearman Pikeman Halberdier Eagle",
     "archers": "Archer Crossbow Arbalest Skirmisher CavalryArcher HandCannoneer Slinger",
@@ -11,6 +15,16 @@ ARMY = {
     "faith": "Monk Missionary",
     "unique": "Imported",  # a civilisation's own units
 }
+# Finer: what a commander would tell apart. The first line that names a unit has it.
+LINES = {
+    "horse_archers": "CavalryArcher", "elephants": "Elephant", "archers": "Archer Crossbow Arbalest", "skirmishers": "Skirmisher",
+    "guns": "HandCannoneer Slinger", "swords": "Militia ManAtArms LongSwordsman TwoHandedSwordsman Champion",
+    "spears": "Spearman Pikeman Halberdier", "eagles": "Eagle", "light_horse": "ScoutCavalry LightCavalry Hussar",
+    "knights": "Knight Cavalier Paladin", "camels": "Camel", "lancers": "Lancer", "rams": "Ram",
+    "engines": "Mangonel Onager Scorpion Trebuchet Bombard SiegeTower Petard", "ships": ARMY["navy"], "monks": ARMY["faith"], "own": "Imported",
+}
+PARTS = ((0, 30), (30, 60), (60, 90))  # minutes, each looked at alone
+COUNTED = "Villager Farm TownCenter Castle Market Dock Monastery".split()
 MANAGERS = "Admiral Steward Vassal Governor General Captain Abbot Ranger Marshal Chancellor Merchant".split()
 TRAINERS = "Barracks ArcheryRange Stable SiegeWorkshop Dock Monastery Castle".split()
 WALLS = ("Wall", "Tower", "Gate", "Outpost")
@@ -31,8 +45,27 @@ def branch(kind):
     return None
 
 
+def fine(series, seat, tick_hz):
+    """How one seat played in each part of a game, for `apart`. `distance` does not use it."""
+    out = {}
+    for start, end in PARTS:
+        rows = [row["seats"][seat] for row in series if start < row["tick"] / tick_hz / 60 <= end and row["seats"][seat].get("alive", True)]
+        army, most = dict.fromkeys(LINES, 0), dict.fromkeys(COUNTED, 0)
+        for row in rows:
+            for kind, count in row["census"].items():
+                if branch(kind) and (line := next((n for n, words in LINES.items() if any(w in kind for w in words.split())), None)):
+                    army[line] += count
+                if kind in most:
+                    most[kind] = max(most[kind], count)
+        total = sum(army.values()) or 1
+        out |= {f"fine_{start}_{line}": count / total for line, count in army.items()}
+        out |= {f"fine_{start}_{kind}": math.log1p(count) for kind, count in most.items()}
+        out[f"fine_{start}_kills"] = math.log1p(rows[-1]["features"]["kills"]) if rows else 0
+    return out
+
+
 def measure(series, seat, tick_hz):
-    """The style of one seat in one game: every number in 0..1."""
+    """The style of one seat in one game: every number in 0..1, but for the fine ones."""
     minutes = [(row["tick"] / tick_hz / 60, row["seats"][seat]) for row in series]
     minutes = [entry for entry in minutes if entry[0] <= WINDOW]
     first, army = {}, dict.fromkeys(ARMY, 0)
@@ -72,6 +105,7 @@ def measure(series, seat, tick_hz):
     out["villagers"] = villagers / (villagers + 40)
     out["towns"] = homes / (homes + 2)
     out["walls"] = walls / (walls + 10)
+    out |= fine(series, seat, tick_hz)
     return {name: round(value, 4) for name, value in out.items()}
 
 
@@ -123,17 +157,47 @@ def between(one, other, spread):
     return distance(one["style"], other["style"], spread, (one["style_games"], other["style_games"]))
 
 
-# Closer than this is the same style: only one of them is kept. Measured on 2026-12-22 with today's
+def named(rows, count):
+    """How often a start is put to the right one of two AIs by the nearer middle, itself left out of its own. The
+    first `count` rows are one AI's; both count alike."""
+    parts = rows[:count], rows[count:]
+    sums = [[sum(column) for column in zip(*part)] for part in parts]
+    shares = []
+    for part, own, other, others in ((parts[0], sums[0], sums[1], len(parts[1])), (parts[1], sums[1], sums[0], count)):
+        far, n = [v / others for v in other], len(part)
+        shares.append(sum(sum((v - (w - v) / (n - 1)) ** 2 - (v - o) ** 2 for v, w, o in zip(row, own, far)) < 0 for row in part) / n)
+    return sum(shares) / 2
+
+
+def apart(one, other):
+    """Can the play of two AIs be told apart from single starts, better than when the names on them are mixed? With
+    too few starts of either nobody can say, and they pass for different."""
+    if min(len(one), len(other)) < STARTS:
+        return True
+    chance = random.Random(f"{len(one)}-{len(other)}")
+    keys = [k for k in one[0] if k.startswith("fine_")]
+    one, other = chance.sample(one, min(LOOKED, len(one))), chance.sample(other, min(LOOKED, len(other)))
+    columns = list(zip(*[[row[k] for k in keys] for row in one + other]))
+    middles = [(statistics.fmean(c), statistics.pstdev(c) + 0.05) for c in columns]
+    rows = [[(v - m) / s for v, (m, s) in zip(row, middles)] for row in zip(*columns)]
+    found = named(rows, len(one))
+    mixed = sum(named(chance.sample(rows, len(rows)), len(one)) >= found for _ in range(MIXED))
+    return (1 + mixed) / (1 + MIXED) <= 0.05
+
+
+STARTS, LOOKED, MIXED = 20, 40, 60  # starts of each AI before a verdict, those looked at, and how often names are mixed
+# Closer than this may be the same style: only one of them is kept. Measured on 2026-12-22 with today's
 # AI on ten maps: against itself 0.05 to 0.07 in the middle, 0.15 in one of ten draws.
 NEAR = 0.10
 SURE = 8  # games before an AI can be called a copy
 
 
-def keep(cards, ratings, size, spread=None):
+def keep(cards, ratings, size, spread=None, told=lambda one, other: False):
     """Which AIs live on: the best of each style, the strongest styles first.
 
     Returns ({id}, {dropped id: the kept id of its style}). A near-copy of an older AI replaces it
-    only when it is clearly better: by more than the joint uncertainty of both ratings.
+    only when it is clearly better: by more than the joint uncertainty of both ratings. `told` says of two ids whether
+    their play can be told apart (`apart`): then neither is a copy.
     """
     kept, dropped = [], {}
     order = sorted(cards, key=lambda c: (c["created"], c["id"]))
@@ -141,6 +205,7 @@ def keep(cards, ratings, size, spread=None):
         near = [
             k for k in kept
             if min(k["style_games"], card["style_games"]) >= SURE and between(k, card, spread) < NEAR
+            and not told(k["id"], card["id"])
         ]
         if not near:
             kept.append(card)

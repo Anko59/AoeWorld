@@ -50,11 +50,13 @@ fn a_short_stock_lays_out_no_houses_without_their_buildings() {
         gold: 0,
         stone: 0,
     };
-    let sites = || layout(CHOICES[0], 10, TileCoord::new(500, 500), size);
     let price = |kind: BuildingKind| wood(if kind == BuildingKind::House { 25 } else { 175 });
     for (stock, pairs) in [(100, 0), (300, 1), (400, 2), (2_000, 10)] {
-        let plan = pay(sites(), wood(stock), price);
-        let houses = plan.sites.iter().filter(|s| s.0 == BuildingKind::House);
+        let sites = block(CHOICES[0], 10).into_iter();
+        let sites = sites.filter_map(|site| Some((kind_of(site.kind)?, site)));
+        let plan = pay(sites.collect(), wood(stock), price);
+        let house = BuildingKind::House as u8;
+        let houses = plan.sites.iter().filter(|site| site.kind == house);
         assert_eq!([plan.sites.len(), houses.count()], [2 * pairs, pairs]);
         assert_eq!(plan.cost, wood(200 * pairs as u32));
         assert_eq!(plan.unpaid, 20 - 2 * pairs);

@@ -335,6 +335,7 @@ impl GameWorld {
                     let carrier = group.members[at].id;
                     group.forget_departures();
                     group.members[at].detached = false;
+                    self.economy.note_group_rewrite(group.members.len());
                     if carrier != leader {
                         self.hand_over_route(leader, carrier);
                         for member in &group.members {

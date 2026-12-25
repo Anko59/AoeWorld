@@ -64,6 +64,9 @@ pub(crate) fn render(site: &Site) -> Vec<(String, String)> {
     pages.push(page("contributors.html", "Contributors", &|_| {
         delivery::contributors(site)
     }));
+    pages.push(page(super::changes::NAME, "What changed", &|_| {
+        super::changes::body(&site.notes, &site.stills)
+    }));
     if !site.unseen.is_empty() {
         pages.push(page(
             layout::UNSEEN,

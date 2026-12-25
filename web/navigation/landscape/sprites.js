@@ -5,14 +5,15 @@
 const BAKE = 160, LIMIT = 256, KEEP_MS = 5000;
 // Pictures that finish close together are shown together, in one redraw.
 const SHOW_MS = 200;
-let assets = null, wake = () => {}, queue = Promise.resolve(), shown = 0, late = 0;
+const watchers = new Set(), wake = () => { for (const watcher of watchers) watcher(); };
+let assets = null, queue = Promise.resolve(), shown = 0, late = 0;
 // Draws again now, or once the last redraw is SHOW_MS ago: never not at all.
 function show() {
   clearTimeout(late); late = 0;
   shown = performance.now(); wake();
 }
 export const spriteReady = () => assets !== null;
-export function onSprites(callback) { wake = callback; }
+export function onSprites(callback) { watchers.add(callback); return () => watchers.delete(callback); }
 export function installSprites(recipes) {
   assets = { recipes, baked: new Map(), pending: new Set(), chunks: new Map(), pages: new Map() };
   wake();

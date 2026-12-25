@@ -9,11 +9,13 @@ use aoe_map::ObjectKind;
 
 impl GameWorld {
     /// Cap drops and orders in view keep their ordinary relocation policy.
-    /// These offers last only for this batch of unemployed neighbours.
+    /// These offers last only for this batch of unemployed neighbours, so a
+    /// town's places are counted up to `enough` for them.
     pub(in crate::game_world) fn steward_vacancies(
         &self,
         source: EntityId,
         worker: EntityId,
+        enough: impl Fn(EntityId) -> usize,
     ) -> Option<IdMap<usize>> {
         let local = self.economy.steward_homes.get(&source)?;
         let player = local.player;
@@ -38,9 +40,16 @@ impl GameWorld {
             let Some(home) = self.economy.steward_homes.get(&id) else {
                 continue;
             };
-            if !home.census_done || !home.unemployed.is_empty() || !self.active_steward(id) {
+            // Its own villagers' roads were tried when they last found nothing.
+            let looks_in_vain = home.unemployed.iter().any(|(worker, u)| {
+                !u.closed_in
+                    && home.members.contains(worker)
+                    && self.unit(*worker).is_some_and(|u| self.is_stray_idle(&u))
+            });
+            if !home.census_done || looks_in_vain || !self.active_steward(id) {
                 continue;
             }
+            let enough = enough(id);
             let mut vacant = 0;
             let mut accepts = [false; 4];
             for site in &home.building_scan.known {
@@ -89,6 +98,7 @@ impl GameWorld {
                                     .is_ok_and(|at| home.owns(at))
                                 && self.known_work_slot(n.id, n.kind, worker)
                         })
+                        .take(enough.saturating_sub(vacant))
                         .count();
                 }
             }

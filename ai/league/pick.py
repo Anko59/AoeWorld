@@ -1,22 +1,23 @@
 """Which game to play next: the strength of every AI with its uncertainty, and the seats that tell most.
 
-Strength is how many of the other realms an AI outlasts in a 20-realm game, less the average AI (0.05 is
-5 of 100 more). One model holds all finished games together: a seat's score is its AI's strength, less that of
-the others in the game, plus how good the start is, plus luck. Games on the same map and seed share their
+Strength is the fitness (`games.fitness`) an AI reaches in a 20-realm game, less that of the average AI. One model
+holds all finished games together: a seat's fitness is its AI's strength, less that of the others in the
+game, plus how good the start is, plus luck. Games on the same map and seed share their
 starts, so the model learns a start from all that had it and takes its luck out.
 
-The numbers below were measured on the first 122 large games and 107 duels (2026-12-23).
+The numbers below were measured on 211 large games and 136 duels (2026-12-24).
 """
 
 import math
 import random
 
-SPREAD = 0.06  # how much the true strength differs between AIs (one standard deviation)
-START = 0.027  # variance of a seat's score from its start
-LUCK = 0.050  # variance left when AI and start are known; the map itself adds next to nothing
-# What a game of each size says: how much of a difference in strength shows there, the variance of one score,
-# and its core-seconds. Four and eight realms are drawn between the two that were measured.
-SIZES = {"duel": (0.62, 0.25, 96), "ffa4": (0.75, 0.11, 199), "ffa8": (0.87, 0.08, 350), "ffa20": (1.0, LUCK, 730)}
+SPREAD = 0.05  # how much the true strength differs between AIs (one standard deviation)
+START = 0.009  # variance of a seat's fitness from its start
+LUCK = 0.024  # variance left when AI and start are known; the map itself adds next to nothing
+# What a game of each size says: how much of a difference in strength shows there, the variance of one fitness,
+# and its core-seconds. The winner of a duel has all, so differences look larger there, and luck far larger. The
+# measured 4.1 of a duel is uncertain by 1.7 and taken lower; four and eight realms are drawn between.
+SIZES = {"duel": (2.5, 0.75, 96), "ffa4": (2.0, 0.12, 199), "ffa8": (1.5, 0.06, 350), "ffa20": (1.0, LUCK, 730)}
 BEST = 5  # the first question: could it be among the best five; the second: which one is the best
 GAMES_PER_MAP = 8  # on one map and seed, then new starts
 MOST_SEATS = 5  # of one AI in one game: more would mostly outlast each other
@@ -30,10 +31,10 @@ def worth(stage):
     return {"duel": 2, "ffa4": 4, "ffa8": 8, "ffa20": 20}[stage] * shown**2 / luck / seconds
 
 
-def scores(places):
-    count = len(places) - 1
-    for i, mine in enumerate(places):
-        yield sum((p > mine) + 0.5 * (p == mine) for j, p in enumerate(places) if j != i) / count - 0.5
+def scores(fitness):
+    """Each seat's fitness less the mean of the others."""
+    total, others = sum(fitness), len(fitness) - 1
+    return [mine - (total - mine) / others for mine in fitness]
 
 
 class Estimate:
@@ -55,7 +56,7 @@ class Estimate:
             shown, luck, _ = SIZES[game["stage"]]
             others = len(seats) - 1
             count = {i: seats.count(i) for i in set(seats)}
-            for seat, (mine, score) in enumerate(zip(seats, scores(game["places"]))):
+            for seat, (mine, score) in enumerate(zip(seats, scores(game["fitness"]))):
                 row = {i: -shown * n / others for i, n in count.items()}
                 row[mine] += shown * (1 + 1 / others)
                 self.add(row, score, 1 / luck)

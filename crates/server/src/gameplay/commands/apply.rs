@@ -364,6 +364,19 @@ fn apply_with_slots(
                 queued,
             )
             .map(|_| ()),
+        PendingAction::BuildGate {
+            builder_ids,
+            kind,
+            origin,
+            vertical,
+            queued,
+        } => {
+            let kind = crate::gameplay::economy::native_building(kind);
+            world
+                .issue_build_gate(player, &builder_ids, kind, origin, vertical, queued)
+                .map(|_| ())
+        }
+        PendingAction::Camp { index, camp } => world.set_camp(player, index.into(), camp),
         PendingAction::BuildBridge {
             builder_ids,
             from,

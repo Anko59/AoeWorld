@@ -23,6 +23,19 @@ impl GameWorld {
             .flat_map(|(_, ids)| ids.iter())
             .filter_map(|id| self.building(*id))
     }
+    /// One player's buildings of every kind, ascending by id: the order of a
+    /// walk over all buildings, without reading any other player's.
+    pub(crate) fn player_building_ids(&self, player: PlayerId) -> Vec<EntityId> {
+        let mut ids: Vec<_> = self
+            .economy
+            .dropoffs
+            .range((player, BuildingKind::TownCenter)..)
+            .take_while(|((owner, _), _)| *owner == player)
+            .flat_map(|(_, ids)| ids.iter().copied())
+            .collect();
+        ids.sort_unstable();
+        ids
+    }
     /// One player's buildings of one kind, ascending by id.
     pub fn player_buildings_of(
         &self,

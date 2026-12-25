@@ -45,7 +45,7 @@ function places({ starts }) {
   ];
   return section(
     'From good and bad starts',
-    `The share of the other realms it outlasted, over ${plural(starts.starts, 'starting place')}. The last figure compares it with the other AIs that had the same places.`,
+    `Its fitness, the root of its share of all realms’ strength at the end, over ${plural(starts.starts, 'starting place')}. The last figure compares it with the other AIs that had the same places.`,
     h('dl', { class: 'tiles' }, rows.map(([label, value, map]) => h('div', {}, h('dt', {}, label), h('dd', {}, value), map && h('small', {}, map)))),
   );
 }

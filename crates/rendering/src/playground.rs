@@ -112,7 +112,7 @@ impl GameArt {
     pub fn set_building_clocks(&mut self, clocks: impl Iterator<Item = (u32, f64)>) {
         self.building_clocks.clear();
         self.building_clocks.extend(clocks);
-        self.building_clocks.sort_by_key(|&(id, _)| id);
+        aoe_core::sort_by_u64(&mut self.building_clocks, |&(id, _)| u64::from(id));
     }
 
     /// Culling, native demand and drawing all use the same destruction time.

@@ -32,6 +32,9 @@ pub(super) struct Unemployed {
     pub(super) offer: u64,
     /// The tick of the last search that found nothing.
     pub(super) tried_at: u64,
+    /// No road led to the Town Center then: a villager behind a wall says
+    /// nothing about the work outside. Kept for realms that know the map.
+    pub(super) closed_in: bool,
 }
 
 #[derive(Clone, Copy, Debug)]

@@ -78,7 +78,7 @@ places. The kingdom layer is the small council (section 8).
 
 | Track | Crew (not a unit) | Leader | Province | Council seat |
 | --- | --- | --- | --- | --- |
-| Economy | work crew of about 20 villagers | **Steward**, seated in a Town Center: up to 100 villagers in its walking domain | **Governor**, seated in the province's main Town Center or Castle: up to 6 Stewards and 1 Vassal | **Chancellor** |
+| Economy | work crew of about 20 villagers | **Steward**, seated in a Town Center: up to 100 villagers in its walking domain | **Governor**, seated in the province's main Town Center or Castle: up to 6 Stewards and 1 Vassal, and more Stewards at standing Town Centers while 25 or more of its villagers have no place | **Chancellor** |
 | Works | build crew | **Vassal** (one per province), seated in a Castle: roads, bridges, walls, repairs | the Governor | the Chancellor |
 | Army | squad of about 20 soldiers | **General**, field hero: 10 squads (200 soldiers) | none | **Marshal**: up to 12 Generals |
 | Navy | squadron of about 10 ships | **Captain**, field hero on a flagship: 3 squadrons (30 ships) | none | **Admiral**: up to 8 Captains |

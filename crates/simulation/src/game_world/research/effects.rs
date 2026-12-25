@@ -239,16 +239,17 @@ impl GameWorld {
                 self.upgrade_buildings(player, from, to);
             }
             TechEffect::Rule(RuleEffect::Arrows { .. }) => {
-                for b in self.economy.buildings.values_mut().filter(|b| {
-                    b.player == player
+                for id in self.player_building_ids(player) {
+                    if let Some(b) = self.economy.buildings.get_mut(&id)
                         && (b.kind.is_tower()
                             || matches!(
                                 b.kind,
                                 crate::BuildingKind::TownCenter | crate::BuildingKind::Castle
                             ))
-                }) {
-                    b.los += 1;
-                    self.vision.dirty_buildings.insert(b.id);
+                    {
+                        b.los += 1;
+                        self.vision.dirty_buildings.insert(id);
+                    }
                 }
             }
             TechEffect::Rule(RuleEffect::BuildingDurability(_)) => {
@@ -303,14 +304,12 @@ impl GameWorld {
                     .flat_map(|rules| rules.imported_buildings())
                     .map(|(kind, _)| (kind, stats(kind)))
                     .collect();
-                for building in self
-                    .economy
-                    .buildings
-                    .values_mut()
-                    .filter(|b| b.player == player)
-                {
+                for id in self.player_building_ids(player) {
+                    let Some(building) = self.economy.buildings.get_mut(&id) else {
+                        continue;
+                    };
                     building.age = age;
-                    self.vision.dirty_buildings.insert(building.id);
+                    self.vision.dirty_buildings.insert(id);
                     let Some(&(hp, los, old_los)) = age_stats
                         .get(building.kind as usize)
                         .or_else(|| imported_stats.get(&building.kind))
@@ -322,10 +321,10 @@ impl GameWorld {
                 }
             }
             TechEffect::BuildingLos(bonus) => {
-                for building in self.economy.buildings.values_mut() {
-                    if building.player == player {
+                for id in self.player_building_ids(player) {
+                    if let Some(building) = self.economy.buildings.get_mut(&id) {
                         building.los = building.los.saturating_add(bonus);
-                        self.vision.dirty_buildings.insert(building.id);
+                        self.vision.dirty_buildings.insert(id);
                     }
                 }
             }
@@ -362,12 +361,7 @@ impl GameWorld {
                 | Tech::BodkinArrow
                 | Tech::Bracer
         ) {
-            let ids = self
-                .buildings()
-                .filter(|b| b.player == player)
-                .map(|b| b.id)
-                .collect::<Vec<_>>();
-            for id in ids {
+            for id in self.player_building_ids(player) {
                 self.update_building_vision(id);
             }
         }

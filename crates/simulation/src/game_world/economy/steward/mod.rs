@@ -37,7 +37,7 @@ pub(crate) struct Home {
     pub(super) worker_after: Option<EntityId>,
     /// Villagers and boats of the player whose last stop lies in this zone,
     /// kept by events (placed on the map, stopped on a new tile, zone change).
-    pub(super) members: IdList,
+    pub(in crate::game_world) members: IdList,
     /// The one census sweep after activation or a zone change has finished.
     pub(super) census_done: bool,
     pub(super) scan_chunk: usize,
@@ -47,7 +47,7 @@ pub(crate) struct Home {
     pub(super) farm_after: Option<usize>,
     /// The domain offer (`steward_offer`) at which every Farm and Mill slot
     /// was tried without a site: no slot is tried again until it changes.
-    pub(super) farms_full: Option<u64>,
+    pub(in crate::game_world) farms_full: Option<u64>,
     /// Earliest retry of the wider survey after a fruitless visit.
     pub(super) gaps_after: u64,
     pub(super) repair_after: Option<EntityId>,
@@ -115,6 +115,8 @@ pub(crate) struct Manager {
     pub(crate) active: IdTree,
     /// Active domains per player with their centres; derived from `active`.
     pub(super) by_player: BTreeMap<PlayerId, IdMap<WorldPosition>>,
+    /// Every home per player, seated or not; derived from `steward_homes`.
+    pub(super) homes: BTreeMap<PlayerId, IdList>,
     pub(crate) controlled: crate::game_world::changes::Reports<(EntityId, ResourceKind)>,
     /// Reverse owner of each bounded resource-refusal context.
     pub(super) refusal_owners: IdMap<EntityId>,
@@ -151,6 +153,12 @@ impl GameWorld {
         player: PlayerId,
         center: WorldPosition,
     ) {
+        self.economy
+            .stewards
+            .homes
+            .entry(player)
+            .or_default()
+            .insert(id);
         self.economy.steward_homes.insert(
             id,
             Home {
@@ -365,7 +373,14 @@ impl GameWorld {
     pub(crate) fn forget_steward(&mut self, id: EntityId) {
         self.forget_steward_worker(id);
         self.set_steward_town_center(id, None);
-        self.economy.steward_homes.remove(&id);
+        if let Some(home) = self.economy.steward_homes.remove(&id)
+            && let Some(own) = self.economy.stewards.homes.get_mut(&home.player)
+        {
+            own.remove(&id);
+            if own.is_empty() {
+                self.economy.stewards.homes.remove(&home.player);
+            }
+        }
     }
     /// Whether a Steward searched for work for this idle villager and found none.
     pub(crate) fn steward_found_no_work(&self, worker: EntityId) -> bool {

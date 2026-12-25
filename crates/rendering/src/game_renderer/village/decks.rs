@@ -25,7 +25,7 @@ impl Decks {
             })
             .map(|u| tile(u.position))
             .collect::<Vec<_>>();
-        tiles.sort_unstable();
+        aoe_core::sort_by_u64(&mut tiles, |tile| aoe_core::tile_key(tile[0], tile[1]));
         tiles.dedup();
         Self(tiles)
     }
