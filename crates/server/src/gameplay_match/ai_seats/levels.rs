@@ -5,7 +5,7 @@ use aoe_ai::levels::Entry;
 use aoe_core::PlayerId;
 
 impl GameplayService {
-    /// Gives each AI seat, in seat order, the AI chosen for it. A seat without one,
+    /// Gives each AI seat, in seat order, the AI chosen for it. A seat with none here,
     /// or past the end of the list, plays today's AI. Call before the seats play.
     pub(crate) fn choose_ai(&self, chosen: &[Option<&'static Entry>]) {
         let mut seats = self

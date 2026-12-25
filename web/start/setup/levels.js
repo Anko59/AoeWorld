@@ -27,22 +27,19 @@ export function initLevels() {
 
   const count = () => opponents.disabled ? 0
     : Math.max(0, Math.min(Number(opponents.max), Math.trunc(Number(opponents.value))));
-  // What a seat without a choice plays: a listed level, or today's AI.
-  const fallback = () => offered.find(option => option.today)?.level ?? '';
-  const chosen = seat => (offered.some(option => option.level === choices[seat]) ? choices[seat] : null);
-  const shown = seat => chosen(seat) ?? fallback();
+  const chosen = seat => (offered.includes(choices[seat]) ? choices[seat] : null);
+  // A seat without a choice plays the lightest AI, the first listed.
+  const shown = seat => chosen(seat) ?? offered[0];
   const save = () => {
     try { sessionStorage.setItem(storageKey, JSON.stringify(choices)); } catch { /* Keep them in memory. */ }
   };
   function fill(select) {
-    const options = offered.map(({ level }) => new Option(names[level], level));
-    if (!fallback()) options.unshift(new Option('Today\u2019s AI', ''));
-    select.replaceChildren(...options);
+    select.replaceChildren(...offered.map(level => new Option(names[level], level)));
   }
   function drawAll() {
     const values = new Set(Array.from({ length: count() }, (_, seat) => shown(seat)));
     mixed.hidden = values.size < 2;
-    all.value = values.size > 1 ? mixed.value : [...values][0] ?? fallback();
+    all.value = values.size > 1 ? mixed.value : [...values][0] ?? offered[0] ?? '';
   }
   function updateRows() {
     const seats = offered.length < 2 ? 0 : count();
@@ -56,7 +53,7 @@ export function initLevels() {
       fill(select);
       select.value = shown(seat);
       select.addEventListener('change', () => {
-        choices[seat] = select.value || null;
+        choices[seat] = select.value;
         save();
         drawAll();
       });
@@ -67,7 +64,7 @@ export function initLevels() {
   }
 
   all.addEventListener('change', () => {
-    choices = Array(Number(opponents.max)).fill(all.value || null);
+    choices = Array(Number(opponents.max)).fill(all.value);
     save();
     [...rows.querySelectorAll('select')].forEach((select, seat) => { select.value = shown(seat); });
     drawAll();
@@ -77,12 +74,12 @@ export function initLevels() {
   opponents.addEventListener('input', updateRows);
 
   return {
-    // `levels` is what `GET /skirmish` lists: [{ level, today }], or nothing.
+    // `levels` is what `GET /skirmish` lists, lightest first, or nothing.
     available(levels) {
       offered = levels ?? [];
       fill(all);
       all.append(mixed);
-      const times = offered.map(({ level }) => `${names[level].toLowerCase()} up to ${thinking[level]}`);
+      const times = offered.map(level => `${names[level].toLowerCase()} up to ${thinking[level]}`);
       el('opponent-levels-note').textContent = 'How long a computer player may think before each decision, '
         + `in thousandths of a second: ${times.join(', ')}. It is computing time, not difficulty.`;
       rows.replaceChildren();

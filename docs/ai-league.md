@@ -158,7 +158,7 @@ from every lighter offered one than both uncertainties together. With one level 
 Today there is only today's AI (light, 1500 by definition): no winner is merged.
 
 `POST /skirmish` takes `levels`, one `"light"`, `"middle"`, `"heavy"` or null per opponent; null plays
-today's AI. Other names and levels not offered are refused. Levels need the server's own AI runtime. A
+the lightest AI listed. Other names and levels not offered are refused. Levels need the server's own AI runtime. A
 saved game's card keeps each seat's AI id; should the server no longer have it, today's AI plays that
 seat and the log says so. `GET /admin/match` shows each seat's `level` and `ai`.
 

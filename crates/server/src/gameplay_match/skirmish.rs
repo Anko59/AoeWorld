@@ -91,7 +91,7 @@ pub(crate) struct Status {
     paused: bool,
     /// The AI levels an opponent can be given; none listed when there is one.
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    levels: Vec<levels::LevelChoice>,
+    levels: Vec<&'static str>,
 }
 
 #[derive(Default)]

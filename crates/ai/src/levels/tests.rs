@@ -64,6 +64,17 @@ fn a_level_is_offered_once() {
 }
 
 #[test]
+fn an_unchosen_seat_plays_the_lightest_ai() {
+    let better = entry(Level::Light, "better", 1700.0, 20.0);
+    let heavy = entry(Level::Heavy, "heavy", 1900.0, 20.0);
+    let played = |list: &[Entry]| usual(list).map(|entry| entry.id);
+    assert_eq!(played(LEVELS), None, "today's AI needs no entry");
+    assert_eq!(played(&[heavy, better]), Some("better"));
+    // Alone in the list there is nothing to choose, and it still plays.
+    assert_eq!(played(&[better]), Some("better"));
+}
+
+#[test]
 fn a_request_resolves_only_offered_levels_and_says_why_not() {
     let list = [
         entry(Level::Light, "light", 1500.0, 0.0),

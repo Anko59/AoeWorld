@@ -1,4 +1,4 @@
-use super::super::levels::saved;
+use super::super::levels::{requested, saved};
 use super::*;
 use crate::gameplay_match::{admin, saves};
 use aoe_ai::levels::{Entry, LEVELS, Level, Play};
@@ -72,10 +72,7 @@ async fn levels_are_listed_only_when_there_are_two_to_choose_from() {
     own.ai_runtime = crate::AiRuntime::Rust;
     assert_eq!(listed(&own).await, Value::Null, "this build has one AI");
     let mut made_up = levelled();
-    assert_eq!(
-        listed(&made_up).await,
-        json!([{"level": "light", "today": true}, {"level": "heavy", "today": false}])
-    );
+    assert_eq!(listed(&made_up).await, json!(["light", "heavy"]));
     made_up.ai_runtime = crate::AiRuntime::Python;
     assert_eq!(listed(&made_up).await, Value::Null);
 }
@@ -189,6 +186,10 @@ async fn each_seat_plays_its_level_and_a_loaded_save_keeps_it() {
     assert!(players.contains(&(0, Value::Null, Value::Null)));
     assert!(players.contains(&(1, json!("heavy"), json!("made-up-heavy"))));
     assert!(players.contains(&(2, Value::Null, json!("default"))));
+    let mut python = state.clone();
+    python.ai_runtime = crate::AiRuntime::Python;
+    let unknown = summary(&python).await;
+    assert!(unknown.iter().all(|(_, _, ai)| ai.is_null()));
 
     let folder = saves::directory(&state).expect("save directory");
     let card = service
@@ -224,6 +225,26 @@ async fn each_seat_plays_its_level_and_a_loaded_save_keeps_it() {
     assert_ne!(resumed.world_id(), service.world_id());
     assert_eq!(chosen(&resumed), expected);
     state.skirmish.stop();
+}
+
+#[test]
+fn a_new_light_ai_plays_every_seat_without_a_level() {
+    const BETTER: &[Entry] = &[Entry {
+        id: "better-light",
+        ..MADE_UP[0]
+    }];
+    let ask = |names: Option<&[Option<String>]>, resuming, runtime| {
+        let seats = requested(BETTER, names, 2, resuming, runtime).unwrap();
+        seats.iter().map(|e| e.map(|e| e.id)).collect::<Vec<_>>()
+    };
+    let (rust, python) = (crate::AiRuntime::Rust, crate::AiRuntime::Python);
+    assert_eq!(ask(None, false, rust), [Some("better-light"); 2]);
+    let unchosen = [None, Some("light".to_owned())];
+    let both = ask(Some(&unchosen), false, rust);
+    assert_eq!(both, [Some("better-light"); 2]);
+    // A saved game keeps the AIs it was played with, and Python hosts are their own.
+    assert!(ask(None, true, rust).is_empty());
+    assert!(ask(None, false, python).is_empty());
 }
 
 #[test]

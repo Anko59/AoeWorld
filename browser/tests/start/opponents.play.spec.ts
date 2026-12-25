@@ -174,10 +174,7 @@ test("with two AI levels, one can be chosen for all 99 players or for each", asy
   const server = await skirmish(page, [
     {
       phase: "placing_villages",
-      levels: [
-        { level: "light", today: true },
-        { level: "heavy", today: false },
-      ],
+      levels: ["light", "heavy"],
     },
   ]);
   await completedJob(page, hash);

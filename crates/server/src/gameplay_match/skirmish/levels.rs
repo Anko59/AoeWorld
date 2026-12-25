@@ -2,32 +2,22 @@
 //! level names an entry of the server's own list, never a program or a path.
 use crate::AiRuntime;
 use aoe_ai::levels::{self, Entry, TODAY};
-use serde::Serialize;
 
-/// A level the setup screen may offer.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
-pub(crate) struct LevelChoice {
-    level: &'static str,
-    /// Today's AI plays it: what a seat without a level gets.
-    today: bool,
-}
-
-/// What `GET /skirmish` lists: nothing unless there are two levels to choose from.
-pub(super) fn choices(list: &'static [Entry]) -> Vec<LevelChoice> {
+/// The levels `GET /skirmish` lists, lightest first: nothing unless there are two to
+/// choose from. A seat without a level plays the first.
+pub(super) fn choices(list: &'static [Entry]) -> Vec<&'static str> {
     let offered = levels::offered(list);
     if offered.len() < 2 {
         return Vec::new();
     }
     offered
         .into_iter()
-        .map(|entry| LevelChoice {
-            level: entry.level.name(),
-            today: entry.id == TODAY,
-        })
+        .map(|entry| entry.level.name())
         .collect()
 }
 
-/// The AI of each opponent a request names, or why the request is refused.
+/// The AI of each opponent of a new game, or why the request is refused. One without
+/// a level plays the usual AI of this server.
 pub(super) fn requested(
     list: &'static [Entry],
     names: Option<&[Option<String>]>,
@@ -35,8 +25,10 @@ pub(super) fn requested(
     resuming: bool,
     runtime: AiRuntime,
 ) -> Result<Vec<Option<&'static Entry>>, String> {
+    let usual = levels::usual(list);
     let Some(names) = names else {
-        return Ok(Vec::new());
+        let own = !resuming && runtime == AiRuntime::Rust;
+        return Ok(vec![usual; if own { opponents } else { 0 }]);
     };
     if resuming {
         return Err("a saved match already has its AI players".into());
@@ -51,10 +43,9 @@ pub(super) fn requested(
     }
     names
         .iter()
-        .map(|name| {
-            name.as_deref()
-                .map(|name| levels::resolve(list, name))
-                .transpose()
+        .map(|name| match name {
+            Some(name) => levels::resolve(list, name).map(Some),
+            None => Ok(usual),
         })
         .collect()
 }

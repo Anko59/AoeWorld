@@ -42,7 +42,7 @@ pub struct SaveCard {
     pub bytes: u64,
     /// Milliseconds the snapshot, encoding and write took.
     pub save_ms: u64,
-    /// The AI chosen for each AI seat, in seat order; absent when all play today's.
+    /// The AI chosen for each AI seat, in seat order; absent when none was given one.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ai: Vec<Option<String>>,
 }

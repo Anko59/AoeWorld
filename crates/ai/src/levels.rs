@@ -96,6 +96,13 @@ pub fn offered(list: &[Entry]) -> Vec<&Entry> {
     offered
 }
 
+/// The AI of a seat nobody chose one for: the lightest offered. `None` is today's
+/// AI, which plays a seat without an entry.
+pub fn usual(list: &[Entry]) -> Option<&Entry> {
+    let lightest = offered(list).into_iter().next();
+    lightest.filter(|entry| entry.id != TODAY)
+}
+
 /// The offered entry of the level a request names, or why there is none.
 pub fn resolve<'a>(list: &'a [Entry], name: &str) -> Result<&'a Entry, String> {
     let Some(level) = Level::ALL.into_iter().find(|level| level.name() == name) else {

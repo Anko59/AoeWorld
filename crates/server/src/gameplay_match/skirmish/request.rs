@@ -18,7 +18,7 @@ pub(super) struct StartRequest {
     #[serde(default)]
     pub(super) civilisations: Option<Vec<Option<u16>>>,
     /// The AI level of each opponent in setup order (`light`, `middle`, `heavy`).
-    /// A null or omitted level plays today's AI.
+    /// A null or omitted level plays the lightest AI of the server.
     #[serde(default)]
     pub(super) levels: Option<Vec<Option<String>>>,
 }
