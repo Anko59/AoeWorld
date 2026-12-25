@@ -200,7 +200,7 @@ fn day(days: u64) -> String {
         "November",
         "December",
     ];
-    let iso = crate::ci_report::calendar::iso(days as i64 * 86_400);
+    let iso = crate::ship::lock::utc(days * 86_400);
     let part = |range: std::ops::Range<usize>| iso.get(range).and_then(|text| text.parse().ok());
     let (year, month, day): (usize, usize, usize) = (
         part(0..4).unwrap_or(0),
