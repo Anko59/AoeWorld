@@ -2,6 +2,7 @@
 //! march, frontier, steering passes or member updates between its turns.
 //! A view, opponent or blockage hands the army back to tactical movement.
 use super::*;
+use crate::game_world::economy::{road_cost, road_reach};
 
 type Objective = (PlayerId, bool, i32, i32, i32, i32);
 
@@ -17,6 +18,9 @@ struct ColumnStep {
     work: u32,
     /// An enemy stands within sight of the next stretch of the march.
     near: bool,
+    /// The distance the anchor walked, and what it paid for it: less on a
+    /// road.
+    walked: (i64, i64),
     /// The search proved there is no way; with the nearest tile it reached.
     sealed: Option<Option<TileCoord>>,
 }
@@ -234,7 +238,10 @@ impl GameWorld {
             // early just because the goal is close.
             let g = &self.formations.active[&leader];
             if num > 0 {
-                let left = path::distance(g.anchor, goal) as u128;
+                let mut left = path::distance(g.anchor, goal) as u128;
+                if self.on_road(self.units[index].state.kind, g.anchor) {
+                    left = u128::from(road_cost(left as u64));
+                }
                 let travel = (left * u128::from(den)).div_ceil(u128::from(num)).max(1);
                 wake = wake.min(now + travel.min(u128::from(turn)) as u64);
             }

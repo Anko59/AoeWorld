@@ -298,7 +298,9 @@ impl GameWorld {
         if task.phase == GatherPhase::Approaching {
             let from = unit.position.tile_floor();
             let tiles = from.x.abs_diff(to.x).max(from.y.abs_diff(to.y));
-            way_there = self.office_walk_ticks(&unit, u64::from(tiles));
+            way_there = self.office_walk_ticks(&unit, u64::from(tiles))
+                * self.road_share(unit.kind, from, to)
+                / 1_000;
             let at_work = self.working_task(task);
             self.economy.gatherers.update_progress(&id, |task| {
                 task.phase = GatherPhase::Gathering;
@@ -364,7 +366,13 @@ impl GameWorld {
         let threshold = u64::from(self.config.tick_hz) * 1_000_000;
         let work = (u64::from(load) * threshold).div_ceil(rate);
         let tiles = super::super::dropoff::ring_distance(dropoff, from).isqrt();
-        Some((work, 2 * self.office_walk_ticks(&unit, tiles), load))
+        let door = TileCoord::new(
+            from.x.clamp(dropoff.min.x, dropoff.max.x - 1),
+            from.y.clamp(dropoff.min.y, dropoff.max.y - 1),
+        );
+        let share = self.road_share(unit.kind, from, door);
+        let walk = 2 * self.office_walk_ticks(&unit, tiles) * share / 1_000;
+        Some((work, walk, load))
     }
 }
 

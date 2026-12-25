@@ -8,6 +8,11 @@ use aoe_core::TileCoord;
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
+#[path = "march/roads.rs"]
+mod roads;
+pub(super) use roads::RoadAnswer;
+pub use roads::RoadWay;
+
 type Graph<'a> = (&'a PortalAnswers, u64, &'a MapChunkGenerator);
 const CELLS: usize = (CHUNK_TILES * CHUNK_TILES) as usize;
 const UNSEEN: u8 = u8::MAX;
@@ -300,12 +305,24 @@ impl RoutePlanner {
         while self.guidance.front() == Some(&from) {
             self.guidance.pop_front();
         }
+        let destination = self.effective_destination();
+        let roads = self.guidance.is_empty() && terrain.roads_near(from, destination);
+        // The answer reads roads beside the way: it is this order's own.
+        self.corridor_used |= roads;
+        let graph = (answers, tick, generator);
+        if roads
+            && !self.road_pending
+            && self.take_road(graph, &ground, heuristic(from, destination))?
+                == roads::Choice::Unproved
+        {
+            return Ok(());
+        }
         let direct = if self.road_pending {
             None
         } else {
             ground.ray(from, self.leg_target(), limit)?
         };
-        let directions = if let Some(path) = direct {
+        let mut directions = if let Some(path) = direct {
             path
         } else {
             self.corridor_used = true;
@@ -352,11 +369,40 @@ impl RoutePlanner {
                     .copied()
                     .skip_while(|&at| at == from)
                     .collect();
-                if let Some(&via) = self.guidance.front() {
-                    path = ground.ray(from, via, limit)?;
-                    if path.is_none() {
-                        path = ground.local(from, via)?;
+                // Round a lake or a wood the road can be the short way even
+                // where it leads aside. Portals lie off the shortest line,
+                // so a road must beat this way clearly.
+                let mut plain = None;
+                if roads && !limited && end == self.destination {
+                    let walk = roads::length(from, &corridor) * 17 / 20;
+                    let around = self.guidance.clone();
+                    match self.take_road(graph, &ground, walk)? {
+                        roads::Choice::Unproved => {
+                            // Still no first step before the whole road is
+                            // known: the next poll comes back here.
+                            self.road_pending = true;
+                            self.guidance.clear();
+                            return Ok(());
+                        }
+                        roads::Choice::Taken => plain = Some(around),
+                        roads::Choice::Left => {}
                     }
+                }
+                loop {
+                    if let Some(&via) = self.guidance.front() {
+                        path = ground.ray(from, via, limit)?;
+                        if path.is_none() {
+                            path = ground.local(from, via)?;
+                        }
+                    }
+                    if path.is_some() {
+                        break;
+                    }
+                    // No first step towards the road: go the way without it.
+                    let Some(around) = plain.take() else {
+                        break;
+                    };
+                    self.guidance = around;
                 }
             }
             let Some(path) = path else {
@@ -366,6 +412,7 @@ impl RoutePlanner {
             };
             path
         };
+        self.follow_road(&ground, &mut directions, limit)?;
         let mut at = from;
         let mut costs = Vec::with_capacity(directions.len());
         let pending = directions.len() > budget as usize;

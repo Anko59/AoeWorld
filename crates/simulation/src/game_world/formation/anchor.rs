@@ -73,7 +73,10 @@ impl GameWorld {
         let (speed, front_near_end) = decided.map_or_else(|| self.group_speed(&group), |p| p.speed);
         group.speed = speed;
         if let Some(mut order) = self.units[index].order {
-            let (speed, denominator) = group.speed;
+            // Stepped, banked or marched as a column, a group pays for each
+            // tile of road what its anchor finds there.
+            let (speed, denominator) =
+                self.road_speed(self.units[index].state.kind, group.anchor, group.speed);
             if denominator != previous_denominator {
                 // Carry is fractional distance. A change of slowest member
                 // must not reinterpret the old denominator as whole steps.

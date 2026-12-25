@@ -75,6 +75,7 @@
   {"path": "counters.pass_carrier_steps_other", "label": "movers stepped: carriers of other groups", "kind": "effect", "better": "neither"},
   {"path": "counters.pass_lone_steps_seen", "label": "movers stepped: lone units a person sees", "kind": "effect", "better": "neither"},
   {"path": "counters.pass_lone_steps_unseen", "label": "movers stepped: lone units nobody sees", "kind": "effect", "better": "neither"},
+  {"path": "counters.pass_roads_offered", "label": "turns of the roads found for marches", "kind": "effect", "better": "neither"},
   {"path": "counters.pass_park_visits", "label": "movers visited that did not step (parked)", "kind": "effect", "better": "neither"},
   {"path": "counters.pass_lone_ride_visits", "label": "lone riders advanced on their turn", "kind": "effect", "better": "neither"},
   {"path": "counters.pass_rider_groups_placed_plain", "label": "riding plain-move groups placed on their turn", "kind": "effect", "better": "neither"},

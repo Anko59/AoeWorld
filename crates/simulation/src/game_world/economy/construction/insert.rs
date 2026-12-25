@@ -163,7 +163,7 @@ impl GameWorld {
             self.foundation_placed(player, id);
         }
         if complete && kind == BuildingKind::Road {
-            self.economy.roads.insert(footprint.min);
+            self.road_finished(footprint.min);
         }
         if kind == BuildingKind::Farm {
             self.reset_farm_production(id, player);
