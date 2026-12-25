@@ -124,14 +124,11 @@ test("a renderer restart keeps a place picked after a shared link", async ({
     .getByRole("button", { name: "Single Player", exact: true })
     .click();
   await page.locator("#world-picker").press("ArrowUp");
-  const place = await Promise.all(
-    ["#start-latitude", "#start-longitude"].map((id) =>
-      page.locator(id).inputValue(),
-    ),
-  );
-  expect(Number(place[0])).toBeGreaterThan(48.85);
+  const latitude = await page.locator("#start-latitude").inputValue();
+  const longitude = await page.locator("#start-longitude").inputValue();
+  expect(Number(latitude)).toBeGreaterThan(48.85);
   await restart(page);
   await expect(page.getByRole("heading", { name: "Game Setup" })).toBeVisible();
-  await expectPlace(page, place[0]!, place[1]!);
+  await expectPlace(page, latitude, longitude);
   await expectNoIntroOrGame(page);
 });
