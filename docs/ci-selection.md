@@ -67,6 +67,7 @@ Unit scope is the changed crates plus every crate that depends on them, edges of
 | `crates/harness/src/review` | none | all | harness | checks, unit |
 | `crates/harness/src/ship` | all | none | whole workspace | checks, unit |
 | `.github/**` but the inert files below, `.config/**`, `make/**`, `gates/**` but the caps file | all | none | whole workspace | checks, unit |
+| `.github/actions/browser-share` (gives the shards their client and server) | e2e, the pull request's selection | all others | whole workspace | checks, unit |
 | `gates/movement-caps.json` | none | all | harness (its sources name the file) | light, unit |
 | a bump of Cargo files, the toolchain or `docker/**` (and nothing else) | none | all | none | checks |
 | a bump of `browser/package*.json` | browser (`browser-check` only) | all others | none | light |

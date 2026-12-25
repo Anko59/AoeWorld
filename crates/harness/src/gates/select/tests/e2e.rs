@@ -324,6 +324,18 @@ fn a_change_of_the_tiers_runs_every_spec_but_not_every_job() {
 }
 
 #[test]
+fn a_change_of_how_the_shards_get_their_programs_runs_the_pull_request_tier() {
+    let path = ".github/actions/browser-share/action.yml";
+    let (tier, count, specs) = e2e(&[path]);
+    assert_eq!((tier, count), (E2eTier::PullRequest, tiers().shards.min));
+    assert_eq!(specs.len(), tiers().pull_request.len());
+    let selection = pull_request(&[path]);
+    for job in ["browser", "game-score", "target-performance"] {
+        assert!(selection.reasons[job].starts_with("skipped"), "{job}");
+    }
+}
+
+#[test]
 fn a_change_of_the_benchmark_rows_runs_the_game_job_and_the_harness_tests_only() {
     let selection = pull_request(&["gates/benchmark/rows.json"]);
     assert!(
