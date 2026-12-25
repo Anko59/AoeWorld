@@ -66,8 +66,8 @@ pub(crate) fn nav(file: &str, site: &Site) -> String {
     format!(r#"<nav class="site" aria-label="Pages"><ul class="groups">{groups}</ul>{pages}</nav>"#)
 }
 
-/// A whole page: `body` under the title and the navigation.
-pub(crate) fn page(file: &str, title: &str, site: &Site, body: &str) -> String {
+/// A whole page: `body` under the band with the navigation, the title and `lead`.
+pub(crate) fn page(file: &str, title: &str, site: &Site, lead: &str, body: &str) -> String {
     format!(
         r#"<!doctype html>
 <html lang="en">
@@ -80,11 +80,12 @@ pub(crate) fn page(file: &str, title: &str, site: &Site, body: &str) -> String {
 <script defer src="site.js"></script>
 </head>
 <body>
-<main>
-<header>
+<header class="masthead"><div>
 {nav}
 <h1>{title}</h1>
-</header>
+{lead}
+</div></header>
+<main>
 {body}
 <p class="built">AoeWorld, built by coding agents. Measured by CI on <code>dev</code>; page built {built}. The numbers as files: <a href="data/stage_rows.jsonl">stages</a>, <a href="data/daily_counts.jsonl">daily counts</a>, <a href="data/client_rows.jsonl">browser</a>, <a href="data/ci_runs.jsonl">CI</a>, <a href="data/pulls.jsonl">pull requests</a>.</p>
 </main>

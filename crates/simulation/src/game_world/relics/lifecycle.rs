@@ -64,6 +64,17 @@ impl Relics {
         self.ground.is_empty() && self.carriers.is_empty() && self.stored.is_empty()
     }
 
+    /// Forgets the monks and Monasteries that are not among these, and any race for the victory.
+    pub(crate) fn cut(&mut self, units: &BTreeSet<EntityId>, buildings: &BTreeSet<EntityId>) {
+        self.carriers.retain(|monk, _| units.contains(monk));
+        self.stored
+            .retain(|monastery, _| buildings.contains(monastery));
+        self.orders.retain(|monk, _| units.contains(monk));
+        self.victory = None;
+        self.victors.clear();
+        self.rebuild_payments();
+    }
+
     pub(crate) fn retime(&mut self, at: impl Fn(u64) -> u64) {
         for relics in self.stored.values_mut() {
             for due in relics.relics.values_mut() {

@@ -2,7 +2,7 @@ mod dispatch;
 
 use crate::{
     agents, ai_games, assets, e2e, game_map, game_score, gates, jobs, ledger, native, perf_scale,
-    qa, review, ship,
+    review, ship,
 };
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use std::path::PathBuf;
@@ -216,6 +216,8 @@ enum Command {
     MatchBench(perf_scale::match_bench::Options),
     /// A real game on a real map played by the Rust AI in process, measured and checked for determinism.
     GameScore(game_score::Options),
+    /// What simplified play of land nobody looks at costs: moments of real games, watched and unwatched (docs/scale/fidelity.md).
+    Fidelity(game_score::fidelity::Options),
     /// Small headless games played by the Rust AI, one JSON line per game with its result record.
     AiGames(ai_games::Options),
     /// Play one seat over standard input and output: today's AI as a seat program (docs/ai-league.md).
@@ -249,11 +251,6 @@ enum Command {
         samples: PathBuf,
         #[arg(long, default_value = "baselines/perf/hardware.json")]
         baseline: PathBuf,
-    },
-    QaValidate(qa::Options),
-    QaServe {
-        #[arg(long, default_value = "fast")]
-        budget: String,
     },
     GateRun(gates::runner::Options),
     ReviewSubject(gates::review::Options),

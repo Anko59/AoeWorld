@@ -4,7 +4,7 @@ import { transportLoads } from '/interface/navy/indicators.js';
 import { artReady } from '/interface/ui-art.js';
 import { combatStatistics } from '/interface/combat-statistics.js';
 import { buildableKinds, buildingKinds, installNative, names, price, techIds, techKinds, techName, trainingKinds, updateNativePrices } from './menu/catalog.js';
-import { camp as warCamp } from './menu/camp.js';
+import { camp as warCamp, onCamps } from './menu/camp.js';
 import { describeCommands } from './menu/commands.js';
 import { onRoleChange, roleCommands, roleSignature } from './menu/roles.js';
 import { selectionCentre } from './selection/centre.js';
@@ -32,8 +32,8 @@ function readCatalog(values) {
     return { index, label: [techName(kind), price(cost)].filter(Boolean).join(' · '), site, art: techIds[index], cost };
   });
   const units = trainingKinds.map(() => {
-    const [formation, stance, ...cost] = next(6);
-    return { formation: formation === 1, stance: stance === 1, cost };
+    const [formation, stance, ...cost] = next(7), eats = cost.pop();
+    return { formation: formation === 1, stance: stance === 1, cost, eats };
   });
   return { buildings, techs, units, unitRules: Object.fromEntries(trainingKinds.map((kind, index) => [kind, units[index]])) };
 }
@@ -113,6 +113,7 @@ export function initBuildings() {
   addEventListener('blur', () => batch(false));
   let foundationKey = '';
   artReady.then(() => { rendered = ''; render(); });
+  onCamps(() => { rendered = ''; render(); });
 
   function render() {
     if (!state || !rules) return;

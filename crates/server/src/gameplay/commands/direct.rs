@@ -1,0 +1,78 @@
+//! Orders that are queued as they arrive.
+use super::{GameplayService, PendingAction};
+use aoe_protocol::GameplayClientMessage;
+
+pub(super) async fn dispatch(
+    service: &GameplayService,
+    session: u64,
+    message: GameplayClientMessage,
+) {
+    let (sequence, action) = match message {
+        GameplayClientMessage::DiplomacyOrder {
+            sequence,
+            player,
+            stance,
+        } => (sequence, PendingAction::Diplomacy { player, stance }),
+        GameplayClientMessage::DiplomacyMessageOrder {
+            sequence,
+            player,
+            message,
+        } => (
+            sequence,
+            PendingAction::DiplomacyMessage { player, message },
+        ),
+        GameplayClientMessage::AlliedFlareOrder { sequence, tile } => {
+            (sequence, PendingAction::AlliedFlare(tile))
+        }
+        GameplayClientMessage::MatchChatOrder {
+            sequence,
+            audience,
+            body,
+        } => (sequence, PendingAction::MatchChat { audience, body }),
+        GameplayClientMessage::AlliedVictoryOrder { sequence, enabled } => {
+            (sequence, PendingAction::AlliedVictory(enabled))
+        }
+        GameplayClientMessage::TributeOrder {
+            sequence,
+            player,
+            market,
+            resource,
+            amount,
+        } => (
+            sequence,
+            PendingAction::Tribute {
+                player,
+                market,
+                resource,
+                amount,
+            },
+        ),
+        GameplayClientMessage::RelicOrder { sequence, action } => {
+            (sequence, PendingAction::Relic(action))
+        }
+        GameplayClientMessage::CampOrder {
+            sequence,
+            index,
+            camp,
+        } => (sequence, PendingAction::Camp { index, camp }),
+        GameplayClientMessage::BuildGateOrder {
+            sequence,
+            builder_ids,
+            kind,
+            origin,
+            vertical,
+            queued,
+        } => (
+            sequence,
+            PendingAction::BuildGate {
+                builder_ids,
+                kind,
+                origin,
+                vertical,
+                queued,
+            },
+        ),
+        _ => return,
+    };
+    service.queue_command(session, sequence, action).await;
+}

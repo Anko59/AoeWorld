@@ -198,6 +198,8 @@ pub(crate) struct Combat {
     /// And the routes to the places those searches found.
     pub(crate) planned_routes:
         aoe_map::FastMap<EntityId, (aoe_core::WorldPosition, Box<PlannedIssue>)>,
+    /// Attackers whose search met ground that opened since.
+    pub(crate) reopened: Vec<EntityId>,
     /// Only present during the serial issue of this attacker's order.
     pub(crate) planned_issue: Option<Box<PlannedIssue>>,
     pub(crate) crowds: IdMap<approach::Crowd>,
@@ -221,6 +223,9 @@ pub(crate) struct Combat {
     /// Acquisition looks taken from the workers since the world began.
     #[cfg(test)]
     pub(crate) looks_used: u64,
+    /// Rings round a target checked for a free melee spot.
+    #[cfg(test)]
+    pub(crate) room_scans: std::sync::atomic::AtomicU64,
 }
 
 impl Combat {

@@ -84,8 +84,12 @@ pub(crate) struct Village {
     pub hovered_resource: std::cell::Cell<Option<u64>>,
     pub focused: bool,
     pub placement: Option<aoe_protocol::BuildingKind>,
+    /// The war camps the player laid out, as the server keeps them.
+    pub camps: aoe_core::Camps,
     /// The war camp or other group armed with `placement`, laid out around the click.
     pub compound: Option<construction::compound::Compound>,
+    /// Orders of a placed camp beyond what the server takes at once.
+    pub unsent_camp: std::collections::VecDeque<construction::compound::Unsent>,
     pub repeat_placement: bool,
     pub far_placement: bool,
     pub wall_start: Option<aoe_core::TileCoord>,

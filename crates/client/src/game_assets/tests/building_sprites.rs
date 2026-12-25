@@ -127,17 +127,15 @@ async fn native_army_overlay_accepts_the_bounded_complete_source_inventory() {
 }
 
 #[wasm_bindgen_test::wasm_bindgen_test]
-async fn native_army_overlay_refuses_inventory_beyond_the_source_bound() {
-    let value =
-        super::selection_tests::pack_fixture([("de/synthetic-army.sld".into(), 262_145, false)]);
-    let _fetch = super::selection_tests::FetchFixture::install(&value);
-    let install =
-        js_sys::Function::new_with_args("data", "window.fetch = async () => new Response(data);");
-    install
-        .call1(&JsValue::NULL, &JsValue::from_str(&value.to_string()))
-        .unwrap();
+fn native_army_overlay_refuses_inventory_beyond_the_source_bound() {
     let mut manifest: Manifest = serde_json::from_value(super::manifest::fixture()).unwrap();
+    let mut extra: Manifest = serde_json::from_value(super::manifest::fixture()).unwrap();
+    let row = super::manifest::fixture()["frames"][0].clone();
+    extra.frames = std::iter::repeat_with(|| serde_json::from_value(row.clone()).unwrap())
+        .take(aoe_assets::pack::MAX_FRAMES + 1)
+        .collect::<Vec<_>>()
+        .into();
     let before = manifest.frames.len();
-    assert!(building_sprites::overlay(&mut manifest).await.is_err());
+    assert!(building_sprites::merge(&mut manifest, extra, "actors").is_err());
     assert_eq!(manifest.frames.len(), before);
 }

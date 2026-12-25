@@ -18,15 +18,23 @@ const PACE_MIN_TILES: u64 = 4;
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct WalkPace {
     permille: u64,
+    /// The ticks such a walk takes beyond the ground it covers: the waits for a
+    /// route, a drop-off or a work spot. They come once, however long the walk.
+    waits: u64,
 }
 
 impl WalkPace {
-    fn sample(&mut self, permille: u64) {
-        let permille = permille.clamp(900, 8_000);
-        self.permille = if self.permille == 0 {
-            permille
+    /// One walk that took `taken` ticks where the straight line takes `straight`.
+    pub(crate) fn sample(&mut self, straight: u64, taken: u64) {
+        let permille = (taken * 1_000 / straight).clamp(900, 8_000);
+        let waits = permille.saturating_sub(DETOUR_PERMILLE) * straight / 1_000;
+        (self.permille, self.waits) = if self.permille == 0 {
+            (permille, waits)
         } else {
-            (self.permille * 15 + permille) / 16
+            (
+                (self.permille * 15 + permille) / 16,
+                (self.waits * 15 + waits) / 16,
+            )
         };
     }
 
@@ -43,7 +51,7 @@ impl GameWorld {
     /// A pace another game measured, for a test of the unwatched model at it.
     #[cfg(test)]
     pub(crate) fn seed_walk_pace(&mut self, permille: u64) {
-        self.economy.walk_pace_game = WalkPace { permille };
+        self.economy.walk_pace_game = WalkPace { permille, waits: 0 };
     }
 
     /// A seat's pace in thousandths: its own walkers' running mean, else the
@@ -73,6 +81,18 @@ impl GameWorld {
                 .div_ceil(subunits.max(1))
                 .div_ceil(1_000)
         }
+    }
+
+    /// Ticks for one long walk of `tiles`, from one town to another: the ground
+    /// at `unit`'s speed with a detour, and the waits of one walk. The pace of
+    /// short walks to work, most of it waiting, does not hold for every tile.
+    pub(crate) fn office_journey_ticks(&self, unit: &crate::GameUnit, tiles: u64) -> u64 {
+        let paces = &self.economy.walk_pace;
+        let pace = paces
+            .get(&unit.player)
+            .unwrap_or(&self.economy.walk_pace_game);
+        let ground = self.straight_walk_ticks(unit, tiles) * DETOUR_PERMILLE;
+        ground.div_ceil(1_000) + pace.waits
     }
 
     /// Ticks to walk `tiles` in a straight line at `unit`'s speed.
@@ -118,15 +138,16 @@ impl GameWorld {
         if tiles < PACE_MIN_TILES {
             return;
         }
-        let straight = self.straight_walk_ticks(&unit, tiles).max(1);
+        // Over the same line an unwatched trip is timed by, road and all.
+        let share = self.road_share(unit.kind, from, to);
+        let straight = (self.straight_walk_ticks(&unit, tiles) * share / 1_000).max(1);
         let taken = self.tick.0.saturating_sub(started);
-        let permille = taken * 1_000 / straight;
-        self.economy.walk_pace_game.sample(permille);
+        self.economy.walk_pace_game.sample(straight, taken);
         self.economy
             .walk_pace
             .entry(unit.player)
             .or_default()
-            .sample(permille);
+            .sample(straight, taken);
     }
 }
 

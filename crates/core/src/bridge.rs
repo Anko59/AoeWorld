@@ -130,7 +130,8 @@ pub fn snap_bridge_start(
             ));
         }
     }
-    starts.sort_unstable();
+    // The nearest first; of equal ones the first by y, then x, as pushed.
+    crate::sort_by_u64(&mut starts, |start| u64::from(start.0.unsigned_abs()));
     starts
         .into_iter()
         .find_map(|(_, y, x)| BridgeSpan::new(TileCoord::new(x, y), to).filter(|span| valid(*span)))

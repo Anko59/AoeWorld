@@ -54,6 +54,7 @@ pub(super) fn values(researched: u128, discounts: &[ResearchDiscount]) -> Vec<f6
         values.extend(stock_values(
             availability::training_cost(kind, researched).unwrap_or_default(),
         ));
+        values.push(f64::from(kind.food_upkeep_weight()));
     }
     values
 }

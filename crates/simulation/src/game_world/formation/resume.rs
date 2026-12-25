@@ -2,6 +2,7 @@
 //! is gone and nothing else is in reach, it marches on to its slot again.
 use super::*;
 mod regroup;
+use crate::game_world::combat::targeting::Look;
 use crate::game_world::snapshot::{FormationRecord, RoutePoints, SavedFormationRoute, SavedRoute};
 
 /// How many empty looks, four ticks apart, end a fight for good.
@@ -69,8 +70,9 @@ impl GameWorld {
             return;
         }
         let ids = self.combat.resuming.keys().copied().collect::<Vec<_>>();
-        let mut ready = Vec::new();
-        let mut targets = BTreeMap::new();
+        let mut due = Vec::new();
+        let mut parties = BTreeMap::<_, Vec<usize>>::new();
+        let mut alone = Vec::new();
         for id in ids {
             let Some(resume) = self.combat.resuming.get(&id).copied() else {
                 continue;
@@ -104,30 +106,25 @@ impl GameWorld {
             if !(self.tick.0 + phase).is_multiple_of(self.config.ticks(4)) {
                 continue;
             }
-            // An enemy whose every melee spot is taken is not a fight to
-            // stand and wait for: the member marches on, as the group does.
-            let target = if distant {
+            let place = due.len();
+            due.push((id, unit.position, resume));
+            if distant {
                 let key = (
                     unit.player,
                     at.x.div_euclid(4),
                     at.y.div_euclid(4),
                     resume.after_building,
                 );
-                match targets.entry(key) {
-                    std::collections::btree_map::Entry::Vacant(free) => {
-                        self.route_metrics.sector_looks += 1;
-                        *free.insert(self.probe_for_resume_target(id, resume.after_building))
-                    }
-                    std::collections::btree_map::Entry::Occupied(occupied) => {
-                        self.route_metrics.sector_support += 1;
-                        (*occupied.get()).filter(|&t| self.attack_spot_free(id, t))
-                    }
-                }
+                parties.entry(key).or_default().push(place);
             } else {
-                self.probe_for_resume_target(id, resume.after_building)
-            };
+                alone.push(place);
+            }
+        }
+        let targets = self.resume_targets(&due, parties.into_values().collect(), &alone);
+        let mut ready = Vec::new();
+        for ((id, at, resume), target) in due.into_iter().zip(targets) {
             if let Some(target) = target {
-                self.begin_autonomous_attack(id, target, unit.position);
+                self.begin_autonomous_attack(id, target, at);
                 changed.push(id);
             } else if resume.empty + 1 < EMPTY_LOOKS {
                 if let Some(entry) = self.combat.resuming.get_mut(&id) {
@@ -139,6 +136,49 @@ impl GameWorld {
             }
         }
         self.resume_marches(ready, changed);
+    }
+
+    /// Whom each soldier in `due` fights next, asked side by side on the
+    /// workers. The first of a distant party looks for all of it, a soldier
+    /// in `alone` for himself. An enemy whose every melee spot is taken is
+    /// not a fight to stand and wait for: the member marches on, as the group
+    /// does.
+    fn resume_targets(
+        &mut self,
+        due: &[(EntityId, WorldPosition, Resume)],
+        mut parties: Vec<Vec<usize>>,
+        alone: &[usize],
+    ) -> Vec<Option<EntityId>> {
+        self.route_metrics.sector_looks += parties.len() as u64;
+        self.route_metrics.sector_support +=
+            parties.iter().map(|p| p.len() as u64 - 1).sum::<u64>();
+        let shared = parties.len();
+        parties.extend(alone.chunks(32).map(<[usize]>::to_vec));
+        let parties: Vec<_> = parties.into_iter().enumerate().collect();
+        let world = &*self;
+        let looks = crate::game_world::parallel::par_map_each(&parties, |(n, party)| {
+            let mut look = Look::in_place();
+            let mut pick = None;
+            let mut found = Vec::with_capacity(party.len());
+            for (turn, &place) in party.iter().enumerate() {
+                let (id, _, resume) = due[place];
+                found.push(if turn > 0 && *n < shared {
+                    pick.filter(|&target| world.attack_spot_free(id, target))
+                } else {
+                    pick = world.probe_for_resume_target(&mut look, id, resume.after_building);
+                    pick
+                });
+            }
+            (found, look.scanned())
+        });
+        let mut targets = vec![None; due.len()];
+        for ((_, party), (found, scanned)) in parties.into_iter().zip(looks) {
+            self.combat.stats.targeting_scanned += scanned;
+            for (place, target) in party.into_iter().zip(found) {
+                targets[place] = target;
+            }
+        }
+        targets
     }
 
     fn resume_one(&mut self, id: EntityId, resume: Resume) {

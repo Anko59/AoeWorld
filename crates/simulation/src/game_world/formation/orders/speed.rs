@@ -1,5 +1,6 @@
 //! Movement speed of a formation along the road.
 use super::*;
+use crate::game_world::economy::road_pace;
 
 impl GameWorld {
     /// Members of the same kind and player share their physical cap for
@@ -20,6 +21,7 @@ impl GameWorld {
         }
     }
 
+    /// The pace of the slowest member, off the road.
     pub(in super::super) fn group_speed(&self, group: &Group) -> ((u64, u64), bool) {
         let end = group.path.points.last().copied().unwrap_or(group.anchor);
         let mut front_near_end = path::squared(group.anchor, end) <= (4 * 1024_i64).pow(2);
@@ -38,17 +40,23 @@ impl GameWorld {
                 front_near_end = path::squared(u.position, end) <= (4 * 1024_i64).pow(2);
             }
             let pace = group.limited_speed(speeds(u.kind, u.player));
-            // A road can only raise a member's speed. Once a slower or
-            // equal member sets the pace this tile cannot affect it.
-            if slowest.is_some_and(|best| !slower(pace, best)) {
-                continue;
-            }
-            let actual = self.road_speed(u.kind, u.position, pace);
-            if slowest.is_none_or(|best| slower(actual, best)) {
-                slowest = Some(actual);
+            if slowest.is_none_or(|best| slower(pace, best)) {
+                slowest = Some(pace);
             }
         }
         let speed = slowest.unwrap_or((0, 1));
         (speed, front_near_end)
+    }
+
+    /// A group goes at the pace of the ground under its anchor: a company
+    /// is broader than a road, and on a road all of it keeps the road's pace.
+    pub(in super::super) fn member_pace(
+        &self,
+        group: &Group,
+        unit: &crate::GameUnit,
+        speed: (u64, u64),
+    ) -> (u64, u64) {
+        let on = self.on_road(unit.kind, group.anchor) || self.on_road(unit.kind, unit.position);
+        road_pace(speed, on)
     }
 }

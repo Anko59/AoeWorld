@@ -7,6 +7,8 @@ use aoe_map::{
 
 #[path = "navigation/preparation.rs"]
 mod preparation;
+#[path = "navigation/roads.rs"]
+mod roads;
 #[path = "navigation/tests.rs"]
 #[cfg(test)]
 mod tests;
@@ -93,6 +95,25 @@ impl GameWorld {
             .is_some_and(|b| {
                 b.kind.is_gate() && b.is_complete() && !b.gate_locked && b.player == player
             })
+    }
+
+    /// The blocked tiles round `tile` as `player`'s units meet them on their
+    /// way: a closed gate of their own opens for them (#999).
+    pub(crate) fn blocked_round(&self, player: aoe_core::PlayerId, tile: TileCoord) -> u16 {
+        let mut mask = self.economy.blocked_tiles.neighborhood(tile);
+        if mask == 0 || self.economy.gates.is_empty() {
+            return mask;
+        }
+        for bit in 0..9 {
+            let at = TileCoord::new(tile.x - 1 + bit % 3, tile.y - 1 + bit / 3);
+            if mask & (1 << bit) != 0
+                && self.economy.gate_tiles.contains_key(&at)
+                && self.gate_admits_owner(player, at)
+            {
+                mask &= !(1 << bit);
+            }
+        }
+        mask
     }
 
     /// Bounded, rotating immutable cache hints for an adapter-owned worker.
@@ -184,6 +205,20 @@ impl GameWorld {
         self.economy.gates.is_empty()
             || !self.is_gate_tile(tile)
             || self.gate_allows_approach(player, tile)
+    }
+
+    /// Whether a road could beat the straight line between two tiles.
+    pub(crate) fn roads_near(&self, from: TileCoord, to: TileCoord) -> bool {
+        roads::roads_near(&self.economy.roads, from, to, 1)
+    }
+
+    /// Opens a finished road to routes. Ways kept from before it stood are
+    /// planned again where it could now save time.
+    pub(crate) fn road_finished(&mut self, tile: TileCoord) {
+        if self.economy.roads.insert(tile) {
+            self.navigation_cache
+                .forget(|from, to| roads::near_enough(tile, from, to));
+        }
     }
 
     pub(crate) fn has_route_navigation(&self) -> bool {
@@ -292,10 +327,10 @@ impl GameWorld {
             // Use the short bend and the corridor up to the last two tiles.
             return distance >= 3;
         }
-        // A civilian crossing a province can follow the same portals as
-        // a soldier. Keep close work on the local planner, including the
-        // precise approach between a villager and a nearby job.
-        if kind == crate::UnitKind::Villager {
+        // A civilian crossing a province can follow the same portals and
+        // roads as a soldier. Keep close work on the local planner, including
+        // the precise approach between a villager and a nearby job.
+        if kind == crate::UnitKind::Villager || kind.is_trader() {
             return distance > 12;
         }
         !self.vision.human_seats.contains(&player) && !self.local_approach(planner)

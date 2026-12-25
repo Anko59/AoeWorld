@@ -149,6 +149,16 @@ impl GameWorld {
                 return Err(crate::EconomyError::UnknownEntity);
             }
         }
+        // Each group is rewritten once, not again for every member that dies.
+        // A soldier with a file reads its group when the file opens, and the
+        // garrison of a falling building looks for ground no marcher is bound
+        // for: such a selection still leaves one by one.
+        if sorted
+            .iter()
+            .all(|id| self.lookup.contains_key(id) && self.ranks.count(*id) == 0)
+        {
+            self.leave_groups(&sorted);
+        }
         for id in sorted {
             if let Some(&index) = self.lookup.get(&id) {
                 self.kill_unit_with_cause(index, Death::Voluntary);
@@ -158,6 +168,7 @@ impl GameWorld {
                 .get(&id)
                 .is_some_and(|building| building.is_complete())
             {
+                self.route_metrics.buildings_pulled_down += 1;
                 self.destroy_building(id);
             } else {
                 self.issue_cancel_construction(player, id)?;

@@ -1,4 +1,4 @@
-use super::income;
+use super::{food_lasts, income};
 use wasm_bindgen_test::wasm_bindgen_test;
 
 #[wasm_bindgen_test]
@@ -21,6 +21,15 @@ fn income_per_minute_is_listed_wood_food_gold_stone() {
     // Food 10, wood 20, gold 30, stone 40 delivered in the last minute.
     assert_eq!(income([10, 20, 30, 40]), [20.0, 10.0, 30.0, 40.0]);
     assert_eq!(income([0; 4]), [0.0; 4]);
+}
+
+#[wasm_bindgen_test]
+fn food_lasts_only_while_the_army_eats_more_than_comes_in() {
+    assert_eq!(food_lasts(600.0, 80.0, 20.0), Some(10.0));
+    assert_eq!(food_lasts(0.0, 80.0, 20.0), Some(0.0));
+    assert_eq!(food_lasts(600.0, 20.0, 20.0), None);
+    assert_eq!(food_lasts(600.0, 0.0, 0.0), None);
+    assert_eq!(food_lasts(1_440.0, 1.0, 0.0), None, "a day is long enough");
 }
 
 #[wasm_bindgen_test]

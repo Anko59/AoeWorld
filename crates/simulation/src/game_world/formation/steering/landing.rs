@@ -7,6 +7,9 @@
 //! while its group rides on, and one walled in re-forms (`rejoin_landing`).
 use super::*;
 
+mod taken;
+pub(super) use taken::Taken;
+
 /// Bodies closer than this to another member's landing are refused (half a
 /// tile: two neighbouring slots are 1,040 apart).
 const APART: i64 = 512;
@@ -22,7 +25,7 @@ impl GameWorld {
         kind: crate::UnitKind,
         goal: WorldPosition,
         centre: WorldPosition,
-        taken: impl Iterator<Item = WorldPosition> + Clone,
+        taken: &Taken,
     ) -> Option<WorldPosition> {
         let tile = goal.tile_floor();
         (1..=BESIDE_RINGS)
@@ -39,7 +42,7 @@ impl GameWorld {
                     && self.body_position_clear(kind, to)
                     && self.building_step_clear(to.tile_floor(), to.tile_floor())
                     && self.ride_segment_clear(kind, centre, to)
-                    && apart(to, taken.clone())
+                    && taken.apart(to)
             })
     }
 
@@ -101,11 +104,11 @@ impl GameWorld {
         member: &Member,
         (slot, point, progress): (WorldPosition, WorldPosition, i64),
         reach: i64,
-        taken: impl Iterator<Item = WorldPosition> + Clone,
+        taken: &Taken,
     ) -> Option<(WorldPosition, i64, usize)> {
         let unit = self.units[self.lookup[&member.id]].state;
         let (to, share) = self
-            .partway_landing(unit.kind, (unit.position, slot), reach, taken.clone())
+            .partway_landing(unit.kind, (unit.position, slot), reach, taken)
             .or_else(|| self.partway_landing(unit.kind, (unit.position, point), reach, taken))?;
         let progress = member.progress + (progress - member.progress) * share / 1024;
         let mut cursor = member.cursor;
@@ -120,12 +123,12 @@ impl GameWorld {
         kind: crate::UnitKind,
         slot: WorldPosition,
         point: WorldPosition,
-        taken: impl Iterator<Item = WorldPosition> + Clone,
+        taken: &Taken,
     ) -> Option<WorldPosition> {
         let open = self.body_position_clear(kind, slot)
             && self.building_step_clear(slot.tile_floor(), slot.tile_floor())
             && self.ride_segment_clear(kind, point, slot);
-        if open && apart(slot, taken.clone()) {
+        if open && taken.apart(slot) {
             Some(slot)
         } else {
             self.beside_final_slot(kind, slot, point, taken)
@@ -142,7 +145,7 @@ impl GameWorld {
         kind: crate::UnitKind,
         (from, to): (WorldPosition, WorldPosition),
         reach: i64,
-        taken: impl Iterator<Item = WorldPosition> + Clone,
+        taken: &Taken,
     ) -> Option<(WorldPosition, i64)> {
         let total = path::distance(from, to);
         if total == 0 || reach <= 0 {
@@ -183,17 +186,12 @@ impl GameWorld {
         // over the reachable prefix so the furthest eligible sample wins.
         for k in (1..=reached).rev() {
             let at = if k == steps { end } else { point(k) };
-            if !self.near_deck(at) && self.body_position_clear(kind, at) && apart(at, taken.clone())
-            {
+            if !self.near_deck(at) && self.body_position_clear(kind, at) && taken.apart(at) {
                 return Some((at, go * k / steps * 1024 / total));
             }
         }
         None
     }
-}
-
-fn apart(to: WorldPosition, mut taken: impl Iterator<Item = WorldPosition>) -> bool {
-    taken.all(|other| path::squared(other, to) >= APART * APART)
 }
 
 impl GameWorld {
@@ -206,10 +204,12 @@ impl GameWorld {
         g: &Group,
         at: WorldPosition,
         elapsed: u64,
+        (walked, paid): (i64, i64),
     ) -> Option<Vec<super::group_ride::RideMove>> {
         let mut moves: Vec<super::group_ride::RideMove> = Vec::with_capacity(g.members.len());
         let mut speeds = self.member_speeds();
         let mut any = false;
+        let (nobody, mut landed) = (Taken::default(), Taken::default());
         for m in &g.members {
             let i = self.lookup[&m.id];
             let u = &self.units[i].state;
@@ -217,27 +217,19 @@ impl GameWorld {
                 at.x.saturating_add(m.goal.x - g.destination.x),
                 at.y.saturating_add(m.goal.y - g.destination.y),
             );
-            let own = self.road_speed(u.kind, u.position, speeds(u.kind, u.player));
-            let speed = matched_speed(g.speed, own);
+            let speed = matched_speed(g.speed, speeds(u.kind, u.player));
             let reach = (u128::from(elapsed) * u128::from(speed) / u128::from(FRACTION)) as i64;
+            // The body comes as much farther as the road brought its column.
+            let reach = reach * walked.max(paid) / paid.max(1);
             let to = if u.position == target {
                 target
             } else {
-                self.partway_landing(u.kind, (u.position, target), reach, std::iter::empty())
-                    .or_else(|| {
-                        self.partway_landing(u.kind, (u.position, at), reach, std::iter::empty())
-                    })
+                self.partway_landing(u.kind, (u.position, target), reach, &nobody)
+                    .or_else(|| self.partway_landing(u.kind, (u.position, at), reach, &nobody))
                     .map(|(p, _)| p)
                     .or_else(|| {
                         (m.blocked > 0)
-                            .then(|| {
-                                self.rejoin_landing(
-                                    u.kind,
-                                    target,
-                                    at,
-                                    moves.iter().map(|&(_, to, ..)| to),
-                                )
-                            })
+                            .then(|| self.rejoin_landing(u.kind, target, at, &landed))
                             .flatten()
                     })
                     .unwrap_or(u.position)
@@ -249,6 +241,7 @@ impl GameWorld {
                 to
             };
             any |= to != u.position;
+            landed.push(to);
             moves.push((i, to, 0, 0, to == u.position && to != target));
         }
         if !any {

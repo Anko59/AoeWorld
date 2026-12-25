@@ -77,6 +77,14 @@ impl GameWorld {
                 let wake = self.rides.wake_of(id);
                 let wake = wake.unwrap_or_else(|| self.sit_out_until_turn(id));
                 self.agenda.schedule(Phase::Mover, id, wake);
+                if !rides
+                    && self
+                        .lookup
+                        .get(&id)
+                        .is_some_and(|&index| self.waiting_for_route(index))
+                {
+                    self.route_sleepers.insert(id);
+                }
             }
             !park
         });
@@ -417,7 +425,10 @@ impl GameWorld {
     fn bank_slot_walk(&mut self, index: usize, id: EntityId, leader: EntityId, ticks: u64) -> bool {
         let unit = self.units[index].state;
         let own = self.movement_speed(unit.kind, unit.player);
-        let road = self.road_speed(unit.kind, unit.position, own);
+        let Some(group) = self.formations.get(&leader) else {
+            return false;
+        };
+        let road = self.member_pace(group, &unit, own);
         let Some(group) = self.formations.get_mut(&leader) else {
             return false;
         };

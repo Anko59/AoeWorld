@@ -9,9 +9,8 @@ impl BuildingKind {
     /// Footprint side in tiles; the single wire-level size table.
     pub const fn side(self) -> i32 {
         match self {
-            Self::Wonder => 5,
+            Self::Wonder | Self::Farm => 5,
             Self::TownCenter
-            | Self::Farm
             | Self::Market
             | Self::PalisadeGate
             | Self::StoneGate

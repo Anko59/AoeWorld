@@ -11,6 +11,7 @@ mod general_control;
 mod landscapes;
 mod lane_tests;
 mod metrics;
+mod own_gate;
 mod parity;
 mod recovery_tests;
 mod terrain;

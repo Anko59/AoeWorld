@@ -48,11 +48,20 @@ pub struct RouteMetrics {
     pub(crate) commute_arrivals: u64,
     pub(crate) commute_fallbacks: u64,
     pub(crate) strategic_legs: u64,
+    /// Sites found to have no builder who can walk to them.
+    pub(crate) sites_cut_off: u64,
     pub(crate) crew_searches: u64,
+    /// Finished buildings deleted by their owner.
+    pub(crate) buildings_pulled_down: u64,
     pub(crate) builders_carried_on: u64,
     pub(crate) idle_hands_sent: u64,
+    /// Stewards' builders walking back after a foundation outside the domain.
+    pub(crate) loaned_builders_returned: u64,
+    pub(crate) steward_places_kept: u64,
     /// Sites with nobody free near them that the Vassal of the land took over.
     pub(crate) sites_to_vassal: u64,
+    /// Planned Vassal bridges dropped for one already standing beside them.
+    pub(crate) bridges_reused: u64,
     pub(crate) column_proposals: u64,
     pub(crate) radial_visits: u64,
     pub(crate) field_rallies: u64,
@@ -257,7 +266,7 @@ pub trait PlanningProbe: std::fmt::Debug + Send + Sync {
 /// The rest split a real tick's movement: the parallel proposals, the groups,
 /// and the attack searches that run on the tick thread. The index span
 /// measures presence-bucket relocation, not spatial queries.
-pub const PLANNING_SPANS: [&str; 20] = [
+pub const PLANNING_SPANS: [&str; 22] = [
     "plan_serve",
     "plan_fast",
     "plan_fair",
@@ -278,6 +287,8 @@ pub const PLANNING_SPANS: [&str; 20] = [
     "columns_look",
     "columns_propose",
     "columns_apply",
+    "engage_look",
+    "engage_resume",
 ];
 
 impl GameWorld {

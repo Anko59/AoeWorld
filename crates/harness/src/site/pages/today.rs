@@ -235,7 +235,13 @@ fn movers(site: &Site, runs: &[Run], rows: &[&Row]) -> String {
     )
 }
 
-pub(crate) fn today(site: &Site, sheet: &mut Sheet) -> String {
+/// Filled by `look/face.js` from the tournament's results.
+const FACE: &str = r#"<a id="champion" href="ai.html"></a>
+<figure id="newest"></figure>
+<script type="module" src="face.js"></script>"#;
+
+/// What stands in the band under the title, and the page.
+pub(crate) fn today(site: &Site, sheet: &mut Sheet) -> (String, String) {
     let late: Vec<&Row> = site
         .stage_rows
         .iter()
@@ -266,13 +272,13 @@ pub(crate) fn today(site: &Site, sheet: &mut Sheet) -> String {
     .into_iter()
     .flatten()
     .collect();
-    let mut html = String::new();
-    if verdicts.is_empty() {
-        html.push_str(r#"<p class="lede">Too little is measured yet to say.</p>"#);
+    let lede = if verdicts.is_empty() {
+        "Too little is measured yet to say".to_owned()
     } else {
-        let _ = write!(html, r#"<p class="lede">{}.</p>"#, verdicts.join(". "));
-    }
-    html.push_str(&settings(false));
+        verdicts.join(". ")
+    };
+    let lead = format!(r#"<p class="lede">{lede}.</p>{FACE}"#);
+    let mut html = settings(false);
     html.push_str(r#"<section class="heroes" aria-label="The four figures">"#);
     let hero = |id: &str, name, technical, unit, better, runs, values| Graph {
         id: id.to_owned(),
@@ -390,7 +396,7 @@ pub(crate) fn today(site: &Site, sheet: &mut Sheet) -> String {
             shas.len()
         );
     }
-    html
+    (lead, html)
 }
 
 #[cfg(test)]

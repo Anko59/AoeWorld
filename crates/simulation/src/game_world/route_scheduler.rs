@@ -228,7 +228,8 @@ impl GameWorld {
         self.restored_routes.retain(|_, due| *due > now);
         let keep = self.config.ticks(PORTAL_ANSWER_TICKS);
         self.portal_answers.forget_before(now.saturating_sub(keep));
-        let ids: Vec<EntityId> = self.active_movers.union(&self.formations.waiting).collect();
+        self.forget_answered_sleepers();
+        let ids = self.route_waiters();
         let route_waiter_scanned = ids.len();
         // Most movers are under way: the ones that wait are picked out on
         // workers, then taken in id order.

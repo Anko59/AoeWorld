@@ -6,6 +6,33 @@ use aoe_core::{FIXED_SUBUNITS_PER_TILE, TileCoord};
 /// choose another free work spot.
 const WORKSITE_TILES: u32 = 3;
 
+/// A walker on a road covers this much ground in the time it covers
+/// `ROAD_REST` off it: 60 % more.
+const ROAD_PACE: u64 = 8;
+const ROAD_REST: u64 = 5;
+
+/// The pace of a walker of `speed`, on a road or off it.
+#[inline]
+pub(crate) fn road_pace((speed, per): (u64, u64), on_road: bool) -> (u64, u64) {
+    if on_road {
+        (speed * ROAD_PACE / ROAD_REST, per)
+    } else {
+        (speed, per)
+    }
+}
+
+/// The distance off the road that takes as long as `length` on it.
+#[inline]
+pub(crate) fn road_cost(length: u64) -> u64 {
+    length * ROAD_REST / ROAD_PACE
+}
+
+/// How far a walker on a road comes in the time of `length` off it.
+#[inline]
+pub(crate) fn road_reach(length: u64) -> u64 {
+    length * ROAD_PACE / ROAD_REST
+}
+
 impl GameWorld {
     pub(crate) fn gather_tile(&self, id: aoe_core::EntityId) -> Option<TileCoord> {
         self.economy.gatherers.get(&id).map(|t| t.tile)
@@ -180,22 +207,43 @@ impl GameWorld {
         self.movement_speed_with(kind, self.player_economy(player))
     }
 
+    /// Whether `at` gives a walker of `kind` the pace of a road.
+    #[inline]
+    pub(crate) fn on_road(&self, kind: UnitKind, at: aoe_core::WorldPosition) -> bool {
+        !self.economy.roads.is_empty()
+            && !kind.is_naval()
+            && self.economy.roads.contains(&at.tile_floor())
+    }
+
     /// Apply the same tile-local bonus to ordinary movers and formation members.
     #[inline]
     pub(crate) fn road_speed(
         &self,
         kind: UnitKind,
         at: aoe_core::WorldPosition,
-        (speed, denominator): (u64, u64),
+        speed: (u64, u64),
     ) -> (u64, u64) {
-        if !self.economy.roads.is_empty()
-            && !kind.is_naval()
-            && self.economy.roads.contains(&at.tile_floor())
-        {
-            (speed + speed / 4, denominator)
-        } else {
-            (speed, denominator)
+        road_pace(speed, self.on_road(kind, at))
+    }
+
+    /// What a straight walk between two tiles costs, in thousandths of the
+    /// same walk with no road under it. For a walk that is timed, not made.
+    pub(crate) fn road_share(&self, kind: UnitKind, from: TileCoord, to: TileCoord) -> u64 {
+        if self.economy.roads.is_empty() || kind.is_naval() {
+            return 1_000;
         }
+        let (dx, dy) = (i64::from(to.x - from.x), i64::from(to.y - from.y));
+        let steps = dx.abs().max(dy.abs()).max(1);
+        let on = (0..steps)
+            .filter(|k| {
+                self.economy.roads.contains(&TileCoord::new(
+                    from.x + (dx * k / steps) as i32,
+                    from.y + (dy * k / steps) as i32,
+                ))
+            })
+            .count() as u64;
+        let steps = steps as u64;
+        (1_000 * (steps - on) + road_cost(1_000 * on)) / steps
     }
 
     /// `movement_speed` for an already fetched owner economy.
@@ -338,7 +386,10 @@ impl GameWorld {
             !matches!(
                 task.phase,
                 super::GatherPhase::Gathering | super::GatherPhase::Approaching
-            ) || (tile.x.abs_diff(task.tile.x) <= 1 && tile.y.abs_diff(task.tile.y) <= 1)
+            ) || match task.farm {
+                Some(farm) => self.farm_work_tiles(farm, task.tile).contains(tile),
+                None => tile.x.abs_diff(task.tile.x) <= 1 && tile.y.abs_diff(task.tile.y) <= 1,
+            }
         })
     }
 

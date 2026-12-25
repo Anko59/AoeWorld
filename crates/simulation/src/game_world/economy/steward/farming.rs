@@ -24,6 +24,13 @@ fn ring_cells(extent: i32, pitch: i32) -> i32 {
     (extent + pitch - 1) / pitch
 }
 
+/// How far the farm grid starts before a drop-off of `extent` tiles, so that
+/// the ring stands evenly round it. A grid that starts at the building's corner
+/// leaves the far corner fields of a Mill out of the delivery distance.
+fn ring_margin(extent: i32, pitch: i32) -> i32 {
+    (ring_cells(extent, pitch) * pitch - extent) / 2
+}
+
 impl GameWorld {
     /// Adopted farms need the same short delivery trips as newly tiled farms.
     /// Prefer an unloaded idle helper, preserving productive farmers. If no
@@ -357,7 +364,10 @@ impl GameWorld {
                 }
                 (
                     BuildingKind::Farm,
-                    TileCoord::new(rect.min.x + (x - 1) * fw, rect.min.y + (y - 1) * fd),
+                    TileCoord::new(
+                        rect.min.x - ring_margin(rect.width(), fw) + (x - 1) * fw,
+                        rect.min.y - ring_margin(rect.height(), fd) + (y - 1) * fd,
+                    ),
                 )
             } else {
                 let offset = candidate - farm_slots;
@@ -375,9 +385,14 @@ impl GameWorld {
                     (dx, -dy),
                     (-dx, -dy),
                 ][offset % 8];
+                // The new Mill stands in the middle of a cell of the same grid.
+                let [mw, md] = self.building_footprint(s.player, BuildingKind::Mill);
                 (
                     BuildingKind::Mill,
-                    TileCoord::new(rect.min.x + x, rect.min.y + y),
+                    TileCoord::new(
+                        rect.min.x - ring_margin(rect.width(), fw) + ring_margin(mw, fw) + x,
+                        rect.min.y - ring_margin(rect.height(), fd) + ring_margin(md, fd) + y,
+                    ),
                 )
             };
             // Continue from the next slot on the next job. Restarting after

@@ -8,12 +8,15 @@ impl GameWorld {
         to: PlayerId,
         changed: &mut Vec<EntityId>,
     ) {
-        let mut units: Vec<_> = self
-            .units()
-            .filter(|u| u.player == from && u.hp > 0)
-            .map(|u| u.id)
+        let units: Vec<_> = self
+            .units
+            .matching(from, |unit| unit.hp > 0)
+            .into_iter()
+            .map(|at| self.units[at].state.id)
             .collect();
-        units.sort_unstable();
+        // Every soldier of the realm leaves its group. One at a time, each
+        // departure would rewrite all the members still in it.
+        self.leave_groups(&units);
         for id in units {
             let index = self.lookup[&id];
             let mut unit = self.units[index].state;

@@ -50,6 +50,7 @@ pub(crate) struct Session {
     /// The newest hierarchy alert id this client holds; a new subscription starts again.
     pub(crate) alerts_sent: u64,
     pub(crate) resident_diplomacy: Option<aoe_protocol::DiplomacyView>,
+    pub(crate) resident_camps: Option<Arc<aoe_core::Camps>>,
     pub(crate) resident_animals: Vec<aoe_protocol::AnimalState>,
     pub(crate) resident_projectiles: Vec<aoe_protocol::ProjectileState>,
     pub(crate) pending_minimap: Option<GameplayServerMessage>,

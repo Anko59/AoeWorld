@@ -346,6 +346,7 @@ impl GameplayService {
                 resident_relics: None,
                 alerts_sent: 0,
                 resident_diplomacy: None,
+                resident_camps: None,
                 resident_projectiles: Vec::new(),
                 resident_move_queues: Default::default(),
                 pending_minimap: None,

@@ -1,38 +1,18 @@
 //! Parity test 6 (#978, 4.3): an own column at its gate, then an enemy group
 //! trying it, play out the same whoever looks.
 use super::*;
-use crate::BuildingKind;
-use aoe_core::{FIXED_SUBUNITS_PER_TILE, Formation, TileRect};
+use aoe_core::{FIXED_SUBUNITS_PER_TILE, Formation};
 
 const GATE: [&str; 2] = ["own_through", "enemy_through"];
 
-/// A palisade at y = 150 from the river to the map edge, with a gate
-/// at x 158 to 161, closes the south-east of the river fixture. Ten
-/// militia of player 1 march through their own gate; twenty of player 2
-/// then try to follow. Since watching follows the screen (#978 step 3), the
-/// unwatched run has no client showing the gate, enemy included.
+/// The palisade of `own_gate`. Ten militia of player 1 march through their
+/// own gate; twenty of player 2 then try to follow. Since watching follows the
+/// screen (#978 step 3), the unwatched run has no client showing the gate,
+/// enemy included.
 fn gate(look: Look, jitter: &mut Jitter) -> Vec<f64> {
     let mut world = build("river").world;
     let (a, b) = (PlayerId(1), PlayerId(2));
-    let edge = world.config.width_tiles;
-    // From inside the river (water tiles refuse a wall) to the map edge.
-    for x in (84..edge).filter(|x| !(158..162).contains(x)) {
-        let wall = TileRect::from_xywh(x, 150, 1, 1);
-        let _ = world.insert_building(a, BuildingKind::PalisadeWall, wall, true);
-    }
-    let open: Vec<_> = (84..edge)
-        .filter(|x| !(158..162).contains(x))
-        .filter(|&x| world.tile_passable(aoe_core::TileCoord::new(x, 150)))
-        .collect();
-    assert!(open.is_empty(), "a way around the wall at x {open:?}");
-    world
-        .insert_building(
-            a,
-            BuildingKind::PalisadeGate,
-            TileRect::from_xywh(158, 150, 4, 1),
-            true,
-        )
-        .unwrap();
+    own_gate::wall(&mut world, a);
     let column: Vec<_> = (0..10)
         .map(|n| {
             world
@@ -77,10 +57,9 @@ fn gate(look: Look, jitter: &mut Jitter) -> Vec<f64> {
 }
 
 #[test]
-#[ignore = "#999: watched, the column stops at its own gate and holds it open"]
 fn parity_6_a_gate_crossing_does_not_depend_on_who_looks() {
-    // Watched, the column stops in front of its gate and holds it open, so
-    // the enemy gets in (#999); unwatched it passes (own 100%, enemy 5%).
+    // Watched, the column used to stop in front of its gate and hold it open,
+    // so the enemy got in (#999).
     let result = compare("gate", &GATE, gate);
     assert_two_sided("gate", &GATE, result);
 }

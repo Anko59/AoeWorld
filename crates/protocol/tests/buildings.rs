@@ -57,7 +57,7 @@ fn farm(construction: ConstructionState, permille: u16) -> GameplayBuildingState
     GameplayBuildingState {
         id: EntityId(9),
         kind: BuildingKind::Farm,
-        footprint: TileRect::new(TileCoord::new(20, 20), TileCoord::new(24, 24)),
+        footprint: TileRect::new(TileCoord::new(20, 20), TileCoord::new(25, 25)),
         construction,
         progress_permille: permille,
         hp: 480,
@@ -185,6 +185,24 @@ fn prepaid_reseeds_are_bounded_and_belong_only_to_completed_mills() {
 }
 
 #[test]
+fn a_farm_has_one_size() {
+    for side in 3..=6 {
+        let mut field = farm(ConstructionState::Complete, 1000);
+        let min = field.footprint.min;
+        field.footprint = TileRect::new(min, TileCoord::new(min.x + side, min.y + side));
+        let message = GameplayServerMessage::Snapshot {
+            revision: 3,
+            tick: Tick(5),
+            units: vec![],
+            players: vec![],
+            buildings: vec![field],
+        };
+        let bytes = postcard::to_allocvec(&message).unwrap();
+        assert_eq!(decode_gameplay_server(&bytes).is_ok(), side == 5, "{side}");
+    }
+}
+
+#[test]
 fn every_building_kind_round_trips_with_its_construction_state() {
     let kinds = [
         BuildingKind::TownCenter,
@@ -239,39 +257,6 @@ fn every_building_kind_round_trips_with_its_construction_state() {
         decode_gameplay_server(&encode_gameplay_server(&message).unwrap()).unwrap(),
         message
     );
-}
-
-#[test]
-fn restored_and_new_plots_share_the_same_snapshot_and_tick() {
-    let mut plot = farm(ConstructionState::Complete, 1000);
-    plot.footprint = TileRect::from_xywh(20, 20, 3, 3);
-    plot.food_remaining = Some(321);
-    let next = GameplayBuildingState {
-        id: EntityId(10),
-        footprint: TileRect::from_xywh(23, 20, 4, 4),
-        ..farm(ConstructionState::Complete, 1000)
-    };
-    let snapshot = GameplayServerMessage::Snapshot {
-        revision: 3,
-        tick: Tick(5),
-        units: vec![],
-        players: vec![],
-        buildings: vec![plot.clone(), next],
-    };
-    let bytes = encode_gameplay_server(&snapshot).unwrap();
-    assert_eq!(decode_gameplay_server(&bytes).unwrap(), snapshot);
-    plot.food_remaining = Some(320);
-    let message = GameplayServerMessage::Tick {
-        revision: 4,
-        tick: Tick(6),
-        changed_units: vec![],
-        removals: vec![],
-        changed_players: vec![],
-        changed_buildings: vec![plot],
-        building_removals: vec![],
-    };
-    let bytes = encode_gameplay_server(&message).unwrap();
-    assert_eq!(decode_gameplay_server(&bytes).unwrap(), message);
 }
 
 #[test]

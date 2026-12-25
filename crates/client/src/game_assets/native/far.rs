@@ -47,7 +47,8 @@ pub(in crate::game_assets) fn thumbnails(
         }
     }
     if let Some(art) = art {
-        let slots: BTreeSet<_> = art.buildings.iter().filter_map(|row| row.idle).collect();
+        let mut slots = BTreeSet::new();
+        slots.extend(art.buildings.iter().filter_map(|row| row.idle));
         for slot in slots {
             let clip = art.animations[usize::from(slot)];
             let source = clip.source();

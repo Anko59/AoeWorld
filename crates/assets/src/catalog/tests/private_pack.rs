@@ -11,7 +11,7 @@ use crate::pack::Manifest;
 use selection::actor_frames;
 use std::io::Read;
 
-const MAX_MANIFEST_BYTES: u64 = 64 * 1024 * 1024;
+const MAX_MANIFEST_BYTES: u64 = 128 * 1024 * 1024;
 
 #[path = "private_castle.rs"]
 mod castle;

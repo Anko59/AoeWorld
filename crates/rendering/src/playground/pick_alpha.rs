@@ -199,10 +199,8 @@ impl Sample {
         let [u, v, du, dv] = self.atlas.uv;
         let side = f64::from(GAME_ATLAS_SIDE);
         let clamp_texel = |value: f64, start: u32, extent: u32| {
-            (value * side)
-                .floor()
-                .clamp(f64::from(start), f64::from(start + extent - 1)) as u32
-                - start
+            let (first, last) = (f64::from(start), f64::from(start + extent - 1));
+            aoe_core::clamp_f64((value * side).floor(), first, last) as u32 - start
         };
         let col = clamp_texel(f64::from(u) + fx * f64::from(du), rect[1], rect[3]);
         let row = clamp_texel(f64::from(v) + fy * f64::from(dv), rect[2], rect[4]);

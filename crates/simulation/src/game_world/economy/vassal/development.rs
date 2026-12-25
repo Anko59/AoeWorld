@@ -1,14 +1,29 @@
 use super::*;
 use crate::Stockpile;
+use aoe_core::BridgeSpan;
 use std::collections::BinaryHeap;
 
-#[derive(Debug)]
-pub(super) enum FoundationProgress {
-    Watching { done: u64, since: u64 },
-    Disconnected,
-}
+mod progress;
+pub(super) use progress::FoundationProgress;
 
 impl GameWorld {
+    /// Is this planned gate still to be finished, and can it be? A standing
+    /// gate under an upgrade serves until the work starts.
+    fn gate_due(&self, d: &Domain, site: &plan::Site) -> bool {
+        let gate = |id: Option<EntityId>| {
+            id.and_then(|id| self.economy.buildings.get(&id))
+                .filter(|b| b.player == d.player && b.kind.is_gate())
+        };
+        let standing = self.building_at(site.tile);
+        if gate(standing).is_some_and(|b| b.is_complete()) || d.refused.contains_key(&site.tile) {
+            return false;
+        }
+        match gate(self.planned_at(d.player, site.tile)).or_else(|| gate(standing)) {
+            Some(founded) => !self.without_way(d, founded.id),
+            None => standing.is_none() || self.replaces_own(d.player, site),
+        }
+    }
+
     /// Own pieces stand on the site's first tile and `site` replaces them.
     fn replaces_own(&self, player: PlayerId, site: &plan::Site) -> bool {
         self.replaces_at(player, site.kind, roads::footprint_of(site), site.tile)
@@ -122,65 +137,24 @@ impl GameWorld {
         self.publish_vassal_work(id, work);
     }
 
-    fn observe_vassal_progress(&mut self, id: EntityId, work: &super::work::Workload) {
+    /// Drops a running road survey and asks for one that reads the world
+    /// as it is now.
+    fn resurvey_vassal_roads(&mut self, id: EntityId) {
         let tick = self.tick.0;
-        let timeout = u64::from(self.config.tick_hz) * 60;
-        let buildings = &self.economy.buildings;
-        let Some(domain) = self.economy.vassals.domains.get_mut(&id) else {
+        let Some(d) = self.economy.vassals.domains.get_mut(&id) else {
             return;
         };
-        domain.progress.retain(|site, _| {
-            buildings
-                .get(site)
-                .is_some_and(|b| b.hp > 0 && !b.is_complete())
-        });
-        let scan = domain.reach_scan;
-        let in_sweep =
-            |site: EntityId| scan.is_some_and(|(last, end)| last < site && u64::from(site.0) < end);
-        let probe_key = |site| (!in_sweep(site), site);
-        let mut probe = None;
-        for &(site, job) in &work.open {
-            if matches!(
-                domain.progress.get(&site),
-                Some(FoundationProgress::Disconnected)
-            ) {
-                continue;
-            }
-            if self.economy.builders.assigned_count(site) > 0 {
-                domain.watch_foundation(&buildings[&site], tick, timeout);
-            } else if !domain.refused.contains_key(&job.tile)
-                && probe.is_none_or(|next| probe_key(site) < probe_key(next))
-            {
-                probe = Some(site);
-            }
-        }
-        // Bound the proof to one unstaffed site per visit. Building IDs give a
-        // stable order across replans. New IDs wait for the next sweep, so
-        // continuous construction cannot postpone the wrap to older sites.
-        let Some(site) = probe else {
-            return;
-        };
-        let b = &self.economy.buildings[&site];
-        let unreachable = self.validate_foundation_reach(b.player, &[], b.footprint)
-            == Err(EconomyError::Movement(crate::GameWorldError::Unreachable));
-        let occupied = !unreachable && self.foreign_foundation_blocker(site);
-        let Some(domain) = self.economy.vassals.domains.get_mut(&id) else {
-            return;
-        };
-        let end = scan
-            .filter(|_| in_sweep(site))
-            .map_or(self.next_entity_id, |(_, end)| end);
-        domain.reach_scan = Some((site, end));
-        if unreachable {
-            // Remember the proof for this paid foundation even when the
-            // tile's temporary placement refusal expires.
-            domain
-                .progress
-                .insert(site, FoundationProgress::Disconnected);
-            domain.refuse_foundation(b.footprint.min, tick);
-        } else if occupied || domain.progress.contains_key(&site) {
-            domain.watch_foundation(b, tick, timeout);
-        }
+        d.network_dirty = true;
+        d.request_replan(tick);
+        d.pending = None;
+        self.economy.vassals.planning.remove(&id);
+    }
+
+    /// Starts a new road survey at once.
+    #[cfg(test)]
+    pub(crate) fn start_vassal_survey(&mut self, id: EntityId) {
+        self.resurvey_vassal_roads(id);
+        self.vassal_plan(id);
     }
 
     fn vassal_build(
@@ -211,11 +185,30 @@ impl GameWorld {
         // queue with distant walls first makes builders repeatedly cross the
         // domain before its local roads and production sites are available.
         let survey_pending = d.pending.is_some() && !threatened && d.paid.is_empty();
-        let mut open = work.open.len();
+        let mut open = work
+            .open
+            .iter()
+            .filter(|(site, _)| !self.without_way(d, *site))
+            .count();
         let mut wait = d.status.wait;
         if open >= limit {
             return;
         }
+        // A side's gates come before its walls, and before those of the less
+        // exposed sides: walls closed round a village before its gate stands
+        // shut the villagers in or out (#1063).
+        let ring = settings.ring_radius();
+        let on_ring = |t: TileCoord| (t.x - anchor.x).abs().max((t.y - anchor.y).abs()) == ring;
+        let gate_due = sites
+            .iter()
+            .filter(|site| site.kind.is_gate() && on_ring(site.tile) && self.gate_due(d, site))
+            .map(|site| site.tier)
+            .min();
+        let held = |site: &plan::Site| {
+            site.kind.is_wall()
+                && on_ring(site.tile)
+                && gate_due.is_some_and(|tier| tier <= site.tier)
+        };
         // Leave work beside crews already building a line. On completion
         // they can take the next segment without crossing the domain again.
         let extensions: BTreeSet<_> = work
@@ -255,6 +248,10 @@ impl GameWorld {
                 }
                 let occupied = self.building_at_for(player, site.tile).is_some();
                 let replacement = occupied && self.replaces_own(player, &site);
+                // Upgrading a standing piece opens no line and is not held.
+                if !replacement && held(&site) {
+                    return None;
+                }
                 let distance = super::super::placement::distance_squared(anchor, site.tile);
                 let near = distance <= (VASSAL_RADIUS as u64 / 2).pow(2);
                 ((!occupied || replacement) && (!survey_pending || near || replacement)).then(
@@ -275,6 +272,7 @@ impl GameWorld {
             })
             .collect();
         let mut placed = BTreeSet::new();
+        let mut resurvey = false;
         while open < limit {
             let Some(std::cmp::Reverse(Priority { index: i, .. })) = candidates.pop() else {
                 break;
@@ -286,7 +284,8 @@ impl GameWorld {
                 vertical,
                 ..
             } = site;
-            if placed.contains(&tile) {
+            let network = matches!(kind, BuildingKind::Road | BuildingKind::Bridge);
+            if placed.contains(&tile) || (network && resurvey) {
                 continue;
             }
             // A neighbour may have gone up since the plan was drawn, and a
@@ -295,6 +294,21 @@ impl GameWorld {
                 if let Some(d) = self.economy.vassals.domains.get_mut(&id) {
                     d.refuse(tile, self.tick.0);
                 }
+                continue;
+            }
+            // A bridge can have gone up beside this one since the survey
+            // looked. Survey again, so the roads join the standing one; those
+            // of the old survey may lead to the crossing given up here.
+            if let Some(span) = site.end.and_then(|end| BridgeSpan::new(tile, end))
+                && self.bridge_crowded(player, span, sites)
+            {
+                if let Some(d) = self.economy.vassals.domains.get_mut(&id) {
+                    d.plan
+                        .retain(|s| !matches!(s.kind, BuildingKind::Road | BuildingKind::Bridge));
+                }
+                resurvey = true;
+                self.route_metrics.bridges_reused += 1;
+                self.resurvey_vassal_roads(id);
                 continue;
             }
             // A wall extends along its side over the following deficits, as
@@ -313,6 +327,7 @@ impl GameWorld {
                         || (self.building_at_for(player, *t).is_some()
                             && !self.replaces_own(player, next))
                         || self.economy.vassals.domains[&id].refused.contains_key(t)
+                        || (held(next) && self.building_at_for(player, *t).is_none())
                         || super::office::blocks_march(*next, march_goals)
                     {
                         break;
@@ -381,32 +396,5 @@ impl Domain {
     fn refuse(&mut self, tile: TileCoord, tick: u64) {
         self.refused.insert(tile, tick + 600);
         self.request_replan(tick + plan::REFUSED_REPLAN_TICKS);
-    }
-
-    fn watch_foundation(&mut self, building: &crate::GameBuilding, tick: u64, timeout: u64) {
-        let progress = self
-            .progress
-            .entry(building.id)
-            .or_insert(FoundationProgress::Watching {
-                done: building.work_done,
-                since: tick,
-            });
-        let FoundationProgress::Watching { done, since } = progress else {
-            return;
-        };
-        if *done != building.work_done {
-            *done = building.work_done;
-            *since = tick;
-        }
-        if tick.saturating_sub(*since) >= timeout {
-            self.refuse_foundation(building.footprint.min, tick);
-        }
-    }
-
-    fn refuse_foundation(&mut self, tile: TileCoord, tick: u64) {
-        if let std::collections::btree_map::Entry::Vacant(entry) = self.refused.entry(tile) {
-            entry.insert(tick + 600);
-            self.request_replan(tick + plan::REFUSED_REPLAN_TICKS);
-        }
     }
 }

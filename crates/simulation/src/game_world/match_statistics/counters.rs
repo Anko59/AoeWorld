@@ -4,7 +4,7 @@ use crate::GameWorld;
 use std::collections::BTreeMap;
 
 /// The mover and ride passes exposed as `pass_<name>` (`route_scheduler/passes.rs`).
-const MOVER_PASSES: [&str; 8] = [
+const MOVER_PASSES: [&str; 9] = [
     "carrier_steps_riding",
     "carrier_steps_other",
     "lone_steps_seen",
@@ -13,6 +13,7 @@ const MOVER_PASSES: [&str; 8] = [
     "lone_ride_visits",
     "rider_groups_placed_plain",
     "rider_groups_placed_attack",
+    "roads_offered",
 ];
 
 impl GameWorld {
@@ -113,10 +114,24 @@ impl GameWorld {
         counters.insert("commute_arrivals".to_owned(), routes.commute_arrivals);
         counters.insert("commute_fallbacks".to_owned(), routes.commute_fallbacks);
         counters.insert("strategic_legs".to_owned(), routes.strategic_legs);
+        counters.insert("sites_cut_off".to_owned(), routes.sites_cut_off);
         counters.insert("crew_searches".to_owned(), routes.crew_searches);
+        counters.insert(
+            "buildings_pulled_down".to_owned(),
+            routes.buildings_pulled_down,
+        );
         counters.insert("builders_carried_on".to_owned(), routes.builders_carried_on);
         counters.insert("idle_hands_sent".to_owned(), routes.idle_hands_sent);
+        counters.insert(
+            "loaned_builders_returned".to_owned(),
+            routes.loaned_builders_returned,
+        );
+        counters.insert("steward_places_kept".to_owned(), routes.steward_places_kept);
         counters.insert("sites_to_vassal".to_owned(), routes.sites_to_vassal);
+        counters.insert("bridges_reused".to_owned(), routes.bridges_reused);
+        let camps = self.economy.camps.values();
+        let camps = camps.map(|camps| camps.0.len() as u64).sum::<u64>();
+        counters.insert("war_camps".to_owned(), camps);
         counters.insert("column_proposals".to_owned(), routes.column_proposals);
         counters.insert("formation_landings".to_owned(), self.formations.arrivals);
         counters.insert("file_soldier_ticks".to_owned(), self.ranks.soldier_ticks);
@@ -183,6 +198,10 @@ impl GameWorld {
         counters.insert(
             "governor_training_enabled".to_owned(),
             self.governor_training_enabled(),
+        );
+        counters.insert(
+            "governor_training_stopped".to_owned(),
+            self.governor_training_stopped(),
         );
         counters.insert("abbot_work".to_owned(), self.abbot_work());
         counters.insert("ranger_work".to_owned(), self.ranger_work());

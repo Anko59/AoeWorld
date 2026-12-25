@@ -98,6 +98,10 @@ impl OfficeId {
         }
     }
 
+    pub(crate) const fn is_district(self) -> bool {
+        self.district.is_some()
+    }
+
     const fn steward(player: PlayerId, district: economy::District) -> Self {
         Self {
             anchor: EntityId(0),
@@ -224,7 +228,7 @@ pub(crate) struct Offices {
     wakes: BTreeMap<OfficeRank, BTreeMap<u64, BTreeSet<OfficeId>>>,
     governor_work: u64,
     /// Town Centers funded, Vassals garrisoned and Steward training switched on by Governors.
-    governor_acts: [u64; 3],
+    governor_acts: [u64; 4],
     alerts: Alerts,
 }
 

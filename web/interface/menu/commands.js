@@ -1,5 +1,5 @@
 import { buildableKinds, buildingKinds, id, names, nativeEntry, price, techKinds, techName, trainingKinds } from './catalog.js';
-import { camp, campPrice, campTitle } from './camp.js';
+import { camp, campPrice, campTitle, ownPrice, ownTitle } from './camp.js';
 import { buildSlots, gridKeys, researchCells, trainingCells } from './layout.js';
 
 const disabledReasons = ['Unavailable', '', 'requires Feudal Age', 'Already researched',
@@ -62,9 +62,13 @@ export function describeCommands(card, state, shelter, rules, { page, stance, fo
   };
   const general = card.commands.flatMap(key => controls[key]);
   if (card.villagers) {
-    const cost = campPrice(0, rules.buildings, state.build);
-    general.unshift(...buildTabs, command('war-camp', 'War camp · ' + campTitle(0), ['military', 'soldier'], [32, 0, camp.size],
-      second ? '1A' : 'A', { cost, disabled: !cost, reason: cost ? '' : 'needs a military building you can build' }));
+    const own = camp.chosen;
+    const cost = own < 0 ? campPrice(0, rules.buildings, state.build) : ownPrice(own, rules.buildings, state.build);
+    general.unshift(...buildTabs, command('war-camp', 'War camp · ' + (own < 0 ? campTitle(0) : ownTitle(own)), ['military', 'soldier'],
+      own < 0 ? [32, 0, camp.size] : [33, own],
+      second ? '1A' : 'A', { cost, disabled: !cost, reason: cost ? '' : 'needs a building of it that you can build' }),
+    command('edit-camp', 'Edit war camp · choose its buildings and where they stand', ['build', 'soldier'],
+      () => window.aoeCamps?.open(), second ? '1S' : 'S'));
   }
   if (card.ships) general.push(construction('FishTrap', buildableKinds.indexOf('FishTrap') - 1, state, rules,
     second ? (card.villagers && patrol ? '1W' : '1Q') : 'Q'));
@@ -114,10 +118,10 @@ function buildingCommands(card, state, shelter, rules) {
   const train = state.training.flatMap((code, index) => {
     if (!code) return [];
     const kind = trainingKinds[index];
-    const { cost } = rules.units[index];
+    const { cost, eats } = rules.units[index];
     return [entity(state.primary === index ? 'train-villager' : 'train-' + id(kind),
       'Train ' + names[kind], kind, [1, index], trainingCells[kind],
-      { cost: price(cost), costData: cost, batch: !singles.includes(kind), ...withCode(code) })];
+      { cost: price(cost), costData: cost, eats, batch: !singles.includes(kind), ...withCode(code) })];
   });
   const research = state.researchAvailability.flatMap((code, index) => {
     const rule = rules.techs[index], kind = techKinds[index];
@@ -145,7 +149,7 @@ function nativeCommands(state, category, page) {
     if (!row || (group === 1 && page !== (row.flag ? 'military' : 'economy'))) continue;
     const prefix = ['Train ', '', 'Research '][group];
     const actionId = ['train-', 'build-', 'research-'][group] + id(row.name) + '-' + code;
-    const props = { ...withCode(availability), cost: price(row.cost), batch: group === 0,
+    const props = { ...withCode(availability), cost: price(row.cost), eats: row.eats, batch: group === 0,
       research: group === 2, className: group === 1 ? 'build-command' : group === 2 ? 'research-command' : '' };
     const order = [[1, code], [27, code], [26, code]][group];
     actions.push(group === 2

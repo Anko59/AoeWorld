@@ -80,7 +80,12 @@ impl GameWorld {
         let mut walked = 0;
         for (k, &v) in original.iter().enumerate() {
             walked += path::distance(if k == 0 { from } else { original[k - 1] }, v);
-            let clearance = self.clearance_lookup(kind, v, budget);
+            // A road is walked on, not beside.
+            let clearance = if self.on_road(kind, v) {
+                ROOMY
+            } else {
+                self.clearance_lookup(kind, v, budget)
+            };
             let mut best = (clearance.min(ROOMY), std::cmp::Reverse(0), v);
             let previous = if k == 0 { from } else { original[k - 1] };
             if let Some(&next) = original.get(k + 1)
@@ -140,6 +145,14 @@ impl GameWorld {
         let (mut at, mut at_roomy, mut i) = (from, self.clearance_lookup(kind, from, budget), 0);
         while i < n {
             let visible = |j: usize, budget: &mut i64| {
+                // Never cut a bend of the road the route was sent along.
+                if original[i..j]
+                    .iter()
+                    .any(|&point| self.on_road(kind, point))
+                    && !self.road_edge(kind, at, pushed[j])
+                {
+                    return false;
+                }
                 let floor = roomy[i..=j].iter().copied().fold(at_roomy, u8::min);
                 self.taut_edge(kind, at, pushed[j], floor.max(1), budget)
             };
@@ -173,6 +186,20 @@ impl GameWorld {
             }
         }
         (out.last().map(|&(_, point)| point) == original.last().copied()).then_some(out)
+    }
+
+    /// Whether the straight line between two points stays on roads.
+    fn road_edge(&self, kind: UnitKind, from: WorldPosition, to: WorldPosition) -> bool {
+        let steps = (path::distance(from, to) / SAMPLE).max(1);
+        (0..=steps).all(|k| {
+            self.on_road(
+                kind,
+                WorldPosition::new(
+                    from.x + (i64::from(to.x - from.x) * k / steps) as i32,
+                    from.y + (i64::from(to.y - from.y) * k / steps) as i32,
+                ),
+            )
+        })
     }
 
     /// A straight anchor edge: every sampled tile step is crossable, and every

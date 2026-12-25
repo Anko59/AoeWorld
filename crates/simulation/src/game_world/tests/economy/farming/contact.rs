@@ -11,12 +11,20 @@ fn body_inside(footprint: aoe_core::TileRect, at: WorldPosition) -> bool {
 
 #[test]
 fn farm_contact_finishes_approach_before_the_reserved_point() {
+    enters_from(|field| TileCoord::new(field.max.x + 8, field.min.y + 1));
+}
+
+/// The first row of a field is as much a place to work as the last.
+#[test]
+fn a_farmer_entering_over_the_first_row_works_there() {
+    enters_from(|field| TileCoord::new(field.min.x + 1, field.min.y - 8));
+}
+
+fn enters_from(start: impl Fn(aoe_core::TileRect) -> TileCoord) {
     let (mut world, farmer, _, farm) = mill_and_farm();
     finish(&mut world, farm, 700);
     let footprint = world.building(farm).unwrap().footprint;
-    let outside =
-        WorldPosition::from_tile_center(TileCoord::new(footprint.max.x + 8, footprint.min.y + 1))
-            .unwrap();
+    let outside = WorldPosition::from_tile_center(start(footprint)).unwrap();
     world.issue_move(farmer, outside).unwrap();
     for _ in 0..800 {
         world.advance();

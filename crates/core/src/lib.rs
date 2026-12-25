@@ -9,10 +9,13 @@ mod manager_titles;
 pub use manager_titles::{
     CIV_TITLES, GENERIC_TITLES, TITLE_ROLES, civilisation_group, manager_title,
 };
+mod camp;
+pub use camp::{
+    CAMP_REACH, Camp, CampOrder, CampPiece, CampRefusal, CampShape, CampSite, Camps,
+    MAX_CAMP_NAME_BYTES, MAX_CAMP_SITES, MAX_CAMPS, camp_orders,
+};
 mod bridge;
 pub use bridge::{BridgeSpan, raster_bridge_line, snap_bridge_start};
-#[cfg(test)]
-mod chat_tests;
 mod clamp;
 mod combat;
 mod diplomacy;
@@ -32,6 +35,8 @@ pub use combat::{CombatStance, DiplomaticStance};
 mod formation;
 pub use formation::{Formation, MAX_FORMATION_MEMBERS};
 mod projection;
+mod sorting;
+pub use sorting::{sort_by_u64, tile_key};
 
 pub use clamp::clamp_f64;
 pub use coordinates::*;

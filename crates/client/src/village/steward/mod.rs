@@ -170,6 +170,7 @@ fn describe(report: Option<aoe_protocol::StewardReport>) -> String {
         NoTownCenter => "waiting: no Town Center in its territory",
         Food => "waiting: not enough food",
         Population => "waiting: more housing needed",
+        Paused if r.training => "waiting: villagers without work or a place come first",
         Paused => "waiting: villager training is off",
     };
     format!(

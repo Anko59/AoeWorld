@@ -2,6 +2,7 @@
 
 import gzip
 import json
+import math
 import os
 import shutil
 import signal
@@ -20,14 +21,19 @@ STAGES = {
     "ffa20": {"memory": 1500, "seats": 20, "minutes": 90, "wall": 7200},
 }
 FINAL_MINUTES = 150  # a final runs longer: it proves who is stronger, the ranking only sorts
+PATIENCE = 6 if store.ALONE else 1  # times the wall limit: a container on an old Mac took over ten times as long as the league's machine
 SEAT_MEMORY = 1 << 30
 LONGEST_LOG = 64 << 20
+CONFINE = Path(__file__).parent / "guest" / "confine.py"  # what bwrap is here, on a guest's computer
 CIVILISATIONS = store.ROOT / "civilisations.json"  # private game data: a copy of the owner's import
 
 
 def sandbox(program, *arguments):
     """The command line of one seat: no network, no files but its own program, no other process."""
-    command = ["prlimit", f"--as={SEAT_MEMORY}", "--core=0", "--", "bwrap", "--unshare-all"]
+    command = ["prlimit", f"--as={SEAT_MEMORY}", "--core=0", "--"]
+    if store.ALONE:
+        return [*command, "python3", "-I", str(CONFINE), str(program), *arguments]
+    command += ["bwrap", "--unshare-all"]
     command += ["--die-with-parent", "--clearenv", "--cap-drop", "ALL", "--proc", "/proc"]
     command += ["--ro-bind", "/usr", "/usr", "--symlink", "usr/lib", "/lib"]
     command += ["--symlink", "usr/lib64", "/lib64", "--ro-bind", str(program), "/bot"]
@@ -49,6 +55,8 @@ def seat(card):
 def capped(scope, memory):
     """Runs a command as a systemd scope with a hard memory limit and at most one processor,
     behind everything else on the machine."""
+    if store.ALONE:
+        return []
     limits = [f"MemoryMax={memory}M", "MemorySwapMax=0", "CPUQuota=100%", "CPUWeight=20"]
     command = ["systemd-run", "--user", "--scope", "--quiet", "--collect", "--slice=league.slice", f"--unit={scope}"]
     return command + [word for limit in limits for word in ("-p", limit)] + ["nice", "-n", "15"]
@@ -71,6 +79,12 @@ def recording(name):
     shutil.rmtree(folder, ignore_errors=True)
     folder.parent.mkdir(parents=True, exist_ok=True)
     return folder
+
+
+def scoped(what, scope, *more):
+    """Asks systemd to do something with a scope; a guest's container has neither."""
+    if not store.ALONE:
+        subprocess.run(["systemctl", "--user", what, *more, scope], capture_output=True)
 
 
 def end_all():
@@ -97,11 +111,13 @@ class Game:
         command += ["--answer-seconds", "36000" if spec["purpose"] == "league" else "30", "--programs", str(self.dir / "seats.json"), "--out", str(self.dir / "game.json")]
         if CIVILISATIONS.exists():
             command += ["--civilisations", str(CIVILISATIONS)]
+        store.EVENTS.mkdir(parents=True, exist_ok=True)
+        command += ["--events", str(self.dir / "events.tsv.gz")]
         if spec.get("record"):
             command += ["--record", str(recording(spec["id"]))]
         self.log = open(self.dir / "log", "ab")
         self.started, self.began = time.time(), store.now()
-        self.limit = stage["wall"]
+        self.limit, self.late = stage["wall"] * PATIENCE, False
         # A scope of its own, so a pause or a limit ends the game with all its seats, and no game
         # takes more than its share of the machine.
         self.scope = f"league-{spec['id']}.scope"
@@ -119,22 +135,23 @@ class Game:
         if os.fstat(self.log.fileno()).st_size > LONGEST_LOG:
             os.ftruncate(self.log.fileno(), 0)  # an AI that writes without end
         if not self.frozen and time.time() - self.started > self.limit:
+            self.late = True
             self.kill()
             return True
         return False
 
     def freeze(self):
         """Stops it where it is; only its memory stays taken. Its clock stops too."""
-        subprocess.run(["systemctl", "--user", "freeze", self.scope], capture_output=True)
+        scoped("freeze", self.scope)
         self.frozen = time.time()
 
     def thaw(self):
-        subprocess.run(["systemctl", "--user", "thaw", self.scope], capture_output=True)
+        scoped("thaw", self.scope)
         self.started += time.time() - self.frozen
         self.frozen = None
 
     def kill(self):
-        subprocess.run(["systemctl", "--user", "kill", "--signal=KILL", self.scope], capture_output=True)
+        scoped("kill", self.scope, "--signal=KILL")
         try:
             os.killpg(self.process.pid, signal.SIGKILL)
         except ProcessLookupError:
@@ -159,6 +176,8 @@ class Game:
         store.GAMES.mkdir(parents=True, exist_ok=True)
         with gzip.open(store.GAMES / f"{self.spec['id']}.json.gz", "wt") as out:
             json.dump({"spec": self.spec, **line}, out)
+        if (told := self.dir / "events.tsv.gz").exists():
+            shutil.move(told, store.EVENTS / f"{self.spec['id']}.tsv.gz")
         row = summary(self.spec, line, round(time.time() - self.started, 1), self.began)
         return {**row, "memory_mb": self.memory}
 
@@ -184,6 +203,23 @@ def places(line):
     return [1 + sum(other > mine for other in lasted) for mine in lasted]
 
 
+def strength(seat):
+    """What a realm is worth at one moment: its soldiers by their cost and health, and 50 a Villager."""
+    return seat["features"]["military"] + 50 * seat["census"].get("Villager", 0) if seat.get("alive", True) else 0.0
+
+
+def fitness(line):
+    """How well each realm did, 0 to 1. Who conquers all the others has 1 and they have 0. A game that stopped
+    before that is judged by who would win it: the square root of a realm's share of the strength of all, 0
+    for one that is out or whose program failed. Every place in between follows: it takes from the others to grow."""
+    ranks = places(line)
+    if line["result"]["winners"] or ranks.count(1) == 1:
+        return [float(place == 1) for place in ranks]
+    last = line["result"]["series"][-1]["seats"]
+    held = [strength(seat) if place == 1 else 0.0 for seat, place in zip(last, ranks)]
+    return [round(math.sqrt(h / (sum(held) or 1)), 4) for h in held]
+
+
 def summary(spec, line, wall, began):
     result, programs = line["result"], line["programs"]
     last = result["series"][-1]["seats"]
@@ -205,6 +241,7 @@ def summary(spec, line, wall, began):
         "series": spec.get("series"),
         "turn": spec.get("turn"),
         "places": places(line),
+        "fitness": fitness(line),
         "ended": "won" if standing == 1 else "time_limit",
         "game_minutes": round(result["ended_at_tick"] / TICK_HZ / 60, 1),
         "wall_seconds": wall,

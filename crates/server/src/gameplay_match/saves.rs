@@ -24,6 +24,7 @@ use tempfile::TempDir;
 mod restored;
 mod storage;
 mod timing;
+pub use restored::ReadSave;
 
 mod format;
 pub use format::SAVE_VERSION;

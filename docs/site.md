@@ -13,7 +13,7 @@ make site-backfill SITE_FROM=<dir>                # add the first metrics page's
 
 The logic is the `site` module of `aoe-harness`; one style
 (`look/site.css`) and one chart script (`look/site.js`) serve every page. The pages load
-nothing from another place (but the AI tournament's, which reads its results, and a film of what changed, once it is played), follow the light or dark theme and read at 375 px.
+nothing from another place (but the AI tournament's and the first one, which read the tournament's results, and a film of what changed, once it is played), follow the light or dark theme and read at 375 px.
 
 ## Pages
 
@@ -34,6 +34,15 @@ nothing from another place (but the AI tournament's, which reads its results, an
 over the stretches: a new place is a different game, so a change across a
 place change means nothing. It is left out when a stretch starts at zero or,
 for counts, under 20.
+
+## The band
+
+Every page starts with a dark band in the colours and heading letters (Cinzel)
+of the game's start menu. On the first page `look/face.js` puts the newest film
+of the tournament that has a still and the strongest AI with its arms into it,
+from the tournament's results. The strongest is the first in the order of the
+tournament's page. No film loads before it is played, and without results both
+are left out.
 
 ## Charts
 
@@ -138,6 +147,8 @@ Only what the page shows is kept. The men are counted in a grid of at most 24
 by 24 cells; their places, the scene's corner and the map's hash are dropped,
 since maps stay private. A scenario's newest row holds every run; when a newer
 one arrives, the older keeps its gaps and means for the chart over time.
+The means shown are the runner's: it compares the pairs of runs where both have a
+number, and the page says when some run has none (men who never arrived, an army without siege).
 
 ## The AI tournament
 
@@ -167,7 +178,7 @@ minutes old.
   (`tournament/live.rs`); an entry of an unexpected shape is left out alone.
 - `final-round-<n>.json` (`tournament/finals.rs`) is the settled result of a round's final: the newest stands under the
   leader of the live rating, and an AI of a final is never shown as out, also when the league keeps another one that plays alike.
-- `final` in `status.json` (`round`, `result_by`, `ais`, `games`, `of_games`) announces a final being played; its result replaces it.
+- `final` in `status.json` (`round`, `ais`, `games`, `of_games`) announces a final being played; its result replaces it.
 - The live rating is ordered by the lower end of each range, so one lucky game never leads.
 - `cost.server_load` and `cost.server_load_per_unit` compare with the game's own AI, which is 1; an AI without them shows "not measured yet".
 - A figure that no AI has (server load before it is measured, games won outright) is not shown at all.

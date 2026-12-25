@@ -7,6 +7,7 @@ mod benchmark;
 mod buildings;
 mod construction;
 pub use construction::ConstructionWork;
+pub(crate) use construction::camps::SavedCamps;
 #[path = "economy/construction/demo.rs"]
 mod demo;
 pub use demo::{BehaviourScene, LateGameSeat, LateGameSeeded};
@@ -39,6 +40,7 @@ mod market;
 pub(crate) use limits::MAX_ECONOMY_PLAYERS;
 pub use limits::{BUILDINGS_PER_PLAYER, WorldLimits};
 mod movement;
+pub(crate) use movement::{road_cost, road_pace, road_reach};
 mod navigation;
 mod trade;
 #[cfg(test)]

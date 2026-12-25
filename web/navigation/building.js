@@ -1,4 +1,4 @@
-import { camp, camps, campPrice, campSizes, campTitle } from '/interface/menu/camp.js';
+import { camp, camps, campPrice, campSizes, campTitle, onCamps, ownPrice, ownTitle } from '/interface/menu/camp.js';
 import { buildableKinds, names } from '/interface/menu/catalog.js';
 import { entityIcon, icon } from '/interface/ui-art.js';
 import { iconGrid } from '/navigation/cockpit/grid.js';
@@ -17,7 +17,7 @@ export function initFarBuilding(panel) {
   const grid = iconGrid('Building type', buildable.map((kind, id) => ({ id, label: names[kind], art: entityIcon(kind) })), id => {
     window.aoeNavigation?.production?.reset();
     window.aoeBuildings?.command(0, (id + count - 1) % count);
-    chosen = id; group = -1; mark();
+    chosen = id; group = ownGroup = -1; mark();
     status.textContent = 'Click a clear site · the selected villagers build, or else nearby ones · Esc or right-click cancels.';
     document.getElementById('scene')?.focus();
   });
@@ -25,7 +25,7 @@ export function initFarBuilding(panel) {
     ({ id, label, art: id === 0 ? icon('commands', 'military', 'soldier') : entityIcon(kinds[0]) })), id => {
     window.aoeNavigation?.production?.reset();
     window.aoeBuildings?.command(32, id, 0, camp.size);
-    chosen = -1; group = id; mark();
+    chosen = -1; group = id; ownGroup = -1; mark();
     status.textContent = 'Click where it should stand · select villagers first to send them · Esc cancels.';
     document.getElementById('scene')?.focus();
   });
@@ -41,15 +41,37 @@ export function initFarBuilding(panel) {
     });
     return chip;
   }));
-  form.querySelector('.far-slot').append(grid.grid, sizes, campGrid.grid);
+  // The camps the player laid out, and the window that edits them.
+  const ownRow = document.createElement('div');
+  ownRow.className = 'far-row'; ownRow.setAttribute('role', 'group'); ownRow.setAttribute('aria-label', 'Your war camps');
+  const drawOwn = () => {
+    const edit = document.createElement('button');
+    edit.type = 'button'; edit.className = 'far-chip'; edit.textContent = 'Edit war camp';
+    edit.addEventListener('click', () => window.aoeCamps?.open());
+    ownRow.replaceChildren(...camp.own.map(({ name }, index) => {
+      const chip = document.createElement('button');
+      chip.type = 'button'; chip.className = 'far-chip'; chip.textContent = name;
+      chip.addEventListener('click', () => {
+        window.aoeNavigation?.production?.reset();
+        window.aoeBuildings?.command(33, index);
+        chosen = group = -1; ownGroup = index; mark();
+        status.textContent = 'Click where it should stand · R turns it · Esc cancels.';
+        document.getElementById('scene')?.focus();
+      });
+      return chip;
+    }), edit);
+    ownGroup = -1; mark(); priceCamps();
+  };
+  form.querySelector('.far-slot').append(grid.grid, sizes, campGrid.grid, ownRow);
   const status = form.querySelector('p');
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.id = 'far-footprint'; svg.setAttribute('hidden', ''); svg.setAttribute('aria-hidden', 'true');
   document.body.append(svg);
-  let visible = false, state = [], signature = '', chosen = -1, group = -1;
+  let visible = false, state = [], signature = '', chosen = -1, group = -1, ownGroup = -1;
   const mark = () => {
     buildable.forEach((_, id) => grid.set(id, { selected: id === chosen }));
     camps.forEach((_, id) => campGrid.set(id, { selected: id === group }));
+    camp.own.forEach((_, index) => ownRow.children[index]?.setAttribute('aria-pressed', String(index === ownGroup)));
     sizes.querySelectorAll('button').forEach(chip => chip.setAttribute('aria-pressed', String(Number(chip.textContent) === camp.size)));
   };
   function priceCamps() {
@@ -59,8 +81,15 @@ export function initFarBuilding(panel) {
       campGrid.set(id, { enabled: cost !== '',
         title: `${campTitle(id)} · ${cost || 'needs resources, the required age and prerequisite buildings'}` });
     });
+    camp.own.forEach((_, index) => {
+      const chip = ownRow.children[index], cost = ownPrice(index, rules, state);
+      if (!chip) return;
+      chip.disabled = cost === '';
+      chip.title = `${ownTitle(index)} · ${cost || 'nothing of it can be built yet'}`;
+    });
   }
-  mark();
+  drawOwn();
+  onCamps(drawOwn);
   return {
     ready(values) {
       state = Array.from(values);
@@ -88,6 +117,6 @@ export function initFarBuilding(panel) {
       if (values.length && status.textContent !== reason) status.textContent = reason;
     },
     result(message) { status.dataset.invalid = String(!message.startsWith('Accepted') && !message.startsWith('Submitting')); status.textContent = message; },
-    reset() { svg.setAttribute('hidden', ''); signature = ''; chosen = -1; group = -1; mark(); status.textContent = prompt; },
+    reset() { svg.setAttribute('hidden', ''); signature = ''; chosen = group = ownGroup = -1; mark(); status.textContent = prompt; },
   };
 }

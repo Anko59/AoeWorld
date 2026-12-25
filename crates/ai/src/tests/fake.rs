@@ -238,6 +238,9 @@ pub struct FakeWorld {
     pub enemy_buildings: Vec<Building>,
     /// When true `land_route` and `land_frontier` find no route at all.
     pub disconnected: bool,
+    /// The closed grounds, and the buildings any of which leads out of them.
+    pub closed: Vec<Vec<Tile>>,
+    pub doors: Vec<u32>,
     pub land_revision: u64,
     /// Every `land_route` the world answered, in order.
     pub route_queries: RefCell<Vec<(Tile, Tile)>>,
@@ -279,6 +282,8 @@ impl FakeWorld {
             enemies: Vec::new(),
             enemy_buildings: Vec::new(),
             disconnected: false,
+            closed: Vec::new(),
+            doors: Vec::new(),
             land_revision: 0,
             route_queries: RefCell::new(Vec::new()),
             reachability_queries: RefCell::new(Vec::new()),
@@ -471,6 +476,15 @@ impl View for FakeWorld {
     }
     fn find_bridge_site(&self, from: Tile, to: Tile) -> Option<(Tile, Tile)> {
         self.bridge_site_fn.as_ref().and_then(|site| site(from, to))
+    }
+    fn closed_grounds(&self, _: &[Tile]) -> Vec<Vec<Tile>> {
+        self.closed.clone()
+    }
+    fn way_out(&self, _: Tile, price: &dyn Fn(BuildingKind) -> Option<u32>) -> Option<(u32, u32)> {
+        let doors = self.buildings.iter().filter(|b| self.doors.contains(&b.id));
+        doors
+            .filter_map(|b| Some((b.id, price(b.kind)?)))
+            .min_by_key(|&(id, cost)| (cost, id))
     }
 }
 

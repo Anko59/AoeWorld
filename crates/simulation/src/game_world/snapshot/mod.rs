@@ -8,6 +8,7 @@
 mod capture;
 pub use capture::Captured;
 mod civilisation_balances;
+mod cut;
 mod general;
 mod harvest;
 mod orders;
@@ -127,6 +128,9 @@ impl GameWorld {
         self.diplomacy.history = take(&mut snapshot.diplomacy_history);
         self.diplomacy.chat = take(&mut snapshot.chat);
         self.diplomacy.conquests = take(&mut snapshot.conquests);
+        if !self.restore_camps(take(&mut snapshot.camps)) {
+            return Err(SnapshotError::Camps);
+        }
         self.diplomacy
             .offers
             .extend(snapshot.alliance_offers.iter().copied());

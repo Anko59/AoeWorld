@@ -7,10 +7,25 @@ use serde_json::{Value, json};
 use std::{collections::BTreeMap, fmt::Write, fs, path::Path};
 
 /// The files beside the pages.
-pub(crate) const FILES: [(&str, &str); 2] = [
-    ("site.css", include_str!("site.css")),
-    ("site.js", include_str!("site.js")),
+pub(crate) const FILES: [(&str, &[u8]); 3] = [
+    ("site.css", include_bytes!("site.css")),
+    ("site.js", include_bytes!("site.js")),
+    ("face.js", include_bytes!("face.js")),
 ];
+
+/// The heading letters of the game, free under the licence beside them: copied
+/// from the repository, so that no font is part of the harness itself.
+pub(crate) const LETTERS: [(&str, &str); 2] = [
+    ("cinzel.ttf", "web/fonts/cinzel.ttf"),
+    ("cinzel-licence.txt", "web/fonts/FONT-LICENSE.txt"),
+];
+
+pub(crate) fn letters(root: &Path, out: &Path) -> Result<()> {
+    for (file, from) in LETTERS {
+        fs::copy(root.join(from), out.join(file))?;
+    }
+    Ok(())
+}
 
 pub(crate) fn write(out: &Path) -> Result<()> {
     for (file, text) in FILES {

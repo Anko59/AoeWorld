@@ -3,7 +3,7 @@ use aoe_core::TileCoord;
 
 // Both natural and starting-node identities encode their immutable tile. This
 // does not query terrain, page providers, or every resource on a large map.
-fn resource_tile(id: u64) -> TileCoord {
+pub(in crate::game_world) fn resource_tile(id: u64) -> TileCoord {
     TileCoord::new(
         ((id >> 1) & 0x3_ffff) as i32,
         ((id >> 19) & 0x3_ffff) as i32,

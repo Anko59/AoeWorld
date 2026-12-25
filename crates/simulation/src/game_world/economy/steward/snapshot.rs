@@ -85,13 +85,20 @@ impl GameWorld {
             return;
         }
         self.steward_site_added(id, player, kind, footprint);
-        for home in self.economy.steward_homes.values_mut() {
-            if home.player == player
-                && if coastal(kind) {
-                    home.covers_shore(footprint, 0)
-                } else {
-                    home.covers(footprint, 0)
-                }
+        let Some(own) = self.economy.stewards.homes.get(&player) else {
+            return;
+        };
+        let read = own.len();
+        for steward in own {
+            let Some(home) = self.economy.steward_homes.get_mut(steward) else {
+                continue;
+            };
+            let covered = if coastal(kind) {
+                home.covers_shore(footprint, 0)
+            } else {
+                home.covers(footprint, 0)
+            };
+            if covered
                 && home.building_scan.known.insert(id)
                 && let Some((when, _)) = &mut home.labour
                 && *when > self.tick.0
@@ -100,6 +107,7 @@ impl GameWorld {
                 self.route_metrics.labour_wakes += 1;
             }
         }
+        self.economy.note_steward_homes_read(read);
     }
 
     /// The sweep index alone learns a building (conquered or upgraded):
@@ -259,7 +267,7 @@ impl GameWorld {
     /// This tick's events: units placed on the map, and villagers and boats
     /// that movement stepped onto a new tile, join the domain owning it. The
     /// cost follows tile changes, never a scan of every changed unit.
-    pub(super) fn steward_track_members(&mut self) {
+    pub(in crate::game_world) fn steward_track_members(&mut self) {
         let moved = std::mem::take(&mut self.economy.walking.moved);
         if self.economy.stewards.by_player.is_empty() {
             // Without a domain there is nothing to join; activation sweeps.
@@ -301,9 +309,31 @@ impl GameWorld {
 
 #[cfg(test)]
 impl GameWorld {
+    /// Whether the domain of `steward` has been shown the building `id`.
+    pub(in crate::game_world) fn steward_knows(&self, steward: EntityId, id: EntityId) -> bool {
+        self.economy.steward_homes[&steward]
+            .building_scan
+            .known
+            .contains(&id)
+    }
+
     /// The sweep index holds exactly the stored buildings of `player` the
-    /// passes read, with their kinds and footprints (checked every visit).
+    /// passes read, with their kinds and footprints, and the index of homes
+    /// exactly the player's domains (checked every visit).
     pub(super) fn assert_steward_sites(&self, player: PlayerId) {
+        let homes: IdList = self
+            .economy
+            .steward_homes
+            .values()
+            .filter(|home| home.player == player)
+            .map(|home| home.id)
+            .collect();
+        let own = self.economy.stewards.homes.get(&player).cloned();
+        assert_eq!(
+            own.unwrap_or_default(),
+            homes,
+            "the index of the steward homes of {player:?}"
+        );
         let indexed: Vec<_> = self
             .economy
             .stewards

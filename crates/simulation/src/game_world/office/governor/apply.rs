@@ -2,6 +2,35 @@
 use super::*;
 
 impl GameWorld {
+    /// The province loses its Governor. The training switch was the Governor's,
+    /// and nobody else would turn it on again.
+    pub(super) fn governor_lost(&mut self, id: OfficeId) {
+        self.notify_holder_lost(id);
+        let Some((player, Some(province))) =
+            self.office(id).map(|o| (o.player, o.territory.province))
+        else {
+            return;
+        };
+        let there: Vec<_> = self
+            .economy
+            .steward_homes
+            .values()
+            .filter(|home| home.player == player && !home.realm_office)
+            .filter(|home| self.economy.provinces.at(home.center.tile_floor()) == Some(province))
+            .map(|home| home.id)
+            .collect();
+        for steward in there {
+            let Some(settings) = self.steward_settings(steward).filter(|s| !s.training) else {
+                continue;
+            };
+            let settings = StewardSettings {
+                training: true,
+                ..settings
+            };
+            let _ = self.issue_steward_settings(player, steward, settings);
+        }
+    }
+
     pub(super) fn apply_governor_action(&mut self, id: OfficeId, player: PlayerId, action: Action) {
         match action {
             Action::Train(site, kind, order) => match self.issue_train(player, site, kind) {
@@ -37,22 +66,24 @@ impl GameWorld {
                         .governor_acted(GovernorAct::VassalGarrisoned);
                 }
             }
-            Action::Grow(steward) => {
+            Action::Training(steward, training) => {
                 if let Some(settings) = self.steward_settings(steward)
                     && self
                         .issue_steward_settings(
                             player,
                             steward,
                             StewardSettings {
-                                training: true,
+                                training,
                                 ..settings
                             },
                         )
                         .is_ok()
                 {
-                    self.economy
-                        .offices
-                        .governor_acted(GovernorAct::TrainingEnabled);
+                    self.economy.offices.governor_acted(if training {
+                        GovernorAct::TrainingEnabled
+                    } else {
+                        GovernorAct::TrainingStopped
+                    });
                 }
             }
             Action::Focus(steward, weights) => {

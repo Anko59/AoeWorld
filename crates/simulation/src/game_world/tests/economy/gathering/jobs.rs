@@ -129,6 +129,46 @@ fn spawn(world: &mut GameWorld, tile: TileCoord, villager: bool) -> EntityId {
     }
 }
 
+/// A technology wakes its own player's dozing gatherers and nobody else's.
+#[test]
+fn a_technology_wakes_only_its_own_players_gatherers() {
+    let (mut world, node, _) = resource_world(ResourceKind::Wood);
+    let ring = (-6_i32..=6)
+        .flat_map(|dy| (-6_i32..=6).map(move |dx| (dx, dy)))
+        .filter(|&(dx, dy)| dx.abs().max(dy.abs()) >= 2)
+        .map(|(dx, dy)| TileCoord::new(node.tile.x + dx, node.tile.y + dy))
+        .filter(|&t| world.tile_passable(t))
+        .collect::<Vec<_>>();
+    for n in 0..12_u16 {
+        let (player, tile) = (PlayerId(n % 3), ring[usize::from(n) * ring.len() / 12]);
+        let at = WorldPosition::from_tile_center(tile).unwrap();
+        let id = world.spawn_villager(player, at).unwrap();
+        if let Some(near) = world.nearest_resource(tile, ResourceKind::Wood, 12, None) {
+            // A full worksite refuses some: enough of each player's remain.
+            let _ = world.issue_gather(player, id, near.id);
+        }
+    }
+    let dozing = |world: &GameWorld| -> Vec<(PlayerId, EntityId)> {
+        let owner = |id| world.unit(id).unwrap().player;
+        let ids = world.economy.gatherers.dozing();
+        ids.into_iter().map(|id| (owner(id), id)).collect()
+    };
+    let mut asleep = Vec::new();
+    for _ in 0..1200 {
+        world.advance();
+        asleep = dozing(&world);
+        if (0..3).all(|n| asleep.iter().any(|&(player, _)| player == PlayerId(n))) {
+            break;
+        }
+    }
+    for player in (0..3).map(PlayerId) {
+        assert!(asleep.iter().any(|&(owner, _)| owner == player));
+    }
+    world.wake_player_gatherers(PlayerId(1));
+    asleep.retain(|&(player, _)| player != PlayerId(1));
+    assert_eq!(dozing(&world), asleep);
+}
+
 #[test]
 fn a_crowded_gold_mine_with_traffic_keeps_every_admitted_villager_working() {
     // Refused miners (GOLD_MINERS_PER_TILE per gold tile) are not in the count:

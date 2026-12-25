@@ -97,16 +97,16 @@ fn attack_move_kills_ten_enemies_then_resumes_to_the_slots() {
             ("slot_within_2_tiles", within_2 as i64),
         ],
     );
-    // With no fixed reservation count, 33 soldiers deal a blow. The last
-    // enemy falls at tick 1180, and all 60 soldiers reach their slots alive.
-    assert_eq!((cleared, foes_alive), (Some(1180), 0));
-    assert_eq!((survivors, own_idle, still_moving), (60, 60, 0));
-    assert_eq!((at_destination, strikers.len()), (60, 33));
+    // The army looks as one, so 37 soldiers deal a blow. The last enemy falls
+    // at tick 1175, one soldier falls too, and the others reach their slots.
+    assert_eq!((cleared, foes_alive), (Some(1175), 0));
+    assert_eq!((survivors, own_idle, still_moving), (59, 59, 0));
+    assert_eq!((at_destination, strikers.len()), (59, 37));
     assert!(
         within_1 * 100 >= survivors * 95,
         "{within_1} of {survivors}"
     );
-    assert_eq!((within_1, within_2), (60, 60));
+    assert_eq!((within_1, within_2), (59, 59));
 }
 
 /// The same fight with a person far away: both armies are unseen AI soldiers,
@@ -155,11 +155,11 @@ fn unseen_attack_move_fight_ends_on_the_own_slots_with_no_second_march() {
 fn forty_against_forty_melee_strike_count() {
     let (hits, alive) = melee_clash(10);
     // The first blow still lands at tick 129. Without the melee target cap,
-    // 47 strike in the first five seconds and all 80 eventually strike.
-    assert_eq!(hits, (Some(129), 47, 80));
-    // 17 instead of 21 since the places soldiers go back to after a fight
-    // are their exact own ones, and only comrades at rest hold a place.
-    assert_eq!(alive, (0, 17));
+    // 44 strike in the first five seconds and all 80 eventually strike. One
+    // shape of the fight says little: over 96 of them as many strike as when
+    // each group looked after the last (5,962 against 5,893).
+    assert_eq!(hits, (Some(129), 44, 80));
+    assert_eq!(alive, (0, 15));
 }
 
 fn melee_clash(columns: usize) -> ((Option<u32>, usize, usize), (usize, usize)) {

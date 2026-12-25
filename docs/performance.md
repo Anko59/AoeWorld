@@ -225,7 +225,10 @@ verification kernel. Both are built by `make build-wasm`, and `make perf-wasm-ca
 requires both optimized gzip artifacts to fit the same unchanged baseline cap.
 `make perf-wasm-functions` writes per-function Binaryen metrics to
 `reports/perf/wasm-functions.txt`
-for diagnosing size growth; it does not change the baseline.
+for diagnosing size growth; it does not change the baseline. Players download
+`web/pkg` without function names; `target/named-client/aoe_client_bg.wasm` is the
+same code with them. Copy it over the file in `web/pkg` before a CPU profile, and
+look a crash's address up in it.
 
 `make build-wasm` also emits the current build-assembled WGSL programs into
 ignored `web/pkg/*.wgsl`. WebGPU downloads and validates both before creating
@@ -363,6 +366,9 @@ own gate snapshot, because each gate runs in a separate checkout, and it is
 heavy, so its slot and load wait come before its deadline. `make perf-wasm-size`
 alone only measures, so `make perf-baseline-propose` still works when the size
 grew.
+
+What the simpler rules of unwatched play cost in truth, rather than how fast they are, is measured by
+`make fidelity` ([what simplified play costs](scale/fidelity.md)).
 
 On every pull request, CI posts one informational performance comment and rewrites it in place on later
 runs; `make ci-report` charts its numbers over time ([CI report page](ci-report.md)). It starts with the
