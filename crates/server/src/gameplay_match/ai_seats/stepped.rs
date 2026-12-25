@@ -40,12 +40,14 @@ impl SteppedSeats {
             .filter(|slot| !slot.human)
             .enumerate()
         {
-            let config = candidates
-                .map(|configs| configs[index].clone())
-                .unwrap_or_default();
-            if let Some(mut seat) =
-                Seat::connect(game, info, true, config, record && index == 0).await
-            {
+            let record = record && index == 0;
+            let seat = match candidates {
+                Some(configs) => {
+                    Seat::connect(game, info, true, configs[index].clone(), record).await
+                }
+                None => Seat::chosen(game, info, true, record).await,
+            };
+            if let Some(mut seat) = seat {
                 seat.index = index;
                 seats.push(seat);
             }

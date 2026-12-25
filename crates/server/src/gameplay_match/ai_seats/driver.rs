@@ -5,6 +5,7 @@
 //! ordinary intake, and warm-ups delay their orders the same way as for sockets.
 mod probe;
 mod program;
+mod winner;
 use super::Stats;
 use crate::{AppState, GameplayService, SlotInfo, maps::SeatTerrain, terrain_cache};
 use aoe_ai::{Brain, Config as AiConfig, Seat as OrderSeat};
@@ -57,6 +58,8 @@ pub(super) struct Seat {
     mirror: Mirror,
     events: Vec<Event>,
     brain: Brain,
+    /// A tournament winner's player, which then decides instead of `brain`.
+    winner: Option<winner::Winner>,
     next_sequence: u64,
     last_decision: Option<u64>,
     chunks: Vec<(Chunk, ChunkLoad)>,
@@ -147,6 +150,7 @@ impl Seat {
             events: Vec::new(),
             period,
             brain: Brain::new(config),
+            winner: None,
             next_sequence: 1,
             last_decision: None,
             last_command_tick: 0,
@@ -278,6 +282,9 @@ impl Seat {
         #[cfg(test)]
         if self.fail_decision {
             let _ = 1 / std::hint::black_box(0);
+        }
+        if self.winner.is_some() {
+            return self.decide_winner();
         }
         let mut out = Orders {
             next: self.next_sequence,
@@ -465,8 +472,7 @@ impl GameplayService {
             .filter(|slot| !slot.human)
         {
             if !players.contains(&info.player)
-                && let Some(seat) =
-                    Seat::connect(self, info, false, AiConfig::default(), false).await
+                && let Some(seat) = Seat::chosen(self, info, false, false).await
             {
                 players.insert(info.player);
                 tokio::spawn(run(seat, live.clone(), decision(info.player)));

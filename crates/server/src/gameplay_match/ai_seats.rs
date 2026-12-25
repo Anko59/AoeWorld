@@ -19,6 +19,7 @@ use std::{
 };
 
 mod driver;
+mod levels;
 pub(super) use driver::Probe;
 pub use driver::{SeatProgram, SeatReport};
 mod stepped;
@@ -76,6 +77,8 @@ pub(crate) struct AiSeats {
     /// Buildings whose remembered state changed since each seat's last
     /// observation, by session.
     buildings: std::sync::Mutex<std::collections::BTreeMap<u64, aoe_simulation::IdList>>,
+    /// The AI chosen for a seat; a seat that is not here plays today's.
+    chosen: std::sync::Mutex<std::collections::BTreeMap<PlayerId, &'static aoe_ai::levels::Entry>>,
 }
 
 impl AiSeats {
