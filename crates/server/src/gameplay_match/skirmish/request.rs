@@ -17,6 +17,10 @@ pub(super) struct StartRequest {
     /// civilisation whose homeland is nearest its start.
     #[serde(default)]
     pub(super) civilisations: Option<Vec<Option<u16>>>,
+    /// The AI level of each opponent in setup order (`light`, `middle`, `heavy`).
+    /// A null or omitted level plays today's AI.
+    #[serde(default)]
+    pub(super) levels: Option<Vec<Option<String>>>,
 }
 
 impl StartRequest {

@@ -38,6 +38,8 @@ test("the admin summary shows each seat's waste and spending per game minute", a
   await expect(page.locator("#waste thead th")).toHaveText([
     "Seat",
     "Kind",
+    "Level",
+    "AI",
     "Reversals / min",
     "Idle army min / min",
     "Stuck unit min / min",
@@ -57,4 +59,40 @@ test("the admin summary shows each seat's waste and spending per game minute", a
     rows.nth(1).locator('[data-column="march_reversals"]'),
   ).toHaveText("0.00");
   expect(token).toBe("secret");
+});
+
+test("the admin summary shows which level and AI plays each seat", async ({
+  page,
+}) => {
+  const played = (level: string | null, ai: string, ai_name: string) => ({
+    level,
+    ai,
+    ai_name,
+  });
+  await page.route("**/admin/match", (route) =>
+    route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({
+        players: [
+          seat(0, "human", 0, 0),
+          { ...seat(1, "ai", 0, 0), ...played("heavy", "made-up", "Made up") },
+          { ...seat(2, "ai", 0, 0), ...played(null, "default", "Today's AI") },
+        ],
+      }),
+    }),
+  );
+  await page.goto("/admin.html");
+  await page.getByLabel("Admin token").fill("secret");
+  await page.getByRole("button", { name: "Load" }).click();
+  const rows = page.locator("#waste tbody tr");
+  await expect(rows.locator('[data-column="level"]')).toHaveText([
+    "-",
+    "heavy",
+    "-",
+  ]);
+  await expect(rows.locator('[data-column="ai"]')).toHaveText([
+    "-",
+    "Made up (made-up)",
+    "Today's AI (default)",
+  ]);
 });

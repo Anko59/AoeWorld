@@ -13,6 +13,7 @@ pub mod config;
 pub mod context;
 pub mod corpus;
 pub mod geometry;
+pub mod levels;
 pub mod play;
 pub mod program;
 pub mod roster;

@@ -17,11 +17,14 @@ function row(player) {
   const rates = waste.per_minute ?? {};
   const tr = document.createElement("tr");
   tr.dataset.seat = String(player.id);
-  const cells = [`Seat ${player.id}`, player.kind];
+  const ai = player.ai ? `${player.ai_name} (${player.ai})` : "-";
+  const cells = [`Seat ${player.id}`, player.kind, player.level ?? "-", ai];
+  const named = cells.length;
   for (const name of COLUMNS) cells.push(format(rates[name] ?? 0));
   cells.forEach((text, index) => {
     const td = document.createElement("td");
-    if (index >= 2) td.dataset.column = COLUMNS[index - 2];
+    if (index >= named) td.dataset.column = COLUMNS[index - named];
+    else if (index >= 2) td.dataset.column = index === 2 ? "level" : "ai";
     td.textContent = text;
     tr.append(td);
   });

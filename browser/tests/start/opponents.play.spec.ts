@@ -61,6 +61,8 @@ test("AI opponents: loading shows village and seat counts, then opens the game",
   await expect(opponents).toBeEnabled();
   await expect(opponents).toHaveValue("7");
   await opponents.fill("3");
+  // One level on this server: the setup says nothing about levels.
+  await expect(page.locator("#opponent-levels")).toBeHidden();
   const victory = page.getByRole("checkbox", { name: /Relic victory/ });
   await expect(victory).not.toBeChecked();
   await victory.check();
@@ -160,6 +162,49 @@ test("setup restores and submits the 500th opponent and its civilisation", async
         map_hash: hash,
         opponents: 500,
         civilisations: [...Array<null>(500).fill(null), 2],
+      },
+    ]);
+});
+
+test("with two AI levels, one can be chosen for all 99 players or for each", async ({
+  page,
+}) => {
+  const hash = process.env["AOE_E2E_LANDSCAPE_HASH"];
+  if (!hash) throw new Error("The E2E stack must supply a prepared map");
+  const server = await skirmish(page, [
+    {
+      phase: "placing_villages",
+      levels: [
+        { level: "light", today: true },
+        { level: "heavy", today: false },
+      ],
+    },
+  ]);
+  await completedJob(page, hash);
+  await setup(page);
+  await page.getByLabel("AI opponents").fill("99");
+  const panel = page.locator("#opponent-levels");
+  await expect(panel).toBeVisible();
+  await expect(panel).toContainText("computing time, not difficulty");
+  const every = page.getByLabel("Level of every AI player");
+  await expect(every.locator("option:not([disabled])")).toHaveText([
+    "Light",
+    "Heavy",
+  ]);
+  await expect(every).toHaveValue("light");
+  await expect(page.locator("#opponent-level-rows select")).toHaveCount(99);
+  await every.selectOption("heavy");
+  await panel.getByText("Each AI player", { exact: true }).click();
+  await page.getByLabel("Level of AI player 99").selectOption("light");
+  await expect(every).toHaveValue("mixed");
+  await page.getByRole("button", { name: "Start Game", exact: true }).click();
+  await expect
+    .poll(() => server.posted)
+    .toEqual([
+      {
+        map_hash: hash,
+        opponents: 99,
+        levels: [...Array<string>(98).fill("heavy"), "light"],
       },
     ]);
 });

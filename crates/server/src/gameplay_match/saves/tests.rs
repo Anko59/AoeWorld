@@ -193,6 +193,7 @@ fn a_save_from_an_earlier_format_reports_its_version_not_a_decoding_error() {
             buildings: 0,
             bytes: 0,
             save_ms: 0,
+            ai: Vec::new(),
         })
         .expect("card"),
     )
@@ -269,6 +270,7 @@ fn a_real_save_encodes_its_version_where_the_reader_looks_for_it() {
             buildings: 0,
             bytes: 0,
             save_ms: 0,
+            ai: Vec::new(),
         })
         .expect("card"),
     )
