@@ -80,9 +80,9 @@ impl Cells {
 /// A body's centre beside its id: most bodies of a queried cell are outside
 /// the query's box, and rejecting them must not touch the large unit records.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct CellBody {
-    id: EntityId,
-    at: WorldPosition,
+pub(super) struct CellBody {
+    pub(super) id: EntityId,
+    pub(super) at: WorldPosition,
 }
 
 /// Centres a query can answer for, inclusive: `(min x, max x, min y, max y)`.
