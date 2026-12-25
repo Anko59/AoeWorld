@@ -21,6 +21,7 @@ STAGES = {
     "ffa20": {"memory": 1500, "seats": 20, "minutes": 90, "wall": 7200},
 }
 FINAL_MINUTES = 150  # a final runs longer: it proves who is stronger, the ranking only sorts
+PATIENCE = 6 if store.ALONE else 1  # times the wall limit: a container on an old Mac took over ten times as long as the league's machine
 SEAT_MEMORY = 1 << 30
 LONGEST_LOG = 64 << 20
 CONFINE = Path(__file__).parent / "guest" / "confine.py"  # what bwrap is here, on a guest's computer
@@ -116,7 +117,7 @@ class Game:
             command += ["--record", str(recording(spec["id"]))]
         self.log = open(self.dir / "log", "ab")
         self.started, self.began = time.time(), store.now()
-        self.limit = stage["wall"]
+        self.limit, self.late = stage["wall"] * PATIENCE, False
         # A scope of its own, so a pause or a limit ends the game with all its seats, and no game
         # takes more than its share of the machine.
         self.scope = f"league-{spec['id']}.scope"
@@ -134,6 +135,7 @@ class Game:
         if os.fstat(self.log.fileno()).st_size > LONGEST_LOG:
             os.ftruncate(self.log.fileno(), 0)  # an AI that writes without end
         if not self.frozen and time.time() - self.started > self.limit:
+            self.late = True
             self.kill()
             return True
         return False
