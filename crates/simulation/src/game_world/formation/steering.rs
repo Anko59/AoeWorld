@@ -121,6 +121,7 @@ impl GameWorld {
             }
         }
         scratch.group_phase = false;
+        let mut grounds = slots::Grounds::default();
         for leader in leaders {
             let Some(group) = self.formations.get(&leader) else {
                 continue;
@@ -137,7 +138,7 @@ impl GameWorld {
                 continue;
             }
             if !arrived && self.local_retry(leader) {
-                self.renew_taken_places(leader);
+                self.renew_taken_places(leader, &mut grounds);
             }
             let Some(group) = self.formations.get(&leader) else {
                 continue;
@@ -170,6 +171,10 @@ impl GameWorld {
                         && (m.arrived || m.stalled >= GIVE_UP_AFTER_TICKS)
                         && !self.retry_pending(m)
                 });
+                if group.breach.is_some() || !group.queue.is_empty() {
+                    // Its next leg may free ground others found taken.
+                    grounds = slots::Grounds::default();
+                }
                 self.next_formation_order(leader, &mut group);
             }
             self.formations.insert(leader, group);
