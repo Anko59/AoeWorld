@@ -1,7 +1,25 @@
 # Marches, short orders and chases
 
 The [game score](game-score.md) says how well units get where they are sent. Its observer watches
-every unit's `movement_order` after every tick. A unit within two tiles of the goal has arrived. An order is one of three kinds, as it looked when it began:
+every unit after every tick. A unit within two tiles of its goal has arrived.
+
+The goal of a lone unit is that of its `movement_order`. In a group only the carrier has the order of
+the player. A soldier that is blocked gets an order from the engine for a detour, and loses it when
+it rejoins the others. So the goal of a soldier in a group is its own place in it
+(`formation_destination_slot`): one march per soldier, from setting off to arriving, whatever detours
+it takes. Its group keeps that place after the march, so what ends the march of a soldier short of its
+place is a minute (600 ticks) within two tiles of one spot:
+
+- if the engine still has it try, it has **stopped**;
+- if the engine left it alone all that time, it is **parked**. The engine sets the last soldiers of a
+  group down where they stand when the head of the group has arrived and nobody watches. That is a
+  choice of the engine, so parked soldiers are shown apart and are not in the share arrived.
+
+A villager of an AI that nobody watches takes no steps on a commute: it waits at its starting place,
+then stands at its goal. It is never in a group, so no wait ends its march. It arrives when it lands.
+A soldier that gets stuck in the last minute of a window is in neither count.
+
+An order is one of three kinds, as it looked when it began:
 
 - a **chase**, when its unit had a target to attack;
 - a **short order**, when it began within eight tiles of its goal;
@@ -12,8 +30,8 @@ reaches, often more than two tiles from the target, so it looked like an order g
 order nearly always arrives, so the share fell whenever the game gave fewer of them, though no unit
 moved worse ([#2398](https://github.com/Anko59/AoeWorld/issues/2398)).
 
-An order that did not arrive was replaced by another one, turned into a fight, stopped short, or
-was lost with its unit (dead, or inside something). Only `stopped` is a failure of movement.
+An order that did not arrive was replaced by another one, turned into a fight, stopped short, was
+parked, or was lost with its unit (dead, or inside something). Only `stopped` is a failure of movement.
 For a chase, `into_fight` means that it came within reach of its target more than two tiles short of
 the goal. A chase that ended closer counts as `arrived`.
 

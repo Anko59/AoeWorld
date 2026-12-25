@@ -70,13 +70,14 @@ const ROWS: [Row; 23] = [
             .map_or("-".to_owned(), percent);
         format!("{} ({share})", grouped(arrival.marches.arrived))
     }),
-    ("marches replaced / into a fight / stopped / lost", |w| {
+    ("marches replaced / fight / stopped / lost / parked", |w| {
         let marches = &w.service.arrival.marches;
         [
             marches.replaced,
             marches.into_fight,
             marches.stopped,
             marches.lost,
+            marches.parked,
         ]
         .map(grouped)
         .join(" / ")

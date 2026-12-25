@@ -85,10 +85,13 @@ pub(in crate::game_score) struct OrderCounts {
     pub stopped: u64,
     /// Its unit died or went inside something.
     pub lost: u64,
+    /// The engine set the soldier down short of its place when the head of its
+    /// group arrived, because nobody watches it. No fault of movement, no arrival.
+    pub parked: u64,
 }
 
 impl OrderCounts {
-    /// The orders that are over, or arrived.
+    /// The orders that are over, or arrived. A parked soldier's still stands.
     pub fn ended(&self) -> u64 {
         self.arrived + self.replaced + self.into_fight + self.stopped + self.lost
     }
@@ -102,6 +105,7 @@ impl AddAssign<&OrderCounts> for OrderCounts {
         self.into_fight += other.into_fight;
         self.stopped += other.stopped;
         self.lost += other.lost;
+        self.parked += other.parked;
     }
 }
 

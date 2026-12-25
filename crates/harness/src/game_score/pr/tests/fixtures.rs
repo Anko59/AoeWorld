@@ -14,13 +14,13 @@ fn issuer(orders: u64) -> Value {
 pub(crate) fn service() -> Value {
     json!({
         "arrival": {
-            "chases": {"arrived": 40, "given": 131, "into_fight": 80, "lost": 1, "replaced": 9, "stopped": 0},
+            "chases": {"arrived": 40, "given": 131, "into_fight": 80, "lost": 1, "parked": 0, "replaced": 9, "stopped": 0},
             "march_ticks": {"p50": 0, "p95": 61, "samples": 11840},
-            "marches": {"arrived": 11840, "given": 12314, "into_fight": 6, "lost": 20, "replaced": 300, "stopped": 28},
+            "marches": {"arrived": 11840, "given": 12314, "into_fight": 6, "lost": 20, "parked": 0, "replaced": 300, "stopped": 28},
             "marches_arrived_permille": 971,
             "order_to_first_step_ticks": {"p50": 1, "p95": 1, "samples": 10206},
             "orders_given": 13445,
-            "short_orders": {"arrived": 990, "given": 1000, "into_fight": 0, "lost": 0, "replaced": 10, "stopped": 0}
+            "short_orders": {"arrived": 990, "given": 1000, "into_fight": 0, "lost": 0, "parked": 0, "replaced": 10, "stopped": 0}
         },
         "economy": {
             "delivered": {"food": 29061, "gold": 170, "stone": 0, "wood": 14816},

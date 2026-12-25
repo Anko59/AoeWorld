@@ -15,6 +15,8 @@ fn unit(id: u32, x: Point, stepped: bool, goal: Option<i32>) -> Seen {
         position: x,
         stepped,
         goal: goal.map(tiles),
+        in_group: false,
+        moving: goal.is_some(),
         fighting: false,
     }
 }
@@ -24,6 +26,15 @@ fn fighter(id: u32, x: Point, goal: Option<i32>) -> Seen {
     Seen {
         fighting: true,
         ..unit(id, x, true, goal)
+    }
+}
+
+/// A soldier of a group whose place in it is at `place`.
+fn soldier(id: u32, x: i32, place: i32, moving: bool) -> Seen {
+    Seen {
+        in_group: true,
+        moving,
+        ..unit(id, tiles(x), moving, Some(place))
     }
 }
 
@@ -171,6 +182,7 @@ fn a_march_says_how_it_ended() {
         into_fight: 2,
         stopped: 1,
         lost: 1,
+        parked: 0,
     };
     assert_eq!(watch.total.marches, marches);
     assert_eq!(watch.total.chases.given, 1, "unit 2 turned to a target");
@@ -259,6 +271,100 @@ fn a_unit_that_leaves_the_world_ends_its_order_where_it_was_last_seen() {
         "unit 2 was far from its goal when it left"
     );
     assert_eq!(watch.orders.open(), 0);
+}
+
+#[test]
+fn a_detour_of_a_soldier_in_a_group_is_no_order_of_its_own() {
+    let (place, detour) = (Some(tiles(40)), Some(tiles(9)));
+    assert_eq!(Seen::sent(place, None, false), (place, true));
+    assert_eq!(Seen::sent(place, detour, false), (place, true));
+    assert_eq!(Seen::sent(None, detour, false), (detour, false));
+    assert_eq!(
+        Seen::sent(place, detour, true),
+        (detour, false),
+        "with a target its own order is the chase"
+    );
+    assert_eq!(Seen::sent(place, None, true), (place, true));
+}
+
+#[test]
+fn every_soldier_of_a_group_is_one_march_to_its_own_place() {
+    let mut watch = Watch::default();
+    watch.tick(1, &[1, 2, 3].map(|id| soldier(id, 0, 40, true)));
+    // Places move a little when the group takes another shape.
+    watch.tick(50, &[1, 2, 3].map(|id| soldier(id, 20, 44, true)));
+    assert_eq!(watch.counts(), (3, 0, 0));
+    // One is there, one is stuck though the engine has it try on, one creeps on.
+    let late = |tick: u64, x: i32| {
+        [
+            soldier(1, 43, 44, false),
+            soldier(2, 30 + (tick % 2) as i32, 44, true),
+            soldier(3, x, 44, true),
+        ]
+    };
+    watch.tick(100, &late(100, 30));
+    watch.tick(500, &late(500, 34));
+    watch.tick(699, &late(699, 34));
+    assert_eq!(watch.counts(), (3, 1, 0), "it may still get on");
+    watch.tick(700, &late(700, 34));
+    assert_eq!(watch.total.marches.stopped, 1, "a minute on one spot");
+    // Its next try is no new march, and its group's end changes nothing.
+    watch.tick(900, &[1, 2, 3].map(|id| soldier(id, 43, 44, true)));
+    watch.tick(901, &[1, 2, 3].map(|id| unit(id, tiles(43), false, None)));
+    assert_eq!(watch.counts(), (3, 2, 1));
+    assert_eq!(watch.orders.open(), 0);
+}
+
+#[test]
+fn a_soldier_the_engine_set_down_is_parked_and_one_it_has_try_is_stopped() {
+    let mut watch = Watch::default();
+    watch.tick(1, &[1, 2].map(|id| soldier(id, 0, 40, true)));
+    // Both stand at 20. From tick 100 the engine leaves unit 1 alone, and has
+    // unit 2 try again every 256 ticks.
+    for tick in 50..=1_000 {
+        let tries = tick < 100;
+        watch.tick(
+            tick,
+            &[
+                soldier(1, 20, 40, tries),
+                soldier(2, 20, 40, tries || tick % 256 == 0),
+            ],
+        );
+        if tick == 698 {
+            assert_eq!(watch.total.marches.parked, 0, "set down less than a minute");
+        }
+    }
+    let marches = &watch.total.marches;
+    assert_eq!((marches.parked, marches.stopped), (1, 1));
+    assert_eq!(marches.ended(), 1, "a parked soldier is not in the share");
+}
+
+#[test]
+fn a_villager_that_commutes_unseen_is_walking_until_it_lands() {
+    // It waits at its starting place for the time of the walk, then stands at its goal.
+    let mut watch = Watch::default();
+    for tick in 1..=900 {
+        watch.tick(tick, &[unit(1, tiles(0), false, Some(60))]);
+    }
+    assert_eq!(watch.counts(), (1, 0, 0), "it has not given up");
+    watch.tick(901, &[unit(1, tiles(60), true, None)]);
+    assert_eq!(watch.counts(), (1, 1, 0));
+    assert_eq!(watch.events.arrivals, delays(&[(901, 900)]));
+}
+
+#[test]
+fn a_soldier_of_a_group_that_is_not_on_its_way_has_no_order() {
+    let mut watch = Watch::default();
+    let resting = [soldier(1, 40, 40, true), soldier(2, 0, 40, false)];
+    watch.tick(1, &resting);
+    watch.tick(200, &resting);
+    assert_eq!(watch.counts(), (0, 0, 0));
+    assert_eq!(watch.total.short_orders.given, 0);
+    // Sent somewhere else, both march.
+    watch.tick(201, &[1, 2].map(|id| soldier(id, 40, 90, true)));
+    watch.tick(202, &[1, 2].map(|id| soldier(id, 41, 140, true)));
+    assert_eq!(watch.counts(), (4, 0, 2));
+    assert_eq!(watch.total.marches.replaced, 2, "a new leg far away");
 }
 
 /// The engine's rule for `recent_deliveries`: credits are labelled with the
