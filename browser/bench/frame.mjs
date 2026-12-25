@@ -49,12 +49,16 @@ try {
   page.on("console", (message) => {
     if (message.type() === "error") process.stderr.write(`${message.text()}\n`);
   });
+  // Noted as it is asked for: the page's own list of resources ends at 250.
+  let bridgeUrl;
   await page.route("**/pkg/**", async (route) => {
     const suffix = new URL(route.request().url()).pathname.slice(
       "/pkg/".length,
     );
     if (suffix === "content.json" || suffix.endsWith(".wgsl"))
       return route.continue();
+    if (suffix.endsWith("/src/game_renderer/webgl/bridge.js"))
+      bridgeUrl ??= route.request().url();
     const file = path.resolve(privatePkg, suffix);
     if (!file.startsWith(privatePkg + path.sep))
       throw new Error("invalid package URL");
@@ -114,13 +118,6 @@ try {
     window.__bench = await import("/pkg/aoe_client.js");
     window.__bench.frame_bench_freeze(side);
   }, input.side);
-  const bridgeUrl = await page.evaluate(
-    () =>
-      performance
-        .getEntriesByType("resource")
-        .find((e) => e.name.endsWith("/src/game_renderer/webgl/bridge.js"))
-        ?.name,
-  );
   if (!bridgeUrl) throw new Error("WebGL bridge not served");
   await page.evaluate(async (url) => {
     const { AoeWebGl } = await import(url);
