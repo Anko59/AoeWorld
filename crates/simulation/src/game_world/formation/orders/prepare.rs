@@ -26,7 +26,8 @@ pub(super) struct Leg {
 #[derive(Debug)]
 pub struct PreparedFormationMove {
     pub(super) selection: Result<Prepared, EconomyError>,
-    /// A queued order may only append to a running group.
+    /// None when no new march is needed as the world stands: a queued order
+    /// may only append to a running group, a repeated one changes nothing.
     pub(super) leg: Option<Result<Leg, EconomyError>>,
 }
 
@@ -83,6 +84,7 @@ impl GameWorld {
                 destination: Ok(destination),
                 ..
             }) if !queued
+                && !self.follows_already(ids, form, *destination, attack_move)
                 && !(self.army_objective(player, *destination)
                     && ids
                         .iter()
@@ -106,6 +108,29 @@ impl GameWorld {
             _ => None,
         };
         Some(PreparedFormationMove { selection, leg })
+    }
+
+    /// The same order again, for an army still on its way.
+    pub(super) fn follows_already(
+        &self,
+        ids: &[EntityId],
+        form: Formation,
+        destination: WorldPosition,
+        attack_move: bool,
+    ) -> bool {
+        let leader = self.units[self.lookup[&ids[0]]].formation.unwrap_or(ids[0]);
+        self.formations.get(&leader).is_some_and(|group| {
+            !group.settled
+                && group.form == form
+                && group.attack_move == attack_move
+                // Combat firing points are contacts: a nearby one may enter range.
+                && if attack_move {
+                    group.marker.position == destination
+                } else {
+                    near_goal(group.destination, destination)
+                }
+                && group.members.iter().map(|m| m.id).eq(ids.iter().copied())
+        })
     }
 
     pub(super) fn plan_formation_move(

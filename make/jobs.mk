@@ -232,10 +232,11 @@ test-geographic-visuals-unit: orchestrator-tools
 
 .PHONY: test-native-focused
 # A developer-selected Nextest filter keeps iteration under the normal resource caps.
+# One build job: aoe-simulation and its test build together pass the 4 GiB cap of the container.
 test-native-focused:
 	@test -n "$$AOE_NATIVE_TEST_FILTER"
 	@test -n "$$AOE_NATIVE_TEST_PACKAGE"
-	@$(DOCKER_RUN) cargo nextest run --locked -p "$$AOE_NATIVE_TEST_PACKAGE" --build-jobs 2 --no-tests fail --no-fail-fast -E "$$AOE_NATIVE_TEST_FILTER"
+	@$(DOCKER_RUN) cargo nextest run --locked -p "$$AOE_NATIVE_TEST_PACKAGE" --build-jobs 1 --no-tests fail --no-fail-fast -E "$$AOE_NATIVE_TEST_FILTER"
 
 test-harness-focused:
 	@test -n "$$HARNESS_TEST_FILTER"

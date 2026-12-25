@@ -140,6 +140,7 @@ impl GameWorld {
         counters.insert("column_proposals".to_owned(), routes.column_proposals);
         counters.insert("formation_landings".to_owned(), self.formations.arrivals);
         counters.insert("file_soldier_ticks".to_owned(), self.ranks.soldier_ticks);
+        counters.insert("army_soldiers".to_owned(), routes.army_soldiers);
         counters.insert("radial_visits".to_owned(), routes.radial_visits);
         counters.insert("field_rallies".to_owned(), routes.field_rallies);
         counters.insert("town_recesses".to_owned(), routes.town_recesses);

@@ -51,6 +51,7 @@ pub(crate) struct Session {
     pub(crate) alerts_sent: u64,
     pub(crate) resident_diplomacy: Option<aoe_protocol::DiplomacyView>,
     pub(crate) resident_camps: Option<Arc<aoe_core::Camps>>,
+    pub(crate) resident_armies: aoe_core::ArmyReports,
     pub(crate) resident_animals: Vec<aoe_protocol::AnimalState>,
     pub(crate) resident_projectiles: Vec<aoe_protocol::ProjectileState>,
     pub(crate) pending_minimap: Option<GameplayServerMessage>,

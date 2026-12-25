@@ -130,6 +130,7 @@ impl GameWorld {
         probe(TickPhase::Gathering);
         let training_next = self.advance_research(&mut changed);
         self.advance_training(&mut changed);
+        self.advance_army_orders();
         for building in training_next {
             self.start_production_head(building);
         }
