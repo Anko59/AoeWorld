@@ -40,17 +40,20 @@ The share is a new number, `arrival.marches_arrived_permille`: it must not be co
 
 ## The old share and the new one on the same games
 
-The median of seeds 1 to 8 on 2026-12-25 (`25d222cd`, one worker, the Anatolia map). The old share is
-every kind together, arrived over ended. The difference between the first two columns is the way of
-counting: the games are the same.
+The median of seeds 1 to 8 on 2026-12-25 (one worker, the Anatolia map): the old share as `dev`
+`969cc2ff4` counts it, the others as the branch of #2398 on that commit does. The games are the same:
+every other number of every window is equal. So the difference is the way of counting only.
 
 | scenario | window | old share | marches | short orders | chases | ended: marches / short / chases |
 |---|---|---|---|---|---|---|
-| natural | early | 94.1% | 88.0% | 97.5% | 33.5% | 293 / 821 / 19 |
-| natural | middle | 92.1% | 90.1% | 95.3% | 49.0% | 1,430 / 2,692 / 124 |
-| late | late | 80.3% | 80.8% | 92.2% | 32.7% | 2,616 / 1,239 / 337 |
-| march | crossing | 81.4% | 82.5% | 80.1% | none | 877 / 590 / 0 |
-| battle | fight | 41.2% | 14.3% | 25.6% | 42.8% | 1,024 / 79 / 18,851 |
+| natural | early | 94.0% | 88.2% | 97.5% | 33.5% | 292 / 821 / 19 |
+| natural | middle | 92.1% | 89.4% | 95.4% | 48.6% | 1,402 / 2,687 / 116 |
+| late | late | 80.6% | 81.1% | 92.8% | 38.8% | 5,602 / 1,232 / 294 |
+| march | crossing | 81.4% | 97.1% | none | none | 798 / 0 / 0 |
+| battle | fight | 40.4% | 9.3% | none | 41.7% | 1,592 / 0 / 19,696 |
+
+In `march` one order moves 800 soldiers. The old count took their detours for orders of their own, so
+the share said 81.4% where 97.1% of the soldiers reach their place.
 
 In `battle` the old share was the chases'. Few marches arrive there because they meet the enemy: most
 turn into a fight.

@@ -424,48 +424,48 @@ done
 make game-score-spread GAME_SCORE_SPREAD_ARGS="--reports <directory> --commit <sha> --date <YYYY-MM-DD>"
 ```
 
-Measured on 2026-12-25 at `25d222cd` (the branch of #2398, which changes how the score counts and
-no code of the game), on the Anatolia map, seeds 1 to 8, one worker. The 100-seat scenarios of this page
+Measured on 2026-12-25 at `0ec6d72ef` (the branch of #2398 on `dev` `969cc2ff4`, which changes how
+the score counts and no code of the game), on the Anatolia map, seeds 1 to 8, one worker. The 100-seat scenarios of this page
 are below; `march` and `battle` are in [the choke scenarios](game-score-chokes.md#the-usual-spread):
 
 | scenario | window | number | median | spread (MAD / median) | range | tolerance |
 |---|---|---|---|---|---|---|
-| late | late | share of marches arrived | 80.8% | 1.6% | 70.1% to 85.6% | 5% and 15.5% |
-| late | late | march to arrival, p95 (ticks) | 1,038 | 1.4% | 871 to 1,052 | 5% and 181 |
-| late | late | order to first step, p95 (ticks) | 9 | 0.0% | 9 to 26 | 5% and 17 |
-| late | late | resources delivered | 17,395 | 0.6% | 16,859 to 17,930 | 5% and 1,071 |
+| late | late | share of marches arrived | 81.1% | 3.3% | 73.1% to 84.3% | 7% and 11.2% |
+| late | late | march to arrival, p95 (ticks) | 858.5 | 7.7% | 671 to 929 | 15% and 258 |
+| late | late | order to first step, p95 (ticks) | 9 | 0.0% | 9 to 13 | 5% and 4 |
+| late | late | resources delivered | 11,712 | 2.1% | 11,327 to 12,238 | 5% and 911 |
 | late | late | route orders expired | 0 | 0.0% | 0 to 0 | 5% and 10 |
-| late | late | route orders stuck | 18 | 77.8% | 4 to 48 | 156% and 44 |
-| late | late | wait for a route, p95 at the worst sample (ticks) | 17.5 | 60.0% | 7 to 301 | 120% and 294 |
-| late | late | movers waiting for a route, peak | 4 | 12.5% | 3 to 6 | 25% and 10 |
-| late | late | villagers standing idle | 3.5% | 7.2% | 3.0% to 9.3% | 14% and 6.3% |
-| natural | early | share of marches arrived | 88.0% | 0.5% | 84.5% to 89.5% | 5% and 5.0% |
+| late | late | route orders stuck | 43 | 45.3% | 21 to 115 | 91% and 94 |
+| late | late | wait for a route, p95 at the worst sample (ticks) | 11.5 | 47.8% | 5 to 386 | 96% and 381 |
+| late | late | movers waiting for a route, peak | 4 | 12.5% | 3 to 5 | 25% and 10 |
+| late | late | villagers standing idle | 4.5% | 5.6% | 3.8% to 9.4% | 11% and 5.6% |
+| natural | early | share of marches arrived | 88.2% | 0.8% | 84.5% to 89.6% | 5% and 5.1% |
 | natural | early | march to arrival, p95 (ticks) | 1,405 | 10.3% | 1,001 to 1,608 | 21% and 607 |
 | natural | early | order to first step, p95 (ticks) | 9 | 0.0% | 8 to 9 | 5% and 3 |
-| natural | early | resources delivered | 32,381 | 1.5% | 31,463 to 32,954 | 5% and 1,491 |
+| natural | early | resources delivered | 32,381 | 1.5% | 31,443 to 32,954 | 5% and 1,511 |
 | natural | early | route orders expired | 0 | 0.0% | 0 to 0 | 5% and 10 |
 | natural | early | route orders stuck | 27.5 | 16.4% | 13 to 42 | 33% and 29 |
 | natural | early | wait for a route, p95 at the worst sample (ticks) | 5.5 | 18.2% | 0 to 444 | 36% and 444 |
 | natural | early | movers waiting for a route, peak | 1 | 0.0% | 0 to 1 | 5% and 10 |
 | natural | early | villagers standing idle | 0.1% | 100.0% | 0.0% to 0.4% | 200% and 1.0% |
-| natural | middle | share of marches arrived | 90.1% | 1.4% | 87.3% to 91.8% | 5% and 4.5% |
-| natural | middle | march to arrival, p95 (ticks) | 356.5 | 5.5% | 317 to 399 | 11% and 82 |
+| natural | middle | share of marches arrived | 89.4% | 1.2% | 87.5% to 92.0% | 5% and 4.5% |
+| natural | middle | march to arrival, p95 (ticks) | 372 | 1.9% | 358 to 413 | 5% and 55 |
 | natural | middle | order to first step, p95 (ticks) | 9 | 0.0% | 8 to 9 | 5% and 3 |
-| natural | middle | resources delivered | 99,568 | 1.7% | 97,197 to 102,626 | 5% and 5,429 |
+| natural | middle | resources delivered | 98,718 | 1.8% | 94,263 to 102,484 | 5% and 8,221 |
 | natural | middle | route orders expired | 0 | 0.0% | 0 to 0 | 5% and 10 |
-| natural | middle | route orders stuck | 356 | 27.0% | 215 to 948 | 54% and 733 |
-| natural | middle | wait for a route, p95 at the worst sample (ticks) | 6.5 | 53.8% | 1 to 198 | 108% and 197 |
-| natural | middle | movers waiting for a route, peak | 1 | 0.0% | 1 to 2 | 5% and 10 |
-| natural | middle | villagers standing idle | 0.6% | 25.0% | 0.3% to 1.4% | 50% and 1.1% |
+| natural | middle | route orders stuck | 377.5 | 30.2% | 215 to 793 | 60% and 578 |
+| natural | middle | wait for a route, p95 at the worst sample (ticks) | 18.5 | 97.3% | 0 to 588 | 195% and 588 |
+| natural | middle | movers waiting for a route, peak | 1 | 0.0% | 0 to 2 | 5% and 10 |
+| natural | middle | villagers standing idle | 0.6% | 27.3% | 0.2% to 1.3% | 55% and 1.1% |
 
 What it says. Stable across seeds, so a move of them is worth a line: the share of marches
-that arrived (spread 0.5 to 1.6 percent, though one seed of `late` is 10 points under the median)
-and the resources delivered (0.6 to 1.7 percent). The march to arrival p95 is as stable in `late`
-(1.4 percent) and less so in `natural` (10 percent in `early`, 5 in `middle`). The share of idle
-villagers is small: a move under a percentage point is nothing. Not stable at all, so a move of
-them says little on one seed: the route orders stuck (16 to 78 percent), the p95 of the wait
-for a route at the worst sample (18 to 60 percent, and up to 444 ticks on one seed), the hits
-landed (15 to 56 percent) and the kills (21 to 56 percent). Their tolerance is wide on purpose:
+that arrived (spread 0.8 to 3.3 percent, though one seed of `late` is 8 points under the median)
+and the resources delivered (1.5 to 2.1 percent). The march to arrival p95 is as stable in the
+`middle` of `natural` (2 percent) and less so in `late` (8 percent) and `early` (10). The share of
+idle villagers is small: a move under a percentage point is nothing. Not stable at all, so a move of
+them says little on one seed: the route orders stuck (16 to 45 percent), the p95 of the wait
+for a route at the worst sample (18 to 97 percent, and up to 588 ticks on one seed), the hits
+landed (17 to 51 percent) and the kills (21 to 46 percent). Their tolerance is wide on purpose:
 the verdict looks at them only for a move no seed showed.
 
 
