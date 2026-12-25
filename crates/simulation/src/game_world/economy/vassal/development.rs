@@ -62,7 +62,22 @@ impl GameWorld {
         }
     }
 
-    pub(super) fn vassal_can_spend(
+    /// The deliveries a Vassal's reserve follows; at the default speed it is
+    /// a fixed one.
+    pub(super) fn works_income(&self, id: EntityId, settings: VassalSettings) -> [u64; 4] {
+        if settings.speed == 50 {
+            return [0; 4];
+        }
+        self.economy
+            .office_income
+            .sites
+            .get(&id)
+            .map_or([0; 4], |income| {
+                income.recent(self.tick.0, self.config.tick_hz)
+            })
+    }
+
+    pub(in super::super) fn vassal_can_spend(
         &self,
         player: PlayerId,
         reserve: Stockpile,
@@ -168,18 +183,7 @@ impl GameWorld {
         let (player, cursor, anchor) = (d.player, d.cursor, d.center);
         let settings = d.status.settings;
         let limit = settings.foundation_limit();
-        let income = if settings.speed == 50 {
-            [0; 4]
-        } else {
-            self.economy
-                .office_income
-                .sites
-                .get(&id)
-                .map_or([0; 4], |income| {
-                    income.recent(self.tick.0, self.config.tick_hz)
-                })
-        };
-        let reserve = settings.reserve(income);
+        let reserve = settings.reserve(self.works_income(id, settings));
         let threatened = d.hot.is_some();
         // Start near the castle while the road survey runs. Filling the entire
         // queue with distant walls first makes builders repeatedly cross the
