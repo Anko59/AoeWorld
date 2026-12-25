@@ -145,6 +145,7 @@ pub(super) fn install(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
     navigation::install(shared.clone());
     super::village::diplomacy::install_chat(shared.clone());
     super::village::construction::editor::install(shared.clone());
+    super::village::production::army::install(shared.clone());
     let canvas = shared.borrow().canvas.clone();
     let restored = shared.clone();
     let onrestored = Closure::<dyn FnMut(Event)>::new(move |_| {
@@ -204,7 +205,7 @@ pub(super) fn install(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                 return;
             }
         }
-        if event.button() == 0 && super::village::production::here::click(&mut client, target) {
+        if event.button() == 0 && super::village::production::army::click(&mut client, target) {
             return;
         }
         let middle = event.button() == 1;

@@ -3,8 +3,8 @@ use aoe_core::TileRect;
 use aoe_protocol::{Age, BuildingKind, ConstructionState, ProductionState, Stockpile};
 use wasm_bindgen_test::wasm_bindgen_test;
 
-#[path = "tests/here.rs"]
-mod here_tests;
+#[path = "tests/army.rs"]
+mod army_tests;
 
 fn barracks(id: u32, count: usize) -> GameplayBuildingState {
     GameplayBuildingState {
