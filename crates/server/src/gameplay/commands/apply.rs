@@ -377,6 +377,10 @@ fn apply_with_slots(
                 .map(|_| ())
         }
         PendingAction::Camp { index, camp } => world.set_camp(player, index.into(), camp),
+        PendingAction::RaiseArmy { place, mix } => {
+            world.issue_raise_army(player, place, &mix).map(|_| ())
+        }
+        PendingAction::CancelArmy(order) => world.issue_cancel_army(player, order),
         PendingAction::BuildBridge {
             builder_ids,
             from,

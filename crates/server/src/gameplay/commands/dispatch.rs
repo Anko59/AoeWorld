@@ -25,6 +25,8 @@ impl GameplayService {
             | GameplayClientMessage::AlliedVictoryOrder { .. }
             | GameplayClientMessage::RelicOrder { .. }
             | GameplayClientMessage::CampOrder { .. }
+            | GameplayClientMessage::RaiseArmyOrder { .. }
+            | GameplayClientMessage::CancelArmyOrder { .. }
             | GameplayClientMessage::BuildGateOrder { .. } => {
                 super::direct::dispatch(service, session_id, message).await
             }

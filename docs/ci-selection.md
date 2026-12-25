@@ -152,6 +152,11 @@ nothing replaces: it has its own concurrency group (a push neither cancels nor w
 it field by field (reasons, legs and unit scope included) and accepts a skipped job only when the manifest
 deselected it: the three jobs skipped on a push to `dev`, and demanded (`success`) on the daily run, a run started by hand on `dev` or `main`, a push to `main` and a pull request into `main`. `AOE_TEST_ALL=1` forces the whole workspace in any leg, and an unreadable `AOE_UNIT_SCOPE` is an error.
 
+`required` always runs: GitHub counts a skipped required check as passed. In a pull request it fails before its checkout
+when a needed job failed or was cancelled; `ci-check` refuses both results as well. A new push cancels the run of the
+previous one and starts only when that run's `required` has ended: 5.7 minutes after the push (median of 51,
+2026-12-24), of which about 2.3 were its checkout and compile.
+
 ## Known limits
 
 - The registry's suite globs still drive the edit, stop, commit and preflight cadences (`make ship`), which hold

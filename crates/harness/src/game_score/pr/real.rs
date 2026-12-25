@@ -153,6 +153,23 @@ pub(super) fn freshen(root: &Path) -> Result<(), BoxError> {
     Ok(())
 }
 
+/// Runs `build`, which builds the checkout at `side` into `target`. `side` is compiled whatever was
+/// built there before. When `target` is that of the checkout at `root`, so is `root` by its next
+/// build, which may be that of the next stage of the same job: it would otherwise be given the
+/// program of `side`.
+pub(super) fn build_beside<T>(
+    root: &Path,
+    (side, target): (&Path, &Path),
+    build: impl FnOnce() -> T,
+) -> Result<T, BoxError> {
+    freshen(side)?;
+    let built = build();
+    if side != root && target == launch::target(root) {
+        freshen(root)?;
+    }
+    Ok(built)
+}
+
 /// Plays the stage of `run` at each of `seeds` with the program of the checkout at `root`: the one
 /// kept under `key`, else one built into `target`. One worker, no count, one after the other.
 fn play_side(
@@ -163,8 +180,9 @@ fn play_side(
 ) -> Result<Vec<Value>, BoxError> {
     let mut binary = kept(run, key);
     if !binary.is_file() {
-        freshen(root)?;
-        let built = launch::build(root, target, line_tables(run))?;
+        let built = build_beside(&run.root, (root, target), || {
+            launch::build(root, target, line_tables(run))
+        })??;
         if !built.success {
             return Err(format!("the release build of the {side}: {}", built.tail_text()).into());
         }
@@ -252,7 +270,12 @@ impl Runner for Real {
         } else {
             &checkout
         });
-        let built = launch::build(&checkout, &target, line_tables(run))?;
+        let build = || launch::build(&checkout, &target, line_tables(run));
+        let built = if self.shared_target {
+            build_beside(&run.root, (&checkout, &target), build)??
+        } else {
+            build()?
+        };
         if !built.success {
             return Err(format!("its release build failed: {}", built.tail_text()).into());
         }

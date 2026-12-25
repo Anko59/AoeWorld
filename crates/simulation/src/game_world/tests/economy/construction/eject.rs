@@ -193,3 +193,46 @@ fn a_hostile_blocker_releases_the_crew_and_prevents_extra_builders_until_clear()
     world.issue_construct(player, &[extra], house).unwrap();
     finish(&mut world, house);
 }
+
+/// Two houses share the tile between them. The neighbour's builder works
+/// pressed against this house's edge; when it is done there it stands in the
+/// way without having moved, and the sleeping crew must notice.
+#[test]
+fn a_neighbours_builder_who_finishes_at_the_edge_wakes_the_sleeping_crew() {
+    let (mut world, _, _) = village();
+    let player = PlayerId(0);
+    fixture::survey(&mut world, player, at(100, 100), 8);
+    let neighbour = villager_at(&mut world, 99, 101);
+    let builder = villager_at(&mut world, 100, 99);
+    let build = |world: &mut GameWorld, who, origin| {
+        world
+            .issue_build(player, &[who], BuildingKind::House, origin, false)
+            .unwrap()
+    };
+    let next_door = build(&mut world, neighbour, at(97, 101));
+    advance(&mut world, 60);
+    let house = build(&mut world, builder, at(100, 100));
+    advance(&mut world, 60);
+    let index = world.lookup[&neighbour];
+    let from = world.units[index].state.position.tile_floor();
+    assert_eq!(from, at(99, 101));
+    world.units[index].state.position = WorldPosition {
+        x: 100 * 1024 - 64,
+        y: 101 * 1024 + 512,
+    };
+    let state = world.units[index].state;
+    world.track_unit_step(neighbour, from, &state);
+    advance(&mut world, 10);
+    assert!(world.economy.builders.contains_key(&neighbour));
+    assert!(
+        !world.foundation_has_blocker(house),
+        "a worker is no blocker"
+    );
+    finish(&mut world, next_door);
+    assert!(!world.building(house).unwrap().is_complete());
+    finish(&mut world, house);
+    assert_eq!(
+        inside(&world, world.building(house).unwrap().footprint),
+        vec![]
+    );
+}

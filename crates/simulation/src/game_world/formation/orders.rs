@@ -120,24 +120,11 @@ impl GameWorld {
             centroid = self.formation_members(player, &ids)?.1;
             leg = None;
         }
-        let leader = ids[0];
-        let existing = self.units[self.lookup[&leader]].formation.unwrap_or(leader);
-        if !queued
-            && self.formations.get(&existing).is_some_and(|group| {
-                !group.settled
-                    && group.form == form
-                    && group.attack_move == attack_move
-                    // Combat firing points are contacts: a nearby one may enter range.
-                    && if attack_move {
-                        group.marker.position == destination
-                    } else {
-                        near_goal(group.destination, destination)
-                    }
-                    && group.members.iter().map(|m| m.id).eq(ids.iter().copied())
-            })
-        {
+        if !queued && self.follows_already(&ids, form, destination, attack_move) {
             return Ok(());
         }
+        let leader = ids[0];
+        let existing = self.units[self.lookup[&leader]].formation.unwrap_or(leader);
         let member_pending = if queued {
             ids.iter()
                 .filter_map(|id| self.move_queues.get(id))

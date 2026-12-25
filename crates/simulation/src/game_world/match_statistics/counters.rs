@@ -121,6 +121,10 @@ impl GameWorld {
             routes.buildings_pulled_down,
         );
         counters.insert("builders_carried_on".to_owned(), routes.builders_carried_on);
+        counters.insert(
+            "no_way_off_foundation".to_owned(),
+            routes.no_way_off_foundation,
+        );
         counters.insert("idle_hands_sent".to_owned(), routes.idle_hands_sent);
         counters.insert(
             "loaned_builders_returned".to_owned(),
@@ -135,6 +139,7 @@ impl GameWorld {
         counters.insert("column_proposals".to_owned(), routes.column_proposals);
         counters.insert("formation_landings".to_owned(), self.formations.arrivals);
         counters.insert("file_soldier_ticks".to_owned(), self.ranks.soldier_ticks);
+        counters.insert("army_soldiers".to_owned(), routes.army_soldiers);
         counters.insert("radial_visits".to_owned(), routes.radial_visits);
         counters.insert("field_rallies".to_owned(), routes.field_rallies);
         counters.insert("town_recesses".to_owned(), routes.town_recesses);

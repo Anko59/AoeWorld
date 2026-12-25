@@ -161,7 +161,11 @@ impl GameWorld {
 
     /// Every scout-line unit: the Scout and what research makes of it, and the
     /// scout a civilisation starts with.
-    fn is_ranger_scout(&self, player: PlayerId, kind: UnitKind) -> bool {
+    pub(in crate::game_world::economy) fn is_ranger_scout(
+        &self,
+        player: PlayerId,
+        kind: UnitKind,
+    ) -> bool {
         matches!(
             kind,
             UnitKind::Scout | UnitKind::LightCavalry | UnitKind::Hussar

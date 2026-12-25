@@ -48,8 +48,8 @@ pub(super) fn part(stage: &str, tick: u64, outcome: Option<&Outcome>) -> String 
 /// The game section of the comment: the stages' parts, in order.
 pub(super) fn section(parts: &[String]) -> String {
     format!(
-        "{GAME_BEGIN}\n{HEADING}\n\nOne job per stage of the nightly benchmark game: each lays the \
-         stage's list on its map, lets the AIs settle, then measures this commit against its merge \
+        "{GAME_BEGIN}\n{HEADING}\n\nThe stages of the nightly benchmark game: each lays its list \
+         on its map, lets the AIs settle, then measures this commit against its merge \
          base ([stages](https://github.com/Anko59/AoeWorld/blob/dev/docs/scale/benchmark-stages.md)).\n\n{}\n{GAME_END}\n",
         parts.join("\n\n")
     )

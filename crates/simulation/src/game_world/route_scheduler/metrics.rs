@@ -54,6 +54,8 @@ pub struct RouteMetrics {
     /// Finished buildings deleted by their owner.
     pub(crate) buildings_pulled_down: u64,
     pub(crate) builders_carried_on: u64,
+    /// Turns a body stayed on a foundation because it found no way off.
+    pub(crate) no_way_off_foundation: u64,
     pub(crate) idle_hands_sent: u64,
     /// Stewards' builders walking back after a foundation outside the domain.
     pub(crate) loaned_builders_returned: u64,
@@ -65,6 +67,8 @@ pub struct RouteMetrics {
     pub(crate) column_proposals: u64,
     pub(crate) radial_visits: u64,
     pub(crate) field_rallies: u64,
+    /// Soldiers trained by orders to raise an army.
+    pub(crate) army_soldiers: u64,
     pub(crate) town_recesses: u64,
     pub(crate) woodlot_returns: u64,
     pub(crate) distant_timber: u64,

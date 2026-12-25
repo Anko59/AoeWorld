@@ -105,6 +105,7 @@ impl GameWorld {
             chat: self.diplomacy.chat.clone(),
             conquests: self.diplomacy.conquests.clone(),
             camps: self.economy.camps.clone(),
+            army_orders: self.economy.army_orders.clone(),
             alliance_offers: self.diplomacy.offers.iter().copied().collect(),
             last_hostile_ticks: self
                 .diplomacy
