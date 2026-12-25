@@ -95,8 +95,10 @@ uses complete TCs with their spawn perimeter and rally inside the domain; it
 respects the player's food. Deaths permit
 replacements. New adoptions stop at the selected cap.
 When the owner lowers the cap, excess managed villagers move to the nearest
-active Steward with room. Idle villagers that cannot find local work may also
-transfer. Workers stay in place when no other Steward has room. Ordinary
+neighbouring Steward (or one in the same governed province) with room and
+work. Idle villagers that cannot find local work may also transfer there.
+Workers stay in place when there is no such Steward. One villager without work
+only slows training, however small the town. Ordinary
 movement, order budgets and territory adoption still apply.
 
 Jobs use the kingdom's shared stocks and actual deliveries, with default

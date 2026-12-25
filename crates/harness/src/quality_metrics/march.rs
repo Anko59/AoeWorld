@@ -74,6 +74,19 @@ pub(super) fn prepare(name: &str, path: OrderPath) -> Result<Scene> {
     };
     populate(world, start, goal, path, UnitKind::Militia, limit)
 }
+/// The goal of a long march brought near enough, on the same line, for the two
+/// Stewards to be neighbours: under an owner's limit a Steward sends its
+/// villagers to a domain that meets its own and never across the map.
+fn neighbour_goal(start: (i32, i32), goal: (i32, i32)) -> (i32, i32) {
+    // Each Town Center may stand up to 24 tiles beside its end of the march.
+    let reach = 2 * aoe_simulation::STEWARD_RULES.radius_tiles - 48;
+    let (dx, dy) = (goal.0 - start.0, goal.1 - start.1);
+    let length = (dx * dx + dy * dy).isqrt();
+    if length <= reach {
+        return goal;
+    }
+    (start.0 + dx * reach / length, start.1 + dy * reach / length)
+}
 pub(super) fn populate(
     mut world: GameWorld,
     start: (i32, i32),
@@ -83,6 +96,11 @@ pub(super) fn populate(
     limit: u64,
 ) -> Result<Scene> {
     let mut controller = None;
+    let goal = if path == OrderPath::Steward {
+        neighbour_goal(start, goal)
+    } else {
+        goal
+    };
     // Identical Town Center obstacles for all order paths. The autonomous
     // transfer destination is exactly `goal`, three tiles before its centre.
     let home = super::setup::town_near(&mut world, (start.0 - 8, start.1 - 8))?;

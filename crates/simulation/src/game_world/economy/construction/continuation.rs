@@ -129,9 +129,9 @@ impl GameWorld {
             // The villager its owner sent to lay this farm works it, not a
             // helper, even while that one still has other orders to finish.
             let kept = farm && self.farm_kept(building, builder);
-            // A Steward's builder outside the domain goes back to it instead
-            // of working a farm the Steward does not reach.
-            let abroad = self.builds_abroad(builder);
+            // A Steward's builder goes back to the domain instead of working a
+            // farm the Steward does not reach.
+            let abroad = self.builds_abroad(builder, farm.then_some(footprint));
             if own || kept || abroad {
                 left.insert(building);
             }
@@ -171,7 +171,7 @@ impl GameWorld {
                 if !(farm && !abroad && self.steward_controller(builder).is_some())
                     && self.continue_foundation(builder, Some(kind), None)
                 {
-                    if !own {
+                    if !own && !abroad {
                         self.remember_trade(builder, building, kind);
                     }
                 } else if own {
@@ -343,6 +343,8 @@ impl GameWorld {
         if self.steward_has_held_job(builder) {
             return;
         }
+        let field = (kind == BuildingKind::Farm).then_some(footprint);
+        let abroad = self.builds_abroad(builder, field);
         if self.steward_takes_back(builder) {
             return;
         }
@@ -403,7 +405,7 @@ impl GameWorld {
             BuildingKind::MiningCamp => &[ResourceKind::Gold, ResourceKind::Stone],
             BuildingKind::Mill => &[ResourceKind::Food],
             BuildingKind::Farm => {
-                if !self.farm_kept(id, builder) {
+                if !abroad && !self.farm_kept(id, builder) {
                     self.finish_farm_builder(builder, player, id);
                 }
                 // Another villager works it already, or is about to.

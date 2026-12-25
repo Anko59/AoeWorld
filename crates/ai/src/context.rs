@@ -458,7 +458,9 @@ impl<'a> Context<'a> {
     /// the order budget is spent: nothing is sent then.
     pub fn order(&mut self, name: &str, order: Order) -> Option<u64> {
         self.require_order_budget().ok()?;
-        for unit in worked_units(&order) {
+        let workers = worked_units(&order);
+        crate::play::constructor::errands::record(self, &order, &workers);
+        for unit in workers {
             self.busy.insert(unit);
             // Another order ends the march it was on; `march` notes its own.
             self.board.march_sent.remove(&unit);

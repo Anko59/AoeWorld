@@ -336,3 +336,55 @@ fn a_few_jobless_slow_the_training_and_those_waiting_for_a_site_do_not() {
     let queues = [(0, false), (40, false), (0, true)].map(|(b, r)| queued_beside_the_jobless(b, r));
     assert_eq!(queues, [0, 1, 2]);
 }
+
+/// One villager without work slows a young town and does not stop it; a
+/// second one does, and the Governor's switch follows both ways.
+#[test]
+fn one_villager_without_work_does_not_stop_a_young_town() {
+    let (mut w, _, steward) = active();
+    let owner = PlayerId(0);
+    let looks_in_vain = |w: &mut GameWorld, x: i32| {
+        let at = WorldPosition::from_tile_center(TileCoord::new(x, 104)).unwrap();
+        let worker = w.spawn_villager(owner, at).unwrap();
+        w.steward_track_members();
+        w.steward_note_search_in_vain(steward, worker);
+        w.steward_note_search_in_vain(steward, worker);
+    };
+    looks_in_vain(&mut w, 104);
+    assert!(w.steward_may_train(owner, steward));
+    assert_eq!(w.steward_training_change(steward), Some(true));
+    training_on(&mut w, steward);
+    looks_in_vain(&mut w, 106);
+    assert!(!w.steward_may_train(owner, steward));
+    assert_eq!(w.steward_training_change(steward), Some(false));
+}
+
+/// A villager over the limit is sent neither past the next domain nor to one
+/// where another already finds no work.
+#[test]
+fn a_villager_over_the_limit_goes_next_door_and_to_work_only() {
+    use super::super::settings::{settings, transfer_fixture};
+    let (mut w, a, b, _) = transfer_fixture();
+    // Room for more than the one who will stand there without work.
+    w.issue_steward_settings(PlayerId(0), b, settings([45, 30, 15, 10], 5, false))
+        .unwrap();
+    let tile = |x, y| WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap();
+    let dest = |w: &GameWorld| {
+        let from = tile(102, 106);
+        w.steward_with_room(PlayerId(0), a, from, &Default::default(), None)
+            .map(|(id, _)| id)
+    };
+    assert_eq!(dest(&w), Some(b));
+    // Only the distance between the two Town Centers is read from here.
+    let near = w.economy.steward_homes[&a].center;
+    w.economy.steward_homes.get_mut(&a).unwrap().center = tile(92, 600);
+    assert_eq!(dest(&w), None);
+    w.economy.steward_homes.get_mut(&a).unwrap().center = near;
+    let there = w.economy.steward_homes[&b].center.tile_floor();
+    let idle = w
+        .spawn_villager(PlayerId(0), tile(there.x + 6, there.y))
+        .unwrap();
+    w.steward_track_members();
+    w.steward_note_search_in_vain(b, idle);
+    assert_eq!(dest(&w), None);
+}
