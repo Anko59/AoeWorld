@@ -163,3 +163,19 @@ fn selection_orders_have_current_wire_and_bounded_unique_ids() {
 mod chat;
 mod diplomacy;
 mod relics;
+
+#[test]
+fn subscription_windows_cover_a_map_once() {
+    let side = MAX_SUBSCRIPTION_TILES;
+    let small = TileRect::from_xywh(0, 0, side, 3);
+    assert_eq!(subscription_windows(small).collect::<Vec<_>>(), [small]);
+    let wide: Vec<_> =
+        subscription_windows(TileRect::from_xywh(0, 0, side + 88, side + 1)).collect();
+    let expected = [
+        TileRect::from_xywh(0, 0, side, side),
+        TileRect::from_xywh(side, 0, 88, side),
+        TileRect::from_xywh(0, side, side, 1),
+        TileRect::from_xywh(side, side, 88, 1),
+    ];
+    assert_eq!(wide, expected);
+}

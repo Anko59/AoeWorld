@@ -18,6 +18,25 @@ use std::{
 
 pub(crate) const ORDERS: &str = "orders.jsonl";
 
+/// The name of a save taken at `tick` while the game played (`--save-every`).
+pub(crate) fn save_name(tick: u64) -> String {
+    format!("t{tick}")
+}
+
+/// The latest save of `folder` after `start` and not after `tick`: its tick and its id.
+pub(crate) fn save_before(folder: &Path, start: u64, tick: u64) -> Option<(u64, String)> {
+    let saves = std::fs::read_dir(folder)
+        .ok()?
+        .flatten()
+        .filter_map(|file| {
+            let name = file.file_name().into_string().ok()?;
+            let id = name.strip_suffix(".save")?;
+            let at = id.rsplit_once("-t")?.1.parse().ok()?;
+            (at > start && at <= tick).then(|| (at, id.to_owned()))
+        });
+    saves.max()
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct GameHeader {
     /// The source revision of the server that recorded; another one may play
@@ -214,6 +233,27 @@ impl GameReader {
         let row = serde_json::from_str(&self.partial)?;
         self.partial.clear();
         Ok(Some(row))
+    }
+
+    /// Passes over every step before `tick`: the views that count from there on, and the recorded
+    /// world at `tick` when it was written down. None when the file does not reach `tick` yet.
+    pub(crate) fn skip_to(&mut self, tick: u64) -> Result<Option<PlayedTick>> {
+        let mut at = PlayedTick::default();
+        while self.reached < tick {
+            let Some(row) = self.read_row()? else {
+                return Ok(None);
+            };
+            match row {
+                GameRow::Reached { tick: to, hash } => {
+                    self.reached = to;
+                    at.hash = hash.filter(|_| to == tick);
+                }
+                GameRow::Views { views, .. } => at.views = Some(views),
+                GameRow::End { .. } => return Ok(None),
+                _ => {}
+            }
+        }
+        Ok((self.reached == tick).then_some(at))
     }
 
     /// Everything of the step from `tick`, or why there is none (yet).

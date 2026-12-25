@@ -47,6 +47,19 @@ impl FogState {
     }
 }
 
+/// The windows a page asks for, one after the other, to see all of `whole`: row by row, none larger
+/// than a subscription may be.
+pub fn subscription_windows(whole: TileRect) -> impl Iterator<Item = TileRect> {
+    let steps = |from: i32, to: i32| (from..to).step_by(MAX_SUBSCRIPTION_TILES as usize);
+    let end = |from: i32, to: i32| to.min(from.saturating_add(MAX_SUBSCRIPTION_TILES));
+    steps(whole.min.y, whole.max.y).flat_map(move |y| {
+        steps(whole.min.x, whole.max.x).map(move |x| TileRect {
+            min: TileCoord::new(x, y),
+            max: TileCoord::new(end(x, whole.max.x), end(y, whole.max.y)),
+        })
+    })
+}
+
 /// Tiles of a window of at most `MAX_SUBSCRIPTION_TILES` a side.
 fn tile_count(region: TileRect) -> Option<usize> {
     let width = region.max.x.checked_sub(region.min.x)?;

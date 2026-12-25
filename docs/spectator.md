@@ -35,8 +35,17 @@ line names.
 - Watch: start the server with `AOE_WATCH_GAME=<folder>` and
   `AOE_MAP_PACKAGE_DIRECTORY` holding the game's map, then open the address
   above. The game may still be running: the server follows the file.
-- Move through it: *Go there* runs forward to a minute as fast as the server
-  can. Going back starts again from the save.
+- Saves in its middle: `--save-every 3000 --save-to <the recording's folder>` also
+  saves the game every five minutes, as ordinary saves named by their tick
+  (`…-t3000.save`). They change nothing in the game.
+- Notes of the whole map: `--note-every 100` with `--save-to` writes what a page
+  far out is sent into `map.notes`. `POST /spectate/seek` with `{"tick": 9000,
+  "noted": true}` shows a page that note while the game stands still: a film of
+  the map needs no second play. It is taken in windows of 512
+  tiles, the most a page may ask for, and each page is shown its own part.
+- Move through it: *Go there* goes on from the last save before that minute, or
+  from where the game is when that is nearer, and runs from there as fast as the
+  server can.
 
 ## Films
 

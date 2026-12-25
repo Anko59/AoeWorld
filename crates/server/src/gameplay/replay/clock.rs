@@ -61,15 +61,15 @@ impl AppState {
         }
     }
 
-    /// Plays the recorded game of `folder` from its start in place of the
-    /// current match, up to `tick` at once, at the current speed and pause.
+    /// Plays the recorded game of `folder` in place of the current match, from
+    /// its start or the last save before `tick`, up to `tick` at once, at the current speed and pause.
     /// Its pages connect again by themselves.
     pub async fn play_recorded_game(&self, folder: &Path, tick: u64) -> Result<(), String> {
         let packages = self
             .map_package_directory
             .as_deref()
             .ok_or("this server has no map packages")?;
-        let service = GameplayService::from_recorded_game(folder, packages)
+        let service = GameplayService::from_recorded_game(folder, packages, tick)
             .await
             .map_err(|error| error.to_string())?;
         service.play_to(tick);

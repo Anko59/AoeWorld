@@ -11,6 +11,7 @@ mod challenge;
 mod events;
 mod game_result;
 mod human;
+mod save_every;
 mod saved;
 mod snapshot;
 pub(super) mod stage;
@@ -75,6 +76,8 @@ pub struct HeadlessMatch {
     human: Option<tokio::sync::Mutex<human::Human>>,
     /// Everything that happens, written down for the league's authors (`events.rs`).
     events: tokio::sync::Mutex<Option<events::EventLog>>,
+    /// Saves and notes taken while it plays (`save_every.rs`).
+    kept: tokio::sync::Mutex<save_every::Kept>,
     /// Every tick phase drained so far, microseconds, plus `ai_seats`: the
     /// stepped seats' decisions before each tick (`take_phase_totals`).
     phase_totals: std::sync::Mutex<std::collections::BTreeMap<&'static str, u64>>,
@@ -361,6 +364,7 @@ impl HeadlessMatch {
             gameplay,
             human,
             events: Default::default(),
+            kept: Default::default(),
             phase_totals: Default::default(),
         }
     }
@@ -378,6 +382,7 @@ impl HeadlessMatch {
             .map_err(HeadlessError)?;
         self.add_phases([("ai_seats", deciding.elapsed().as_micros() as u64)]);
         self.gameplay.tick().await;
+        self.keep().await;
         self.note_events().await
     }
 

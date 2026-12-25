@@ -76,7 +76,7 @@ async fn a_recorded_ai_game_plays_again_tick_for_tick() {
     let rows = std::fs::read_to_string(folder.join("orders.jsonl")).unwrap();
     assert!(rows.contains("orders"), "the AIs gave orders");
 
-    let played = GameplayService::from_recorded_game(&folder, maps.path())
+    let played = GameplayService::from_recorded_game(&folder, maps.path(), 0)
         .await
         .unwrap();
     while let Clock::Step { .. } = played.clock().await {
@@ -91,6 +91,61 @@ async fn a_recorded_ai_game_plays_again_tick_for_tick() {
     let world = played.world.read().await;
     assert_eq!((world.tick(), world.canonical_hash()), (tick, hash));
     assert_eq!(civilisations(&world), played_with);
+}
+
+/// Saves taken while a recorded game plays change nothing in it, and it plays on from any of them.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_recorded_game_goes_on_from_a_save_in_its_middle() {
+    let maps = tempfile::tempdir().unwrap();
+    let games = tempfile::tempdir().unwrap();
+    let plan = HeadlessPlan {
+        package_directory: maps.path().to_owned(),
+        map_hash: HeadlessMatch::store_square_package(maps.path(), 128, 5).unwrap(),
+        seats: 2,
+        seed: 5,
+        late_game_percent: None,
+        record_orders: false,
+        human: false,
+    };
+    let mut ends = Vec::new();
+    for saved in [false, true] {
+        let to = RecordTo {
+            folder: games.path().join(saved.to_string()),
+            revision: "test".to_owned(),
+            marks: Marks {
+                reached_every: 10,
+                hash_every: 50,
+            },
+        };
+        let game = HeadlessMatch::start_recorded(&plan, None, None, None, &to)
+            .await
+            .unwrap();
+        if saved {
+            game.save_every(400, &to.folder).await.unwrap();
+        }
+        for _ in 0..1500 {
+            game.tick().await.unwrap();
+        }
+        game.gameplay().finish_recording().await.unwrap();
+        let world = game.gameplay().world.read().await;
+        ends.push((world.tick(), world.canonical_hash()));
+    }
+    assert_eq!(ends[0], ends[1], "saving changes nothing");
+
+    let folder = games.path().join("true");
+    for (asked, from) in [(399, 0), (400, 400), (1100, 800), (9000, 1200)] {
+        let played = GameplayService::from_recorded_game(&folder, maps.path(), asked)
+            .await
+            .unwrap();
+        assert_eq!(played.world.read().await.tick().0, from);
+        while let Clock::Step { .. } = played.clock().await {
+            played.tick().await;
+            played.check_playback().await;
+        }
+        assert_eq!(played.playback().unwrap().differs_at, None, "from {from}");
+        let world = played.world.read().await;
+        assert_eq!((world.tick(), world.canonical_hash()), ends[1]);
+    }
 }
 
 /// Nobody plays in a recording, so whoever watches it holds the clock, also
@@ -121,7 +176,7 @@ async fn the_clock_of_a_persons_recorded_game_belongs_to_its_watchers() {
     service.finish_recording().await.unwrap();
     assert!(service.clock_is_a_persons().await);
 
-    let played = GameplayService::from_recorded_game(&folder, maps.path())
+    let played = GameplayService::from_recorded_game(&folder, maps.path(), 0)
         .await
         .unwrap();
     assert!(!played.clock_is_a_persons().await);
