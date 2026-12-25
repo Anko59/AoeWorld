@@ -214,6 +214,13 @@ the `github-pages` environment. Its token reads contents and may write Pages
 only. Pages must be turned on for the repository, with GitHub Actions as its
 source; that is a repository setting only the owner changes.
 
+## On a phone
+
+The `pictures` job of `site.yml` runs once a day and when the workflow is started by hand. `make site-pictures`
+(`browser/site/phone.mjs`) opens the published pages 390 px wide and keeps pictures and `report.md` for a week as the
+artifact `site-pictures`: small text, weak contrast, small buttons, sideways scrolling, text cut off or past the edge.
+It fails when a page does not open or its script fails; a finding is for a reader to judge.
+
 ## What may be published
 
 The build writes only the pages, the files of the tournament page and of what changed, its still pictures and the history files above, then reads every
