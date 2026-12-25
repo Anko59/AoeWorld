@@ -103,7 +103,6 @@ pub(super) const TRACK_ROWS: &[Row] = &[
         change: "workflows and templates no pull request run executes (harness tests read them)",
         paths: &[
             ".github/workflows/nightly.yml",
-            ".github/workflows/post-push.yml",
             ".github/workflows/dev-status.yml",
             ".github/workflows/dev-checks.yml",
             ".github/CODEOWNERS",

@@ -126,7 +126,7 @@ roadmap:
 usage:
 	@.agents/hooks/harness.sh exec usage
 
-# The post-push workflow (docs/post-push.md): CARRY_PR names the pull request;
+# After a head changed without a ship (docs/post-push.md): CARRY_PR names the pull request;
 # it reaches the harness through the environment.
 carry-review:
 	@.agents/hooks/harness.sh exec carry-review
