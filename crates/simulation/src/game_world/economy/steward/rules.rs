@@ -103,6 +103,7 @@ impl Budget {
     /// count.
     pub fn order(&mut self, work: &mut StewardWork, errand: Errand, accepted: bool) -> bool {
         self.orders += 1;
+        self.unfinished |= accepted && matches!(errand, Errand::Build);
         work.order(errand, accepted)
     }
     pub fn search(&mut self, work: &mut StewardWork) {

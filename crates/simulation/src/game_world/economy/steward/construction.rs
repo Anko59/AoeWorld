@@ -252,7 +252,6 @@ impl GameWorld {
                 if let Some(b) = self.building(id) {
                     s.buildings.push(b.into_owned());
                 }
-                budget.unfinished = true;
                 return true;
             }
         }
