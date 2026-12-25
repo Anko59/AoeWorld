@@ -12,9 +12,10 @@ const CELLS = STRIDE * STRIDE;
 export const LAND_STRIDE = SIDE / 2 + 2;
 export const bytesOf = level => CELLS * 3 + (level <= 2 ? LAND_STRIDE * LAND_STRIDE : 0);
 const FOREST = 2, ROCK = 5, FIRST_WATER = 8, LAST_WATER = 11;
-// A felled wood is a pale clearing with stumps, unlike grass and standing trees.
-export const CLEARED = [176, 148, 101];
-const STUMP = [104, 74, 44];
+// A felled wood is the brown forest floor of the detailed view, as dark beside
+// this palette's grass and soil as it is there, with a stump on some tiles.
+export const CLEARED = [116, 92, 54];
+const STUMP = [72, 52, 32], STUMPS = 1 / 6;
 const WATER = [palette[8], palette[10], palette[9], palette[11]];
 // Texels per tile once single trees can be told apart.
 export const TEXELS = 4;
@@ -164,7 +165,9 @@ function paintTiles({ x, y, data }, open, felled, planted, pixels) {
     const sx = at % STRIDE, sy = Math.floor(at / STRIDE);
     const chance = noise(sx + x * SIDE, sy + y * SIDE), other = noise(sy + y * SIDE, sx + x * SIDE + 7);
     const cx = (sx + .5 + (chance - .5) * .4) * TEXELS, cy = (sy + .5 + (other - .5) * .4) * TEXELS;
-    const gone = felled[at] > 0, radius = boulder ? (.32 + chance * .12) * TEXELS : gone ? .8 : (.62 + chance * .22) * TEXELS;
+    const gone = felled[at] > 0;
+    if (gone && noise(sx + x * SIDE + 13, sy + y * SIDE) > STUMPS) continue;
+    const radius = boulder ? (.32 + chance * .12) * TEXELS : gone ? .8 : (.62 + chance * .22) * TEXELS;
     const tone = .86 + other * .3;
     for (let ty = Math.max(0, Math.floor(cy - radius)); ty < Math.min(wide, cy + radius); ty++) {
       for (let tx = Math.max(0, Math.floor(cx - radius)); tx < Math.min(wide, cx + radius); tx++) {

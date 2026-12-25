@@ -105,7 +105,8 @@ half blurred. The browser asks for a square once, paints for a few milliseconds 
 72 MiB of squares. The client tells the far view which trees the viewer knows to
 be felled and which the match placed around the starts, as changes only
 (`crates/client/src/resource_state/felled.rs`). Placed trees stand like all
-others; felled ones show as a pale clearing with stumps at every step. A coarse square with only a
+others; felled ones show as the brown forest floor of the
+detailed view, with some stumps in the closest step. A coarse square with only a
 few newly felled trees repaints less often than a close one, since they hardly
 show there.
 

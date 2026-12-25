@@ -182,12 +182,16 @@ test("the far view's ground gains detail step by step, and a felled wood shows a
   expect(seen.wideSoil.r, "from farther away too").toBeGreaterThan(139);
   const { placed, felled, standing } = seen.trees;
   expect(placed.r, "a placed wood stands on it").toBeLessThan(soil.r - 50);
-  expect(felled.r, "and shows once felled").toBeGreaterThan(placed.r + 50);
+  expect(felled.r, "and shows once felled").toBeGreaterThan(placed.r + 40);
   expect(standing.r).toBeLessThan(soil.r - 50);
-  // Felled: brighter and redder than the wood, redder than grass.
-  expect(seen.cleared.r).toBeGreaterThan(wood.r + 50);
-  expect(seen.cleared.r).toBeGreaterThan(grass.r + 10);
-  expect(seen.far.cleared.r).toBeGreaterThan(seen.far.wood.r + 50);
+  // Felled: brown forest floor, where wood and grass are green, and darker
+  // than bare soil.
+  const brown = ({ r, g }: { r: number; g: number }) => r - g;
+  expect(brown(seen.cleared)).toBeGreaterThan(brown(wood) + 30);
+  expect(brown(seen.cleared)).toBeGreaterThan(brown(grass) + 30);
+  expect(seen.cleared.g).toBeLessThan(grass.g - 30);
+  expect(seen.cleared.r).toBeLessThan(soil.r - 15);
+  expect(brown(seen.far.cleared)).toBeGreaterThan(brown(seen.far.wood) + 30);
   expect(new Set(asked).size, "each square is asked for once").toBe(
     asked.length,
   );
