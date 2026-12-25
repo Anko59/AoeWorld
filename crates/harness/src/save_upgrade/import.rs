@@ -21,7 +21,7 @@ type UpgradeResult<T> = Result<T, Box<dyn Error>>;
 
 /// The snapshot versions this conversion reads. What each later version added
 /// is listed in `older.rs`.
-const SOURCES: std::ops::RangeInclusive<u16> = 82..=86;
+const SOURCES: std::ops::Range<u16> = 82..WORLD_SNAPSHOT_VERSION;
 
 fn validate_source(source: &Path, card: &SaveCard) -> UpgradeResult<()> {
     if !valid_id(&card.id)
@@ -56,7 +56,8 @@ pub(super) fn upgrade(source: &Path, destination: &Path) -> UpgradeResult<PathBu
 /// taken for something else.
 fn convert(bytes: &[u8]) -> UpgradeResult<SaveFile> {
     if !is_source(bytes) {
-        return Err(format!("expected save {SAVE_VERSION} / snapshot {SOURCES:?}").into());
+        let (oldest, newest) = (SOURCES.start, SOURCES.end - 1);
+        return Err(format!("expected save {SAVE_VERSION} / snapshot {oldest} to {newest}").into());
     }
     let (_, _, version) = postcard::from_bytes::<(u16, Vec<SaveSeat>, u16)>(bytes)?;
     let changes = older::Changes::since(version);
@@ -78,7 +79,8 @@ fn write_current(
     save: SaveFile,
 ) -> UpgradeResult<PathBuf> {
     if card.tick != save.world.tick
-        || card.units != save.world.units.len()
+        // The card counts the soldiers in a file one by one.
+        || card.units != save.world.all_unit_count()
         || card.buildings != save.world.buildings.len()
         || card.opponents != save.seats.iter().filter(|seat| !seat.human).count()
     {

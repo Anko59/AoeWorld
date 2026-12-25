@@ -12,7 +12,7 @@ use std::{cell::Cell, fmt};
 /// variant with fields goes by the name of its enum.
 type Field = (u16, &'static str, &'static str, &'static [u8]);
 
-const NEW_FIELDS: [Field; 5] = [
+pub(super) const NEW_FIELDS: [Field; 5] = [
     (84, "WorldSnapshot", "camps", &[0]),
     // No order given yet, and none open.
     (86, "WorldSnapshot", "army_orders", &[0, 0]),
