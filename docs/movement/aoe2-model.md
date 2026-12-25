@@ -110,7 +110,8 @@ obstruction policy is unpublished.
   A goal a friend has held for 64 obstructed ticks counts as reached by a mover
   beside it, even one that overlaps others there; a builder hands the work spot
   back and gets another. When the next leg is out of the search window, a free
-  point no nearer to it is refused; only the lateral escape may lead away.
+  point no nearer to it is refused, except to fighters; only the lateral escape
+  may lead away.
   Steering tries four lateral directions, then two retreat directions after
   sustained obstruction. Each swept probe reads at most sixteen one-tile
   collision cells and 32 entries per cell. Normal cells are exact; an overfull

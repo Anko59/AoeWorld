@@ -126,8 +126,12 @@ impl GameWorld {
         };
         // A free point no nearer the goal than the unit is no way round. Taking
         // it walks the unit back again and again, away from the sidesteps that
-        // would lead it past a corner.
+        // would lead it past a corner. A fighter gives way as before: he looks
+        // for room beside an enemy who moves, not for the next leg of a route.
+        let unit = self.units[index].state;
+        let fighting = unit.attack_target.is_some() || self.combat.attackers.contains_key(&unit.id);
         if free_end
+            && !fighting
             && path
                 .back()
                 .is_none_or(|&at| at != from && distance(at, goal) >= distance(from, goal))
