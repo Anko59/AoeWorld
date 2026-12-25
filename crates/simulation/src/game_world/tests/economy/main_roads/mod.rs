@@ -5,6 +5,8 @@ use crate::{Age, Stockpile, VassalSettings};
 use aoe_core::TileRect;
 use std::collections::BTreeSet;
 
+mod unseen;
+
 const P: PlayerId = PlayerId(0);
 const FIRST: TileRect = TileRect::from_xywh(40, 60, 4, 4);
 

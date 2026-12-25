@@ -213,6 +213,23 @@ fn distant_commute_pays_the_walk_before_building() {
 }
 
 #[test]
+fn a_distant_commute_that_ends_early_keeps_the_way_walked() {
+    let (mut w, id, _) = commuting_builder();
+    let (due, end) = w.economy.commuting[&id];
+    let from = w.unit(id).unwrap().position;
+    let whole = due - w.tick.0;
+    while w.tick.0 + whole / 2 < due {
+        w.advance();
+    }
+    w.issue_move(id, WorldPosition::from_tile_center(at(85, 100)).unwrap())
+        .unwrap();
+    let walked = w.unit(id).unwrap().position.x - from.x;
+    let half = (end.x - from.x) / 2;
+    assert!((walked - half).abs() <= 1024, "{walked} of {half} walked");
+    assert!(!w.economy.commuting.contains_key(&id));
+}
+
+#[test]
 fn distant_commute_never_lands_on_a_new_occupant() {
     let (mut w, id, _) = commuting_builder();
     let (due, end) = w.economy.commuting[&id];

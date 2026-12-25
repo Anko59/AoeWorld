@@ -2,6 +2,7 @@
 //! body stays live until then, like parked gatherers. A blocked landing,
 //! danger or human view switches back to physical navigation.
 use crate::game_world::agenda::Phase;
+use crate::game_world::interpolate;
 use crate::{GameWorld, UnitKind};
 use aoe_core::{ChunkCoord, EntityId, TileRect, WorldPosition};
 use aoe_map::LandBucket;
@@ -68,11 +69,20 @@ impl GameWorld {
         let unit = &self.units[index].state;
         let dx = i64::from(unit.position.x) - i64::from(to.x);
         let dy = i64::from(unit.position.y) - i64::from(to.y);
-        let tiles = u64::from(crate::game_path::segment_length(dx, dy)).div_ceil(1024);
+        let length = u64::from(crate::game_path::segment_length(dx, dy));
+        let tiles = length.div_ceil(1024);
         if !(2..=64).contains(&tiles) {
             return None;
         }
-        Some(self.tick.0 + self.office_walk_ticks(unit, tiles).max(1))
+        // The seat's pace holds the detours of its gatherers. A way with
+        // nothing in it has none, and is as long as it is, not whole tiles.
+        let walk = if self.interaction_line_clear(unit.kind, unit.position, to) {
+            let (subunits, ticks) = self.movement_speed(unit.kind, unit.player);
+            (length * ticks).div_ceil(subunits.max(1))
+        } else {
+            self.office_walk_ticks(unit, tiles)
+        };
+        Some(self.tick.0 + walk.max(1))
     }
 
     pub(crate) fn advance_commute(&mut self, id: EntityId, changed: &mut Vec<EntityId>) -> bool {
@@ -105,6 +115,9 @@ impl GameWorld {
             && self.quiet_commute(index, to)
             && !self.combat.chased.contains(id)
             && !self.position_occupied(index, to, false);
+        if !valid {
+            self.interrupt_commute(index);
+        }
         self.economy.commuting.remove(&id);
         self.stop_movement(index);
         changed.push(id);
@@ -115,18 +128,66 @@ impl GameWorld {
             }
             return true;
         }
+        self.place_commuter(index, to);
+        self.route_metrics.commute_arrivals += 1;
+        true
+    }
+
+    /// A trip that ends early leaves the walker as far as it would have come,
+    /// not where it set out: a crew sent on from tile to tile of a road would
+    /// lose every way it had begun. Only a clear straight way has such a
+    /// point; behind an obstacle the walker still starts again.
+    pub(crate) fn interrupt_commute(&mut self, index: usize) {
+        let id = self.units[index].state.id;
+        let Some((due, to)) = self.economy.commuting.remove(&id) else {
+            return;
+        };
+        let actor = &self.units[index];
+        let (unit, start) = (actor.state, actor.planning_since);
+        let elapsed = self.tick.0.min(due).saturating_sub(start);
+        let Some(mut order) = actor.order.filter(|o| o.destination == to) else {
+            return;
+        };
+        if elapsed == 0
+            || unit.hp == 0
+            || actor.formation.is_some()
+            || self.embarked(id)
+            || !self.interaction_line_clear(unit.kind, unit.position, to)
+        {
+            return;
+        }
+        let way = order;
+        let mut done = (u64::from(way.segment_length) * elapsed / (due - start)) as u32;
+        // Others may stand there now: back along the way to a free spot.
+        let at = loop {
+            let at = interpolate(way, done);
+            if done == 0 || !self.position_occupied(index, at, false) {
+                break at;
+            }
+            done = done.saturating_sub(512);
+        };
+        if done == 0 {
+            return;
+        }
+        order.origin = at;
+        order.segment_length = way.segment_length - done;
+        order.travelled = 0;
+        self.units[index].order = Some(order);
+        self.place_commuter(index, at);
+    }
+
+    fn place_commuter(&mut self, index: usize, to: WorldPosition) {
         let actor = &mut self.units[index];
-        actor.state.previous_position = u.position;
+        let from = actor.state.position;
+        actor.state.previous_position = from;
         actor.state.position = to;
         let after = actor.state;
-        self.track_unit_step(id, u.position.tile_floor(), &after);
+        self.track_unit_step(after.id, from.tile_floor(), &after);
         let bucket = ChunkCoord::from_position(to);
         if self.units[index].bucket != bucket {
             self.move_bucket(index, bucket);
         }
-        self.update_unit_vision(id);
-        self.index_destination(id);
-        self.route_metrics.commute_arrivals += 1;
-        true
+        self.update_unit_vision(after.id);
+        self.index_destination(after.id);
     }
 }

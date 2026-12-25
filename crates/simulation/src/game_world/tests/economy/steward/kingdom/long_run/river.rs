@@ -125,6 +125,18 @@ fn job(w: &GameWorld, id: EntityId) -> Job {
     }
 }
 
+/// A crew steps from one tile of a road to the next: one construction job,
+/// though every tile is a building.
+fn same_road(w: &GameWorld, old: Job, now: Job) -> bool {
+    lays_road(w, old) && lays_road(w, now)
+}
+
+fn lays_road(w: &GameWorld, job: Job) -> bool {
+    job.builder
+        .and_then(|id| w.building(id))
+        .is_some_and(|b| b.kind == crate::BuildingKind::Road)
+}
+
 // Independent static tile-component oracle. Includes finite trees, foundations,
 // rivers and diagonal edge rules, excludes transient unit traffic. It is an
 // observation, never used to issue or admit the measured orders.
@@ -217,6 +229,9 @@ fn observe(
             let hz = w.config().tick_hz;
             let mut out = Observation::default();
             let mut previous: Vec<_> = workers.iter().map(|id| job(&w, *id)).collect();
+            // Who laid a road asks for work again when its last tile is done,
+            // at a moment of its own.
+            let mut road_hands = std::collections::BTreeSet::new();
             for tick in 1..=hz * seconds {
                 if tick > 1 && tick % (hz * 60) == 1 {
                     let stock = &mut w.economy.players.get_mut(&PlayerId(0)).unwrap().stockpile;
@@ -252,10 +267,17 @@ fn observe(
                     out.node_changes += u64::from(
                         old.kind.is_some() && now.kind == old.kind && now.tile != old.tile,
                     );
-                    out.build_starts +=
-                        u64::from(now.builder.is_some() && now.builder != old.builder);
+                    out.build_starts += u64::from(
+                        now.builder.is_some()
+                            && now.builder != old.builder
+                            && !same_road(&w, old, now),
+                    );
+                    if lays_road(&w, now) {
+                        road_hands.insert(id);
+                    }
                     out.starts_from_idle += u64::from(
-                        old.kind.is_none()
+                        !road_hands.contains(&id)
+                            && old.kind.is_none()
                             && old.builder.is_none()
                             && (now.kind.is_some() || now.builder.is_some()),
                     );

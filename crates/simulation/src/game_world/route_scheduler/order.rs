@@ -174,6 +174,7 @@ impl GameWorld {
             return Ok(true);
         }
         self.interrupt_ride(index);
+        self.interrupt_commute(index);
         let origin = self.units[index].state.position;
         if self.recently_unreachable(index, origin.tile_floor(), destination.tile_floor()) {
             return Err(GameWorldError::Unreachable);
