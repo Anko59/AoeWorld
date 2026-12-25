@@ -183,7 +183,7 @@ impl Sites {
         // delivery order even when a batch inserts an older ID at the end.
         if !buildings.is_sorted_by_key(|b| b.id) {
             sites.by_id.extend(0..buildings.len());
-            sites.by_id.sort_unstable_by_key(|&i| buildings[i].id);
+            aoe_core::sort_by_u64(&mut sites.by_id, |&i| u64::from(buildings[i].id.0));
         }
         for (i, b) in buildings.iter().enumerate() {
             if b.kind == BuildingKind::Road {

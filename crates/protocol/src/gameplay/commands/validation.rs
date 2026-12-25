@@ -142,7 +142,8 @@ pub(in crate::gameplay) fn validate(message: &ClientMessage) -> Result<(), Error
 impl ClientMessage {
     /// Shared by wire decoding and SDK orders dispatched without serialization.
     pub fn valid_selection(ids: &[EntityId]) -> bool {
+        let mut seen = std::collections::BTreeSet::new();
         (1..=aoe_core::MAX_FORMATION_MEMBERS).contains(&ids.len())
-            && ids.iter().collect::<std::collections::BTreeSet<_>>().len() == ids.len()
+            && ids.iter().all(|id| seen.insert(*id))
     }
 }

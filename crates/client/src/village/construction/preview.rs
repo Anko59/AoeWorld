@@ -146,5 +146,7 @@ fn wall_neighbours(
                 .flat_map(move |y| (r.min.x..r.max.x).map(move |x| TileCoord::new(x, y)))
         });
     let laid = tiles.iter().zip(&span.fits).filter(|(_, fits)| **fits);
-    laid.map(|(&tile, _)| tile).chain(standing).collect()
+    let mut joined = BTreeSet::new();
+    joined.extend(laid.map(|(&tile, _)| tile).chain(standing));
+    joined
 }
