@@ -2,6 +2,35 @@ use super::*;
 use crate::surface_mesh::directory::fixture;
 use crate::{AtlasAddress, BuildingArt};
 
+fn cliff(layer: &WorldLayer) -> bool {
+    matches!(layer, WorldLayer::Surface(face) if face.skirt && face.tint == 13)
+}
+
+/// The full painter sort, with the mixing faces of each stretch between two
+/// cliffs moved behind its other faces.
+fn grouped(layers: &[WorldLayer], packets: Vec<Sprite>) -> Vec<Sprite> {
+    let mut result = Vec::new();
+    let mut start = 0;
+    for end in 0..=layers.len() {
+        if end < layers.len() && !cliff(&layers[end]) {
+            continue;
+        }
+        let stretch = &packets[start..end];
+        result.extend(stretch.iter().filter(|p| !p.mixes_ground()));
+        result.extend(stretch.iter().filter(|p| p.mixes_ground()));
+        result.extend(packets.get(end));
+        start = end + 1;
+    }
+    result
+}
+
+fn program_changes(packets: &[Sprite]) -> usize {
+    packets
+        .windows(2)
+        .filter(|pair| pair[0].mixes_ground() != pair[1].mixes_ground())
+        .count()
+}
+
 fn compare(
     plan: &PreparedTerrain,
     art: &GameArt,
@@ -21,6 +50,7 @@ fn compare(
     layers.retain(|layer| matches!(layer, WorldLayer::Surface(_)));
     let mut expected = Vec::new();
     world_layers::pack_world(&mut expected, &layers, camera, origin, false, light);
+    let expected = grouped(&layers, expected);
     let mut actual = Vec::new();
     plan.append_ground(&mut actual, art, units, camera, origin, light);
     assert!(!actual.is_empty());
@@ -61,6 +91,38 @@ fn ground_packets_match_full_sort_through_fog_wear_farm_and_projection_changes()
     assert!(planted != compare(&plan, &art, &farm, camera, 0.0, &|_| 1.0));
     camera.viewport[0] *= 2.0;
     compare(&plan, &art, &farm, camera, 4.0, &|_| 1.0);
+}
+
+#[wasm_bindgen_test]
+fn ground_changes_its_program_once_between_two_cliffs() {
+    use crate::surface_mesh::mix::fixture;
+    let art = fixture::art();
+    let camera = fixture::camera(0);
+    // Plain and mixing ground by turns, as on a real map.
+    let mut faces = fixture::scene(0);
+    let packet =
+        |face: &ProjectedSurfaceTriangle| crate::web::surface_instance(face, camera.viewport, 0.0);
+    let mixing = *faces.iter().find(|f| packet(f).mixes_ground()).unwrap();
+    let plain = *faces.iter().find(|f| !packet(f).mixes_ground()).unwrap();
+    for (index, face) in faces.iter_mut().enumerate() {
+        let points = face.points;
+        *face = if index % 2 == 0 { mixing } else { plain };
+        face.points = points;
+    }
+    let count = faces.len();
+    for cliffs in [0, 1, 2] {
+        for index in 0..cliffs {
+            let face = &mut faces[count * (index + 1) / 3];
+            *face = plain;
+            (face.skirt, face.tint) = (true, 13);
+        }
+        // Resolved faces keep the materials given above.
+        let plan = PreparedTerrain::resolved(faces.clone());
+        let mut packets = Vec::new();
+        plan.append_ground(&mut packets, &art, &[], camera, 0.0, &|_| 1.0);
+        assert_eq!(packets.len(), count);
+        assert!(program_changes(&packets) <= 2 * cliffs + 1);
+    }
 }
 
 #[wasm_bindgen_test]
