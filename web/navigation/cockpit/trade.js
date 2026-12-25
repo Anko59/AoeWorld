@@ -2,31 +2,32 @@ import { icon } from '/interface/ui-art.js';
 
 // Market rules mirror aoe-simulation's MARKET_RULES (a preview only; the server
 // executes the order lot by lot and is the authority): lots of 100 units, buy at
-// price +30%, sell at price -30%, every lot moves the price by 3 inside [20, 9999].
-export const RULES = { lot: 100, buy: 13000, sell: 7000, step: 3, min: 20, max: 9999, maxLots: 20000, base: 100, recoverySeconds: 2 };
+// price plus the fee, sell at price minus it (30%, 15% with Guilds), every lot moves the price by 3 inside [20, 9999].
+export const RULES = { lot: 100, fee: 3000, guildsFee: 1500, step: 3, min: 20, max: 9999, maxLots: 20000, base: 100, recoverySeconds: 60 };
 const resources = ['wood', 'food', 'stone'];
 const asNumber = value => Number.isFinite(value) ? value : 0;
-export function quote(side, price, lots, stock, gold) {
+const perLotGold = (side, price, fee) => Math.floor(price * (side === 'buy' ? 10000 + fee : 10000 - fee) / 10000);
+export function quote(side, price, lots, stock, gold, fee = RULES.fee) {
   let done = 0, total = 0, p = price;
   while (done < lots) {
     if (side === 'buy') {
-      const cost = Math.floor(p * RULES.buy / 10000);
+      const cost = perLotGold(side, p, fee);
       if (gold - total < cost) break;
       total += cost; p = Math.min(RULES.max, p + RULES.step);
     } else {
       if (stock - done * RULES.lot < RULES.lot) break;
-      total += Math.floor(p * RULES.sell / 10000); p = Math.max(RULES.min, p - RULES.step);
+      total += perLotGold(side, p, fee); p = Math.max(RULES.min, p - RULES.step);
     }
     done++;
   }
   return { lots: done, gold: total, end: p };
 }
 // Honest about the floor: past it every lot pays the limit, which for a big sale is far below the starting price.
-function floorNote(q, side, price) {
+function floorNote(q, side, price, fee) {
   if (q.end !== RULES.min && q.end !== RULES.max) return '';
-  const limit = q.end, perLot = side === 'sell' ? Math.floor(limit * RULES.sell / 10000) : Math.floor(limit * RULES.buy / 10000);
+  const limit = q.end, perLot = perLotGold(side, limit, fee);
   const steps = Math.ceil(Math.abs(limit - price) / RULES.step), atLimit = Math.max(0, q.lots - steps);
-  const start = side === 'sell' ? Math.floor(RULES.base * RULES.sell / 10000) : Math.floor(RULES.base * RULES.buy / 10000);
+  const start = perLotGold(side, RULES.base, fee);
   return ` · the price reaches its limit (${limit}) after ${steps.toLocaleString('en-US')} lots; the other ${atLimit.toLocaleString('en-US')} pay ${perLot} gold each instead of ${start}`
     + ` · it recovers 1 gold every ${RULES.recoverySeconds} s once you stop`;
 }
@@ -52,7 +53,7 @@ export function initTrade(host) {
   }
   const input = root.querySelector('input'), go = root.querySelector('[data-go]'), box = root.querySelector('[data-quote]');
   const status = root.querySelector('[data-status]'), chipRow = root.querySelector('[data-chips]');
-  const state = { res: 'food', side: 'sell', units: 10000, market: -1, prices: [100, 100, 100], stock: [0, 0, 0], gold: 0, mode: 'units' };
+  const state = { res: 'food', side: 'sell', units: 10000, market: -1, prices: [100, 100, 100], stock: [0, 0, 0], gold: 0, fee: RULES.fee, mode: 'units' };
   const chips = [['1k', 1000], ['10k', 10000], ['100k', 100000], ['¼', 'quarter'], ['½', 'half'], ['All', 'all']].map(([label, value]) => {
     const chip = document.createElement('button');
     chip.type = 'button'; chip.className = 'far-chip'; chip.textContent = label; chip.dataset.chip = String(value);
@@ -63,7 +64,7 @@ export function initTrade(host) {
   // Largest affordable/sellable amount for the current side, in lots.
   function limit() {
     const price = state.prices[index()];
-    return quote(state.side, price, RULES.maxLots, state.stock[index()], state.gold);
+    return quote(state.side, price, RULES.maxLots, state.stock[index()], state.gold, state.fee);
   }
   function wanted() {
     const max = limit().lots;
@@ -85,14 +86,14 @@ export function initTrade(host) {
     chips.forEach(c => c.setAttribute('aria-pressed', String(c.dataset.chip === (state.mode === 'units' ? String(state.units) : state.mode))));
     lots = wanted();
     if (writeInput || state.mode !== 'units') input.value = fmt(Math.min(lots, limit().lots) * RULES.lot || 0);
-    const q = quote(state.side, state.prices[index()], lots, state.stock[index()], state.gold);
+    const q = quote(state.side, state.prices[index()], lots, state.stock[index()], state.gold, state.fee);
     const units = q.lots * RULES.lot, name = state.res;
     go.disabled = !ready || q.lots === 0;
     go.textContent = q.lots === 0 ? 'Nothing to trade' : `${state.side === 'buy' ? 'Buy' : 'Sell'} ${fmt(units)} ${name} for ${fmt(q.gold)} gold`;
     box.textContent = q.lots === 0 ? (state.side === 'buy' ? 'Not enough gold for one lot.' : `Not enough ${name}: one lot is 100.`)
       : `${q.lots.toLocaleString('en-US')} lots of 100 · average ${(q.gold / q.lots).toFixed(1)} gold per lot · price ${state.prices[index()]} → ${q.end}`
         + (q.lots < lots ? ` · limited by ${state.side === 'buy' ? 'gold' : name}` : '')
-        + floorNote(q, state.side, state.prices[index()]);
+        + floorNote(q, state.side, state.prices[index()], state.fee);
   }
   input.addEventListener('input', () => {
     const digits = input.value.replace(/[^\d]/g, '');
@@ -103,7 +104,7 @@ export function initTrade(host) {
   go.addEventListener('click', () => {
     if (state.market < 0 || lots < 1) return;
     const code = (state.side === 'buy' ? 0 : 3) + index();
-    window.aoeBuildings?.command(13, code, state.market, quote(state.side, state.prices[index()], lots, state.stock[index()], state.gold).lots || lots);
+    window.aoeBuildings?.command(13, code, state.market, quote(state.side, state.prices[index()], lots, state.stock[index()], state.gold, state.fee).lots || lots);
     status.textContent = `Ordered: ${state.side} ${state.res}.`;
   });
   return {
@@ -111,6 +112,8 @@ export function initTrade(host) {
     update(report, stock) {
       const market = Number.isFinite(report[0]) ? report[0] : -1;
       state.market = market; state.prices = [asNumber(report[1]) || 100, asNumber(report[2]) || 100, asNumber(report[3]) || 100];
+      const guilds = window.aoeBuildings?.techs?.findIndex(tech => tech.label.split(' · ')[0] === 'Guilds') ?? -1;
+      state.fee = guilds >= 0 && report[4 + guilds * 2] === 3 ? RULES.guildsFee : RULES.fee;
       state.stock = [asNumber(stock[0]), asNumber(stock[1]), asNumber(stock[3])]; state.gold = asNumber(stock[2]);
       render();
     },
