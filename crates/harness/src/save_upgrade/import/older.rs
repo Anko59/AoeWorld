@@ -12,13 +12,18 @@ use std::{cell::Cell, fmt};
 /// variant with fields goes by the name of its enum.
 type Field = (u16, &'static str, &'static str, &'static [u8]);
 
-const NEW_FIELDS: [Field; 3] = [
+const NEW_FIELDS: [Field; 5] = [
     (84, "WorldSnapshot", "camps", &[0]),
     // No order given yet, and none open.
     (86, "WorldSnapshot", "army_orders", &[0, 0]),
     // The game counts a finished building without a tick as new.
     (87, "BuildingRecord", "upkeep_from", &[0]),
+    // Nothing owed for old buildings yet, and no wood short.
+    (87, "PlayerEconomy", "wood_remainder", &[0]),
+    (87, "PlayerEconomy", "wood_short_seconds", &[0]),
 ];
+/// Unit codes written as plain numbers instead of as a unit kind.
+const UNIT_CODES: [(&str, &str); 1] = [("ArmyLine", "kind")];
 /// Tables with one row per built-in unit kind, and their row for a new kind.
 const UNIT_TABLES: [(&str, &str, &[u8]); 1] = [("CivilisationRules", "units", &[0])];
 /// `(version, code)` of each built-in unit kind added: the imported kinds
@@ -408,6 +413,13 @@ impl<'de, A: SeqAccess<'de>> SeqAccess<'de> for Fields<'_, A> {
         self.fields = rest;
         if let Some(bytes) = self.changes.missing(self.owner, field) {
             return empty(seed, bytes).map(Some);
+        }
+        if UNIT_CODES.contains(&(self.owner, *field)) {
+            let Some(old) = self.inner.next_element()? else {
+                return Ok(None);
+            };
+            let code = de::value::U16Deserializer::new(self.changes.unit_code(old));
+            return seed.deserialize(code).map(Some);
         }
         self.inner.next_element_seed(Older {
             rows: self.changes.rows(self.owner, field),

@@ -159,6 +159,7 @@ mod shapes {
     pub struct Old {
         pub kinds: Vec<u16>,
         pub rules: (u8, Vec<Option<u8>>),
+        pub economy: (u64, u32),
         pub building: (u8, Option<u8>),
         pub conquests: u8,
         pub offers: u16,
@@ -168,6 +169,7 @@ mod shapes {
     pub struct WorldSnapshot {
         pub kinds: Vec<aoe_core::UnitKind>,
         pub rules: CivilisationRules,
+        pub economy: PlayerEconomy,
         pub building: BuildingRecord,
         pub conquests: u8,
         pub camps: BTreeMap<u8, u8>,
@@ -178,6 +180,13 @@ mod shapes {
     pub struct CivilisationRules {
         pub id: u8,
         pub units: Vec<Option<u8>>,
+    }
+    #[derive(Debug, Deserialize, PartialEq, Serialize)]
+    pub struct PlayerEconomy {
+        pub upkeep_slow_ticks: u64,
+        pub wood_remainder: u32,
+        pub wood_short_seconds: u8,
+        pub population_cap: u32,
     }
     #[derive(Debug, Deserialize, PartialEq, Serialize)]
     pub struct BuildingRecord {
@@ -196,6 +205,7 @@ fn an_older_save_gets_the_new_fields_and_its_imported_units_keep_their_kind() {
     let old = postcard::to_allocvec(&shapes::Old {
         kinds: vec![0, 72, 73, 127, 392],
         rules: (9, vec![Some(4); 73]),
+        economy: (3, 200),
         building: (5, Some(7)),
         conquests: 6,
         offers: 300,
@@ -216,6 +226,12 @@ fn an_older_save_gets_the_new_fields_and_its_imported_units_keep_their_kind() {
             UnitKind::from_imported_land(319).unwrap(),
         ],
         rules: shapes::CivilisationRules { id: 9, units },
+        economy: shapes::PlayerEconomy {
+            upkeep_slow_ticks: 3,
+            wood_remainder: 0,
+            wood_short_seconds: 0,
+            population_cap: 200,
+        },
         building: shapes::BuildingRecord {
             farm_reseeds: 5,
             rally: Some(7),
@@ -228,8 +244,29 @@ fn an_older_save_gets_the_new_fields_and_its_imported_units_keep_their_kind() {
     };
     assert_eq!(new, expected);
     // 127 needs a second byte as 128; the new row takes one, the camps one, the
-    // army orders two and the wood bill one.
+    // army orders two, the wood bill of a building one and that of a player two.
     let current = postcard::to_allocvec(&new).unwrap();
-    assert_eq!(changes.added(), 6);
-    assert_eq!(current.len(), old.len() + 6);
+    assert_eq!(changes.added(), 8);
+    assert_eq!(current.len(), old.len() + 8);
+}
+
+#[test]
+fn an_open_army_order_keeps_its_imported_units() {
+    use super::older::{Changes, Older};
+    use aoe_core::{ArmyLine, UnitKind};
+    use serde::Deserialize;
+    let line = |kind| ArmyLine {
+        kind,
+        wanted: 40,
+        trained: 3,
+        queued: 5,
+    };
+    let old = postcard::to_allocvec(&[line(4), line(73), line(127)]).unwrap();
+    let imported = |slot| line(UnitKind::from_imported_land(slot).unwrap() as u16);
+    let changes = Changes::since(87);
+    let mut reader = postcard::Deserializer::from_bytes(&old);
+    let new = <[ArmyLine; 3]>::deserialize(Older::new(&mut reader, &changes)).unwrap();
+    assert_eq!(new, [line(4), imported(0), imported(54)]);
+    // 127 needs a second byte as 128.
+    assert_eq!(changes.added(), 1);
 }
