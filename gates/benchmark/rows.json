@@ -177,6 +177,7 @@
   {"path": "counters.builders_carried_on", "label": "Builders going on to the next foundation instead of standing idle", "kind": "effect", "better": "neither"},
   {"path": "counters.idle_hands_sent", "label": "idle villagers of a person sent to an unfinished foundation nearby", "kind": "effect", "better": "neither"},
   {"path": "counters.sites_to_vassal", "label": "foundations nobody was near, taken over by the Vassal of the land", "kind": "effect", "better": "neither"},
+  {"path": "counters.war_camps", "label": "war camps players laid out themselves and keep", "kind": "effect", "better": "neither"},
   {"path": "counters.column_proposals", "label": "Columns deciding together before movement", "kind": "effect", "better": "neither"},
   {"path": "counters.radial_visits", "label": "AI town visits using nearest centre jurisdiction", "kind": "effect", "better": "neither"},
   {"path": "counters.ai_plans", "label": "AI Vassal plans completed with weighted road search", "kind": "effect", "better": "neither"},

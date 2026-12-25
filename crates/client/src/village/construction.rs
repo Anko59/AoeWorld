@@ -3,6 +3,7 @@ use super::{Client, orders::send, owner};
 use crate::{building_ui, playground::game::map};
 use aoe_core::{EntityId, ScreenPoint, TileCoord, TileRect};
 pub(crate) mod compound;
+pub(crate) mod editor;
 pub(crate) mod preview;
 pub(crate) mod strategic;
 
@@ -70,9 +71,12 @@ pub(super) fn enabled(client: &Client, kind: BuildingKind, count: u32) -> bool {
 
 #[inline(never)]
 pub(super) fn arm(client: &mut Client, kind: BuildingKind) {
-    if !enabled(client, kind, 1) {
-        return;
+    if enabled(client, kind, 1) {
+        arm_ready(client, kind);
     }
+}
+
+fn arm_ready(client: &mut Client, kind: BuildingKind) {
     client.village.garrison_cursor = false;
     client.village.far_placement = crate::playground::game::strategic::active(client);
     client.village.placement = Some(kind);
@@ -82,6 +86,7 @@ pub(super) fn arm(client: &mut Client, kind: BuildingKind) {
     client.village.clear_move_cursor();
     client.village.unload_cursor = false;
     let _ = client.canvas.set_attribute("data-order-mode", "build");
+    let _ = client.canvas.remove_attribute("data-camp");
 }
 
 /// Ends a placement and every other armed cursor with the one on the screen.

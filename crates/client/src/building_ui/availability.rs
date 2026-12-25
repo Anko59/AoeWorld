@@ -67,6 +67,16 @@ impl BuildMenu {
     }
 }
 
+/// Whether the age and the buildings `kind` needs are there, whatever it costs.
+pub(crate) fn unlocked(kind: BuildingKind, completed: u32, age: Age) -> bool {
+    let rule = rules(kind);
+    rule.buildable
+        && age as u8 >= rule.age
+        && rule
+            .requires
+            .is_none_or(|required| completed & (1 << required as u8) != 0)
+}
+
 pub(super) fn stock_build_enabled(
     kind: BuildingKind,
     stockpile: Stockpile,
@@ -75,15 +85,10 @@ pub(super) fn stock_build_enabled(
     researched: u128,
     count: u32,
 ) -> bool {
-    let rule = rules(kind);
-    if !rule.buildable
-        || (age as u8) < rule.age
-        || rule
-            .requires
-            .is_some_and(|required| completed & (1 << required as u8) == 0)
-    {
+    if !unlocked(kind, completed, age) {
         return false;
     }
+    let rule = rules(kind);
     let Some(native) = sim::BuildingKind::from_code(kind as u8) else {
         return false;
     };

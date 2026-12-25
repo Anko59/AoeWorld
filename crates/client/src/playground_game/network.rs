@@ -315,6 +315,7 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                 );
                 client.village.tick = tick.0;
                 client.village.pending_training.observe(tick.0);
+                village::construction::compound::send_rest(&mut client);
                 for player in changed_players {
                     client.village.players.retain(|p| p.player != player.player);
                     client.village.players.push(player);
@@ -382,6 +383,9 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
             }
             // A camera request advances the revision while the prior view drains.
             Ok(GameplayServerMessage::Diplomacy(_) | GameplayServerMessage::Relics(_)) => {}
+            Ok(GameplayServerMessage::Camps(camps)) => {
+                village::construction::editor::sync(&mut client, camps);
+            }
             Ok(GameplayServerMessage::HierarchyAlerts {
                 revision, alerts, ..
             }) => alerts::hierarchy(&mut client, revision, &alerts),

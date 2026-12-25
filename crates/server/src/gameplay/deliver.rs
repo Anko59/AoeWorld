@@ -312,6 +312,24 @@ fn deliver_session(
             return (applied, failed);
         }
     }
+    let same = match (&session.resident_camps, &build.camps) {
+        (Some(held), Some(now)) => std::sync::Arc::ptr_eq(held, now),
+        (None, None) => true,
+        _ => false,
+    };
+    if !same {
+        let camps = build.camps.as_deref().cloned().unwrap_or_default();
+        if send(
+            session,
+            GameplayServerMessage::Camps(camps),
+            &mut failed,
+            id,
+        ) {
+            session.resident_camps.clone_from(&build.camps);
+        } else {
+            return (applied, failed);
+        }
+    }
     if session.resident_relics != build.relics {
         let view = build.relics.clone().unwrap_or(aoe_protocol::RelicView {
             revision: build.revision,

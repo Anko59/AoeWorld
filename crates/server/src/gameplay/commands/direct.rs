@@ -1,3 +1,4 @@
+//! Orders that are queued as they arrive.
 use super::{GameplayService, PendingAction};
 use aoe_protocol::GameplayClientMessage;
 
@@ -44,6 +45,31 @@ pub(super) async fn dispatch(
                 market,
                 resource,
                 amount,
+            },
+        ),
+        GameplayClientMessage::RelicOrder { sequence, action } => {
+            (sequence, PendingAction::Relic(action))
+        }
+        GameplayClientMessage::CampOrder {
+            sequence,
+            index,
+            camp,
+        } => (sequence, PendingAction::Camp { index, camp }),
+        GameplayClientMessage::BuildGateOrder {
+            sequence,
+            builder_ids,
+            kind,
+            origin,
+            vertical,
+            queued,
+        } => (
+            sequence,
+            PendingAction::BuildGate {
+                builder_ids,
+                kind,
+                origin,
+                vertical,
+                queued,
             },
         ),
         _ => return,

@@ -397,6 +397,23 @@ pub enum ClientMessage {
     Watch {
         player: PlayerId,
     },
+    /// Keeps `camp` as the player's war camp number `index`, one past the last
+    /// for a new one. None takes that camp away.
+    CampOrder {
+        sequence: u64,
+        index: u8,
+        camp: Option<aoe_core::Camp>,
+    },
+    /// Build a gate from `origin` along y when `vertical`, else along x.
+    BuildGateOrder {
+        sequence: u64,
+        #[serde(deserialize_with = "economy::bounded_builders")]
+        builder_ids: Vec<EntityId>,
+        kind: BuildingKind,
+        origin: TileCoord,
+        vertical: bool,
+        queued: bool,
+    },
 }
 
 pub const MAX_TRAIN_BATCH: usize = 5;

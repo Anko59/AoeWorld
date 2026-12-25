@@ -190,4 +190,15 @@ pub(super) enum PendingAction {
         body: aoe_core::MatchChatBody,
     },
     AlliedVictory(bool),
+    Camp {
+        index: u8,
+        camp: Option<aoe_core::Camp>,
+    },
+    BuildGate {
+        builder_ids: Vec<EntityId>,
+        kind: aoe_protocol::BuildingKind,
+        origin: aoe_core::TileCoord,
+        vertical: bool,
+        queued: bool,
+    },
 }
