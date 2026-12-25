@@ -74,3 +74,17 @@ async fn webgpu_instance_uploads_retain_equal_packets_and_rewrite_reallocated_st
     assert!(uploads(&observer, true).is_empty());
     renderer.device.destroy();
 }
+
+#[wasm_bindgen_test]
+fn a_change_in_any_byte_of_a_packet_is_found() {
+    const STRIDE: usize = std::mem::size_of::<Sprite>();
+    let old = [7_u8; 3 * STRIDE];
+    let mut upload = InstanceUpload::default();
+    upload.commit(&old, 0..old.len());
+    assert!(upload.changed(&old).is_empty());
+    for at in STRIDE..2 * STRIDE {
+        let mut new = old;
+        new[at] = 8;
+        assert_eq!(upload.changed(&new), STRIDE..2 * STRIDE, "byte {at}");
+    }
+}
