@@ -39,7 +39,7 @@ pub struct Plan {
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Errand {
     pub site: TileRect,
-    /// Tick of the order, or of the last decision that saw him at work.
+    /// Tick of the order.
     pub since: u64,
 }
 
@@ -122,7 +122,7 @@ pub struct Blackboard {
     pub plans: Vec<Plan>,
     /// farm id -> farmer id
     pub farmers: BTreeMap<u32, u32>,
-    /// villager id -> the build he is walking to or working on
+    /// villager id -> the build he is walking to
     pub builders: BTreeMap<u32, Errand>,
     /// villager id -> ground he did not reach in time: others go there first
     pub gave_up: BTreeMap<u32, TileRect>,

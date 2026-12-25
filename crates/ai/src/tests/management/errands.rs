@@ -130,6 +130,21 @@ fn a_builder_who_never_arrives_gives_up_his_site_after_a_minute() {
     assert!(!realm.board.builders.contains_key(&1));
 }
 
+/// The game sends a builder who cannot reach his site on to another one
+/// without an order. The first must not wait for him while he builds there.
+#[test]
+fn a_builder_working_elsewhere_does_not_hold_his_first_site() {
+    for task in [UnitTask::Building, UnitTask::Seeding] {
+        let mut realm = stalled(&[(700, (100, 50))]);
+        send(&mut realm, 700);
+        after(&mut realm, 10);
+        realm.world.units[0] = with_task(unit(1, (60, 80)), task);
+        constructor::step(&mut realm.ctx()).unwrap();
+        assert_eq!(restaffed(&realm), vec![(vec![2], 700)]);
+        assert!(!realm.board.builders.contains_key(&1));
+    }
+}
+
 #[test]
 fn a_refused_order_frees_the_builder_at_once() {
     let mut realm = stalled(&[(700, (100, 50))]);

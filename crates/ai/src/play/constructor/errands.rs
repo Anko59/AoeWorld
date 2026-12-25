@@ -43,23 +43,22 @@ pub(crate) fn record(ctx: &mut Context<'_>, order: &Order, workers: &[u32]) {
     }
 }
 
-/// End the errands that are over: the villager is dead or does something else,
-/// the site is finished or gone, or he did not get there in time.
+/// End the errands that are over: the villager is dead, builds (here or where
+/// the game sent him on to) or does something else, the site is finished or
+/// gone, or he did not get there in time.
 pub(super) fn refresh(ctx: &mut Context<'_>) {
     let (tick, hz) = (ctx.tick, ctx.hz());
     let mut before = std::mem::take(&mut ctx.board.builders);
     for villager in &ctx.villagers {
-        let Some(mut errand) = before.remove(&villager.id) else {
+        let Some(errand) = before.remove(&villager.id) else {
             continue;
         };
         if !villager.alive {
             continue;
         }
         let waited = tick.saturating_sub(errand.since);
-        if matches!(villager.task, UnitTask::Building | UnitTask::Seeding) {
-            errand.since = tick;
-        } else if waited >= SETTLE_SECONDS * hz {
-            // Idle, or hired for other work: he is not on his way any more.
+        if waited >= SETTLE_SECONDS * hz {
+            // At work, idle or hired: he is not on his way any more.
             if villager.task != UnitTask::Moving
                 || villager.gathering.is_some()
                 || !unfinished(&ctx.buildings, errand.site)
