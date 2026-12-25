@@ -14,6 +14,7 @@ import random
 
 SPREAD = 0.05  # how much the true strength differs between AIs (one standard deviation)
 START = 0.009  # variance of a seat's fitness from its start
+SAVED_START = 0.015  # the same in a game that goes on from the end of another: some realms are far ahead there
 LUCK = 0.024  # variance left when AI and start are known; the map itself adds next to nothing
 # What a game of each setting, its size and its minutes, says: how much of a difference in strength shows there, the
 # variance of one fitness, its core-seconds, and its lasting error: how far such games judge the same AI wrongly every
@@ -24,6 +25,9 @@ LUCK = 0.024  # variance left when AI and start are known; the map itself adds n
 SETTINGS = {
     "duel": (2.5, 0.48, 96, 0.1), "ffa4": (2.0, 0.12, 199, 0.08), "ffa8": (1.5, 0.06, 350, 0.052),
     "ffa20-60": (0.77, 0.014, 490, 0.048), "ffa20-90": (1.0, 0.02, 730, 0.029), "ffa20-150": (1.0, LUCK, 1240, 0.015),
+    # On from the end of an earlier game, 60 minutes more. In 139 games of twenty the place at minute 60 and luck decided most
+    # of the end: of an AI's strength a quarter of what the whole game shows was left, from minute 90 on nothing.
+    "ffa20-60-save": (0.2, 0.033, 900, 0.04), "ffa50-60-save": (0.2, 0.02, 4000, 0.03),
     "ffa50-90": (0.65, 0.01, 4000, 0.025), "ffa50-150": (0.65, 0.01, 7000, 0.0),
 }
 BIGGEST = "ffa50-150"  # what all others are judged by: nearest to the games the AIs are meant for
@@ -49,11 +53,17 @@ def setting(game):
     if game["stage"] in SETTINGS:
         return game["stage"]
     minutes = game.get("planned") or (150 if game.get("ended") == "won" else game.get("game_minutes") or game.get("minutes") or 90)
-    return min((name for name in SETTINGS if name.startswith(game["stage"] + "-")), key=lambda name: abs(length(name) - minutes))
+    kinds = [name for name in SETTINGS if name.startswith(game["stage"] + "-") and saved(name) == bool(game.get("from_minute"))]
+    return min(kinds, key=lambda name: abs(length(name) - minutes))
 
 
 def length(name):
     return int(name.split("-")[1])
+
+
+def saved(name):
+    """Whether games of this setting go on from the end of an earlier one."""
+    return name.endswith("-save")
 
 
 def scores(fitness):
@@ -118,8 +128,8 @@ class Estimate:
                     for i, value in row.items():
                         whole[2][i] = whole[2].get(i, 0.0) + value
         for count, total, row, kind in starts.values():  # the start's own luck, taken out
-            luck = self.settings[kind][1]
-            self.add(kind, row, total, -START / (luck + count * START) / luck)
+            luck, start = self.settings[kind][1], SAVED_START if saved(kind) else START
+            self.add(kind, row, total, -start / (luck + count * start) / luck)
         self.solve()
 
     def rows(self, kind, names):
@@ -229,10 +239,13 @@ def seats(estimate, among, draws, chance, count=20, always=()):
 
 def next_setting(found, basis, able, chance, number):
     """The setting of the next series, of those that are possible now (`able`): the biggest games until there are enough
-    to learn from, every eighth series (`number`) any, else the one that tells most for its time (`gains`)."""
+    to learn from, then each kind that never was played, every eighth series (`number`) any, else the one that tells most
+    for its time (`gains`)."""
     able = [kind for kind in found if kind in able]
     if BIGGEST in able and basis.get(BIGGEST, {"games": 0})["games"] < KNOWN:
         return BIGGEST
+    if new := [kind for kind in able if not basis.get(kind, {"games": 0})["games"]]:
+        return new[0]
     return chance.choice(able) if number % EXPLORE == 0 else max(able, key=found.get)
 
 

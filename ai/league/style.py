@@ -35,7 +35,7 @@ SMALL_GAME = 40.0  # minutes after which a late event counts as "not in this gam
 
 def whole(game):
     """Whether a game had all the parts in which `apart` compares AIs: large, and as long or won before."""
-    return game["stage"] == "ffa20" and (game["game_minutes"] >= PARTS[-1][1] - 1 or game["ended"] == "won")
+    return game["stage"] == "ffa20" and not game.get("from_minute") and (game["game_minutes"] >= PARTS[-1][1] - 1 or game["ended"] == "won")
 
 
 def branch(kind):
@@ -72,7 +72,7 @@ def fine(series, seat, tick_hz):
 def measure(series, seat, tick_hz):
     """The style of one seat in one game: every number in 0..1, but for the fine ones."""
     minutes = [(row["tick"] / tick_hz / 60, row["seats"][seat]) for row in series]
-    minutes = [entry for entry in minutes if entry[0] <= WINDOW]
+    minutes = [entry for entry in minutes if entry[0] <= WINDOW] or minutes  # one that goes on from a save has only later ones
     first, army = {}, dict.fromkeys(ARMY, 0)
     soldiers = villagers = walls = homes = 0
     managers = dict.fromkeys(MANAGERS, 0)

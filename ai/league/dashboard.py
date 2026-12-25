@@ -34,7 +34,7 @@ def game_row(game):
     row = {
         "id": game["id"], "round": game["round"], "finished": game["finished_at"], "stage": game["stage"],
         "purpose": game["purpose"],
-        "map": {"name": game["arena"], "water": bool(game.get("water"))}, "seats": game["seats"], "places": game["places"],
+        "map": {"name": game["arena"], "water": bool(game.get("water"))}, "from_minute": game.get("from_minute", 0), "seats": game["seats"], "places": game["places"],
         "end": "last_standing" if game["ended"] == "won" else "cap",
         "game_minutes": game["game_minutes"], "failed": game["failed"],
     }
@@ -79,7 +79,7 @@ def limits(league):
 def settings_told(league):
     """Every kind of ranked game, what it tells, and whether that was learned from games or is still a guess."""
     found = getattr(league, "gains", {})
-    return [{"setting": kind, "realms": games.STAGES[kind.split("-")[0]]["seats"], "minutes": pick.length(kind) if "-" in kind else None,
+    return [{"setting": kind, "realms": games.STAGES[kind.split("-")[0]]["seats"], "minutes": pick.length(kind) if "-" in kind else None, "from_save": pick.saved(kind),
              "core_seconds": round(seconds), "shows": round(shown, 2), "lasting_error": round(error, 3), "gain": round(found[kind] * 1e6, 2) if kind in found else None,
              **league.basis.get(kind, {})} for kind, (shown, _, seconds, error) in league.settings.items()]
 
@@ -90,7 +90,7 @@ def by_kind(league):
     for game in league.games:
         if game["stage"] not in pick.GAMES_PER_MAP or game["purpose"] != "league":
             continue
-        kind = f"{'water' if game.get('water') else 'land'}-{len(game['seats'])}"
+        kind = f"{'water' if game.get('water') else 'land'}-{'save' if game.get('from_minute') else len(game['seats'])}"
         even = sum(game["fitness"]) / len(game["fitness"]) or 1
         for name, own in zip(game["seats"], game["fitness"]):
             row = out.setdefault(name, {}).setdefault(kind, [0, 0.0, 0.0])

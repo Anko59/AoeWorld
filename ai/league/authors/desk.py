@@ -8,7 +8,7 @@ def losses(league, name, most=4):
     mine = [g for g in league.games if name in g["seats"]]
     lost = [g for g in mine if g["places"][g["seats"].index(name)] > 1][-most:]
     return "\n\n".join(
-        f"Game {g['id']}, {g['stage']} on {g['arena']}, realm {g['seats'].index(name)}, place {g['places'][g['seats'].index(name)]} of {len(g['seats'])}, "
+        f"Game {g['id']}, {g['stage']} on {g['arena']}, realm {games.realm(g, g['seats'].index(name))}, place {g['places'][g['seats'].index(name)]} of {len(g['seats'])}, "
         f"against {', '.join(sorted({n for n in g['seats'] if n != name}))}\n"
         + games.story(g["id"], g["seats"].index(name)) for g in lost)
 
@@ -39,7 +39,7 @@ def tell(game, row, me, mutator):
         f"the best other {max(f for i, f in enumerate(row['fitness']) if i != seat):.2f}, after {row['game_minutes']} minutes "
         f"({'somebody won' if row['ended'] == 'won' else 'time limit'}) on {row['arena']} "
         f"against {', '.join(n for n in row['seats'] if n != me)}.",
-        f"You were realm {seat} of game {row['id']}: ask it with `tool query` and `tool state`.",
+        f"You were realm {games.realm(row, seat)} of game {row['id']}: ask it with `tool query` and `tool state`.",
         f"Computing: {row['cpu_us'][seat]} microseconds per decision.",
     ]
     if mutator.job.get("plays"):
