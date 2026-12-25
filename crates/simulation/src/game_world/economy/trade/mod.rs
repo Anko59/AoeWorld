@@ -155,7 +155,7 @@ impl GameWorld {
         RETRY_TICKS
     }
 
-    /// Start a freshly trained or restored trader shuttling from `home`.
+    /// Start a freshly trained trader shuttling from `home`.
     pub(crate) fn begin_trade(&mut self, unit: EntityId, home: EntityId) {
         self.begin_trade_to(unit, home, None);
     }
@@ -288,28 +288,6 @@ impl GameWorld {
         self.agenda.cancel(Phase::Trade, id);
         if let Some(&index) = self.lookup.get(&id) {
             self.units[index].state.carried = None;
-        }
-    }
-
-    /// For a save that names no runs: every living trader restarts from the
-    /// nearest own building of its kind, or waits for one: its own id is no building.
-    pub(crate) fn rebind_trade_units(&mut self) {
-        let traders: Vec<_> = self
-            .units
-            .iter()
-            .filter(|u| u.state.hp > 0 && u.state.kind.is_trader())
-            .map(|u| {
-                (
-                    u.state.id,
-                    u.state.player,
-                    u.state.kind,
-                    u.state.position.tile_floor(),
-                )
-            })
-            .collect();
-        for (id, player, kind, at) in traders {
-            let home = self.nearest_trade_home(player, kind, at);
-            self.begin_trade(id, home.unwrap_or(id));
         }
     }
 

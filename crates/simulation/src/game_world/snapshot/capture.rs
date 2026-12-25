@@ -131,7 +131,7 @@ impl GameWorld {
             formations: self.formation_records(),
             animals: self.animal_records(),
             carcasses: self.carcass_records(),
-            trades: Some(self.trade_records()),
+            trades: self.trade_records(),
             vassal_released: self.vassal_releases(),
             graze_steps: self.wildlife_graze_steps(),
             relics: self.relics.clone(),

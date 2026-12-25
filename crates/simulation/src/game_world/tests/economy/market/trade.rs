@@ -250,16 +250,17 @@ fn a_loaded_cart_between_two_markets_keeps_its_load_and_is_paid() {
     assert_eq!(stock(&loaded).2, leg);
 }
 
-/// A save from before routes were kept does not say who was stopped.
+/// So an older save is converted, which names no route.
 #[test]
-fn a_loaded_cart_of_an_older_save_starts_from_its_nearest_market() {
-    let (mut saved, a, _) = feudal_world_with_markets(60);
+fn a_loaded_cart_whose_run_starts_at_itself_finds_a_market() {
+    let (mut saved, a, _) = feudal_world_with_markets(40);
     let cart = train_cart(&mut saved, a);
     let mut snapshot = saved.snapshot([0; 32]).unwrap();
-    snapshot.trades = None;
+    snapshot.trades[0].from = cart;
     let mut loaded = world();
     loaded
         .restore_snapshot(&snapshot, [0; 32], &|| false)
         .unwrap();
-    assert_eq!(loaded.economy.trade[&cart].from, a);
+    set_stock(&mut loaded, 0, 0, 0, 0);
+    assert!(earns(&mut loaded, 9000), "the cart never traded again");
 }

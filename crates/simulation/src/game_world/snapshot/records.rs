@@ -53,8 +53,8 @@ pub struct WorldSnapshot {
     /// Dead animals with meat left.
     pub carcasses: Vec<CarcassRecord>,
     /// Trade Carts and Cogs on a route; the others stand where their owner stopped
-    /// them. Absent in a save from before it was kept: every trader starts again.
-    pub trades: Option<Vec<TradeRecord>>,
+    /// them. A run from the trader itself starts at a Market or Dock of its owner.
+    pub trades: Vec<TradeRecord>,
     /// Soldiers their owner took from a Vassal, who leaves them alone from then on.
     pub vassal_released: Vec<EntityId>,
     pub(crate) graze_steps: u64,

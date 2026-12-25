@@ -223,10 +223,7 @@ impl GameWorld {
         self.order_diagnostics.restoring_jobs = false;
         self.resume_engagements(&snapshot.units);
         self.stagger_restored_routes();
-        match &snapshot.trades {
-            Some(runs) => self.restore_trades(runs),
-            None => self.rebind_trade_units(),
-        }
+        self.restore_trades(&snapshot.trades);
         self.restore_vassal_releases(&snapshot.vassal_released);
         self.combat
             .records

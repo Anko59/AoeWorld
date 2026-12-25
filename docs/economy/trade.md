@@ -28,7 +28,7 @@ Cog rate.
   `client.trade(unit, building)`) starts it again from that building.
 - A save keeps each run with its load, and a trader without a run stands still
   after a load (`trade/saved.rs`). A save older than snapshot 89 names no runs:
-  every trader restarts from its nearest own building (`rebind_trade_units`).
+  its conversion (`make save-upgrade`) starts every trader again from an own building.
 - Caravan makes Trade Carts and Trade Cogs move 20% faster (DE help text: "Trade Units move +20% faster"),
   through the technology speed rows (`TechTarget::Trade` in `research/generic_effects.rs`).
 
