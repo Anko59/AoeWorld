@@ -292,13 +292,22 @@ fn the_wasm_check_compiles_the_test_targets_of_every_wasm_package() {
 }
 
 #[test]
-fn workspace_test_builds_never_exceed_two_compiler_jobs() {
-    use super::capped_jobs;
-    assert_eq!(capped_jobs(None), 2);
-    assert_eq!(capped_jobs(Some("4")), 2);
-    assert_eq!(capped_jobs(Some("1")), 1);
-    assert_eq!(capped_jobs(Some("0")), 1);
-    assert_eq!(capped_jobs(Some("many")), 2);
+fn compiler_jobs_fit_the_memory_limit_of_the_container() {
+    use super::build_jobs;
+    // 4 GiB, the shared cap, and no known limit: two jobs, one when aoe-harness is built.
+    for limit in [Some(4), None] {
+        assert_eq!(build_jobs(None, limit, false), 2);
+        assert_eq!(build_jobs(Some("4"), limit, false), 2);
+        assert_eq!(build_jobs(Some("1"), limit, false), 1);
+        assert_eq!(build_jobs(Some("0"), limit, false), 1);
+        assert_eq!(build_jobs(Some("many"), limit, false), 2);
+        assert_eq!(build_jobs(Some("4"), limit, true), 1);
+    }
+    // The hosted runner's container; the inherited number stays the upper bound.
+    assert_eq!(build_jobs(Some("4"), Some(12), true), 3);
+    assert_eq!(build_jobs(Some("4"), Some(12), false), 4);
+    assert_eq!(build_jobs(Some("1"), Some(12), true), 1);
+    assert_eq!(build_jobs(Some("4"), Some(1), true), 1);
 }
 
 #[test]
@@ -421,11 +430,11 @@ fn a_hung_test_is_ended_by_a_per_test_limit_between_the_slowest_test_and_the_bud
 }
 
 #[test]
-fn builds_including_the_harness_use_one_compiler_job() {
+fn builds_including_the_harness_use_its_compiler_jobs() {
     use super::selection_build_jobs;
     let harness = ["aoe-core".to_owned(), "aoe-harness".to_owned()];
-    assert_eq!(selection_build_jobs(&harness), "1");
-    assert_eq!(super::whole_workspace_unit_jobs(), "1");
+    assert_eq!(selection_build_jobs(&harness), super::jobs_here(true));
+    assert_eq!(super::whole_workspace_unit_jobs(), super::jobs_here(true));
     let make = fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../make/jobs.mk"),
     )

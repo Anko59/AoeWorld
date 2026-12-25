@@ -40,40 +40,44 @@ pub(crate) fn run_in(root: &Path, environment: &[(&str, &str)]) -> Result<(), Pr
     process::run_in(root, "cargo", &args, &environment, UNIT_BUDGET)
 }
 
-/// Three heavy compilers exceeded 4 GiB on exhaustive and nightly builds (#734).
-/// Builds including aoe-harness need the tighter limit below, even for coverage.
-const WORKSPACE_BUILD_JOBS: usize = 2;
-
-/// The inherited `CARGO_BUILD_JOBS`, capped at [`WORKSPACE_BUILD_JOBS`].
-pub(crate) fn workspace_build_jobs() -> String {
-    capped_jobs(std::env::var("CARGO_BUILD_JOBS").ok().as_deref()).to_string()
-}
-
-/// Compiler processes for a selected unit run. The aoe-harness test binary
-/// and its non-test twin no longer fit the 4 GiB container cap side by side
-/// (#1405: two jobs peaked at 4.29 GB and were OOM-killed with only
-/// aoe-harness selected; one job peaked at 3.5 GB), so a selection holding it
-/// builds one crate at a time.
-fn selection_build_jobs(packages: &[String]) -> String {
-    if packages.iter().any(|package| package == "aoe-harness") {
-        "1".to_owned()
-    } else {
-        workspace_build_jobs()
-    }
-}
-
-/// The whole-workspace unit run (a protected path such as the Makefile selects
-/// every crate) always holds aoe-harness, so it builds one crate at a time too:
-/// with two jobs it was OOM-killed at the cap in CI and locally (#1488).
-fn whole_workspace_unit_jobs() -> String {
-    selection_build_jobs(&["aoe-harness".to_owned()])
-}
-
-fn capped_jobs(inherited: Option<&str>) -> usize {
+/// Compiler processes the memory limit of this container allows, at most the inherited
+/// `CARGO_BUILD_JOBS`. Every value was set by a kernel OOM kill at 4 GiB: three heavy
+/// compilers exceeded it on exhaustive and nightly builds (#734), so 2 GiB for each; the
+/// aoe-harness test binary and its non-test twin peaked at 4.29 GB side by side and one job at
+/// 3.5 GB (#1405, #1488), so 4 GiB for each job of a build holding aoe-harness. cargo shares
+/// the same number of threads between the compilers, so one job also generates code on one
+/// thread: a hosted runner's larger container (`gates/container-hosted.args`) gets more.
+fn build_jobs(inherited: Option<&str>, limit_gib: Option<u64>, harness: bool) -> usize {
+    const DEFAULT_GIB: u64 = 4;
+    let each = if harness { 4 } else { 2 };
+    let fits = (limit_gib.unwrap_or(DEFAULT_GIB) / each).max(1) as usize;
     let inherited = inherited.and_then(|jobs| jobs.parse::<usize>().ok());
-    inherited.map_or(WORKSPACE_BUILD_JOBS, |jobs| {
-        jobs.clamp(1, WORKSPACE_BUILD_JOBS)
-    })
+    inherited.unwrap_or(2).clamp(1, fits)
+}
+
+/// The memory limit of this container; `None` without a finite one (a process on the host).
+fn container_gib() -> Option<u64> {
+    let bytes = std::fs::read_to_string("/sys/fs/cgroup/memory.max").ok()?;
+    Some(bytes.trim().parse::<u64>().ok()? >> 30)
+}
+
+fn jobs_here(harness: bool) -> String {
+    let inherited = std::env::var("CARGO_BUILD_JOBS").ok();
+    build_jobs(inherited.as_deref(), container_gib(), harness).to_string()
+}
+
+pub(crate) fn workspace_build_jobs() -> String {
+    jobs_here(false)
+}
+
+fn selection_build_jobs(packages: &[String]) -> String {
+    jobs_here(packages.iter().any(|package| package == "aoe-harness"))
+}
+
+/// The whole-workspace unit run (a protected path such as the Makefile selects every crate)
+/// always holds aoe-harness.
+fn whole_workspace_unit_jobs() -> String {
+    jobs_here(true)
 }
 
 /// Budget of the source-qualification tier, which `test_unit` excludes. The
