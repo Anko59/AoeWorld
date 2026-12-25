@@ -145,7 +145,8 @@ The window then holds:
 `--count-twice` counts every slice in a second, separate play (`again`), and
 the comment says how many windows gave the same count. The CI job counts 20
 ticks wherever Valgrind is installed (its image has it), and twice on a push
-to `dev`, so every pull request's merge-base column carries the proof.
+to `dev`, so every pull request's merge-base column carries the proof. By hand,
+`make game-score-counted` plays `GAME_SCORE_ARGS` in an image that has Valgrind.
 
 Measured on the owner's Mac (arm64, OrbStack) on the `late` game of about 9,600
 units: 200 ticks took 17 s natively and 117 s under Valgrind with counting off.
