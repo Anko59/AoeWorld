@@ -6,8 +6,14 @@ use serde::{Deserialize, Serialize};
 
 const CREDITS_PER_FOOD_PER_HZ: u64 = 1_000_000;
 
-fn storage_credits(remaining: u16, threshold: u64) -> u64 {
-    u64::from(remaining.min(super::FARM_STORAGE_CAPACITY)) * threshold
+fn storage_credits(remaining: u16, store: u16, threshold: u64) -> u64 {
+    u64::from(remaining.min(store)) * threshold
+}
+
+/// The store a visit for `load` food draws on. A farmer who carries more than
+/// the store holds still fills up in one visit.
+fn visit_store(load: u16) -> u16 {
+    load.max(super::FARM_STORAGE_CAPACITY)
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Deserialize, Serialize)]
@@ -19,7 +25,10 @@ pub(crate) struct FarmProgress {
 impl FarmProgress {
     pub(crate) fn valid_at(self, tick: u64, tick_hz: u32, remaining: u16) -> bool {
         let threshold = u64::from(tick_hz) * CREDITS_PER_FOOD_PER_HZ;
-        self.last_tick <= tick && self.credits <= storage_credits(remaining, threshold)
+        // A visit leaves under one piece, or under the store it came for, so
+        // the ordinary store still bounds what stays.
+        let full = storage_credits(remaining, visit_store(0), threshold);
+        self.last_tick <= tick && self.credits <= full
     }
 
     pub(crate) fn retime(&mut self, at: impl Fn(u64) -> u64) {
@@ -35,12 +44,12 @@ pub(crate) struct FarmProduction {
 }
 
 impl FarmProduction {
-    fn ready_credits(&self, tick: u64, remaining: u16, threshold: u64) -> u64 {
+    fn ready_credits(&self, tick: u64, remaining: u16, store: u16, threshold: u64) -> u64 {
         let elapsed = tick.saturating_sub(self.progress.last_tick);
         self.progress
             .credits
             .saturating_add(elapsed.saturating_mul(self.rate))
-            .min(storage_credits(remaining, threshold))
+            .min(storage_credits(remaining, store, threshold))
     }
 
     pub(crate) fn update_hash(&self, hash: &mut blake3::Hasher) {
@@ -70,7 +79,8 @@ impl GameWorld {
         );
     }
 
-    pub(crate) fn farm_food_ready(&self, farm: EntityId) -> Option<u16> {
+    /// The food a visit for a load of `load` finds.
+    pub(crate) fn farm_food_ready(&self, farm: EntityId, load: u16) -> Option<u16> {
         let building = self.building(farm).filter(|b| b.is_complete())?;
         let remaining = building.food_remaining?;
         if building.kind == BuildingKind::FishTrap || remaining == 0 {
@@ -78,7 +88,9 @@ impl GameWorld {
         }
         let production = self.economy.farm_production.get(&farm)?;
         let threshold = u64::from(self.config.tick_hz) * CREDITS_PER_FOOD_PER_HZ;
-        Some((production.ready_credits(self.tick.0, remaining, threshold) / threshold) as u16)
+        let store = visit_store(load);
+        let ready = production.ready_credits(self.tick.0, remaining, store, threshold);
+        Some((ready / threshold) as u16)
     }
 
     /// Whether a complete field can give all the food it has left within so
@@ -118,7 +130,8 @@ impl GameWorld {
         } else {
             let threshold = u64::from(self.config.tick_hz) * CREDITS_PER_FOOD_PER_HZ;
             let production = self.economy.farm_production.get_mut(&farm)?;
-            let ready = production.ready_credits(self.tick.0, remaining, threshold);
+            let store = visit_store(requested);
+            let ready = production.ready_credits(self.tick.0, remaining, store, threshold);
             let take = requested.min((ready / threshold) as u16);
             production.progress = FarmProgress {
                 credits: ready - u64::from(take) * threshold,

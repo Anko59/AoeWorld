@@ -241,7 +241,11 @@ impl GameWorld {
                 task.phase = GatherPhase::Approaching;
                 task.approach_backoff = 0;
                 task.return_target = None;
-                task.credits = 0;
+                // Under a piece is the ordinary remainder. More is work done on
+                // an emptied tree, which counts at this one.
+                if task.credits < u64::from(self.config.tick_hz) * 1_000_000 {
+                    task.credits = 0;
+                }
                 task.retry_tick = 0;
                 if let Some(&index) = self.lookup.get(&id) {
                     self.units[index].state.task = UnitTask::Moving;
