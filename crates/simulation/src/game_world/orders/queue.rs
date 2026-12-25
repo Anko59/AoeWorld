@@ -333,7 +333,9 @@ impl GameWorld {
             return markers;
         }
         queue.map_or_else(Vec::new, |queue| {
+            // The way to an ordered target is part of the attack, not a leg.
             self.movement_order(id)
+                .filter(|_| !self.ordered_attack(id))
                 .map(|order| {
                     queue
                         .current
@@ -345,8 +347,18 @@ impl GameWorld {
         })
     }
 
+    /// An attack the player ordered, not a fight the unit picked by itself.
+    /// Queued legs wait behind it and start wherever it ends.
+    pub(crate) fn ordered_attack(&self, id: EntityId) -> bool {
+        self.combat
+            .attackers
+            .get(&id)
+            .is_some_and(|attack| attack.origin.is_none())
+    }
+
     pub(crate) fn queued_move_active(&self, id: EntityId) -> bool {
         self.movement_order(id).is_some()
+            || self.ordered_attack(id)
             || self.offensive_resume(id).is_some()
             || self
                 .lookup

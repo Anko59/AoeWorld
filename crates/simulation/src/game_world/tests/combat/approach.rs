@@ -189,3 +189,105 @@ fn a_foe_behind_a_wall_stays_refused_until_the_wall_has_a_hole() {
     w.remove_building(wall[5]);
     assert!(w.attack_spot_free(first, target));
 }
+
+/// A leg queued behind an ordered attack starts when the attack ends, however
+/// it ends, and never before.
+#[test]
+fn a_move_queued_behind_an_attack_starts_wherever_the_attack_ends() {
+    type End = fn(&mut GameWorld, EntityId, EntityId);
+    let killed: End = |w, target, _| w.issue_delete(PlayerId(1), &[target]).unwrap();
+    let blinded: End = |w, _, spotter| w.issue_delete(PlayerId(0), &[spotter]).unwrap();
+    let left: End = |_, _, _| {};
+    // How it ends, who attacks and from where, the target's place, and
+    // whether the fight still goes on two seconds later.
+    let cases = [
+        ("dead, in reach", UnitKind::Militia, 90, 91, true, killed),
+        ("dead, on the way", UnitKind::Militia, 70, 91, true, killed),
+        ("lost from sight", UnitKind::Archer, 70, 91, true, blinded),
+        ("unreachable", UnitKind::Militia, 100, 105, false, left),
+    ];
+    for (name, kind, from, to, lasting, end) in cases {
+        let mut w = water_world(true);
+        let attacker = w.spawn_kind(PlayerId(0), kind, at(from, 100)).unwrap();
+        let spotter = w.spawn_militia(PlayerId(0), at(92, 102)).unwrap();
+        let target = w.spawn_militia(PlayerId(1), at(to, 100)).unwrap();
+        // Another enemy in reach, beside his way, must not hold him back from
+        // the queued leg.
+        let bystander = w.spawn_militia(PlayerId(1), at(from - 1, 101)).unwrap();
+        let idle = aoe_core::CombatStance::NoAttack;
+        w.issue_stance(PlayerId(1), &[target, bystander], idle)
+            .unwrap();
+        w.issue_stance(PlayerId(0), &[spotter], idle).unwrap();
+        advance(&mut w, 1);
+        w.issue_attack_in_combat_phase(PlayerId(0), attacker, target)
+            .unwrap_or_else(|error| panic!("{name}: {error}"));
+        assert!(w.issue_queued_move(attacker, at(from, 80)).unwrap());
+        assert_eq!(w.move_destinations(attacker), [at(from, 80)], "{name}");
+        if lasting {
+            // Longer than a repath, so a new approach keeps the leg too.
+            advance(&mut w, 45);
+            assert_eq!(
+                w.unit(attacker).unwrap().attack_target,
+                Some(target),
+                "{name}: the attack goes first"
+            );
+            assert_eq!(w.move_destinations(attacker), [at(from, 80)], "{name}");
+        }
+        end(&mut w, target, spotter);
+        advance(&mut w, 1_500);
+        assert_eq!(w.unit(attacker).unwrap().position, at(from, 80), "{name}");
+        assert!(w.move_destinations(attacker).is_empty(), "{name}");
+    }
+}
+
+/// An order without shift replaces the attack and the legs behind it, also
+/// when it names the same target again.
+#[test]
+fn a_new_order_drops_the_moves_queued_behind_an_attack() {
+    type Order = fn(&mut GameWorld, EntityId, EntityId, EntityId);
+    let same: Order = |w, id, target, _| {
+        w.issue_player_attack(PlayerId(0), &[id], target).unwrap();
+    };
+    let other: Order = |w, id, _, second| {
+        w.issue_player_attack(PlayerId(0), &[id], second).unwrap();
+    };
+    let walk: Order = |w, id, _, _| {
+        w.issue_move(id, at(60, 100)).unwrap();
+    };
+    for (name, order) in [
+        ("same target", same),
+        ("other target", other),
+        ("move", walk),
+    ] {
+        let mut w = world();
+        let id = w.spawn_militia(PlayerId(0), at(70, 100)).unwrap();
+        let target = w.spawn_villager(PlayerId(1), at(90, 100)).unwrap();
+        let second = w.spawn_villager(PlayerId(1), at(90, 104)).unwrap();
+        w.issue_player_attack(PlayerId(0), &[id], target).unwrap();
+        w.issue_queued_move(id, at(70, 80)).unwrap();
+        advance(&mut w, 5);
+        assert!(w.move_destinations(id).contains(&at(70, 80)), "{name}");
+        order(&mut w, id, target, second);
+        assert!(!w.move_destinations(id).contains(&at(70, 80)), "{name}");
+        advance(&mut w, 45);
+        assert!(!w.move_destinations(id).contains(&at(70, 80)), "{name}");
+    }
+}
+
+#[test]
+fn a_save_keeps_the_move_queued_behind_an_attack() {
+    let mut w = world();
+    let id = w.spawn_militia(PlayerId(0), at(70, 100)).unwrap();
+    let target = w.spawn_villager(PlayerId(1), at(90, 100)).unwrap();
+    w.issue_player_attack(PlayerId(0), &[id], target).unwrap();
+    w.issue_queued_move(id, at(70, 80)).unwrap();
+    advance(&mut w, 5);
+    let snapshot = w.snapshot([0; 32]).unwrap();
+    let mut restored = world();
+    restored
+        .restore_snapshot(&snapshot, [0; 32], &|| false)
+        .unwrap();
+    advance(&mut restored, 5);
+    assert_eq!(restored.unit(id).unwrap().attack_target, Some(target));
+    assert_eq!(restored.move_destinations(id), [at(70, 80)]);
+}
