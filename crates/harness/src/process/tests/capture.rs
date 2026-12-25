@@ -163,15 +163,6 @@ fn capture_retains_bounded_raw_tails_and_marks_truncation() {
     assert_eq!(captured.stdout.len(), LOG_LIMIT);
     assert!(captured.stdout.ends_with(b"final"));
     assert!(captured.truncated);
-    let observation = safe_observation(&captured);
-    assert!(observation.truncated);
-    assert_eq!(observation.stdout.bytes, LOG_LIMIT);
-    assert_eq!(
-        observation.stdout.raw_blake3,
-        blake3::hash(&captured.stdout).to_hex().to_string()
-    );
-    assert_eq!(observation.stderr.bytes, captured.stderr.len());
-    assert_eq!(observation.duration_ms, captured.duration.as_millis());
     assert!(
         !captured.stdout.starts_with(b"[earlier output truncated]"),
         "receipt is raw bytes, not decorated legacy logs"
@@ -198,9 +189,7 @@ fn escaped_pipe_holder_cannot_block_drain_or_leave_reader_threads() {
         &Cancellation::default(),
     );
     let elapsed = captured.duration;
-    let observation = safe_observation(&captured);
     let stdout_len = captured.stdout.len();
-    let stdout_hash = blake3::hash(&captured.stdout).to_hex().to_string();
     let pid: i32 = String::from_utf8(captured.stdout)
         .unwrap()
         .trim()
@@ -211,12 +200,7 @@ fn escaped_pipe_holder_cannot_block_drain_or_leave_reader_threads() {
     if getpgid(Some(pid)).ok() == Some(pid) {
         let _ = killpg(pid, Signal::SIGKILL);
     }
-    assert_eq!(observation.truncated, captured.truncated);
-    assert_eq!(observation.stdout.bytes, stdout_len);
-    assert_eq!(observation.stdout.raw_blake3, stdout_hash);
-    assert_eq!(observation.stderr.bytes, captured.stderr.len());
-    assert_eq!(observation.duration_ms, elapsed.as_millis());
-    assert!(observation.stdout.bytes < LOG_LIMIT && observation.stderr.bytes < LOG_LIMIT);
+    assert!(stdout_len < LOG_LIMIT && captured.stderr.len() < LOG_LIMIT);
     assert!(matches!(captured.exit, CaptureExit::Success));
     assert!(
         captured.truncated,
@@ -226,4 +210,24 @@ fn escaped_pipe_holder_cannot_block_drain_or_leave_reader_threads() {
         elapsed < Duration::from_secs(1),
         "reader drain was not bounded: {elapsed:?}"
     );
+}
+
+#[test]
+fn make_never_inherits_flags_that_could_forge_success() {
+    let root = tempfile::tempdir().unwrap();
+    let make = crate::process::capture::explicit_command(root.path(), "make", &["check"], &[]);
+    let removed: Vec<_> = make
+        .get_envs()
+        .filter(|(_, value)| value.is_none())
+        .map(|(name, _)| name.to_str().unwrap())
+        .collect();
+    for name in [
+        "MAKEFLAGS",
+        "MFLAGS",
+        "GNUMAKEFLAGS",
+        "MAKEOVERRIDES",
+        "MAKEFILES",
+    ] {
+        assert!(removed.contains(&name), "{name} reaches make");
+    }
 }

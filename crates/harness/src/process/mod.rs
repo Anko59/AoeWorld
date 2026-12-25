@@ -20,8 +20,7 @@ pub(crate) mod excerpt;
 pub(crate) mod load;
 pub(crate) mod suspend;
 pub(crate) use capture::{
-    CaptureExit, Captured, SafeErrorKind, SafeObservation, capture_command,
-    capture_command_retaining_stdout, capture_in, safe_observation,
+    CaptureExit, Captured, capture_command, capture_command_retaining_stdout, capture_in,
 };
 
 const LOG_LIMIT: usize = 64 * 1024;

@@ -36,9 +36,7 @@ keeps the Cargo home, manifest, target, cwd and Docker image/mounts; only that
 attempt overrides offline mode and a Docker `none` network. Fetch output stays
 out of retained runner stdout and metadata JSON. Other failures do not retry. If the network is
 unavailable, connect it and run `make cargo-fetch` in the failing checkout, then
-rerun the gate. The restricted deployment worker retains its separate read-only
-image cache and network isolation ([worker contract](restricted-local-worker.md));
-prepare that image with its required dependencies.
+rerun the gate.
 
 The tools image and its Rust derivatives contain no sccache.
 Measured image ID:

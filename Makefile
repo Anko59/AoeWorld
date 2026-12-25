@@ -159,30 +159,6 @@ DEV_PROFILE_ARGS = $(if $(AOE_SAMPLING_PROFILE),$(call DEV_PROFILE_BIND,$(DEV_PR
 DEV_PROFILE_BIND = -e $(call MOUNT_QUOTE,AOE_SAMPLING_PROFILE=$(1)) $(call BIND_MOUNT,$(1),$(1),1)
 DEV_ORCH_RUN := $(DEV_ORCH_BASE) $(ORCH_IMAGE)
 DEV_ORCH_START = $(DEV_ORCH_BASE) $(DEV_PROFILE_ARGS) $(ORCH_IMAGE)
-HARNESS_EVIDENCE_DIR ?= /tmp/aoeworld-harness-evidence
-HARNESS_CADENCE ?= edit
-HARNESS_SCOPE ?= working
-override HARNESS_LOCAL_RUN = $(RESOURCE_RUN) docker run --rm --init $(JOB_ENV) -e $(call MOUNT_QUOTE,HARNESS_CARGO_CACHE=$(HARNESS_CARGO_CACHE_REAL)) $(RESOURCE_CAP) --network host --user $(UID):$(GID) --group-add $(shell stat -c %g $(HARNESS_ACTIVE_DOCKER_SOCKET_REAL)) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE_REAL)) -e AOE_SCENARIO -e AOE_ASSET_PACK $(LONG_DIR_MOUNT) -v $(HARNESS_ROOT_REAL):$(HARNESS_ROOT_REAL) $(if $(HARNESS_GIT_EXTERNAL_REAL),-v $(HARNESS_GIT_EXTERNAL_REAL):$(HARNESS_GIT_EXTERNAL_REAL)) $(if $(HARNESS_CARGO_CACHE_MOUNT_SOURCE),-v $(HARNESS_CARGO_CACHE_REAL):$(HARNESS_ROOT_REAL)/.cache/cargo -v $(HARNESS_CARGO_CACHE_REAL):$(HARNESS_CARGO_CACHE_REAL)) $(if $(HARNESS_TARGET_CACHE_MOUNT_SOURCE),-v $(HARNESS_TARGET_CACHE_REAL):$(HARNESS_ROOT_REAL)/target) -v $(HARNESS_ACTIVE_DOCKER_SOCKET_REAL):/var/run/docker.sock -w $(HARNESS_ROOT_REAL) -v $(HARNESS_EVIDENCE_REAL):$(HARNESS_EVIDENCE_REAL) $(ORCH_IMAGE)
-override HARNESS_ROOT_REAL := $(realpath $(ROOT))
-override HARNESS_GIT_EXTERNAL_REAL := $(realpath $(GIT_EXTERNAL))
-override HARNESS_CARGO_CACHE_MOUNT_SOURCE := $(filter-out $(ROOT)/.cache/cargo,$(HARNESS_CARGO_CACHE))
-override HARNESS_TARGET_CACHE_MOUNT_SOURCE := $(filter-out $(ROOT)/target,$(HARNESS_TARGET_CACHE))
-override HARNESS_CARGO_CACHE_REAL = $(realpath $(HARNESS_CARGO_CACHE))
-override HARNESS_TARGET_CACHE_REAL := $(realpath $(HARNESS_TARGET_CACHE))
-override HARNESS_CACHE_MOUNT_SOURCES_REAL := $(if $(HARNESS_CARGO_CACHE_MOUNT_SOURCE),$(HARNESS_CARGO_CACHE_REAL)) $(if $(HARNESS_TARGET_CACHE_MOUNT_SOURCE),$(HARNESS_TARGET_CACHE_REAL))
-override HARNESS_RUNTIME_DIRS_REAL := $(realpath /run) $(realpath /proc) $(realpath /sys) $(realpath /dev)
-override HARNESS_DOCKER_CONTEXT_ENDPOINT = $(shell docker context inspect --format '{{.Endpoints.docker.Host}}' 2>/dev/null)
-override HARNESS_ACTIVE_DOCKER_ENDPOINT = $(if $(strip $(DOCKER_CONTEXT)),$(HARNESS_DOCKER_CONTEXT_ENDPOINT),$(if $(strip $(DOCKER_HOST)),$(DOCKER_HOST),$(HARNESS_DOCKER_CONTEXT_ENDPOINT)))
-override HARNESS_ACTIVE_DOCKER_SOCKET_REAL = $(if $(filter unix://%,$(HARNESS_ACTIVE_DOCKER_ENDPOINT)),$(realpath $(patsubst unix://%,%,$(HARNESS_ACTIVE_DOCKER_ENDPOINT))))
-override HARNESS_DOCKER_SOCKET_PATHS_REAL = $(realpath /var/run/docker.sock) $(if $(findstring unix://,$(DOCKER_HOST)),$(realpath $(patsubst unix://%,%,$(DOCKER_HOST)))) $(if $(findstring unix://,$(HARNESS_DOCKER_CONTEXT_ENDPOINT)),$(realpath $(patsubst unix://%,%,$(HARNESS_DOCKER_CONTEXT_ENDPOINT))))
-override HARNESS_EVIDENCE_REAL := $(realpath $(HARNESS_EVIDENCE_DIR))
-
-# Bind mounts erase host aliases; reject evidence sharing a host source with any RW mount.
-define HARNESS_VALIDATE_EVIDENCE_PATH
-$(if $(strip $(HARNESS_EVIDENCE_REAL)),,$(error HARNESS_EVIDENCE_DIR must resolve to an existing directory))$(if $(strip $(DOCKER_HOST)),$(if $(filter unix://%,$(DOCKER_HOST)),,$(error harness evidence mounts require a local Unix Docker endpoint)),)$(if $(strip $(HARNESS_DOCKER_CONTEXT_ENDPOINT)),$(if $(filter unix://%,$(HARNESS_DOCKER_CONTEXT_ENDPOINT)),,$(error harness evidence mounts require a local Unix Docker context)),)$(if $(filter /,$(HARNESS_EVIDENCE_REAL)),$(error HARNESS_EVIDENCE_DIR must not be the host filesystem root))$(if $(filter $(HARNESS_ROOT_REAL) $(HARNESS_ROOT_REAL)/%,$(HARNESS_EVIDENCE_REAL))$(filter $(HARNESS_EVIDENCE_REAL) $(HARNESS_EVIDENCE_REAL)/%,$(HARNESS_ROOT_REAL)),$(error HARNESS_EVIDENCE_DIR must be disjoint from the checkout))$(if $(HARNESS_GIT_EXTERNAL_REAL),$(if $(filter $(HARNESS_GIT_EXTERNAL_REAL) $(HARNESS_GIT_EXTERNAL_REAL)/%,$(HARNESS_EVIDENCE_REAL))$(filter $(HARNESS_EVIDENCE_REAL) $(HARNESS_EVIDENCE_REAL)/%,$(HARNESS_GIT_EXTERNAL_REAL)),$(error HARNESS_EVIDENCE_DIR must be disjoint from external Git metadata)),)$(if $(HARNESS_CARGO_CACHE_MOUNT_SOURCE),$(if $(strip $(HARNESS_CARGO_CACHE_REAL)),,$(error custom HARNESS_CARGO_CACHE mounts must resolve to an existing path)),)$(if $(HARNESS_TARGET_CACHE_MOUNT_SOURCE),$(if $(strip $(HARNESS_TARGET_CACHE_REAL)),,$(error custom HARNESS_TARGET_CACHE mounts must resolve to an existing path)),)$(foreach cache,$(HARNESS_CACHE_MOUNT_SOURCES_REAL),$(if $(strip $(cache)),$(if $(filter $(cache) $(cache)/%,$(HARNESS_EVIDENCE_REAL))$(filter $(HARNESS_EVIDENCE_REAL) $(HARNESS_EVIDENCE_REAL)/%,$(cache)),$(error HARNESS_EVIDENCE_DIR must be disjoint from writable cache mounts)),))$(foreach runtime,$(HARNESS_RUNTIME_DIRS_REAL),$(if $(strip $(runtime)),$(if $(filter $(runtime) $(runtime)/%,$(HARNESS_EVIDENCE_REAL)),$(error HARNESS_EVIDENCE_DIR must not expose host runtime paths)),))$(foreach socket,$(HARNESS_DOCKER_SOCKET_PATHS_REAL),$(if $(strip $(socket)),$(if $(filter $(HARNESS_EVIDENCE_REAL) $(HARNESS_EVIDENCE_REAL)/%,$(socket)),$(error HARNESS_EVIDENCE_DIR must not contain a Docker socket)),))
-endef
-
-
 .cache/cargo:
 	@mkdir -p .cache/cargo
 
@@ -252,26 +228,13 @@ deny: policy-tools
 test-unit: disk-precheck orchestrator-tools job-bootstrap
 	@$(JOB_RUN) test-unit -- make --no-print-directory test-unit-steps
 
-.PHONY: test-harness gates-docs gate-plan scope-check gate-run
+.PHONY: test-harness gates-docs scope-check
 
 gates-docs:
 	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- gates-docs
 
-gate-plan:
-	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- gate-plan pr
-
 scope-check:
 	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- scope-check
-
-gate-run: harness-gate-run-path-check
-	@$(HARNESS_LOCAL_RUN) cargo run --locked -p aoe-harness -- gate-run --cadence $(HARNESS_CADENCE) --scope $(HARNESS_SCOPE) --output $(HARNESS_EVIDENCE_REAL)
-
-.PHONY: harness-evidence-path-check harness-gate-run-path-check
-harness-evidence-path-check:
-	@$(call HARNESS_VALIDATE_EVIDENCE_PATH) true
-
-harness-gate-run-path-check: harness-evidence-path-check
-	@$(if $(strip $(HARNESS_ACTIVE_DOCKER_SOCKET_REAL)),true,$(error gate-run requires a resolvable local Unix Docker socket))
 
 test-wasm: disk-precheck browser-tools orchestrator-tools job-bootstrap
 	@$(JOB_RUN) test-wasm -- make --no-print-directory test-wasm-steps
