@@ -10,6 +10,7 @@ use aoe_simulation::{
 
 use super::{eco, play_fresh, researches, trains, with_age};
 use crate::tests::fake::{FakeWorld, Recorder, base, building, unit_of};
+use crate::view::Unit;
 
 fn boost_hit_points(rules: &mut CivilisationRules, kind: U) {
     rules.set_stock_unit_effects(
@@ -92,6 +93,52 @@ fn a_spy_is_neither_a_castle_recruit_nor_an_army_member() {
             },
         );
         assert!(recruits(&world).iter().all(|&(_, kind)| kind != U::Spy));
+    }
+}
+
+/// The kinds come mixed and again and again: each unit is sorted by its own.
+#[test]
+fn scouts_army_and_fleet_are_what_the_rules_say_of_every_single_unit() {
+    let kinds = [
+        U::Spy,
+        U::Villager,
+        U::Knight,
+        U::Scout,
+        U::Galley,
+        U::FishingShip,
+        U::Monk,
+        U::Spearman,
+        U::Scout,
+        U::General,
+        U::Steward,
+    ];
+    let mut world = town(Age::Castle, &[Tech::Loom], &[]);
+    world.units = (0..60)
+        .map(|i| unit_of(200 + i, kinds[i as usize * 7 % kinds.len()], (60, 60)))
+        .collect();
+    let first = world.units.iter().find(|u| u.kind == U::Scout);
+    let first = first.map(|u| u.id);
+    for native in [false, true] {
+        if native {
+            set_civ(&mut world, &CivilisationRules::new(1));
+        }
+        let mut board = crate::blackboard::Blackboard::default();
+        let config = crate::config::Config::default();
+        crate::tests::fake::with_context(&world, &[], &mut board, &config, |ctx| {
+            let holds = |list: &[Unit], id: u32| list.iter().any(|u| u.id == id);
+            for unit in &world.units {
+                // Without rules every Scout scouts, with them only the first.
+                let scout = unit.kind == U::Scout && (!native || Some(unit.id) == first);
+                let soldier = !scout && ctx.land_soldier(unit.kind);
+                let warship = !scout && ctx.warship(unit.kind);
+                assert_eq!(holds(&ctx.scouts, unit.id), scout, "{native} {unit:?}");
+                assert_eq!(holds(&ctx.army, unit.id), soldier, "{native} {unit:?}");
+                assert_eq!(holds(&ctx.fleet, unit.id), warship, "{native} {unit:?}");
+            }
+            for list in [&ctx.scouts, &ctx.army, &ctx.fleet] {
+                assert!(!list.is_empty() && list.is_sorted_by_key(|u| u.id));
+            }
+        });
     }
 }
 
