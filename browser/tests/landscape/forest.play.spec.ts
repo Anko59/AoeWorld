@@ -9,35 +9,34 @@ import {
   forceWebGl,
 } from "../rendering/backends.js";
 
-async function primaryBluePosition(page: Page) {
-  const image = PNG.sync.read(await page.locator("#scene").screenshot());
+/** Blue pixels around the screen's centre, where the primary unit stands. */
+async function primaryBluePixels(page: Page, center: { x: number; y: number }) {
+  const image = PNG.sync.read(
+    await page.screenshot({
+      clip: { x: center.x - 140, y: center.y - 140, width: 280, height: 280 },
+    }),
+  );
   let count = 0;
-  let xTotal = 0;
-  let yTotal = 0;
-  for (
-    let y = Math.floor(image.height / 2 - 140);
-    y < image.height / 2 + 140;
-    y++
-  ) {
-    for (
-      let x = Math.floor(image.width / 2 - 140);
-      x < image.width / 2 + 140;
-      x++
-    ) {
-      const index = (y * image.width + x) * 4;
-      const [r = 0, g = 0, b = 0] = image.data.subarray(index, index + 3);
-      if (b > 150 && b > r + 30 && b > g + 30) {
-        count++;
-        xTotal += x;
-        yTotal += y;
-      }
-    }
+  for (let index = 0; index < image.data.length; index += 4) {
+    const [r = 0, g = 0, b = 0] = image.data.subarray(index, index + 3);
+    if (b > 150 && b > r + 30 && b > g + 30) count++;
   }
-  return {
-    count,
-    x: xTotal / Math.max(1, count),
-    y: yTotal / Math.max(1, count),
-  };
+  return count;
+}
+
+/** The renderer in use and where it shows the player's Scout, in one read. */
+async function primaryOnScreen(page: Page) {
+  return page.evaluate(() => {
+    const actors = JSON.parse(
+      document.querySelector("#scene")?.getAttribute("data-actors") ?? "[]",
+    ) as { kind: string; owned: boolean; x: number; y: number }[];
+    return {
+      renderer: document
+        .querySelector("#playground")
+        ?.getAttribute("data-renderer"),
+      scout: actors.find((actor) => actor.owned && actor.kind === "Scout"),
+    };
+  });
 }
 
 for (const backend of ["preferred", "webgl2", "canvas"] as const) {
@@ -125,27 +124,37 @@ for (const backend of ["preferred", "webgl2", "canvas"] as const) {
         timeout: 30_000,
       })
       .toBeTruthy();
-    if (backend !== "preferred")
-      await expect(page.locator("#playground")).toHaveAttribute(
-        "data-renderer",
-        backend === "canvas" ? "canvas2d" : backend,
-      );
-    await page.getByRole("button", { name: "Center on primary unit" }).click();
+    // A frame of this forest can take a second in software, and every question
+    // to the page waits for the frame being drawn. Locator actions and element
+    // screenshots ask several, which used up the test's time. The keyboard and
+    // the plain mouse act at once, so wait for the one HUD refresh that shows
+    // the result. The canvas fills the viewport.
+    const viewport = page.viewportSize();
+    if (!viewport) throw new Error("Viewport missing");
+    const center = { x: viewport.width / 2, y: viewport.height / 2 };
+    let renderer: string | null | undefined;
+    // Home shows the town until the Scout of the new world is known.
     await expect
-      .poll(async () => (await primaryBluePosition(page)).count, {
-        timeout: 30_000,
-      })
+      .poll(
+        async () => {
+          await page.keyboard.press("Home");
+          await freshHud(page);
+          const shown = await primaryOnScreen(page);
+          renderer = shown.renderer;
+          return shown.scout
+            ? Math.hypot(shown.scout.x - center.x, shown.scout.y - center.y)
+            : Infinity;
+        },
+        { timeout: 30_000 },
+      )
+      .toBeLessThan(1);
+    if (backend !== "preferred")
+      expect(renderer).toBe(backend === "canvas" ? "canvas2d" : backend);
+    await expect
+      .poll(() => primaryBluePixels(page, center), { timeout: 30_000 })
       .toBeGreaterThan(10);
-    const canvas = page.locator("#scene");
-    const box = await canvas.boundingBox();
-    if (!box) throw new Error("Missing composed map canvas");
-    const center = { x: box.width / 2, y: box.height / 2 };
-    // A frame of this forest can take a second in software. `click` and `hover`
-    // each wait for several frames before they act, which used up the test's
-    // time. The keyboard and the plain mouse act at once, so wait for the one
-    // HUD refresh that reads the tile under the new pointer.
     const point = async (x: number, y: number) => {
-      await page.mouse.move(box.x + x, box.y + y);
+      await page.mouse.move(x, y);
       await freshHud(page);
     };
     await point(center.x, center.y);
@@ -155,14 +164,14 @@ for (const backend of ["preferred", "webgl2", "canvas"] as const) {
       (await inspection.textContent())?.match(/tile (-?\d+), (-?\d+)/)?.[0];
     const startTile = await tileAtCenter();
     expect(startTile).toBeDefined();
-    await page.mouse.click(box.x + center.x, box.y + center.y);
+    await page.mouse.click(center.x, center.y);
     // Cross a real tile boundary at the ordinary zoom while staying within the
     // certified clear footprint. A 35px shift is still inside the starting tile.
     const destination = { x: center.x + 128, y: center.y };
     await point(destination.x, destination.y);
     await expect(inspection).toContainText("passable");
     await expect.poll(tileAtCenter).not.toBe(startTile);
-    await page.mouse.click(box.x + destination.x, box.y + destination.y, {
+    await page.mouse.click(destination.x, destination.y, {
       button: "right",
     });
     await point(center.x, center.y);
