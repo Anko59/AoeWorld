@@ -10,7 +10,8 @@ fn gathering_and_dropoffs_replay_deterministically() {
 }
 
 fn gather_replay(sleep: bool) -> (Vec<String>, usize, bool) {
-    let (package, pages, water) = fixture::flat_fixture(false);
+    // All four resources are within reach on the map of this seed.
+    let (package, pages, water) = fixture::flat_fixture_seeded(false, 5);
     let generator = package
         .generator_with_environment(pages.clone(), water.clone(), Vec::new(), Vec::new())
         .unwrap();

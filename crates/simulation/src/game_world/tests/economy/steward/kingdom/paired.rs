@@ -12,7 +12,7 @@ struct Output {
 }
 
 fn run(watched: bool) -> Output {
-    let (mut w, steward, workers, _) = wood_realm(20);
+    let (mut w, steward, workers, _) = roomy_wood_realm(20);
     reserves(&mut w, 900, 600, 300, 200);
     super::super::manager::training_on(&mut w, steward);
     w.set_unwatched_trips(true);

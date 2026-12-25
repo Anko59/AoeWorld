@@ -45,8 +45,13 @@ fn ground_variety_changes_only_the_drawn_sheet_and_stays_in_its_family() {
                 let mut physical = tile.terrain;
                 physical.material = base.material;
                 assert_eq!(physical, base);
-                assert!(family.contains(&tile.terrain.material), "class {class}");
-                if !seen.contains(&tile.terrain.material) {
+                // Under the trees of a steppe grove lies forest floor.
+                let grove = tile.appearance.floor_strength > 0;
+                assert!(
+                    grove || family.contains(&tile.terrain.material),
+                    "class {class}"
+                );
+                if !grove && !seen.contains(&tile.terrain.material) {
                     seen.push(tile.terrain.material);
                 }
                 // Seamless: a single point query draws the same sheet.

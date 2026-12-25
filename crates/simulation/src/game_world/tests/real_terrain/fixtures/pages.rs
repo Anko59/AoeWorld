@@ -7,6 +7,14 @@ thread_local! {
 }
 
 pub(crate) fn flat_fixture(ocean: bool) -> (MapPackage, Vec<ElevationPage>, Vec<WaterPage>) {
+    let seed = FLAT_SEED.get().unwrap_or(MapRequest::default().seed);
+    flat_fixture_seeded(ocean, seed)
+}
+
+pub(crate) fn flat_fixture_seeded(
+    ocean: bool,
+    seed: u64,
+) -> (MapPackage, Vec<ElevationPage>, Vec<WaterPage>) {
     let zero = ElevationPage {
         level: 0,
         x: 0,
@@ -79,12 +87,10 @@ pub(crate) fn flat_fixture(ocean: bool) -> (MapPackage, Vec<ElevationPage>, Vec<
     };
     let package = MapPackage::with_prepared_environment(
         1,
-        FLAT_SEED
-            .get()
-            .map_or_else(MapRequest::default, |seed| MapRequest {
-                seed,
-                ..MapRequest::default()
-            }),
+        MapRequest {
+            seed,
+            ..MapRequest::default()
+        },
         Vec::new(),
         ProjectionMetadata::default(),
         EnvironmentalProvenance::default(),

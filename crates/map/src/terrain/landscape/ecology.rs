@@ -44,11 +44,11 @@ pub fn assess(
         return Err(EcologyError::SupportOutOfRange);
     }
     let mode = match base.biome {
-        Biome::Temperate | Biome::Boreal | Biome::Tropical | Biome::Woodland => Mode::Forest,
-        Biome::Savanna => Mode::SparseSavanna,
-        Biome::Steppe | Biome::Desert | Biome::Tundra | Biome::Alpine | Biome::Polar => {
-            Mode::Treeless
+        Biome::Temperate | Biome::Boreal | Biome::Tropical | Biome::Woodland | Biome::Steppe => {
+            Mode::Forest
         }
+        Biome::Savanna => Mode::SparseSavanna,
+        Biome::Desert | Biome::Tundra | Biome::Alpine | Biome::Polar => Mode::Treeless,
     };
     // Walkable bare rock, sand or ice is not forest-suitable just because the
     // coarse biome cell names a forest. Snow supports boreal trees; source slope

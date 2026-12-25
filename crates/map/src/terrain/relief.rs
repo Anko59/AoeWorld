@@ -11,6 +11,7 @@ use aoe_core::TileCoord;
 
 mod cover;
 pub(crate) use cover::Cover;
+pub(in crate::terrain) use cover::Latitudes;
 mod rocks;
 pub(crate) use rocks::{MAX_ROCK_PER_THOUSAND, SCREE_REACH};
 

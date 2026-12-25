@@ -226,11 +226,12 @@ fn homeland_seats_use_the_named_civilisations_era() {
     )
     .unwrap();
     assert!(catalog.validate(Some(&[Some(1), Some(2)]), 2).is_err());
-    let east = || [1.0, 0.0, 0.0];
-    let seats = catalog.seats(Some(&[Some(2), None]), 2);
-    assert_eq!(seats.for_seat(1, east).unwrap().id(), 2);
-    let seats = catalog.seats(Some(&[None, None]), 2);
-    assert_eq!(seats.for_seat(1, east).unwrap().id(), 1);
+    let second = |seats: SeatCivilisations| {
+        let shared = seats.shared_out(&[[1.0, 0.0, 0.0]; 2]);
+        shared[1].as_ref().unwrap().id()
+    };
+    assert_eq!(second(catalog.seats(Some(&[Some(2), None]), 2)), 2);
+    assert_eq!(second(catalog.seats(Some(&[None, None]), 2)), 1);
 }
 
 #[test]

@@ -6,14 +6,14 @@ import { gameAssets } from "../game-assets.js";
 import {
   centerVillage,
   frameResource,
-  scoutVillage,
+  scoutAround,
 } from "./fixtures/resources.js";
 
 test("villager resource cursors, live resource selection, grid and own minimap markers", async ({
   page,
   request,
 }) => {
-  test.setTimeout(80_000);
+  test.setTimeout(140_000);
   expect((await request.post("/maps/reset")).status()).toBe(204);
   await gameAssets(page, true);
   await page.goto("/?play=1");
@@ -37,7 +37,7 @@ test("villager resource cursors, live resource selection, grid and own minimap m
     location.hash = "zoom=0.5";
   });
   await centerVillage(page, true);
-  await scoutVillage(page, 5, 7);
+  await scoutAround(page, [1, 2]);
   const actors = async () =>
     JSON.parse(
       (await page.locator("#scene").getAttribute("data-actors")) ?? "[]",

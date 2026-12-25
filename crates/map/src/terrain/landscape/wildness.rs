@@ -11,17 +11,19 @@ use crate::{Biome, EnvironmentPageError, HistoricalLandUseObservation};
 use aoe_core::TileCoord;
 
 /// Cleared share (crop + grazing percent, plus a quarter of the population
-/// per square kilometre) to surviving forest, piecewise linear.
-const CLEARED_TO_WILDNESS: [(i64, i64); 10] = [
+/// per square kilometre) to surviving forest, piecewise linear. Farmland keeps
+/// its copses, for the players who live there; only a crowded city has none.
+const CLEARED_TO_WILDNESS: [(i64, i64); 11] = [
     (0, 1000),
     (2, 860),
     (5, 680),
     (8, 540),
     (12, 420),
-    (20, 260),
-    (35, 120),
-    (60, 40),
-    (100, 0),
+    (20, 300),
+    (35, 220),
+    (60, 160),
+    (100, 120),
+    (200, 0),
     (i64::MAX, 0),
 ];
 
@@ -36,6 +38,8 @@ pub(crate) fn probe_wildness(
     let potential = match biome {
         Biome::Temperate | Biome::Boreal | Biome::Tropical | Biome::Savanna => 1000,
         Biome::Woodland => 550,
+        // Groves only: far below what a forest needs.
+        Biome::Steppe => 300,
         _ => return 0,
     };
     let observed = history.filter(|observed| {
@@ -62,8 +66,8 @@ pub(crate) fn probe_wildness(
         }
         None => {
             match biome {
-                // Scattered savanna trees keep their full density.
-                Biome::Savanna => 1000,
+                // Scattered savanna trees and steppe groves keep their full density.
+                Biome::Savanna | Biome::Steppe => 1000,
                 Biome::Tropical => 850 + variation,
                 Biome::Boreal => 750 + variation,
                 _ => 500 + variation,

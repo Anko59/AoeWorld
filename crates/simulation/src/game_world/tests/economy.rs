@@ -46,8 +46,22 @@ fn village() -> (GameWorld, EntityId, EntityId) {
     (world, scout, center)
 }
 
+/// The first flat map, from this thread's seed on, with a reachable `kind`, and a
+/// villager beside it: a quarter of the gold cells hold no patch.
 fn resource_world(kind: ResourceKind) -> (GameWorld, ResourceNode, EntityId) {
-    let (package, pages, water) = fixture::flat_fixture(false);
+    let first = crate::game_world::terrain_fixtures::FLAT_SEED
+        .get()
+        .unwrap_or(aoe_map::MapRequest::default().seed);
+    (first..first + 16)
+        .find_map(|seed| resource_world_seeded(kind, seed))
+        .unwrap_or_else(|| panic!("fixture needs an accessible resource of {kind:?}"))
+}
+
+fn resource_world_seeded(
+    kind: ResourceKind,
+    seed: u64,
+) -> Option<(GameWorld, ResourceNode, EntityId)> {
+    let (package, pages, water) = fixture::flat_fixture_seeded(false, seed);
     let generator = package
         .generator_with_environment(pages.clone(), water.clone(), Vec::new(), Vec::new())
         .unwrap();
@@ -80,14 +94,14 @@ fn resource_world(kind: ResourceKind) -> (GameWorld, ResourceNode, EntityId) {
                                     WorldPosition::from_tile_center(tile).unwrap(),
                                 )
                                 .unwrap();
-                            return (world, node, id);
+                            return Some((world, node, id));
                         }
                     }
                 }
             }
         }
     }
-    panic!("fixture needs an accessible resource of {kind:?}");
+    None
 }
 
 fn advance(world: &mut GameWorld, ticks: u32) {

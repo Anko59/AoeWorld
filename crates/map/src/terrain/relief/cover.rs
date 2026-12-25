@@ -5,7 +5,7 @@
 //! world-anchored noise, so their edges are irregular and never follow a
 //! chunk, a source sample or a vegetation cell.
 use super::{relief_key, smooth};
-use crate::{Biome, MapChunkGenerator};
+use crate::{Biome, MapChunkGenerator, MapRequest};
 use aoe_core::TileCoord;
 
 /// Latitude assumed for a map without a geographic request.
@@ -36,6 +36,15 @@ fn isotherm_centimeters(latitude_e7: i32, millicelsius: i64) -> i64 {
     (warmest_month_millicelsius(latitude_e7, 0) - millicelsius) * 1_000 / LAPSE_PER_METER_TIMES_TEN
 }
 
+/// How the rows of a map lie on the Earth.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(in crate::terrain) enum Latitudes {
+    /// Centre latitude (1e-7 degrees) and ground millimetres per tile.
+    Region(i32, u64),
+    /// The equal-area world map, where a degree is ever fewer rows poleward.
+    World,
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Cover {
     Snow,
@@ -46,14 +55,27 @@ impl MapChunkGenerator {
     /// Binds the geographic latitude of the map centre and the ground size of
     /// one tile; north is toward smaller `y`.
     pub fn with_latitude(mut self, center_e7: i32, millimeters_per_tile: u64) -> Self {
-        self.latitude = Some((center_e7, millimeters_per_tile));
+        self.latitude = Some(Latitudes::Region(center_e7, millimeters_per_tile));
+        self.derived = Default::default();
+        self
+    }
+
+    /// The tiles are the rows of the whole-world map (`MapRequest::world_latitude`).
+    pub fn with_world_latitudes(mut self) -> Self {
+        self.latitude = Some(Latitudes::World);
         self.derived = Default::default();
         self
     }
 
     pub fn latitude_e7(&self, tile: TileCoord) -> i32 {
-        let Some((center, millimeters_per_tile)) = self.latitude else {
-            return DEFAULT_LATITUDE_E7;
+        let (center, millimeters_per_tile) = match self.latitude {
+            None => return DEFAULT_LATITUDE_E7,
+            Some(Latitudes::Region(center, millimeters_per_tile)) => (center, millimeters_per_tile),
+            Some(Latitudes::World) => {
+                let row = (f64::from(tile.y) + 0.5) / f64::from(self.width_tiles.max(1));
+                let degrees = MapRequest::world_latitude(row).to_degrees();
+                return (degrees * 1_000.0).round() as i32 * 10_000;
+            }
         };
         let south = i64::from(tile.y) - i64::from(self.width_tiles.max(1) - 1) / 2;
         let millimeters = south.saturating_mul(i64::try_from(millimeters_per_tile).unwrap_or(0));

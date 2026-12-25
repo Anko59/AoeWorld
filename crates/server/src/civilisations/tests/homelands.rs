@@ -1,5 +1,8 @@
-use super::super::homelands::{HOMELANDS, SeatCivilisations, homeland, nearest};
+use super::super::homelands::{HOMELANDS, SeatCivilisations, homeland};
 use aoe_simulation::civilisation::CivilisationRules;
+use world_starts::WORLD_STARTS;
+
+mod world_starts;
 
 /// Every civilisation the DE import yields today (`make assets-de-civilisations`).
 const IMPORTED: [&str; 62] = [
@@ -114,8 +117,15 @@ fn a_start_takes_the_civilisation_of_the_nearest_homeland() {
         })
         .collect();
     let roster = roster(&base);
-    let civ =
-        |latitude, longitude| nearest(&roster, at(latitude, longitude)).and_then(|c| c.name());
+    let seats = SeatCivilisations {
+        chosen: Vec::new(),
+        roster,
+    };
+    let civ = |latitude, longitude| {
+        let shared = seats.shared_out(&[at(latitude, longitude)]);
+        let name = shared[0].as_ref()?.name()?;
+        IMPORTED.into_iter().find(|known| *known == name)
+    };
     assert_eq!(civ(35.68, 139.69), Some("Japanese")); // Tokyo
     assert_eq!(civ(47.92, 106.92), Some("Mongols")); // Ulaanbaatar
     assert_eq!(civ(28.61, 77.21), Some("Hindustanis")); // Delhi
@@ -137,16 +147,80 @@ fn an_explicit_choice_wins_and_the_ruleset_limits_the_homelands() {
         chosen: vec![Some(roster[1].clone()), None],
         roster: roster.clone(),
     };
-    let paris = || at(48.86, 2.35);
-    assert_eq!(seats.for_seat(0, paris).unwrap().name(), Some("Japanese"));
-    assert_eq!(seats.for_seat(1, paris).unwrap().name(), Some("Franks"));
+    let paris = at(48.86, 2.35);
     // Only the match's ruleset competes: Cairo is nearer Paris than Kyoto.
+    let shared = seats.shared_out(&[paris, paris, at(30.04, 31.24)]);
+    assert_eq!(names(&shared), ["Japanese", "Franks", "Franks"]);
     assert_eq!(
-        seats.for_seat(2, || at(30.04, 31.24)).unwrap().name(),
-        Some("Franks")
+        SeatCivilisations::default().shared_out(&[paris]),
+        vec![None]
     );
-    let unset = SeatCivilisations::default();
-    assert!(unset.for_seat(0, paris).is_none());
+}
+
+fn names(shared: &[Option<CivilisationRules>]) -> Vec<&str> {
+    shared
+        .iter()
+        .map(|rules| rules.as_ref().unwrap().name().unwrap())
+        .collect()
+}
+
+/// 200 seats on the real world: all 62 civilisations play, none more than six
+/// seats, half of them within 400 km of home. A choice made by hand stands and
+/// counts: nobody else is dealt that civilisation when it is far away.
+#[test]
+fn a_world_match_seats_every_civilisation_and_none_more_than_six_times() {
+    let places: Vec<_> = WORLD_STARTS
+        .iter()
+        .map(|&(lat, lon)| at(lat, lon))
+        .collect();
+    let mut seats = SeatCivilisations {
+        chosen: vec![None; places.len()],
+        roster: roster(&IMPORTED),
+    };
+    let count = |shared: &[Option<CivilisationRules>]| {
+        let mut counts = std::collections::BTreeMap::new();
+        for name in names(shared) {
+            *counts.entry(name.to_owned()).or_insert(0_usize) += 1;
+        }
+        counts
+    };
+    let shared = seats.shared_out(&places);
+    let counts = count(&shared);
+    assert_eq!(counts.len(), 62, "{counts:?}");
+    assert!(counts.values().all(|&seats| seats <= 6), "{counts:?}");
+    let mut nearest: Vec<_> = IMPORTED
+        .iter()
+        .map(|name| {
+            let seats = names(&shared).into_iter().zip(&places);
+            let distance = |place: &[f64; 3]| {
+                homeland(name)
+                    .unwrap()
+                    .iter()
+                    .map(|&(lat, lon)| {
+                        let home = at(lat, lon);
+                        let cos: f64 = home.iter().zip(place).map(|(a, b)| a * b).sum();
+                        cos.clamp(-1.0, 1.0).acos() * 6_371.0
+                    })
+                    .fold(f64::INFINITY, f64::min)
+            };
+            seats
+                .filter(|(civ, _)| civ == name)
+                .map(|(_, place)| distance(place))
+                .fold(f64::INFINITY, f64::min)
+        })
+        .collect();
+    nearest.sort_by(f64::total_cmp);
+    assert!(nearest[31] < 400.0, "median {} km", nearest[31]);
+    // Europe is crowded, but nobody is sent across the Sahara for it.
+    assert!(nearest[61] < 2_500.0, "farthest {} km", nearest[61]);
+
+    // The first seat, in the far south, plays Vikings by choice.
+    seats.chosen[0] = Some(seats.roster[10].clone());
+    let chosen = seats.shared_out(&places);
+    assert_eq!(names(&chosen)[0], "Vikings");
+    let counts = count(&chosen);
+    assert_eq!(counts.len(), 62, "{counts:?}");
+    assert!(counts.values().all(|&seats| seats <= 6), "{counts:?}");
 }
 
 #[test]
@@ -175,8 +249,8 @@ fn whole_world_tiles_select_regional_homelands() {
         let x = (side * (lon + 180.) / 360.).round();
         let y = (side * (1. - lat.to_radians().sin()) / (1. + 60_f64.to_radians().sin())).round();
         assert_eq!(
-            seats.for_seat(0, || map.location(x, y)).unwrap().name(),
-            Some(expected),
+            names(&seats.shared_out(&[map.location(x, y)])),
+            [expected],
             "{place}"
         );
     }

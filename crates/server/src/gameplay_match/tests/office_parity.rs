@@ -1,5 +1,5 @@
 //! Seeded management parity on a locally prepared, source-backed France map.
-use super::super::{MatchRules, headless::HeadlessMatch, seats::place_villages_observed};
+use super::super::{MatchRules, headless::HeadlessMatch, seats::{Plan, place_villages_observed}};
 use aoe_core::{EntityId, Formation, PlayerId, TileCoord, TileRect, WorldPosition};
 use aoe_simulation::{
     Age, BUILDING_RULES, BuildingKind, GameWorld, StageBuilding, StagePlayer, Stockpile, UnitKind,
@@ -104,10 +104,10 @@ fn towns(world: &mut GameWorld) -> Vec<March> {
     world.set_fog_disabled(true);
     world.set_limits(MatchRules::default().limits(SEATS));
     let mut starts = Vec::new();
+    let plan = Plan::new(world, SEATS, Some(93), &|| false).unwrap();
     place_villages_observed(
         world,
-        SEATS,
-        Some(93),
+        &plan,
         &AtomicUsize::new(0),
         &|| false,
         &mut super::super::seats::default_rules,

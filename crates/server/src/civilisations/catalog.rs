@@ -131,7 +131,7 @@ impl Catalog {
 
     /// Call after validating the request. Seats keep an explicit choice; the
     /// others take their homeland's civilisation from the chosen ruleset once
-    /// their start is known (`SeatCivilisations::for_seat`).
+    /// their start is known (`SeatCivilisations::shared_out`).
     pub(crate) fn seats(&self, choices: Option<&[Option<u16>]>, seats: usize) -> SeatCivilisations {
         let era = choices
             .into_iter()

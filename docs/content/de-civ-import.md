@@ -42,8 +42,11 @@ the catalogue once at startup when the pack is present. Set
 `AOE_CIVILISATIONS=0` to run a local game using the generic rules.
 
 Choose a civilisation for yourself and each opponent in Game Setup. A seat
-left on Homeland plays the civilisation whose homeland (a few historical
-centres per civilisation, in `crates/server/src/civilisations/homelands.rs`) is nearest its start on the real map. A match uses one era's rules: Homeland seats
+left on Homeland plays a civilisation from near its start on the real map: every
+civilisation of the roster first takes the free start nearest its homeland (a few
+historical centres each, in `crates/server/src/civilisations/homelands.rs`),
+trading places while that brings them nearer home together, then
+the seats left go to the nearest homeland, at most six seats a civilisation. A match uses one era's rules: Homeland seats
 choose within the named seats' era, or from the standard roster. Saves keep the name, choice and compiled numeric rules. The
 scoreboard, diplomacy list and the selected unit or building identify the
 civilisation of its owner. The local catalogue supplies emblems, descriptions

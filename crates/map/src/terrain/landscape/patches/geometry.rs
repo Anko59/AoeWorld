@@ -1,6 +1,9 @@
 //! Warped coordinate space, trail nodes and trails of the forest descriptor.
 use super::{CELL_TILES, Patches};
 
+/// Lattice of the clearings inside large forests.
+const CLEARING_TILES: i64 = 40;
+
 impl Patches {
     /// Warped coordinates of a tile: the space of every stand, glade and trail.
     pub fn warped(&self, x: i64, y: i64) -> (i64, i64) {
@@ -70,6 +73,28 @@ impl Patches {
                 (middle.0 + offset, middle.1)
             };
             near_segment(start, bend, (tx, ty), 2) || near_segment(bend, end, (tx, ty), 2)
+        })
+    }
+    /// Clearings of 14 to 18 tiles, one per lattice cell, each joined to its
+    /// eastern and southern neighbours by a path three tiles wide. `deep` tells
+    /// whether the point lies behind the forest's rim, which only paths cross.
+    pub(super) fn clearing(&self, tx: i64, ty: i64, deep: bool) -> bool {
+        let (cx, cy) = (tx.div_euclid(CLEARING_TILES), ty.div_euclid(CLEARING_TILES));
+        let clearing = |x: i64, y: i64| {
+            let h = self.noise(16, x, y);
+            let at = (
+                x * CLEARING_TILES + CLEARING_TILES / 2 + (h % 17) as i64 - 8,
+                y * CLEARING_TILES + CLEARING_TILES / 2 + ((h >> 8) % 17) as i64 - 8,
+            );
+            (at, 14 + ((h >> 16) % 5) as i64)
+        };
+        (cy - 1..=cy + 1).any(|y| {
+            (cx - 1..=cx + 1).any(|x| {
+                let (at, radius) = clearing(x, y);
+                (deep && (tx - at.0).pow(2) + (ty - at.1).pow(2) <= radius * radius)
+                    || near_segment(at, clearing(x + 1, y).0, (tx, ty), 1)
+                    || near_segment(at, clearing(x, y + 1).0, (tx, ty), 1)
+            })
         })
     }
     // Bilinear integer warp. Euclidean division makes signed world-coordinate

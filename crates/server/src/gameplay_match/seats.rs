@@ -5,12 +5,14 @@
 //! tiles are examined as the search consumes.
 pub(super) mod cities;
 mod land;
+mod plan;
 mod wood;
+pub(super) use plan::Plan;
 pub(super) use wood::natural_wood_near;
 
 use super::{MatchError, ring_or_grid};
 use aoe_core::{PlayerId, TileCoord};
-use aoe_simulation::{EconomyError, GameWorld, GameWorldError, LandMasses, Terrain};
+use aoe_simulation::{EconomyError, GameWorld, GameWorldError, LandMasses};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
@@ -195,16 +197,14 @@ impl FarWalk {
 /// square rings and keeping villages apart. Returns each seat's scout.
 pub(super) fn place_villages(
     world: &mut GameWorld,
-    count: usize,
-    seed: Option<u64>,
+    plan: &Plan,
     placed_count: &AtomicUsize,
     cancelled: &dyn Fn() -> bool,
     install: Install<'_>,
 ) -> Result<Vec<aoe_core::EntityId>, MatchError> {
     place_villages_observed(
         world,
-        count,
-        seed,
+        plan,
         placed_count,
         cancelled,
         install,
@@ -215,26 +215,19 @@ pub(super) fn place_villages(
 /// `place_villages`, reporting each seat's (index, ideal, chosen, seconds).
 pub(super) fn place_villages_observed(
     world: &mut GameWorld,
-    count: usize,
-    seed: Option<u64>,
+    plan: &Plan,
     placed_count: &AtomicUsize,
     cancelled: &dyn Fn() -> bool,
     install: Install<'_>,
     observe: &mut dyn FnMut(usize, TileCoord, TileCoord, f64),
 ) -> Result<Vec<aoe_core::EntityId>, MatchError> {
-    let side = world.config().width_tiles.max(world.config().height_tiles);
-    let masses = world
-        .terrain()
-        .land_masses(world.config(), cancelled)
-        .map_err(GameWorldError::Environment)?;
-    let regions = masses.as_ref().map(LandMasses::regions).unwrap_or_default();
-    let ideals = match &masses {
-        Some(masses) => {
-            land::ideals(masses, &regions, side, count, seed).ok_or(MatchError::NoStart(0))?
-        }
-        None if matches!(world.terrain(), Terrain::Uniform(_)) => match_ideals(side, count, seed),
-        None => return Err(MatchError::NoStart(0)),
-    };
+    let Plan {
+        side,
+        masses,
+        regions,
+        ideals,
+    } = plan;
+    let (side, count) = (*side, ideals.len());
     let reach = if count <= 8 {
         side / 6
     } else {
@@ -244,12 +237,12 @@ pub(super) fn place_villages_observed(
     let separation = (reach / 2).max(10);
     let mut placed: Vec<TileCoord> = Vec::new();
     let mut scouts = Vec::new();
-    for (index, ideal) in ideals.into_iter().enumerate() {
+    for (index, &ideal) in ideals.iter().enumerate() {
         let started = std::time::Instant::now();
         let player = PlayerId(index as u16);
         let reservation = masses
             .as_ref()
-            .and_then(|m| land::Reservation::find(&regions, m.stride(), ideal));
+            .and_then(|m| land::Reservation::find(regions, m.stride(), ideal));
         let mut search =
             |region: Option<&land::Reservation<'_>>, separation| -> Result<_, MatchError> {
                 let allowed = |p| {
@@ -304,7 +297,7 @@ pub(super) fn place_villages_observed(
                 }
                 if let Some(region) = region {
                     let sites = region
-                        .sites()
+                        .sites(ideal)
                         .filter(|&p| cancelled() || usable(side, separation, &placed, p));
                     return settle(world, player, sites, false, cancelled, install);
                 }

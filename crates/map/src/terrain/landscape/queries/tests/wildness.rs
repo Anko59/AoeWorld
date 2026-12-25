@@ -16,12 +16,13 @@ fn observed(crop: u8, grazing: u8, people: u16) -> Option<HistoricalLandUseObser
 #[test]
 fn wildness_falls_with_cleared_land_and_population() {
     assert_eq!(probe_wildness(Biome::Temperate, observed(0, 0, 0), 0), 1000);
-    assert_eq!(probe_wildness(Biome::Boreal, observed(100, 0, 0), 0), 0);
-    assert_eq!(probe_wildness(Biome::Boreal, observed(60, 60, 0), 0), 0);
+    assert_eq!(probe_wildness(Biome::Boreal, observed(100, 0, 0), 0), 120);
+    assert_eq!(probe_wildness(Biome::Boreal, observed(60, 60, 0), 0), 96);
+    assert_eq!(probe_wildness(Biome::Boreal, observed(100, 0, 400), 0), 0);
     let mut previous = 1001;
     for cleared in 0..=100 {
         let wildness = probe_wildness(Biome::Temperate, observed(cleared, 0, 0), 300);
-        assert!(wildness < previous || wildness == 0, "cleared={cleared}");
+        assert!(wildness < previous, "cleared={cleared}");
         assert_eq!(
             wildness,
             probe_wildness(Biome::Temperate, observed(0, cleared, 0), -300),
@@ -30,7 +31,7 @@ fn wildness_falls_with_cleared_land_and_population() {
         previous = wildness;
     }
     // The year-600 French range: the Paris basin against the Vosges.
-    assert!(probe_wildness(Biome::Temperate, observed(30, 5, 20), 0) < 150);
+    assert!(probe_wildness(Biome::Temperate, observed(30, 5, 20), 0) < 250);
     assert!(probe_wildness(Biome::Temperate, observed(2, 1, 4), 0) > 700);
     assert!(
         probe_wildness(Biome::Temperate, observed(5, 0, 40), 0)
@@ -42,13 +43,10 @@ fn wildness_falls_with_cleared_land_and_population() {
 fn potential_vegetation_bounds_wildness_and_missing_history_keeps_biome_defaults() {
     let wild = observed(0, 0, 0);
     assert_eq!(probe_wildness(Biome::Woodland, wild, 0), 550);
-    for biome in [
-        Biome::Steppe,
-        Biome::Desert,
-        Biome::Tundra,
-        Biome::Alpine,
-        Biome::Polar,
-    ] {
+    // Steppe has groves, never enough for a forest.
+    assert_eq!(probe_wildness(Biome::Steppe, wild, 0), 300);
+    assert_eq!(probe_wildness(Biome::Steppe, None, -300), 300);
+    for biome in [Biome::Desert, Biome::Tundra, Biome::Alpine, Biome::Polar] {
         assert_eq!(probe_wildness(biome, wild, 300), 0);
         assert_eq!(probe_wildness(biome, None, 300), 0);
     }
@@ -106,7 +104,7 @@ fn split_country(width: i32) -> MapChunkGenerator {
 #[test]
 fn farmed_country_is_open_and_untouched_country_holds_large_forests() {
     let generator = split_country(1_536);
-    assert!(generator.landscape_cell_wildness(1, 3, &|| false).unwrap() < 60);
+    assert!(generator.landscape_cell_wildness(1, 3, &|| false).unwrap() < 200);
     assert_eq!(
         generator.landscape_cell_wildness(6, 3, &|| false).unwrap(),
         1000
@@ -150,9 +148,9 @@ fn farmed_country_is_open_and_untouched_country_holds_large_forests() {
     }
     let samples = 256 * 192;
     eprintln!("canopy={canopy:?} openings={openings:?} of {samples}");
-    assert!(canopy[0] * 100 <= 3 * samples, "farmland stays open");
+    assert!(canopy[0] * 100 <= 7 * samples, "farmland stays open");
     assert!(
-        canopy[1] * 100 >= 35 * samples,
+        canopy[1] * 100 >= 25 * samples,
         "untouched country is forested"
     );
     assert_eq!(openings[0], 0, "no glade or path outside large forests");

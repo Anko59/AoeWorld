@@ -52,9 +52,10 @@ fn named_seats_keep_their_choice_and_the_others_take_a_homeland() {
     catalog.validate(Some(&choices), 4).unwrap();
     let seats = catalog.seats(Some(&choices), 4);
     assert_eq!(seats, catalog.seats(Some(&choices), 4));
-    let east = || [1.0, 0.0, 0.0];
-    let selected: Vec<_> = (0..4)
-        .map(|seat| seats.for_seat(seat, east).unwrap().clone())
+    let selected: Vec<_> = seats
+        .shared_out(&[[1.0, 0.0, 0.0]; 4])
+        .into_iter()
+        .map(Option::unwrap)
         .collect();
     assert_eq!(selected[0].id(), 8);
     assert_eq!(selected[1].id(), 3);

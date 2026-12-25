@@ -297,13 +297,15 @@ fn temperate_summer_treeline_and_savanna_never_get_dense_forest_dressing() {
         for tile in &scene.tiles {
             let appearance = tile.appearance;
             assert_eq!(appearance.height_band, expected);
-            assert_eq!(appearance.floor_strength, 0);
+            // The steppe alone has groves.
+            assert!(appearance.floor_strength == 0 || class == 20);
         }
         assert!(
-            !scene
-                .resources
-                .iter()
-                .any(|resource| resource.node.object == ObjectKind::Tree)
+            class == 20
+                || !scene
+                    .resources
+                    .iter()
+                    .any(|resource| resource.node.object == ObjectKind::Tree)
         );
         // At the default latitude the snow line wanders around 2,770 m and
         // the rock line around 2,230 m.
@@ -337,6 +339,7 @@ fn temperate_summer_treeline_and_savanna_never_get_dense_forest_dressing() {
             scene
                 .tiles
                 .iter()
+                .filter(|tile| tile.appearance.floor_strength == 0)
                 .all(|tile| expected_ground.contains(&tile.terrain.material))
         );
     }

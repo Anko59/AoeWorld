@@ -152,6 +152,33 @@ fn a_package_binds_its_latitude_and_north_is_up() {
     );
 }
 
+/// The world map is linear in the sine of the latitude. Read as degrees, its
+/// rows put the snow line below the sea from Moscow northward.
+#[test]
+fn the_world_map_has_true_latitudes_and_a_green_north() {
+    let request = MapRequest {
+        center_latitude_e7: 0,
+        center_longitude_e7: 0,
+        requested_side_meters: 20_000_000,
+        compression: crate::Ratio::new(1_000, 1).unwrap(),
+        ..MapRequest::default()
+    };
+    let package = MapPackage::new(1, request, Vec::new()).expect("package");
+    let generator = package.generator();
+    let side = f64::from(generator.width_tiles);
+    for latitude in [62.0_f64, 55.76, 30.0, 0.0, -33.9] {
+        let row = side * (1.0 - latitude.to_radians().sin()) / MapRequest::WORLD_SINE_SPAN;
+        let at = TileCoord::new(100, row as i32);
+        let found = f64::from(generator.latitude_e7(at)) / 1e7;
+        assert!(
+            (found - latitude).abs() < 0.1,
+            "{latitude} is read as {found}"
+        );
+        let cover = generator.ground_cover(at, 15_000, crate::Biome::Boreal);
+        assert_eq!(cover, None, "snow or rock at 150 m, {latitude} degrees");
+    }
+}
+
 #[test]
 fn cold_lowlands_are_summer_country_not_snow_squares() {
     // Boreal forest (15), tundra (28) and steppe (20) lowlands at 61.5° N.

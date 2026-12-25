@@ -131,3 +131,44 @@ fn construction_sleep_preserves_allied_building_sight_during_work() {
     assert!(building.is_complete(), "{building:?}");
     assert!(on.economy.tick_work.builder_slept > 0);
 }
+
+/// A worker pressed against the edge of the next foundation is no blocker while
+/// it has a job. Stopped there, it is one without a step: the crew that sleeps
+/// through its work must wake and see it off.
+#[test]
+fn a_worker_stopped_at_the_edge_of_a_foundation_wakes_its_sleeping_crew() {
+    let (mut w, house, [_, neighbour]) = scenario(true);
+    let next_door = w
+        .issue_build(
+            PlayerId(0),
+            &[neighbour],
+            BuildingKind::House,
+            at(103, 100),
+            false,
+        )
+        .unwrap();
+    advance(&mut w, 80);
+    let index = w.lookup[&neighbour];
+    let from = w.units[index].state.position.tile_floor();
+    w.units[index].state.position = WorldPosition {
+        x: 102 * 1024 + 64,
+        y: 100 * 1024 + 512,
+    };
+    let state = w.units[index].state;
+    w.track_unit_step(neighbour, from, &state);
+    advance(&mut w, 10);
+    assert_eq!(
+        w.economy.builders.get(&neighbour).unwrap().building,
+        next_door
+    );
+    assert!(!w.foundation_has_blocker(house), "a worker is no blocker");
+    let slept = w.construction_work().slept;
+    advance(&mut w, 1);
+    assert!(w.construction_work().slept >= slept + 2, "both crews sleep");
+
+    w.issue_stop(PlayerId(0), neighbour).unwrap();
+    assert!(w.foundation_has_blocker(house), "it stands in the way now");
+    // Every tick of a test world checks that no sleeping builder misses a wake.
+    advance(&mut w, 700);
+    assert!(w.building(house).unwrap().is_complete());
+}

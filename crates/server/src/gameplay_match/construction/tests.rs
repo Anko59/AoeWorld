@@ -16,7 +16,7 @@ fn city(id: u32, name: &str, latitude: f64, longitude: f64, population: u64) -> 
 }
 
 /// A new match near Paris: seats keep an explicit civilisation, the others
-/// take the nearest homeland's, and every seat is named after a real city.
+/// take the nearest homelands', and every seat is named after a real city.
 #[test]
 fn a_new_match_gives_seats_their_homeland_civilisation_and_a_real_city() {
     let geodata = tempfile::tempdir().unwrap();
@@ -64,8 +64,9 @@ fn a_new_match_gives_seats_their_homeland_civilisation_and_a_real_city() {
     let world = service.world.try_read().unwrap();
     let civ = |seat: u16| world.civilisation_rules(PlayerId(seat)).unwrap().name();
     assert_eq!(civ(0), Some("Japanese"));
-    assert_eq!(civ(1), Some("Franks"));
-    assert_eq!(civ(2), Some("Franks"));
+    let mut others = [civ(1), civ(2)];
+    others.sort_unstable();
+    assert_eq!(others, [Some("Britons"), Some("Franks")]);
     let names: Vec<_> = service
         .slots
         .iter()
@@ -78,6 +79,43 @@ fn a_new_match_gives_seats_their_homeland_civilisation_and_a_real_city() {
             ["Paris", "Boulogne-Billancourt", "Saint-Denis"].contains(&name),
             "{name}"
         );
+    }
+}
+
+/// A wrong number of start tiles is refused at once, before the seats share out
+/// their civilisations over them.
+#[test]
+fn a_wrong_number_of_start_tiles_is_refused_before_the_civilisations() {
+    let request = MapRequest {
+        requested_side_meters: 1_000,
+        compression: Ratio::new(1, 1).unwrap(),
+        ..MapRequest::default()
+    };
+    for tiles in [1, 200_000] {
+        let package = MapPackage::new(MAP_GENERATOR_VERSION, request, Vec::new()).unwrap();
+        let rules = MatchRules {
+            start_tiles: Some(vec![TileCoord::new(500, 500); tiles]),
+            civilisations: SeatCivilisations {
+                chosen: vec![None; 2],
+                roster: vec![civilisation(1, "Britons")],
+            },
+            ..MatchRules::default()
+        };
+        let paths = MatchPaths {
+            packages: None,
+            geodata: std::path::PathBuf::new(),
+        };
+        let placed = AtomicUsize::new(0);
+        let result = GameplayService::from_match_rules_stored(
+            package,
+            None,
+            &[true, false],
+            &rules,
+            &placed,
+            &|| false,
+            &paths,
+        );
+        assert!(matches!(result, Err(MatchError::SlotCount)));
     }
 }
 

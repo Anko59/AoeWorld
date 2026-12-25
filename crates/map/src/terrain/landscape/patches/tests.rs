@@ -55,8 +55,8 @@ fn wilder_regions_have_more_forest_and_larger_stands(seeds: &[u64]) {
     let bounds = [
         (60, (0, 30), (0, 900)),
         (450, (70, 220), (0, usize::MAX)),
-        (700, (220, 420), (6_000, usize::MAX)),
-        (1000, (400, 600), (20_000, usize::MAX)),
+        (700, (180, 380), (6_000, usize::MAX)),
+        (1000, (250, 420), (20_000, usize::MAX)),
     ];
     for &seed in seeds {
         let mut previous = 0;
