@@ -138,7 +138,9 @@ impl GameWorld {
         if tiles < PACE_MIN_TILES {
             return;
         }
-        let straight = self.straight_walk_ticks(&unit, tiles).max(1);
+        // Over the same line an unwatched trip is timed by, road and all.
+        let share = self.road_share(unit.kind, from, to);
+        let straight = (self.straight_walk_ticks(&unit, tiles) * share / 1_000).max(1);
         let taken = self.tick.0.saturating_sub(started);
         self.economy.walk_pace_game.sample(straight, taken);
         self.economy

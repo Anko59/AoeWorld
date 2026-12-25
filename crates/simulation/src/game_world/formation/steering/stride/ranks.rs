@@ -1,6 +1,7 @@
 //! Visible peaceful ranks steer on a group clock. Each turn still uses
 //! ordinary terrain checks, body sweeps, arrival slots and contact rules.
 use super::*;
+use crate::game_world::economy::road_pace;
 use crate::game_world::formation::steering::group_ride::include_tile;
 
 impl GameWorld {
@@ -49,7 +50,7 @@ impl GameWorld {
             if last_kind != Some(u.kind) {
                 let (mut speed, den) = self.movement_speed(u.kind, player);
                 if !self.economy.roads.is_empty() {
-                    speed += speed / 4;
+                    speed = road_pace((speed, den), true).0;
                 }
                 let cap = matched_speed(group.pace, (speed, den));
                 interval = interval.min(512 * FRACTION / cap.max(1));

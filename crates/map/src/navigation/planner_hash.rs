@@ -153,6 +153,7 @@ impl RoutePlanner {
         if self.road_pending {
             hash.update(b"corridor-pending");
         }
+        self.road.update_hash(hash);
         hash_usize(hash, self.guidance.len());
         for tile in &self.guidance {
             hash.update(&tile.x.to_le_bytes());
