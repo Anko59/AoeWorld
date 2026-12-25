@@ -1,0 +1,27 @@
+name: AoeWorld dev checks
+
+# The static checks (format, structure, architecture, documentation, dependencies, clippy, the browser build) of every
+# merge to dev. The push run of ci.yml has them too, but the next merge cancels it while it waits: here each merge has its
+# own group, so each one gets an answer and issue #1141 can name the merge that broke dev (docs/issues.md). Nothing
+# depends on this run: `required`, the jobs of a pull request and the push run stay as they are.
+on:
+  push:
+    branches: [dev]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dev-checks-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  static-checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { fetch-depth: 0 }
+      - uses: ./.github/actions/docker-setup
+      - { uses: ./.github/actions/rust-cache-restore, with: { leg: checks } }
+      - run: make preflight-checks
