@@ -190,3 +190,126 @@ fn only_the_late_stage_gets_its_longer_deadline() {
         PLAY_DEADLINE + COUNT_DEADLINE
     );
 }
+
+/// A checkout at `root` whose own two crates say `side`, on a library outside of it. Every file is
+/// older than any build: by its date alone, Cargo could take one side's program for the other's.
+fn checkout(root: &Path, side: &str, outside: &Path) {
+    let package = |name: &str, dependency: String| {
+        format!(
+            "[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n[dependencies]\n{dependency}\n"
+        )
+    };
+    let files = [
+        (
+            root.join("Cargo.toml"),
+            "[workspace]\nresolver = \"2\"\nmembers = [\"crates/*\"]\n".to_owned(),
+        ),
+        (
+            root.join("Cargo.lock"),
+            "version = 4\n\n[[package]]\nname = \"aoe-core\"\nversion = \"0.1.0\"\ndependencies = [\n \"outside\",\n]\n\n[[package]]\nname = \"aoe-harness\"\nversion = \"0.1.0\"\ndependencies = [\n \"aoe-core\",\n]\n\n[[package]]\nname = \"outside\"\nversion = \"0.1.0\"\n".to_owned(),
+        ),
+        (
+            root.join("crates/core/Cargo.toml"),
+            package("aoe-core", format!("outside = {{ path = {outside:?} }}")),
+        ),
+        (
+            root.join("crates/core/src/lib.rs"),
+            format!("pub fn side() -> String {{ format!(\"{{}} {side}\", outside::word()) }}\n"),
+        ),
+        (
+            root.join("crates/harness/Cargo.toml"),
+            package("aoe-harness", "aoe-core = { path = \"../core\" }".to_owned()),
+        ),
+        (
+            root.join("crates/harness/src/main.rs"),
+            "fn main() { println!(\"{}\", aoe_core::side()); }\n".to_owned(),
+        ),
+        (outside.join("Cargo.toml"), package("outside", String::new())),
+        (
+            outside.join("src/lib.rs"),
+            "pub fn word() -> &'static str { \"from\" }\n".to_owned(),
+        ),
+    ];
+    for (path, text) in files {
+        fs::create_dir_all(path.parent().expect("parent")).expect("folder");
+        fs::write(&path, text).expect("file");
+        let file = fs::File::options().write(true).open(&path).expect("file");
+        file.set_modified(std::time::SystemTime::UNIX_EPOCH + Duration::from_secs(978_307_200))
+            .expect("old");
+    }
+}
+
+#[test]
+fn both_sides_of_a_job_keep_their_own_program_and_neither_is_built_twice() {
+    let home = tempfile::tempdir().expect("home");
+    let (branch, base) = (home.path().join("branch"), home.path().join("base"));
+    let outside = home.path().join("outside");
+    checkout(&branch, "the branch", &outside);
+    checkout(&base, "the merge base", &outside);
+    let says = |root: &Path| {
+        let output = Command::new(binary(&target(root))).output().expect("ran");
+        String::from_utf8(output.stdout).expect("text")
+    };
+    // The crates a build compiled, by its own words.
+    let compiled = |root: &Path| {
+        let built = build(root, &target(root), false).expect("cargo");
+        assert!(built.success, "{}", built.tail_text());
+        let crates = built.tail.iter().filter_map(|line| {
+            let name = line.trim().strip_prefix("Compiling ")?;
+            name.split(' ').next().map(str::to_owned)
+        });
+        crates.collect::<Vec<_>>()
+    };
+
+    // The early stage: the branch, then the merge base.
+    assert_eq!(compiled(&branch), ["outside", "aoe-core", "aoe-harness"]);
+    lend_libraries(&target(&branch), &target(&base)).expect("lent");
+    let left = fs::read_dir(target(&base).join("release/deps")).expect("deps");
+    for name in left.map(|entry| entry.expect("entry").file_name()) {
+        assert!(!of_the_repository(&name.to_string_lossy()), "{name:?}");
+    }
+    assert_eq!(compiled(&base), ["aoe-core", "aoe-harness"]);
+    assert_eq!(says(&branch), "from the branch\n");
+    assert_eq!(says(&base), "from the merge base\n");
+
+    // The middle stage of the same job.
+    assert_eq!(compiled(&branch), [""; 0]);
+    lend_libraries(&target(&branch), &target(&base)).expect("nothing to lend");
+    assert_eq!(compiled(&base), [""; 0]);
+    assert_eq!(says(&branch), "from the branch\n");
+    assert_eq!(says(&base), "from the merge base\n");
+}
+
+#[test]
+fn every_crate_the_harness_is_built_of_is_known_as_the_repositorys_own() {
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let mut seen = 0;
+    for package in fs::read_dir(crates).expect("crates") {
+        let manifest = package.expect("crate").path().join("Cargo.toml");
+        let Ok(text) = fs::read_to_string(manifest) else {
+            continue;
+        };
+        let manifest: toml::Value = toml::from_str(&text).expect("manifest");
+        let name = manifest["package"]["name"].as_str().expect("a name");
+        assert!(of_the_repository(name), "{name}");
+        seen += 1;
+    }
+    assert!(seen > 10, "{seen}");
+}
+
+#[test]
+fn half_a_copy_never_passes_for_a_build() {
+    let home = tempfile::tempdir().expect("home");
+    let (from, to) = (home.path().join("from"), home.path().join("to"));
+    fs::create_dir_all(from.join("release/deps")).expect("deps");
+    fs::write(from.join("release/deps/libserde-1.rlib"), "whole").expect("library");
+    fs::create_dir_all(to.join("release.partial/deps")).expect("partial");
+    fs::write(to.join("release.partial/deps/libold-1.rlib"), "half").expect("rest");
+    lend_libraries(&from, &to).expect("lent");
+    let lent = to.join("release/deps");
+    assert_eq!(
+        fs::read(lent.join("libserde-1.rlib")).expect("lent"),
+        b"whole"
+    );
+    assert!(!lent.join("libold-1.rlib").exists() && !to.join("release.partial").exists());
+}

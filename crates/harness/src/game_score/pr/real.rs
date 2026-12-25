@@ -9,16 +9,15 @@ use std::{
     fs,
     path::{Path, PathBuf},
     thread,
-    time::{Instant, SystemTime},
+    time::Instant,
 };
 
 pub(super) struct Real {
     /// The worker counts the branch is played at, `1,4` for instance.
     pub workers: &'static str,
-    /// The merge base is built into the checkout's own `target/` (CI: the dependencies are there
-    /// and the runner is gone after the job) and not into one of its own that outlives the run
-    /// (the scratch worktree of an agent's machine keeps its build for the next merge base).
-    pub shared_target: bool,
+    /// The merge base's `target/` starts with the libraries this checkout has compiled (CI, where it
+    /// is empty; the scratch worktree of an agent's machine keeps its build for the next merge base).
+    pub lends_libraries: bool,
     /// The GitHub repository whose `dev` leaves references (`ci::reference`); `None`: not looked for.
     pub repository: Option<String>,
 }
@@ -28,15 +27,27 @@ impl Real {
     /// on one machine, and the determinism check needs two different counts, not the widest one.
     pub const LOCAL: Self = Self {
         workers: "1,4",
-        shared_target: false,
+        lends_libraries: false,
         repository: None,
     };
     /// A runner of four cores that plays one run at a time.
     pub const CI: Self = Self {
         workers: "1,4",
-        shared_target: true,
+        lends_libraries: true,
         repository: None,
     };
+
+    /// Where the merge base at `checkout` is built: never where the branch is, so that neither is
+    /// given the other's program, and the next stage of the job finds both.
+    fn base_target(&self, run: &Run, checkout: &Path) -> PathBuf {
+        let target = launch::target(checkout);
+        if self.lends_libraries
+            && let Err(error) = launch::lend_libraries(&launch::target(&run.root), &target)
+        {
+            eprintln!("game score: the merge base compiles its libraries again ({error})");
+        }
+        target
+    }
 }
 
 /// Ticks counted by Callgrind from the start of every window (`game_score::counted`): about a
@@ -115,8 +126,7 @@ fn scratch(run: &Run, name: &str) -> Result<PathBuf, BoxError> {
     Ok(directory)
 }
 
-/// Where the program of one side is kept once it is built: under the key of its game code, because
-/// both sides of a CI job are built into one `target/` and the second replaces the first. A tree
+/// Where the program of one side is kept once it is built: under the key of its game code. A tree
 /// with changes is not what its key says, and is built and kept anew by every run.
 pub(super) fn kept(run: &Run, key: &str) -> PathBuf {
     let changed = if run.dirty { "-changed" } else { "" };
@@ -139,43 +149,6 @@ fn keep(run: &Run, key: &str, binary: &Path) {
     }
 }
 
-/// Makes the next build of the checkout at `root` compile its own crates, whatever `target/`
-/// holds: Cargo judges by file times and gives a crate of two worktrees one name, so without this
-/// a checkout with older files is given the other one's program.
-pub(super) fn freshen(root: &Path) -> Result<(), BoxError> {
-    let now = SystemTime::now();
-    for package in fs::read_dir(root.join("crates"))? {
-        let package = package?.path();
-        for source in ["build.rs", "src/lib.rs", "src/main.rs"] {
-            let source = package.join(source);
-            if source.is_file() {
-                fs::File::options()
-                    .write(true)
-                    .open(source)?
-                    .set_modified(now)?;
-            }
-        }
-    }
-    Ok(())
-}
-
-/// Runs `build`, which builds the checkout at `side` into `target`. `side` is compiled whatever was
-/// built there before. When `target` is that of the checkout at `root`, so is `root` by its next
-/// build, which may be that of the next stage of the same job: it would otherwise be given the
-/// program of `side`.
-pub(super) fn build_beside<T>(
-    root: &Path,
-    (side, target): (&Path, &Path),
-    build: impl FnOnce() -> T,
-) -> Result<T, BoxError> {
-    freshen(side)?;
-    let built = build();
-    if side != root && target == launch::target(root) {
-        freshen(root)?;
-    }
-    Ok(built)
-}
-
 /// Plays the stage of `run` at each of `seeds` with the program of the checkout at `root`: the one
 /// kept under `key`, else one built into `target`. One worker, no count, one after the other.
 fn play_side(
@@ -186,9 +159,7 @@ fn play_side(
 ) -> Result<Vec<Value>, BoxError> {
     let mut binary = kept(run, key);
     if !binary.is_file() {
-        let built = build_beside(&run.root, (root, target), || {
-            launch::build(root, target, line_tables(run))
-        })??;
+        let built = launch::build(root, target, line_tables(run))?;
         if !built.success {
             return Err(format!("the release build of the {side}: {}", built.tail_text()).into());
         }
@@ -278,17 +249,8 @@ impl Runner for Real {
             .as_deref()
             .ok_or("there is no merge base to play")?;
         let checkout = base::prepare(&run.root, &run.home, base)?;
-        let target = launch::target(if self.shared_target {
-            &run.root
-        } else {
-            &checkout
-        });
-        let build = || launch::build(&checkout, &target, line_tables(run));
-        let built = if self.shared_target {
-            build_beside(&run.root, (&checkout, &target), build)??
-        } else {
-            build()?
-        };
+        let target = self.base_target(run, &checkout);
+        let built = launch::build(&checkout, &target, line_tables(run))?;
         if !built.success {
             return Err(format!("its release build failed: {}", built.tail_text()).into());
         }
@@ -364,11 +326,7 @@ impl Runner for Real {
         let branch = ("branch", run.branch_key.as_str());
         let branch = play_side(run, branch, (&run.root, &own), seeds)?;
         let checkout = base::prepare(&run.root, &run.home, base)?;
-        let target = if self.shared_target {
-            own
-        } else {
-            launch::target(&checkout)
-        };
+        let target = self.base_target(run, &checkout);
         let base = ("base", base_key.as_str());
         let base = play_side(run, base, (&checkout, &target), seeds)?;
         Ok(Played { branch, base })
