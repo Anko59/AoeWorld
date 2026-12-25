@@ -57,16 +57,26 @@ case ${1:-} in
 esac
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd -P) || exit 2
 common=$(git -C "$root" rev-parse --path-format=absolute --git-common-dir) || exit 2
-# Light gates can share dev's judge unless their rules diverged. The architecture
-# check reads benchmark rows from the checkout. Keep them in the binary key below.
+judges="$common/aoe-agent-hook"
+# What the light gates' rules are made of at one commit. The architecture check
+# reads benchmark rows from the checkout, so they count in the binary key alone.
+rules() {
+  git -C "$root" ls-tree -r "$1" -- crates/harness gates .agents/hooks make Makefile |
+    grep -v 'gates/benchmark/rows\.json$' | git -C "$root" hash-object --stdin
+}
+# Light gates can share dev's judge unless their rules diverged; a branch that is
+# behind runs a kept judge that was built from the same rules.
 if [ "$event" = program ]; then
   own="cargo run --locked -p aoe-harness --"
   base=$(git -C "$root" merge-base HEAD refs/remotes/origin/dev 2>/dev/null) || base=
   if [ -n "${AOE_BRANCH_GATES:-}" ]; then
     echo "$own"; exit 0
-  elif [ -z "$base" ] || ! git -C "$root" diff --quiet "$base" refs/remotes/origin/dev -- \
-      crates/harness gates .agents/hooks make Makefile ':(exclude)gates/benchmark/rows.json'; then
-    echo "harness: this checkout is behind origin/dev on the gates; running its own build (git rebase origin/dev to use dev's judge)" >&2
+  elif [ -z "$base" ] || ! needed=$(rules "$base") || [ "$needed" != "$(rules refs/remotes/origin/dev)" ]; then
+    kept=$(grep -lsx "${needed:-none}" "$judges"/*/rules | head -n 1)
+    binary=${kept%rules}aoe-harness
+    case $binary in *[[:space:]]*) kept= ;; esac
+    [ -n "$kept" ] && [ -x "$binary" ] && { echo "$binary"; exit 0; }
+    echo "harness: this checkout is behind origin/dev on the gates and no judge of its rules is kept; running its own build (git rebase origin/dev to use dev's judge)" >&2
     echo "$own"; exit 0
   fi
 fi
@@ -87,19 +97,24 @@ else
   key=bootstrap-$(git -C "$root" rev-parse HEAD:crates/harness) || exit 2
   judge="bootstrap from this checkout's HEAD (non-authoritative)"
 fi
-binary="$common/aoe-agent-hook/${platform:+$platform/}$key/aoe-harness"
+binary="$judges/${platform:+$platform/}$key/aoe-harness"
 if [ -n "$platform" ]; then
-  [ -x "$binary" ] || "$hooks/mac-judge.sh" build "$root" "$revision" "$common/aoe-agent-hook/$platform" "$key" >&2 || exit 1
+  [ -x "$binary" ] || "$hooks/mac-judge.sh" build "$root" "$revision" "$judges/$platform" "$key" >&2 || exit 1
   # The VM mounts only the home directory, and judges work trees made here.
   case ${TMPDIR:-} in "$HOME"/*) ;; *) TMPDIR=$HOME/.cache/aoe-ship-tmp && export TMPDIR && mkdir -p "$TMPDIR" || exit 1 ;; esac
 elif [ ! -x "$binary" ] || [ "$event" = build ]; then
-  mkdir -p "$common/aoe-agent-hook" || exit 2
-  if ! flock "$common/aoe-agent-hook/build.lock" sh -c '[ -x "$1" ] && [ "$2" != build ] || make -C "$3" --no-print-directory agent-hook-build AGENT_HOOK_REVISION="$4" AGENT_HOOK_OUTPUT="$1"' \
+  mkdir -p "$judges" || exit 2
+  if ! flock "$judges/build.lock" sh -c '[ -x "$1" ] && [ "$2" != build ] || make -C "$3" --no-print-directory agent-hook-build AGENT_HOOK_REVISION="$4" AGENT_HOOK_OUTPUT="$1"' \
     sh "$binary" "$event" "$root" "$revision" >&2; then
     echo "AoeWorld harness: the hook judge could not be built. A person must run .agents/hooks/harness.sh build in a terminal (needs Docker)." >&2
     case $event in pre-tool-use) exit 2 ;; *) exit 1 ;; esac
   fi
 fi
+# A judge names its rules, so that a branch that falls behind finds it again.
+case ${platform:-$key} in
+  darwin-*|bootstrap-*) ;;
+  *) [ -s "${binary%/*}/rules" ] || rules "$revision" >"${binary%/*}/rules" ;;
+esac
 # agent-hook-build installs and cleans output before the build.lock is released.
 [ "$event" = build ] && exit 0
 if [ "$event" = program ]; then

@@ -52,9 +52,8 @@ requester side (human or AI seat), by what asked (`gather_trip`,
 and by reach (near up to 64 tiles, far, or `unplanned`: no planner yet, so the
 destination is not known), with wait percentiles in ticks per kind and the
 five players with most waiting units; the cumulative ends (`expired`,
-`single_expired`, `group_orders_expired`, `group_members_expired`,
-`detours_declined`, `detours_at_capacity`, `slot_refusals`) give expiries and
-declines between samples.
+`single_expired`, `group_orders_expired`, `group_members_expired`) give
+expiries between samples.
 
 ### Late-game runs (2026-11-07, revisions 947a3ccc and its queue commit)
 

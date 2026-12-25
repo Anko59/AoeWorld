@@ -4,6 +4,9 @@ use std::{fs, io, path::Path, process::Command, time::SystemTime};
 
 const BINARY: &str = "aoe-harness";
 const TARGET_LIMIT: u64 = 2 * 1024 * 1024 * 1024;
+/// Judges kept for branches that are behind: about 115 MB each, and `dev` had
+/// 35 sets of rules on its busiest day (2026-12-25).
+const KEPT_RULES: usize = 15;
 
 fn judge_name(name: &str) -> bool {
     let hash = name.strip_prefix("bootstrap-").unwrap_or(name);
@@ -20,7 +23,8 @@ fn judges_home(home: &Path) -> bool {
     named(home) || mac()
 }
 
-/// Keep the freshly installed judge and the newest other completed judge.
+/// Keep the freshly installed judge and the newest other judge of each set of
+/// rules (`harness.sh` writes them beside it), for the newest sets.
 /// An invalid home/keep, a symlink or an unrelated entry is never removed.
 pub(crate) fn built(home: &Path, keep: &str) -> io::Result<usize> {
     if !judges_home(home)
@@ -46,8 +50,15 @@ pub(crate) fn built(home: &Path, keep: &str) -> io::Result<usize> {
         }
     }
     others.sort_by(|a, b| b.cmp(a));
+    let mut kept = Vec::new();
     let mut removed = 0;
-    for (_, dir) in others.into_iter().skip(1) {
+    for (_, dir) in others {
+        // Judges without rules are one set: only the newest of them stays.
+        let rules = fs::read_to_string(dir.join("rules")).unwrap_or_default();
+        if kept.len() < KEPT_RULES && !kept.contains(&rules) {
+            kept.push(rules);
+            continue;
+        }
         fs::remove_dir_all(dir)?;
         removed += 1;
     }

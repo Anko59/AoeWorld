@@ -369,7 +369,6 @@ fn a_unit_crosses_3900_tiles_and_takes_the_distant_river_gateway() {
         Some(GameWorldError::Unreachable)
     );
     assert_eq!(world.route_scheduler_stats().waiting_units, 0);
-    assert_eq!(world.route_accounting_error(), None);
 }
 
 #[test]

@@ -6,7 +6,6 @@ use crate::{
 use aoe_core::{Seed, Tick, WorldConfig};
 use aoe_map::EnvironmentPageProvider;
 use aoe_map::{ElevationPage, HistoricalLandUsePage, MapPackage, PotentialBiomePage, WaterPage};
-use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 impl GameWorld {
@@ -92,10 +91,7 @@ impl GameWorld {
             regions: std::sync::Mutex::new(std::array::from_fn(|_| None)),
             resource_chunks: Mutex::new(Default::default()),
             planning_cursor: 0,
-            active_planner_count: 0,
-            active_route_searches: 0,
             partial_kits: 0,
-            route_slots: BTreeMap::new(),
             group_work: Default::default(),
             order_diagnostics: Default::default(),
             route_metrics: Default::default(),
@@ -175,10 +171,7 @@ impl GameWorld {
             regions: std::sync::Mutex::new(std::array::from_fn(|_| None)),
             resource_chunks: Mutex::new(Default::default()),
             planning_cursor: 0,
-            active_planner_count: 0,
-            active_route_searches: 0,
             partial_kits: 0,
-            route_slots: BTreeMap::new(),
             group_work: Default::default(),
             order_diagnostics: Default::default(),
             route_metrics: Default::default(),
@@ -240,10 +233,7 @@ impl GameWorld {
             regions: std::sync::Mutex::new(std::array::from_fn(|_| None)),
             resource_chunks: Mutex::new(Default::default()),
             planning_cursor: 0,
-            active_planner_count: 0,
-            active_route_searches: 0,
             partial_kits: 0,
-            route_slots: BTreeMap::new(),
             group_work: Default::default(),
             order_diagnostics: Default::default(),
             route_metrics: Default::default(),

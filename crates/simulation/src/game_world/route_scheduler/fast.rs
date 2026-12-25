@@ -12,7 +12,6 @@ impl GameWorld {
         let players = waiting.keys().copied().collect::<Vec<_>>();
         let start = (self.tick.0 % players.len() as u64) as usize;
         let mut batch = Vec::new();
-        let mut reserved = super::batch::Reserved::default();
         for turn in 0..players.len() {
             let player = players[(start + turn) % players.len()];
             for &id in &waiting[&player] {
@@ -30,13 +29,13 @@ impl GameWorld {
                 );
                 if !far
                     && !unit.fast_route_tried
-                    && let Some(search) = self.prepare_search(player, id, 0, &mut reserved)
+                    && let Some(search) = self.prepare_search(player, id, 0)
                 {
                     batch.push(search);
                 }
             }
         }
-        self.run_searches(batch, reserved, changed);
+        self.run_searches(batch, changed);
     }
 
     /// Far formation routes are served before the fair pass, each carrier
@@ -60,15 +59,12 @@ impl GameWorld {
             .collect();
         // Prepared and charged in order, polled on workers as one batch,
         // finished in order (`batch.rs`), like the other waiting searches.
-        let mut reserved = super::batch::Reserved::default();
         let searches: Vec<_> = carriers
             .into_iter()
-            .filter_map(|(player, id)| {
-                self.prepare_search(player, id, super::ROUTE_SLICE_WORK, &mut reserved)
-            })
+            .filter_map(|(player, id)| self.prepare_search(player, id, super::ROUTE_SLICE_WORK))
             .collect();
         let mut spent = 0_u32;
-        for (_, _, _, work) in self.run_searches(searches, reserved, changed) {
+        for (_, _, _, work) in self.run_searches(searches, changed) {
             spent = spent.saturating_add(work);
             self.route_metrics.attribution.group_pool_work += u64::from(work);
         }

@@ -117,8 +117,6 @@ pub(crate) fn attribution_json(a: &RouteAttribution) -> Value {
         "expired_without_planner": a.expired_without_planner,
         "group_wait_renewals": a.group_wait_renewals,
         "group_pool_work": a.group_pool_work,
-        "detours_declined": a.detours_declined,
-        "detours_without_fast": a.detours_without_fast,
         "samples_1_4ki": a.samples,
     })
 }
