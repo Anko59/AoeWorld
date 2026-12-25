@@ -11,7 +11,7 @@ mod transfers;
 
 pub(crate) use transfers::Transfers;
 
-use super::{StewardStatus, StewardWait, StewardWork, rules::Budget, snapshot::Snapshot};
+use super::{Errand, StewardStatus, StewardWait, StewardWork, rules::Budget, snapshot::Snapshot};
 use crate::game_world::IdList;
 use crate::{BuildingKind, GameWorld, UnitKind, VILLAGE_RULES};
 use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, PlayerId, WorldPosition};
@@ -63,7 +63,10 @@ impl GameWorld {
         self.advance_office_transfers(changed);
         drop(span);
         let mut work = StewardWork::default();
+        let span = self.steward_span("steward_strays");
         self.steward_take_in_strays(&mut work, changed);
+        drop(span);
+        let span = self.steward_span("steward_due");
         let due = self
             .economy
             .offices
@@ -76,8 +79,9 @@ impl GameWorld {
             })
             .collect();
         let ids: Vec<_> = seated.iter().map(|(_, holder)| *holder).collect();
+        drop(span);
         if ids.is_empty() {
-            self.economy.stewards.work = work;
+            self.steward_work_done(work);
             return;
         }
         // A departure reserves its slot until arrival, even when the destination
@@ -143,7 +147,10 @@ impl GameWorld {
             }
             // A new worker sometimes needs just one of the town's
             // standing offers. A missed hire gets a full visit now.
-            if self.town_hires(id, &mut work, changed) {
+            let span = self.steward_span("steward_hires");
+            let hired = self.town_hires(id, &mut work, changed);
+            drop(span);
+            if hired {
                 continue;
             }
             let span = self.steward_span("steward_release");
@@ -165,6 +172,7 @@ impl GameWorld {
             self.economy.stewards.visiting = None;
             self.recheck_steward_walk(id, changed);
             drop(span);
+            let _span = self.steward_span("steward_prepare");
             if let Some(view) = self.steward_prepare_view(id, &mut work) {
                 preparing.push(view);
             }
@@ -176,6 +184,7 @@ impl GameWorld {
         drop(span);
         // Count each live queue once for the whole batch. A Prefect's accepted
         // orders add to that realm's count before the next office applies.
+        let span = self.steward_span("steward_queues");
         let mut queued = BTreeMap::<_, usize>::new();
         if !views.is_empty() {
             for building in self
@@ -187,9 +196,13 @@ impl GameWorld {
                 *queued.entry(building.player).or_default() += building.queued_units().count();
             }
         }
+        drop(span);
         for view in views {
             let orders_before = work.orders;
-            let Some(mut snapshot) = self.steward_apply_view(view, &mut work) else {
+            let span = self.steward_span("steward_apply_view");
+            let applied = self.steward_apply_view(view, &mut work);
+            drop(span);
+            let Some(mut snapshot) = applied else {
                 continue;
             };
             snapshot.global_queued = queued.get(&snapshot.player).copied().unwrap_or_default();
@@ -309,6 +322,7 @@ impl GameWorld {
             self.economy.stewards.relocated.extend(sent);
             self.adjourn_town(id, true);
             drop(span);
+            let _span = self.steward_span("steward_publish");
             queued.insert(snapshot.player, snapshot.global_queued);
             self.steward_publish_status(id, snapshot.villagers, wait);
             self.economy.stewards.ordering = None;
@@ -316,6 +330,13 @@ impl GameWorld {
             self.publish_prefect_report(id, (work.orders - orders_before) as u64);
         }
         self.record_order_decisions(work.orders as u64);
+        self.steward_work_done(work);
+    }
+    fn steward_work_done(&mut self, work: StewardWork) {
+        let totals = self.route_metrics.steward_errands.as_flattened_mut();
+        for (total, count) in totals.iter_mut().zip(work.errands.as_flattened()) {
+            *total += *count as u64;
+        }
         self.economy.stewards.work = work;
     }
     /// A transferred villager that stopped inside its destination belongs to

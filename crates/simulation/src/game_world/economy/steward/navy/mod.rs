@@ -1,5 +1,5 @@
 //! Bounded coastal knowledge and a separate fleet, sharing domain work limits.
-use super::{STEWARD_RULES, StewardWork, rules::Budget, snapshot::Snapshot};
+use super::{Errand, STEWARD_RULES, StewardWork, rules::Budget, snapshot::Snapshot};
 use crate::game_world::IdList;
 use crate::{BuildingKind, GameUnit, GameWorld, Terrain, TileVisibility, UnitKind, UnitTask};
 use aoe_core::{EntityId, WorldPosition};

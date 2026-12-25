@@ -40,15 +40,26 @@ pub(super) fn forces<'a>(
     let mut scouts = Vec::new();
     let mut army = Vec::new();
     let mut fleet = Vec::new();
+    // Whether each kind met so far fights at sea, on land or not at all: the
+    // rules are asked once for a kind, not once for a unit.
+    let mut kinds: Vec<(UnitKind, Option<bool>)> = Vec::new();
     for unit in units {
         if starting_scout.map_or(unit.kind == UnitKind::Scout, |id| id == unit.id) {
             scouts.push(unit.clone());
-        } else if let Some(row) = fighter(civ, unit.kind) {
-            if row.naval {
-                fleet.push(unit.clone());
-            } else {
-                army.push(unit);
+            continue;
+        }
+        let naval = match kinds.iter().find(|(kind, _)| *kind == unit.kind) {
+            Some(&(_, naval)) => naval,
+            None => {
+                let naval = fighter(civ, unit.kind).map(|row| row.naval);
+                kinds.push((unit.kind, naval));
+                naval
             }
+        };
+        match naval {
+            Some(true) => fleet.push(unit.clone()),
+            Some(false) => army.push(unit),
+            None => {}
         }
     }
     (scouts, army, fleet)

@@ -150,65 +150,9 @@ fn the_other_seeds_play_one_worker_and_count_nothing() {
 }
 
 #[test]
-fn each_side_keeps_its_own_program_and_a_rebuild_sees_its_own_files() {
-    use super::super::super::real::{freshen, kept};
-    use std::{fs, time::SystemTime};
+fn each_side_keeps_its_own_program() {
+    use super::super::super::real::kept;
     let run = run_for(std::path::Path::new("/h"));
     let base_key = run.base_key.as_deref().expect("a base");
     assert_ne!(kept(&run, &run.branch_key), kept(&run, base_key));
-
-    // Files older than the other side's build are what Cargo would take for built.
-    let root = tempfile::tempdir().expect("root");
-    let sources = ["core/build.rs", "core/src/lib.rs", "harness/src/main.rs"];
-    for source in sources {
-        let path = root.path().join("crates").join(source);
-        fs::create_dir_all(path.parent().expect("parent")).expect("folder");
-        let file = fs::File::create(&path).expect("source");
-        file.set_modified(SystemTime::UNIX_EPOCH).expect("old");
-    }
-    let other_build = SystemTime::now();
-    std::thread::sleep(std::time::Duration::from_millis(20));
-    freshen(root.path()).expect("freshened");
-    for source in sources {
-        let path = root.path().join("crates").join(source);
-        let modified = fs::metadata(&path).and_then(|meta| meta.modified());
-        assert!(modified.expect("time") > other_build, "{source}");
-    }
-}
-
-#[test]
-fn a_merge_base_built_into_the_shared_target_leaves_both_sides_to_compile() {
-    use super::super::super::real::build_beside;
-    use std::{fs, path::Path, time::SystemTime};
-    let checkout = || {
-        let root = tempfile::tempdir().expect("root");
-        let source = root.path().join("crates/core/src/lib.rs");
-        fs::create_dir_all(source.parent().expect("parent")).expect("folder");
-        let file = fs::File::create(&source).expect("source");
-        file.set_modified(SystemTime::UNIX_EPOCH).expect("old");
-        root
-    };
-    let modified = |root: &Path| {
-        let source = root.join("crates/core/src/lib.rs");
-        fs::metadata(source).and_then(|meta| meta.modified())
-    };
-    let pause = || std::thread::sleep(std::time::Duration::from_millis(20));
-
-    let (branch, base) = (checkout(), checkout());
-    // The early stage built the branch, and the merge base's files are from before that.
-    let branch_built = SystemTime::now();
-    pause();
-    let shared = branch.path().join("target");
-    let base_built = build_beside(branch.path(), (base.path(), &shared), || {
-        let seen = modified(base.path()).expect("time");
-        assert!(seen > branch_built, "the merge base is compiled");
-        pause();
-        let built = SystemTime::now();
-        pause();
-        built
-    })
-    .expect("built");
-    // The middle stage of the same job builds the branch again.
-    let next = modified(branch.path()).expect("time");
-    assert!(next > base_built, "the branch is compiled after it");
 }

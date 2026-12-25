@@ -3,6 +3,7 @@
 //! crash can be told in words.
 use super::super::BoxError;
 use std::{
+    fs,
     path::{Path, PathBuf},
     process::{Command, Stdio},
     time::{Duration, Instant},
@@ -137,6 +138,47 @@ pub(super) fn binary(target: &Path) -> PathBuf {
 
 pub(super) fn target(root: &Path) -> PathBuf {
     root.join("target")
+}
+
+/// Whether `name`, in a folder of cargo's, is of a crate of this repository.
+fn of_the_repository(name: &str) -> bool {
+    name.starts_with("aoe") || name.starts_with("libaoe")
+}
+
+/// Gives the empty `target` of another checkout the libraries from outside the repository that the
+/// release build in `from` compiled, dates included. What the repository's own crates left is
+/// not copied: Cargo judges by file times and gives a crate of two checkouts one name, so it would
+/// take the program of one for that of the other. Does nothing when `target` has a build.
+pub(super) fn lend_libraries(from: &Path, target: &Path) -> std::io::Result<()> {
+    let (from, to) = (from.join("release"), target.join("release"));
+    if to.exists() || !from.is_dir() {
+        return Ok(());
+    }
+    // Whole or not at all: half a copy would pass for a build the next time.
+    let partial = target.join("release.partial");
+    if partial.exists() {
+        fs::remove_dir_all(&partial)?;
+    }
+    copy_libraries(&from, &partial)?;
+    fs::rename(&partial, &to)
+}
+
+fn copy_libraries(from: &Path, to: &Path) -> std::io::Result<()> {
+    fs::create_dir_all(to)?;
+    for entry in fs::read_dir(from)? {
+        let (name, path) = entry.map(|entry| (entry.file_name(), entry.path()))?;
+        if of_the_repository(&name.to_string_lossy()) {
+            continue;
+        }
+        let copy = to.join(&name);
+        if path.is_dir() {
+            copy_libraries(&path, &copy)?;
+        } else {
+            fs::copy(&path, &copy)?;
+            fs::File::open(&copy)?.set_modified(fs::metadata(&path)?.modified()?)?;
+        }
+    }
+    Ok(())
 }
 
 /// What the children of a run never see: the token that lets the orchestrator read GitHub. A build

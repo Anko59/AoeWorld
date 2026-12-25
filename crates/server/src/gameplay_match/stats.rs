@@ -32,6 +32,8 @@ pub struct TickProbe {
     land_total: AtomicU64,
     land_searched: AtomicU64,
     phases: phases::Phases,
+    /// Absent on a live server, which then opens none of these spans.
+    parts: std::sync::OnceLock<phases::Parts>,
 }
 
 impl TickProbe {
@@ -44,6 +46,19 @@ impl TickProbe {
 
     pub(crate) fn take_phase_micros(&self) -> std::collections::BTreeMap<&'static str, u64> {
         self.phases.drain().values().collect()
+    }
+
+    /// Times the parts of the managers' and the columns' phases from now on.
+    pub(crate) fn time_parts(&self) {
+        let _ = self.parts.set(phases::Parts::default());
+    }
+
+    /// Microseconds per part since the last call; none unless `time_parts`.
+    pub(crate) fn take_part_micros(&self) -> std::collections::BTreeMap<&'static str, u64> {
+        self.parts
+            .get()
+            .map(phases::Parts::drain)
+            .unwrap_or_default()
     }
 
     pub(crate) fn record(&self, advance: Duration, orders: usize) {
@@ -82,9 +97,10 @@ impl aoe_simulation::PlanningProbe for TickProbe {
         false
     }
     fn movement_span(&self, name: &'static str) -> Option<Box<dyn aoe_map::NavigationSpan>> {
-        aoe_simulation::PLANNING_SPANS
-            .contains(&name)
-            .then(|| Box::new(self.phases.span(name)) as Box<dyn aoe_map::NavigationSpan>)
+        if aoe_simulation::PLANNING_SPANS.contains(&name) {
+            return Some(Box::new(self.phases.span(name)));
+        }
+        Some(Box::new(self.parts.get()?.span(name)?))
     }
     fn cache_span(&self) -> Option<Box<dyn aoe_map::NavigationSpan>> {
         Some(Box::new(self.phases.span("route_cache")))

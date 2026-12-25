@@ -49,6 +49,11 @@ impl ConstructionDispatch {
         }
         (cursor, sites)
     }
+
+    /// Whether a Vassal's works hire for the site.
+    pub(super) fn is_works(&self, site: EntityId) -> bool {
+        self.sites.get(&site).is_some_and(Option::is_some)
+    }
 }
 
 impl GameWorld {

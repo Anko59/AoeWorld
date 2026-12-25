@@ -64,3 +64,29 @@ fn detailed_phases_are_named_and_drained_between_ticks() {
     assert_eq!(value["ticks"][1][8]["orders"], 0);
     assert_eq!(value["ticks"][1][8]["movement"], 0);
 }
+
+#[test]
+fn only_a_game_that_asks_times_the_parts_of_a_phase() {
+    use aoe_simulation::PlanningProbe;
+    let parts = || {
+        aoe_simulation::STEWARD_SPANS
+            .into_iter()
+            .chain(aoe_simulation::COLUMN_SPANS)
+    };
+    let live = TickProbe::default();
+    assert!(parts().all(|name| live.movement_span(name).is_none()));
+    assert!(live.take_part_micros().is_empty());
+
+    let headless = TickProbe::default();
+    headless.time_parts();
+    for name in parts() {
+        let span = headless.movement_span(name);
+        assert!(span.is_some(), "{name}");
+        std::thread::sleep(Duration::from_micros(5));
+    }
+    assert!(headless.movement_span("no such part").is_none());
+    let taken = headless.take_part_micros();
+    assert_eq!(taken.len(), parts().count(), "a name is listed twice");
+    assert!(taken.values().all(|&micros| micros >= 5), "{taken:?}");
+    assert!(headless.take_part_micros().values().all(|&m| m == 0));
+}

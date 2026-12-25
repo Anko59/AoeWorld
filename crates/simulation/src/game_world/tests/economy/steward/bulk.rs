@@ -349,3 +349,119 @@ fn a_common_retry_ends_when_the_town_can_pay_for_a_field() {
     advance(&mut w, window);
     assert!(w.route_metrics.labour_rounds > 0);
 }
+
+#[derive(Debug, Default)]
+struct Named(std::sync::Mutex<std::collections::BTreeSet<&'static str>>);
+#[derive(Debug)]
+struct Open;
+impl aoe_map::NavigationSpan for Open {}
+impl crate::PlanningProbe for Named {
+    fn begin(&self) {}
+    fn end(&self) {}
+    fn movement_span(&self, name: &'static str) -> Option<Box<dyn aoe_map::NavigationSpan>> {
+        self.0.lock().unwrap().insert(name);
+        Some(Box::new(Open))
+    }
+}
+
+#[test]
+fn every_office_is_timed_and_the_timed_game_is_the_same_game() {
+    let realm = || {
+        let (mut w, _, _, _) = super::kingdom::wood_realm(4);
+        w.set_human_seats(&[PlayerId(1)]);
+        w
+    };
+    let (mut plain, mut timed) = (realm(), realm());
+    let probe = std::sync::Arc::new(Named::default());
+    timed.set_planning_probe(probe.clone());
+    for _ in 0..4 * STEWARD_RULES_PERIOD {
+        assert_eq!(plain.advance(), timed.advance());
+    }
+    assert_eq!(plain.canonical_hash(), timed.canonical_hash());
+    let names = probe.0.lock().unwrap();
+    for part in [
+        "generals_look",
+        "office_safety",
+        "vassals",
+        "send_builders",
+        "generals_act",
+        "stewards",
+        "other_offices",
+        "steward_hires",
+        "steward_prepare",
+        "steward_apply_view",
+        "steward_strays",
+        "steward_due",
+        "steward_queues",
+        "steward_publish",
+    ] {
+        assert!(names.contains(part), "{part} is not timed");
+        assert!(crate::STEWARD_SPANS.contains(&part), "{part} is not listed");
+    }
+    for part in crate::COLUMN_SPANS {
+        assert!(names.contains(part), "{part} is not timed");
+    }
+}
+
+#[test]
+fn a_steward_counts_its_full_searches_and_the_orders_the_game_refused() {
+    let (mut w, _, ids, _) = super::kingdom::wood_realm(4);
+    let (mut orders, mut sent) = (0, 0);
+    let mut refused = 0;
+    let mut play = |w: &mut GameWorld| {
+        for _ in 0..4 * STEWARD_RULES_PERIOD {
+            w.advance();
+            orders += w.steward_work().orders as u64;
+            let kinds = w.steward_work().errands;
+            sent += kinds.iter().map(|k| k[0] as u64).sum::<u64>();
+            refused += kinds.iter().map(|k| k[1] as u64).sum::<u64>();
+        }
+    };
+    play(&mut w);
+    let worker = ids
+        .into_iter()
+        .find(|id| {
+            w.gathering_kind(*id) == Some(ResourceKind::Wood) && !w.unit(*id).unwrap().moving
+        })
+        .expect("a villager at work");
+    let refusals =
+        |w: &GameWorld| -> u64 { w.route_metrics.steward_errands.iter().map(|k| k[1]).sum() };
+    let (searches, before) = (w.route_metrics.job_searches, refusals(&w));
+    let spent = w.counters()["steward_gather_spent"];
+    let town = w.steward_controller(worker);
+    assert!(town.is_some());
+    assert!(searches > 0);
+    // The tree it is to go back to is cut down meanwhile, with those around it.
+    let automatic = std::mem::replace(&mut w.economy.stewards.automatic, true);
+    w.steward_hold_job(worker);
+    w.economy.stewards.automatic = automatic;
+    assert!(w.steward_has_held_job(worker));
+    w.economy.gatherers.remove(&worker);
+    let index = w.lookup[&worker];
+    w.units[index].state.task = crate::UnitTask::Idle;
+    // A load would be delivered first.
+    w.units[index].state.carried = None;
+    let at = w.unit(worker).unwrap().position.tile_floor();
+    while let Some(tree) = w.nearest_resource(at, ResourceKind::Wood, 4, None) {
+        let left = w.resource_remaining(tree.id).unwrap();
+        w.deplete_resource(tree.id, left).unwrap();
+    }
+    play(&mut w);
+    assert!(w.route_metrics.job_searches > searches);
+    assert!(refusals(&w) > before);
+    assert!(w.counters()["steward_gather_spent"] > spent);
+    assert_eq!(sent, orders);
+    assert_eq!(refusals(&w), refused);
+    let gather: u64 = w.route_metrics.gather_refusals.iter().sum();
+    assert!(gather <= w.counters()["steward_refused_gather"]);
+    // The same villager sent to the same missing tree again is a repeat.
+    let player = w.unit(worker).unwrap().player;
+    for repeats in [0, 1] {
+        let before = w.route_metrics.gather_repeats;
+        w.economy.stewards.ordering = town;
+        assert!(w.issue_gather(player, worker, u64::MAX).is_err());
+        w.economy.stewards.ordering = None;
+        assert_eq!(w.route_metrics.gather_repeats - before, repeats);
+    }
+    assert!(w.route_metrics.job_misses <= w.route_metrics.job_searches);
+}

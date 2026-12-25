@@ -79,8 +79,11 @@ impl GameWorld {
                 home.navy.after = Some(boat.id);
             }
             if boat.carried.is_some() {
-                budget.order(work);
-                if self.issue_cargo_return(boat.id).is_ok() {
+                if budget.order(
+                    work,
+                    Errand::Other,
+                    self.issue_cargo_return(boat.id).is_ok(),
+                ) {
                     self.claim_steward_worker(s.steward, boat.id, ResourceKind::Food);
                     changed.push(boat.id);
                 }
@@ -146,8 +149,8 @@ impl GameWorld {
             {
                 continue;
             }
-            budget.order(work);
-            if self.issue_gather(s.player, boat.id, node.id).is_ok() {
+            let sent = self.issue_gather(s.player, boat.id, node.id);
+            if budget.order(work, Errand::Gather, sent.is_ok()) {
                 return true;
             }
         }

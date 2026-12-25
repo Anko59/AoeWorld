@@ -215,6 +215,18 @@ fn the_follow_view_resubscribes_once_the_units_drift_and_never_before_the_minimu
     assert_eq!(mirror.world().tick(), 41);
 }
 
+#[test]
+fn the_follow_view_of_a_slot_without_units_holds_its_buildings() {
+    use crate::{ViewPolicy, mirror::desired_region};
+    let mut world = super::world::started();
+    world.units.clear();
+    let corner = world.my_buildings(None)[0].footprint().min;
+    let region = desired_region(&world, ViewPolicy::default()).unwrap();
+    assert!(region.contains(corner), "{region:?} lost {corner:?}");
+    world.buildings.clear();
+    assert_eq!(desired_region(&world, ViewPolicy::default()), None);
+}
+
 /// A server answers a moved view with what came into it and what left it.
 #[test]
 fn a_moved_view_keeps_what_stayed_and_follows_the_ticks_of_the_new_one() {

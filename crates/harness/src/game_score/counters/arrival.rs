@@ -50,6 +50,8 @@ pub(in crate::game_score) struct Seen {
     pub goal: Option<Point>,
     /// The goal is its place in a group, which it keeps after it got there.
     pub in_group: bool,
+    /// The tick of the last movement order it took, if the engine knows one.
+    pub ordered: Option<u64>,
     /// The engine walks it, has it wait its turn or searches its route.
     pub moving: bool,
     /// It has a target to attack.
@@ -114,6 +116,8 @@ struct Order {
     kind: Kind,
     goal: Point,
     in_group: bool,
+    /// The order it took last, by its tick (`Seen::ordered`).
+    ordered: Option<u64>,
     begun: u64,
     stepped: bool,
     /// It arrived, stopped or was parked: nothing more to say about it.
@@ -128,8 +132,13 @@ struct Order {
 
 impl Order {
     /// The unit still follows this order. A group that takes another shape or
-    /// finds a place taken moves its soldiers' places a little.
+    /// finds a place taken moves its soldiers' places a little. Once the march is
+    /// over, an order the soldier took since then sends it out again, however close
+    /// its new place is to the last one.
     fn goes_on(&self, unit: &Seen, goal: Point) -> bool {
+        if self.closed && self.in_group && unit.in_group && self.ordered != unit.ordered {
+            return false;
+        }
         self.goal == goal && self.in_group == unit.in_group
             || self.in_group && unit.in_group && squared(self.goal, goal) < MARCH_FROM * MARCH_FROM
     }
@@ -156,7 +165,11 @@ impl Orders {
             return;
         };
         let mut order = match tracked {
-            Some(order) if order.goes_on(&unit, goal) => Order { goal, ..order },
+            Some(order) if order.goes_on(&unit, goal) => Order {
+                goal,
+                ordered: unit.ordered,
+                ..order
+            },
             replaced => {
                 if let Some(old) = replaced {
                     // A chase whose target moved goes on as a new one.
@@ -178,6 +191,7 @@ impl Orders {
                     kind,
                     goal,
                     in_group: unit.in_group,
+                    ordered: unit.ordered,
                     begun: tick,
                     stepped: false,
                     closed: false,

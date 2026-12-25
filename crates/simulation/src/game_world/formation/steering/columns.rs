@@ -84,6 +84,7 @@ impl GameWorld {
             .as_ref()
             .and_then(|p| p.movement_span("columns_apply"));
         self.route_metrics.column_proposals += proposed.iter().flatten().count() as u64;
+        let deciding = self.ride_span("columns_settle");
         self.begin_vision_batch();
         let mut placed = Vec::new();
         let mut dozes = Vec::new();
@@ -261,12 +262,20 @@ impl GameWorld {
                 .cancel(crate::game_world::agenda::Phase::Mover, leader);
             dozes.push((leader, wake));
         }
+        drop(deciding);
+        let placing = self.ride_span("columns_place");
         let steps = self.set_places(placed, changed);
+        drop(placing);
+        let tracking = self.ride_span("columns_track");
         self.track_strides(&steps);
+        drop(tracking);
+        let dozing = self.ride_span("columns_doze");
         // A tracked step wakes its column: they sleep once all are tracked.
         for (leader, wake) in dozes {
             self.doze_group(leader, wake, self.tick.0, false, true);
         }
+        drop(dozing);
+        let _seeing = self.ride_span("columns_see");
         self.flush_vision_batch();
     }
 
