@@ -109,22 +109,28 @@ impl GameWorld {
             return Err(EconomyError::OrderTooLarge);
         }
         let mut seen = std::collections::BTreeSet::new();
+        // Who fell or went aboard before the order arrived is left out: one dead soldier
+        // does not refuse the order of his army.
+        let mut living = Vec::with_capacity(ids.len());
         for &id in ids {
             if !seen.insert(id) {
                 return Err(EconomyError::OrderTooLarge);
             }
-            let u = self
-                .unit(id)
-                .filter(|u| u.hp > 0 && !self.embarked(id))
-                .ok_or(EconomyError::UnknownEntity)?;
+            let Some(u) = self.unit(id).filter(|u| u.hp > 0 && !self.embarked(id)) else {
+                continue;
+            };
             if u.player != player {
                 return Err(EconomyError::NotOwner);
             }
             if !autonomous_kind(u.kind) {
                 return Err(EconomyError::WrongUnitKind);
             }
+            living.push(id);
         }
-        for &id in ids {
+        if living.is_empty() {
+            return Err(EconomyError::UnknownEntity);
+        }
+        for id in living {
             self.combat.quiet.wake(id);
             self.vassal_player_override(id);
             if self

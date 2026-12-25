@@ -52,7 +52,6 @@ Rows 1, 10 and 14 span several constants. The original inventory matched the pla
 | Clearance pages | 4,096 | `terrain/clearance.rs:11` | capacity | 4 *(assigned: overlay pages)* |
 | Army size | 200 members (squads of 10) | `economy/general/mod.rs`, `general/squads.rs` | game rule | Kept |
 | Army survey | 1,024 visits | `economy/general/survey.rs:33,39` | world, per decision | 6 |
-| Tower candidates | first 64 buildings | `combat/towers.rs:112` | world, per tick | 6 |
 | Gather approach | 8 failures, 8 candidates | `economy/gathering.rs:11`, `gathering/approach.rs`, `gathering/replacement.rs` | per unit | 4 *(assigned)* |
 | Detach retries | 8, every few ticks | `formation/detach.rs:14` | per unit | 4 |
 | Build groups and queues | 16,384 builder IDs per message and 2,048 queued foundations per villager | `protocol/src/gameplay/economy.rs`, `economy/construction/continuation.rs` | decode and queue storage | Kept |

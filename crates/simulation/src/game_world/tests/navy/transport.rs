@@ -262,3 +262,30 @@ fn a_new_town_along_the_same_bank_is_not_an_overseas_settlement() {
     assert_eq!(world.counters()["units_landed"], 1);
     assert_eq!(world.counters()["settlements_founded_overseas"], 0);
 }
+
+#[test]
+fn converting_a_transport_strands_no_passenger_aboard_a_ship_that_is_gone() {
+    let (mut world, transport, passenger, _, _) = fixture();
+    world
+        .issue_load(PlayerId(0), &[passenger], transport)
+        .unwrap();
+    assert!(world.convert_unit(transport, PlayerId(1), &mut Vec::new()));
+    assert!(
+        world.unit(transport).is_none(),
+        "the ship has a new identity"
+    );
+    assert!(
+        world.transport_cargo(transport).is_empty(),
+        "nobody is left aboard the old one"
+    );
+    let stranded = world.unit(passenger).is_some_and(|u| u.hp > 0)
+        && world
+            .economy
+            .embarked
+            .get(&passenger)
+            .is_some_and(|ship| world.unit(*ship).is_none());
+    assert!(
+        !stranded,
+        "a living passenger rides a ship that does not exist"
+    );
+}

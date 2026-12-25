@@ -1,7 +1,7 @@
 //! Per-tick attack resolution for units that hold an attack order.
 #[path = "tick/pursuit.rs"]
 mod pursuit;
-use super::{Attacker, unit_combat};
+use super::{Attacker, targeting::BuildingTargets, unit_combat};
 use crate::{GameWorld, UnitTask};
 use aoe_core::{CombatStance, EntityId, FIXED_SUBUNITS_PER_TILE, TileRect, WorldPosition};
 
@@ -280,6 +280,20 @@ impl GameWorld {
         if distance < min * min {
             self.stop_movement(index);
             self.reset_native_swing(id, before.kind, changed);
+            // An enemy at its feet does not silence a weapon that chose him itself: it takes
+            // another within reach of the shot. An ordered target stays.
+            if autonomous
+                && (now + u64::from(id.0)).is_multiple_of(self.config.ticks(4).max(1))
+                && let Some(mut area) = self.acquisition_area(&before)
+            {
+                area.min = min;
+                area.max = area.max.min(range);
+                area.sight = area.sight.min(range);
+                if let Some(target) = self.acquire_target(&area, BuildingTargets::Ordinary).target {
+                    let origin = attacker.origin.unwrap_or(before.position);
+                    self.begin_autonomous_attack(id, target, origin);
+                }
+            }
             return;
         }
         // A battery travels as one. In firing range each machine needs
