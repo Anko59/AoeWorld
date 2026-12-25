@@ -243,9 +243,10 @@ impl ManagementManager {
         reachable: bool,
     ) -> Result<bool, OrderBudgetExhausted> {
         let cost = ctx.building_price(kind);
-        if ctx.board.cooling("world-limit:build", ctx.tick) || !ctx.try_spend(cost)? {
+        if ctx.board.cooling("world-limit:build", ctx.tick) || !ctx.can_afford_building(kind) {
             return Ok(false);
         }
+        ctx.spend(cost)?;
         let mut site = None;
         for (reach, spacing) in [
             (radius, gap),

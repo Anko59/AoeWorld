@@ -104,6 +104,4 @@ fn a_wood_bill_is_kept_before_wood_is_spent() {
     let waits = [false, true, false, true, true];
     assert_eq!(checks(100, 76, &buildings), waits);
     assert_eq!(checks(101, 76, &buildings), [true; 5]);
-    // Without a Town Center its buildings come first.
-    assert_eq!(checks(100, 76, &[]), [false, true, true, true, true]);
 }

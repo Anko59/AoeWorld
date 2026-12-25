@@ -18,11 +18,14 @@ impl Context<'_> {
         self.covers([cost[0], cost[1].saturating_add(bill), cost[2], cost[3]])
     }
 
-    /// As `can_afford`. A Lumber Camp brings in the wood of the bill, and a
-    /// realm without a Town Center has to get one first: these do not wait.
+    /// As `can_afford`, for every order to raise `kind`. A Lumber Camp brings in
+    /// the wood of the bill, and a realm without a Town Center has to get that
+    /// one back first: these two do not wait.
     pub fn can_afford_building(&self, kind: BuildingKind) -> bool {
         let cost = self.building_price(kind);
-        if kind == BuildingKind::LumberCamp || self.count(BuildingKind::TownCenter, true) == 0 {
+        let center = BuildingKind::TownCenter;
+        let lost = kind == center && self.count(center, true) == 0;
+        if lost || kind == BuildingKind::LumberCamp {
             self.covers(cost)
         } else {
             self.can_afford(cost)
