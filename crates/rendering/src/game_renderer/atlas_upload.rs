@@ -62,6 +62,15 @@ impl GameRenderer {
         }
     }
 
+    /// Changes when a lost graphics context came back. The streamed layers are
+    /// blank then: whoever filled them has to send their cells again.
+    pub fn atlas_restorations(&self) -> u32 {
+        match self {
+            Self::WebGl(renderer) => renderer.restored_count(),
+            _ => 0,
+        }
+    }
+
     /// Preserve every installed layer while extending the paired atlas.
     /// Callers publish new placements only after this succeeds.
     pub fn grow_game_atlas(&mut self, pages: u32) -> Result<(), String> {
@@ -168,13 +177,13 @@ impl GameRenderer {
 
     /// Starts a streamed atlas upload. The previous atlas keeps rendering until
     /// `finish_game_atlas`. WebGPU receives each page straight into a fresh
-    /// texture. WebGL2 and Canvas keep restoration and raster sources.
+    /// texture. WebGL2 keeps the startup pages to restore them; Canvas draws from its copy.
     pub fn begin_game_atlas(&mut self, pages: u32) -> Result<AtlasUpload, String> {
         self.begin_streaming_atlas(pages, pages)
     }
 
-    /// The remaining layer pairs have no startup art. WebGL allocates their
-    /// restoration buffers only on the first update to each layer.
+    /// The remaining layer pairs have no startup art. Only the card holds what
+    /// is streamed into them; see `atlas_restorations`.
     pub fn begin_streaming_atlas(
         &mut self,
         pages: u32,
