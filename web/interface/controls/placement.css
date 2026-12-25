@@ -99,5 +99,5 @@
   #top-bar .counter .art-icon { width:16px; height:16px; }
   #top-bar .counter b { font-size:13px; }
   #top-bar .population { padding-left:4px; }
-  #top-bar :is(.worker-count, #food-upkeep) { display:none; }
+  #top-bar :is(.worker-count, #food-upkeep, #wood-upkeep) { display:none; }
 }

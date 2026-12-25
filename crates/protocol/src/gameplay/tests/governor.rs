@@ -77,6 +77,7 @@ fn a_governor_report_belongs_to_a_governor_and_stays_within_its_capacity() {
         flags: Default::default(),
         rally_point: None,
         farm_reseeds: 0,
+        upkeep: None,
         garrison: vec![GarrisonUnitState {
             id: EntityId(99),
             kind: UnitKind::Governor,

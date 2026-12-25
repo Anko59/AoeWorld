@@ -65,6 +65,7 @@ export function building(
     0,
     0,
     0, // Prepaid Mill reseeds follow the rally point in the current wire.
+    0, // Wood upkeep, sent to the owner only.
     0, // Current building state appends its bounded garrison list.
     ...(kind === 20
       ? [1, ...sint(x), ...sint(y), ...sint(x + side - 1), ...sint(y)]

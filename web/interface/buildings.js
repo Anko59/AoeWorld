@@ -127,7 +127,7 @@ export function initBuildings() {
     }
     const garrison = shelter(), stance = scene.dataset.selectedStance;
     const view = shownCard();
-    const signature = JSON.stringify([selected, queue, trainingRows, resource, state,
+    const signature = JSON.stringify([selected, queue, trainingRows, selection.upkeep, resource, state,
       garrison, stance, page, commandPage, formation, scene.dataset.orderMode, view, plan, warCamp.size, roleSignature()]);
     if (signature === rendered) return;
     rendered = signature;

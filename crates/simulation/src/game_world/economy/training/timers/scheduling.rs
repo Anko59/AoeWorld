@@ -35,6 +35,7 @@ impl GameWorld {
         }
         let remaining = entry.total_ticks.saturating_sub(entry.progress_ticks);
         let running = population && remaining > 0;
+        let slow = self.queue_is_slow(b);
         let tiles = if exits {
             super::super::super::placement::perimeter(b.footprint)
         } else {
@@ -42,8 +43,9 @@ impl GameWorld {
         };
         let clock = Clock {
             since: self.tick.0,
-            until: running.then_some(self.tick.0.saturating_add(remaining)),
+            until: running.then(|| WorkClock::finish(self.tick.0, remaining, slow)),
             running,
+            slow,
             #[cfg(test)]
             input: (
                 entry.kind.unit().expect("training head") as u8,
@@ -71,25 +73,25 @@ impl GameWorld {
         if self.economy.no_sleep {
             return;
         }
-        let Some(entry) = self
-            .economy
-            .buildings
-            .get(&id)
-            .and_then(GameBuilding::research_head)
-        else {
+        let Some(b) = self.economy.buildings.get(&id) else {
             return;
         };
+        let Some(entry) = b.research_head() else {
+            return;
+        };
+        let slow = self.queue_is_slow(b);
         let clock = Clock {
             since: self.tick.0,
-            until: Some(
-                self.tick.0.saturating_add(
-                    entry
-                        .total_ticks
-                        .saturating_sub(entry.progress_ticks)
-                        .max(1),
-                ),
-            ),
+            until: Some(WorkClock::finish(
+                self.tick.0,
+                entry
+                    .total_ticks
+                    .saturating_sub(entry.progress_ticks)
+                    .max(1),
+                slow,
+            )),
             running: true,
+            slow,
             #[cfg(test)]
             input: (
                 entry.kind.technology().expect("research head") as u8,
@@ -128,6 +130,11 @@ impl GameWorld {
                 })
             };
             assert_eq!(input, Some(clock.input), "missed wake: queue {id:?}");
+            assert_eq!(
+                self.queue_is_slow(b),
+                clock.slow,
+                "missed wake: queue pace {id:?}"
+            );
             if let Some(population) = clock.population {
                 assert_eq!(
                     population,

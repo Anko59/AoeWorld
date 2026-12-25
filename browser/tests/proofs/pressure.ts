@@ -85,6 +85,7 @@ export async function pressureProof(page: Page, url: string, phase: string) {
         0,
         0,
         0,
+        0, // Wood upkeep
         0,
         0,
       ]);

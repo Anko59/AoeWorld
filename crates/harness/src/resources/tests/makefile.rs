@@ -117,11 +117,7 @@ fn long_make_targets_acquire_before_workload_prerequisites_and_recipes() {
     for target in [
         "map-test",
         "geodata-test",
-        "test-navigation",
         "test-navigation-perf",
-        "test-bridges",
-        "test-formations",
-        "test-formations-perf",
         "waste-bench",
     ] {
         assert!(long.contains(&target), "{target} must use the long runner");

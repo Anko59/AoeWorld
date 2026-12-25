@@ -92,16 +92,7 @@ fn long_gate(gate: &Gate, env: &JobEnv) -> bool {
 
 pub(crate) fn is_long(registry: &Registry, gate: &str, env: &JobEnv) -> bool {
     // These standalone native jobs have no gate registry entry.
-    if matches!(
-        gate,
-        "map-test"
-            | "geodata-test"
-            | "test-navigation"
-            | "test-navigation-perf"
-            | "test-bridges"
-            | "test-formations"
-            | "test-formations-perf"
-    ) {
+    if matches!(gate, "map-test" | "geodata-test" | "test-navigation-perf") {
         return true;
     }
     let command = format!("make {gate}");

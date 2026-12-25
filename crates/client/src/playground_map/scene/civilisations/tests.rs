@@ -153,6 +153,8 @@ async fn placement_uses_the_players_age_and_architecture() {
         held_share_ppm: 0,
         food_upkeep_per_minute: 0,
         food_upkeep_shortage: false,
+        wood_upkeep_per_minute: 0,
+        wood_upkeep_shortage: false,
         field_heroes: Vec::new(),
         research_discounts: Vec::new(),
         market_prices: Default::default(),
@@ -255,6 +257,8 @@ async fn garrison_flags_stand_only_over_buildings_with_visible_occupants() {
         held_share_ppm: 0,
         food_upkeep_per_minute: 0,
         food_upkeep_shortage: false,
+        wood_upkeep_per_minute: 0,
+        wood_upkeep_shortage: false,
         field_heroes: Vec::new(),
         research_discounts: Vec::new(),
         market_prices: Default::default(),
@@ -279,6 +283,7 @@ async fn garrison_flags_stand_only_over_buildings_with_visible_occupants() {
         flags: Default::default(),
         rally_point: None,
         farm_reseeds: 0,
+        upkeep: None,
         garrison: Vec::new(),
         bridge_span: None,
     };
@@ -362,6 +367,7 @@ async fn wall_segments_keep_their_native_direction_with_a_civilisation_roster() 
                     flags: Default::default(),
                     rally_point: None,
                     farm_reseeds: 0,
+                    upkeep: None,
                     garrison: Vec::new(),
                     bridge_span: None,
                 })

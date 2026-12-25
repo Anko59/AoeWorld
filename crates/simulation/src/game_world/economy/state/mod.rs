@@ -96,6 +96,7 @@ pub(crate) struct Economy {
     pub(crate) combat_resources_credited: u64,
     /// Derived from living units, including garrisons and passengers.
     pub(crate) upkeep_units: BTreeMap<PlayerId, u32>,
+    pub(crate) wood: super::WoodUpkeep,
     pub(crate) civilisations: Vec<Option<crate::civilisation::SeatRules>>,
     pub(crate) gather_effects: Vec<Option<crate::civilisation::GatherEffects>>,
     pub(crate) harvest_progress: BTreeMap<(PlayerId, u8), gathering::HarvestProgress>,

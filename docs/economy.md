@@ -159,6 +159,21 @@ Shift click eat. While the army eats more than came in during the last minute,
 the food in the top bar says how long the stock lasts (`food_lasts` in the
 client's `hud/header.rs`); it says nothing when that is a day or more.
 
+## Wood upkeep of buildings
+
+A building is free for 60 minutes of game time after its completion, then costs
+2 % of its own wood price a minute (#2586), taken each game second in whole wood.
+Free for ever are houses, mills, lumber and mining camps, a civilisation's own
+drop-off, farms and fish traps, walls, gates, roads, bridges, foundations and
+buildings without a wood price. A captured or upgraded building keeps its age.
+
+Upkeep never takes the last 100 wood, so a farm or a camp can always be laid.
+Below that the missing wood is forgiven, but the buildings that cost upkeep,
+except Town Centers, train and research at half speed until the bill has been
+paid in full for ten seconds. The bill is one sum a player
+(`economy/state/wood.rs`); Stewards subtract a minute of it from the wood they
+compare with the other resources.
+
 ## Dark Age buildings
 
 Every building value lives in one table,

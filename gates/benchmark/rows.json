@@ -65,6 +65,7 @@
   {"path": "counters.movers_visited", "label": "movers the movement phase visited", "kind": "effect", "better": "neither"},
   {"path": "counters.regrowth_deferred", "label": "regrowths deferred by occupancy", "kind": "effect", "better": "neither"},
   {"path": "counters.upkeep_food_paid", "label": "food paid to standing armies for upkeep", "kind": "effect", "better": "neither"},
+  {"path": "counters.upkeep_wood_paid", "label": "wood paid for buildings older than an hour", "kind": "effect", "better": "neither"},
   {"path": "counters.naval_weapon_hits", "label": "damaging naval weapon impacts", "kind": "effect", "better": "neither"},
   {"path": "counters.warship_purchases", "label": "accepted warship purchases", "kind": "effect", "better": "neither"},
   {"path": "counters.groups_visited", "label": "groups the movement phase visited", "kind": "effect", "better": "neither"},
