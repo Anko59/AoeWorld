@@ -13,7 +13,9 @@ impl Ids {
     pub fn new(ids: impl IntoIterator<Item = u32>) -> Self {
         let mut ids: Vec<u32> = ids.into_iter().collect();
         if !ids.is_sorted() {
-            ids.sort_unstable();
+            // The stable sort keeps the ascending run of the units and only
+            // merges the garrisons listed after it.
+            ids.sort();
         }
         ids.dedup();
         Self(ids)

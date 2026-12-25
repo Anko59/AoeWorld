@@ -376,15 +376,17 @@ fn the_import_graph_follows_relative_specifiers_through_helpers() {
 
 #[test]
 fn a_map_scene_module_runs_its_rendering_specs_and_not_the_village_ones() {
-    let (tier, count, specs) = e2e(&["crates/client/src/playground_map/cache.rs"]);
+    let (tier, _, specs) = e2e(&["crates/client/src/playground_map/cache.rs"]);
     assert_eq!(tier, E2eTier::PullRequest);
-    assert!(count < 4, "{count}");
     assert!(specs.iter().any(|s| s.starts_with("tests/landscape/")));
-    assert!(
-        !specs
-            .iter()
-            .any(|s| s.starts_with("tests/village/fishing/"))
-    );
+    // Of the village specs only those every pull request runs. The shard count says nothing here: it
+    // follows the measured weights of the rendering specs.
+    let always = tiers().pull_request;
+    let extra: Vec<_> = specs
+        .iter()
+        .filter(|s| s.starts_with("tests/village/") && !always.contains(*s))
+        .collect();
+    assert!(extra.is_empty(), "{extra:?}");
     let (tier, _, specs) = e2e(&["crates/client/src/playground_map/scene/units.rs"]);
     assert_eq!(tier, E2eTier::PullRequest);
     assert!(

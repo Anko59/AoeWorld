@@ -5,14 +5,16 @@
 mod defence;
 mod garrison;
 pub mod march;
+pub(crate) mod memory;
 mod offence;
 pub mod raid;
 mod shelter;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use aoe_sdk::{EntityId, Event, Order, UnitTask};
 
+use self::memory::{Cursor, membership};
 use crate::context::{Context, Ids, OrderBudgetExhausted};
 use crate::geometry::{centroid, dist, near_any};
 use crate::view::{Tile, Unit};
@@ -20,28 +22,51 @@ use crate::view::{Tile, Unit};
 /// One dispatch per raid after the settlement is clear.
 pub const COUNTER_ATTACKS_LAUNCHED: &str = "counter_attacks_launched";
 
-/// Walk the two sorted rosters together. Other views may supply units
-/// in any order, which must also be the order of the resulting commands.
-fn membership<'a>(
-    units: &'a [Unit],
-    members: &'a BTreeSet<u32>,
-) -> impl Iterator<Item = (&'a Unit, bool)> {
-    let ordered = units.windows(2).all(|pair| pair[0].id < pair[1].id);
-    let mut cursor = members.iter().copied().peekable();
-    units.iter().map(move |unit| {
-        let present = if ordered {
-            while cursor.next_if(|&id| id < unit.id).is_some() {}
-            cursor.next_if_eq(&unit.id).is_some()
-        } else {
-            members.contains(&unit.id)
-        };
-        (unit, present)
-    })
-}
-
 /// A soldier on the march: reported moving, or with the moving task.
 fn walking(unit: &Unit) -> bool {
     unit.moving || unit.task == UnitTask::Moving
+}
+
+/// Follow the marches of the army from its soldier number `start` on, up to
+/// the first who made no progress for `stall` ticks: his number. The soldiers
+/// after him keep what is remembered of them.
+fn next_stalled(
+    ctx: &mut Context<'_>,
+    start: usize,
+    stall: u64,
+    contact: &impl Fn(Tile) -> bool,
+) -> Option<usize> {
+    let first = ctx.army.get(start)?.id;
+    let mut known = Cursor::new(&ctx.board.march_progress, first);
+    // Most soldiers stand, or walk within their last progress tile: only the
+    // others are written.
+    let mut changed: Vec<(u32, Option<(Tile, u64)>)> = Vec::new();
+    let mut stalled = None;
+    for (index, unit) in ctx.army.iter().enumerate().skip(start) {
+        let before = known.get(unit.id).copied();
+        let marching = walking(unit)
+            && unit.attack_target.is_none()
+            && !ctx.busy.contains(&unit.id)
+            && (ctx.enemies.is_empty() || !contact(unit.tile()));
+        let after = marching.then(|| match before {
+            Some(progress) if dist(progress.0, unit.tile()) < 2.0 => progress,
+            _ => (unit.tile(), ctx.tick),
+        });
+        if after != before {
+            changed.push((unit.id, after));
+        }
+        if after.is_some_and(|(_, since)| ctx.tick.saturating_sub(since) >= stall) {
+            stalled = Some(index);
+            break;
+        }
+    }
+    for (id, progress) in changed {
+        match progress {
+            Some(progress) => ctx.board.march_progress.insert(id, progress),
+            None => ctx.board.march_progress.remove(&id),
+        };
+    }
+    stalled
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -240,15 +265,15 @@ impl CombatManager {
         if hits.is_empty() {
             return Ok(());
         }
-        let soldiers: BTreeMap<u32, Unit> = ctx
-            .army
-            .iter()
-            .filter(|u| u.alive)
-            .map(|u| (u.id, u.clone()))
-            .collect();
-        let enemies: BTreeMap<u32, Unit> = ctx.enemies.iter().map(|e| (e.id, e.clone())).collect();
+        // Of both armies only the units these events name are needed.
+        let named = Ids::new(hits.iter().flat_map(|&(id, by)| [Some(id), by]).flatten());
+        let pick = |units: &[Unit]| -> BTreeMap<u32, Unit> {
+            let picked = units.iter().filter(|u| named.contains(u.id));
+            picked.map(|u| (u.id, u.clone())).collect()
+        };
+        let (soldiers, enemies) = (pick(&ctx.army), pick(&ctx.enemies));
         for (id, attacker) in hits {
-            let Some(unit) = soldiers.get(&id) else {
+            let Some(unit) = soldiers.get(&id).filter(|u| u.alive) else {
                 continue;
             };
             if ctx.busy.contains(&unit.id) || unit.attack_target.is_some() {
@@ -298,36 +323,18 @@ impl CombatManager {
             .map(Unit::tile)
             .collect();
         let contact = near_any(&tiles, f64::from(ctx.config.combat_engage_tiles));
-        for index in 0..ctx.army.len() {
-            let unit = &ctx.army[index];
-            if !walking(unit)
-                || unit.attack_target.is_some()
-                || ctx.busy.contains(&unit.id)
-                || (!ctx.enemies.is_empty() && contact(unit.tile()))
-            {
-                ctx.board.march_progress.remove(&unit.id);
-                continue;
-            }
-            let id = unit.id;
-            let position = unit.tile();
-            let progress = ctx
-                .board
-                .march_progress
-                .entry(id)
-                .or_insert((position, ctx.tick));
-            if dist(progress.0, position) >= 2.0 {
-                *progress = (position, ctx.tick);
-            }
-            if ctx.tick.saturating_sub(progress.1) >= stall {
-                ctx.order_or_stop("stop", Order::Stop { unit: EntityId(id) })?;
-                let mem = &mut *ctx.board;
-                mem.march_progress.remove(&id);
-                mem.marched.remove(&id);
-                mem.march_sent.remove(&id);
-                mem.cool(&format!("march-alone:{id}"), ctx.tick, 2 * stall);
-                // Recovery releases this soldier. Only the field can make march progress.
-                mem.bump("marches_recovered");
-            }
+        let mut start = 0;
+        while let Some(index) = next_stalled(ctx, start, stall, &contact) {
+            let id = ctx.army[index].id;
+            ctx.order_or_stop("stop", Order::Stop { unit: EntityId(id) })?;
+            let mem = &mut *ctx.board;
+            mem.march_progress.remove(&id);
+            mem.marched.remove(&id);
+            mem.march_sent.remove(&id);
+            mem.cool(&format!("march-alone:{id}"), ctx.tick, 2 * stall);
+            // Recovery releases this soldier. Only the field can make march progress.
+            mem.bump("marches_recovered");
+            start = index + 1;
         }
         Ok(())
     }
