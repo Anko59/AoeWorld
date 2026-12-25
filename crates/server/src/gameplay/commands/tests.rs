@@ -11,6 +11,8 @@ mod construction;
 mod garrison_controls;
 #[path = "tests/navy.rs"]
 mod navy;
+#[path = "tests/prepared.rs"]
+mod prepared;
 #[path = "tests/ranger.rs"]
 mod ranger;
 

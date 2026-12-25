@@ -1,6 +1,7 @@
 use super::*;
 mod parking;
 mod places;
+mod prepared;
 mod wood_slot;
 
 /// The anchor's first small steps leave many short pieces behind (#999).
