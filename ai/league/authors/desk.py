@@ -30,7 +30,8 @@ def verdict(row, me, seconds, heavy):
 def tell(game, row, me, mutator):
     said = "\n".join(game.errors(20000).splitlines()[-60:])
     if not row:
-        return f"The game broke:\n{said}"
+        why = f"was stopped, because it took over {game.limit // 60} minutes of real time" if game.late else "broke"
+        return f"The game {why}:\n{said}"
     seat = row["seats"].index(me)
     failed = [f"minute {f['minute']}: {f['reason']}" for f in row["failed"] if f["seat"] == seat]
     lines = [
