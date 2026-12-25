@@ -3,8 +3,8 @@
 const storageKey = 'aoeworld.skirmish-levels';
 const el = id => document.getElementById(id);
 const names = { light: 'Light', middle: 'Middle', heavy: 'Heavy' };
-// Thousandths of a second of computing per decision (docs/ai-league.md).
-const thinking = { light: 3, middle: 10, heavy: 25 };
+// Millionths of a second of computing per decision (docs/ai-league.md).
+const thinking = { light: 600, middle: 1200, heavy: 25000 };
 
 const readChoices = () => {
   try {
@@ -81,7 +81,7 @@ export function initLevels() {
       all.append(mixed);
       const times = offered.map(level => `${names[level].toLowerCase()} up to ${thinking[level]}`);
       el('opponent-levels-note').textContent = 'How long a computer player may think before each decision, '
-        + `in thousandths of a second: ${times.join(', ')}. It is computing time, not difficulty.`;
+        + `in millionths of a second: ${times.join(', ')}. It is computing time, not difficulty.`;
       rows.replaceChildren();
       updateRows();
     },

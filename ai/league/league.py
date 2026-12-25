@@ -17,7 +17,7 @@ TRIAL_USD, JOB_USD = 0.50, 0.85  # what one job of a model that costs money may 
 JOBS = [{"i": "improve", "c": "combine", "s": "scratch"}[letter] for letter in "siscsi" * 4]
 TRIAL_MINUTES, TRIAL_PLAYS = 20, 2  # the small first job of a model that never wrote an AI
 TODAY, POINTS = 1500, 1000  # the rating of today's AI, and how many points one whole of fitness is
-LIGHT, MIDDLE, HEAVY = 3_000, 10_000, 25_000  # microseconds of processor time per decision; over HEAVY is out
+LIGHT, MIDDLE, HEAVY = 600, 1_200, 25_000  # microseconds of processor time per decision; over HEAVY is out
 BUILT_IN = {
     "reference": ("Today's AI", "today's AI", "The AI that plays in the game today, unchanged. The yardstick: its rating stays at 1500."),
     "example": ("The example", "example", "The small example every AI from scratch starts from."),

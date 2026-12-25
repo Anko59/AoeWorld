@@ -6,6 +6,8 @@ use aoe_sdk::program::Player;
 
 use crate::Config;
 
+pub(crate) mod harvest_ledger;
+
 /// The id of today's AI, the one a seat without a level plays.
 pub const TODAY: &str = "default";
 pub const TODAY_NAME: &str = "Today's AI";
@@ -13,9 +15,9 @@ pub const TODAY_NAME: &str = "Today's AI";
 /// The weight classes, lightest first.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum Level {
-    /// Up to 3 ms of computing per decision.
+    /// Up to 0.6 ms of computing per decision.
     Light,
-    /// Up to 10 ms.
+    /// Up to 1.2 ms.
     Middle,
     /// Up to 25 ms.
     Heavy,
@@ -60,17 +62,29 @@ pub struct Entry {
     pub play: Play,
 }
 
-/// The AIs of this build. Only today's AI is merged, so there is one level. A merged
-/// tournament winner gets a row here, with the rating and uncertainty of the league's
-/// own results (docs/ai-league.md).
-pub const LEVELS: &[Entry] = &[Entry {
-    level: Level::Light,
-    id: TODAY,
-    name: TODAY_NAME,
-    rating: 1500.0,
-    uncertainty: 0.0,
-    play: Play::Brain(Config::default),
-}];
+/// The AIs of this build. A merged tournament winner gets a row here, with the rating
+/// and uncertainty of the league's own results (docs/ai-league.md).
+pub const LEVELS: &[Entry] = &[
+    Entry {
+        level: Level::Light,
+        id: TODAY,
+        name: TODAY_NAME,
+        rating: 1500.0,
+        uncertainty: 0.0,
+        play: Play::Brain(Config::default),
+    },
+    Entry {
+        level: Level::Middle,
+        id: "r2_024_a_better_harvest_guard_bad_s",
+        name: "Harvest Ledger",
+        rating: 1620.6,
+        uncertainty: 21.5,
+        play: Play::Player {
+            decision_hz: 2.0,
+            make: harvest_ledger::player,
+        },
+    },
+];
 
 /// Whether two AIs play differently: their ratings are further apart than both
 /// uncertainties together, the league's test for "clearly better".

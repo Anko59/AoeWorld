@@ -70,7 +70,7 @@ async fn listed(state: &AppState) -> Value {
 async fn levels_are_listed_only_when_there_are_two_to_choose_from() {
     let mut own = state(None);
     own.ai_runtime = crate::AiRuntime::Rust;
-    assert_eq!(listed(&own).await, Value::Null, "this build has one AI");
+    assert_eq!(listed(&own).await, json!(["light", "middle"]));
     let mut made_up = levelled();
     assert_eq!(listed(&made_up).await, json!(["light", "heavy"]));
     made_up.ai_runtime = crate::AiRuntime::Python;
