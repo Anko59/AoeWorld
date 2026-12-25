@@ -114,6 +114,39 @@ fn arrival_reopens_an_unwatched_town_before_its_next_audit() {
     assert!(w.tick.0 < audit);
 }
 
+/// A town nobody watches laid one foundation in half a minute, a watched one in 3 s (#2578).
+#[test]
+fn an_unseen_town_that_is_still_building_meets_again_within_seconds() {
+    let (mut w, center, steward) = super::manager::active();
+    for index in 0..25 {
+        let tile = TileCoord::new(120 + 2 * (index % 5), 120 + 2 * (index / 5));
+        let at = WorldPosition::from_tile_center(tile).unwrap();
+        w.spawn_villager(PlayerId(0), at).unwrap();
+    }
+    w.set_human_seats(&[PlayerId(1)]);
+    w.set_steward_town_center(steward, None);
+    w.set_steward_town_center(steward, Some(center));
+    let short = w.config().ticks(crate::STEWARD_RULES.full_visit_ticks);
+    let mut houses = 0;
+    let (mut back_soon, mut rests) = (false, false);
+    for _ in 0..180 * w.config().tick_hz {
+        w.advance();
+        let laid = w
+            .player_buildings_of(PlayerId(0), BuildingKind::House)
+            .count();
+        let next = w.economy.steward_homes[&steward].council_at;
+        if laid > houses {
+            houses = laid;
+            // The Steward is gone until then: a meeting set this date.
+            back_soon = next > w.tick.0 && next <= w.tick.0 + short;
+            assert!(back_soon, "next meeting at {next}, now {}", w.tick.0);
+        }
+        rests |= next > w.tick.0 + 2 * short;
+    }
+    assert!(back_soon, "no house was laid");
+    assert!(rests, "a settled town keeps its long pause");
+}
+
 #[test]
 fn the_next_woodcutter_takes_a_post_without_another_full_meeting() {
     let (mut w, steward, _, node) = super::kingdom::wood_realm(4);

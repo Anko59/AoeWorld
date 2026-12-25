@@ -120,7 +120,7 @@ impl GameWorld {
             targets.partition_point(|&(farm, _, _)| farm <= after)
         });
         for &(farm, worker, near) in targets[split..].iter().chain(&targets[..split]) {
-            if !s.complete || !budget.support_available() {
+            if !s.complete || !budget.support_wanted() {
                 break;
             }
             s.home.repair_after = Some(farm);

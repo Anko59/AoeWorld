@@ -42,10 +42,21 @@ impl GameWorld {
         }
     }
 
-    /// The work board closes between worker events in an unseen AI town.
-    /// Spread housekeeping over 25 to 35 seconds, including the watchdog,
-    /// construction and new resource discovery. Keep promised job retries.
-    pub(super) fn adjourn_town(&mut self, id: EntityId, meeting: bool) {
+    /// When an unseen AI town meets again: housekeeping (the watchdog, construction and new
+    /// resource discovery) is spread over 25 to 35 seconds. A town that is still building comes
+    /// back as soon as a watched one does, or it would lay one foundation in half a minute.
+    pub(super) fn next_audit(&self, id: EntityId, unfinished: bool) -> u64 {
+        let pause = if unfinished {
+            self.config.ticks(STEWARD_RULES.full_visit_ticks)
+        } else {
+            (25 + u64::from(id.0 % 11)) * u64::from(self.config.tick_hz)
+        };
+        self.tick.0 + pause
+    }
+
+    /// The work board closes between worker events in an unseen AI town, until `audit` at the
+    /// latest. Keep promised job retries.
+    pub(super) fn adjourn_town(&mut self, id: EntityId, audit: u64) {
         let home = &self.economy.steward_homes[&id];
         let seats = &self.vision.human_seats;
         if home.unemployed.is_empty()
@@ -63,12 +74,6 @@ impl GameWorld {
         {
             return;
         }
-        let seconds = 25 + u64::from(id.0 % 11);
-        let audit = if meeting {
-            self.tick.0 + seconds * u64::from(self.config.tick_hz)
-        } else {
-            home.council_at
-        };
         let deadline = home
             .unemployed
             .values()
