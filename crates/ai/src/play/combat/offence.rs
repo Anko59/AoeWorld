@@ -10,6 +10,9 @@ use crate::context::{Context, OrderBudgetExhausted};
 use crate::geometry::{centroid, clamp_tile, dist, nearest};
 use crate::view::{Building, Tile, Unit};
 
+/// Edge in tiles of the land for which one refused way to a building counts.
+const CUT_OFF_CELL: i32 = 64;
+
 impl CombatManager {
     pub fn target_building(
         &self,
@@ -44,12 +47,34 @@ impl CombatManager {
         if known.first().is_some_and(|b| Some(b.id) == current) {
             return known.into_iter().next();
         }
-        let shortlist = ((ctx.config.land_queries_per_decision / 4) as usize).max(1);
+        let mut asked = 0;
+        let wait = ctx.config.land_retry_seconds * ctx.hz();
         let mut reachable = None;
-        for building in known.iter().take(shortlist) {
-            if ctx.land_reachable(origin, building.center()) {
-                reachable = Some(building.clone());
+        for building in &known {
+            // No way led there from this part of the land a moment ago: the next ones in line
+            // are asked, or four houses over a strait would hide the town on this side.
+            let (x, y) = (origin.0 / CUT_OFF_CELL, origin.1 / CUT_OFF_CELL);
+            let cut_off = format!("cut-off:{x}:{y}:{}", building.id);
+            if ctx.board.cooling(&cut_off, ctx.tick) {
+                // Refused in this very decision: it counts, or each soldier who asks again
+                // would spend four more queries.
+                asked += u32::from(ctx.board.cooldowns[&cut_off] == ctx.tick + wait);
+                continue;
+            }
+            if asked >= (ctx.config.land_queries_per_decision / 4).max(1) {
                 break;
+            }
+            asked += 1;
+            let center = building.center();
+            match ctx.land_access(origin, center) {
+                Some(true) => {
+                    reachable = Some(building.clone());
+                    break;
+                }
+                Some(false) if ctx.knows_land(origin) && ctx.knows_land(center) => {
+                    ctx.board.cool(&cut_off, ctx.tick, wait);
+                }
+                _ => {}
             }
         }
         reachable.or_else(|| {

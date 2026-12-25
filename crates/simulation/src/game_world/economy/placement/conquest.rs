@@ -66,6 +66,20 @@ impl GameWorld {
             if kind == crate::BuildingKind::TownCenter {
                 self.economy.diffusion.neighbours_dirty = true;
             }
+            // A Vassal inside leaves the service of the old realm here and enters the new
+            // one's below: his domain and his office name the realm they serve.
+            let vassals: Vec<_> = self.building(id).map_or_else(Vec::new, |castle| {
+                castle
+                    .garrison
+                    .iter()
+                    .map(|occupant| occupant.unit)
+                    .filter(|unit| unit.kind == crate::UnitKind::Vassal && unit.player == from)
+                    .map(|unit| unit.id)
+                    .collect()
+            });
+            for &vassal in &vassals {
+                self.deactivate_vassal(vassal);
+            }
             let upkeep = self.end_upkeep(id);
             let Some(building) = self.building_mut(id) else {
                 continue;
@@ -107,6 +121,9 @@ impl GameWorld {
             }
             self.index_new_building(id, to, footprint);
             self.steward_building_added(id, to, kind, footprint);
+            for vassal in vassals {
+                self.activate_vassal(vassal, id);
+            }
             self.update_building_vision(id);
             self.mark_building_changed(id);
             if gate {
