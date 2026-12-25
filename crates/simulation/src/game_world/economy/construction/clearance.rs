@@ -109,7 +109,7 @@ impl GameWorld {
         }
     }
 
-    /// Nearest free walkable tile outside `footprint` for `unit`, skipping
+    /// Nearest free tile outside `footprint` that `unit` can be on, skipping
     /// `taken`, searched ring by ring outward from the footprint edge (up to
     /// `EXIT_RINGS`). With `spare_edge` the first ring is tried last, so idle
     /// bystanders leave the builders' work spots free when they can.
@@ -136,9 +136,14 @@ impl GameWorld {
             let best = ring
                 .into_iter()
                 .filter(|tile| {
-                    !taken.contains(tile)
+                    // A ship leaves over water, where nobody can stand.
+                    let open = if unit.kind.is_naval() {
+                        !self.economy.blocked_tiles.contains(tile)
+                    } else {
+                        self.tile_passable(*tile)
+                    };
+                    open && !taken.contains(tile)
                         // Only a living body on this very tile takes the place.
-                        && self.tile_passable(*tile)
                         && self.collisions.crowd(*tile, false).len() == 0
                         && self.collisions.crowd(*tile, true).len() == 0
                         && self
