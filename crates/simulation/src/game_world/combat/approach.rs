@@ -105,6 +105,13 @@ impl AttackSearch {
         self.wait.is_none() && (self.detour || self.far || self.destination.is_none())
     }
 
+    /// Whether ground that opens leaves this answer as it is: a free place by
+    /// a short way, or a place to gather. A place that was taken is not: the
+    /// opening may leave a free one.
+    fn outlives_opening(&self) -> bool {
+        (self.free_spot || self.rendezvous) && !self.may_need_breach()
+    }
+
     pub(super) fn may_have_short_detour(&self) -> bool {
         self.destination.is_some()
     }
