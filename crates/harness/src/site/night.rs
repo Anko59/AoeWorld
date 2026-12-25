@@ -1,0 +1,190 @@
+//! Last night's game on the first page: its film, drawn without any original art by the nightly
+//! game's own run (docs/scale/nightly-film.md). The pages job takes the newest one from `dev`; a
+//! night without a new game keeps the last film with its own date.
+use super::collect::{Reader, Result};
+use crate::ci_report::format::escape;
+use serde_json::Value;
+use std::{fs, io::Read, path::Path};
+
+const ARTIFACT: &str = "nightly-film";
+/// The files of a film: their names, and the most bytes each may have.
+pub(crate) const FILES: [(&str, u64); 3] = [
+    ("night/film.mp4", 12 << 20),
+    ("night/still.jpg", 1 << 20),
+    ("night/film.json", 4 << 10),
+];
+
+/// Whether `bytes` are what the file `name` of a film holds, so that nothing else is published.
+pub(crate) fn is_film(name: &str, bytes: &[u8]) -> bool {
+    let Some((_, most)) = FILES.iter().find(|(file, _)| *file == name) else {
+        return false;
+    };
+    let right = match name.rsplit('.').next() {
+        Some("mp4") => bytes.get(4..8) == Some(b"ftyp"),
+        Some("jpg") => bytes.starts_with(&[0xff, 0xd8, 0xff]),
+        _ => caption(bytes).is_some(),
+    };
+    right && bytes.len() as u64 <= *most
+}
+
+/// Place, and the line under it; the file may hold nothing else.
+fn caption(bytes: &[u8]) -> Option<(String, String)> {
+    let value: Value = serde_json::from_slice(bytes).ok()?;
+    let row = value.as_object().filter(|row| row.len() == 3)?;
+    let text = |field: &str| row.get(field)?.as_str().map(str::to_owned);
+    text("day")?;
+    Some((text("name")?, text("under")?))
+}
+
+fn unpacked(archive: &[u8], name: &str, most: u64) -> Option<Vec<u8>> {
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(archive)).ok()?;
+    let entry = archive.by_name(name.strip_prefix("night/")?).ok()?;
+    let mut bytes = Vec::new();
+    entry.take(most + 1).read_to_end(&mut bytes).ok()?;
+    is_film(name, &bytes).then_some(bytes)
+}
+
+/// Whether an artifact comes from this repository's `dev`: a pull request may upload the same name.
+fn from_dev(artifact: &Value) -> bool {
+    let of = |field: &str| artifact.pointer(&format!("/workflow_run/{field}"));
+    of("head_branch").and_then(Value::as_str) == Some("dev")
+        && of("repository_id").is_some()
+        && of("repository_id") == of("head_repository_id")
+        && artifact.get("expired").and_then(Value::as_bool) != Some(true)
+}
+
+/// Puts the newest film into `data`; false when there is none.
+pub(crate) fn fetch(reader: &Reader, data: &Path) -> Result<bool> {
+    let path = format!(
+        "repos/{}/actions/artifacts?name={ARTIFACT}",
+        reader.repository
+    );
+    let found = reader.pages(&path, "artifacts", 1)?;
+    let newest = found
+        .iter()
+        .filter(|artifact| from_dev(artifact))
+        .max_by_key(|artifact| artifact.get("created_at").and_then(Value::as_str));
+    let Some(id) = newest.and_then(|artifact| artifact.get("id")?.as_u64()) else {
+        return Ok(false);
+    };
+    let archive = (reader.bytes)(&format!(
+        "repos/{}/actions/artifacts/{id}/zip",
+        reader.repository
+    ))?;
+    let files = FILES
+        .iter()
+        .map(|(name, most)| Some((*name, unpacked(&archive, name, *most)?)))
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(|| format!("artifact {id} is no film"))?;
+    fs::create_dir_all(data.join("night")).map_err(|e| e.to_string())?;
+    for (name, bytes) in files {
+        fs::write(data.join(name), bytes).map_err(|e| e.to_string())?;
+    }
+    Ok(true)
+}
+
+/// Place and line of the film in `data`, when all of it is there.
+pub(crate) fn stored(data: &Path) -> Option<(String, String)> {
+    let whole = FILES
+        .iter()
+        .all(|(name, _)| fs::read(data.join(name)).is_ok_and(|bytes| is_film(name, &bytes)));
+    caption(&fs::read(data.join(FILES[2].0)).ok()?).filter(|_| whole)
+}
+
+/// Copies the film beside the pages.
+pub(crate) fn write(data: &Path, out: &Path) -> std::io::Result<()> {
+    fs::create_dir_all(out.join("night"))?;
+    for (name, _) in FILES {
+        fs::copy(data.join(name), out.join(name))?;
+    }
+    Ok(())
+}
+
+/// The first page's section; empty without a film.
+pub(crate) fn section(film: Option<&(String, String)>) -> String {
+    let Some((name, under)) = film else {
+        return String::new();
+    };
+    let (name, under) = (escape(name), escape(under));
+    format!(
+        r#"<section id="night" aria-label="The nightly game"><h2>The nightly game: {name}</h2><p class="note">{under}. Every ten seconds of the game are one step of the film.</p><video controls preload="none" playsinline poster="night/still.jpg" src="night/film.mp4"></video><p class="note">The land comes from <a href="https://github.com/Anko59/AoeWorld/blob/dev/docs/geodata/licences.md">open map data</a>, one layer of it under CC BY-SA 4.0.</p></section>"#
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    use std::io::Write;
+
+    const MP4: &[u8] = b"\0\0\0\x20ftypisom";
+    const JPG: &[u8] = &[0xff, 0xd8, 0xff, 0xe0];
+    const TEXT: &[u8] =
+        br#"{"name":"Vistula","day":"25 December 2026","under":"The game of <25>"}"#;
+
+    fn zipped(files: &[(&str, &[u8])]) -> Vec<u8> {
+        let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        for (name, bytes) in files {
+            zip.start_file(*name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            zip.write_all(bytes).unwrap();
+        }
+        zip.finish().unwrap().into_inner()
+    }
+
+    fn reader(artifacts: Value, archive: Vec<u8>) -> Reader<'static> {
+        Reader {
+            repository: "o/r".into(),
+            json: Box::new(move |_| Ok(json!({ "artifacts": artifacts }))),
+            bytes: Box::new(move |path| {
+                assert_eq!(path, "repos/o/r/actions/artifacts/2/zip");
+                Ok(archive.clone())
+            }),
+            git: Box::new(|_| Err("no git".into())),
+        }
+    }
+
+    fn artifact(id: u64, at: &str, branch: &str, from: u64) -> Value {
+        json!({"id": id, "created_at": at, "expired": false,
+            "workflow_run": {"head_branch": branch, "repository_id": 1, "head_repository_id": from}})
+    }
+
+    #[test]
+    fn the_newest_film_of_dev_is_shown_and_never_one_of_a_pull_request_or_a_fork() {
+        let data = tempfile::tempdir().unwrap();
+        let artifacts = json!([
+            artifact(1, "2026-12-24T09:00:00Z", "dev", 1),
+            artifact(2, "2026-12-25T09:00:00Z", "dev", 1),
+            artifact(3, "2026-12-26T09:00:00Z", "feat/x", 1),
+            artifact(4, "2026-12-26T09:00:00Z", "dev", 7),
+        ]);
+        let archive = zipped(&[("film.mp4", MP4), ("still.jpg", JPG), ("film.json", TEXT)]);
+        assert_eq!(stored(data.path()), None);
+        assert!(fetch(&reader(artifacts, archive), data.path()).unwrap());
+        let film = stored(data.path()).unwrap();
+        let html = section(Some(&film));
+        assert!(
+            html.contains("Vistula") && html.contains("&lt;25&gt;"),
+            "{html}"
+        );
+        assert_eq!(section(None), "");
+        assert!(!fetch(&reader(json!([]), vec![]), data.path()).unwrap());
+        assert!(stored(data.path()).is_some(), "the last film stays");
+    }
+
+    #[test]
+    fn an_archive_with_anything_else_in_a_films_place_is_refused() {
+        let data = tempfile::tempdir().unwrap();
+        let list: &[u8] = br#"{"units":[{"player":1}],"name":"x","under":"y"}"#;
+        for files in [
+            vec![("film.mp4", MP4), ("still.jpg", JPG)],
+            vec![("film.mp4", MP4), ("still.jpg", MP4), ("film.json", TEXT)],
+            vec![("film.mp4", MP4), ("still.jpg", JPG), ("film.json", list)],
+        ] {
+            let artifacts = json!([artifact(2, "2026-12-25T09:00:00Z", "dev", 1)]);
+            let error = fetch(&reader(artifacts, zipped(&files)), data.path()).unwrap_err();
+            assert!(error.contains("no film"), "{error}");
+        }
+        assert!(!data.path().join("night").exists());
+    }
+}

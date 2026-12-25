@@ -11,6 +11,7 @@ mod challenge;
 mod events;
 mod game_result;
 mod human;
+mod picture;
 mod saved;
 mod snapshot;
 pub(super) mod stage;

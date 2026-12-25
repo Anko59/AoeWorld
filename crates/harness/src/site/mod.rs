@@ -11,6 +11,7 @@ mod collect;
 pub(crate) mod game;
 mod guard;
 mod look;
+mod night;
 mod pages;
 mod plain;
 mod scale;
@@ -46,6 +47,8 @@ pub(crate) struct Site {
     pub(crate) notes: Vec<Row>,
     pub(crate) stills: std::collections::BTreeSet<String>,
     pub(crate) unseen: Vec<Row>,
+    /// The newest film of the nightly game: its place and its line.
+    pub(crate) night: Option<(String, String)>,
 }
 
 #[derive(clap::Subcommand)]
@@ -101,6 +104,11 @@ pub(crate) fn run(root: &Path, command: Command) -> Result<()> {
             let data = root.join(pick(data, "SITE_DATA", Some(DATA))?);
             if checkout {
                 collect::branch::checkout(root, &data, false)?;
+                // Without the film the pages are still worth publishing.
+                match collect::reader(root).and_then(|reader| night::fetch(&reader, &data)) {
+                    Ok(found) => println!("site: a film of the nightly game: {found}"),
+                    Err(error) => eprintln!("site: the film of the nightly game: {error}"),
+                }
             }
             build(root, &data, &root.join(pick(out, "SITE_OUT", Some(OUT))?))
         }
@@ -142,6 +150,7 @@ pub(crate) fn load(root: &Path, data: &Path, now: String) -> Result<Site> {
         notes: read(data, "notes")?,
         stills: changes::stored(data),
         unseen: read(data, "unseen")?,
+        night: night::stored(data),
     })
 }
 
@@ -187,6 +196,9 @@ pub(crate) fn write(site: &Site, data: &Path, out: &Path) -> Result<()> {
     }
     look::write(out)?;
     changes::write(&site.notes, &site.stills, data, out)?;
+    if site.night.is_some() {
+        night::write(data, out)?;
+    }
     fs::create_dir_all(out.join("ai"))?;
     fs::write(
         out.join(tournament::NAME),

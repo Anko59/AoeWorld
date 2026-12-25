@@ -80,6 +80,7 @@ header { display: flex; flex-direction: column; gap: 10px; }
   .masthead > div:has(#newest) h1 { align-self: end; font-size: 44px; }
   .masthead #newest { grid-area: 2 / 2 / 6 / 3; min-height: 400px; }
 }
+#night video { display: block; width: 100%; max-width: 960px; aspect-ratio: 16 / 9; background: #000; border: 1px solid #8a6f45; }
 main { display: flex; flex-direction: column; }
 main > section, main > .group { margin-bottom: 44px; }
 section { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
