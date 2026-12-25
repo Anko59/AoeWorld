@@ -118,6 +118,10 @@ impl GameWorld {
             routes.buildings_pulled_down,
         );
         counters.insert("builders_carried_on".to_owned(), routes.builders_carried_on);
+        counters.insert(
+            "no_way_off_foundation".to_owned(),
+            routes.no_way_off_foundation,
+        );
         counters.insert("idle_hands_sent".to_owned(), routes.idle_hands_sent);
         counters.insert("steward_places_kept".to_owned(), routes.steward_places_kept);
         counters.insert("sites_to_vassal".to_owned(), routes.sites_to_vassal);

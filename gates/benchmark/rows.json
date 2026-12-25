@@ -177,6 +177,7 @@
   {"path": "counters.crew_searches", "label": "Foundation searches using a shared player roster", "kind": "effect", "better": "neither"},
   {"path": "counters.buildings_pulled_down", "label": "finished buildings their owner pulled down", "kind": "effect", "better": "neither"},
   {"path": "counters.builders_carried_on", "label": "Builders going on to the next foundation instead of standing idle", "kind": "effect", "better": "neither"},
+  {"path": "counters.no_way_off_foundation", "label": "turns a unit stayed on a foundation because it found no way off", "kind": "effect", "better": "neither"},
   {"path": "counters.idle_hands_sent", "label": "idle villagers of a person sent to an unfinished foundation nearby", "kind": "effect", "better": "neither"},
   {"path": "counters.steward_places_kept", "label": "Steward visits that trained nobody because the places belong to villagers outside, on their way or waiting next door", "kind": "effect", "better": "neither"},
   {"path": "counters.sites_to_vassal", "label": "foundations nobody was near, taken over by the Vassal of the land", "kind": "effect", "better": "neither"},
