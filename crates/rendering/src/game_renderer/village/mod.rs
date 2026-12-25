@@ -203,7 +203,7 @@ pub(super) fn building_select(
         // Farms are terrain, not scaffolding. Draw their native crop diamonds
         // as translucent sprites without mutating the cached ground mesh.
         // The position is the footprint's centre, so tile centres sit half a
-        // tile in from each edge: offsets -1.5 .. 1.5 for a 4x4 farm.
+        // tile in from each edge: offsets -2 .. 2 for a 5x5 farm.
         let side = unit.kind.building_side().map_or(1, |s| s as i32);
         let half = f64::from(side) / 2.0;
         for y in 0..side {

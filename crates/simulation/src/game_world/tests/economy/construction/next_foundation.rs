@@ -247,7 +247,7 @@ fn a_villager_helping_with_the_next_farm_goes_back_to_its_own() {
             (neighbour, villager_at(&mut world, 99, 100))
         };
         let [own, other] = [100, 106].map(|x| {
-            let rect = TileRect::from_xywh(x, 100, 4, 4);
+            let rect = TileRect::from_xywh(x, 100, 5, 5);
             world
                 .insert_building(PlayerId(0), BuildingKind::Farm, rect, false)
                 .unwrap()
@@ -302,7 +302,7 @@ fn a_villager_its_owner_stops_does_not_go_back_to_its_farm() {
 fn farm_beside_a_house() -> (GameWorld, EntityId, EntityId, EntityId) {
     let (mut world, _, _) = village();
     let builder = villager_at(&mut world, 99, 100);
-    let rect = TileRect::from_xywh(100, 100, 4, 4);
+    let rect = TileRect::from_xywh(100, 100, 5, 5);
     let farm = world
         .insert_building(PlayerId(0), BuildingKind::Farm, rect, false)
         .unwrap();

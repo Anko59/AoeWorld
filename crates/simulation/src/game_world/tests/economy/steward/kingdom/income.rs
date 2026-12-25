@@ -169,9 +169,11 @@ fn stalled_food(
             "restored local Mill must remain outside the managed remote domain"
         );
     }
-    // The proposed deposit history is60seconds. Keep a managed full-load
-    // group unproductive for100seconds so every old real deposit expires.
-    let quiet_ticks = 100 * w.config().tick_hz;
+    // The deposit history is 60 seconds long. Keep a managed full-load group
+    // unproductive for longer, so that every old real deposit expires. The
+    // farmers carry their loads towards the far Town Center meanwhile: much
+    // later the first would cross the border of this Steward's land.
+    let quiet_ticks = 75 * w.config().tick_hz;
     let mut deposits = 0;
     for _ in 0..quiet_ticks {
         w.advance();
@@ -194,6 +196,8 @@ fn stalled_food(
                 .map(|id| (
                     *id,
                     w.steward_controller(*id),
+                    w.unit(*id).unwrap().position.tile_floor(),
+                    w.gather_tile(*id),
                     w.unit(*id).unwrap().task,
                     w.unit(*id).unwrap().carried,
                     w.gathering_kind(*id)
@@ -246,7 +250,7 @@ fn remote_income_world(kind: ResourceKind, stalled: bool) -> RemoteIncome {
     } else {
         place_near(&mut w, BuildingKind::LumberCamp, source.tile)
     };
-    // Twelve 4x4 farms fit inside the Steward's zone; twenty do not.
+    // Twelve 5x5 farms fit inside the Steward's zone; twenty do not.
     let remote_workers = workers_near(&mut w, source.tile, 12);
     assert!(
         remote_workers.iter().all(|id| {

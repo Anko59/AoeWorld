@@ -8,12 +8,17 @@ use super::*;
 fn posts(w: &mut GameWorld, x: i32, y: i32, size: i32) {
     let [side, _] = w.building_footprint(PlayerId(0), BuildingKind::Farm);
     let last = (size + side - 1) / side;
+    // The grid of plots stands evenly round the depot.
+    let margin = (last * side - size) / 2;
     for column in -1..=last {
         for row in -1..=last {
             if (0..last).contains(&column) && (0..last).contains(&row) {
                 continue;
             }
-            let (px, py) = (x + column * side + side / 2, y + row * side + side / 2);
+            let (px, py) = (
+                x - margin + column * side + side / 2,
+                y - margin + row * side + side / 2,
+            );
             w.insert_building(
                 PlayerId(0),
                 BuildingKind::PalisadeWall,

@@ -221,11 +221,11 @@ fn native_farm_uses_game_dimensions_and_starting_food() {
     let rules = civ.compile_rules();
     let kind = BuildingKind::Farm;
     let baseline = rules.building(kind).unwrap();
-    assert_eq!(baseline.footprint, [4, 4]);
+    assert_eq!(baseline.footprint, [5, 5]);
     assert_eq!(baseline.hp, 490);
     let menu = BrowserContent::decode(&browser_content_for(Some(&rules))).unwrap();
     let preview = menu.buildings[kind as usize];
-    assert_eq!((preview.side, preview.depth), (4, 4));
+    assert_eq!((preview.side, preview.depth), (5, 5));
 
     let player = PlayerId(0);
     let config = WorldConfig::new(100, 100, Seed(11)).unwrap();
@@ -261,6 +261,6 @@ fn native_farm_uses_game_dimensions_and_starting_food() {
         .issue_build(player, &[], kind, TileCoord::new(50, 50), false)
         .unwrap();
     let farm = world.building(id).unwrap();
-    assert_eq!(farm.footprint, TileRect::from_xywh(50, 50, 4, 4));
+    assert_eq!(farm.footprint, TileRect::from_xywh(50, 50, 5, 5));
     assert_eq!(farm.food_remaining, Some(140));
 }

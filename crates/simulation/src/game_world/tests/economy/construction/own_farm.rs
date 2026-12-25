@@ -40,7 +40,7 @@ fn the_villager_with_the_order_works_the_farm_its_helpers_helped_to_lay() {
         crowd.push(first);
         crowd.sort();
         let ordered = crowd[if last { crowd.len() - 1 } else { 0 }];
-        let farm = site(&mut world, BuildingKind::Farm, 100, 4);
+        let farm = site(&mut world, BuildingKind::Farm, 100, 5);
         let house = site(&mut world, BuildingKind::House, 106, 2);
         let mill = site(&mut world, BuildingKind::Mill, 110, 2);
         world
@@ -69,7 +69,7 @@ fn the_villager_with_the_order_works_the_farm_its_helpers_helped_to_lay() {
 #[test]
 fn a_farmer_whose_walk_ran_out_of_time_still_gets_to_its_farm() {
     let (mut world, _, _) = village();
-    let farm = site(&mut world, BuildingKind::Farm, 100, 4);
+    let farm = site(&mut world, BuildingKind::Farm, 100, 5);
     let builder = villager_at(&mut world, 99, 100);
     world
         .issue_construct(PlayerId(0), &[builder], farm)
@@ -91,7 +91,7 @@ fn a_farmer_whose_walk_ran_out_of_time_still_gets_to_its_farm() {
 #[test]
 fn a_steward_leaves_a_new_farm_to_the_villager_that_is_coming_back() {
     let (mut world, _, _) = village();
-    let farm = site(&mut world, BuildingKind::Farm, 100, 4);
+    let farm = site(&mut world, BuildingKind::Farm, 100, 5);
     let builder = villager_at(&mut world, 99, 100);
     world
         .issue_construct(PlayerId(0), &[builder], farm)
@@ -120,7 +120,7 @@ fn a_mill_it_helps_with_later_does_not_make_it_forget_its_farm() {
         let (mut world, _, _) = village();
         world.set_human_seats(&[PlayerId(0)]);
         let builder = villager_at(&mut world, 99, 100);
-        let farm = site(&mut world, BuildingKind::Farm, 100, 4);
+        let farm = site(&mut world, BuildingKind::Farm, 100, 5);
         let (near, far) = if mill_last { (110, 106) } else { (106, 110) };
         let mill = site(&mut world, BuildingKind::Mill, near, 2);
         let house = site(&mut world, BuildingKind::House, far, 2);
@@ -176,7 +176,7 @@ fn a_farm_finished_by_others_waits_for_the_villager_it_was_given_to() {
 fn a_house_ordered_behind_the_farm_does_not_take_the_farm_away() {
     let (mut world, _, _) = village();
     let ordered = villager_at(&mut world, 99, 100);
-    let farm = site(&mut world, BuildingKind::Farm, 100, 4);
+    let farm = site(&mut world, BuildingKind::Farm, 100, 5);
     world
         .issue_construct(PlayerId(0), &[ordered], farm)
         .unwrap();

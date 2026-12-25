@@ -211,11 +211,11 @@ impl GameWorld {
             world.spawn_kind(PlayerId(0), UnitKind::Steward, at)?;
         }
         for i in 0..40 {
-            let at = TileCoord::new(87 + 4 * (i % 20), 146 + 4 * (i / 20));
+            let at = TileCoord::new(87 + 5 * (i % 16), 146 + 5 * (i / 16));
             let farm = world.insert_building(
                 PlayerId(0),
                 BuildingKind::Farm,
-                TileRect::from_xywh(at.x, at.y, 3, 3),
+                TileRect::from_xywh(at.x, at.y, 5, 5),
                 true,
             )?;
             let worker = world.spawn_villager(
