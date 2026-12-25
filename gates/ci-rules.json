@@ -61,7 +61,7 @@
         ".github/workflows/dev-status.yml", ".github/workflows/dev-checks.yml",
         ".github/workflows/benchmark-nightly.yml",
         ".github/workflows/site.yml", ".github/workflows/bumps.yml",
-        ".github/workflows/benchmark-leg.yml",
+        ".github/workflows/benchmark-leg.yml", ".github/workflows/night-art.yml",
         ".github/CODEOWNERS", ".github/pull_request_template.md", ".github/ISSUE_TEMPLATE/**"
       ]
     },

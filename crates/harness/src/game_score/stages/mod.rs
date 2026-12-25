@@ -5,6 +5,7 @@
 //! its time budget writes a checkpoint, a stage list of where it stopped, and the next job lays the
 //! checkpoint and plays on. The AIs start again from what they own, exactly as a pull request does
 //! when it plays from a stage. Stage lists are kept private, like the maps they lie on.
+pub(crate) mod art;
 pub(crate) mod nightly;
 pub(crate) mod notes;
 pub(crate) mod reference;

@@ -35,3 +35,33 @@ make nightly-film NIGHT_NOTES=<notes.jsonl> NIGHT_FILM_OUT=<folder>
 The game is planned for 15:47 UTC. GitHub starts this repository's planned runs
 five to eight hours late, so it plays the evening's `dev` and the film is there
 in the morning.
+
+## The key for close-ups with the original art
+
+The film of the map needs no key. Close-ups with the original art do: the art
+lies in a private repository, and this one is public. No close-up is made yet;
+what is ready is the way to the key and a trial of it
+([`night-art.yml`](../../.github/workflows/night-art.yml), `make night-art`).
+
+Only the owner sets it up, in his browser:
+
+1. GitHub, his picture, *Settings*, *Developer settings*, *Personal access
+   tokens*, *Fine-grained tokens*, *Generate new token*. *Only select
+   repositories*: the art's repository and no other. *Repository permissions*:
+   *Contents*, *Read-only*. Generate, and copy the token.
+2. This repository, *Settings*, *Environments*, *New environment*,
+   `night-art`. *Deployment branches and tags*: *Selected branches and tags*,
+   add `dev`. *Add environment secret*: name `NIGHT_ART_TOKEN`, value the token.
+3. Last, on the same settings page: *Secrets and variables*, *Actions*,
+   *Variables*, *New repository variable*: `NIGHT_ART`, value `on`.
+
+The variable comes last on purpose. A job that names an unknown environment
+makes GitHub create it without any protection, so the job is skipped until the
+variable is there. Then *Actions*, *AoeWorld night art key*, *Run workflow*:
+green says that the key works, reads one private repository only, and that the
+art arrived whole.
+
+The rules, each held by a test: the job runs by hand on `dev` only, never for a
+pull request or a fork; one step gets the key, after everything is built; it
+uploads and caches nothing and prints only counts, no name. To take the key
+back, delete the token on GitHub.

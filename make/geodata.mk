@@ -118,6 +118,13 @@ benchmark-reference: orchestrator-tools
 benchmark-reference-post: orchestrator-tools
 	@$(BENCHMARK_REFERENCE_RUN) -e GH_TOKEN -e GITHUB_REPOSITORY -e GITHUB_RUN_ID $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness -- benchmark-reference-post
 
+# The original art for the close-ups of the nightly film, with the owner's key in NIGHT_ART_TOKEN (night-art.yml).
+.PHONY: night-art night-art-build
+night-art-build: orchestrator-tools
+	@$(BENCHMARK_REFERENCE_RUN) $(ORCH_IMAGE) cargo build --locked -p aoe-harness
+night-art: orchestrator-tools
+	@$(BENCHMARK_REFERENCE_RUN) -e NIGHT_ART_TOKEN $(ORCH_IMAGE) cargo run --locked -p aoe-harness -- night-art
+
 # Says whether gates/benchmark/pool.json still matches the map generator; fails nothing.
 benchmark-pool-check: job-bootstrap
 	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- benchmark-pool-check
