@@ -253,11 +253,12 @@ fn soldiers_on_one_ground_share_a_refusal_and_nobody_else_hears_it() {
     enclose_forest_pocket(w);
     let (own, foe) = (PlayerId(0), PlayerId(1));
     let mut archers = Vec::new();
-    // Three on one tile, two beside them, one outside, one swordsman inside.
+    // Three on one tile, two beside them, one outside, two swordsmen inside.
     for (x, y) in [(69, 48), (69, 48), (69, 48), (69, 47), (70, 49), (67, 52)] {
         archers.push(w.spawn_kind(own, UnitKind::Archer, center(x, y)).unwrap());
     }
     archers.push(w.spawn_militia(own, center(70, 47)).unwrap());
+    archers.push(w.spawn_militia(own, center(71, 47)).unwrap());
     let enemies = [(64, 47), (64, 48), (64, 49), (63, 48)]
         .map(|(x, y)| w.spawn_militia(foe, center(x, y)).unwrap());
     let mut refusals = crate::game_world::combat::targeting::refusals::Refusals::default();
@@ -272,7 +273,59 @@ fn soldiers_on_one_ground_share_a_refusal_and_nobody_else_hears_it() {
     }
     assert!(!w.attack_spot_free(archers[0], enemies[0]));
     assert!(w.attack_spot_free(archers[5], enemies[0]));
-    // Five archers were refused at four enemies: four searches, not twenty.
-    assert!(refused >= 20, "{refused}");
-    assert_eq!(refusals.len(), enemies.len());
+    // Five archers and two swordsmen were refused at four enemies: one search
+    // for each kind and enemy, not twenty-eight.
+    assert!(refused >= 28, "{refused}");
+    assert_eq!(refusals.len(), 2 * enemies.len());
+}
+
+/// Rings round a target read so far for a free melee place.
+fn scans(w: &GameWorld) -> u64 {
+    w.combat
+        .room_scans
+        .load(std::sync::atomic::Ordering::Relaxed)
+}
+
+#[test]
+fn swordsmen_share_a_full_ring_and_each_keeps_his_own_press() {
+    let mut f = build("forest");
+    let w = &mut f.world;
+    let (own, foe) = (PlayerId(0), PlayerId(1));
+    let enemy = w.spawn_militia(foe, center(64, 48)).unwrap();
+    let around = |dx, dy| WorldPosition::new(center(64, 48).x + dx, center(64, 48).y + dy);
+    // Bodies half a man apart leave no place round the enemy.
+    for y in -5..=5 {
+        for x in -5..=5 {
+            if (x, y) != (0, 0) {
+                w.spawn_militia(own, around(x * 200, y * 200)).unwrap();
+            }
+        }
+    }
+    // Some pressed by comrades behind the crowd, others who stand alone, all
+    // of them in one chunk: a refusal holds for one ground of one chunk.
+    let mut askers = Vec::new();
+    for dx in [2600, 2650, 2700, 2750, 2800, 2850, 2900, 2950] {
+        askers.push(w.spawn_militia(own, around(dx, 0)).unwrap());
+    }
+    for tile in 72..77 {
+        askers.push(w.spawn_militia(own, center(tile, 48)).unwrap());
+    }
+    w.set_fog_disabled(true);
+    let before = scans(w);
+    let alone: Vec<_> = askers
+        .iter()
+        .map(|&id| w.attack_spot_free(id, enemy))
+        .collect();
+    assert_eq!(scans(w) - before, askers.len() as u64);
+    assert!(alone.contains(&true) && alone.contains(&false), "{alone:?}");
+
+    let before = scans(w);
+    let mut refusals = crate::game_world::combat::targeting::refusals::Refusals::default();
+    // Those who stand alone ask first: nobody inherits their answer.
+    for (&id, &alone) in askers.iter().zip(&alone).rev() {
+        refusals.next_asker();
+        assert_eq!(w.attack_spot_among(&mut refusals, id, enemy), alone);
+    }
+    assert_eq!(refusals.len(), 1);
+    assert_eq!(scans(w) - before, 2, "one ring read for thirteen soldiers");
 }
