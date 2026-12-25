@@ -34,6 +34,9 @@ export function initFogMap(svg) {
     terrain.style.visibility = disabled ? '' : 'hidden';
     known.fogged(disabled);
     svg.dataset.fog = disabled ? 'disabled' : 'enabled';
+    let ground = 0;
+    for (const pixel of pixels) ground = Math.imul(ground, 31) + (pixel & 65535) + 1 | 0;
+    draw.ground = disabled ? 'all' : ground;
     if (disabled || !context || !data) return;
     for (let at = 3; at < data.data.length; at += 4) data.data[at] = 255;
     for (const pixel of pixels) data.data[(pixel & 65535) * 4 + 3] = pixel >>> 16 === 2 ? 0 : 140;
@@ -44,6 +47,8 @@ export function initFogMap(svg) {
   draw.explored = (x, y) => draw.disabled || (x >= 0 && x < 1 && y >= 0 && y < 1
     && data?.data[(Math.floor(y * 256) * 256 + Math.floor(x * 256)) * 4 + 3] < 255);
   draw.revision = 0;
+  // Changes only with the explored ground, not when men come in or out of sight.
+  draw.ground = 0;
   draw.disabled = false;
   draw(false, []);
   draw.land(null);

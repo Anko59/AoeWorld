@@ -114,7 +114,9 @@ test("province borders leave out blocks off the screen and nothing on it", async
   await page.goto("/borders-test");
   const result = await page.evaluate(async () => {
     const module = "/navigation/landscape/provinces/borders.js";
-    const { borderBlocks, paintBorders } = await import(module);
+    const { borderBlocks, exploreBorders, paintBorders } = await import(
+      module
+    );
     // A grid of long and short lines, the longest across several blocks.
     const lines: number[][] = [];
     for (let at = 0; at < 300; at += 6) {
@@ -131,8 +133,13 @@ test("province borders leave out blocks off the screen and nothing on it", async
       return context.getImageData(0, 0, 300, 300).data;
     };
     const blocks = borderBlocks(lines);
+    exploreBorders(blocks, () => true);
     // One block without an end is never left out.
-    const all = { path: new Path2D(), box: [-1e6, -1e6, 1e6, 1e6] };
+    const all = {
+      path: new Path2D(),
+      shown: 1,
+      box: [-1e6, -1e6, 1e6, 1e6],
+    };
     for (const { path } of blocks) all.path.addPath(path);
     const places = [
       [150, 0],
