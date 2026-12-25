@@ -48,6 +48,7 @@ impl CombatManager {
             return known.into_iter().next();
         }
         let mut asked = 0;
+        let wait = ctx.config.land_retry_seconds * ctx.hz();
         let mut reachable = None;
         for building in &known {
             // No way led there from this part of the land a moment ago: the next ones in line
@@ -55,9 +56,12 @@ impl CombatManager {
             let (x, y) = (origin.0 / CUT_OFF_CELL, origin.1 / CUT_OFF_CELL);
             let cut_off = format!("cut-off:{x}:{y}:{}", building.id);
             if ctx.board.cooling(&cut_off, ctx.tick) {
+                // Refused in this very decision: it counts, or each soldier who asks again
+                // would spend four more queries.
+                asked += u32::from(ctx.board.cooldowns[&cut_off] == ctx.tick + wait);
                 continue;
             }
-            if asked == (ctx.config.land_queries_per_decision / 4).max(1) {
+            if asked >= (ctx.config.land_queries_per_decision / 4).max(1) {
                 break;
             }
             asked += 1;
@@ -68,7 +72,6 @@ impl CombatManager {
                     break;
                 }
                 Some(false) if ctx.knows_land(origin) && ctx.knows_land(center) => {
-                    let wait = ctx.config.land_retry_seconds * ctx.hz();
                     ctx.board.cool(&cut_off, ctx.tick, wait);
                 }
                 _ => {}

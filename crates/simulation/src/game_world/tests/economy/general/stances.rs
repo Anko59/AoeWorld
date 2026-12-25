@@ -178,3 +178,21 @@ fn a_general_beside_an_ally_stays_idle() {
         "the army marches at its ally"
     );
 }
+
+#[test]
+fn a_general_fights_back_when_only_the_other_side_declared_war() {
+    let (mut w, g, _) = army();
+    w.initialize_village(PlayerId(1), TileCoord::new(160, 160))
+        .unwrap();
+    for (from, to, stance) in [
+        (1, 0, crate::DiplomaticStance::Enemy),
+        (0, 1, crate::DiplomaticStance::Neutral),
+    ] {
+        w.set_diplomatic_stance(PlayerId(from), PlayerId(to), stance)
+            .unwrap();
+    }
+    w.spawn_kind(PlayerId(1), UnitKind::Militia, at(110, 104))
+        .unwrap();
+    decide(&mut w);
+    assert_ne!(w.general_status(g).unwrap().state, GeneralState::Idle);
+}

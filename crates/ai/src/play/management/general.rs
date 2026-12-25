@@ -142,7 +142,7 @@ impl ManagementManager {
                 // anywhere else he would stand in enemy land until the next raid at home.
                 let refilled = led >= cfg.general_retreat_army
                     && ctx.buildings.iter().any(|b| {
-                        b.complete && trains_army(b.kind) && dist(at, b.center()) <= REFILL_TILES
+                        b.complete && trains_army(b.kind) && dist(at, (b.x, b.y)) <= REFILL_TILES
                     });
                 if !refilled && dist(at, home) > 14.0 {
                     let hop = ctx.land_hop(at, home);
