@@ -1,7 +1,6 @@
 // Which reports share a pin, and where the markers of those outside the screen
-// stand. Pure geometry, no DOM. A marker points along the line from the middle of the screen to its report, as
-// far out as the panels leave room; markers that would cover each other are one
-// marker that names all of its reports.
+// stand. Pure geometry, no DOM. A marker points along the line from the middle of
+// the screen to its report, as far out as the panels leave room.
 const MARGIN = 26, STEP = 8;
 // What a marker paints around its arrow, and the label beside it.
 const ARROW = 11, GAP = 14, ABOVE = 11, BELOW = 13;
@@ -33,33 +32,36 @@ function stand(marker, width, height, panels, measure) {
   [marker.x, marker.y, marker.box] = spot;
 }
 
-// Pins that would cover each other are one pin, at the newest report, that wears
-// all of their numbers. reports: { rank, x, y } in CSS px, newest first.
-const PIN = [30, 40];
-export function joinPins(reports) {
-  const pins = [];
+// Symbols that would cover each other are one that stands for all of their
+// reports, newest first. `stand` gives a symbol its text and box. A joined symbol
+// is wider, so it may now meet another one: each time there is one symbol less,
+// so this ends.
+function join(reports, stand) {
+  const symbols = [];
   for (const report of reports) {
-    const held = pins.find(({ x, y }) => Math.abs(x - report.x) < PIN[0] && Math.abs(y - report.y) < PIN[1]);
-    if (held) held.ranks.push(report.rank); else pins.push({ ...report, ranks: [report.rank] });
+    let current = { members: [report] };
+    for (;;) {
+      stand(current);
+      const at = symbols.findIndex(held => overlap(held.box, current.box));
+      if (at < 0) break;
+      const [other] = symbols.splice(at, 1);
+      current = { members: [...other.members, ...current.members].sort((a, b) => a.rank - b.rank) };
+    }
+    symbols.push(current);
   }
-  return pins;
+  return symbols;
 }
+
+// Pins stand at their newest report. reports: { id, rank, x, y } in CSS px, newest
+// first; measure(text): the width of the badge with the numbers.
+export const joinPins = (reports, measure) => join(reports, pin => {
+  const [{ x, y }] = pin.members;
+  Object.assign(pin, { x, y, text: pin.members.map(({ rank }) => rank).join(', ') });
+  // The teardrop, and the badge at its upper right.
+  pin.box = [x - 14, y - 40, x + Math.max(14, 4 + measure(pin.text)), y + 2];
+});
 
 // reports: { id, rank, words, x, y } in CSS px, all outside the screen, newest
 // first; panels: [left, top, right, bottom]; measure(text): the label's width.
-export function edgeMarkers(reports, width, height, panels, measure) {
-  const markers = [];
-  for (const report of reports) {
-    const marker = { members: [report] };
-    stand(marker, width, height, panels, measure);
-    // A joined marker is wider, so it may now meet another one: each time there
-    // is one marker less, so this ends.
-    for (let current = marker, other; ; stand(current = other, width, height, panels, measure)) {
-      other = markers.find(held => held !== current && overlap(held.box, current.box));
-      if (!other) { if (!markers.includes(current)) markers.push(current); break; }
-      other.members = [...other.members, ...current.members].sort((a, b) => a.rank - b.rank);
-      if (markers.includes(current)) markers.splice(markers.indexOf(current), 1);
-    }
-  }
-  return markers;
-}
+export const edgeMarkers = (reports, width, height, panels, measure) =>
+  join(reports, marker => stand(marker, width, height, panels, measure));

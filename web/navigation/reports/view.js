@@ -1,13 +1,14 @@
 // The far view's reports on screen: numbered pins at the places, an edge marker
 // for each that is off the screen and the feed at the top right. Plain DOM that
 // changes only when a report does, a camera frame moves or a second passes.
+import { PANELS } from '/navigation/landscape/space.js';
 import { KINDS, PINS, age } from '/navigation/reports/model.js';
 import { edgeMarkers, joinPins } from '/navigation/reports/edges.js';
 import { mark, pin } from '/navigation/reports/icons.js';
 
 const FEED_ROWS = 5, EDGE_LABEL = { attacked: 'Under attack' };
 // What an edge marker keeps clear of, measured at most this often.
-const PANELS = '#top-bar, #age, #strategic-label, #side-rail > *, #far-dock, #strategic-cockpit, #cockpit-details, #scoreboard, #manager-card, #minimap, #strategic-map-key', PANELS_MS = 250;
+const CLEAR_OF = `#top-bar, #age, #side-rail > *, ${PANELS}`, PANELS_MS = 250;
 
 export function initReportsView(model, go) {
   const layer = document.createElement('div');
@@ -64,19 +65,24 @@ export function initReportsView(model, go) {
   function clearOf(now) {
     if (now - measured < PANELS_MS) return panels;
     measured = now;
-    return panels = Array.from(document.querySelectorAll(PANELS), node => node.getBoundingClientRect())
+    return panels = Array.from(document.querySelectorAll(CLEAR_OF))
+      .filter(node => node.checkVisibility({ visibilityProperty: true })).map(node => node.getBoundingClientRect())
       .filter(box => box.width && box.height).map(box => [box.left, box.top, box.right, box.bottom]);
   }
-  // The label's width on screen, its padding and border included.
-  const widths = new Map(), pen = document.createElement('canvas').getContext('2d');
-  function labelWidth(text) {
-    if (!widths.has(text)) {
-      if (widths.size > 200) widths.clear();
-      pen.font = "700 11px 'Linux Libertine', Georgia, serif";
-      widths.set(text, Math.ceil(pen.measureText(text).width) + 14);
-    }
-    return widths.get(text);
+  // The width of a text on screen, with its padding and border.
+  const pen = document.createElement('canvas').getContext('2d');
+  function widthOf(size, around) {
+    const widths = new Map();
+    return text => {
+      if (!widths.has(text)) {
+        if (widths.size > 200) widths.clear();
+        pen.font = `700 ${size}px 'Linux Libertine', Georgia, serif`;
+        widths.set(text, Math.ceil(pen.measureText(text).width) + around);
+      }
+      return widths.get(text);
+    };
   }
+  const labelWidth = widthOf(11, 14), badgeWidth = widthOf(10, 6);
 
   // Pins and edge markers: only those of the newest PINS reports exist.
   function layout(now) {
@@ -101,8 +107,8 @@ export function initReportsView(model, go) {
       if (x >= 0 && x < width && y >= 0 && y < height) inside.push({ id: report.id, rank, x, y });
       else outside.push({ id: report.id, rank, words: EDGE_LABEL[report.kind] ?? KINDS[report.kind].short, x, y });
     });
-    for (const { id, x, y, ranks } of joinPins(inside)) {
-      const { pin: node } = pins.get(id), number = node.querySelector('.pin-number'), text = ranks.join(', ');
+    for (const { members, x, y, text } of joinPins(inside, badgeWidth)) {
+      const { pin: node } = pins.get(members[0].id), number = node.querySelector('.pin-number');
       node.hidden = false;
       if (number.textContent !== text) number.textContent = text;
       place(node, x, y);

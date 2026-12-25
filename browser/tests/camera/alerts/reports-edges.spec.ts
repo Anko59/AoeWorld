@@ -70,16 +70,63 @@ test("pins that would cover each other are one pin with all their numbers", asyn
     )) as {
       joinPins: (
         reports: { rank: number; x: number; y: number }[],
-      ) => { ranks: number[] }[];
+        measure: (text: string) => number,
+      ) => { text: string }[];
     };
-    return joinPins([
-      { rank: 1, x: 500, y: 300 },
-      { rank: 2, x: 900, y: 300 },
-      { rank: 3, x: 520, y: 320 },
-      { rank: 4, x: 500, y: 345 },
-    ]).map((pin) => pin.ranks);
+    return joinPins(
+      [
+        { rank: 1, x: 500, y: 300 },
+        { rank: 2, x: 900, y: 300 },
+        { rank: 3, x: 520, y: 320 },
+        { rank: 4, x: 500, y: 345 },
+        // Clear of a lone pin at 900, not of the wide badge 2 and 5 share.
+        { rank: 5, x: 905, y: 300 },
+        { rank: 6, x: 935, y: 300 },
+      ],
+      (text) => text.length * 6 + 6,
+    ).map((pin) => pin.text);
   });
-  expect(ranks).toEqual([[1, 3], [2], [4]]);
+  expect(ranks.sort()).toEqual(["1, 3", "2, 5, 6", "4"]);
+});
+
+test("a marker of a report to the south stands above the bottom menu while it shows", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.route("**/reports-view", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<!doctype html><link rel="stylesheet" href="/navigation/reports/reports.css">
+        <style>#bottom-panel > section { position:fixed; bottom:0; height:200px; }</style>
+        <section id="bottom-panel"><section id="commands" style="left:0;width:400px"></section>
+        <section id="selection" style="left:400px;width:600px"></section></section>`,
+    }),
+  );
+  await page.goto("/reports-view");
+  const bottom = (shown: boolean) =>
+    page.evaluate(async (shown) => {
+      const { createReports } = await import(
+        "/navigation/reports/model.js" as string
+      );
+      const { initReportsView } = await import(
+        "/navigation/reports/view.js" as string
+      );
+      for (const panel of document.querySelectorAll<HTMLElement>(
+        "section > section",
+      ))
+        panel.style.visibility = shown ? "visible" : "hidden";
+      document.getElementById("report-pins")?.remove();
+      const model = createReports();
+      model.add("attacked", 640, 5000, "Attacked", performance.now());
+      const view = initReportsView(model, () => undefined);
+      view.show(true);
+      view.draw((at: [number, number]) => at, 1280, 720, 1);
+      const label = document.querySelector(".report-edge:not([hidden]) span");
+      return label?.getBoundingClientRect().bottom ?? Number.NaN;
+    }, shown);
+  expect(await bottom(true)).toBeLessThanOrEqual(520);
+  // Hidden in the far view when nothing is selected: the border is free again.
+  expect(await bottom(false)).toBeGreaterThan(680);
 });
 
 const meet = (a: Box, b: Box) =>
