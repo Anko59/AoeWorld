@@ -21,6 +21,7 @@ STAGES = {
     "ffa20": {"memory": 1500, "seats": 20, "minutes": 90, "wall": 7200},
     "ffa50": {"memory": 3000, "seats": 50, "minutes": 150, "wall": 18000},
 }
+HEIGHTS = 0.1  # of a map's tiles must lie higher or lower than the most common level; without heights hills decide nothing
 PRACTICE = [stage for stage in STAGES if stage != "ffa50"]  # what an author may play: one of fifty takes too long
 FINAL_MINUTES = 150  # a final runs longer: it proves who is stronger, the ranking only sorts
 PATIENCE = 6 if store.ALONE else 1  # times the wall limit: a container on an old Mac took over ten times as long as the league's machine
@@ -182,6 +183,46 @@ class Game:
             shutil.move(told, store.EVENTS / f"{self.spec['id']}.tsv.gz")
         row = summary(self.spec, line, round(time.time() - self.started, 1), self.began)
         return {**row, "memory_mb": self.memory}
+
+
+def heights(relief):
+    """The share of the tiles that do not lie on the most common level, the sea's or a plateau's."""
+    return 1 - max(relief.values()) / sum(relief.values()) if relief else 0.0
+
+
+def place(arena):
+    return f"{arena['package'][:16]} {arena['cut']}"
+
+
+def hilly(arena):
+    """Whether the league may play on a map: only where the game itself was seen to have heights, whatever its name says."""
+    return store.read(store.ROOT / "heights.json", {}).get(place(arena), 0) >= HEIGHTS
+
+
+def maps():
+    """The maps of `arenas.json` that have heights."""
+    return {stage: [a for a in rows if hilly(a)] for stage, rows in store.read(store.ROOT / "arenas.json", {}).items()}
+
+
+def measure_maps(note):
+    """Starts a game of a minute on each map nobody has measured yet, and says which ones are not played because they are flat."""
+    known = store.read(store.ROOT / "heights.json", {})
+    for arena in [a for rows in store.read(store.ROOT / "arenas.json", {}).values() for a in rows]:
+        if place(arena) not in known:
+            known[place(arena)] = round(heights(relief(arena)), 3)
+            store.write(store.ROOT / "heights.json", known)
+        if known[place(arena)] < HEIGHTS:
+            note(f"no game on {arena['name']}: only {known[place(arena)]:.0%} of it lies higher or lower than the rest, and {HEIGHTS:.0%} must")
+
+
+def relief(arena):
+    """How many tiles lie on each level, as the game has them."""
+    out = store.RUN / "map.json"
+    out.unlink(missing_ok=True)
+    command = [str(store.ENGINE / "aoe-harness"), "ai-games", "--games", "1", "--seats", "2", "--ticks", str(60 * TICK_HZ), "--workers", "1", "--source-package",
+               str(store.MAPS / f"{arena['package']}.json"), "--cut", ",".join(map(str, arena["cut"])), "--out", str(out)]
+    subprocess.run(capped("league-map.scope", STAGES["ffa20"]["memory"]) + command, capture_output=True, timeout=600)
+    return store.read(out, {}).get("cut", {}).get("relief", {})  # a map on which no game starts has none
 
 
 def places(line):

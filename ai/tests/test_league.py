@@ -14,6 +14,7 @@ def root(tmp_path, monkeypatch):
     for name in ("CANDIDATES", "WORK", "ENGINE", "MAPS", "GAMES", "EVENTS", "RESULTS", "RUN"):
         monkeypatch.setattr(store, name, tmp_path / name.lower())
     monkeypatch.setattr(store, "ROOT", tmp_path)
+    monkeypatch.setattr(games, "hilly", lambda arena: True)
     arena = {"name": "Po Valley", "package": "x", "cut": [0, 0, 160, 160]}
     store.write(tmp_path / "arenas.json", {k: [arena] for k in games.STAGES})
     return tmp_path
