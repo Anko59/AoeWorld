@@ -62,17 +62,24 @@ fn manager_role(kind: aoe_protocol::UnitKind) -> Option<&'static str> {
     })
 }
 
-/// The art of a manager in civilisation `civ` (#1977): the first DE unit its role may be drawn
-/// with that the owner's art category holds. `None` keeps the manager's stock pose, as when the
-/// category was imported without manager art.
-pub(super) fn manager_art(
-    rows: &CivilisationArt,
+// The name the titles go by (civ-titles.js); empty until the match's roster has loaded.
+#[wasm_bindgen::prelude::wasm_bindgen(inline_js = "
+export function manager_civilisation(player) { return window.aoeCivilisations?.nameOf(player) ?? ''; }
+")]
+extern "C" {
+    fn manager_civilisation(player: u16) -> String;
+}
+
+/// The art of a manager in civilisation `civ`, called `name` (#1977): the DE unit its role is
+/// drawn with there. `None` keeps the manager's stock pose, as when the category was imported
+/// without manager art.
+pub(super) fn manager_art<'a>(
+    rows: &'a CivilisationArt,
     civ: u16,
+    name: &str,
     kind: aoe_protocol::UnitKind,
-) -> Option<&aoe_assets::catalog::civilisations::UnitArt> {
-    aoe_core::manager_art_candidates(manager_role(kind)?)
-        .iter()
-        .find_map(|&unit| rows.unit(civ, unit))
+) -> Option<&'a aoe_assets::catalog::civilisations::UnitArt> {
+    rows.unit(civ, aoe_core::manager_art_unit(name, manager_role(kind)?)?)
 }
 
 type ArtKey = (aoe_core::PlayerId, aoe_protocol::UnitKind);
@@ -115,8 +122,11 @@ fn bind(state: &GameplayUnitState, rows: &CivilisationArt) -> Option<Binding> {
         )
     } else {
         let civ = roster.player_civilisation(state.player)?;
+        // Ask the page only for managers, not for every villager.
+        manager_role(state.kind)?;
+        let name = manager_civilisation(state.player.0);
         (
-            manager_art(rows, civ, state.kind)?,
+            manager_art(rows, civ, &name, state.kind)?,
             crate::unit_visuals::native_walk_speed(state.kind),
         )
     };

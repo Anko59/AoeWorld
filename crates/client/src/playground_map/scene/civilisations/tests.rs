@@ -84,7 +84,8 @@ fn managers_use_the_art_of_their_civilisation_and_keep_stock_art_without_it() {
         death: None,
         decay: None,
     };
-    // Civilisation 6 has the Asian king and hero, civilisation 1 only a monk.
+    // Civilisation 6 (Japanese) has its king, merchant, envoy and two heroes,
+    // civilisation 1 (Britons) only a monk.
     let rows = CivilisationArt {
         units: vec![
             row(1, 125, 5),
@@ -92,20 +93,44 @@ fn managers_use_the_art_of_their_civilisation_and_keep_stock_art_without_it() {
             row(6, 1180, 11),
             row(6, 1186, 13),
             row(6, 1572, 12),
+            row(6, 2040, 14),
         ],
         ..Default::default()
     };
-    let idle = |civ, kind| manager_art(&rows, civ, kind).map(|art| art.idle);
+    let idle = |civ, kind| {
+        let name = if civ == 6 { "Japanese" } else { "Britons" };
+        manager_art(&rows, civ, name, kind).map(|art| art.idle)
+    };
     assert_eq!(idle(6, UnitKind::Governor), Some(Some(10)));
     assert_eq!(idle(6, UnitKind::Steward), Some(Some(12)));
     assert_eq!(idle(6, UnitKind::General), Some(Some(11)));
+    assert_eq!(idle(6, UnitKind::Vassal), Some(Some(14)));
     assert_eq!(idle(1, UnitKind::Abbot), Some(Some(5)));
     // No art for the role, the civilisation or the kind: the stock pose stays.
+    assert_eq!(idle(6, UnitKind::Captain), None);
     assert_eq!(idle(1, UnitKind::Governor), None);
     assert_eq!(idle(1, UnitKind::General), None);
     assert_eq!(idle(1, UnitKind::Ranger), None);
     assert_eq!(idle(6, UnitKind::Ranger), Some(Some(13)));
     assert_eq!(idle(6, UnitKind::Villager), None);
+    // A roster that has not loaded names no civilisation: only the shared figures.
+    assert!(manager_art(&rows, 6, "", UnitKind::General).is_none());
+    assert!(manager_art(&rows, 6, "", UnitKind::Governor).is_some());
+}
+
+#[wasm_bindgen_test]
+fn the_art_importer_knows_every_unit_a_manager_is_drawn_with() {
+    let listed = aoe_assets::de::civilisations::MANAGER_ART_UNITS;
+    for (civ, _, _) in aoe_core::CIV_TITLES {
+        for role in aoe_core::TITLE_ROLES {
+            if let Some(unit) = aoe_core::manager_art_unit(civ, role) {
+                assert!(
+                    listed.iter().any(|&id| i32::from(id) == i32::from(unit)),
+                    "{civ} {role}: {unit}"
+                );
+            }
+        }
+    }
 }
 
 #[wasm_bindgen_test]
