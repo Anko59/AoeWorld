@@ -3,12 +3,12 @@ use crate::{Error, invalid};
 use std::{collections::BTreeSet, fs, io::Cursor, path::Path};
 
 /// The complete native inventory (hundreds of thousands of cells) plus buildings.
-const MAX_MANIFEST_BYTES: u64 = 64 * 1024 * 1024;
+const MAX_MANIFEST_BYTES: u64 = 128 * 1024 * 1024;
 
 pub fn verify(pack: &Path) -> Result<Manifest, Error> {
     let manifest_path = pack.join("manifest.json");
     if fs::metadata(&manifest_path)?.len() > MAX_MANIFEST_BYTES {
-        return Err(invalid("manifest", 0, "manifest exceeds 64 MiB"));
+        return Err(invalid("manifest", 0, "manifest exceeds 128 MiB"));
     }
     let manifest = parse_manifest(&fs::read(manifest_path)?)?;
     for page in &manifest.pages {
@@ -83,7 +83,7 @@ fn verify_chunks(pack: &Path, manifest: &Manifest) -> Result<(), Error> {
 
 pub fn parse_manifest(bytes: &[u8]) -> Result<Manifest, Error> {
     if bytes.len() as u64 > MAX_MANIFEST_BYTES {
-        return Err(invalid("manifest", 0, "manifest exceeds 64 MiB"));
+        return Err(invalid("manifest", 0, "manifest exceeds 128 MiB"));
     }
     let manifest: Manifest = serde_json::from_slice(bytes)?;
     if manifest.version != 1

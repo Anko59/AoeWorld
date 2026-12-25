@@ -16,13 +16,16 @@ def shown(card, champion):
     author = card["author"]
     if card["kind"] != "reference":
         spent = author.get("tokens", {})
-        row["author"] = {
-            "cli": author["cli"], "model": author["model"], "effort": author["effort"],
-            "input_tokens": spent.get("input", 0) + spent.get("cached", 0),
-            "cached_tokens": spent.get("cached", 0),
-            "output_tokens": spent.get("output", 0), "seconds": author.get("seconds"), "usd": author.get("usd", 0),
-        }
-    for key in ("cost", "originality"):
+        row["author"] = {"cli": author["cli"], "model": author["model"], "effort": author["effort"]}
+        if author.get("by"):  # what a guest's assistant used is his own affair
+            row["author"]["by"] = author["by"]
+        else:
+            row["author"] |= {
+                "input_tokens": spent.get("input", 0) + spent.get("cached", 0),
+                "cached_tokens": spent.get("cached", 0),
+                "output_tokens": spent.get("output", 0), "seconds": author.get("seconds"), "usd": author.get("usd", 0),
+            }
+    for key in ("cost", "originality", "commit"):
         if card.get(key) is not None:
             row[key] = card[key]
     return row

@@ -23,12 +23,16 @@ STAGES = {
 FINAL_MINUTES = 150  # a final runs longer: it proves who is stronger, the ranking only sorts
 SEAT_MEMORY = 1 << 30
 LONGEST_LOG = 64 << 20
+CONFINE = Path(__file__).parent / "guest" / "confine.py"  # what bwrap is here, on a guest's computer
 CIVILISATIONS = store.ROOT / "civilisations.json"  # private game data: a copy of the owner's import
 
 
 def sandbox(program, *arguments):
     """The command line of one seat: no network, no files but its own program, no other process."""
-    command = ["prlimit", f"--as={SEAT_MEMORY}", "--core=0", "--", "bwrap", "--unshare-all"]
+    command = ["prlimit", f"--as={SEAT_MEMORY}", "--core=0", "--"]
+    if store.ALONE:
+        return [*command, "python3", "-I", str(CONFINE), str(program), *arguments]
+    command += ["bwrap", "--unshare-all"]
     command += ["--die-with-parent", "--clearenv", "--cap-drop", "ALL", "--proc", "/proc"]
     command += ["--ro-bind", "/usr", "/usr", "--symlink", "usr/lib", "/lib"]
     command += ["--symlink", "usr/lib64", "/lib64", "--ro-bind", str(program), "/bot"]
@@ -50,6 +54,8 @@ def seat(card):
 def capped(scope, memory):
     """Runs a command as a systemd scope with a hard memory limit and at most one processor,
     behind everything else on the machine."""
+    if store.ALONE:
+        return []
     limits = [f"MemoryMax={memory}M", "MemorySwapMax=0", "CPUQuota=100%", "CPUWeight=20"]
     command = ["systemd-run", "--user", "--scope", "--quiet", "--collect", "--slice=league.slice", f"--unit={scope}"]
     return command + [word for limit in limits for word in ("-p", limit)] + ["nice", "-n", "15"]
@@ -72,6 +78,12 @@ def recording(name):
     shutil.rmtree(folder, ignore_errors=True)
     folder.parent.mkdir(parents=True, exist_ok=True)
     return folder
+
+
+def scoped(what, scope, *more):
+    """Asks systemd to do something with a scope; a guest's container has neither."""
+    if not store.ALONE:
+        subprocess.run(["systemctl", "--user", what, *more, scope], capture_output=True)
 
 
 def end_all():
@@ -128,16 +140,16 @@ class Game:
 
     def freeze(self):
         """Stops it where it is; only its memory stays taken. Its clock stops too."""
-        subprocess.run(["systemctl", "--user", "freeze", self.scope], capture_output=True)
+        scoped("freeze", self.scope)
         self.frozen = time.time()
 
     def thaw(self):
-        subprocess.run(["systemctl", "--user", "thaw", self.scope], capture_output=True)
+        scoped("thaw", self.scope)
         self.started += time.time() - self.frozen
         self.frozen = None
 
     def kill(self):
-        subprocess.run(["systemctl", "--user", "kill", "--signal=KILL", self.scope], capture_output=True)
+        scoped("kill", self.scope, "--signal=KILL")
         try:
             os.killpg(self.process.pid, signal.SIGKILL)
         except ProcessLookupError:
