@@ -72,6 +72,15 @@ impl<'a> Neighborhood<'a> {
         self.samples[at].get()
     }
 
+    /// The bodies read on `tile`: all of them, unless it is overfull.
+    pub(in crate::game_world::movement_step::collision) fn bodies(
+        &self,
+        tile: TileCoord,
+    ) -> impl Iterator<Item = &'a CellBody> + use<'a> {
+        let slices = self.sample(tile).map_or([&[][..]; 2], |cell| cell.slices);
+        slices.into_iter().flatten()
+    }
+
     pub(crate) fn blocked_in(
         &self,
         query: (WorldPosition, i32),

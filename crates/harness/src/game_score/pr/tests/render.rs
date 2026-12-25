@@ -70,7 +70,7 @@ fn changed_branch() -> Value {
         &mut branch,
         "natural",
         "early",
-        "service.arrival.arrived_permille",
+        "service.arrival.marches_arrived_permille",
         json!(900),
     );
     branch
@@ -99,7 +99,7 @@ fn the_verdict_comes_first_then_the_numbers_beyond_their_spread_then_every_row()
         .find("**Moved beyond their usual spread**")
         .expect("the numbers that moved beyond their spread");
     let row = section
-        .find("| natural/early | share of orders arrived | 97.1% | 90.0% | -7.3% | worse |")
+        .find("| natural/early | share of marches arrived | 97.1% | 90.0% | -7.3% | worse |")
         .expect("their row");
     let full = section
         .find("**Every row**")
@@ -147,7 +147,7 @@ fn every_row_of_the_file_is_visible_timings_last_with_both_values_and_bold_beyon
         "{section}"
     );
     let moved = section
-        .find("| share of orders arrived | **97.1% → 90.0%** | 97.1% | 97.1% |")
+        .find("| share of marches arrived | **97.1% → 90.0%** | 97.1% | 97.1% |")
         .expect("a moved row: both values, bold beyond its spread");
     let units = section
         .find("| units alive at the end |")
@@ -289,7 +289,7 @@ fn without_a_merge_base_the_branch_stands_alone_and_says_why() {
         "{section}"
     );
     assert!(
-        section.contains("| share of orders arrived | 97.1% | 97.1% |"),
+        section.contains("| share of marches arrived | 97.1% | 97.1% |"),
         "{section}"
     );
     assert!(terminal.contains("not compared (no numbers for the merge base); this branch alone:"));

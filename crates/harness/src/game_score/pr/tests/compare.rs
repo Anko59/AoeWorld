@@ -44,18 +44,18 @@ fn a_changed_service_number_is_listed_with_both_values_and_its_change() {
         &mut branch,
         "natural",
         "early",
-        "service.arrival.arrived_permille",
+        "service.arrival.marches_arrived_permille",
         json!(940),
     );
     let diffs = compare(Some(&base), &branch);
     let early = find(&diffs, "natural", "early");
     assert_eq!(early.changed.len(), 1);
     let row = &early.changed[0];
-    assert_eq!(row.path, "arrival.arrived_permille");
+    assert_eq!(row.path, "arrival.marches_arrived_permille");
     assert_eq!((row.base, row.branch), (Some(971.0), Some(940.0)));
     assert!((row.percent().expect("percent") - -3.19).abs() < 0.01);
     assert_eq!(row.direction(), Direction::Worse);
-    assert_eq!(row.label(), "share of orders arrived");
+    assert_eq!(row.label(), "share of marches arrived");
     let total = numbers_in(&base["scenarios"][0]["windows"][0]);
     assert_eq!(
         early.unchanged,
@@ -67,19 +67,21 @@ fn a_changed_service_number_is_listed_with_both_values_and_its_change() {
     }
 }
 
-/// #2371: a counter the branch adds is new, not moved, so the game stays the same.
+/// #2371, #2398: a counter the branch adds or retires is not moved, so the game stays the same.
 #[test]
-fn a_number_the_merge_base_lacks_is_new_not_moved() {
+fn a_number_only_one_side_has_is_not_moved() {
     let base = standard();
     let mut branch = standard();
     window_mut(&mut branch, "natural", "early")["service"]["new_counter"] = json!(3);
-    let diffs = compare(Some(&base), &branch);
-    let early = find(&diffs, "natural", "early");
-    assert!(early.changed.is_empty(), "{:?}", paths(early));
-    assert_eq!(early.added, 1);
-    assert_eq!(find(&diffs, "natural", "middle").added, 0);
-    assert_eq!(added_note(0), "");
-    assert!(added_note(3).contains("3 new on this branch"));
+    for (base, branch) in [(&base, &branch), (&branch, &base)] {
+        let diffs = compare(Some(base), branch);
+        let early = find(&diffs, "natural", "early");
+        assert!(early.changed.is_empty(), "{:?}", paths(early));
+        assert_eq!(early.one_sided, 1);
+        assert_eq!(find(&diffs, "natural", "middle").one_sided, 0);
+    }
+    assert_eq!(one_sided_note(0), "");
+    assert!(one_sided_note(3).contains("3 new or retired on this branch"));
 }
 
 #[test]
@@ -238,7 +240,7 @@ fn without_a_merge_base_the_headline_numbers_of_the_branch_stand_alone() {
                 window
                     .changed
                     .iter()
-                    .any(|row| row.path == "arrival.arrived_permille")
+                    .any(|row| row.path == "arrival.marches_arrived_permille")
             );
         }
     }

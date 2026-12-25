@@ -279,3 +279,24 @@ fn a_funded_town_still_checks_the_crew_after_other_managers_spend_their_land_que
         assert_eq!(realm.board.expansion_starved, if reachable { 0 } else { 6 });
     }
 }
+
+/// Its other old buildings still cost wood; it does not wait for their bill.
+#[test]
+fn a_realm_that_lost_its_town_center_rebuilds_it_before_saving_for_the_wood_bill() {
+    let price = crate::roster::building_price(BuildingKind::TownCenter)[1];
+    for (standing, wood, ordered) in [(0, price, 1), (1, price + 75, 0), (1, price + 76, 1)] {
+        let mut realm = kingdom(180, 1);
+        if standing == 0 {
+            let center = BuildingKind::TownCenter;
+            realm.world.buildings.retain(|b| b.kind != center);
+        }
+        realm.economy().wood = wood;
+        realm.economy().wood_upkeep_per_minute = 76;
+        let tape = realm.tape();
+        ManagementManager::default()
+            .expand(&mut realm.ctx())
+            .unwrap();
+        let builds = tape.orders().builds();
+        assert_eq!(builds.len(), ordered, "{standing} standing, {wood} wood");
+    }
+}

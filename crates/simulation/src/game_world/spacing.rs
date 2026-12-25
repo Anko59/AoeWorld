@@ -138,7 +138,7 @@ impl GameWorld {
         };
         let (mut px, mut py) = (0_i64, 0_i64);
         // The bodies this one gives way to: (x, y, reach) of each.
-        let mut lowers: Vec<(i64, i64, i64)> = Vec::new();
+        let mut lowers: Vec<(i64, i64, i64)> = Vec::with_capacity(neighbours.len());
         for id in neighbours {
             if id == unit.id || (!working && id > unit.id) {
                 continue;
@@ -202,13 +202,18 @@ impl GameWorld {
         }
         // Every step is judged among the same bodies: read their cells once.
         let cells = std::cell::OnceCell::new();
-        let clear = |dx, dy, squeeze| {
+        let around = std::cell::OnceCell::new();
+        let clear = |dx, dy, squeeze: bool| {
             let at = WorldPosition::new(unit.position.x + dx, unit.position.y + dy);
             let cells = cells.get_or_init(|| {
                 self.collisions
                     .neighborhood(unit.position, unit.kind.is_naval(), salt)
             });
-            self.separation_clear(index, at, squeeze, cells)
+            // A gatherer tries three steps at most: too few for a lookup to pay.
+            let around = (!squeeze && !working)
+                .then(|| around.get_or_init(|| self.bodies_around(index, 4 * PUSH as i32, cells)))
+                .and_then(Option::as_ref);
+            self.separation_clear(index, at, squeeze, cells, around)
         };
         let decision = if working {
             let (x, y) = (px.clamp(-32, 32) as i32, py.clamp(-32, 32) as i32);
@@ -238,6 +243,7 @@ impl GameWorld {
         at: WorldPosition,
         squeeze: bool,
         cells: &super::movement_step::Neighborhood<'_>,
+        around: Option<&super::movement_step::Around>,
     ) -> bool {
         let unit = self.units[index].state;
         let tile = at.tile_floor();
@@ -249,8 +255,10 @@ impl GameWorld {
         }) {
             return false;
         }
-        if !self.body_position_clear(unit.kind, at)
+        if around.is_some_and(|around| !self.step_around_clear(index, at, around))
+            || !self.body_position_clear(unit.kind, at)
             || !(squeeze
+                || around.is_some()
                 || self.collision_sweep_neighborhood(index, unit.position, at, true, cells))
             || !self.building_step_clear(unit.position.tile_floor(), tile)
             || !self

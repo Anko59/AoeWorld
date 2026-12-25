@@ -100,19 +100,34 @@ pub fn shares(ctx: &Context<'_>) -> [f64; 4] {
                 .for_each(|share| *share *= total / adjusted);
         }
     }
-    // Additional food jobs cover the army's running costs. Keep the basic
-    // distribution of the other jobs so the extra farms still have timber.
-    let upkeep_workers =
-        f64::from(eco.food_upkeep_per_minute) / f64::from(cfg.upkeep_food_per_worker_minute.max(1));
-    let shift = (upkeep_workers / villagers.max(1) as f64).min(cfg.upkeep_max_food_share);
-    if shift > 0.0 {
-        let other: f64 = [WOOD, GOLD, STONE].into_iter().map(|k| shares[k]).sum();
-        let transfer = shift.min(other);
-        if other > 0.0 {
-            for key in [WOOD, GOLD, STONE] {
-                shares[key] *= 1.0 - transfer / other;
+    // Additional jobs cover the running costs: food for the army, wood for old
+    // buildings. Keep the basic distribution of the other jobs so the extra
+    // farms still have timber.
+    for (key, bill, per_worker, most) in [
+        (
+            FOOD,
+            eco.food_upkeep_per_minute,
+            cfg.upkeep_food_per_worker_minute,
+            cfg.upkeep_max_food_share,
+        ),
+        (
+            WOOD,
+            eco.wood_upkeep_per_minute,
+            cfg.upkeep_wood_per_worker_minute,
+            cfg.upkeep_max_wood_share,
+        ),
+    ] {
+        let workers = f64::from(bill) / f64::from(per_worker.max(1));
+        let shift = (workers / villagers.max(1) as f64).min(most);
+        let other = shares.iter().sum::<f64>() - shares[key];
+        if shift > 0.0 && other > 0.0 {
+            let transfer = shift.min(other);
+            for (kind, share) in shares.iter_mut().enumerate() {
+                if kind != key {
+                    *share *= 1.0 - transfer / other;
+                }
             }
-            shares[FOOD] += transfer;
+            shares[key] += transfer;
         }
     }
     shares

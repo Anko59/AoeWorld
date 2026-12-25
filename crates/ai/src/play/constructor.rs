@@ -74,7 +74,7 @@ pub fn place(
         return Ok(false);
     }
     let cost = ctx.building_price(kind);
-    if !ctx.can_afford(cost) {
+    if !ctx.can_afford_building(kind) {
         return Ok(false);
     }
     let radius = radius
@@ -155,7 +155,7 @@ pub fn ensure_camp(
         return Ok(false);
     }
     // Saving wood is not a failed site: do not cancel that budget's priority.
-    if !ctx.can_afford(ctx.building_price(kind)) {
+    if !ctx.can_afford_building(kind) {
         return Ok(false);
     }
     let placed = place(ctx, kind, node.tile(), &[builder], Some(7), 0)?;
@@ -266,7 +266,7 @@ fn age_requirements(ctx: &mut Context<'_>) -> Done {
     }
     for kind in [BuildingKind::LumberCamp, BuildingKind::Mill] {
         if total(ctx, kind) == 0
-            && ctx.can_afford(ctx.building_price(kind))
+            && ctx.can_afford_building(kind)
             && let Some(builder) = builder_near(ctx, home)
         {
             let tile = camp_site_hint(ctx, kind, home);

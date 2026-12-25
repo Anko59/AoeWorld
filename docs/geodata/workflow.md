@@ -111,7 +111,8 @@ plays no map of its own: since #1109 step 6 the pull request games play the stag
 nightly benchmark game, whose summary job stores them in the Actions cache with the map of their
 place ([stages](../scale/benchmark-stages.md)). The `game-map` workflow and its restore action are
 gone. The private **draft** release `game-map-seed` still holds one archive of the Anatolia package
-(hash `2636a423…`); it is never published.
+(hash `2636a423…`, in the old package format; the same request now gives `0464a7e0…`); it is never
+published.
 
 **Licence.** One source layer is CC BY-SA 4.0, so a package lives in the Actions cache and in
 private drafts, and nowhere else: never a public release asset, never a workflow artifact, never a

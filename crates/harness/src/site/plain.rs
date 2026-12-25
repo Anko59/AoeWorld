@@ -17,10 +17,14 @@ const NAMES: [(&str, &str, &str); 51] = [
         "bytes a tick",
     ),
     ("size.units", "Units alive at the end", "units"),
-    ("arrival.arrived_permille", "Orders that arrive", ""),
     (
-        "arrival.order_to_arrival_ticks.p95",
-        "From order to arrival, slow case",
+        "arrival.marches_arrived_permille",
+        "Marches that arrive",
+        "",
+    ),
+    (
+        "arrival.march_ticks.p95",
+        "From marching off to arrival, slow case",
         "ticks",
     ),
     (
@@ -95,11 +99,15 @@ const NAMES: [(&str, &str, &str); 51] = [
     ),
     ("size.trees_felled", "Trees opened by woodcutters", "trees"),
     ("arrival.orders_given", "Orders to move", "orders"),
-    ("arrival.orders_arrived", "Orders arrived", "orders"),
-    ("arrival.orders_abandoned", "Orders given up", "orders"),
+    ("arrival.marches.arrived", "Marches arrived", "marches"),
     (
-        "arrival.order_to_arrival_ticks.p50",
-        "From order to arrival, usual case",
+        "arrival.marches.stopped",
+        "Marches that stopped short",
+        "marches",
+    ),
+    (
+        "arrival.march_ticks.p50",
+        "From marching off to arrival, usual case",
         "ticks",
     ),
     (
@@ -223,23 +231,6 @@ const COUNTERS: [(&str, usize); 58] = [
     ("upkeep", 4),
 ];
 
-/// Rows that also move when the game gives fewer short orders (#2398): neither
-/// side is better until their counter is replaced.
-const MIXED: [&str; 2] = [
-    "arrival.arrived_permille",
-    "arrival.order_to_arrival_ticks.p95",
-];
-const MIXED_NOTE: &str = "Also moves when the game gives fewer short orders, so a rise or fall is not better or worse by itself.";
-
-/// What to know before reading a row's movement; such a row has no better side.
-pub(crate) fn caution(path: &str) -> &'static str {
-    if MIXED.contains(&path) {
-        MIXED_NOTE
-    } else {
-        ""
-    }
-}
-
 /// A row in plain words.
 pub(crate) struct Plain {
     pub(crate) name: String,
@@ -304,7 +295,7 @@ pub(crate) fn per_unit(path: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{Plain, caution, per_unit, plain};
+    use super::{Plain, per_unit, plain};
     use crate::site::game::tracked;
 
     fn row(path: &str, label: &str) -> Plain {
@@ -335,17 +326,11 @@ mod tests {
     }
 
     #[test]
-    fn the_arrival_rows_carry_their_caution() {
-        assert!(caution("arrival.arrived_permille").contains("fewer short orders"));
-        assert_eq!(caution("cost.tick_ms.p95"), "");
-    }
-
-    #[test]
     fn only_counts_of_the_whole_game_are_divided_by_its_units() {
         assert!(per_unit("cost.counted.per_tick") && per_unit("planning.route_searches"));
         for path in [
             "size.units",
-            "arrival.arrived_permille",
+            "arrival.marches_arrived_permille",
             "cost.tick_ms.p95",
             "planning.wait_p95_ticks_peak",
             "necks.standing_still_inside_ticks",

@@ -67,8 +67,6 @@ pub(crate) struct Graph<'a> {
     pub(crate) scaled: bool,
     /// Its movement says nothing by itself, so none stands beside it.
     pub(crate) quiet: bool,
-    /// What to know before reading its movement.
-    pub(crate) caution: &'a str,
 }
 
 /// The charts of one page and the block that holds their points.
@@ -176,9 +174,6 @@ impl Sheet {
             );
         }
         html.push_str(r#"</figcaption><div class="plot"></div>"#);
-        if !graph.caution.is_empty() {
-            let _ = write!(html, "<small>{}</small>", escape(graph.caution));
-        }
         html.push_str(r#"<small class="remark"></small>"#);
         if !one {
             html.push_str(r#"<ul class="series"></ul>"#);

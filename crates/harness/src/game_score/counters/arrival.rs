@@ -2,20 +2,39 @@
 //! shows, when its unit first moves, and when it gets within two tiles of the
 //! goal (the convention of `quality_metrics` and the save replay). Nothing here
 //! reads an engine counter: it watches `movement_order` and the unit.
-use super::row::{Delay, Events, TickRow};
+//!
+//! In a group only the carrier holds the order of the player; the orders of the
+//! others are detours that the engine gives and takes back. A soldier of a group
+//! is therefore judged on its own place in it, from setting off to arriving.
+//!
+//! Only marches say how well units move. An order that begins close to its goal
+//! nearly always arrives, and a chase ends where the weapon reaches, so both are
+//! counted apart (#2398).
+use super::row::{Delay, Events, OrderCounts, TickRow};
 use std::collections::HashMap;
 
 /// Subunits of one tile.
 const TILE: i64 = 1024;
 /// A unit within this distance of its goal has arrived.
 const ARRIVED_WITHIN: i64 = 2 * TILE;
+/// An order that begins closer to its goal than this is a short one.
+const MARCH_FROM: i64 = 8 * TILE;
+/// A soldier of a group that stays within two tiles of one spot for this long (a
+/// minute) has stopped if the engine still has it try. One that the engine set down
+/// for all that time is parked: it does so to the last soldiers of a group that
+/// nobody watches once its head has arrived. Their next try is no new order.
+const HALTED_AFTER: u64 = 600;
 
 pub(in crate::game_score) type Point = (i32, i32);
 
-fn near(a: Point, b: Point) -> bool {
+fn squared(a: Point, b: Point) -> i64 {
     let x = i64::from(a.0) - i64::from(b.0);
     let y = i64::from(a.1) - i64::from(b.1);
-    x * x + y * y <= ARRIVED_WITHIN * ARRIVED_WITHIN
+    x * x + y * y
+}
+
+fn near(a: Point, b: Point) -> bool {
+    squared(a, b) <= ARRIVED_WITHIN * ARRIVED_WITHIN
 }
 
 /// One unit as the observer saw it after a tick.
@@ -26,17 +45,94 @@ pub(in crate::game_score) struct Seen {
     /// The unit's position changed during the tick (`previous_position`, which
     /// the engine resets at the start of every mover's turn, differs from it).
     pub stepped: bool,
-    /// The goal of its movement order; `None` without one.
+    /// Where it is sent: its place in its group, else the goal of its own
+    /// movement order; `None` without either.
     pub goal: Option<Point>,
+    /// The goal is its place in a group, which it keeps after it got there.
+    pub in_group: bool,
+    /// The engine walks it, has it wait its turn or searches its route.
+    pub moving: bool,
+    /// It has a target to attack.
+    pub fighting: bool,
+}
+
+/// What an order was for, as it looked when it began.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    March,
+    /// It began within eight tiles of its goal.
+    Short,
+    /// Its unit had a target to attack: the goal is that target.
+    Chase,
+}
+
+impl Seen {
+    /// Its goal and whether that is a place in a group. A soldier with a target
+    /// and an order of its own is after that target, whatever its group does.
+    pub fn sent(slot: Option<Point>, own: Option<Point>, fighting: bool) -> (Option<Point>, bool) {
+        match slot {
+            Some(place) if !fighting || own.is_none() => (Some(place), true),
+            _ => (own, false),
+        }
+    }
+}
+
+impl Kind {
+    fn of(unit: &Seen, goal: Point) -> Self {
+        if unit.fighting {
+            Self::Chase
+        } else if squared(unit.position, goal) < MARCH_FROM * MARCH_FROM {
+            Self::Short
+        } else {
+            Self::March
+        }
+    }
+
+    fn counts(self, row: &mut TickRow) -> &mut OrderCounts {
+        match self {
+            Self::March => &mut row.marches,
+            Self::Short => &mut row.short_orders,
+            Self::Chase => &mut row.chases,
+        }
+    }
+}
+
+/// How an order that did not arrive ended.
+#[derive(Clone, Copy)]
+enum End {
+    /// Another goal took its place.
+    Replaced,
+    /// Its unit turned to a target, or a chase came within reach of it.
+    IntoFight,
+    /// It is gone and its unit stands far from the goal.
+    Stopped,
+    /// Its unit died or went inside something.
+    Lost,
 }
 
 struct Order {
+    kind: Kind,
     goal: Point,
+    in_group: bool,
     begun: u64,
     stepped: bool,
-    arrived: bool,
+    /// It arrived, stopped or was parked: nothing more to say about it.
+    closed: bool,
+    /// Where it was when it last got on, and the tick.
+    spot: (u64, Point),
+    /// The last tick the engine had it try.
+    tried: u64,
     /// The last tick and place the unit showed.
     seen: (u64, Point),
+}
+
+impl Order {
+    /// The unit still follows this order. A group that takes another shape or
+    /// finds a place taken moves its soldiers' places a little.
+    fn goes_on(&self, unit: &Seen, goal: Point) -> bool {
+        self.goal == goal && self.in_group == unit.in_group
+            || self.in_group && unit.in_group && squared(self.goal, goal) < MARCH_FROM * MARCH_FROM
+    }
 }
 
 /// The orders of every unit that has one.
@@ -50,22 +146,43 @@ impl Orders {
         let Some(goal) = unit.goal else {
             // The order ended (or never was): near the goal it arrived.
             if let Some(order) = tracked {
-                Self::end(order, unit.position, tick, row, events);
+                let how = if unit.fighting {
+                    End::IntoFight
+                } else {
+                    End::Stopped
+                };
+                Self::end(order, unit.position, how, tick, row, events);
             }
             return;
         };
         let mut order = match tracked {
-            Some(order) if order.goal == goal => order,
+            Some(order) if order.goes_on(&unit, goal) => Order { goal, ..order },
             replaced => {
                 if let Some(old) = replaced {
-                    Self::end(old, unit.position, tick, row, events);
+                    // A chase whose target moved goes on as a new one.
+                    let how = if unit.fighting && old.kind != Kind::Chase {
+                        End::IntoFight
+                    } else {
+                        End::Replaced
+                    };
+                    Self::end(old, unit.position, how, tick, row, events);
                 }
-                row.orders_given += 1;
+                // A soldier that already stands at its place, or was left behind
+                // before the watch began, is not being sent anywhere.
+                if unit.in_group && (!unit.moving || near(unit.position, goal)) {
+                    return;
+                }
+                let kind = Kind::of(&unit, goal);
+                kind.counts(row).given += 1;
                 Order {
+                    kind,
                     goal,
+                    in_group: unit.in_group,
                     begun: tick,
                     stepped: false,
-                    arrived: false,
+                    closed: false,
+                    spot: (tick, unit.position),
+                    tried: tick,
                     seen: (tick, unit.position),
                 }
             }
@@ -78,13 +195,28 @@ impl Orders {
                 ticks: tick - order.begun,
             });
         }
-        if !order.arrived && near(unit.position, goal) {
-            order.arrived = true;
-            row.orders_arrived += 1;
-            events.arrivals.push(Delay {
-                tick,
-                ticks: tick - order.begun,
-            });
+        if !near(order.spot.1, unit.position) {
+            order.spot = (tick, unit.position);
+        }
+        if !order.closed && near(unit.position, goal) {
+            order.closed = true;
+            Self::arrive(&order, tick, row, events);
+        }
+        if unit.moving {
+            order.tried = tick;
+        }
+        if !order.closed && order.in_group && tick - order.spot.0 >= HALTED_AFTER {
+            let counts = order.kind.counts(row);
+            order.closed = true;
+            if unit.fighting {
+                counts.into_fight += 1;
+            } else if unit.moving {
+                counts.stopped += 1;
+            } else if tick - order.tried >= HALTED_AFTER {
+                counts.parked += 1;
+            } else {
+                order.closed = false; // set down lately: it may still try again
+            }
         }
         self.0.insert(unit.id, order);
     }
@@ -102,24 +234,44 @@ impl Orders {
         for id in gone {
             if let Some(order) = self.0.remove(&id) {
                 let (at, place) = order.seen;
-                Self::end(order, place, at, row, events);
+                Self::end(order, place, End::Lost, at, row, events);
             }
         }
     }
 
-    /// An order is over at `place`: arrived if it was close enough, else given up.
-    fn end(order: Order, place: Point, tick: u64, row: &mut TickRow, events: &mut Events) {
-        if order.arrived {
-            return;
-        }
-        if near(place, order.goal) {
-            row.orders_arrived += 1;
+    /// Only the marches keep how long they took.
+    fn arrive(order: &Order, tick: u64, row: &mut TickRow, events: &mut Events) {
+        order.kind.counts(row).arrived += 1;
+        if order.kind == Kind::March {
             events.arrivals.push(Delay {
                 tick,
                 ticks: tick - order.begun,
             });
-        } else {
-            row.orders_abandoned += 1;
+        }
+    }
+
+    /// An order is over at `place`: arrived if it was close enough, else as `how` says.
+    fn end(
+        order: Order,
+        place: Point,
+        how: End,
+        tick: u64,
+        row: &mut TickRow,
+        events: &mut Events,
+    ) {
+        if order.closed {
+            return;
+        }
+        if near(place, order.goal) {
+            Self::arrive(&order, tick, row, events);
+            return;
+        }
+        let counts = order.kind.counts(row);
+        match how {
+            End::Replaced => counts.replaced += 1,
+            End::IntoFight => counts.into_fight += 1,
+            End::Stopped => counts.stopped += 1,
+            End::Lost => counts.lost += 1,
         }
     }
 

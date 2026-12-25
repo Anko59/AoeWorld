@@ -56,7 +56,7 @@ fn a_local_detour_rejoins_a_long_segment_without_losing_its_endpoint() {
     w.issue_move_waypoints(id, &[goal]).unwrap();
     let i = w.lookup[&id];
     let mut order = w.units[i].order.unwrap();
-    assert!(w.refine_unit_route(i, &mut order));
+    assert!(w.refine_unit_route(i, &mut order, &mut false));
     assert_eq!(w.units[i].route.back(), Some(&goal));
     assert!(distance(order.waypoint, w.unit(id).unwrap().position) <= 1536 * 1536);
     w.units[i].order = Some(order);
@@ -113,7 +113,7 @@ fn every_mover_blocked_in_one_tick_gets_its_local_detour() {
     for id in movers {
         let i = w.lookup[&id];
         let mut order = w.units[i].order.unwrap();
-        detoured += usize::from(w.refine_unit_route(i, &mut order));
+        detoured += usize::from(w.refine_unit_route(i, &mut order, &mut false));
     }
     assert_eq!(detoured, 40, "every blocked mover gets a detour this tick");
 }

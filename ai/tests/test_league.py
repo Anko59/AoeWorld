@@ -264,6 +264,12 @@ def test_a_mutator_that_costs_money_never_starts_without_a_cap(root):
     idle.mutators = [type("Mutator", (), {"job": {"model": paid}})()]
     assert not idle.may_start({**paid, "cap_usd": 5}, {}), "two would count on the same money"
     assert not idle.may_start(entry("Other", "pi", cap_usd=5), {}), "one of a family at a time"
+    assert not idle.may_start({**paid, "cap_usd": 5, "at_once": 5}, {}), "never two that cost money"
+    idle.mutators = [type("Mutator", (), {"job": {"model": {"family": "claude"}}})()] * 4
+    several = {**entry("Claude"), "family": "claude", "at_once": 5}
+    assert idle.may_start(several, {}) and not idle.may_start({**several, "at_once": 1}, {})
+    idle.mutators *= 2
+    assert not idle.may_start(several, {})
     assert all(not m["on"] and not m["cap_usd"] for m in mutators.roster() if m["cli"] == "pi")
 
 

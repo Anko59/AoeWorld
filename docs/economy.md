@@ -172,7 +172,8 @@ Below that the missing wood is forgiven, but the buildings that cost upkeep,
 except Town Centers, train and research at half speed until the bill has been
 paid in full for ten seconds. The bill is one sum a player
 (`economy/state/wood.rs`); Stewards subtract a minute of it from the wood they
-compare with the other resources.
+compare with the other resources, and the AI players put one more villager on
+wood for each 14 of it.
 
 ## Dark Age buildings
 

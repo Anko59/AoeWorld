@@ -24,7 +24,7 @@ fn seeds(values: &[u64]) -> Vec<Value> {
                 &mut report,
                 "natural",
                 "early",
-                "service.arrival.arrived_permille",
+                "service.arrival.marches_arrived_permille",
                 json!(value),
             );
             report
@@ -162,7 +162,7 @@ fn every_judged_number_of_every_named_window_is_measured_and_the_whole_run_is_no
         "every judged number and key row a fresh game has, and none of a staged scenario's"
     );
     assert!(!early.contains_key("choke.crossed"));
-    let arrived = early["arrival.arrived_permille"];
+    let arrived = early["arrival.marches_arrived_permille"];
     assert_eq!(arrived.median, 970.0);
     assert_eq!(arrived.mad_percent, 0.2);
     assert_eq!((arrived.min, arrived.max), (960.0, 975.0));
@@ -185,7 +185,7 @@ fn the_table_gives_each_number_its_median_spread_range_and_tolerance() {
         measure(&seeds(&[970, 972, 960, 975, 968, 971, 969]), measured()).expect("a spread");
     let table = table(&spread);
     assert!(
-        table.contains("| natural | early | share of orders arrived | 97.0% | 0.2% | 96.0% to 97.5% | 5% and 1.5% |"),
+        table.contains("| natural | early | share of marches arrived | 97.0% | 0.2% | 96.0% to 97.5% | 5% and 1.5% |"),
         "{table}"
     );
     assert!(table.starts_with("| scenario | window | number | median |"));
@@ -224,7 +224,7 @@ fn the_command_reads_the_reports_of_each_seed_and_writes_the_spread() {
     assert_eq!(spread.measured.commit, "c".repeat(40));
     assert_eq!(spread.measured.workers, 1);
     assert_eq!(
-        spread.scenarios["natural"]["early"]["arrival.arrived_permille"].median,
+        spread.scenarios["natural"]["early"]["arrival.marches_arrived_permille"].median,
         971.0
     );
 }
@@ -268,7 +268,7 @@ fn a_stage_is_judged_with_the_night_spread_of_its_very_list() {
         measured: measured(),
         scenarios: BTreeMap::new(),
     };
-    let path = "arrival.arrived_permille";
+    let path = "arrival.marches_arrived_permille";
     // No file: the placeholder, said so.
     let (spread, line) = committed.with_stage(&file, "stage-early", "list-a");
     assert!(spread.entry("stage-early", "measure", path).is_none());

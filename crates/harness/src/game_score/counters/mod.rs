@@ -11,7 +11,7 @@ mod sample;
 #[cfg(test)]
 mod tests;
 
-pub(super) use row::{Delay, Events, GeneralTotals, StewardTotals, TickRow};
+pub(super) use row::{Delay, Events, GeneralTotals, OrderCounts, StewardTotals, TickRow};
 pub(super) use sample::{ISSUERS, IssuerTotals, RouteTotals, Sample};
 
 use super::choke::{Choke, ChokeWatch, Corridor, Moves, Traffic, Walker};
@@ -24,6 +24,8 @@ use std::time::Duration;
 pub(super) struct Recorder {
     seats: usize,
     orders: Orders,
+    /// The orders a staged scenario gave before its first tick: they count in that tick.
+    staged: TickRow,
     income: Income,
     /// The highest unit and building id seen: ids only grow, so an id above
     /// it is a unit or building that did not exist before.
@@ -47,6 +49,7 @@ impl Recorder {
         Self {
             seats,
             orders: Orders::default(),
+            staged: TickRow::default(),
             income: Income::new(tick_hz),
             max_unit: 0,
             max_building: 0,
@@ -84,7 +87,11 @@ impl Recorder {
     /// The match as it starts, before its first tick: the orders already given
     /// and the highest ids are known, and the first sample is taken.
     pub fn start(&mut self, world: &GameWorld) {
-        let _ = self.read(world);
+        let given = self.read(world);
+        // A save played on had its orders before; a staged army gets its own now.
+        if self.choke.is_some() {
+            self.staged = given;
+        }
         self.count_new_buildings(world);
         self.buildings_born = 0;
         self.sample(world, 0);
@@ -93,6 +100,10 @@ impl Recorder {
     /// After a played tick that took `spent` inside `tick()`.
     pub fn tick(&mut self, world: &GameWorld, spent: Duration) {
         let mut row = self.read(world);
+        let staged = std::mem::take(&mut self.staged);
+        row.marches += &staged.marches;
+        row.short_orders += &staged.short_orders;
+        row.chases += &staged.chases;
         row.nanos = u64::try_from(spent.as_nanos()).unwrap_or(u64::MAX);
         self.rows.push(row);
     }
@@ -152,13 +163,13 @@ impl Recorder {
                 .then(|| world.movement_order(unit.id))
                 .flatten()
                 .map(|order| (order.destination.x, order.destination.y));
+            // A soldier in a formation arrives at the slot it was assigned, not at the
+            // destination of the army (twelve tiles wide): the slot is its goal.
+            let slot = (unit.hp > 0)
+                .then(|| world.formation_destination_slot(unit.id))
+                .flatten()
+                .map(|slot| (slot.x, slot.y));
             if let Some(watch) = &mut self.choke {
-                // A soldier in a formation arrives at the slot it was assigned, not at the
-                // destination of the army (twelve tiles wide): the slot is its goal.
-                let slot = (unit.hp > 0)
-                    .then(|| world.formation_destination_slot(unit.id))
-                    .flatten()
-                    .map(|slot| (slot.x, slot.y));
                 watch.see(
                     Walker {
                         id: unit.id.0,
@@ -187,11 +198,16 @@ impl Recorder {
             if unit.hp == 0 {
                 continue;
             }
+            let fighting = unit.attack_target.is_some();
+            let (goal, in_group) = Seen::sent(slot, goal, fighting);
             let seen = Seen {
                 id: unit.id.0,
                 position: (unit.position.x, unit.position.y),
                 stepped: unit.position != unit.previous_position,
                 goal,
+                in_group,
+                moving: unit.moving || unit.planning,
+                fighting,
             };
             self.orders.watch(tick, seen, &mut row, &mut self.events);
         }

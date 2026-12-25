@@ -3,10 +3,12 @@
 use crate::{GameWorld, UnitKind, UnitTask};
 use aoe_core::WorldPosition;
 
+mod around;
 #[path = "collision/bridge.rs"]
 mod bridge;
 mod index;
 mod terrain;
+pub(in crate::game_world) use around::Around;
 pub(crate) use index::{CellHasher, CollisionIndex, Neighborhood, key};
 
 /// Hard shares of the radii sum: friendly traffic 50%, workers 75%, others 100%.
@@ -50,6 +52,18 @@ pub(crate) fn hard_distance(unit: &crate::GameUnit, other: &crate::GameUnit) -> 
     (sum * percent + 99) / 100
 }
 
+/// Where a centre must stand to be within `reach` of `at` on both axes. The
+/// index holds each centre, so a body outside is passed over without reading
+/// its large unit record.
+pub(super) fn window(at: WorldPosition, reach: i32) -> (i32, i32, i32, i32) {
+    (
+        at.x.saturating_sub(reach),
+        at.x.saturating_add(reach),
+        at.y.saturating_sub(reach),
+        at.y.saturating_add(reach),
+    )
+}
+
 impl GameWorld {
     /// Persistent queues behind another group's parked bodies need a local
     /// detour. A group's own files retain their shared packing and route.
@@ -63,10 +77,15 @@ impl GameWorld {
 
     fn stationary_external_body(&self, index: usize, working_only: bool) -> bool {
         let unit = &self.units[index];
-        self.collisions.blocked(
+        let largest = self.collisions.maximum_radii()[usize::from(unit.state.kind.is_naval())];
+        self.collisions.blocked_in(
             (
                 unit.state.position,
                 unit.state.kind.collision_radius() + 1024,
+            ),
+            window(
+                unit.state.position,
+                unit.state.kind.collision_radius() + largest + 128,
             ),
             unit.state.kind.is_naval(),
             self.tick.0.wrapping_add(u64::from(unit.state.id.0)),
@@ -96,8 +115,10 @@ impl GameWorld {
         stationary: bool,
     ) -> bool {
         let unit = &self.units[index].state;
-        self.collisions.blocked(
+        let largest = self.collisions.maximum_radii()[usize::from(unit.kind.is_naval())];
+        self.collisions.blocked_in(
             (at, unit.kind.collision_radius() + 512),
+            window(at, unit.kind.collision_radius() + largest),
             unit.kind.is_naval(),
             self.tick.0.wrapping_add(u64::from(unit.id.0)),
             &self.group_work,

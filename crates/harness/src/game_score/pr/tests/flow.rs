@@ -77,7 +77,7 @@ pub(super) fn worse() -> Value {
         &mut branch,
         "late",
         "late",
-        "service.arrival.arrived_permille",
+        "service.arrival.marches_arrived_permille",
         json!(900),
     );
     branch
@@ -106,7 +106,7 @@ fn a_miss_plays_both_sides_stores_both_entries_and_compares() {
     assert!(
         outcome
             .section
-            .contains("| late/late | share of orders arrived |")
+            .contains("| late/late | share of marches arrived |")
     );
     assert!(outcome.terminal.contains(
         "merge base: cache miss, built in 143 s, played in 61 s, stored as entry base-key"
@@ -210,7 +210,7 @@ fn a_hit_for_the_merge_base_plays_only_the_branch() {
     assert!(
         outcome
             .section
-            .contains("| late/late | share of orders arrived |")
+            .contains("| late/late | share of marches arrived |")
     );
 }
 
