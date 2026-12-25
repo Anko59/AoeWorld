@@ -16,6 +16,7 @@ fn unit(id: u32, x: Point, stepped: bool, goal: Option<i32>) -> Seen {
         stepped,
         goal: goal.map(tiles),
         in_group: false,
+        ordered: goal.map(|_| 1),
         moving: goal.is_some(),
         fighting: false,
     }
@@ -337,6 +338,34 @@ fn a_soldier_the_engine_set_down_is_parked_and_one_it_has_try_is_stopped() {
     let marches = &watch.total.marches;
     assert_eq!((marches.parked, marches.stopped), (1, 1));
     assert_eq!(marches.ended(), 1, "a parked soldier is not in the share");
+}
+
+#[test]
+fn a_group_sent_again_close_by_marches_again_once_its_march_is_over() {
+    let sent = |tick, seen: Seen| Seen {
+        ordered: Some(tick),
+        ..seen
+    };
+    let mut watch = Watch::default();
+    // Unit 1 arrives, unit 2 stops at 10 and unit 3 at 36, four tiles from its place.
+    watch.tick(1, &[1, 2, 3].map(|id| soldier(id, 0, 40, true)));
+    let over = [(1, 40, 40), (2, 10, 40), (3, 36, 40)];
+    watch.tick(100, &over.map(|(id, x, place)| soldier(id, x, place, true)));
+    watch.tick(700, &over.map(|(id, x, place)| soldier(id, x, place, true)));
+    assert_eq!(watch.counts(), (3, 1, 2));
+    // The engine gives them other places: no new march.
+    watch.tick(701, &over.map(|(id, x, _)| soldier(id, x, 42, true)));
+    assert_eq!(watch.counts(), (3, 1, 2));
+    // Their player sends them three tiles on: far for unit 2, close for the others.
+    let again = over.map(|(id, x, _)| sent(702, soldier(id, x, 43, true)));
+    watch.tick(702, &again);
+    watch.tick(703, &again);
+    assert_eq!(watch.counts(), (4, 1, 2), "unit 2 marches again, once");
+    assert_eq!(watch.total.short_orders.given, 2);
+    // On its way, an order to a place close by is still the same march.
+    watch.tick(710, &[sent(710, soldier(2, 20, 46, true))]);
+    watch.tick(800, &[sent(710, soldier(2, 46, 46, false))]);
+    assert_eq!(watch.counts(), (4, 2, 2));
 }
 
 #[test]

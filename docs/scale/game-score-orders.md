@@ -15,6 +15,11 @@ place is a minute (600 ticks) within two tiles of one spot:
   group down where they stand when the head of the group has arrived and nobody watches. That is a
   choice of the engine, so parked soldiers are shown apart and are not in the share arrived.
 
+A group moves the places of its soldiers a little when it takes another shape or finds a place taken.
+A place within eight tiles of the last one is therefore the same march, unless that march is over and
+the soldier has taken an order since (`GameWorld::last_order_tick`): then it is sent out again
+([#2706](https://github.com/Anko59/AoeWorld/issues/2706)).
+
 A villager of an AI that nobody watches takes no steps on a commute: it waits at its starting place,
 then stands at its goal. It is never in a group, so no wait ends its march. It arrives when it lands.
 A soldier that gets stuck in the last minute of a window is in neither count.
