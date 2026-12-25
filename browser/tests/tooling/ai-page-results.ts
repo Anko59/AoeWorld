@@ -119,6 +119,7 @@ export const awkwardResults = () => {
     status: {
       state: "running",
       now: "3 games running, 7 AIs in the league, 0 new ones being tested",
+      regraded: iso(20),
       games_per_hour: 3,
       authors_running: 2,
       final: {

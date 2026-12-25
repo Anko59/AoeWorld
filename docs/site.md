@@ -174,10 +174,12 @@ minutes old.
 - Ratings are the tournament's own; nothing is rated twice. The range shown is 1.96 standard deviations.
 - An AI counts for its family and its author from its fifth game: before that its rating is the default.
 - A game with `purpose` `trial` is listed but counts in no figure worked out here, such as the results against others;
-  the tournament's own rating weighs the duel of a new AI a little.
+  the tournament's own rating weighs the duel of a new AI a little. `practice` games count like those of the league.
+- `regraded` in `status.json` is the time from which all ratings follow the rule that also counts what a fallen realm did
+  before: with it the page explains that rule and marks the moment in the ratings over time.
 - `by_kind` in a row of `ratings.json` (`{"land-20": [starts, mean fitness, times]}`, also `water-…` and `…-save`) shows
   how an AI does on land and across water. `times` is its fitness over the mean of all realms of the same game, not a
-  multiple of strength: fitness is the root of the share of strength. A kind that does not parse is counted and left out alone.
+  multiple of strength: fitness rests on the root of the share of strength. A kind that does not parse is counted and left out alone.
 - `map.water` and `from_minute` of a game (the minute of the save it started from) stand in its row; without them nothing does.
 - `settings` in `status.json` are the kinds of games: `realms`, `minutes`, `games`, `from_save`, `core_seconds` (the computing
   time of one, measured from the fourth game on) and `learned`, true once games show how well a kind foretells the

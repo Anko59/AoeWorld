@@ -99,6 +99,12 @@ export function when(epoch) {
 export const section = (title, note, ...children) =>
   h('section', {}, h('h2', {}, title), note && h('p', { class: 'note' }, note), ...children);
 
+/** What an AI's fitness in one game is; the league's own time of the change decides which rule holds. */
+export const fitness = (data) =>
+  data.status.regraded
+    ? 'The last realm standing has 1. Every other realm has the root of its share of all strength at the end, or half of that root’s average over the whole game, whichever is more. So a realm that fell counts by how strong it was and for how long, and falling never pays.'
+    : 'Fitness is the root of a realm’s share of all realms’ strength at the end.';
+
 export const empty = (text) => h('p', { class: 'empty' }, text);
 
 /**

@@ -210,6 +210,23 @@ test("the AI tournament page leaves out what nobody has and tells a final from t
   await expect(player).toHaveAttribute("preload", "none");
 });
 
+test("the AI tournament page explains the grading that holds and marks when it changed", async ({
+  page,
+}) => {
+  const results = awkwardResults();
+  await open(page, results);
+  const view = page.locator("#view");
+  await expect(view).toContainText("falling never pays");
+  await expect(view).toContainText("Practice games of the coding agents count");
+  await expect(view.locator("svg", { hasText: "graded anew" })).toHaveCount(1);
+
+  results.status.regraded = "";
+  await page.reload();
+  await expect(view).toContainText("Ratings started anew on 24 December 2026");
+  await expect(view).not.toContainText("falling never pays");
+  await expect(view).not.toContainText("graded anew");
+});
+
 test("the AI tournament page tells the kinds of games apart", async ({
   page,
 }) => {
