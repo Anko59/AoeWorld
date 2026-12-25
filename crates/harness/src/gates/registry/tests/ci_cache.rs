@@ -109,6 +109,11 @@ fn the_run_shares_the_harness_build_of_select_only_for_the_same_tree() {
     let share = read(".github/actions/harness-share/action.yml");
     assert!(share.contains("git rev-parse 'HEAD^{tree}' > target/debug/aoe-harness-tree"));
     assert!(share.contains("retention-days: 1"));
+    // One artifact per run, replaced when the run starts again: two archives never land on one file.
+    assert!(share.contains("name: harness-build\n") && share.contains("overwrite: true"));
+    assert!(restore.contains("name: harness-build,") && !restore.contains("merge-multiple"));
+    // An archive that does not unpack makes the job compile the harness, not fail.
+    assert!(restore.contains("if ! zstd -dcq"));
 }
 
 #[test]

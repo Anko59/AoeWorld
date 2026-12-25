@@ -32,7 +32,7 @@ runs:
       if: ${{ github.workflow == 'AoeWorld validation' && !contains(fromJSON('["select","required","game-stage"]'), github.job) }}
       continue-on-error: true
       uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-      with: { pattern: 'harness-build-*', path: '${{ runner.temp }}/harness-build', merge-multiple: true }
+      with: { name: harness-build, path: '${{ runner.temp }}/harness-build' }
     - if: ${{ steps.shared.outcome == 'success' }}
       shell: bash
       run: |
@@ -40,11 +40,16 @@ runs:
         archive="$RUNNER_TEMP/harness-build/harness-build.tar.zst"
         [ -f "$archive" ] || { echo 'no shared harness build: cargo compiles it'; exit 0; }
         # No workspace artifact of another tree may stay beside sources that get an old date below.
-        find target -depth \( -name 'aoe_*' -o -name 'libaoe_*' -o -name 'aoe-*' \) -exec rm -rf {} + 2>/dev/null || true
-        zstd -dcq "$archive" | tar --extract --file -
+        prune() { [ ! -d target ] || find target -depth \( -name 'aoe_*' -o -name 'libaoe_*' -o -name 'aoe-*' \) -exec rm -rf {} +; }
+        prune || { echo '::warning::old artifacts remain: cargo compiles the harness'; exit 0; }
+        if ! zstd -dcq "$archive" | tar --extract --file -; then
+          echo '::warning::the shared harness build does not unpack: cargo compiles this one'
+          prune || true
+          exit 0
+        fi
         if [ "$(cat target/debug/aoe-harness-tree)" != "$(git rev-parse 'HEAD^{tree}')" ]; then
           echo '::warning::the shared harness build is of another tree: cargo compiles this one'
-          find target -depth \( -name 'aoe_*' -o -name 'libaoe_*' -o -name 'aoe-*' \) -exec rm -rf {} +
+          prune || true
           exit 0
         fi
         # Cargo compares dates, and a checkout dates every file now: the build is of exactly these sources.

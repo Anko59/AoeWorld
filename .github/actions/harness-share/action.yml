@@ -20,7 +20,9 @@ runs:
       continue-on-error: true
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
-        name: harness-build-${{ github.run_attempt }}
+        # One name, so a run started again replaces its build: two archives must never be unpacked together.
+        name: harness-build
+        overwrite: true
         path: ${{ runner.temp }}/harness-build.tar.zst
         retention-days: 1
         compression-level: 0
