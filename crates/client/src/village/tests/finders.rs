@@ -12,7 +12,10 @@ fn idle_military_includes_armies_and_warships_but_not_workers_or_transports() {
         village.remember_idle(PlayerId(0), &unit);
         let military = !matches!(
             kind,
-            UnitKind::Villager | UnitKind::FishingShip | UnitKind::TransportShip
+            UnitKind::Villager
+                | UnitKind::Engineer
+                | UnitKind::FishingShip
+                | UnitKind::TransportShip
         );
         assert_eq!(
             village.idle_military.len(),

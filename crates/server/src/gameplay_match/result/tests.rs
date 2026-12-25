@@ -245,7 +245,12 @@ fn an_office_holder_alone_does_not_keep_a_realm_in_the_game() {
     ] {
         assert!(!keeps_alive(kind), "{kind:?}");
     }
-    for kind in [UnitKind::Villager, UnitKind::Militia, UnitKind::General] {
+    for kind in [
+        UnitKind::Villager,
+        UnitKind::Engineer,
+        UnitKind::Militia,
+        UnitKind::General,
+    ] {
         assert!(keeps_alive(kind), "{kind:?}");
     }
 }

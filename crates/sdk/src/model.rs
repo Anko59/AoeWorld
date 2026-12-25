@@ -75,6 +75,7 @@ impl Unit {
                 | UnitKind::Spymaster
                 | UnitKind::HighChaplain
                 | UnitKind::MasterOfCoin
+                | UnitKind::Engineer
                 | UnitKind::Spy
                 | UnitKind::TradeCart
                 | UnitKind::TradeCog

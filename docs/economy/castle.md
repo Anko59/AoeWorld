@@ -127,3 +127,13 @@ and 100 stone, with a 4×4 footprint and 150-second base build time. The economi
 build menu offers Town Center (C). Placement uses the ordinary explored-land,
 resource, occupancy and bounds checks; completing it opens the arches. AI clients use the existing build order and can query
 `building_buildable` and `building_required_age` in both Rust and Python.
+
+## The Engineer
+
+An Engineer (Siege Workshop, Castle Age, 60 food and 40 gold, 25 seconds) has no
+weapon. He builds and repairs all a villager may on land, bridges included, as
+fast as three villagers, and never gathers, farms or fights. He goes on to the
+next open foundation nearby as a villager does. He leaves a finished farm to the
+villagers. `UnitKind::builds` names the kinds that build and
+`UnitKind::building_hands` their pace. His unit code is 73, the last built-in
+one; the imported kinds follow.

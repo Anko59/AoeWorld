@@ -172,7 +172,10 @@ impl Village {
             unit.player == owner
                 && !matches!(
                     unit.kind,
-                    UnitKind::Villager | UnitKind::FishingShip | UnitKind::TransportShip
+                    UnitKind::Villager
+                        | UnitKind::Engineer
+                        | UnitKind::FishingShip
+                        | UnitKind::TransportShip
                 ),
         );
     }

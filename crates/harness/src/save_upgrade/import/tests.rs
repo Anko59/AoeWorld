@@ -135,7 +135,7 @@ fn converted_world_and_statistics_are_only_published_with_matching_counts() {
     fs::write(archive.join("history"), b"last game's history").unwrap();
     let mut world = small_world(3);
     world.tick = 123;
-    world.version = 86;
+    world.version = 87;
     let bytes = encode(&world);
     fs::write(&source, &bytes).unwrap();
     let listing = card(bytes.len() as u64);
@@ -257,6 +257,8 @@ mod shapes {
 
     #[derive(Serialize)]
     pub struct Old {
+        pub kinds: Vec<u16>,
+        pub rules: (u8, Vec<Option<u8>>),
         pub economy: (u64, u32),
         pub building: (u8, Option<u8>),
         pub conquests: u8,
@@ -265,12 +267,19 @@ mod shapes {
     /// Named as in the save: its fields are found by this name.
     #[derive(Debug, Deserialize, PartialEq, Serialize)]
     pub struct WorldSnapshot {
+        pub kinds: Vec<aoe_simulation::UnitKind>,
+        pub rules: CivilisationRules,
         pub economy: PlayerEconomy,
         pub building: BuildingRecord,
         pub conquests: u8,
         pub camps: BTreeMap<u8, u8>,
         pub army_orders: (u32, BTreeMap<u32, u8>),
         pub offers: u16,
+    }
+    #[derive(Debug, Deserialize, PartialEq, Serialize)]
+    pub struct CivilisationRules {
+        pub id: u8,
+        pub units: Vec<Option<u8>>,
     }
     #[derive(Debug, Deserialize, PartialEq, Serialize)]
     pub struct PlayerEconomy {
@@ -288,10 +297,14 @@ mod shapes {
 }
 
 #[test]
-fn an_older_save_gets_the_new_fields_empty() {
+fn an_older_save_gets_the_new_fields_and_its_imported_units_keep_their_kind() {
     use super::older::{Changes, Older};
+    use aoe_simulation::UnitKind;
     use serde::Deserialize;
+    // 72 is the last built-in kind of snapshot 82; imported land units follow.
     let old = postcard::to_allocvec(&shapes::Old {
+        kinds: vec![0, 72, 73, 127, 392],
+        rules: (9, vec![Some(4); 73]),
         economy: (3, 200),
         building: (5, Some(7)),
         conquests: 6,
@@ -302,7 +315,17 @@ fn an_older_save_gets_the_new_fields_empty() {
     let mut reader = postcard::Deserializer::from_bytes(&old);
     let new = shapes::WorldSnapshot::deserialize(Older::new(&mut reader, &changes)).unwrap();
     assert!(reader.finalize().unwrap().is_empty());
+    let mut units = vec![Some(4); 73];
+    units.push(None);
     let expected = shapes::WorldSnapshot {
+        kinds: vec![
+            UnitKind::Villager,
+            UnitKind::MasterOfCoin,
+            UnitKind::from_imported_land(0).unwrap(),
+            UnitKind::from_imported_land(54).unwrap(),
+            UnitKind::from_imported_land(319).unwrap(),
+        ],
+        rules: shapes::CivilisationRules { id: 9, units },
         economy: shapes::PlayerEconomy {
             upkeep_slow_ticks: 3,
             wood_remainder: 0,
@@ -320,9 +343,31 @@ fn an_older_save_gets_the_new_fields_empty() {
         offers: 300,
     };
     assert_eq!(new, expected);
-    // The camps take one byte, the army orders two, the wood bill of a building
-    // one and that of a player two.
+    // 127 needs a second byte as 128; the new row takes one, the camps one, the
+    // army orders two, the wood bill of a building one and that of a player two.
     let current = postcard::to_allocvec(&new).unwrap();
-    assert_eq!(changes.added(), 6);
-    assert_eq!(current.len(), old.len() + 6);
+    assert_eq!(changes.added(), 8);
+    assert_eq!(current.len(), old.len() + 8);
+}
+
+#[test]
+fn an_open_army_order_keeps_its_imported_units() {
+    use super::older::{Changes, Older};
+    use aoe_core::ArmyLine;
+    use aoe_simulation::UnitKind;
+    use serde::Deserialize;
+    let line = |kind| ArmyLine {
+        kind,
+        wanted: 40,
+        trained: 3,
+        queued: 5,
+    };
+    let old = postcard::to_allocvec(&[line(4), line(73), line(127)]).unwrap();
+    let imported = |slot| line(UnitKind::from_imported_land(slot).unwrap() as u16);
+    let changes = Changes::since(87);
+    let mut reader = postcard::Deserializer::from_bytes(&old);
+    let new = <[ArmyLine; 3]>::deserialize(Older::new(&mut reader, &changes)).unwrap();
+    assert_eq!(new, [line(4), imported(0), imported(54)]);
+    // 127 needs a second byte as 128.
+    assert_eq!(changes.added(), 1);
 }

@@ -367,8 +367,8 @@ macro_rules! define_unit_kinds {
         $crate::serialise_economy_kind!(UnitKind: u16; $($builtin,)* $($land,)* $($naval,)*);
 
         impl UnitKind {
-            pub const ALL: [Self; 73] = [$(Self::$builtin,)*];
-            const CODES: [Self; 417] = [$(Self::$builtin,)* $(Self::$land,)* $(Self::$naval,)*];
+            pub const ALL: [Self; 74] = [$(Self::$builtin,)*];
+            const CODES: [Self; 418] = [$(Self::$builtin,)* $(Self::$land,)* $(Self::$naval,)*];
             /// Every unit code, built in or imported; per-kind tables hold this many rows.
             pub const COUNT: usize = Self::CODES.len();
             const IMPORTED_LAND: [Self; 320] = [$(Self::$land,)*];
@@ -390,6 +390,20 @@ macro_rules! define_unit_kinds {
                     Self::Militia
                 } else {
                     self
+                }
+            }
+
+            /// Raises foundations and repairs buildings on land. Only a Villager
+            /// also gathers; Fishing Ships lay their own Fish Traps.
+            pub const fn builds(self) -> bool {
+                matches!(self, Self::Villager | Self::Engineer)
+            }
+
+            /// Villagers one builder of this kind is worth at a site.
+            pub const fn building_hands(self) -> u64 {
+                match self {
+                    Self::Engineer => 3,
+                    _ => 1,
                 }
             }
 
