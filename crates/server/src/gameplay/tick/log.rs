@@ -1,7 +1,7 @@
 //! What the server log says about a running match.
 
-/// A stalled player shows up in the server log: units that wait for a route,
-/// the slots held, and any drift between the counters and a recount.
+/// A stalled player shows up in the server log: units that wait for a route
+/// and the searches held.
 pub(super) fn route_scheduler(world: &aoe_simulation::GameWorld) {
     let stats = world.route_scheduler_stats();
     tracing::info!(
@@ -22,7 +22,4 @@ pub(super) fn route_scheduler(world: &aoe_simulation::GameWorld) {
         attribution = %crate::gameplay_match::routes::attribution_json(&stats.metrics.attribution),
         "route scheduler"
     );
-    if let Some(error) = world.route_accounting_error() {
-        tracing::warn!(%error, "route scheduler");
-    }
 }

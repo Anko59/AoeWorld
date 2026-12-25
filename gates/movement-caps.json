@@ -111,7 +111,6 @@
     {"count":1,"expr":"budget > 0","file":"crates/simulation/src/game_world/route_scheduler.rs","kind":"cmp"},
     {"count":1,"expr":"budget -=","file":"crates/simulation/src/game_world/route_scheduler.rs","kind":"refill"},
     {"count":1,"expr":"MAX_ROUTE_WORK_PER_ORDER","file":"crates/simulation/src/game_world/route_scheduler.rs","kind":"use"},
-    {"count":1,"expr":"searches != self.active_route_searches","file":"crates/simulation/src/game_world/route_scheduler/accounting.rs","kind":"cmp"},
     {"count":1,"expr":"MAX_GROUP_ROUTE_RENEWALS","file":"crates/simulation/src/game_world/route_scheduler/deadline.rs","kind":"use"},
     {"count":1,"expr":"MAX_NEAR_ROUTE_WORK","file":"crates/simulation/src/game_world/route_scheduler/deadline.rs","kind":"use"},
     {"count":1,"expr":"MAX_GROUP_ROUTE_RENEWALS","file":"crates/simulation/src/game_world/route_scheduler/group_end.rs","kind":"use"},

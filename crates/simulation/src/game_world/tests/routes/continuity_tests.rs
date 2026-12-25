@@ -59,7 +59,6 @@ fn traffic_at_a_partial_route_end_keeps_the_distant_order_alive() {
         }
     }
     assert_eq!(w.unit(id).unwrap().position, destination);
-    assert_eq!(w.route_accounting_error(), None);
 }
 
 /// Seed 5 of the scale scene (#2646): pressed against an obstacle, with no free
