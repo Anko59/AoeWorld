@@ -53,6 +53,7 @@ impl WorldSnapshot {
             }
             record.next_hit_tick = at(record.next_hit_tick);
             record.transform_until = record.transform_until.map(at);
+            record.trip = record.trip.map(|(start, due)| (at(start), at(due)));
             record.swing_started = record.swing_started.map(at);
             record.general_order_tick = record.general_order_tick.map(at);
             record.unit.death_tick = record.unit.death_tick.map(|t| aoe_core::Tick(at(t.0)));

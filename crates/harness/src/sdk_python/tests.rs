@@ -232,3 +232,19 @@ fn only_target_matching_nothing_is_an_error_naming_the_directories() {
         .is_err()
     );
 }
+
+/// The bindings are a workspace of their own, and Cargo reads profiles from the root of a workspace
+/// only: with other lines aoe-simulation is compiled with full debug info there, close to the
+/// memory limit of the container.
+#[test]
+fn the_bindings_compile_with_the_dev_profile_of_the_main_workspace() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let profile = |path: &str| {
+        let text = std::fs::read_to_string(root.join(path)).unwrap();
+        let manifest: toml::Value = toml::from_str(&text).unwrap();
+        manifest["profile"]["dev"].clone()
+    };
+    let main = profile("Cargo.toml");
+    assert_eq!(main["debug"].as_str(), Some("line-tables-only"));
+    assert_eq!(profile(super::MANIFEST), main);
+}
