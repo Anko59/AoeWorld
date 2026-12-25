@@ -77,6 +77,7 @@ impl GameWorld {
             .collect();
         let ids: Vec<_> = seated.iter().map(|(_, holder)| *holder).collect();
         if ids.is_empty() {
+            self.route_metrics.steward_refusals += work.refused as u64;
             self.economy.stewards.work = work;
             return;
         }
@@ -143,7 +144,10 @@ impl GameWorld {
             }
             // A new worker sometimes needs just one of the town's
             // standing offers. A missed hire gets a full visit now.
-            if self.town_hires(id, &mut work, changed) {
+            let span = self.steward_span("steward_hires");
+            let hired = self.town_hires(id, &mut work, changed);
+            drop(span);
+            if hired {
                 continue;
             }
             let span = self.steward_span("steward_release");
@@ -165,6 +169,7 @@ impl GameWorld {
             self.economy.stewards.visiting = None;
             self.recheck_steward_walk(id, changed);
             drop(span);
+            let _span = self.steward_span("steward_prepare");
             if let Some(view) = self.steward_prepare_view(id, &mut work) {
                 preparing.push(view);
             }
@@ -189,7 +194,10 @@ impl GameWorld {
         }
         for view in views {
             let orders_before = work.orders;
-            let Some(mut snapshot) = self.steward_apply_view(view, &mut work) else {
+            let span = self.steward_span("steward_apply_view");
+            let applied = self.steward_apply_view(view, &mut work);
+            drop(span);
+            let Some(mut snapshot) = applied else {
                 continue;
             };
             snapshot.global_queued = queued.get(&snapshot.player).copied().unwrap_or_default();
@@ -316,6 +324,7 @@ impl GameWorld {
             self.publish_prefect_report(id, (work.orders - orders_before) as u64);
         }
         self.record_order_decisions(work.orders as u64);
+        self.route_metrics.steward_refusals += work.refused as u64;
         self.economy.stewards.work = work;
     }
     /// A transferred villager that stopped inside its destination belongs to

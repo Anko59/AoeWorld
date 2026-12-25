@@ -181,7 +181,10 @@ world's history. Its storage caps are separate too: 4,096 starting identities,
 2^20 depletion entries, and an 8,192-entry/32-MiB resource-block cache. At most
 four domains and 32 resource searches are admitted in a tick.
 
-The server records this phase as `steward_economy`. The synthetic 100-player,
+The server records this phase as `steward_economy`, with the turns of every
+other office (Generals, Vassals, Governors and the rest). A headless game also
+times each kind of office and each part of a Steward's visit (`STEWARD_SPANS`);
+a live server does not. The synthetic 100-player,
 100,000-population test checks the manager's admission and work counts. It does
 not demonstrate finished RTS performance or qualify the owner's hardware.
 

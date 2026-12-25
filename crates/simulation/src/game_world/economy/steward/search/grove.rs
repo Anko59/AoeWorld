@@ -171,12 +171,10 @@ impl GameWorld {
                 if !budget.inspect(work, 1) || !self.known_work_slot(node.id, node.kind, worker) {
                     continue;
                 }
-                if !budget.order(work) {
-                    break;
-                }
                 let accepted = self
                     .gather_order(s.player, worker, node.id, seeking)
                     .is_ok();
+                budget.order(work, accepted);
                 self.steward_resource_result(worker, kind, node.id, accepted, s);
                 if !accepted {
                     self.route_metrics.tree_refusals += 1;

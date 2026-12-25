@@ -71,11 +71,8 @@ impl GameWorld {
                     self.route_metrics.steward_places_kept += 1;
                     return StewardWait::Paused;
                 }
-                budget.order(work);
-                if self
-                    .issue_train(s.player, b.id, UnitKind::Villager)
-                    .is_err()
-                {
+                let queued = self.issue_train(s.player, b.id, UnitKind::Villager);
+                if !budget.order(work, queued.is_ok()) {
                     break;
                 }
                 places += 1;
@@ -117,8 +114,8 @@ impl GameWorld {
             if !budget.support_available() {
                 break;
             }
-            budget.order(work);
-            let _ = self.issue_farm_reseed(s.player, b.id, true);
+            let paid = self.issue_farm_reseed(s.player, b.id, true);
+            budget.order(work, paid.is_ok());
         }
     }
     pub(super) fn steward_refresh_wood(
