@@ -123,7 +123,8 @@ def test_scripted_raid_draws_the_field_army_home():
         human_start = info.slots[0].start_tile
         # Use opposite sides of the TC for staging and the scripted raid.
         edge = 1 if human_start[0] > home[0] else -1
-        staging = home[0] + edge * 34, home[1] + 10
+        stagings = [(home[0] + edge * dx, home[1] + dy)
+                    for dx, dy in ((34, 10), (34, 0), (34, -10), (30, 16), (40, 4))]
         approaches = [(home[0] + edge * dx, home[1] + dy)
                       for dx, dy in ((5, 0), (7, 2), (7, -2), (12, -7), (12, 7))]
 
@@ -178,15 +179,34 @@ def test_scripted_raid_draws_the_field_army_home():
         class Raider(Brain):
             march_sequence = None
             attempts = 0
+            staging = None
+            staging_sequence = None
+            staging_attempts = 0
+
+            def stage(self, client, turn, soldiers):
+                """Marches the raiders to the first staging point the server accepts."""
+                for event in turn.events:
+                    if event.kind == "order_result" and event.sequence == self.staging_sequence:
+                        if event.result == aoeworld.CommandResult.ACCEPTED:
+                            report["raider_staged"] = turn.tick
+                            return
+                        self.staging_sequence = None
+                if (self.staging_sequence is None and len(soldiers) >= 10
+                        and self.staging_attempts < len(stagings)):
+                    self.raiders = sorted(soldiers)[:10]
+                    self.staging = stagings[self.staging_attempts]
+                    self.staging_attempts += 1
+                    self.staging_sequence = client.formation_move(self.raiders, *self.staging)
 
             def decide(self, client, turn):
                 soldiers = {u.id for u in turn.world.my_units(aoeworld.UnitKind.MILITIA) if u.alive}
-                if "raider_staged" not in report and len(soldiers) >= 10:
-                    self.raiders = sorted(soldiers)[:10]
-                    client.formation_move(self.raiders, *staging)
-                    report["raider_staged"] = turn.tick
+                if "raider_staged" not in report:
+                    self.stage(client, turn, soldiers)
+                    return
                 if "raided" not in report:
-                    if report.get("occupied", 0) < 10 or "raider_staged" not in report:
+                    ready = [u for u in turn.world.my_units(aoeworld.UnitKind.MILITIA)
+                             if u.alive and u.id in self.raiders and dist(u.tile, self.staging) < 10]
+                    if report.get("occupied", 0) < 10 or len(ready) < 10:
                         return
                     report["raided"] = turn.tick
                 if "targeted" in report:
@@ -210,21 +230,35 @@ def test_scripted_raid_draws_the_field_army_home():
                     self.march_sequence = client.formation_move(self.raiders, *at, attack_move=True)
 
         class Outpost(Brain):
+            """Leaves its town. A Town Center shoots while anyone is inside: the Steward who
+            starts there, or villagers who take shelter."""
             sequence = None
             attempts = 0
+            camp = None
+
+            def empty_the_town(self, client, turn):
+                for building in turn.world.my_buildings():
+                    if building.garrison:
+                        client.ungarrison(building.id)
+                if turn.tick % 100 == 0:
+                    for villager in turn.world.my_units(aoeworld.UnitKind.VILLAGER):
+                        if villager.alive and dist(villager.tile, self.camp) > 15:
+                            client.move(villager.id, *self.camp)
 
             def decide(self, client, turn):
                 if "outpost_staged" in report:
+                    self.empty_the_town(client, turn)
                     return
+                targets = [(away[0] + dx, away[1] + dy)
+                           for dx, dy in ((45, 0), (0, -45), (40, 18), (-45, 0), (55, -38))]
                 for event in turn.events:
                     if event.kind == "order_result" and event.sequence == self.sequence:
                         report.setdefault("outpost_verdicts", []).append(str(event.result))
                         if event.result == aoeworld.CommandResult.ACCEPTED:
                             report["outpost_staged"] = turn.tick
+                            self.camp = targets[self.attempts - 1]
                             return
                         self.sequence = None
-                targets = [(away[0] + dx, away[1] + dy)
-                           for dx, dy in ((45, 0), (0, -45), (40, 18), (-45, 0), (55, -38))]
                 if self.sequence is not None or self.attempts >= len(targets):
                     return
                 soldiers = turn.world.my_units(aoeworld.UnitKind.MILITIA)
