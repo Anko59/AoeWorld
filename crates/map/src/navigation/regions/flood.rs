@@ -273,6 +273,13 @@ impl Regions {
                     .then_some(walk)
             })
             .unwrap_or_default();
+        if walk.answer.is_none()
+            && walk.search.is_none()
+            && self.on_other_land(ground, query, [from, to])
+        {
+            walk.answer = Some(false);
+            walk.read = vec![self.proofs.stamps.whole()];
+        }
         if walk.answer.is_none() && walk.tick != Some(tick) {
             if walk.search.is_none() {
                 self.proofs.counts.floods += 1;
