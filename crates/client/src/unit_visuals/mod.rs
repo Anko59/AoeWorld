@@ -24,6 +24,10 @@ pub(crate) fn unit_pose(u: &GameplayUnitState, animal: Option<&AnimalState>) -> 
             poses[3]
         } else if u.moving {
             poses[1]
+        } else if kind == UnitKind::Engineer
+            && matches!(u.task, UnitTask::Building | UnitTask::Seeding)
+        {
+            BuilderWork
         } else if u.task == UnitTask::Attacking {
             poses[2]
         } else {

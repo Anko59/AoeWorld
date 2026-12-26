@@ -66,8 +66,10 @@ def limits(league):
         f"Learned from games so far: {', '.join(known)}." if known else "How well small games predict the biggest is still a guess: too few of the biggest were played."))
     said.insert(0, "A formula picks every next game: a seat goes to an AI of whom it is still open whether it is among the best five, or the best "
                 f"of all. An AI whose chance for that falls under {pick.UNLIKELY:.0%} gets no more games. Who is really stronger than today's AI is proven in a final.")
-    said.insert(1, "The one duel of a new AI is a check that its program works. It counts only a little for the ranking: in the same computing time "
-                f"a duel tells about {pick.worth('duel') / pick.worth('ffa20-90'):.0%} of what a game of 20 realms does, and that number is itself uncertain.")
+    said.insert(1, "A new AI plays one duel as a check that its program works, unless a practice game that counts has shown it. Duels count only a little "
+                f"for the ranking: in the same computing time one tells about {pick.worth('duel') / pick.worth('ffa20-90'):.0%} of what a game of 20 realms does, and that number is itself uncertain.")
+    said.append("Practice games of an author count too, for all who play in them, when the league chose the map and the opponents: for the author's own AI "
+                "only if the very program that played is the one handed in. A game against a rival the author named counts for nobody.")
     said.append("From round 2 on, finals are played on maps that no ranked game uses." if league.arenas.get("final") else
                 "Finals are played on the same maps as the ranked games, so they do not show how an AI does on a map it was not bred on.")
     if not games.CIVILISATIONS.exists():
@@ -130,6 +132,7 @@ class Report:
         self.ais = {}
         self.games = {row["id"] for row in store.lines(store.RESULTS / "games.jsonl")}
         self.rated_games = len(self.games)
+        self.rated = False  # the ratings are told once at every start: all games may have been graded again
         self.written = {}  # id -> ranked games in its last row of the history
 
     def update(self, league):
@@ -143,8 +146,9 @@ class Report:
         for game in fresh:
             store.append("games.jsonl", game_row(game))
             self.games.add(game["id"])
-        if not fresh:
+        if not fresh and self.rated:
             return
+        self.rated = True
         at, none, kinds = store.now(), {"games": 0, "wins": 0}, by_kind(league)
         rows = [
             {"id": name, "rating": round(points), "error": round(error), **league.counts.get(name, none),
@@ -173,6 +177,7 @@ def report(service, settings):
     spent = service.league.spent()
     playing = [g.spec for g, _ in service.games if g.spec["purpose"] != "practice" and not g.frozen]
     store.write(store.RESULTS / "status.json", {
+        **store.read(store.ROOT / "regraded.json", {}),  # {"regraded": when all games got the fitness of today}
         "state": state, "since": service.since, "round": settings["round"], "now": sentence(service, playing),
         "games_per_hour": len(recent), "authors_running": len(service.mutators),
         "running": [

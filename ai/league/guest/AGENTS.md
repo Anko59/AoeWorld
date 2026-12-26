@@ -3,8 +3,9 @@
 AoeWorld is a large real-time strategy game in the style of Age of Empires II. You write the AI of one realm. It plays in a
 league against many other AIs at once, all against all, on large real landscapes with hills, rivers and forests, from every
 start of a map, the poor ones too. A realm is out when it has no Villager, no soldier and no building that trains units.
-What counts is its *fitness*: who conquers all others has 1 and they have 0. Most games stop before that, after 60 to 150
-minutes; then it is the square root of a realm's share of the strength of all (soldiers by cost and health, 50 a Villager).
+What counts is its *fitness*: who conquers all others has 1. Most games stop before that, after 60 to 150 minutes; then it is
+the square root of a realm's share of the strength of all (soldiers by cost and health, 50 a Villager). A realm that fell, or
+is nearly beaten, has half of what that root was on average over the whole game: long and strong counts, falling never pays.
 So grow, take from others, and be strong at the end.
 
 This folder is all you need. It is no checkout of the game: there is nothing to install, no hook, no `make`.

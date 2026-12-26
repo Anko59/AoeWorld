@@ -28,7 +28,7 @@ COUNTED = "Villager Farm TownCenter Castle Market Dock Monastery".split()
 MANAGERS = "Admiral Steward Vassal Governor General Captain Abbot Ranger Marshal Chancellor Merchant".split()
 TRAINERS = "Barracks ArcheryRange Stable SiegeWorkshop Dock Monastery Castle".split()
 WALLS = ("Wall", "Tower", "Gate", "Outpost")
-CIVILIAN = {"Villager", "Scout", "FishingShip", "TransportShip", "TradeCart", "TradeCog", "Pioneer"}
+CIVILIAN = {"Villager", "Engineer", "Scout", "FishingShip", "TransportShip", "TradeCart", "TradeCog", "Pioneer"}
 WINDOW = 45.0  # minutes that count: later ones say who won, not how an AI plays
 SMALL_GAME = 40.0  # minutes after which a late event counts as "not in this game"
 

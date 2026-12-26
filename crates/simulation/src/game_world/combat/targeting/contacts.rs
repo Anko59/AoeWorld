@@ -95,7 +95,7 @@ pub(super) fn civilian(kind: crate::UnitKind) -> bool {
     use crate::UnitKind as Kind;
     matches!(
         kind,
-        Kind::Villager | Kind::FishingShip | Kind::TransportShip
+        Kind::Villager | Kind::Engineer | Kind::FishingShip | Kind::TransportShip
     )
 }
 

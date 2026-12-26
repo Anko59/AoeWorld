@@ -66,10 +66,16 @@ scratch, a third improve an AI and a sixth join two, and a model starts from dif
   sandbox shows it the game's source, the other AIs and its own directory, the only one it may write.
 
 A mutator's `tool` can `check` (compiles, answers on recorded games, ten minutes of a real game, and says
-READY or not), `play` a practice game (8 realms against the strongest AIs of different styles; up to three with 20), tell
+READY or not), `play` a practice game (8 realms; up to three with 20, up to three against a named rival), tell
 the `losses` of any AI, and read (`notes`) and add to (`note`) the notebook. A job of a model that costs money may cost
 $0.85 at most and $0.50 for a trial; it is told what is left and to finish at 60 %. A mutator the
 league has to end hands in its last READY version.
+
+In a practice game the league chooses the opponents, the map and the seed as for a ranked game, and it counts
+(`authors/practice.py`): for the AIs of the league in it at once, with a stranger in the author's seat, and for the author's own AI
+when the program that played, source and decisions a second, is the one it hands in. So an author cannot pick the games
+that count for its AI: one against a rival it named counts for nobody. It can still hand in the version that had the most luck, so
+a new AI may look a little too good until its ranked games.
 
 ### Asking a game
 
@@ -106,13 +112,18 @@ hands requests to the league, lies outside it.
 ## How an AI is judged
 
 1. Source and orders: the same code, or the same orders on the recorded games, as an earlier AI ends it.
-2. Trial: one duel against today's AI, which only shows that the program works; losing it ends nothing. Two failed games, two
+2. Trial: one duel against the AI of which the least is known, which only shows that the program works; losing it ends nothing. A
+   practice game that counts for the AI has shown that already. Two failed games, two
    games over their time or memory limit, or more than 25 ms of computing per decision end an AI.
 3. Ranked games: all against all, 20 or 50 realms. The ranking rests on them; the duel of the trial counts a little.
 
-**Fitness** is what a game gives an AI. Who conquers all the others has 1 and they have 0. In a game that ends before that, it is the
+**Fitness** is what a game gives an AI. Who conquers all the others has 1. In a game that ends before that, it is the
 square root of a realm's share of the strength of all realms: its soldiers by cost and health, and 50 for a Villager. A realm that
-is out, or whose program failed, has 0. Fitness told AIs apart 2.1 times as well for the same games as the realms outlasted, which counted before.
+is out, or whose program failed, holds nothing from then on, but it has half of what that root was on average over the whole game;
+so has the beaten one that holds less than that at the end. Falling late from a strong place counts for more than falling early, and falling
+never pays. 3,066 of the 5,080 realms in the 254 ranked games of 25 December had fallen and got a flat 0 before. On these games this told AIs apart
+better for the same games (in one result, the share of the AI is 0.16 of the share of luck, before 0.13) and foretold their results on other maps as well as before, from
+games cut at 60 minutes a little better. The plain average over the game was worse at that: it rewards AIs that are strong early.
 
 **A formula picks every next game** (`pick.py`), whenever a place gets free. One model holds all finished games together: the
 score of a seat, its fitness less that of the others, is the strength of its AI, less theirs, plus how good the start is, plus luck. It
@@ -121,8 +132,8 @@ about which two draws disagree: on who is the best, and on who is among the best
 still open. Today's AI has one seat in every game, no AI more than five.
 
 - **Short and small games mislead**: they judge the same AI wrongly in the same way every time, and more of them do not cure it. Each
-  stored game holds every minute, so 214 large games were judged as if they had ended early (2026-12-24). The lasting error at 20, 60,
-  90 and 120 minutes was 0.116, 0.046, 0.025 and 0.004 of fitness, and 0.1 in duels, while true strengths differ by about 0.05. Sizes four and eight are estimated to lie between.
+  stored game holds every minute, so 141 large games were judged as if they had ended early (2026-12-25). The lasting error at 20, 60,
+  90 and 120 minutes was 0.075, 0.024, 0.015 and 0.005 of fitness, and 0.1 in duels, while true strengths differ by about 0.05. Sizes four and eight are estimated to lie between.
 - **The kind of the next games** (size and length together: 20 realms for 60, 90 or 150 minutes, 50 realms on 768 x 768 tiles for 90 or
   150) is what tells most, for its core-seconds, about the AIs still open, judged by the biggest games. Every eighth series has any
   kind. Four of the biggest are played first of all, for only they can say how wrong smaller ones are. `pick.learned` then takes
