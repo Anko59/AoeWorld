@@ -111,3 +111,36 @@ fn probe_terrain_roundtrip() {
         terrain
     );
 }
+
+#[test]
+fn shared_terrain_keeps_every_height_and_flag_and_serializes_in_row_order() {
+    fn check(cells: [Ground; 1024]) -> usize {
+        let packed = GroundChunk::pack(cells);
+        assert!(cells.iter().enumerate().all(|(i, v)| *v == packed[i]));
+        let wire = postcard::to_allocvec(&packed).unwrap();
+        assert_eq!(wire, postcard::to_allocvec(&cells.as_slice()).unwrap());
+        assert_eq!(postcard::from_bytes::<GroundChunk>(&wire).unwrap(), packed);
+        packed.storage_bytes()
+    }
+
+    assert_eq!(check([Ground::default(); 1024]), 0);
+    let mut cells = std::array::from_fn(|i| Ground {
+        height: ((i % 7) as i16 - 4).to_le_bytes(),
+        flags: (i % 8) as u8,
+    });
+    assert!(check(cells) < 1280);
+    // Two heights with the same low bits must not alias.
+    cells[0] = Ground {
+        height: i16::MIN.to_le_bytes(),
+        flags: 1,
+    };
+    cells[1] = Ground {
+        height: 0i16.to_le_bytes(),
+        flags: 1,
+    };
+    cells[2] = Ground {
+        height: i16::MAX.to_le_bytes(),
+        flags: 7,
+    };
+    assert_eq!(check(cells), 3072);
+}
