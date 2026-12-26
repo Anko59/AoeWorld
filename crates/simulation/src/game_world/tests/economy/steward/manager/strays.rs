@@ -2,6 +2,8 @@ use super::super::*;
 use super::{active, pass};
 use crate::UnitTask;
 
+mod together;
+
 /// A villager spawned at a tile, idle.
 fn villager_at(w: &mut GameWorld, x: i32, y: i32) -> EntityId {
     w.spawn_villager(

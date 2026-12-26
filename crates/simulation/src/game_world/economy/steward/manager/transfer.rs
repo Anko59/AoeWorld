@@ -15,6 +15,15 @@ use aoe_map::{LandBucket, RegionReachability};
 /// Rings of tiles around the arrival point searched for a clear spot.
 const SET_DOWN_RINGS: i32 = 4;
 
+/// What the searches for a town share while one realm looks round.
+#[derive(Default)]
+pub(super) struct TownSearch {
+    /// The tiles tried.
+    pub(super) tried: u64,
+    /// The grounds from which no way led to any town.
+    lost: BTreeSet<(u32, u16)>,
+}
+
 impl GameWorld {
     /// Moves villagers to the nearest other active Steward of the same player
     /// that has room (including reservations for travelling arrivals). Under an
@@ -171,18 +180,27 @@ impl GameWorld {
         candidates: impl Iterator<Item = (EntityId, WorldPosition)>,
         room: impl Fn(EntityId) -> bool,
     ) -> Option<(EntityId, WorldPosition)> {
-        self.nearest_walkable_steward_counted(player, at, candidates, room, &mut 0)
+        let mut alone = TownSearch::default();
+        self.nearest_walkable_steward_together(player, at, candidates, room, &mut alone)
     }
 
-    /// `nearest_walkable_steward`, adding the tiles it tried to `tried`.
-    pub(super) fn nearest_walkable_steward_counted(
+    /// `nearest_walkable_steward` for many villagers that ask for the same
+    /// towns: who stands on the ground of one that found no way finds none
+    /// either. Only the near corner of a town differs from one to the next.
+    pub(super) fn nearest_walkable_steward_together(
         &self,
         player: PlayerId,
         at: WorldPosition,
         candidates: impl Iterator<Item = (EntityId, WorldPosition)>,
         room: impl Fn(EntityId) -> bool,
-        tried: &mut u64,
+        search: &mut TownSearch,
     ) -> Option<(EntityId, WorldPosition)> {
+        let ground = || {
+            let kind = UnitKind::Villager;
+            let bucket = LandBucket::for_radius(kind.collision_radius())?;
+            self.land_ground(bucket, self.route_origin(kind, at).tile_floor())
+        };
+        let lost = !search.lost.is_empty() && ground().is_some_and(|g| search.lost.contains(&g));
         let mut ranked: Vec<_> = candidates.collect();
         ranked.sort_unstable_by_key(|&(id, center)| (dist2(center, at), id));
         for (id, center) in ranked {
@@ -196,13 +214,14 @@ impl GameWorld {
             let alternatives = home
                 .town_center
                 .and_then(|town| self.economy.buildings.get(&town))
+                .filter(|_| !lost)
                 .into_iter()
                 .flat_map(|b| perimeter(b.footprint))
                 .filter(|&tile| tile != preferred.tile_floor())
                 .filter_map(|tile| WorldPosition::from_tile_center(tile).ok())
                 .filter(|&spot| home.owns(spot));
             for to in std::iter::once(preferred).chain(alternatives) {
-                *tried += 1;
+                search.tried += 1;
                 match self.steward_walk_reachability(player, UnitKind::Villager, at, to) {
                     RegionReachability::Unknown => return None,
                     RegionReachability::Unreachable => continue,
@@ -212,6 +231,7 @@ impl GameWorld {
                 }
             }
         }
+        search.lost.extend(ground());
         None
     }
 
