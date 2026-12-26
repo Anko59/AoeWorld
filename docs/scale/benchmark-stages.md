@@ -200,6 +200,9 @@ they were compared with. They are read from the performance comments among the r
   returns as their merge base: the first pull request on it reads "`dev` had moved before this change".
 - The range starts after the last big saving, where a merge base is more than 15 percent cheaper than the one
   before it: beside the old level a stage that lost the saving again would look normal.
+- Counts compare only under the same row label, which says which ticks are counted: a new way of counting starts
+  a new range, so change the label with it. A few ticks are counted and a short burst in them moves the
+  number, so a stage outside is worth a look and not yet a finding.
 - With fewer than four such games the stage is "too new to compare".
 
 It is information: it fails nothing and needs no explanation.

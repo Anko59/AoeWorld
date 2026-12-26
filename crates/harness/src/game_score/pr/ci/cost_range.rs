@@ -27,6 +27,8 @@ const SAVING: f64 = 1.15;
 #[derive(Debug, PartialEq)]
 struct Costs {
     map: String,
+    /// The row's label, which says which ticks were counted: counts under another do not compare.
+    counting: String,
     units: f64,
     /// Instructions per tick of the merge base (absent when it was not counted), then the branch.
     base: Option<f64>,
@@ -61,13 +63,14 @@ fn costs(part: &str) -> Option<Costs> {
         .collect();
     let compared = !part.contains("\nNot compared (");
     let (mut total, mut units, mut phases) = (None, None, Vec::new());
+    let mut counting = "";
     for line in part.lines().filter(|line| line.starts_with("| ")) {
         let mut cells = line.trim_matches('|').split('|').map(str::trim);
         let (Some(label), Some(value)) = (cells.next(), cells.next()) else {
             continue;
         };
         if label.starts_with("instructions per tick, all threads") {
-            total = cell(value, compared);
+            (total, counting) = (cell(value, compared), label);
         } else if label == "units alive at the end" {
             units = cell(value, compared);
         } else if let Some(phase) = label.strip_prefix("instructions per tick: ")
@@ -80,6 +83,7 @@ fn costs(part: &str) -> Option<Costs> {
     let (base, branch) = total?;
     Some(Costs {
         map,
+        counting: counting.to_owned(),
         units: units?.1,
         base,
         branch,
@@ -101,8 +105,8 @@ fn part_of<'a>(body: &'a str, stage: &str) -> Option<&'a str> {
     Some(&rest[..end.into_iter().flatten().min().unwrap_or(rest.len())])
 }
 
-/// The newest pull requests that played `stage` on the map and at the size of `now`, back to the
-/// last big saving.
+/// The newest pull requests that played `stage` on the map and at the size of `now`, counted
+/// the same way, back to the last big saving.
 fn past(comments: &[String], stage: &str, now: &Costs) -> Vec<Game> {
     let mut newer = f64::INFINITY;
     comments
@@ -115,7 +119,9 @@ fn past(comments: &[String], stage: &str, now: &Costs) -> Vec<Game> {
         })
         .filter(|game| {
             let ratio = game.costs.units / now.units;
-            game.costs.map == now.map && ratio.max(1.0 / ratio) < RESIZED
+            game.costs.map == now.map
+                && game.costs.counting == now.counting
+                && ratio.max(1.0 / ratio) < RESIZED
         })
         .take(LAST)
         .take_while(|game| {
@@ -187,8 +193,8 @@ pub(super) fn head(parts: &[(&str, &str)], comments: &[String]) -> String {
         let cost = millions(now.branch);
         if games.len() < FEW || counts.len() < FEW {
             others.push(format!(
-                "{stage} {cost} million, too new to compare ({} games on map {} at this size since any \
-                 big saving)",
+                "{stage} {cost} million, too new to compare ({} games on map {} at this size, counted \
+                 this way, since any big saving)",
                 games.len(),
                 now.map
             ));
@@ -217,7 +223,12 @@ pub(super) fn head(parts: &[(&str, &str)], comments: &[String]) -> String {
     let mut text = String::new();
     if !outside.is_empty() {
         let kind = if dearer { "WARNING" } else { "NOTE" };
-        let _ = write!(text, "> [!{kind}]\n{}\n\n", outside.join("\n"));
+        let _ = write!(
+            text,
+            "> [!{kind}]\n> Worth a look, not yet a finding: only a few ticks are counted, and one \
+             short burst in them moves the number.\n>\n{}\n\n",
+            outside.join("\n")
+        );
     }
     if !others.is_empty() {
         let _ = write!(

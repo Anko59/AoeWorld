@@ -40,7 +40,8 @@ fn a_stage_dearer_than_every_recent_game_stands_first_with_both_figures_and_the_
     let text = head(&[("late", &late), ("early", &early)], &recent(5));
     assert_eq!(
         text,
-        "> [!WARNING]\n> - **The early stage costs 25.0 million \
+        "> [!WARNING]\n> Worth a look, not yet a finding: only a few ticks are counted, and one short \
+         burst in them moves the number.\n>\n> - **The early stage costs 25.0 million \
          instructions per tick, above its recent range of 21.3 to 21.5 million** (5 pull requests \
          and their merge bases on map e5207581 at this size). Its merge base costs 21.3 million \
          (+17.1%). Not counted by phase: the line `game-score-count: early` in the description \
@@ -78,10 +79,12 @@ fn a_count_within_two_percent_of_the_range_does_not_stand_out() {
 }
 
 #[test]
-fn another_map_another_size_or_few_games_are_too_new_to_compare() {
+fn another_map_size_or_way_of_counting_and_few_games_are_too_new_to_compare() {
     let elsewhere = part("early", "c1f48914", "40,000,000", "4,413", "");
     let grown = part("early", "e5207581", "40,000,000", "9,000", "");
+    let spread = early("40,000,000").replace("the first ticks", "a few ticks");
     for (now, comments) in [
+        (&spread, recent(9)),
         (&elsewhere, recent(9)),
         (&grown, recent(9)),
         (&early("40,000,000"), recent(3)),
