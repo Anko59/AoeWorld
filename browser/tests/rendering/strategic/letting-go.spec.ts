@@ -147,3 +147,88 @@ test("repeated HUD lists cost one pass while drawing falls behind", async ({
   });
   expect(result).toEqual({ waiting: 0, trees: 11_999, gold: 1 });
 });
+
+test("the town view keeps walls and counts, and releases individual plots", async ({
+  page,
+}) => {
+  await page.goto("/diagnostics.html");
+  const views = await page.evaluate(async () => {
+    const module = "/navigation/landscape/settlements.js";
+    const { initSettlements } = await import(module);
+    const places = initSettlements(() => null);
+    const row = (id: number, x: number, kind: number) => [
+      id, x, 20, x + 1, 21, kind, 0xff0000, 0, -1, 2,
+    ];
+    places.update([...row(1, 10, 1), ...row(2, 20, 5), ...row(3, 30, 7)]);
+    const context = document.createElement("canvas").getContext("2d");
+    const space = { owner: () => undefined, take: () => undefined };
+    const rect = Path2D.prototype.rect;
+    const made: number[] = [];
+    Path2D.prototype.rect = function (x, y, w, h) {
+      made.push(x);
+      rect.call(this, x, y, w, h);
+    };
+    const draw = (town: boolean, offset = 0) => {
+      const { fields, borders, icons } = places.draw(
+        context,
+        ([x, y]: [number, number]) => [x + 100 + offset, y + 100],
+        true,
+        300,
+        150,
+        1,
+        () => undefined,
+        0.06,
+        space,
+        town,
+      );
+      return [fields, borders, icons, ...made.splice(0).sort()];
+    };
+    const read = [
+      draw(true),
+      draw(false),
+      draw(false),
+      draw(true),
+      draw(false),
+      draw(false, 600),
+      draw(false),
+    ];
+    places.show(false);
+    return [...read, draw(false)];
+  });
+  expect(views).toEqual([
+    [1, 1, 0, 30],
+    [1, 1, 1, 10, 20],
+    [1, 1, 1],
+    [1, 1, 0],
+    [1, 1, 1, 10, 20],
+    [0, 0, 0],
+    [1, 1, 1, 10, 20, 30],
+    [1, 1, 1, 10, 20, 30],
+  ]);
+});
+
+test("returning to a small settlement list releases the large backing store", async ({
+  page,
+}) => {
+  await page.goto("/diagnostics.html");
+  const read = await page.evaluate(async () => {
+    const module = "/navigation/landscape/settlements.js";
+    const { initSettlements } = await import(module);
+    const places = initSettlements(() => null);
+    const rows = new Float64Array(1024 * 10);
+    for (let id = 0; id < 1024; id++) {
+      rows.set([id, id, 0, id + 1, 1, 1, 0xff0000, 0, -1, 2], id * 10);
+    }
+    places.update(rows);
+    rows.fill(0);
+    places.patch([], Array.from({ length: 1023 }, (_, i) => i));
+    const kept = places.rows();
+    const bytes = kept.buffer.byteLength;
+    const id = kept[0];
+    places.patch([], [1023]);
+    return { bytes, id, empty: places.rows().buffer.byteLength };
+  });
+  expect(read.id).toBe(1023);
+  expect(read.bytes).toBeLessThan(1024);
+  expect(read.empty).toBe(0);
+});

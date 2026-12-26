@@ -4,17 +4,18 @@
 // that changed instead of being made again.
 export const ROW = 10;
 
-// The rows in id order, one for each building, in a buffer of the caller.
-export function sortedRows(values, buffer) {
+// The rows in id order, one for each building. Leave room for new sites.
+const storage = length => new Float64Array(Math.ceil(length / ROW * 1.25) * ROW);
+export function sortedRows(values) {
   const length = values.length - values.length % ROW;
   let last = -Infinity, sorted = true;
   for (let at = 0; sorted && at < length; at += ROW) {
     sorted = values[at] > last && values[at] < Infinity;
     last = values[at];
   }
-  if (length > buffer.length) buffer = new Float64Array(Math.ceil(length / ROW * 1.25) * ROW);
+  const buffer = storage(length);
   if (sorted) {
-    for (let i = 0; i < length; i++) buffer[i] = values[i];
+    buffer.set(length === values.length ? values : values.slice(0, length));
     return { buffer, rows: buffer.subarray(0, length) };
   }
   // The client sends them in order. Of anything else the last row of an id counts.
@@ -55,9 +56,10 @@ export function patchRows({ buffer, rows }, changed, ids, gone, come) {
   left.forEach((at, n) => buffer.copyWithin(at - n * ROW, at + ROW, left[n + 1] ?? length));
   length -= left.length * ROW;
   const total = length + added.length * ROW;
-  if (total > buffer.length) {
-    const wider = new Float64Array(Math.ceil(total / ROW * 1.25) * ROW);
-    wider.set(buffer.subarray(0, length)); buffer = wider;
+  // When the fog returns let go of storage for the rest of the world.
+  if (total > buffer.length || total * 4 < buffer.length) {
+    const next = storage(total);
+    next.set(buffer.subarray(0, length)); buffer = next;
   }
   // From the back: every row moves once. New buildings mostly go last.
   const kept = buffer.subarray(0, length);

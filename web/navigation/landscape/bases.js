@@ -10,7 +10,7 @@ import { CLEAR } from '/navigation/landscape/space.js';
 // Map zoom draws one symbol per settlement, by tier: capital, city, town and a
 // village dot.
 export function groupBases(values) {
-  const bases = createBases(), { rows } = sortedRows(values, new Float64Array());
+  const bases = createBases(), { rows } = sortedRows(values);
   eachChange([], rows, bases.remove, bases.add);
   return bases.list(rows);
 }
