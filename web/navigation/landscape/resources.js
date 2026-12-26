@@ -56,7 +56,7 @@ const standKey = key => tileKey(Math.floor((key / 2) % TILES / FINE), Math.floor
 function initWork(done) {
   let jobs = [], frame = 0;
   function step(limit) {
-    for (let n = 0; jobs.length && n < limit; n++) if (jobs[0].next().done) jobs.shift();
+    for (let n = 0; jobs.length && n < limit; n++) if (jobs[0].job.next().done) jobs.shift();
   }
   function later() {
     if (jobs.length) frame ||= requestAnimationFrame(run);
@@ -68,12 +68,14 @@ function initWork(done) {
     if (jobs.length) later(); else done();
   }
   return {
-    add(job) {
-      jobs.push(job);
+    add(job, batch) {
+      jobs.push({ job, batch });
       // A hidden page gets no frames: each change works off a part of what waits.
       if (jobs.length === 1 || document.hidden) step(FIRST_STEP);
       later();
     },
+    // Chart, discovery and visibility work have no depletion batch.
+    supersede(batch) { jobs = jobs.filter(item => !item.batch || item.batch === batch); },
     clear() { jobs = []; },
   };
 }
@@ -85,7 +87,7 @@ export function initResources(fog, changed = () => {}) {
   // Known nodes by tile, and trees of the map by stand: a cell with a count.
   const nodes = new Map(), stands = new Map(), spent = new Set(), incoming = new Set();
   const chart = initChart(changed), work = initWork(() => { if (dirty) changed(); });
-  let listed = null, charted = false, book = blank(), width = 1, height = 1, version = 0, stamp = -Infinity, dirty = false;
+  let batch = {}, charted = false, book = blank(), width = 1, height = 1, version = 0, stamp = -Infinity, dirty = false;
   // The world and fog switch the book was counted for, and the fog it knows.
   let counted = '', fogged = -1, recounting = false, revealing = false;
   function count(into, { kind, x, y }, n) {
@@ -184,17 +186,16 @@ export function initResources(fog, changed = () => {}) {
       nodes.set(key, node); book.living += node.count; show(book, node);
     }
   }
-  function* remove(ids, begin, complete) {
-    if (begin) listed = new Set();
+  function* remove(ids, snapshot, complete) {
     for (let at = 0; at + 1 < ids.length; at += 2, yield) {
       const key = idKey(ids[at], ids[at + 1]);
-      listed?.add(key);
+      snapshot.listed?.add(key);
       if (spent.has(key)) continue;
       spent.add(key); change(key, -1);
     }
-    if (!complete || !listed) return;
-    for (const key of spent) { if (!listed.has(key)) { spent.delete(key); change(key, 1); } yield; }
-    listed = null;
+    if (!complete || !snapshot.listed) return;
+    for (const key of spent) { if (!snapshot.listed.has(key)) { spent.delete(key); change(key, 1); } yield; }
+    snapshot.listed = null;
   }
   return {
     get version() { return version; },
@@ -224,11 +225,15 @@ export function initResources(fog, changed = () => {}) {
     // Ids of nodes that are gone. A snapshot, from `begin` to `complete`, lists
     // them all, so what it leaves out stands again.
     remove(ids, begin, complete) {
-      if (ids.length || begin || complete) work.add(remove(ids.slice(), begin, complete));
+      if (begin) batch = { listed: new Set() };
+      // Only a complete replacement supersedes earlier pages and deltas.
+      // Any cuts already applied are reconciled against the new list.
+      if (complete) work.supersede(batch);
+      if (ids.length || begin || complete) work.add(remove(new Uint32Array(ids), batch, complete), batch);
     },
     // The same map may follow, after a reconnect: its chart is asked for again.
     reset() {
-      work.clear(); incoming.clear(); nodes.clear(); stands.clear(); spent.clear(); listed = null; charted = false; chart.map();
+      work.clear(); incoming.clear(); nodes.clear(); stands.clear(); spent.clear(); batch = {}; charted = false; chart.map();
       book = blank(); counted = ''; recounting = revealing = false; version++;
     },
   };

@@ -148,6 +148,41 @@ test("repeated HUD lists cost one pass while drawing falls behind", async ({
   expect(result).toEqual({ waiting: 0, trees: 11_999, gold: 1 });
 });
 
+test("a complete fog snapshot releases older cuts without losing discoveries or later cuts", async ({
+  page,
+}) => {
+  await page.goto("/diagnostics.html");
+  const result = await page.evaluate(async () => {
+    const module = "/navigation/landscape/resources.js";
+    const { initResources } = await import(module);
+    const frames: FrameRequestCallback[] = [];
+    window.requestAnimationFrame = (run) => frames.push(run);
+    let time = 0;
+    performance.now = () => (time += 10);
+    const resources = initResources({ disabled: true, revision: 0 });
+    resources.world(16_384, 16_384);
+    for (let x = 0; x < 4; x++) resources.add([x, x + 0.5, 0.5, x << 1, 0]);
+    const old = new Uint32Array(12_000 * 2);
+    for (let n = 0; n < old.length; n += 2) old[n] = n;
+    resources.remove(old, true, true);
+    const cut = resources.size;
+    // Keep a discovery in the queue while fog switches outrun the frames.
+    resources.add([2, 0.5, 0.5, 0, 32, 4, 4.5, 0.5, 8, 0]);
+    for (let n = 0; n < 20; n++) resources.remove(old, true, true);
+    const first = new Uint32Array([2, 0]);
+    resources.remove(first, true, false);
+    first.fill(0);
+    resources.remove([6, 0], false, true);
+    resources.remove([0, 32], false, false);
+    for (let n = 0; n < 8; n++) frames.shift()?.(time);
+    const living = (resources.items(1) as { side: number }[])
+      .map((cell) => cell.side)
+      .sort();
+    return { cut, waiting: frames.length, size: resources.size, living };
+  });
+  expect(result).toEqual({ cut: 0, waiting: 0, size: 3, living: [0, 2, 4] });
+});
+
 test("the town view keeps walls and counts, and releases individual plots", async ({
   page,
 }) => {
