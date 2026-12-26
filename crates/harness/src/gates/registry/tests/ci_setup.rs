@@ -72,12 +72,20 @@ fn the_game_score_job_is_selected_like_the_others_and_the_required_check_waits_f
     // The stage jobs run when the rule selects them; the join runs after them, whatever they ended.
     let stages = job(&workflow, "game-stage");
     assert!(stages.contains("if: ${{ needs.select.outputs.game_score == 'true' }}"));
-    // Every stage plays, on two runners at most (the daily counted run too): the second of a job also after the first one failed.
-    assert!(stages.contains("include: [{ stage: early, then: middle }, { stage: late }]"));
-    assert!(stages.contains("game-stage, with: { stage: '${{ matrix.stage }}' }"));
-    assert!(stages.contains(
-        r#"{ if: "!cancelled() && matrix.then != ''", uses: ./.github/actions/game-stage, with: { stage: '${{ matrix.then }}' } }"#
+    assert!(workflow.contains("game_stages: ${{ steps.manifest.outputs.game_stages }}"));
+    assert!(workflow.contains(
+        "AOE_GAME_PHASES: ${{ contains(github.event.pull_request.body, 'game-score-count:') }}"
     ));
+    assert!(read("Makefile").contains("-e AOE_GAME_PHASES"));
+    assert!(stages.contains("fail-fast: false"));
+    assert!(stages.contains("fromJSON(needs.select.outputs.game_stages)"));
+    assert!(stages.contains("timeout-minutes: ${{ matrix.minutes }}"));
+    assert!(stages.contains(r#"timeout-minutes: "${{ matrix.first }}", uses: ./.github/actions/game-stage, with: { stage: '${{ matrix.stage }}' }"#));
+    for (field, budget) in [("then", r#""${{ matrix.second }}""#), ("last", "180")] {
+        assert!(stages.contains(&format!(
+            r#"if: "!cancelled() && matrix.{field} != ''", timeout-minutes: {budget}, uses: ./.github/actions/game-stage, with: {{ stage: '${{{{ matrix.{field} }}}}' }}"#
+        )));
+    }
     let block = job(&workflow, "game-score");
     assert!(block.contains("needs: [select, game-stage]"));
     assert!(block.contains("if: ${{ !cancelled() && needs.select.outputs.game_score == 'true' }}"));
@@ -162,4 +170,34 @@ fn required_always_runs_and_fails_at_once_after_a_failed_or_cancelled_job() {
         .expect("early end");
     assert!(early < required.find("actions/checkout@").unwrap());
     assert!(required.contains("run: make ci-check"));
+}
+
+#[test]
+fn the_three_stages_share_one_build_only_on_ordinary_pull_requests() {
+    use crate::gates::game_stages;
+    use serde_json::json;
+    assert_eq!(
+        game_stages("pull_request", false),
+        json!({"include": [
+            {"stage":"early","then":"middle","last":"late","minutes":330,"first":60,"second":90}
+        ]})
+    );
+    for event in ["push", "workflow_dispatch"] {
+        assert_eq!(
+            game_stages(event, false),
+            json!({"include": [
+                {"stage":"early","then":"middle","minutes":150,"first":150,"second":150},
+                {"stage":"late","minutes":180,"first":180}
+            ]})
+        );
+    }
+    for (event, phases) in [("schedule", false), ("pull_request", true)] {
+        assert_eq!(
+            game_stages(event, phases),
+            json!({"include": [
+                {"stage":"early","then":"middle","minutes":240,"first":240,"second":240},
+                {"stage":"late","minutes":300,"first":300}
+            ]})
+        );
+    }
 }
