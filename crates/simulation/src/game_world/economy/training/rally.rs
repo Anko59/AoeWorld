@@ -226,7 +226,16 @@ impl GameWorld {
                 })
             })
         };
-        next.is_some_and(|next| self.issue_gather(unit.player, id, next.id).is_ok())
+        if next.is_some_and(|next| self.issue_gather(unit.player, id, next.id).is_ok()) {
+            return true;
+        }
+        // Woodcutters at work look farther than this. A Steward finds the next
+        // job itself for whoever it has or can take on.
+        if old.kind != aoe_map::ResourceKind::Wood || self.steward_employs(unit.player, id) {
+            return false;
+        }
+        self.gather_on_from_spent(id, node);
+        self.economy.gatherers.contains_key(&id)
     }
 }
 

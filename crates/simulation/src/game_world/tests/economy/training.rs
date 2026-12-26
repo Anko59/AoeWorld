@@ -261,6 +261,7 @@ mod housing_cap;
 mod mixed;
 mod population;
 mod queues;
+pub(super) mod spent_rally;
 mod timers;
 
 #[test]

@@ -112,8 +112,9 @@ entry_id)` for one entry, or set `batch=True` to remove up to five matching
 waiting units. `queue_length` counts both kinds.
 
 New workers follow the production building's rally point. An exhausted resource
-node falls back to the nearest node of the same object kind within ten tiles,
-then uses ordinary gather admission and its work-slot reservations. Animal
+node falls back to the nearest node of the same object kind within ten tiles
+(for a tree, then to the trees a woodcutter at work would go on to, within
+twenty), then uses ordinary gather admission and its work-slot reservations. Animal
 rallies retain their food profession after the carcass disappears and search
 the same bounded wildlife cells; shepherds and hunters do not switch professions.
 
