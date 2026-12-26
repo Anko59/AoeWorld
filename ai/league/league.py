@@ -16,9 +16,9 @@ TRIAL_USD, JOB_USD = 0.50, 0.85  # what one job of a model that costs money may 
 # Of 24 jobs half start from scratch, eight improve an AI and four join two: many families, not one tree.
 JOBS = [{"i": "improve", "c": "combine", "s": "scratch"}[letter] for letter in "siscsi" * 4]
 TRIAL_MINUTES, TRIAL_PLAYS = 20, 2  # the small first job of a model that never wrote an AI
-TODAY, POINTS = 1500, 1000  # the rating of today's AI, and how many points one whole of fitness is
+TODAY, POINTS = 1500, 1000  # the rating of the old AI, and how many points one whole of fitness is
 BUILT_IN = {
-    "reference": ("Today's AI", "today's AI", "The AI that plays in the game today, unchanged. The yardstick: its rating stays at 1500."),
+    "reference": ("The old AI", "old AI", "What the game played until 26 December 2026, unchanged. The yardstick: its rating stays at 1500."),
     "example": ("The example", "example", "The small example every AI from scratch starts from."),
 }
 
@@ -53,7 +53,7 @@ class League:
     # ----- results -------------------------------------------------------------------------
 
     def notable(self, game):
-        """Why a game is worth watching, or `None`: a first win over today's AI, or a big upset."""
+        """Why a game is worth watching, or `None`: a first win over the old AI, or a big upset."""
         if game["ended"] != "won":
             return None
         winner = game["seats"][game["places"].index(1)]
@@ -65,7 +65,7 @@ class League:
             winner in g["seats"] and "reference" in g["seats"] and g["ended"] == "won"
             and g["places"][g["seats"].index(winner)] == 1 for g in self.games
         ):
-            return f"{name} beats today's AI for the first time"
+            return f"{name} beats the old AI for the first time"
         best = max(losers, key=lambda n: self.rated(n)[0])
         if self.played(winner) >= 5 and self.rated(best)[0] - self.rated(winner)[0] > 100:
             return f"{name} beats the much stronger {self.cards[best]['name']}"
@@ -137,11 +137,11 @@ class League:
         return True
 
     def rated(self, name):
-        """(points, one standard deviation): how much more fitness than today's AI, which stays at 1500, all games of
+        """(points, one standard deviation): how much more fitness than the old AI, which stays at 1500, all games of
         every size say it has. The same numbers that choose the next game and end the weak."""
         at = self.estimate.at
         if name not in at or "reference" not in at:
-            return TODAY, POINTS * pick.SPREAD * math.sqrt(2)  # its own strength and that of today's AI are open
+            return TODAY, POINTS * pick.SPREAD * math.sqrt(2)  # its own strength and that of the old AI are open
         i, today = at[name], at["reference"]
         lead = self.estimate.mean[i] - self.estimate.mean[today]
         doubt = sum((d[i] - d[today] - lead) ** 2 for d in self.draws) / len(self.draws)
@@ -165,7 +165,7 @@ class League:
         for card in pool:
             others = [style.between(card, c, self.spread) for c in self.cards.values() if c.get("style") and c["id"] != card["id"]]
             card["originality"] = round(min(others), 3) if others else None
-        # Today's AI holds its own style: what plays like it must clearly beat it.
+        # The old AI holds its own style: what plays like it must clearly beat it.
         # How it plays shows in large games only: before its first one it is nobody's copy.
         tried = [c for c in pool if self.counts.get(c["id"], {"games": 0})["games"]]
         field = tried + [c for c in self.cards.values() if c["id"] == "reference" and c.get("style")]
@@ -242,7 +242,7 @@ class League:
         return None
 
     def had(self, name):
-        """How many starts it had that today's AI played too."""
+        """How many starts it had that the old AI played too."""
         return self.ahead.get(name, {"starts": 0})["starts"]
 
     def open_series(self):
@@ -479,7 +479,7 @@ class League:
     def lessons(self, limit=30):
         """What a mutator is told about the others: results first, then the notes their mutators left."""
         rows = sorted((c for c in self.cards.values() if self.played(c["id"])), key=lambda c: -self.rated(c["id"])[0])
-        out = ["# The AIs so far, best first", "", "`id` | rating (today's AI is 1500) | games, wins | thinking of 199 | what it is | what happened", ""]
+        out = ["# The AIs so far, best first", "", "`id` | rating (the old AI is 1500) | games, wins | thinking of 199 | what it is | what happened", ""]
         for card in rows[:limit]:
             points, error = self.rated(card["id"])
             count = self.counts.get(card["id"], {"games": 0, "wins": 0})

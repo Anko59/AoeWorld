@@ -142,7 +142,7 @@ def test_league_games_fill_their_seats_and_the_page_gets_each_line_once(root):
     judge.refresh()
     first = game(["a", "reference"], [1, 2])
     judge.add(first)
-    assert first["notable"] == "a beats today's AI for the first time"
+    assert first["notable"] == "a beats the old AI for the first time"
     judge.add(game(["a", "reference"], [1, 2]))
     assert "notable" not in judge.games[-1]
     judge.refresh()
@@ -257,7 +257,7 @@ def test_every_ai_plays_every_start_of_a_final_once(root):
         judge.cards[name] = card(name)
     store.write(root / "final.json", {"ais": [*"abcd", "reference"], "series": [], "of_games": 75, "since": ""})
     specs = []
-    for _ in range(5):  # four and today's AI
+    for _ in range(5):  # four and the old AI
         specs.append(judge.next_game(specs + [{"purpose": "league", "series": "other"}] * 9))
     assert len({(s["series"], s["seed"], s["arena"]["name"]) for s in specs}) == 1
     for seat in range(20):
