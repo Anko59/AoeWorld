@@ -99,6 +99,24 @@ impl GameWorld {
         slots
     }
 
+    /// Where the middle of the ranks of `ids` lies when they stand just ahead
+    /// of a commander at `post`, or as far ahead of him as the ground goes.
+    pub(crate) fn ranks_ahead_of(
+        &self,
+        commander: UnitKind,
+        post: WorldPosition,
+        heading: WorldPosition,
+        ids: &[EntityId],
+    ) -> WorldPosition {
+        let gap = self.formation_gap(ids);
+        let area = ids.len() as i64 * i64::from(gap).pow(2);
+        let depth = (area / FILES_PER_ROW).isqrt() as i32;
+        // The last row of each band may be begun only: two rows to spare.
+        let ahead = depth / 2 + 2 * gap + commander.collision_radius();
+        let middle = layout::oriented(post, WorldPosition::new(0, ahead), heading);
+        self.slot_reach(self.widest_kind(ids), post, middle)
+    }
+
     fn rank_bands(&self, group: &Group, who: &[usize]) -> Vec<Band> {
         let mut bands = BTreeMap::<_, (Vec<EntityId>, usize)>::new();
         for member in &group.members {

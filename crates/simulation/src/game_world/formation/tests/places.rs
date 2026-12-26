@@ -35,7 +35,7 @@ fn members_with_an_open_slot_keep_it_when_a_flank_stands_in_a_wood() {
     let across = |m: &Member| m.offset.x;
     let left = group.members.iter().map(across).min().unwrap();
     let right = group.members.iter().map(across).max().unwrap();
-    let mirrored = |x| {
+    let mirrored = |x: i32| {
         let at = WorldPosition::new(-x, 0);
         layout::oriented(group.destination, at, group.heading)
     };
