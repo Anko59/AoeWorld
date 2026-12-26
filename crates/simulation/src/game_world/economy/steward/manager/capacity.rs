@@ -105,6 +105,28 @@ impl GameWorld {
         })
     }
 
+    /// Whether a Steward has this villager, or one with a free place on its
+    /// roster will find the villager in its domain and take it on.
+    pub(in crate::game_world) fn steward_employs(
+        &self,
+        player: PlayerId,
+        worker: EntityId,
+    ) -> bool {
+        let offices = &self.economy.stewards;
+        if offices.controlled.contains_key(&worker) || offices.transfers.contains_key(&worker) {
+            return true;
+        }
+        let Some(at) = self.unit(worker).map(|u| u.position) else {
+            return false;
+        };
+        offices.by_player.get(&player).is_some_and(|towns| {
+            towns
+                .keys()
+                .filter_map(|id| self.economy.steward_homes.get(id))
+                .any(|home| home.contains(at) && home.workers.len() < home.cap())
+        })
+    }
+
     /// Idle residents a full roster can never take on: they stand in the
     /// domain without a manager until a place opens elsewhere. One its owner
     /// stopped or sent there stays.
