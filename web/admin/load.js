@@ -25,11 +25,6 @@ async function all(ask, paths) {
 }
 
 export const askNow = async ask => ({ now: await ask('/spectate') });
-/** The civilisation of every realm; it never changes in a match. `/spectate` writes the world's number in base sixteen. */
-export async function askCivilisations(ask, world) {
-  const seats = world ? await ask(`/civilisations/match/${BigInt(`0x${world}`)}`).catch(() => []) : [];
-  return { civilisations: new Map(seats.map(({ player, name }) => [player, name])) };
-}
 export const askExtra = (ask, view) => all(ask, EXTRA[view] ?? {});
 export const askHistory = ask => all(ask, {
   ...Object.fromEntries(Object.entries(HISTORY).map(([key, fields]) => [key, `/admin/history?points=${POINTS}&fields=${fields}`])),
@@ -51,9 +46,9 @@ function even(answer, id, field, steps, tick) {
 const add = (...lists) => lists[0].map((_, i) => lists.reduce((all, list) => all + list[i], 0));
 
 function realmOf(player) {
-  const { id, name, kind, status, age, score, units = {}, buildings = {}, resources = {}, town_centers = [], idle_villagers, waste, ai_name, level, colour } = player;
+  const { id, name, kind, status, age, score, units = {}, buildings = {}, resources = {}, town_centers = [], idle_villagers, waste, ai_name, level, colour, civ } = player;
   return {
-    id, name: name ?? `Realm ${id}`, you: kind === 'human', alive: status === 'alive', age, score, units, buildings, stock: resources, idle: idle_villagers,
+    id, civ, name: name ?? `Realm ${id}`, you: kind === 'human', alive: status === 'alive', age, score, units, buildings, stock: resources, idle: idle_villagers,
     castles: buildings.Castle ?? 0, tcs: town_centers.map(({ x, y }) => [x, y]), waste: waste?.per_minute, colour: colour == null ? undefined : actorColour(colour),
     plays: ai_name && [ai_name, level].filter(Boolean).join(', '),
   };
@@ -76,10 +71,10 @@ function machineOf(rows, hz) {
 
 /** `answers`: what `askNow`, `askHistory` and `askExtra` gave, one over the other. */
 export function arrange(answers) {
-  const { now, civilisations, a, b, c, pairs, events, land, battles, minutes, machine } = answers;
+  const { now, a, b, c, pairs, events, land, battles, minutes, machine } = answers;
   const told = a ?? b ?? c, hz = told?.hz ?? 20, end = Math.max(told?.now ?? 0, 60 * hz);
   // Rare numbers of players: the list is the index of every other list.
-  const realms = now.players.map(realmOf).map((realm, index) => ({ ...realm, civ: civilisations?.get(realm.id), number: realm.id, id: index }));
+  const realms = now.players.map(realmOf).map((realm, index) => ({ ...realm, number: realm.id, id: index }));
   const index = new Map(realms.map(realm => [realm.number, realm.id]));
   const tick = end / POINTS, step = tick / hz / 60, steps = POINTS + 1;
   const of = (answer, field) => realms.map(realm => even(answer, realm.number, field, steps, tick));

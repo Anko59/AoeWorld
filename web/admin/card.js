@@ -1,7 +1,7 @@
 // The realm card for the live map without fog: click a unit, an army or a town
 // there and its realm's card stands beside the picture.
 import { ask, realmsNow } from './data.js';
-import { arrange, askCivilisations, askHistory, askNow } from './load.js';
+import { arrange, askHistory, askNow } from './load.js';
 import { readMatch } from './match.js';
 import { pickedCard } from './views/card.js';
 
@@ -21,9 +21,7 @@ export function mountCard(root) {
     if (!match || Date.now() - read > OLD_MS) {
       const [now, history] = await Promise.all([askNow(realmsNow), askHistory(ask)]);
       if (wanted !== mine) return;
-      const civilisations = await askCivilisations(ask, now.now.world);
-      if (wanted !== mine) return;
-      match = readMatch(arrange({ ...now, ...history, ...civilisations }));
+      match = readMatch(arrange({ ...now, ...history }));
       read = Date.now();
     }
     const realm = match.realms.find(({ number }) => number === thing.player);

@@ -33,6 +33,7 @@ const realm = (name: string, i: number) => ({
   kind: i === 0 ? "human" : "ai",
   status: i === 4 ? "defeated" : "alive",
   age: "Castle",
+  civ: i % 2 ? "Franks" : "Britons",
   population: 600 - i * 60,
   units: { Villager: 200, Knight: 40 + i, Archer: 30 },
   buildings: { TownCenter: 2, Castle: 1, House: 30 },
@@ -56,7 +57,6 @@ const realm = (name: string, i: number) => ({
 
 const now = {
   side: 1024,
-  world: "0000000000001234",
   map_hash: "0011223344556677",
   players: names.map(realm),
   armies: [{ general: 9, player: 1, size: 80, x: 300, y: 500 }],
@@ -95,11 +95,6 @@ const measured = Array.from({ length: 120 }, (_, i) => ({
 /** Every answer by its path; the query decides the fields of the history. */
 export const answers: Record<string, (query: URLSearchParams) => unknown> = {
   "/spectate": () => now,
-  // The same world as above: this route counts in tens.
-  "/civilisations/match/4660": () => [
-    { player: 1, civilisation: 1, name: "Britons" },
-    { player: 4, civilisation: 2, name: "Franks" },
-  ],
   "/admin/history": (query) => history(query.get("fields")!.split(",")),
   "/admin/encounters": () => ({
     pairs: [
