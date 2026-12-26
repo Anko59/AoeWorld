@@ -26,6 +26,7 @@ pub use selection::GroupProbe;
 mod slots;
 mod steering;
 pub(crate) use anchor::AnchorPace;
+pub(super) use combat::look_chunks;
 pub(crate) use path::step as group_step;
 pub(crate) use resume::Resume;
 pub(crate) use steering::{Formations, RideRefusals, Rides};
