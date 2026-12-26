@@ -314,10 +314,10 @@ perf-late-game-steps:
 
 # The performance job's gate: the optimized gzip client bundle against baselines/perf/wasm.json
 # (reports/perf/bundle.json, which the performance comment and release-build read). It compares sizes, so
-# the debug harness will do. In CI, when the Rust cache of the leg is not exact, the job is about to save a
-# new one for `game-stage`: the release build then fills it with that harness's dependencies.
+# the debug harness will do. Only a dev push saves the perf leg. On a miss, populate the
+# release dependencies for game-stage in that job alone (rust-cache-save/action.yml).
 perf-bundle: perf-wasm-size job-bootstrap
-	@$(if $(filter true,$(GITHUB_ACTIONS)),$(if $(filter true,$(RUST_CACHE_EXACT)),,$(DOCKER_RUN) cargo build --release --locked -p aoe-harness))
+	@$(if $(filter push:refs/heads/dev,$(GITHUB_EVENT_NAME):$(GITHUB_REF)),$(if $(filter true,$(RUST_CACHE_EXACT)),,$(DOCKER_RUN) cargo build --release --locked -p aoe-harness))
 	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- perf-bundle
 
 perf-full: resource-bootstrap

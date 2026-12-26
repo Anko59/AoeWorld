@@ -32,7 +32,9 @@ layers about 2.4 GB, game map 66 MiB. The repository cache went from 10.13 GB to
   the older generations (`.github/actions/cache-trim`). It runs no pull request code; it is the only workflow with `actions: write`, and
   `ci.yml`, which runs pull request code, has none. It never lists `benchmark-…` entries or the Docker layers.
 - A new leg needs a line in the table above and a measured size. The release builds in
-  `game-stage` share `perf`. The debug harness builds in `select`, `required`, `static (light)`,
+  `game-stage` share `perf`. On a cache miss, only the dev push builds the release
+  harness to populate that cache. The bundle check always builds the optimized client
+  and measures it with the debug harness. The debug harness builds in `select`, `required`, `static (light)`,
   `fuzz-smoke` and the `game-score` join share `checks`. A push to dev runs the checks leg,
   so it never seeds a separate light cache.
 - On 2026-12-15 the checks entry was 370 MB compressed. In ten matched validation runs,
