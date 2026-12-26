@@ -6,7 +6,7 @@ import random
 import re
 
 from . import finals, games, pick, rating, store, style
-from .authors import briefs, mutators
+from .authors import briefs, mutators, practice
 
 RANKED = "ffa20"  # the games that make the ranking: all against all on large maps
 KNOWN = 200  # starts after which an AI is well known
@@ -42,7 +42,9 @@ class League:
                     "state": "active", "why": "always plays",
                 }
                 store.save(self.cards[name])
-        self.games = [games.measured(g) for g in store.lines(store.ROOT / "games.jsonl") if g["purpose"] != "practice"]
+        rows = store.lines(store.ROOT / "games.jsonl")
+        self.games = [games.measured(g) for g in rows if g["purpose"] != "practice"]
+        self.practice = [games.measured(g) for g in rows if practice.fair(g)]  # of programs nobody handed in (yet)
         self.arenas = games.maps()
         self.ratings, self.counts, self.seen, self.starts, self.ahead, self.spread = {}, {}, {}, {}, {}, None
         self.styles, self.differ = {}, {}  # of every large game's starts, by AI; and whose play can be told apart
@@ -75,8 +77,8 @@ class League:
             row["notable"] = why
         with open(store.ROOT / "games.jsonl", "a") as out:
             out.write(json.dumps(row) + "\n")
-        if row["purpose"] != "practice":
-            self.games.append(row)
+        if row["purpose"] != "practice" or practice.fair(row):
+            (self.practice if row["purpose"] == "practice" else self.games).append(row)
             self.dirty = True
 
     def broke(self, spec, why):
@@ -110,6 +112,7 @@ class League:
         if not self.dirty:
             return False
         self.dirty = False
+        practice.sift(self)
         ranked = [g for g in self.games if g["stage"] == RANKED]
         self.starts = rating.starts(ranked)
         self.ahead = rating.versus(ranked)
@@ -195,7 +198,7 @@ class League:
 
     def weigh(self):
         """What the games say about the strength of every AI, all sizes together, and who may still be the best."""
-        ranked = [g for g in self.games if g["stage"] in pick.STAGES and "example" not in g["seats"]]
+        ranked = [g for g in [*self.games, *practice.others(self)] if g["stage"] in pick.STAGES and "example" not in g["seats"]]
         self.basis = pick.counted(getattr(self, "basis", dict.fromkeys(pick.SETTINGS, {})), ranked)
         had = {kind: row["with_the_biggest"] // (1 if kind == pick.BIGGEST else pick.KNOWN) for kind, row in self.basis.items()}
         if getattr(self, "learned_at", None) != had:  # after every biggest game, and every fourth that can be compared with them
@@ -230,11 +233,15 @@ class League:
     # ----- pairing -------------------------------------------------------------------------
 
     def next_trial(self, running):
-        """The duel that shows whether a new candidate's program works, or `None`. `running`: specs of running games."""
+        """The duel that shows whether a new candidate's program works, or `None`: against the AI of which the least is
+        known (today's when a first duel broke: it may have been the other's fault), and only when no practice game that
+        counts has shown it. `running`: specs of running games."""
+        if self.dirty and any(card["state"] == "trial" for card in self.cards.values()):
+            self.refresh()  # its practice games may show it already
         for card in sorted(self.cards.values(), key=lambda c: c["created"]):
             if card["state"] == "trial" and not any(card["id"] in spec["seats"] for spec in running):
                 played = sum(card["id"] in g["seats"] for g in self.games)
-                return self.spec("duel", [card["id"], "reference"], played, "trial")
+                return self.spec("duel", [card["id"], "reference" if card.get("broken") else practice.opponent(self)], played, "trial")
         return None
 
     def had(self, name):
@@ -306,12 +313,6 @@ class League:
         able = {kind for kind in self.gains if (ends if pick.saved(kind) else self.arenas).get(kind.split("-")[0]) and (big or kind.startswith(RANKED))}
         kind = pick.next_setting(self.gains, self.basis, able, chance, number)
         return kind.split("-")[0], pick.length(kind), ends[kind.split("-")[0]] if pick.saved(kind) else []
-
-    def rivals(self, count, asked=()):
-        """Who plays against an author's AI: those it asked for, then the strongest of every style in turn."""
-        leaders = sorted((n for n in self.living() if n != "reference"), key=lambda n: -self.rated(n)[0])
-        out = [*asked, *[n for n in leaders if n not in asked]][:count] or ["reference"]
-        return [out[i % len(out)] for i in range(count)]
 
     def spec(self, stage, seats, number, purpose, minutes=None):
         """One game: the arena, the seed and the seat order all follow from its number."""
