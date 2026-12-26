@@ -462,3 +462,10 @@ def test_a_game_stopped_from_outside_is_played_again_and_charged_to_nobody(root)
     assert work.games == [] and "played again" in (root / "log.txt").read_text()
     game.process.returncode = -9
     assert not game.interrupted()
+
+
+def test_a_league_that_goes_on_shows_the_built_in_ais_as_they_are_called_now(root):
+    store.save({**league.League().cards["reference"], "name": "Another name", "family": "another", "idea": "x", "style_games": 7})
+    now = league.League().cards["reference"]
+    assert (now["name"], now["family"], now["style_games"]) == ("The old AI", "old AI", 7)
+    assert store.candidates()["reference"] == now, "what the page reads"

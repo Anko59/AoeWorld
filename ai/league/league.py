@@ -33,13 +33,12 @@ class League:
             if card["state"] == "building":  # cut off by a restart
                 card["state"] = "new"
         for name, (title, family, idea) in BUILT_IN.items():
-            if name not in self.cards:
-                self.cards[name] = {
-                    "id": name, "name": title, "idea": idea, "family": family, "kind": "reference",
-                    "brief": "", "parents": [], "author": {"cli": "hand", "model": "hand", "effort": ""},
-                    "round": 0, "created": "2026-12-22T00:00:00Z", "decision_hz": 2.0,
-                    "state": "active", "why": "always plays",
-                }
+            card = self.cards.get(name) or {
+                "id": name, "kind": "reference", "brief": "", "parents": [], "round": 0, "created": "2026-12-22T00:00:00Z",
+                "author": {"cli": "hand", "model": "hand", "effort": ""}, "decision_hz": 2.0, "state": "active", "why": "always plays",
+            }
+            self.cards[name] = {**card, "name": title, "family": family, "idea": idea}  # as it is called now
+            if self.cards[name] != card:
                 store.save(self.cards[name])
         rows = store.lines(store.ROOT / "games.jsonl")
         self.games = [games.measured(g) for g in rows if g["purpose"] != "practice"]
