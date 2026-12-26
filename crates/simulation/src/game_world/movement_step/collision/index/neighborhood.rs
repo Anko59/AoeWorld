@@ -1,6 +1,7 @@
 //! Borrowed cell samples live for one sidestep decision, before any relocation.
 //! Cache misses use the live index. Cell/body order and overflow policy remain
 //! the same for every candidate, including queries outside the cached square.
+use super::super::SweepPolicy;
 use super::{BodyBox, CellBody, CollisionIndex};
 use crate::game_world::route_scheduler::GroupWork;
 use aoe_core::{EntityId, TileCoord, WorldPosition};
@@ -37,6 +38,9 @@ pub(crate) struct Neighborhood<'a> {
     naval: bool,
     salt: u64,
     loaded: Cell<u32>,
+    // The full sweep can still depend on heading. Its contact rules depend
+    // only on the actor and source, unchanged across the fan.
+    policy: Cell<Option<(usize, WorldPosition, SweepPolicy)>>,
     samples: [Cell<Option<Sample<'a>>>; SIDE * SIDE],
 }
 
@@ -53,8 +57,25 @@ impl<'a> Neighborhood<'a> {
             naval,
             salt,
             loaded: Cell::new(0),
+            policy: Cell::new(None),
             samples: std::array::from_fn(|_| Cell::new(None)),
         }
+    }
+
+    pub(in crate::game_world::movement_step::collision) fn policy(
+        &self,
+        index: usize,
+        from: WorldPosition,
+        read: impl FnOnce() -> SweepPolicy,
+    ) -> SweepPolicy {
+        if let Some((actor, origin, policy)) = self.policy.get()
+            && (actor, origin) == (index, from)
+        {
+            return policy;
+        }
+        let policy = read();
+        self.policy.set(Some((index, from, policy)));
+        policy
     }
 
     fn sample(&self, tile: TileCoord) -> Option<Sample<'a>> {

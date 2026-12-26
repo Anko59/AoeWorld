@@ -15,7 +15,23 @@ impl GameWorld {
     /// One mover's proposal: its step, or else who stopped it.
     pub(super) fn propose(&self, index: usize, tables: &Tables, group_phase: bool) -> Proposal {
         if group_phase {
-            return self.propose_group_step(index, tables).ok_or(None);
+            let mut step = self.propose_group_step(index, tables).ok_or(None)?;
+            let from = self.units[index].state.position;
+            if let Some(motion) = step.member
+                && !motion.done
+                && !motion.unseen
+                && step.state.position == from
+                && from != motion.target
+            {
+                let target = if motion.obstructed {
+                    motion.center
+                } else {
+                    motion.target
+                };
+                let proposed = super::super::formation::group_step(from, target, motion.budget);
+                step.sidestep = self.propose_sidestep(index, proposed);
+            }
+            return Ok(step);
         }
         let stopper = Stopper::new(self.last_stopper(index));
         let step = self.propose_step(index, tables, &stopper);
