@@ -222,7 +222,9 @@ impl GameWorld {
                 || !self.foundation_has_free_place(builder, footprint)
                 || steward.is_some_and(|id| {
                     let home = &self.economy.steward_homes[&id];
-                    home.cuts_off(from, footprint) || (lent && !home.connects(from, footprint))
+                    // Its owner sends a villager wherever it can walk.
+                    (hired && home.cuts_off(from, footprint))
+                        || (lent && !home.connects(from, footprint))
                 })
             {
                 continue;

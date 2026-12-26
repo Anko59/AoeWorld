@@ -23,6 +23,12 @@ pub(super) fn villager_at(world: &mut GameWorld, x: i32, y: i32) -> EntityId {
     let at = WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap();
     world.spawn_villager(PlayerId(0), at).unwrap()
 }
+/// A villager against the west wall of a site whose first column is `x`: at work from the first tick.
+pub(super) fn villager_beside(world: &mut GameWorld, x: i32, y: i32) -> EntityId {
+    let mut at = WorldPosition::from_tile_center(TileCoord::new(x - 1, y)).unwrap();
+    at.x = x * aoe_core::FIXED_SUBUNITS_PER_TILE - UnitKind::Villager.collision_radius() - 8;
+    world.spawn_villager(PlayerId(0), at).unwrap()
+}
 /// Advance until `id` is complete, returning the ticks it took.
 pub(super) fn finish(world: &mut GameWorld, id: EntityId, limit: u32) -> u32 {
     for tick in 1..=limit {
@@ -61,7 +67,7 @@ fn each_camp_accepts_only_its_resources_and_the_center_everything() {
 #[test]
 fn foundation_is_charged_on_placement_and_starts_at_zero_progress() {
     let (mut world, _, _) = village();
-    let builder = villager_at(&mut world, 99, 100);
+    let builder = villager_beside(&mut world, 100, 100);
     let id = world
         .issue_build(
             PlayerId(0),
@@ -232,7 +238,7 @@ fn invalid_placements_and_orders_are_refused_atomically() {
 #[test]
 fn cancelling_after_progress_refunds_only_the_undone_share() {
     let (mut world, _, _) = village();
-    let builder = villager_at(&mut world, 99, 100);
+    let builder = villager_beside(&mut world, 100, 100);
     let id = world
         .issue_build(
             PlayerId(0),

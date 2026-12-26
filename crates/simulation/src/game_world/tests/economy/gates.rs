@@ -1,5 +1,5 @@
 //! DE's Dark Age palisade gate uses a four by one footprint.
-use super::buildings::{finish, set_stock, villager_at};
+use super::buildings::{finish, set_stock, villager_at, villager_beside};
 use super::*;
 
 fn feudal_world(stone: u32) -> (GameWorld, EntityId) {
@@ -7,7 +7,7 @@ fn feudal_world(stone: u32) -> (GameWorld, EntityId) {
     set_stock(&mut world, 1000, 1000, 0, stone);
     world.economy.players.get_mut(&PlayerId(0)).unwrap().age = crate::Age::Feudal;
     fixture::survey(&mut world, PlayerId(0), TileCoord::new(104, 104), 12);
-    let worker = villager_at(&mut world, 99, 100);
+    let worker = villager_beside(&mut world, 100, 100);
     (world, worker)
 }
 

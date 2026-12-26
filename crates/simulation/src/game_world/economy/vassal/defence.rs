@@ -296,12 +296,12 @@ impl GameWorld {
                     && !u.moving
                     && !u.planning
                     && u.attack_target.is_none()
-                    && self.formation(g).is_none()
                     && self.movement_goal(g).is_none()
                     && !self.position_occupied(self.lookup[&g], goal, false)
                 {
-                    // A formation can settle within a tile. Finish the last
-                    // step as an exact contact once the original post is free.
+                    // A formation can settle within a tile, and he stays in
+                    // it for as long as it stands. Finish the last step as an
+                    // exact contact, on his own, once the post is free.
                     self.record_vassal_decision();
                     if matches!(self.issue_task_move(g, goal), Ok(true)) {
                         changed.push(g);
