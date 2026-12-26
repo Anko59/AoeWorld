@@ -287,6 +287,10 @@ impl MapChunkGenerator {
         } else {
             false
         };
+        terrain.surface = memo.mountain_surface(position, base)?;
+        if base.passable && !terrain.passable {
+            memo::raise_outcrop(&mut terrain.surface, base.surface);
+        }
         let tile = LandscapeTile {
             tile: position,
             terrain,

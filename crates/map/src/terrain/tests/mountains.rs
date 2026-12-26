@@ -10,6 +10,7 @@ mod cliffs;
 mod review;
 mod rocks;
 mod snow;
+mod world;
 
 pub(super) const SIDE: i32 = 768;
 const SAMPLES: u16 = 16;

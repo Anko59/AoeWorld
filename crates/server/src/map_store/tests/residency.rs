@@ -10,6 +10,35 @@ use aoe_map::{
 use std::fs;
 
 #[test]
+fn world_bounds_enclose_the_mountain_mesh_and_keep_the_water_floor() {
+    use super::super::height_range::HeightRange;
+    use aoe_map::{ElevationPage, EnvironmentPage, MapRequest, Ratio, WHOLE_WORLD_SIDE_METERS};
+
+    let mut heights = HeightRange::new();
+    let world = MapRequest {
+        requested_side_meters: WHOLE_WORLD_SIDE_METERS,
+        compression: Ratio::new(1_000, 1).unwrap(),
+        ..MapRequest::default()
+    };
+    assert_eq!(heights.levels(world), None);
+    heights.include(&EnvironmentPage::Elevation(ElevationPage {
+        level: 0,
+        x: 0,
+        y: 0,
+        width: 2,
+        height: 1,
+        geographic_height_centimeters: vec![-320_000, 699_591],
+    }));
+    assert_eq!(heights.levels(world), Some((-3, 16)));
+    let region = MapRequest {
+        requested_side_meters: 300_000,
+        ..world
+    };
+    assert_eq!(heights.levels(region), Some((-3, 6)));
+    assert_eq!(world.maximum_surface_level(i16::MAX), i16::MAX);
+}
+
+#[test]
 fn lazy_residency_matches_dense_chunks_and_fails_closed_for_page_errors() {
     let directory = tempfile::tempdir().expect("package directory");
     let (package, elevation, water, vegetation, land_use) = prepared();
