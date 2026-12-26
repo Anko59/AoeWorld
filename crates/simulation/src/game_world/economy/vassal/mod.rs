@@ -287,6 +287,7 @@ impl GameWorld {
         id: EntityId,
         changed: &mut Vec<EntityId>,
         march_goals: Option<&BTreeSet<TileCoord>>,
+        wolves: &[(EntityId, EntityId)],
     ) {
         {
             let d = &self.economy.vassals.domains[&id];
@@ -396,7 +397,7 @@ impl GameWorld {
                 d.soldiers.insert(u.id);
                 self.economy.vassals.controlled.insert(u.id, id);
             }
-            self.vassal_defend(id, &units, changed);
+            self.vassal_defend(id, &units, wolves, changed);
             self.vassal_develop(id, march_goals);
             let squads = self.vassal_squads(id);
             let Some(d) = self.economy.vassals.domains.get_mut(&id) else {
