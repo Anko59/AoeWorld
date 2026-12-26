@@ -237,7 +237,11 @@ test("the minimap keeps a few marks for each player, however many units there ar
       view.minimap(values);
       return panel.querySelectorAll("svg *").length;
     };
-    return { few: count(30), many: count(30_000) };
+    const nodes = { few: count(30), many: count(30_000) };
+    // Only the count matters: painting marks over the whole map takes a browser
+    // without a graphics card so long that the next test's page never opens.
+    panel.remove();
+    return nodes;
   });
   expect(nodes.few).toBeGreaterThan(3);
   expect(nodes.many).toBeLessThan(30);
