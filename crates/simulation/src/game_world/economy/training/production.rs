@@ -190,13 +190,14 @@ impl GameWorld {
         if count == 0 {
             return;
         }
-        let queues = &mut self.economy.queued_units;
-        let total = queues.get(&player).copied().unwrap_or_default();
-        debug_assert!(total >= count);
-        if total > count {
-            queues.insert(player, total - count);
-        } else {
-            queues.remove(&player);
+        use std::collections::btree_map::Entry;
+        if let Entry::Occupied(mut entry) = self.economy.queued_units.entry(player) {
+            let remaining = entry.get().saturating_sub(count);
+            if remaining == 0 {
+                entry.remove();
+            } else {
+                entry.insert(remaining);
+            }
         }
     }
 }
