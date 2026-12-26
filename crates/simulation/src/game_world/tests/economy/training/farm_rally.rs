@@ -194,3 +194,28 @@ fn a_villager_ordered_to_a_taken_farm_gets_no_other() {
     advance(&mut world, 100);
     assert_eq!(farm_of(&world, villager), None);
 }
+
+/// During an attack its farmer shelters, and goes back to it afterwards.
+#[test]
+fn a_new_villager_leaves_the_farm_of_a_farmer_who_shelters() {
+    for at_gather_point in [false, true] {
+        let (mut world, center, taken) = farmed();
+        let near = farm_near(&mut world, taken, 5);
+        let at = corner(&world, near);
+        let farmer = villager_at(&mut world, at.x, at.y);
+        world.issue_farm(PlayerId(0), farmer, near).unwrap();
+        if at_gather_point {
+            rally(&mut world, center, near);
+        }
+        world.issue_garrison(PlayerId(0), farmer, center).unwrap();
+        let inside = (0..1_000).any(|_| {
+            world.advance();
+            world.unit(farmer).is_none()
+        });
+        assert!(inside, "fixture: the farmer never got inside");
+        let new = next_out(&mut world, &[center])[0];
+        assert_eq!(farm_of(&world, new), None, "{at_gather_point}");
+        world.issue_back_to_work(PlayerId(0), center).unwrap();
+        assert_eq!(farm_of(&world, farmer), Some(near), "{at_gather_point}");
+    }
+}

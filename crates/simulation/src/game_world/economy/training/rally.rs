@@ -123,8 +123,7 @@ impl GameWorld {
                         if b.kind == super::super::BuildingKind::Farm
                             && unit.kind == UnitKind::Villager =>
                     {
-                        self.issue_farm(unit.player, id, target).is_ok()
-                            || self.farm_beside_taken(id, target)
+                        self.farm_at_rally(id, unit.player, target)
                     }
                     Some(b) if unit.kind == UnitKind::Villager => {
                         let (kind, footprint) = (b.kind, b.footprint);
