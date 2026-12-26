@@ -1,9 +1,6 @@
 //! Work positions reserve circles around the resource footprint, not whole tiles.
 use super::*;
-use crate::game_world::movement_step::{
-    settling::PASS_AFTER_TICKS,
-    slots::{squared, within_work_reach},
-};
+use crate::game_world::movement_step::{settling::PASS_AFTER_TICKS, slots::squared};
 use aoe_core::FIXED_SUBUNITS_PER_TILE;
 use std::collections::BTreeMap;
 
@@ -161,7 +158,7 @@ impl GameWorld {
                 && y - radius >= i64::from(field.min.y) * scale
                 && y + radius <= i64::from(field.max.y) * scale
         } else {
-            within_work_reach(unit.kind, unit.position, task.tile)
+            self.at_work_position(unit.id, task.tile)
         }
     }
 

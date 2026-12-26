@@ -351,14 +351,6 @@ impl GameWorld {
             .filter_map(|id| self.unit(*id))
             .collect::<Vec<_>>();
         let mut touched = Vec::new();
-        // Radius bodies can share a tile without overlapping; work spots stay
-        // one builder per perimeter tile, so arrivals skip tiles already held.
-        let mut held = ids
-            .iter()
-            .filter_map(|id| self.unit(*id))
-            .filter(|u| matches!(u.task, UnitTask::Building | UnitTask::Seeding))
-            .map(|u| u.position.tile_floor())
-            .collect::<std::collections::BTreeSet<_>>();
         for id in ids {
             let Some((target, attempts)) = self
                 .economy
@@ -395,20 +387,18 @@ impl GameWorld {
             if self.builder_leaves_foundation(id, target) {
                 continue;
             }
-            // The route chooses an approach, not a mandatory work spot. Start
-            // on first free contact that no other worker has reserved. Settled
-            // builders retain their work spot when traffic or combat enters it.
+            // The route chooses an approach, not a mandatory work place. Start
+            // as soon as the body touches the footprint and overlaps nobody.
+            // Settled builders keep their place when traffic or combat enters it.
             let tile = self.units[index].state.position.tile_floor();
             let settled = matches!(
                 self.units[index].state.task,
                 UnitTask::Building | UnitTask::Seeding
             );
-            if adjacent(footprint, tile)
+            if self.at_work_place(id, footprint)
                 && ((self.units[index].order.is_none() && settled)
-                    || ((settled || (!held.contains(&tile) && !self.economy.builders.holds(tile)))
-                        && self.builder_contact_free(index, target)))
+                    || self.arrival_position_free(index))
             {
-                held.insert(tile);
                 if self.units[index].order.is_some() || self.units[index].state.planning {
                     self.stop_movement(index);
                 }
@@ -429,7 +419,7 @@ impl GameWorld {
                 continue;
             }
             if self.units[index].order.is_some() || self.units[index].state.planning {
-                self.shuffle_to_free_contact(id, footprint, &held);
+                self.shuffle_to_free_place(id, footprint);
                 if !self.economy.no_sleep && !adjacent(footprint, tile) {
                     self.economy.builders.doze_walk(id);
                 }
