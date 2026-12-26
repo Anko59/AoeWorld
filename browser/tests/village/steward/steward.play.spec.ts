@@ -32,8 +32,7 @@ async function select(
     await freshHud(page);
     const candidates = (await actors(page)).filter(
       (a) =>
-        a.kind === (kind === "Town Center" ? "TownCenter" : kind) &&
-        match(a),
+        a.kind === (kind === "Town Center" ? "TownCenter" : kind) && match(a),
     );
     const actor = candidates[attempt++ % candidates.length];
     if (!actor) throw new Error(`${kind} has no target`);
