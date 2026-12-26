@@ -2,7 +2,7 @@
 //! overfull cells admit outward escape and a march that goes on beyond them,
 //! but never new arrivals (`crowd.rs`).
 use crate::{GameWorld, UnitKind, UnitTask};
-use aoe_core::WorldPosition;
+use aoe_core::{EntityId, WorldPosition};
 
 mod around;
 #[path = "collision/bridge.rs"]
@@ -125,6 +125,17 @@ impl GameWorld {
         at: WorldPosition,
         stationary: bool,
     ) -> bool {
+        self.occupied_by(index, at, stationary, |_| true)
+    }
+
+    /// `position_occupied`, by the units `counts` accepts.
+    pub(in crate::game_world) fn occupied_by(
+        &self,
+        index: usize,
+        at: WorldPosition,
+        stationary: bool,
+        counts: impl Fn(EntityId) -> bool,
+    ) -> bool {
         let unit = &self.units[index].state;
         let largest = self.collisions.maximum_radii()[usize::from(unit.kind.is_naval())];
         self.collisions.blocked_in(
@@ -143,7 +154,10 @@ impl GameWorld {
                 });
                 let x = i64::from(at.x) - i64::from(other.position.x);
                 let y = i64::from(at.y) - i64::from(other.position.y);
-                other.hp > 0 && (!stationary || !other.moving) && x * x + y * y < r * r
+                other.hp > 0
+                    && (!stationary || !other.moving)
+                    && x * x + y * y < r * r
+                    && counts(id)
             },
             |_| true,
         )

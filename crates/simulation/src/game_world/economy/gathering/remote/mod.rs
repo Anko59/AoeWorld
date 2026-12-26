@@ -7,7 +7,8 @@
 //! its speed, at the pace this game's walking gatherers take (`WalkPace`). Its walks are not
 //! walked either (B2b): sent to work, it stops where it stands and its first
 //! load also waits for the way there; carrying a load home, it banks it
-//! where it stands. It stays parked at that spot. Watched again (a view at
+//! where it stands. Once that way is over it is set down at its work
+//! (`arrival.rs`) and stays there. Watched again (a view at
 //! unit zoom wakes it), given an order or out of resource, it takes the
 //! ordinary step from where it stands and walks to its work. Like the
 //! unwatched tier, nothing changes without a human seat. Not an exact
@@ -16,6 +17,7 @@
 use super::*;
 use aoe_core::FIXED_SUBUNITS_PER_TILE;
 
+mod arrival;
 mod carried;
 mod destination;
 mod pace;
@@ -29,6 +31,9 @@ pub(crate) use spots::ParkedSpots;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct RemoteTrip {
     pub(crate) due: u64,
+    /// When its timed way to work is over, while its body is not there yet.
+    /// Never after `due`; what it earns does not depend on it.
+    pub(crate) arrives: Option<u64>,
     period: u64,
     /// Excludes the approach and any work already carried into this trip.
     current_period: u64,
@@ -147,6 +152,9 @@ impl GameWorld {
         sink: &mut impl FnMut(&PreparedResourceDepletion<'_>) -> bool,
         changed: &mut Vec<EntityId>,
     ) {
+        if trip.arrives.is_some_and(|at| self.tick.0 >= at) {
+            self.arrive_at_work(id, &mut trip, changed);
+        }
         if self.tick.0 >= trip.due {
             let Some(task) = self.economy.gatherers.get(&id) else {
                 return;
@@ -220,7 +228,7 @@ impl GameWorld {
         self.economy
             .gatherers
             .update_progress(&id, |task| task.remote = Some(trip));
-        self.economy.gatherers.doze_until(id, trip.due);
+        self.economy.gatherers.doze_until(id, trip.visit());
     }
 
     /// The first trip of a villager or fishing ship that works a map
@@ -326,7 +334,6 @@ impl GameWorld {
             });
             self.units[index].state.task = at_work;
         }
-        let unit = self.units[index].state;
         // Spread the discrete piece boundaries over the time of one piece.
         let delay = if spread {
             let piece = work / u64::from(load);
@@ -346,8 +353,17 @@ impl GameWorld {
                 .gatherers
                 .update_progress(&id, |task| task.office_spot = Some(spot));
         }
+        let due = self.tick.0 + delay + way_there + current_period.saturating_sub(walked);
+        let arrives = self
+            .way_to_work(index, to, way_there)
+            .map(|way| (self.tick.0 + delay + way).min(due));
+        if arrives.is_some() {
+            self.units[index].state.task = crate::UnitTask::Moving;
+        }
+        let unit = self.units[index].state;
         let trip = RemoteTrip {
-            due: self.tick.0 + delay + way_there + current_period.saturating_sub(walked),
+            due,
+            arrives,
             current_period,
             first_delivery,
             period: work + walk,
@@ -361,7 +377,7 @@ impl GameWorld {
         self.economy
             .gatherers
             .update_progress(&id, |task| task.remote = Some(trip));
-        self.economy.gatherers.doze_until(id, trip.due);
+        self.economy.gatherers.doze_until(id, trip.visit());
         true
     }
 

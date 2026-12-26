@@ -263,6 +263,7 @@ impl Economy {
             if let Some(trip) = task.remote {
                 hash.update(b"remote trip\0");
                 hash.update(&trip.due.to_le_bytes());
+                hash.update(&trip.arrives.unwrap_or(0).to_le_bytes());
                 hash.update(&[u8::from(trip.first_delivery)]);
                 if trip.short > 0 {
                     hash.update(b"short load\0");

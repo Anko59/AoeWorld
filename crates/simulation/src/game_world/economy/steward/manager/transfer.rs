@@ -9,7 +9,6 @@
 use super::*;
 use crate::game_world::IdMap;
 use crate::game_world::economy::placement::perimeter;
-use aoe_core::ChunkCoord;
 use aoe_map::{LandBucket, RegionReachability};
 
 /// Rings of tiles around the arrival point searched for a clear spot.
@@ -353,8 +352,8 @@ impl GameWorld {
     }
 
     /// Sets the unit at `index` down on the first clear spot at or around
-    /// `at`, as a riding group's members are placed on arrival: its position,
-    /// spatial index, chunk bucket and vision follow. False: no clear spot.
+    /// `at`, as a riding group's members are placed on arrival. False: no
+    /// clear spot.
     fn office_set_down(&mut self, index: usize, at: WorldPosition) -> bool {
         let unit = self.units[index].state;
         let kind = unit.kind;
@@ -376,20 +375,8 @@ impl GameWorld {
         let Some(spot) = spot else {
             return false;
         };
-        let previous = self.units[index].state.position.tile_floor();
-        let stored = &mut self.units[index];
-        stored.state.previous_position = spot;
-        stored.state.position = spot;
-        stored.state.task = crate::UnitTask::Idle;
-        let after = stored.state;
-        self.track_unit_step(after.id, previous, &after);
-        let bucket = ChunkCoord::from_position(spot);
-        if self.units[index].bucket != bucket {
-            self.move_bucket(index, bucket);
-        }
-        if previous != spot.tile_floor() {
-            self.update_unit_vision(after.id);
-        }
+        self.units[index].state.task = crate::UnitTask::Idle;
+        self.set_down(index, spot);
         true
     }
 }

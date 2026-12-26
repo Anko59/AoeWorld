@@ -212,6 +212,7 @@
   {"path": "counters.scout_rides", "label": "Rides scouts chose into the dark", "kind": "effect", "better": "neither"},
   {"path": "counters.scout_failures", "label": "Scout rides given up on the way", "kind": "effect", "better": "neither"},
   {"path": "counters.scout_escapes", "label": "Hits that sent a scout elsewhere", "kind": "effect", "better": "neither"},
+  {"path": "counters.arrived_workers", "label": "Unwatched workers placed at their work when their timed way was over", "kind": "effect", "better": "neither"},
   {"path": "counters.town_recalls", "label": "AI towns recalled by a change in the workforce or a finished house or camp", "kind": "effect", "better": "neither"},
   {"path": "counters.field_rallies", "label": "Remote pursuits using the target ring without a second path search", "kind": "effect", "better": "neither"},
   {"path": "counters.commute_starts", "label": "Distant villager trips timed to an assigned site", "kind": "effect", "better": "neither"},

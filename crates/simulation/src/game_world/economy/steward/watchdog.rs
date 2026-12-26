@@ -74,7 +74,9 @@ impl GameWorld {
                         // A parked approach has a reserved work spot instead of
                         // a route until its first gathering visit starts the trip.
                         use super::super::GatherPhase;
-                        task.phase != GatherPhase::WaitingApproach
+                        // On a trip it waits for its timed way to be over.
+                        task.remote.is_none()
+                            && task.phase != GatherPhase::WaitingApproach
                             && !(task.phase == GatherPhase::Approaching
                                 && (task.office_spot.is_some()
                                     || (task.farm.is_some()
