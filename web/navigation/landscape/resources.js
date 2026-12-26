@@ -83,7 +83,7 @@ const blank = () => ({ cells: [new Map(), new Map()], waiting: new Map(), living
 
 export function initResources(fog, changed = () => {}) {
   // Known nodes by tile, and trees of the map by stand: a cell with a count.
-  const nodes = new Map(), stands = new Map(), spent = new Set();
+  const nodes = new Map(), stands = new Map(), spent = new Set(), incoming = new Set();
   const chart = initChart(changed), work = initWork(() => { if (dirty) changed(); });
   let listed = null, charted = false, book = blank(), width = 1, height = 1, version = 0, stamp = -Infinity, dirty = false;
   // The world and fog switch the book was counted for, and the fog it knows.
@@ -156,11 +156,31 @@ export function initResources(fog, changed = () => {}) {
     }
     yield* recount();
   }
-  function* add(values) {
-    for (let at = 0; at + 4 < values.length; at += 5, yield) {
-      const kind = values[at], x = values[at + 1], y = values[at + 2], key = idKey(values[at + 3], values[at + 4]);
-      if (![kind, x, y].every(Number.isFinite) || nodes.has(key) || (charted && key % 2 === 0)) continue;
-      const node = { kind: Math.min(FISH, kind), x, y, count: spent.has(key) ? 0 : 1, shown: false };
+  // The HUD sends all resident nodes again, even if the last frame has not
+  // finished counting them. Keep one discovery per tile and source across
+  // all pending batches. The borrowed view expires as soon as add returns.
+  function add(values) {
+    const fresh = [];
+    for (let at = 0; at + 4 < values?.length; at += 5) {
+      const high = values[at + 4];
+      if (charted && !(high & PLACED)) continue;
+      const key = idKey(values[at + 3], high);
+      if (nodes.has(key) || incoming.has(key)) continue;
+      const kind = values[at], x = values[at + 1], y = values[at + 2];
+      if (!Number.isFinite(kind) || !Number.isFinite(x) || !Number.isFinite(y)) continue;
+      incoming.add(key);
+      fresh.push(key, kind, x, y);
+    }
+    if (fresh.length) work.add(discover(fresh));
+  }
+  function* discover(fresh) {
+    for (let at = 0; at < fresh.length; at += 4, yield) {
+      const key = fresh[at];
+      incoming.delete(key);
+      // The chart can have taken over since this batch arrived.
+      if (charted && key % 2 === 0) continue;
+      const node = { kind: Math.min(FISH, fresh[at + 1]), x: fresh[at + 2], y: fresh[at + 3],
+        count: spent.has(key) ? 0 : 1, shown: false };
       nodes.set(key, node); book.living += node.count; show(book, node);
     }
   }
@@ -178,6 +198,7 @@ export function initResources(fog, changed = () => {}) {
   }
   return {
     get version() { return version; },
+    get charted() { return charted; },
     // Living nodes, explored or not.
     get size() { return book.living; },
     // Wide views read the coarse cells: they are finer than a quarter of the reach.
@@ -198,15 +219,16 @@ export function initResources(fog, changed = () => {}) {
       dirty = false; stamp = now; version++;
       return true;
     },
-    // Rows of five: kind, x, y and the node id as two halves. The caller may
-    // use its memory again, so the work keeps a copy.
-    add(values) { if (typeof values?.length === 'number') work.add(add(values.slice())); },
+    // Rows of five: kind, x, y and the node id as two halves.
+    add,
     // Ids of nodes that are gone. A snapshot, from `begin` to `complete`, lists
     // them all, so what it leaves out stands again.
-    remove(ids, begin, complete) { work.add(remove(ids.slice(), begin, complete)); },
+    remove(ids, begin, complete) {
+      if (ids.length || begin || complete) work.add(remove(ids.slice(), begin, complete));
+    },
     // The same map may follow, after a reconnect: its chart is asked for again.
     reset() {
-      work.clear(); nodes.clear(); stands.clear(); spent.clear(); listed = null; charted = false; chart.map();
+      work.clear(); incoming.clear(); nodes.clear(); stands.clear(); spent.clear(); listed = null; charted = false; chart.map();
       book = blank(); counted = ''; recounting = revealing = false; version++;
     },
   };
