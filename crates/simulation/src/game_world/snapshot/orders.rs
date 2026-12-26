@@ -95,6 +95,9 @@ impl GameWorld {
                         .insert(id, record.shelter_intent);
                 }
                 result
+            } else if let Some(prey) = record.hunt.filter(|&prey| self.animal(prey).is_some()) {
+                // Before the gather site: one who cuts a carcass has no node there.
+                self.issue_hunt(player, &[id], prey)
             } else if let Some((_, Some(farm))) = record.gather.site() {
                 self.issue_farm(player, id, farm)
             } else if let Some((node, None)) = record.gather.site() {
@@ -120,9 +123,7 @@ impl GameWorld {
                 {
                     task.works_repair = true;
                 }
-                result
-            } else if let Some(animal) = record.hunt {
-                self.issue_hunt(player, &[id], animal)
+                self.restore_build_queue(record, result)
             } else if let Some(target) = record.unit.attack_target {
                 let result = self.issue_attack_in_combat_phase(player, id, target);
                 if result.is_ok() && !grouped.contains(&id) {
@@ -214,6 +215,27 @@ impl GameWorld {
             record.unit.kind == crate::UnitKind::Villager && record.general_order_tick.is_some()
         });
         self.recall_restored_villagers(posted.map(|record| record.unit.id));
+    }
+
+    /// The foundations behind the current one. When that one is refused, the
+    /// first of them that is accepted takes its place.
+    fn restore_build_queue(
+        &mut self,
+        record: &UnitRecord,
+        mut current: Result<(), crate::EconomyError>,
+    ) -> Result<(), crate::EconomyError> {
+        let (id, player) = (record.unit.id, record.unit.player);
+        let mut rest = record.build_queue.as_slice();
+        while current.is_err()
+            && let Some((&next, behind)) = rest.split_first()
+        {
+            current = self.issue_construct(player, &[id], next);
+            rest = behind;
+        }
+        if let Some(task) = self.economy.builders.get_mut(&id) {
+            task.queue.extend_from_slice(rest);
+        }
+        current
     }
 
     /// An accepted attack which was still closing when the game was saved.

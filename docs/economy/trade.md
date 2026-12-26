@@ -26,8 +26,9 @@ Cog rate.
 - Any manual order (move, attack, stop, delete) ends the run. `TradeOrder`
   (right-click an own Market or Dock with traders selected; Python
   `client.trade(unit, building)`) starts it again from that building.
-- A run is not saved: a restored world restarts every trader from its nearest
-  own building (`rebind_trade_units`).
+- A save keeps each run with its load, and a trader without a run stands still
+  after a load (`trade/saved.rs`). A save older than snapshot 89 names no runs:
+  its conversion (`make save-upgrade`) starts every trader again from an own building.
 - Caravan makes Trade Carts and Trade Cogs move 20% faster (DE help text: "Trade Units move +20% faster"),
   through the technology speed rows (`TechTarget::Trade` in `research/generic_effects.rs`).
 

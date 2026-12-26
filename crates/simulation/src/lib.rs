@@ -14,7 +14,8 @@ pub use game_world::civilisation;
 pub use game_world::parallel::meter as parallel_meter;
 pub use game_world::snapshot::{Captured, RestorePhase};
 pub use game_world::snapshot::{
-    STAGE_VERSION, StageApplied, StageBuilding, StageList, StagePlayer, StageUnit, UnitRecord,
+    STAGE_VERSION, StageApplied, StageBuilding, StageList, StagePlayer, StageUnit, TradeRecord,
+    UnitRecord,
 };
 #[cfg(feature = "bench-fixtures")]
 pub use game_world::terrain_fixtures;

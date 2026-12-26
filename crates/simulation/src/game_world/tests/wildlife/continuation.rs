@@ -163,3 +163,38 @@ fn a_hunter_does_not_chase_a_deer_beyond_the_replacement_radius() {
     assert_eq!(w.player_economy(PlayerId(0)).unwrap().stockpile.food, 1);
     assert!(w.unit(worker).unwrap().position.tile_floor().x < 115);
 }
+
+#[test]
+fn a_loaded_game_keeps_the_meat_on_the_ground_and_who_cuts_it() {
+    let (mut saved, worker, attended) = hunting(AnimalKind::Deer, false);
+    let left = saved.spawn_animal(AnimalKind::Deer, at(120, 120)).unwrap();
+    assert!(saved.strike_animal(attended, worker, 100));
+    run(&mut saved, 25);
+    // Dead for less than a second when the game is saved.
+    assert!(saved.strike_animal(left, worker, 100));
+    run(&mut saved, 5);
+    let (cut, whole) = (
+        *saved.animal(attended).unwrap(),
+        *saved.animal(left).unwrap(),
+    );
+    assert!(cut.food_remaining > 0 && whole.food_remaining > 0);
+
+    let mut loaded = world();
+    let snapshot = saved.snapshot([0; 32]).unwrap();
+    loaded
+        .restore_snapshot(&snapshot, [0; 32], &|| false)
+        .unwrap();
+    assert_eq!(loaded.animal(attended), Some(&cut));
+    assert_eq!(loaded.animal(left), Some(&whole));
+    assert_eq!(loaded.hunting_target(worker), Some(attended));
+    // It rots at the same rate, and nobody's body is there for ever.
+    for _ in 0..40 {
+        run(&mut saved, 20);
+        run(&mut loaded, 20);
+        assert_eq!(loaded.animal(left), saved.animal(left));
+    }
+    let food = |w: &GameWorld| w.player_economy(PlayerId(0)).unwrap().stockpile.food;
+    let before = food(&loaded);
+    run(&mut loaded, 1_200);
+    assert!(food(&loaded) > before, "the hunter brings its meat home");
+}

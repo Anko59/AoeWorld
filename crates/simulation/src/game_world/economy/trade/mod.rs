@@ -8,12 +8,13 @@
 //! 0.3) * d + 0.5`, with `d = sqrt(max(0, dx - 5)^2 + max(0, dy - 5)^2)` the
 //! centre-to-centre distance in tiles, `size` the map edge and `w` the unit's
 //! work rate: 0.23 for a Cart and 0.299 for a Cog (AoE2 DE forum "An accurate
-//! formula for trade", measured in the DE client). The run is not saved:
-//! a restored world re-registers its trade units (`rebind_trade_units`).
+//! formula for trade", measured in the DE client). `saved.rs` keeps the runs in a save.
 use crate::game_world::agenda::Phase;
 use crate::{BuildingKind, CarriedResource, EconomyError, GameWorld, UnitKind};
 use aoe_core::{EntityId, PlayerId};
 use std::cmp::Reverse;
+
+mod saved;
 
 /// Ticks between partner searches of a run that has no reachable partner.
 const RETRY_TICKS: u64 = 40;
@@ -154,7 +155,7 @@ impl GameWorld {
         RETRY_TICKS
     }
 
-    /// Start a freshly trained or restored trader shuttling from `home`.
+    /// Start a freshly trained trader shuttling from `home`.
     pub(crate) fn begin_trade(&mut self, unit: EntityId, home: EntityId) {
         self.begin_trade_to(unit, home, None);
     }
@@ -287,28 +288,6 @@ impl GameWorld {
         self.agenda.cancel(Phase::Trade, id);
         if let Some(&index) = self.lookup.get(&id) {
             self.units[index].state.carried = None;
-        }
-    }
-
-    /// A restored world has no runs: every living trader restarts from the
-    /// nearest own building of its kind, or waits for one: its own id is no building.
-    pub(crate) fn rebind_trade_units(&mut self) {
-        let traders: Vec<_> = self
-            .units
-            .iter()
-            .filter(|u| u.state.hp > 0 && u.state.kind.is_trader())
-            .map(|u| {
-                (
-                    u.state.id,
-                    u.state.player,
-                    u.state.kind,
-                    u.state.position.tile_floor(),
-                )
-            })
-            .collect();
-        for (id, player, kind, at) in traders {
-            let home = self.nearest_trade_home(player, kind, at);
-            self.begin_trade(id, home.unwrap_or(id));
         }
     }
 
