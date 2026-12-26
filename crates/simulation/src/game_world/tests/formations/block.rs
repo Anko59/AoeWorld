@@ -3,6 +3,7 @@ use super::*;
 use aoe_core::Formation;
 
 mod forward;
+mod picture;
 mod ranks;
 
 #[test]

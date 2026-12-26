@@ -113,13 +113,22 @@ pub(super) fn start_offset(
     )
 }
 
+/// The least way from one row to the next in a narrow place. The files stand as
+/// close as in the block, so there are more of them, but a column with rows as
+/// tight as that has no room to stop and its men walk into each other.
+const COLUMN_ROW: i32 = 1024;
+
+pub(super) fn row_gap(gap: i32) -> i32 {
+    gap.max(COLUMN_ROW)
+}
+
 pub(super) fn packed(rank: usize, count: usize, files: usize, gap: i32) -> WorldPosition {
     let rows = count.div_ceil(files.max(1));
     let file = rank / rows;
     let row = rank % rows;
     WorldPosition::new(
         (2 * file as i32 - (files as i32 - 1)) * gap / 2,
-        ((rows as i32 - 1) - 2 * row as i32) * gap / 2,
+        ((rows as i32 - 1) - 2 * row as i32) * row_gap(gap) / 2,
     )
 }
 

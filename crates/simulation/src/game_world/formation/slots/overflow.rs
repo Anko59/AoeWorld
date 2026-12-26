@@ -175,6 +175,23 @@ impl Overflow {
         true
     }
 
+    /// Whether an army before this one found `tile` full for such soldiers.
+    pub(super) fn is_full(
+        &self,
+        grounds: &mut Grounds,
+        (player, kind, leader): (PlayerId, UnitKind, Option<EntityId>),
+        tile: TileCoord,
+    ) -> bool {
+        let Some(ground) = grounds.0.get_mut(&(self.goal, self.kind)) else {
+            return false;
+        };
+        let Some(&at) = ground.index.get(&tile_key(tile)) else {
+            return false;
+        };
+        let full = ground.full.get_mut(&(player, kind));
+        full.is_some_and(|full| full.open_from(leader, at) != at)
+    }
+
     /// The next place that is `free` for a soldier of this player and kind, in
     /// the army of this leader; none once the joined ground is used up.
     /// Ground that other armies fill is passed over, however much there is.

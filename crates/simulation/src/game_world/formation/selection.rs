@@ -255,7 +255,7 @@ impl GameWorld {
         };
         let frontier = WorldPosition::from_tile_center(tile).unwrap_or(destination);
         let heading = WorldPosition::new(frontier.x - origin.x, frontier.y - origin.y);
-        let gap = self.formation_gap(ids);
+        let gap = self.block_gap(form, ids);
         let slots: Vec<_> = layout::slots(form, ids.len())
             .into_iter()
             .map(|p| WorldPosition::new(p.x * gap / 1040, p.y * gap / 1040))
@@ -325,6 +325,17 @@ impl GameWorld {
             .filter_map(|unit| aoe_map::LandBucket::for_radius(unit.kind.collision_radius()))
             .max()
             .unwrap_or(aoe_map::LandBucket::Small)
+    }
+
+    /// The ranks of a line fill from the front, so nobody has to pass a comrade
+    /// who stands. In the other formations a late man walks between them.
+    pub(super) fn block_gap(&self, form: Formation, ids: &[EntityId]) -> i32 {
+        let gap = self.formation_gap(ids);
+        if form == Formation::Line {
+            return gap;
+        }
+        let radius = |id| self.units[self.lookup[id]].state.kind.collision_radius();
+        gap + 2 * ids.iter().map(radius).max().unwrap_or(0)
     }
 
     /// Men stand side by side with room for one step between them.

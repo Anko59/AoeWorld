@@ -290,7 +290,7 @@ impl GameWorld {
     }
 
     pub(super) fn layout_formation_leg(&self, ids: &[EntityId], group: &mut Group) {
-        group.gap = self.formation_gap(ids);
+        group.gap = self.block_gap(group.form, ids);
         self.layout_group_slots(group);
         group.direct = self.direct_order(group.anchor, group.destination, group);
     }

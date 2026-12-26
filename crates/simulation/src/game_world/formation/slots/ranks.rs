@@ -62,6 +62,8 @@ impl GameWorld {
         // the army stands round the goal instead of in a thread behind it.
         let mut tries = 4 * group.members.len() + 64;
         let mut last: Option<(i32, i32)> = None;
+        let first = &self.units[self.lookup[&group.members[0].id]];
+        let (player, leader) = (first.state.player, first.formation);
         let mut slots = Vec::with_capacity(who.len());
         for band in &bands {
             let mut want = band.want;
@@ -82,7 +84,8 @@ impl GameWorld {
                     let free = tries > 0 && {
                         tries -= 1;
                         let point = layout::oriented(group.destination, offset, group.heading);
-                        self.place_free(group, band.kind, point, given)
+                        !ground.is_full(shared, (player, band.kind, leader), point.tile_floor())
+                            && self.place_free(group, band.kind, point, given)
                             && (self.slot_reach(band.kind, group.destination, point) == point
                                 || ground.reaches(self, shared, point.tile_floor(), patch))
                     };

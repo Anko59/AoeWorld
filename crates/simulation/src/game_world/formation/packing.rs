@@ -146,7 +146,7 @@ impl GameWorld {
             .map(|m| m.start_offset.y)
             .max()
             .unwrap_or(0);
-        let column = (rows.saturating_sub(1) as i64) * i64::from(group.gap);
+        let column = (rows.saturating_sub(1) as i64) * i64::from(slots::row_gap(group.gap));
         group.form_start = group.progress;
         group.form_distance = if column > i64::from(high - low) + 2 * 1024 {
             group
