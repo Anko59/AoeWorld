@@ -86,10 +86,10 @@
   & #manager-card[data-wide] .manager-card > :not(.mc-header, .mc-count, .mc-go, .mc-up) { display: none; }
   & #manager-card[data-wide] .mc-header { align-items: flex-start; gap: 12px; }
   & #manager-card[data-wide] .mc-title { font-size: 19px; line-height: 1.1; white-space: normal; -webkit-line-clamp: 2; }
-  & #manager-card[data-wide] .mc-role { font-size: 12px; -webkit-line-clamp: 2; }
+  & #manager-card[data-wide] .mc-role { order: -1; font-size: 12px; -webkit-line-clamp: 2; }
   & #manager-card[data-wide] .mc-go { align-self: flex-start; margin-top: auto; }
 
-  & #province-head { min-height: 30px; padding-right: 330px; flex-wrap: nowrap; overflow: hidden; white-space: nowrap; }
+  & #province-head { min-height: 30px; margin-right: 250px; flex-wrap: nowrap; overflow: hidden; white-space: nowrap; }
   & #province-seats { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-template-columns: none; }
   & .seat { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-auto-rows: min-content; align-content: center; justify-items: center; row-gap: 3px; text-align: center; }
   & .seat > * { grid-column: 1; max-width: 100%; }
@@ -99,9 +99,21 @@
   @media (max-width: 1599px) {
     & #manager-card[data-wide] .manager-card { --mc-portrait: 48px; font-size: 11px; }
     & #manager-card[data-wide] .mc-title { font-size: 15px; }
-    & #province-head { padding-right: 250px; min-height: 26px; }
-    & #province-head .chip:not(.ord, .warn) { display: none; }
-    & > #selection-content > #governor-panel { right: 180px; }
+    & #province-head { margin-right: 190px; min-height: 26px; }
+    /* The identity column already names the province. */
+    & #province-head > b, & #province-head .chip:not(.ord, .warn), & .mc-up small { display: none; }
+    & #province-head .chip { font-size: 11px; padding: 1px 6px; }
+    & > #selection-content > #governor-panel { right: 142px; }
+    & #manager-card[data-wide] .mc-role { font-size: 10px; }
+    & .seat > :is(span:not(.seat-face), small, button), & .seat.seat > button { font-size: 10px; }
+    & #province-view .plank { padding: 0 2px; min-height: 17px; }
+    & .seat > small { font-size: 9px; }
+    & .seat { grid-template-columns: 22px minmax(0, 1fr); }
+    & .seat > .seat-face { width: 22px; height: 22px; }
+    & .seat > :not(.seat-face) { font-size: 9px; letter-spacing: -.01em; }
+    & #manager-card[data-wide] .manager-card { gap: 2px; padding-bottom: 32px; }
+    & #manager-card[data-wide] .mc-role { font-size: 9px; }
+    & .mc-up button { height: 17px; font-size: 10px; padding: 0 3px; }
     & #province-seats { grid-auto-flow: row; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; }
     & .seat { grid-template-columns: 26px minmax(0, 1fr); column-gap: 4px; row-gap: 0; justify-items: start; text-align: left; line-height: 1.1; }
     & .seat > .seat-face { grid-row: 1 / span 3; width: 26px; height: 26px; }
@@ -109,6 +121,6 @@
   }
 }
 @media (min-width: 1600px) {
-  #bottom-panel #selection[data-board][data-board][data-view=overview]:not([data-minimized], #_) > #selection-top { top: 38px; }
-  #bottom-panel #selection[data-board][data-board][data-view=overview]:not([data-minimized], #_) > #selection-heading { bottom: 26px; }
+  #bottom-panel #selection[data-board][data-board][data-view=overview]:not([data-minimized], #_):has(#province-view:not([hidden])) > #selection-top { top: 38px; }
+  #bottom-panel #selection[data-board][data-board][data-view=overview]:not([data-minimized], #_):has(#province-view:not([hidden])) > #selection-heading { bottom: 26px; }
 }
