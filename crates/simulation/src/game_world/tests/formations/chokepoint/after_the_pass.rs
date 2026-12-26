@@ -6,7 +6,7 @@ use crate::BuildingKind;
 /// Where the narrow place ends; the goal lies far behind it.
 const EXIT: i32 = 100;
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum Place {
     /// A street four tiles wide between two rows of houses.
     Town,
@@ -98,7 +98,9 @@ fn an_army_is_in_a_line_only_at_the_narrow_place() {
             table.push((place, count, march(place, count)));
         }
     }
-    for (_, count, spell) in &table {
+    for (place, count, spell) in &table {
+        // The street is narrower than any of the armies.
+        assert!(spell.narrow > 0 || *place != Place::Town, "{table:#?}");
         assert!(spell.most_past <= 100, "in a line long after: {table:#?}");
         assert!(spell.early <= 24, "in a line far ahead: {table:#?}");
         assert_eq!(spell.arrived, *count as usize, "{table:#?}");
