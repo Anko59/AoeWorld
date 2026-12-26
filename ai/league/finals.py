@@ -98,6 +98,8 @@ def result(league, row, rows, found):
     poor = rating.versus(rows, bad=True)
     fits = {n: [g["fitness"][i] for g in rows for i, seat in enumerate(g["seats"]) if seat == n] for n in row["ais"]}
     mean = lambda values: round(sum(values) / len(values), 3) if values else 0.0
+    grouped = turns(row) < len(row["ais"])  # most AIs never had a start the old one had: what it would have had there is reckoned
+    old = lambda name: round(mean(fits[name]) - found[name][1], 3) if grouped else mean(fits["reference"])
     ids = sorted((n for n in row["ais"] if n != "reference"), key=lambda n: -found[n][1])
     line = lambda name: {"id": name, "name": league.cards[name]["name"], "author": league.cards[name]["author"]["model"]}
     sides = sorted({a["cut"][2] for a in league.arenas.get("final", [])})
@@ -110,13 +112,14 @@ def result(league, row, rows, found):
                 f"share of the strength of all realms, or {games.LIVED:g} times the average of that over the whole game, if that is more, as for one that is out. Ranges hold for all its AIs together 95 times in 100.",
         "changes": row.get("changes", []),
         "all_starts": [
-            {**line(n), "chance_first": round(found[n][0], 3), "own": mean(fits[n]), "today": mean(fits["reference"]),
+            {**line(n), "chance_first": round(found[n][0], 3), "own": mean(fits[n]), "today": old(n),
              "lead": round(found[n][1], 3), "range": [round(x, 3) for x in found[n][2]], "starts": len(fits[n]),
              "series": len({g["series"] for g in rows}), "stronger_than_today": found[n][2][0] > 0} for n in ids],
         "worst_third_of_starts": [
             {**line(n), "own": round(poor[n]["own"], 3), "today": round(poor[n]["anchor"], 3), "lead": round(poor[n]["lead"], 3),
              "range": [round(x, 3) for x in poor[n]["range"]], "starts": poor[n]["starts"],
              "series": poor[n]["maps"], "stronger_than_today": poor[n]["range"][0] > 0} for n in ids if n in poor and poor[n]["range"][0] is not None],
-        "limits": f"{games.STAGES['ffa20']['seats']} realms on maps of {' or '.join(str(s) for s in sides)} tiles a side for "
+        "limits": (f"Only {turns(row)} AIs share a start, so the old AI's fitness from the same starts is an estimate, and poor starts are "
+                   "compared only for those that shared them with it. " if grouped else "") + f"{games.STAGES['ffa20']['seats']} realms on maps of {' or '.join(str(s) for s in sides)} tiles a side for "
                   f"{games.FINAL_MINUTES} minutes: far smaller and shorter than the games the AIs are meant for.",
     }

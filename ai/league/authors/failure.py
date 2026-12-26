@@ -20,8 +20,8 @@ def earlier(league, title, kind, parents):
     """The AI to learn from: the last one written to the same brief that is out, or the one a job starts from."""
     if kind != "scratch":
         return parents[0]["id"] if parents else None
-    slug = store.slug(title)
-    tried = [c for c in league.cards.values() if c["state"] in ENDED and c["id"].split("_", 2)[-1].startswith(slug)]
+    same = {store.slug(title), store.slug(title + ", more thought")}
+    tried = [c for c in league.cards.values() if c["state"] in ENDED and c["id"].split("_", 2)[-1] in same]
     return max(tried, key=lambda c: c["id"])["id"] if tried else None
 
 
@@ -54,7 +54,7 @@ def told(league, found):
     card = league.cards[found["ai"]]
     ask = f"SELECT result, count(*) FROM orders WHERE player = {found['realm']} AND name = '{found['order']}' GROUP BY 1"
     return (f"\n\nLearn from an earlier try: `{found['ai']}` ({card['name']}) lost game {found['game']} as realm {found['realm']}. There {found['refused']} of its "
-            f"{found['tried']} orders `{found['order']}` were refused, most often as `{found['answer']}`. See for yourself:\n`query {found['game']} \"{ask}\"`\n"
+            f"{found['tried']} orders `{found['order']}` were refused, most often as `{found['answer']}`. See for yourself:\n`tool query {found['game']} \"{ask}\"`\n"
             "Write in NOTES.md what your AI will do otherwise and how large its share of refused ones should be, ask the same of an ordinary practice "
             "game with your own realm's number, and write down what came out. What you do about it, or whether it matters, is yours to find out.")
 

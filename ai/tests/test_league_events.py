@@ -252,12 +252,16 @@ def test_a_final_of_many_plays_few_games_on_a_map_and_groups_share_their_starts(
         if number == 5:
             assert finals.settle(judge) is None, "the second map is not whole"
     assert met["Hills", 0] == met["Coast", 5] == {"p00", "p05", "p10", "p15"} and len(met) == 40
-    assert "after 8 games" in finals.settle(judge) and store.read(store.RESULTS / "final-round-3.json")["chosen"] == "By hand."
+    assert "after 8 games" in finals.settle(judge)
+    told = store.read(store.RESULTS / "final-round-3.json")
+    assert told["chosen"] == "By hand." and "Only 4 AIs share a start" in told["limits"]
+    assert all(abs(line["own"] - line["today"] - line["lead"]) < 2e-3 for line in told["all_starts"]), "no mean of the old AI from other starts"
 
 
 def test_half_of_the_jobs_with_a_failure_behind_them_are_told_of_it(told):
     judge = league.League()
     judge.cards["r3_001_diplomat"] = {**card("r3_001_diplomat"), "state": "dropped"}
+    judge.cards["r3_002_diplomat_and_boom"] = {**card("r3_002_diplomat_and_boom"), "state": "dropped"}  # not of the same brief
     judge.games = [{**game(["r3_001_diplomat", "other"], [2, 1], "ffa20"), "id": "g1"}]
     with gzip.open(store.EVENTS / "g1.tsv.gz", "at") as out:
         out.write("orders\t900\t0\tBuild\tRejectedInvalidPlacement\t1\t4\t\t176\t340\t{}\n" * 30)
@@ -271,6 +275,7 @@ def test_half_of_the_jobs_with_a_failure_behind_them_are_told_of_it(told):
         failure.note(judge, one, made, [parent] if one["kind"] == "improve" else [])
     chosen = [one for one in jobs if "memory" in one]
     assert len(chosen) == len(made["memory"]) == failure.JOBS and sum(one["memory"]["told"] for one in chosen) == failure.JOBS // 2
+    assert {one["memory"]["ai"] for one in chosen} == {"r3_001_diplomat"}
     assert all((one["brief"] != "Win.") == one["memory"]["told"] for one in chosen)
     said = next(one["brief"] for one in chosen if one["memory"]["told"])
     assert "32 of its 32 orders `Build` were refused, most often as `RejectedInvalidPlacement`" in said and "query g1" in said

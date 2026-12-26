@@ -56,7 +56,8 @@ def compare():
     rows = [g for g in rating.counted(league.games) if g["stage"] == RANKED]
     if final:
         rows = finals.played(league, final)
-        print(f"Only the {len(rows)} games of the final since {final['since']}.")
+        print(f"Only the {len(rows)} games of the final since {final['since']}."
+              + (" The lists by starts name only the AIs that shared starts with the old one." if finals.turns(final) < len(final["ais"]) else ""))
         for name, (chance, lead, (low, high)) in finals.standing(league, final, rows).items():
             print(f"  first with {chance:.0%}, {lead:+.3f} over the old AI (all ranges together 95 %: {low:+.3f} to {high:+.3f})  {league.cards[name]['name']}")
     for title, bad in (("All starts:", False), ("Only the worst third of the starts:", True)):
