@@ -62,7 +62,7 @@ export function generalManager(values) {
 
 // label: "role · crew · report · order" as the Abbot and Ranger panels receive it.
 // The main order of the crew heroes that have their own menu (card.js MENUS).
-const GIVE = { Abbot: 'abbot-attach-general' };
+const GIVE = { Abbot: 'abbot-attach-general', Ranger: 'ranger-sweep' };
 export function crewManager(role, label, held) {
   const [, crew, report, order] = label.split(' · ');
   return {
