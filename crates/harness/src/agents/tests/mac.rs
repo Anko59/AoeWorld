@@ -429,7 +429,8 @@ fn a_native_ship_finds_the_game_score_and_the_vm_gets_its_flags() {
 fn linux_fixture() -> Mac {
     let mac = Mac::new();
     mac.stub("make", MAKE);
-    mac.stub("flock", r#"shift; exec "$@""#);
+    mac.stub("flock", r#"[ "$1" != -n ] || shift; shift; exec "$@""#);
+    mac.stub("awk", "echo 9000"); // MB of free memory
     mac
 }
 
@@ -463,9 +464,7 @@ fn the_program_event_names_a_judge_with_the_rules_of_the_branch_or_its_own_build
     let program = |branch_gates: bool| {
         let mut linux = mac.launch(&["program"]);
         linux.env("MAC_OS", "Linux");
-        if branch_gates {
-            linux.env("AOE_BRANCH_GATES", "1");
-        }
+        linux.env("AOE_BRANCH_GATES", if branch_gates { "1" } else { "" });
         let output = linux.output().unwrap();
         assert_eq!(output.status.code(), Some(0), "{output:?}");
         let text = |bytes| String::from_utf8(bytes).unwrap();
@@ -478,10 +477,11 @@ fn the_program_event_names_a_judge_with_the_rules_of_the_branch_or_its_own_build
     }
     assert_eq!(program(true).0, own, "AOE_BRANCH_GATES: the branch's build");
     mac.git(&["branch", "feature"]);
+    let first = judge();
     mac.file("gates/benchmark/rows.json", "[]");
     mac.advance_dev();
     mac.git(&["checkout", "-q", "feature"]);
-    assert_eq!(program(false).0, judge());
+    assert_eq!(program(false).0, first, "the rules are the same");
     mac.git(&["checkout", "-q", "dev"]);
     // Dev changes a rule: the branch runs a judge built from its own rules, not dev's.
     mac.file("crates/harness/src/gates/new.rs", "dev\n");
@@ -490,11 +490,11 @@ fn the_program_event_names_a_judge_with_the_rules_of_the_branch_or_its_own_build
     mac.git(&["checkout", "-q", "feature"]);
     let kept = program(false).0;
     assert!(Path::new(kept.trim_end()).is_file(), "{kept}");
-    assert_ne!(kept, judge(), "dev's judge has other rules");
+    assert_eq!(kept, first, "dev's judge has other rules");
     fs::remove_dir_all(mac.judges()).unwrap();
     let (out, err) = program(false);
     assert_eq!(out, own);
     assert!(err.contains("behind origin/dev on the gates"), "{err}");
-    assert_eq!(mac.read("make").lines().count(), 3, "no judge built for it");
+    assert_eq!(mac.read("make").lines().count(), 2, "no judge built for it");
     assert!(mac.read("judged").is_empty(), "the judge itself never ran");
 }

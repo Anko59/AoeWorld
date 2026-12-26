@@ -1,4 +1,5 @@
 import { set, attribute } from '/interface/dom/update.js';
+import { COMMANDS, GATHER_KINDS, UNLOAD_KINDS } from '/interface/controls/cursors.js';
 import { transportHint } from '/interface/navy/indicators.js';
 // Presentation only; authoritative values and the simulation's movement rule
 // arrive with the four-Hz HUD update. No canvas frame loop or terrain guesses.
@@ -146,13 +147,11 @@ window.aoeOrderPing = (x, y) => {
 export function updateDetails(values) {
   attribute(byId('scene'), 'data-connected', String(values[0] === 1));
   window.aoeBuildings?.resource(values[1] < 0 ? null : { kind: values[1], amount: values[2] });
-  // 15 to 21 are the codes of the full cursor set (#2822).
-  const unload = ['food', 'wood', 'gold', 'stone'][values[3] - 22] ?? '';
-  const cursor = ['', 'gather', 'move', 'forbidden', 'attack', 'hunt', 'gather', 'gather', 'gather', 'gather', 'build', 'garrison', 'board', 'relic-pickup', 'relic-drop'][values[3]] ?? (unload ? 'drop-off' : undefined);
+  const cursor = COMMANDS[values[3]];
   attribute(byId('scene'), 'data-command-cursor', cursor);
   transportHint(cursor === 'board');
-  attribute(byId('scene'), 'data-unload-kind', unload);
-  attribute(byId('scene'), 'data-gather-kind', ['fish', 'forage', 'chop', 'mine'][values[3] - 6] ?? '');
+  attribute(byId('scene'), 'data-gather-kind', GATHER_KINDS[values[3]] ?? '');
+  attribute(byId('scene'), 'data-unload-kind', UNLOAD_KINDS[values[3]] ?? '');
   // GPU backends follow the sprite silhouette; Canvas keeps the
   // contextual gather cursor. The former ground ellipse is no longer drawn.
   attribute(byId('scene'), 'data-hover-mode', byId('playground')?.dataset.hoverMode ?? 'outline');

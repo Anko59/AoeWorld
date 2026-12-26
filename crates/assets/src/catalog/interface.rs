@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 /// Increment when the exported interface selection or crops change.
-pub const VERSION: u8 = 7;
+pub const VERSION: u8 = 8;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct IconSource {
@@ -24,6 +24,14 @@ pub struct Art {
     pub page_height: u16,
 }
 
+/// A mouse cursor's art and the pixel of it that points.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Pointer {
+    #[serde(flatten)]
+    pub art: Art,
+    pub hot: [i32; 2],
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct Interface {
     pub units: BTreeMap<i32, Art>,
@@ -33,6 +41,8 @@ pub struct Interface {
     pub panels: BTreeMap<String, Art>,
     /// Interface family code (`WEST`, `ASIA`, ...) of each civilisation, by roster name.
     pub families: BTreeMap<String, String>,
+    /// The mouse cursors of the game, keyed `<file name>-<size>`.
+    pub cursors: BTreeMap<String, Pointer>,
 }
 
 pub fn unit_icon(dat: &DatFile, id: i32) -> Option<IconSource> {
@@ -54,7 +64,6 @@ const COMMANDS: &[(&str, u32, u32)] = &[
     ("garrison", 51000, 13),
     ("ungarrison", 50721, 2),
     ("attack", 51000, 4),
-    ("build-cursor", 51000, 7),
     ("repair", 50721, 28),
     ("cancel", 50721, 0),
 ];

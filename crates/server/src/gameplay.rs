@@ -318,12 +318,17 @@ impl GameplayService {
             .collect::<BTreeMap<_, _>>();
         let close = unit_zoom || session.ai;
         let limit = aoe_protocol::MAX_ECONOMY_BUILDINGS;
-        let (buildings, more_buildings) =
-            economy::first_buildings(world, sight, region, close, limit);
-        let units = units
-            .iter()
-            .map(|unit| economy::unit_state(world, unit).for_viewer(player))
-            .collect::<Vec<_>>();
+        // A camera that jumps asks for all of this at once.
+        let computer = session.ai;
+        let ((buildings, more_buildings), (scores, (units, queues))) = rayon::join(
+            || economy::first_buildings(world, sight, region, close, limit),
+            || {
+                rayon::join(
+                    || (!computer).then(|| diplomacy::scores::Scores::new(world, &self.slots)),
+                    || fanout::whole_units(world, player, &units),
+                )
+            },
+        );
         let snapshot = GameplayServerMessage::Snapshot {
             revision,
             tick: world.tick(),
@@ -362,8 +367,7 @@ impl GameplayService {
         session.resident_buildings = buildings;
         session.resident_animals = animals;
         session.resident_projectiles = projectiles;
-        let ids = units.iter().map(|u| u.id);
-        session.resident_move_queues = Arc::new(fanout::move_queues(world, player, ids));
+        session.resident_move_queues = Arc::new(queues);
         session.vision_revision = Some(vision_revision);
         let land = world.land_control_seen(player, sight.all);
         let holding_message = economy::holdings::message(&land, revision, world.tick());
@@ -372,7 +376,6 @@ impl GameplayService {
         // whose view it remembers them for.
         let mut initial = vec![snapshot, fog, wildlife, projectile_message, holding_message];
         let had_diplomacy = session.resident_diplomacy.is_some();
-        let scores = (!session.ai).then(|| diplomacy::scores::Scores::new(world, &self.slots));
         session.resident_diplomacy = diplomacy::view(
             world,
             &self.slots,

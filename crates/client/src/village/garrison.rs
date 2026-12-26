@@ -114,17 +114,20 @@ fn drop_off(client: &Client, point: ScreenPoint) -> Option<(&GameplayBuildingSta
     accepts.contains(&true).then_some((b, accepts))
 }
 
-/// The cursor over a drop-off: a basket of the load it takes (22 food, 23 wood, 24 gold,
-/// 25 stone), or walking there. None where a click repairs or does nothing of this.
-pub(super) fn unload_hover(client: &Client, point: ScreenPoint) -> Option<f64> {
+/// What a click on a drop-off does: the load it would take, or none where the workers only walk
+/// there. No answer where a click repairs or does nothing of this.
+pub(super) fn unload_hover(
+    client: &Client,
+    point: ScreenPoint,
+) -> Option<Option<aoe_protocol::ResourceKind>> {
     let (b, accepts) = drop_off(client, point)?;
     let load = super::selection::owned_units(client)
         .find(|unit| unloads(b.kind, accepts, unit))
         .and_then(|unit| unit.carried);
     if let Some(load) = load {
-        return Some(22.0 + f64::from(load.kind as u8));
+        return Some(Some(load.kind));
     }
-    (b.hp == b.max_hp && !construction::builders(client).is_empty()).then_some(2.0)
+    (b.hp == b.max_hp && !construction::builders(client).is_empty()).then_some(None)
 }
 
 /// Every selected villager goes to the drop-off by its own load: one it takes is unloaded there,

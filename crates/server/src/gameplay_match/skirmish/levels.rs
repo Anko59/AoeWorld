@@ -4,7 +4,7 @@ use crate::AiRuntime;
 use aoe_ai::levels::{self, Entry, TODAY};
 
 /// The levels `GET /skirmish` lists, lightest first: nothing unless there are two to
-/// choose from. A seat without a level plays the first.
+/// choose from.
 pub(super) fn choices(list: &'static [Entry]) -> Vec<&'static str> {
     let offered = levels::offered(list);
     if offered.len() < 2 {
@@ -16,6 +16,12 @@ pub(super) fn choices(list: &'static [Entry]) -> Vec<&'static str> {
         .collect()
 }
 
+/// The level a seat without one plays, where there are two to choose from.
+pub(super) fn usual_choice(list: &'static [Entry]) -> Option<&'static str> {
+    let usual = levels::usual(list)?;
+    (!choices(list).is_empty()).then(|| usual.level.name())
+}
+
 /// The AI of each opponent of a new game, or why the request is refused. One without
 /// a level plays the usual AI of this server.
 pub(super) fn requested(
@@ -25,7 +31,7 @@ pub(super) fn requested(
     resuming: bool,
     runtime: AiRuntime,
 ) -> Result<Vec<Option<&'static Entry>>, String> {
-    let usual = levels::usual(list);
+    let usual = levels::usual(list).filter(|entry| entry.id != TODAY);
     let Some(names) = names else {
         let own = !resuming && runtime == AiRuntime::Rust;
         return Ok(vec![usual; if own { opponents } else { 0 }]);

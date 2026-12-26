@@ -51,7 +51,7 @@ a placement also ends every other armed order.
 Selected production buildings show their rally flag in every renderer, even
 without optional flag art or beyond explored terrain. A local pack's original
 hammer and sword cursors indicate construction/repair and hunting/attack;
-authored cursors cover packs without those sheets. Right-clicking a damaged
+packs without those sheets show the browser's own cursors. Right-clicking a damaged
 own building repairs it, charging half its original cost over a full HP bar.
 
 Click the Town Center footprint (or press H to select and center it), then press

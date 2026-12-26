@@ -324,3 +324,22 @@ fn a_tower_hit_does_not_make_nearby_idle_soldiers_charge_the_building() {
     ticks_until(&mut w, 80, |w| w.unit(victim).unwrap().last_hit.is_some());
     assert_eq!(w.unit(helper).unwrap().attack_target, None);
 }
+
+#[test]
+fn a_stance_order_leaves_out_a_soldier_who_fell_before_it_arrived() {
+    use aoe_core::CombatStance;
+    let mut w = world();
+    let ids = [100, 102, 104].map(|x| w.spawn_militia(PlayerId(0), at(x, 100)).unwrap());
+    w.issue_delete(PlayerId(0), &ids[1..2]).unwrap();
+    assert_eq!(w.unit(ids[1]).unwrap().hp, 0, "the corpse is still there");
+    w.issue_stance(PlayerId(0), &ids, CombatStance::StandGround)
+        .unwrap();
+    for id in [ids[0], ids[2]] {
+        assert_eq!(w.unit(id).unwrap().stance, CombatStance::StandGround);
+    }
+    assert!(
+        w.issue_stance(PlayerId(0), &ids[1..2], CombatStance::NoAttack)
+            .is_err(),
+        "an order for the dead alone is still refused"
+    );
+}

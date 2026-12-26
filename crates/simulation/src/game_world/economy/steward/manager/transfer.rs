@@ -15,6 +15,17 @@ use aoe_map::{LandBucket, RegionReachability};
 /// Rings of tiles around the arrival point searched for a clear spot.
 const SET_DOWN_RINGS: i32 = 4;
 
+/// What a search for a town met on its way.
+#[derive(Debug, Default)]
+pub(super) struct TownSearch {
+    /// Tiles it tried to walk to.
+    pub(super) tiles: u64,
+    /// Some town had room.
+    pub(super) room: bool,
+    /// It stopped at a way not known yet; the next look goes on from there.
+    pub(super) pending: bool,
+}
+
 impl GameWorld {
     /// Moves villagers to the nearest other active Steward of the same player
     /// that has room (including reservations for travelling arrivals). Under an
@@ -171,17 +182,23 @@ impl GameWorld {
         candidates: impl Iterator<Item = (EntityId, WorldPosition)>,
         room: impl Fn(EntityId) -> bool,
     ) -> Option<(EntityId, WorldPosition)> {
-        self.nearest_walkable_steward_counted(player, at, candidates, room, &mut 0)
+        self.nearest_walkable_steward_counted(
+            player,
+            at,
+            candidates,
+            room,
+            &mut TownSearch::default(),
+        )
     }
 
-    /// `nearest_walkable_steward`, adding the tiles it tried to `tried`.
+    /// `nearest_walkable_steward`, noting in `search` what it met.
     pub(super) fn nearest_walkable_steward_counted(
         &self,
         player: PlayerId,
         at: WorldPosition,
         candidates: impl Iterator<Item = (EntityId, WorldPosition)>,
         room: impl Fn(EntityId) -> bool,
-        tried: &mut u64,
+        search: &mut TownSearch,
     ) -> Option<(EntityId, WorldPosition)> {
         let mut ranked: Vec<_> = candidates.collect();
         ranked.sort_unstable_by_key(|&(id, center)| (dist2(center, at), id));
@@ -189,6 +206,7 @@ impl GameWorld {
             if !room(id) {
                 continue;
             }
+            search.room = true;
             let preferred = arrival_point(center, at);
             // A blocked corner does not rule out the town. The entry ring
             // is generated only if the preferred approach is unreachable.
@@ -202,9 +220,12 @@ impl GameWorld {
                 .filter_map(|tile| WorldPosition::from_tile_center(tile).ok())
                 .filter(|&spot| home.owns(spot));
             for to in std::iter::once(preferred).chain(alternatives) {
-                *tried += 1;
+                search.tiles += 1;
                 match self.steward_walk_reachability(player, UnitKind::Villager, at, to) {
-                    RegionReachability::Unknown => return None,
+                    RegionReachability::Unknown => {
+                        search.pending = true;
+                        return None;
+                    }
                     RegionReachability::Unreachable => continue,
                     RegionReachability::Connected | RegionReachability::Straight => {
                         return Some((id, to));

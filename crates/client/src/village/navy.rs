@@ -25,12 +25,9 @@ pub(super) fn arm_unload(client: &mut Client) {
     }
 }
 
-pub(super) fn at_pointer(client: &mut Client, point: ScreenPoint, forced_move: bool) -> bool {
-    if forced_move {
-        client.village.unload_cursor = false;
-        return false;
-    }
-    let shore = selected_transport(client).is_some_and(|id| client.units[&id].cargo_count > 0)
+/// Land under the pointer that a loaded Transport Ship would unload onto.
+pub(super) fn shore(client: &Client, point: ScreenPoint) -> bool {
+    selected_transport(client).is_some_and(|id| client.units[&id].cargo_count > 0)
         && crate::playground::game::map::world_at_screen(client, point).is_some_and(|p| {
             crate::playground::game::map::terrain_tile(
                 client,
@@ -38,8 +35,15 @@ pub(super) fn at_pointer(client: &mut Client, point: ScreenPoint, forced_move: b
                 p[1].floor() as i32,
             )
             .is_some_and(|t| t.passable && t.water == aoe_map::WaterKind::None)
-        });
-    if client.village.unload_cursor || shore {
+        })
+}
+
+pub(super) fn at_pointer(client: &mut Client, point: ScreenPoint, forced_move: bool) -> bool {
+    if forced_move {
+        client.village.unload_cursor = false;
+        return false;
+    }
+    if client.village.unload_cursor || shore(client, point) {
         client.village.unload_cursor = false;
         let _ = client.canvas.set_attribute("data-order-mode", "");
         let Some(transport_id) = selected_transport(client) else {

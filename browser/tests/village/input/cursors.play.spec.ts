@@ -22,6 +22,12 @@ test("an enemy inside a friendly shelter keeps the attack cursor and order", asy
     "data-command-cursor",
     "attack",
   );
+  // The pack's art replaces the plain crosshair, which stays behind it.
+  await expect
+    .poll(() =>
+      page.locator("#scene").evaluate((c) => getComputedStyle(c).cursor),
+    )
+    .toMatch(/^url\(.+crosshair$/);
   await page.mouse.click(enemy.x, enemy.y, { button: "right" });
   await expect.poll(() => commands.at(-1)?.[0]).toBe(7);
   expect(commands.at(-1)?.at(-1)).toBe(4);
@@ -41,7 +47,11 @@ test("a completed farm offers work feedback and receives a farm order", async ({
   await page.mouse.move(farm.x, farm.y);
   await expect(page.locator("#scene")).toHaveAttribute(
     "data-command-cursor",
-    "move",
+    "gather",
+  );
+  await expect(page.locator("#scene")).toHaveAttribute(
+    "data-gather-kind",
+    "forage",
   );
   await page.screenshot({
     path: `../.cache/showcase/farm-cursor-${info.project.name}.png`,

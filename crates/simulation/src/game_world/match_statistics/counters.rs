@@ -66,6 +66,10 @@ impl GameWorld {
             .passes
             .visited(crate::game_world::Pass::ClashLooksSkipped);
         counters.insert("clash_looks_skipped".to_owned(), skipped);
+        counters.insert(
+            "building_volleys".to_owned(),
+            self.route_metrics.building_volleys,
+        );
         counters.insert("clash_searches".to_owned(), self.combat.held.clash_searches);
         self.economy.navy.crossings.report(&mut counters);
         counters.insert("naval_weapon_hits".to_owned(), self.naval_weapon_hits());
@@ -190,6 +194,10 @@ impl GameWorld {
         counters.insert("stray_searches".to_owned(), routes.stray_searches);
         counters.insert("stray_misses".to_owned(), routes.stray_misses);
         counters.insert("stray_tiles".to_owned(), routes.stray_tiles);
+        counters.insert("stray_no_way".to_owned(), routes.stray_no_way);
+        counters.insert("stray_no_room".to_owned(), routes.stray_no_room);
+        counters.insert("stray_unknown".to_owned(), routes.stray_unknown);
+        counters.insert("stray_repeats".to_owned(), routes.stray_repeats);
         counters.insert("town_maps".to_owned(), routes.town_maps);
         counters.insert("tree_hires".to_owned(), routes.tree_hires);
         counters.insert("wood_surveys".to_owned(), routes.wood_surveys);
