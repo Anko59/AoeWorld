@@ -42,6 +42,7 @@ test("the admin panel shows the world, its wars, its economy, its realms and the
   await expect(
     panel(page, "The greatest realms").locator("tbody tr").first(),
   ).toContainText("Ashford");
+  await page.getByRole("button", { name: "Fights", exact: true }).click();
   await expect(panel(page, "Largest fights now")).toContainText("in Midland");
   await expect(
     panel(page, "The deadliest wars").locator(".rope").first(),
@@ -87,7 +88,7 @@ test("the admin panel shows the world, its wars, its economy, its realms and the
 test("one moment on the timeline moves every display", async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
   const { view } = await openPanel(page);
-  const track = page.locator(".track svg");
+  const track = page.locator(".track > svg");
   const box = (await track.boundingBox())!;
   await track.click({ position: { x: box.width * 0.35, y: box.height / 2 } });
   await expect(page.locator(".moment")).toContainText("looking back");
@@ -98,6 +99,80 @@ test("one moment on the timeline moves every display", async ({ page }) => {
   await view("Machine");
   await expect(page.locator(".moment")).toContainText("looking back");
   await expect(page.locator(".figure").first()).toContainText("10.0");
+});
+
+test("a click on the map or a name shows the card of the realm", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  const { view } = await openPanel(page);
+  const map = page.getByLabel("The whole world, without fog");
+  const box = (await map.boundingBox())!;
+  // The second realm's town stands at 280, 500 of 1024 tiles.
+  const town = { x: (box.width * 280) / 1024, y: (box.height * 500) / 1024 };
+  await map.click({ position: town });
+  const card = page.locator(".picked");
+  await expect(card).toContainText("A town in Midland");
+  await expect(card).toContainText("Birkhall");
+  await expect(card).toContainText("Franks, Castle Age");
+  await expect(card).toContainText("played by Lowland, heavy");
+  await expect(card).toContainText("killed 400, lost 900");
+  await card.getByRole("button", { name: "Compare" }).click();
+  await expect(page.locator(".card strong")).toContainText(["Birkhall"]);
+  await view("World");
+  await page
+    .locator(".picked")
+    .getByRole("button", { name: "Go there" })
+    .click();
+  await expect(page).toHaveURL(/spectate=1#x=280&y=500/);
+});
+
+test("the wheel comes closer and in the end opens the live map there", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await openPanel(page);
+  const map = page.getByLabel("The whole world, without fog");
+  await map.hover();
+  for (let turn = 0; turn < 9; turn += 1) await page.mouse.wheel(0, -100);
+  await expect(page).toHaveURL(/\/admin\//);
+  for (let turn = 0; turn < 2; turn += 1) await page.mouse.wheel(0, -100);
+  await expect(page).toHaveURL(/spectate=1#x=51\d&y=51\d/);
+});
+
+test("conquests and pacts are told in words, on the timeline and on the map", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await openPanel(page);
+  const story = panel(page, "What happened");
+  await expect(story.locator("li")).toHaveCount(3);
+  await expect(story).toContainText("Ashford killed the king of Eastmere");
+  await expect(story).toContainText(
+    "Cresmoor and Birkhall made a truce until 1:50",
+  );
+  await expect(page.locator(".mark.king title")).toHaveText(
+    /0:58: Ashford killed the king/,
+  );
+  await page.getByRole("button", { name: "Conquest and pacts" }).click();
+  await expect(page.locator(".map-note")).toContainText("truces in green");
+});
+
+test("a thread tells its realm's name, and a click pins it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  const { view } = await openPanel(page);
+  await view("Realms");
+  const threads = page.locator(".threads canvas");
+  const box = (await threads.boundingBox())!;
+  // Five threads: the lowest is the realm that fell.
+  const lowest = { x: box.width / 2, y: box.height * 0.9 };
+  await threads.hover({ position: lowest });
+  await expect(page.locator(".threads .tip")).toContainText("Eastmere");
+  await expect(page.locator(".threads .tip")).toContainText("click to compare");
+  await threads.click({ position: lowest });
+  await expect(page.locator(".thread-name")).toContainText(["Eastmere"]);
 });
 
 test("a missing record leaves its place empty and the others whole", async ({

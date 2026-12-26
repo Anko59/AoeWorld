@@ -19,7 +19,7 @@ function minuteLine(match, rows, at, { width, height, max, format = short, lines
     target && [s('line', { x1: left, x2: right, y1: y(target), y2: y(target), class: 'mean' })],
     [0, 60, 120, 180, 240].filter(t => t <= until).map(t => s('text', { x: x(t), y: bottom + 15, 'text-anchor': t ? 'middle' : 'start', class: 'tick' }, clock(t))),
     lines.map(line => s('path', { d: rows.map((row, i) => { const value = line.value(row); return value == null ? '' : `${i && line.value(rows[i - 1]) != null ? 'L' : 'M'}${x(Math.min(row.t, until)).toFixed(1)} ${y(value).toFixed(1)}`; }).join(''), class: 'line', stroke: line.colour })),
-    lines.length > 1 && lines.map((line, i) => [s('rect', { x: left + 12 + i * 90, y: top + 2, width: 10, height: 10, fill: line.colour }), s('text', { x: left + 27 + i * 90, y: top + 11, class: 'name halo' }, line.name)]),
+    lines.length > 1 && lines.map((line, i) => [s('rect', { x: left + 12 + lines.slice(0, i).reduce((wide, { name }) => wide + name.length * 7.4 + 34, 0), y: top + 2, width: 10, height: 10, fill: line.colour }), s('text', { x: left + 27 + lines.slice(0, i).reduce((wide, { name }) => wide + name.length * 7.4 + 34, 0), y: top + 11, class: 'name halo' }, line.name)]),
     s('line', { x1: x(at * match.minutes), x2: x(at * match.minutes), y1: top, y2: bottom, class: 'now' }));
 }
 
@@ -63,7 +63,7 @@ function waste(match, count) {
 export function machineView(match, { at }) {
   if (!match.server?.length) return h('div', { class: 'view machine' }, h('section', { class: 'panel' }, nothing('The first minute is still being measured.')));
   const minute = at * match.minutes, until = match.last * match.minutes;
-  const rows = match.server.filter(row => row.t <= until + match.minutes), pages = match.client.filter(row => row.t <= until + match.minutes);
+  const rows = match.server.filter(row => row.t <= until + 0.5), pages = match.client.filter(row => row.t <= until + 0.5);
   const then = list => list.findLast(row => row.t <= minute) ?? list[0];
   const now = then(rows.filter(row => row.tps).length ? rows.filter(row => row.tps) : rows), page = then(pages);
   // Behind for ten minutes on end: one slow minute, as after a load, is not falling behind.
@@ -75,7 +75,7 @@ export function machineView(match, { at }) {
     h('div', { class: 'figures' },
       figure(now.tps.toFixed(1), 'ticks a second', late ? `10 is full speed, held until ${clock(late.t)}` : '10 is full speed, held all the time'), figure(`${whole(now.ph[match.phaseNames.indexOf('total')])} ms`, 'for one tick', '100 ms is the limit'),
       figure(short(now.units), 'units', late ? `${short(late.units)} when it fell behind` : 'never fell behind'), figure(`${(now.ai / 60000).toFixed(1)}`, 'processors for the computer players', `${match.realms.filter(realm => !realm.you).length} of them`), now.memory ? figure(gigabytes(now.memory.process / GB), 'memory of the server', `${gigabytes(now.memory.free / GB)} are free on the machine`) : figure(page ? `${whole(page.f[0])} ms` : '–', 'for one picture of your page', page ? `the slowest took ${whole(page.f[2])} ms` : 'no page has reported')),
-    panel('The pace of the game', 'ticks a second; the line is full speed', chart(rows.map(row => (row.tps ? row : { ...row, tps: null })), { max: 12, target: 10, lines: [{ value: row => row.tps, colour: '#2f6596' }] })),
+    panel('The pace of the game', 'ticks a second, 10 at full speed', chart(rows.map(row => (row.tps ? row : { ...row, tps: null })), { max: 12, target: 10, lines: [{ value: row => row.tps, colour: '#2f6596' }] })),
     panel('Units in the world', 'the load on the machine', chart(rows, { lines: [{ value: row => row.units, colour: '#6b4a2a' }] })),
     processors
       ? panel('Processors in use', `of ${processors.cores}`, chart(rows, { format: value => value.toFixed(1), lines: [{ name: 'the machine', value: row => row.processor?.machine, colour: '#8f7d4a' }, { name: 'the server', value: row => row.processor?.process, colour: '#2f6596' }, { name: 'its players', value: row => row.ai / 60000, colour: '#7b4a9c' }] }))

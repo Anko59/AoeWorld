@@ -25,19 +25,27 @@ async function all(ask, paths) {
 }
 
 export const askNow = async ask => ({ now: await ask('/spectate') });
+/** The civilisation of every realm; it never changes in a match. `/spectate` writes the world's number in base sixteen. */
+export async function askCivilisations(ask, world) {
+  const seats = world ? await ask(`/civilisations/match/${BigInt(`0x${world}`)}`).catch(() => []) : [];
+  return { civilisations: new Map(seats.map(({ player, name }) => [player, name])) };
+}
 export const askExtra = (ask, view) => all(ask, EXTRA[view] ?? {});
 export const askHistory = ask => all(ask, {
   ...Object.fromEntries(Object.entries(HISTORY).map(([key, fields]) => [key, `/admin/history?points=${POINTS}&fields=${fields}`])),
   pairs: `/admin/encounters?step=${WAR_TICKS}`, events: '/admin/events', land: '/admin/land',
 });
 
-/** The values of one field on even steps of time: the last known at each step. */
+/** The values of one field on even steps of time, straight between two readings. */
 function even(answer, id, field, steps, tick) {
-  const values = answer?.realms[id]?.[field];
-  let i = -1;
+  const values = answer?.realms[id]?.[field], ticks = answer?.ticks ?? [];
+  let i = 0;
   return Array.from({ length: steps }, (_, step) => {
-    while (values && i + 1 < answer.ticks.length && answer.ticks[i + 1] <= step * tick + tick / 2) i += 1;
-    return values?.[i] ?? 0;
+    const at = step * tick;
+    while (i + 1 < ticks.length && ticks[i + 1] <= at) i += 1;
+    if (!values?.length || ticks[0] > at) return 0;
+    const [here, next] = [values[i] ?? 0, values[i + 1] ?? values[i] ?? 0];
+    return i + 1 < ticks.length ? here + ((next - here) * (at - ticks[i])) / (ticks[i + 1] - ticks[i]) : here;
   });
 }
 const add = (...lists) => lists[0].map((_, i) => lists.reduce((all, list) => all + list[i], 0));
@@ -68,10 +76,10 @@ function machineOf(rows, hz) {
 
 /** `answers`: what `askNow`, `askHistory` and `askExtra` gave, one over the other. */
 export function arrange(answers) {
-  const { now, a, b, c, pairs, events, land, battles, minutes, machine } = answers;
+  const { now, civilisations, a, b, c, pairs, events, land, battles, minutes, machine } = answers;
   const told = a ?? b ?? c, hz = told?.hz ?? 20, end = Math.max(told?.now ?? 0, 60 * hz);
   // Rare numbers of players: the list is the index of every other list.
-  const realms = now.players.map(realmOf).map((realm, index) => ({ ...realm, number: realm.id, id: index }));
+  const realms = now.players.map(realmOf).map((realm, index) => ({ ...realm, civ: civilisations?.get(realm.id), number: realm.id, id: index }));
   const index = new Map(realms.map(realm => [realm.number, realm.id]));
   const tick = end / POINTS, step = tick / hz / 60, steps = POINTS + 1;
   const of = (answer, field) => realms.map(realm => even(answer, realm.number, field, steps, tick));
@@ -90,7 +98,7 @@ export function arrange(answers) {
     war: (pairs?.pairs ?? []).filter(([p, q]) => index.has(p) && index.has(q)).map(([p, q, total, , parts]) => [index.get(p), index.get(q), total, parts ?? [[0, total]]]),
     armies: now.armies.filter(({ player }) => index.has(player)).map(({ player, size, x, y }) => [index.get(player), size, x, y]),
     fights: now.fights.map(({ x, y, fighters, players }) => [x, y, fighters, Object.fromEntries(Object.entries(players).filter(([id]) => index.has(+id)).map(([id, men]) => [index.get(+id), men]))]).sort((p, q) => q[2] - p[2]),
-    events: (events?.events ?? []).filter(known).map(event => ({ ...event, at: at(event.tick), id: index.get(event.id), by: index.get(event.by) })),
+    events: (events?.events ?? []).filter(known).map(event => ({ ...event, at: at(event.tick), until: event.until == null ? undefined : at(event.until), id: index.get(event.id), by: index.get(event.by), with: index.get(event.with) })),
     land: land?.changes.length ? land.changes.map(([when, province, holder]) => [at(when), province, index.get(holder)]) : undefined,
     battles: battles && { largest: battles.battles.map(battleOf), fought: battles.fought },
     work: minutes && minutes.minutes.map(({ tick: when, realms: rows }) => ({ at: at(when), work: rows.reduce((all, { work }) => all.map((men, i) => men + work[i]), Array(7).fill(0)) })),

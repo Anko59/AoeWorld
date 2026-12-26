@@ -3,7 +3,7 @@
 import { start } from './app.js';
 import { ask, realmsNow } from './data.js';
 import { h } from './dom.js';
-import { arrange, askExtra, askGround, askHistory, askNow } from './load.js';
+import { arrange, askCivilisations, askExtra, askGround, askHistory, askNow } from './load.js';
 
 const NOW_MS = 5_000;
 const HISTORY_MS = 60_000;
@@ -33,9 +33,10 @@ export function mount(root) {
     try {
       // The first question asks for the secret where it is needed; the others then have access.
       Object.assign(mine.answers, await askNow(realmsNow));
-      const [ground, history] = await Promise.all([askGround(mine.answers.now.map_hash), askHistory(ask)]);
+      const { map_hash: map, world } = mine.answers.now;
+      const [ground, history, civilisations] = await Promise.all([askGround(map), askHistory(ask), askCivilisations(ask, world)]);
       if (!live()) return;
-      Object.assign(mine.answers, history);
+      Object.assign(mine.answers, history, civilisations);
       const redraw = () => { if (live()) mine.page.update(arrange(mine.answers)); };
       const extra = async view => {
         const answers = await askExtra(ask, view);

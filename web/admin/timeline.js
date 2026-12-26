@@ -2,6 +2,23 @@
 // and the moment all displays show. Drag it, or let the match run again.
 import { arms } from './arms.js';
 import { clamp, clock, h, plot, s, short } from './dom.js';
+import { COLOURS, CROWN, groupOf, happened, words } from './story.js';
+
+/** Conquests and pacts of one step in one mark, the larger the more; a fallen king is a crown. */
+function marks(match, story, now, x, y) {
+  const steps = new Map();
+  for (const event of story) {
+    const key = `${Math.round(event.at)} ${groupOf(event)}`;
+    steps.set(key, [...(steps.get(key) ?? []), event]);
+  }
+  return [...steps].map(([key, events]) => {
+    const [at, group] = key.split(' ');
+    const told = s('title', {}, `${clock(at * match.minutes)}: ${events.slice(0, 6).map(event => words(match, event)).join('; ')}${events.length > 6 ? ` and ${events.length - 6} more` : ''}`);
+    const look = { class: `mark ${group}`, fill: COLOURS[group], opacity: at > now ? 0.3 : null };
+    return group === 'king' ? s('path', { ...look, d: CROWN, transform: `translate(${x(at) - 7} ${y - 6})` }, told)
+      : s('circle', { ...look, cx: x(at), cy: y, r: 2.5 + Math.min(4, Math.sqrt(events.length)) }, told);
+  });
+}
 
 export function timeline(match, state, set) {
   const dead = match.world('losses').map((value, i, all) => (i ? value - all[i - 1] : 0));
@@ -9,9 +26,9 @@ export function timeline(match, state, set) {
   const track = plot((width, height) => {
     const left = 14, right = width - 14, bottom = height - 20, step = (right - left) / match.last;
     const x = i => left + i * step;
-    const rows = new Map();
+    const rows = new Map(), story = happened(match), high = story.length ? 42 : 30;
     const drawing = s('svg', { width, height, class: 'chart' },
-      dead.map((value, i) => s('rect', { x: x(i) - step * 0.36, y: bottom - (value / most) * (bottom - 30), width: step * 0.72, height: (value / most) * (bottom - 30), class: i <= state.at ? 'dead' : 'dead later' }, s('title', {}, `${clock(i * match.minutes)}: ${short(value)} dead in ${match.minutes} minutes`))),
+      dead.map((value, i) => s('rect', { x: x(i) - step * 0.36, y: bottom - (Math.max(0, value) / most) * (bottom - high), width: step * 0.72, height: (Math.max(0, value) / most) * (bottom - high), class: i <= state.at ? 'dead' : 'dead later' }, s('title', {}, `${clock(i * match.minutes)}: ${short(value)} dead in ${+match.minutes.toFixed(1)} minutes`))),
       Array.from({ length: Math.floor((match.last * match.minutes) / 30) + 1 }, (_, i) => s('text', { x: x((i * 30) / match.minutes), y: height - 5, 'text-anchor': 'middle', class: 'tick' }, clock(i * 30))),
       match.falls.map(({ realm, at }) => {
         const row = rows.get(at) ?? 0;
@@ -21,6 +38,7 @@ export function timeline(match, state, set) {
         place.querySelector('title').textContent = `${realm.name} fell at ${clock(at * match.minutes)}`;
         return place;
       }),
+      marks(match, story, state.at, x, 35),
       s('line', { x1: x(state.at), x2: x(state.at), y1: 0, y2: bottom, class: 'now' }), s('circle', { cx: x(state.at), cy: bottom, r: 6, class: 'handle' }));
     const move = event => {
       const box = drawing.getBoundingClientRect();
@@ -34,5 +52,5 @@ export function timeline(match, state, set) {
   return h('footer', { class: 'timeline panel' },
     h('button', { type: 'button', class: 'play', 'aria-label': state.running ? 'Stop' : 'Run the match again', onclick: () => set({ running: !state.running, at: !state.running && state.at === match.last ? 0 : state.at }) }, state.running ? '❚❚' : '▶'),
     h('div', { class: 'moment' }, h('b', {}, clock(state.at * match.minutes)), h('span', {}, state.at === match.last ? 'now' : 'looking back')), track,
-    h('p', { class: 'legend' }, 'Bars: the dead. Shields: realms that fell.'));
+    h('p', { class: 'legend' }, 'Bars: the dead. Shields: realms that fell.', happened(match).length > 0 && ' Brown: towns taken. Crowns: kings killed. Green: pacts.'));
 }

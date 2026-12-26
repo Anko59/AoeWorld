@@ -47,7 +47,7 @@ export function lineChart(lines, { width, height, minutes, at, format = short, m
   return s('svg', { width, height, class: 'chart' },
     gridLines({ y, max, left, right, format }),
     timeAxis({ x, last, minutes, top, bottom, at }),
-    lines.map(line => s('path', { d: path(line.values), class: line.quiet ? 'line quiet' : 'line', stroke: line.quiet ? null : line.realm?.colour ?? line.colour, 'stroke-dasharray': line.dash })),
+    lines.map(line => s('path', { d: path(line.values), class: line.quiet ? 'line quiet' : 'line', stroke: line.quiet ? null : line.realm?.ink ?? line.colour, 'stroke-dasharray': line.dash })),
     labels && named.map((line, i) => [
       line.realm ? arms(line.realm, 13, { x: right + 8, y: ends[i] - 8 }) : s('rect', { x: right + 8, y: ends[i] - 5, width: 10, height: 10, fill: line.colour }),
       s('text', { x: right + 26, y: ends[i] + 4, class: line.realm?.you ? 'name you' : 'name' }, line.realm?.name ?? line.name),

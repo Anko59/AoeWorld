@@ -17,7 +17,9 @@ const history = (fields: string[]) => ({
           field,
           // The fifth realm falls after an hour.
           ticks.map((_, step) =>
-            i === 4 && step > 30 ? 0 : (step + 1) * (10 - i),
+            i === 4 && step > 30 && !["kills", "losses"].includes(field)
+              ? 0
+              : (step + 1) * (10 - i),
           ),
         ]),
       ),
@@ -54,6 +56,7 @@ const realm = (name: string, i: number) => ({
 
 const now = {
   side: 1024,
+  world: "0000000000001234",
   map_hash: "0011223344556677",
   players: names.map(realm),
   armies: [{ general: 9, player: 1, size: 80, x: 300, y: 500 }],
@@ -92,6 +95,11 @@ const measured = Array.from({ length: 120 }, (_, i) => ({
 /** Every answer by its path; the query decides the fields of the history. */
 export const answers: Record<string, (query: URLSearchParams) => unknown> = {
   "/spectate": () => now,
+  // The same world as above: this route counts in tens.
+  "/civilisations/match/4660": () => [
+    { player: 1, civilisation: 1, name: "Britons" },
+    { player: 4, civilisation: 2, name: "Franks" },
+  ],
   "/admin/history": (query) => history(query.get("fields")!.split(",")),
   "/admin/encounters": () => ({
     pairs: [
@@ -120,7 +128,16 @@ export const answers: Record<string, (query: URLSearchParams) => unknown> = {
   "/admin/events": () => ({
     events: [
       { tick: 20 * MINUTE, kind: "age", id: 1, age: 1 },
+      { tick: 50 * MINUTE, kind: "seat", id: 13, by: 1, x: 820, y: 500 },
+      { tick: 58 * MINUTE, kind: "king", id: 13, by: 1, x: 820, y: 500 },
       { tick: 60 * MINUTE, kind: "defeat", id: 13, by: 1 },
+      {
+        tick: 80 * MINUTE,
+        kind: "truce",
+        id: 7,
+        with: 4,
+        until: 110 * MINUTE,
+      },
     ],
   }),
   "/admin/land": () => ({

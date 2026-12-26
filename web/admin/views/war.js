@@ -96,7 +96,7 @@ function made(match, at, count) {
 
 function deaths(match, at, width, height) {
   const total = match.world('losses');
-  const rate = total.map((value, i) => (i ? (value - total[i - 1]) / match.minutes : 0));
+  const rate = total.map((value, i) => (i ? Math.max(0, value - total[i - 1]) / match.minutes : 0));
   const left = 46, bottom = height - 22, top = 8, max = ceiling(Math.max(...rate));
   const x = i => left + ((width - left - 10) * i) / match.last, y = value => bottom - ((bottom - top) * value) / max;
   return s('svg', { width, height, class: 'chart' }, gridLines({ y, max, left, right: width - 10, parts: 2 }),

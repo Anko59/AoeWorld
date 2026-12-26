@@ -1,5 +1,5 @@
 // The match as the displays read it: realms and their measures through time.
-import { sum } from './dom.js';
+import { inked, light, sum } from './dom.js';
 
 /** Colours of the strongest, apart for eyes that confuse red and green; the game gives the others theirs. */
 const LEADERS = ['#a8322a', '#2f7d6b', '#c78a12', '#7b4a9c', '#c4622d', '#4f7f1f', '#b0417a', '#6b4a2a', '#4a6f8f', '#8f7d1a'];
@@ -10,12 +10,13 @@ export function readMatch(data) {
   const order = [...realms].filter(realm => !realm.you).sort((a, b) => series.tiles[b.id][last] - series.tiles[a.id][last]);
   order.forEach((realm, i) => { realm.colour ??= LEADERS[i] ?? `hsl(${(realm.id * 137.5) % 360} 34% 42%)`; });
   for (const realm of realms) if (realm.you) realm.colour ??= '#2f62d8';
+  for (const realm of realms) Object.assign(realm, { light: light(realm.colour), ink: inked(realm.colour) });
   const of = (name, realm, at) => series[name][realm.id][at] ?? 0;
   const world = name => Array.from({ length: n }, (_, i) => sum(series[name].map(values => values[i])));
   const best = (name, at, count) => [...realms].sort((a, b) => of(name, b, at) - of(name, a, at)).slice(0, count);
   /** When each fallen realm gave up, or lost its last man. */
   const falls = realms.flatMap(realm => {
-    const told = data.events?.find(event => event.kind === 'defeat' && event.id === realm.id);
+    const told = data.events?.find(event => ['defeat', 'kingdom'].includes(event.kind) && event.id === realm.id);
     if (told) return [{ realm, at: Math.min(last, Math.round(told.at)), by: realms[told.by] }];
     const pop = series.pop[realm.id];
     if (realm.alive || pop[last] > 0) return [];

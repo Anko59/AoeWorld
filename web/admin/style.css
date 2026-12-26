@@ -16,6 +16,7 @@
 .overseer nav button { padding: 9px 26px 8px; border: 1px solid var(--edge); border-bottom: 0; background: #2a190f; color: var(--cream-soft); font: 600 16px var(--font-heading); letter-spacing: .04em; border-radius: 4px 4px 0 0; }
 .overseer nav button:hover { color: #fff; background: #3b2415; }
 .overseer nav button[aria-current] { background: var(--paper); color: var(--ink); }
+.overseer .ways { display: flex; gap: 8px; }
 .overseer .back { padding: 7px 16px; border: 2px outset var(--edge); background: linear-gradient(#6d4d2a, #3f2a14); color: var(--cream); font-weight: 700; }
 .overseer main { min-height: 0; }
 
@@ -60,6 +61,7 @@
 .overseer .map { position: relative; flex: 1; min-height: 0; }
 .overseer .world-map { display: block; cursor: crosshair; }
 .overseer .atlas .seg { position: absolute; left: 18px; bottom: 18px; box-shadow: 0 2px 6px #000a; }
+.overseer .map-note small { display: block; color: var(--cream-soft); font-size: 13px; }
 .overseer .map-note { position: absolute; left: 18px; top: 16px; padding: 3px 10px; background: #1b120ac7; color: var(--cream); }
 .overseer .tip { position: absolute; left: 0; top: 0; padding: 5px 10px; background: #0d0905eb; border: 1px solid var(--edge); color: var(--cream); pointer-events: none; white-space: nowrap; }
 .overseer .figures { grid-column: 2 / -1; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
@@ -162,3 +164,24 @@
 .overseer .legend { position: absolute; left: 192px; top: 9px; font-size: 13px; color: var(--ink-soft); }
 .overseer .nothing { display: grid; place-items: center; color: var(--ink-soft); font-style: italic; }
 .overseer .waiting { place-self: center; grid-row: 2; font-size: 22px; color: var(--cream); text-align: center; }
+.overseer .store.light { color: #22150b; text-shadow: 0 0 2px #fff8; }
+.overseer .tip .arms { margin-right: 4px; }
+.overseer .plot .tip { inset: 0 auto auto 0; z-index: 2; }
+.overseer .plot .thread-line { position: absolute; inset: auto; border: 1.5px solid #1b120a; pointer-events: none; }
+.overseer .plot .thread-name { position: absolute; inset: auto; left: 0; display: flex; align-items: center; gap: 5px; height: 22px; padding: 0; border: 0; background: none; color: var(--ink); font-weight: 700; white-space: nowrap; overflow: hidden; }
+.overseer .mark { stroke: #2a1c0e; stroke-width: .8; }
+.overseer .chronicle { flex: 1; display: grid; align-content: space-around; list-style: none; font-size: 16px; }
+.overseer .chronicle li { display: grid; grid-template-columns: 42px auto minmax(0, 1fr) auto; gap: 9px; align-items: center; }
+.overseer .chronicle time { font: 600 16px var(--font-heading); }
+.overseer :is(.chronicle, .thing) button { padding: 3px 13px; border: 1px solid #3a2716; background: linear-gradient(#7a5a32, #4a3218); color: var(--cream); font-weight: 700; }
+.overseer .world .picked { grid-row: 2 / 4; }
+.overseer .thing { display: flex; align-items: center; gap: 8px; padding: 2px 4px 9px; font-size: 18px; }
+.overseer .thing button { font-size: 15px; }
+.overseer .thing b { white-space: nowrap; }
+.overseer .thing button:first-of-type { margin-left: auto; }
+.overseer .picked .card { border: 0; padding: 4px; background: none; outline: 0; font-size: 16px; }
+.overseer .picked .card p { font-size: 15px; }
+.overseer .enemies { padding: 8px 4px 0; font-size: 16px; }
+.overseer .enemies ul { list-style: none; }
+.overseer .enemies li { display: flex; justify-content: space-between; padding: 2px 0; }
+.overseer.beside { display: block; position: absolute; right: 12px; top: 70px; width: 400px; min-width: 0; height: auto; padding: 0; background: none; z-index: 5; }

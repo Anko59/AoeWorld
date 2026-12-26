@@ -31,6 +31,14 @@ export function short(value) {
 
 /** Minutes of game time as 3:54. */
 export const clock = minutes => `${Math.floor(minutes / 60)}:${String(Math.floor(minutes % 60)).padStart(2, '0')}`;
+const parts = colour => (colour.match(/^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/) ?? []).slice(1).map(Number);
+/** Whether dark writing reads better on this colour. */
+export function light(colour) {
+  const [r, g, b] = parts(colour);
+  return r * 0.299 + g * 0.587 + b * 0.114 > 150;
+}
+/** The colour as a line on parchment: a light one gets a darker tone of itself. */
+export const inked = colour => (light(colour) ? `rgb(${parts(colour).map(part => Math.round(part * 0.62)).join(',')})` : colour);
 export const sum = list => list.reduce((total, value) => total + (value ?? 0), 0);
 /** `part` of `all` in hundredths; nothing of nothing is nothing. */
 export const percent = (part, all) => (all ? (100 * part) / all : 0);

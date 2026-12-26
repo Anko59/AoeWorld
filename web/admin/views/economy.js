@@ -6,8 +6,7 @@ import { squares } from '../charts/treemap.js';
 import { names } from '../charts/names.js';
 import { ceiling, h, nothing, panel, plot, s, short, sum, whole } from '../dom.js';
 import { agesChart, workChart } from './ages.js';
-
-export const GOODS = [['food', 'Food', '#b04a38'], ['wood', 'Wood', '#7d5a33'], ['gold', 'Gold', '#d3a01f'], ['stone', 'Stone', '#7f8890']];
+import { GOODS } from './card.js';
 
 const perMinute = (match, values) => values.map((_, i) => sum(values.slice(Math.max(0, i - 2), i + 1)) / (Math.min(i + 1, 3) * match.minutes));
 const income = (match, realm, at) => sum(GOODS.map(([key]) => sum(match.series[key][realm.id].slice(Math.max(0, at - 4), at + 1)))) / (5 * match.minutes);
@@ -33,7 +32,7 @@ function workers(match, at, width, height) {
 function stores(match, at, width, height) {
   const items = match.realms.map(realm => ({ realm, value: match.of('stock', realm, at) }));
   return h('div', { class: 'stores', style: `width:${width}px;height:${height}px` }, squares(items, width, height).filter(({ w, h: high }) => w > 2 && high > 2).map(({ realm, value, x, y, w, h: high }) =>
-    h('div', { class: 'store', style: `left:${x}px;top:${y}px;width:${w - 2}px;height:${high - 2}px;background-color:${realm.colour}`, title: `${realm.name}: ${whole(value)}` }, w > 74 && high > 34 && [arms(realm, 16), h('b', {}, realm.name), high > 50 && h('span', {}, short(value))])));
+    h('div', { class: realm.light ? 'store light' : 'store', style: `left:${x}px;top:${y}px;width:${w - 2}px;height:${high - 2}px;background-color:${realm.colour}`, title: `${realm.name}: ${whole(value)}` }, w > 74 && high > 34 && [arms(realm, 16), h('b', {}, realm.name), high > 50 && h('span', {}, short(value))])));
 }
 
 export function economyView(match, { at }) {

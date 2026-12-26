@@ -1,7 +1,9 @@
 // First view: the world, its greatest realms, the wars and the fights of now.
 import { arms } from '../arms.js';
 import { lineChart } from '../charts/lines.js';
-import { clock, h, panel, percent, plot, short, sum, whole } from '../dom.js';
+import { clock, h, nothing, panel, percent, plot, short, sum, whole } from '../dom.js';
+import { happened, words } from '../story.js';
+import { pickedCard } from './card.js';
 import { LENSES, provinceAt, worldMap } from './map.js';
 
 const figure = (value, label, note) => h('div', { class: 'figure' }, h('b', {}, value), h('span', {}, label), note && h('small', {}, note));
@@ -55,15 +57,34 @@ export function fightsNow(match, count, { go, ground }) {
   }));
 }
 
+const NOTES = {
+  land: (match, at) => (match.land ? `Who holds each province at ${at}.` : 'Each province in the colour of the realm with most towns in it.'),
+  armies: () => 'Every army with a General; the larger, the more men.',
+  fights: () => 'Where men fight now; the brighter, the more fighters.',
+  size: (_, at) => `Land held at ${at}: the larger the disc, the more land.`,
+  story: (_, at) => `Until ${at}: towns taken in the last half hour, truces in green, allies in blue.`,
+};
+
+/** The latest conquests and pacts before the moment that is looked at. */
+function chronicle(match, at, count, { go }) {
+  const told = happened(match).filter(event => event.at <= at + 0.5).slice(-count).reverse();
+  if (!told.length) return nothing('No town was taken and no pact was made yet.');
+  return h('ol', { class: 'chronicle' }, told.map(event => h('li', {}, h('time', {}, clock(event.at * match.minutes)), arms(match.realms[event.by ?? event.with ?? event.id], 18), h('span', {}, words(match, event)),
+    event.x !== undefined && h('button', { type: 'button', onclick: () => go(event.x, event.y) }, 'Go'))));
+}
+
 export function worldView(match, state, tools) {
-  const map = worldMap(match, state, tools);
-  const lenses = h('div', { class: 'seg' }, LENSES.map(([key, label]) => h('button', { type: 'button', 'aria-pressed': String(state.lens === key), onclick: () => tools.set({ lens: key }) }, label)));
+  const map = worldMap(match, state, tools), at = clock(state.at * match.minutes);
+  const story = happened(match).length > 0;
+  const lenses = h('div', { class: 'seg' }, LENSES.filter(([key]) => key !== 'story' || story).map(([key, label]) => h('button', { type: 'button', 'aria-pressed': String(state.lens === key), onclick: () => tools.set({ lens: key }) }, label)));
   const leaders = match.best('tiles', state.at, 8);
+  const table = panel('The greatest realms', 'by the land they hold', greatest(match, state.at, 10, realm => tools.set({ picked: { id: realm.id, kind: 'land', x: realm.tcs[0]?.[0], y: realm.tcs[0]?.[1] } })));
+  const land = panel('Land through time', 'tiles held', plot((width, height) => lineChart(leaders.map(realm => ({ realm, values: match.series.tiles[realm.id] })), { width, height, minutes: match.minutes, at: state.at })));
+  const fights = panel('Largest fights now', 'men fighting', fightsNow(match, 7, tools));
+  const last = story && state.lens !== 'fights' ? panel('What happened', 'towns, kings and pacts', chronicle(match, state.at, 9, tools)) : fights;
   return h('div', { class: 'view world' },
-    h('section', { class: 'panel atlas' }, map.box, lenses, h('p', { class: 'map-note' }, state.lens === 'size' ? `Land held at ${clock(state.at * match.minutes)}: the larger the disc, the more land.` : state.lens === 'land' ? match.land ? `Who holds each province at ${clock(state.at * match.minutes)}.` : 'Each province in the colour of the realm with most towns in it.' : state.lens === 'armies' ? 'Every army with a General; the larger, the more men.' : 'Where men fight now; the brighter, the more fighters.')),
+    h('section', { class: 'panel atlas' }, map.box, lenses, h('p', { class: 'map-note' }, NOTES[state.lens](match, at), h('small', {}, 'Scroll to come closer; closest opens the live map. Click for a card.'))),
     figures(match, state.at),
-    panel('The greatest realms', 'by the land they hold', greatest(match, state.at, 10, tools.compare)),
-    panel('Land through time', 'tiles held', plot((width, height) => lineChart(leaders.map(realm => ({ realm, values: match.series.tiles[realm.id] })), { width, height, minutes: match.minutes, at: state.at }))),
-    panel('The deadliest wars', 'killed by each side since the start', tugs(match.warsAt(state.at), 9)),
-    panel('Largest fights now', 'men fighting', fightsNow(match, 7, tools)));
+    state.picked ? [pickedCard(match, { ...state.picked, place: state.picked.x === undefined ? undefined : provinceAt(match, tools.ground, state.picked.x, state.picked.y) }, state.at, { close: () => tools.set({ picked: null }), go: state.picked.x === undefined ? null : tools.go, compare: tools.compare }), land, last]
+      : [table, land, panel('The deadliest wars', 'killed by each side since the start', tugs(match.warsAt(state.at), 9)), last]);
 }
