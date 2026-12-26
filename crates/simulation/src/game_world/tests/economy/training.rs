@@ -285,6 +285,7 @@ fn roster_links_every_queue_to_the_combat_row_for_its_wire_code() {
             UnitKind::Governor => 2,
             UnitKind::Captain
             | UnitKind::Merchant
+            | UnitKind::King
             | UnitKind::Pioneer
             | UnitKind::TrebuchetUnpacked => 0,
             _ => 1,

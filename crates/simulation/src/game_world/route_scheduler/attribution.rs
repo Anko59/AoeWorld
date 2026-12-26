@@ -57,6 +57,7 @@ fn category(kind: UnitKind) -> usize {
             | UnitKind::Ranger
             | UnitKind::Captain
             | UnitKind::Merchant
+            | UnitKind::King
             | UnitKind::Pioneer
             | UnitKind::Chancellor
             | UnitKind::Marshal

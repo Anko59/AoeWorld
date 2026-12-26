@@ -49,6 +49,7 @@ pub fn convertible_unit(kind: UnitKind, researched: TechMask) -> bool {
         | UnitKind::Ranger
         | UnitKind::Captain
         | UnitKind::Merchant
+        | UnitKind::King
         | UnitKind::Pioneer
         | UnitKind::Chancellor
         | UnitKind::Marshal
