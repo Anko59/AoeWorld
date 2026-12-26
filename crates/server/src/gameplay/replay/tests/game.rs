@@ -54,3 +54,31 @@ fn a_running_game_is_followed_to_its_last_mark_and_then_to_its_end() {
     }
     assert_eq!(reader.step(23).unwrap().err(), Some(Progress::Ended));
 }
+
+/// Playing can begin at any tick, also between two marks, with every order from there on.
+#[test]
+fn a_reader_passes_over_the_steps_before_a_tick() {
+    let folder = tempfile::tempdir().unwrap();
+    let marks = Marks {
+        reached_every: 10,
+        hash_every: 20,
+    };
+    let mut game = GameRecorder::create(folder.path(), header(), marks).unwrap();
+    for tick in 5..23 {
+        game.stepped(tick, Vec::new(), &view(tick as u16), || [tick as u8; 32])
+            .unwrap();
+    }
+    game.end(23).unwrap();
+    for from in [6, 10, 13, 22] {
+        let mut reader = GameReader::open(folder.path()).unwrap();
+        let at = reader.skip_to(from).unwrap().unwrap();
+        assert_eq!(at.views, Some(view(from as u16 - 1)));
+        for tick in from..23 {
+            let played = reader.step(tick).unwrap().ok().unwrap();
+            assert_eq!(played.views, Some(view(tick as u16)), "from {from}");
+        }
+        assert_eq!(reader.step(23).unwrap().err(), Some(Progress::Ended));
+    }
+    let mut reader = GameReader::open(folder.path()).unwrap();
+    assert!(reader.skip_to(24).unwrap().is_none());
+}

@@ -191,6 +191,10 @@ building with red ground under it is refused locally. Escape or
 right-click cancels placement. Right-click a foundation to resume construction,
 or a completed Farm to assign its first selected villager as farmer.
 
+With a Farm chosen, hold **Shift** over an own Town Center or Mill: the preview jumps to
+the best free place around it, by the rule Stewards use (`crates/core/src/fields`). Each
+click lays one farm and the next place follows; red says that no room is left.
+
 **War camps.** One click lays out a group of ordinary buildings, each with its own
 building order; what does not fit is left out and the rest stands as drawn. The game's
 own camp mixes the military buildings with a house for each, 5 to 100 at a time.

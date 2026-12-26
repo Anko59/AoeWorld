@@ -12,6 +12,7 @@ impl CollisionIndex {
                 + cells.bodies.iter().map(vector).sum::<usize>();
         }
         bytes
+            + self.owners.storage_bytes()
             + self
                 .stamps
                 .iter()

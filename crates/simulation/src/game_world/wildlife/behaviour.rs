@@ -2,7 +2,7 @@ use super::{
     AnimalKind, AnimalTask, StoredAnimal, Wildlife, WildlifeStats, cell, distance, radius,
 };
 use crate::GameWorld;
-use crate::game_world::{IdList, IdTree};
+use crate::game_world::IdTree;
 use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, WorldPosition};
 use std::collections::BTreeSet;
 
@@ -249,14 +249,14 @@ impl GameWorld {
 }
 
 impl GameWorld {
-    /// Living wolves hunting a unit of `victims`, from the engaged set.
-    pub(crate) fn wolves_hunting(&self, victims: &IdList) -> Vec<(EntityId, EntityId)> {
+    /// Every living wolf after a unit, with that unit, from the engaged set.
+    pub(crate) fn wolves_hunting(&self) -> Vec<(EntityId, EntityId)> {
         self.wildlife
             .engaged
             .iter()
             .filter_map(|id| self.animal(*id))
             .filter(|a| a.kind == AnimalKind::Wolf && a.hp > 0)
-            .filter_map(|a| a.target.filter(|t| victims.contains(t)).map(|t| (a.id, t)))
+            .filter_map(|a| a.target.map(|victim| (a.id, victim)))
             .collect()
     }
 }
