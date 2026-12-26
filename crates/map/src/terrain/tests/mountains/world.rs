@@ -70,24 +70,35 @@ fn crests_and_cliff_faces_leave_the_same_routes_and_town_sites() {
     }
     assert!(levels.len() >= 6 && ramps > 2_000, "{levels:?}, {ramps}");
     assert!(cliffs > 10, "{cliffs}");
-    let from = TileCoord::new(32, 96);
-    let to = TileCoord::new(159, 96);
-    let path = find_path(&region, from, to, 40_000);
-    assert!(matches!(path, MovementOutcome::Path(_)));
     assert!(blocked > 0, "no mountain in nine chunks");
     assert!(blocked * 8 < 9 * 32 * 32, "{blocked} tiles under mountains");
-    let (MovementOutcome::Path(open), MovementOutcome::Path(way)) =
-        (path, find_path(&world, from, to, 40_000))
-    else {
-        panic!("mountains close the way");
+    // Mountains stand in the way of some routes. None is cut off, and all
+    // together cost at most a hundredth more than without them.
+    let ends = |x: i32| {
+        (40..156)
+            .step_by(12)
+            .map(move |y| TileCoord::new(x, y))
+            .filter(|&at| {
+                [&region, &world]
+                    .iter()
+                    .all(|map| map.tile_at(at).is_some_and(|tile| tile.passable))
+            })
+            .collect::<Vec<_>>()
     };
-    // The way around the summits costs at most a tenth more.
-    assert!(
-        way.cost * 10 <= open.cost * 11,
-        "{} for {}",
-        way.cost,
-        open.cost
-    );
+    let (mut routes, mut before, mut after) = (0, 0, 0);
+    for (from, to) in ends(34).into_iter().zip(ends(157).into_iter().rev()) {
+        let MovementOutcome::Path(open) = find_path(&region, from, to, 40_000) else {
+            panic!("{from:?} to {to:?} is closed without mountains");
+        };
+        let MovementOutcome::Path(way) = find_path(&world, from, to, 40_000) else {
+            panic!("mountains close the way from {from:?} to {to:?}");
+        };
+        routes += 1;
+        before += open.cost;
+        after += way.cost;
+    }
+    assert!(routes >= 5, "{routes} routes");
+    assert!(after * 100 <= before * 101, "{after} for {before}");
 }
 
 #[test]
@@ -105,10 +116,44 @@ fn corners_survive_chunk_edges_reverse_point_order_and_independent_workers() {
             .unwrap()
             .unwrap();
         assert_eq!(surface.tile, *sample);
+        assert_eq!(
+            worker.raster_surface_with_cancel(at, &|| false).unwrap(),
+            Some(RasterSurface::from(&surface))
+        );
     }
     assert_eq!(
         world.landscape_chunk_with_cancel(2, 1, &|| true),
         Err(EnvironmentPageError::Cancelled)
+    );
+}
+
+#[test]
+fn high_country_has_a_town_clearing_and_the_atlas_picks_level_ground() {
+    let world = high_country().with_world_latitudes();
+    let centre = (world.width_tiles() - 1) / 2;
+    for y in centre - 2..=centre + 2 {
+        for x in centre - 2..=centre + 2 {
+            let at = TileCoord::new(x, y);
+            let cell = world.walk_at_with_cancel(at, &|| false).unwrap().unwrap();
+            assert!(
+                cell.passable && cell.walkable_surface && cell.node.is_none(),
+                "{at:?}"
+            );
+        }
+    }
+
+    // All dry land with no population pressure. A flat tile should win
+    // the seat over a nearer slope, even though all centre levels match.
+    let atlas = crate::ProvinceAtlas::generate(&world, 1, &|| false).unwrap();
+    let seat = atlas.provinces.iter().max_by_key(|p| p.area).unwrap().seat;
+    let town = world.tile_at(seat).unwrap();
+    assert!(town.passable);
+    assert_eq!(town.surface.kind, SurfaceKind::Plateau);
+    let key = [101; 32];
+    let bytes = atlas.encode(key).unwrap();
+    assert_eq!(
+        crate::ProvinceAtlas::decode(&bytes, key, world.width_tiles()).unwrap(),
+        atlas
     );
 }
 
