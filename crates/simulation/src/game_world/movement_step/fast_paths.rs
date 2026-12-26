@@ -8,6 +8,16 @@ use aoe_core::TileCoord;
 /// asks that body first, where it stands by then: never an answer.
 pub(super) type Stopper = std::cell::Cell<Option<EntityId>>;
 
+/// A refused step is retried in order. Only reuse answers that still
+/// follow from live positions, even for an actor about to redirect.
+#[derive(Debug, Default)]
+pub(crate) struct Blocked {
+    pub(super) stopper: Option<EntityId>,
+    pub(super) sidestep: Option<Box<avoidance::Sidestep>>,
+    pub(super) boxed: Option<Box<collision::Boxed>>,
+    pub(super) detour: Option<Box<refinement::Detour>>,
+}
+
 /// What a unit observes: owner, tile and line of sight.
 pub(super) type Sight = Option<(PlayerId, TileCoord, u8)>;
 
@@ -15,7 +25,9 @@ impl GameWorld {
     /// One mover's proposal: its step, or else who stopped it.
     pub(super) fn propose(&self, index: usize, tables: &Tables, group_phase: bool) -> Proposal {
         if group_phase {
-            let mut step = self.propose_group_step(index, tables).ok_or(None)?;
+            let mut step = self
+                .propose_group_step(index, tables)
+                .ok_or_else(Blocked::default)?;
             let from = self.units[index].state.position;
             if let Some(motion) = step.member
                 && !motion.done
@@ -33,9 +45,25 @@ impl GameWorld {
             }
             return Ok(step);
         }
-        let stopper = Stopper::new(self.last_stopper(index));
-        let step = self.propose_step(index, tables, &stopper);
-        step.ok_or(stopper.get())
+        let mut blocked = Blocked {
+            stopper: self.last_stopper(index),
+            ..Blocked::default()
+        };
+        if let Some(step) = self.propose_step(index, tables, &mut blocked) {
+            return Ok(step);
+        }
+        if self.units[index].obstruction.is_some_and(|o| {
+            o.blocked
+                .saturating_add(self.config.reference_ticks_per_tick())
+                >= 8
+                && (o.search_tick == u64::MAX || self.tick.0.saturating_sub(o.search_tick) >= 8)
+        }) {
+            blocked.boxed = self.try_boxed(index);
+            if blocked.boxed.is_none() && blocked.sidestep.is_some() {
+                blocked.detour = self.propose_detour(index);
+            }
+        }
+        Err(blocked)
     }
 
     pub(super) fn last_stopper(&self, index: usize) -> Option<EntityId> {

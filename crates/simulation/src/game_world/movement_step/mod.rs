@@ -5,11 +5,9 @@
 //! not depend on how the movers are split over threads. The apply phase then
 //! runs in the planning-cursor rotation order of the sequential engine and
 //! performs every shared write (unit store, vision, spatial buckets, output
-//! lists). A proposal re-checks follower spacing at apply time. Movers that
-//! search, fail, or cross two waypoints in one tick are not proposed (or are
-//! rejected at apply); they run
-//! the sequential path in the same order, so they consume the shared planning
-//! budget exactly as before.
+//! lists). Movers that search, fail or cross two waypoints in one tick
+//! run the sequential path. Workers can still propose a sidestep or prove
+//! a detour has no exit. Both are checked in order.
 use super::parallel::par_map_into;
 use super::{facing_for, interpolate};
 use crate::PlayerEconomy;
@@ -22,7 +20,7 @@ pub(in crate::game_world) mod certificates;
 mod collision;
 mod contact;
 mod fast_paths;
-use fast_paths::{Sight, Stopper};
+use fast_paths::{Blocked, Sight, Stopper};
 mod group;
 mod static_collision;
 pub(in crate::game_world) use collision::Around;
@@ -54,8 +52,8 @@ pub(crate) struct FastStep {
     sidestep: Option<Box<avoidance::Sidestep>>,
 }
 
-/// A mover's step, or else the body that stopped it, if one did.
-pub(crate) type Proposal = Result<FastStep, Option<EntityId>>;
+/// A mover's step or the evidence for its retry.
+pub(crate) type Proposal = Result<FastStep, Blocked>;
 
 /// Per-tick dense lookups that replace ordered-map reads on the per-mover path.
 #[derive(Debug, Default)]
@@ -107,8 +105,7 @@ pub(crate) struct Scratch {
     /// The dirty bits of the tick's changed ids (`collect_changed`).
     pub(crate) changed: crate::game_world::IdSet,
     pub(crate) proposals: Vec<Proposal>,
-    /// The body that stopped the step `take_step` was last asked for.
-    pub(crate) stopper: Option<EntityId>,
+    pub(crate) blocked: Blocked,
     /// Groups' paces for the movers' loop (`prepare_anchor_paces`).
     pub(crate) paces: Vec<(EntityId, crate::game_world::formation::AnchorPace)>,
     tables: Tables,
@@ -120,13 +117,13 @@ pub(crate) struct Scratch {
 
 impl Scratch {
     pub(crate) fn take_step(&mut self, turn: usize) -> Option<FastStep> {
-        self.stopper = None;
+        self.blocked = Blocked::default();
         #[cfg(not(target_arch = "wasm32"))]
         let slot = *self.turns.get(turn)?;
         #[cfg(target_arch = "wasm32")]
         let slot = turn;
-        let step = std::mem::replace(self.proposals.get_mut(slot)?, Err(None));
-        step.inspect_err(|&stopper| self.stopper = stopper).ok()
+        let step = std::mem::replace(self.proposals.get_mut(slot)?, Err(Blocked::default()));
+        step.map_err(|why| self.blocked = why).ok()
     }
 }
 
@@ -210,7 +207,7 @@ impl GameWorld {
             } = scratch;
             par_map_into(count, proposals, |turn| {
                 let Some(&index) = self.lookup.get(&movers[(start + turn) % count]) else {
-                    return Err(None);
+                    return Err(Blocked::default());
                 };
                 self.propose(index, tables, group_phase)
             });
@@ -228,9 +225,15 @@ impl GameWorld {
 
     /// The single-position-update cases of the sequential waypoint loop. `None`
     /// hands the unit to the sequential path.
-    fn propose_step(&self, index: usize, tables: &Tables, stopper: &Stopper) -> Option<FastStep> {
+    fn propose_step(
+        &self,
+        index: usize,
+        tables: &Tables,
+        blocked: &mut Blocked,
+    ) -> Option<FastStep> {
         let stored = &self.units[index];
-        if stored.obstruction.is_some_and(|o| o.blocked >= 16) {
+        let settling = stored.obstruction.is_some_and(|o| o.blocked >= 16);
+        if settling && !self.sidestep_due(index) {
             return None;
         }
         if stored.formation.is_some() && !self.is_detached_member(index) {
@@ -264,7 +267,10 @@ impl GameWorld {
             interpolate(order, order.travelled)
         };
         let (previous_tile, tile) = (state.position.tile_floor(), position.tile_floor());
-        if !self.straight_step_clear(index, position, stopper) {
+        let stopper = Stopper::new(blocked.stopper);
+        if settling || !self.straight_step_clear(index, position, &stopper) {
+            blocked.stopper = stopper.get();
+            blocked.sidestep = self.propose_sidestep(index, position);
             return None;
         }
         if !matches!(
