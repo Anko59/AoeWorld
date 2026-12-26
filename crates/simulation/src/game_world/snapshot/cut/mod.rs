@@ -94,6 +94,11 @@ impl WorldSnapshot {
         self.trades.retain(|run| units.contains(&run.unit));
         self.vassal_released.retain(|id| units.contains(id));
         self.labour.cut(|id| units.contains(id));
+        self.transport_trips
+            .retain(|(ship, _)| units.contains(ship));
+        for (_, trip) in &mut self.transport_trips {
+            trip.passengers.retain(|id| units.contains(id));
+        }
         let animals: BTreeSet<EntityId> = self.animals.iter().map(|animal| animal.id).collect();
         // A herd that lost members to the cut would breed new ones.
         self.herd_recovery

@@ -74,6 +74,7 @@ pub(crate) fn delivery(site: &Site, sheet: &mut Sheet) -> String {
         entry.1.extend(hours(row));
         entry.2.extend(number(row, "grade"));
     }
+    super::whole_days(&mut per_day, &site.generated_at);
     let point = |day: &str, value: f64, tip: String| Point {
         at: format!("{day}T00:00:00Z"),
         value,
