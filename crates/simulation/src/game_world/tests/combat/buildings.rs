@@ -52,7 +52,9 @@ fn attack_and_construct_orders_replace_each_other_without_resuming_old_work() {
         .unwrap()
         .stockpile
         .wood = 25;
-    let builder = world.spawn_villager(PlayerId(0), at(99, 100)).unwrap();
+    // Touching the site's west side: work starts without a step.
+    let beside = aoe_core::WorldPosition::new(100 * 1024 - 213, 100 * 1024 + 512);
+    let builder = world.spawn_villager(PlayerId(0), beside).unwrap();
     let house = world
         .issue_build(
             PlayerId(0),
@@ -95,7 +97,9 @@ fn working_builders_do_not_retaliate_and_death_releases_their_job() {
         .unwrap()
         .stockpile
         .wood = 25;
-    let builder = world.spawn_villager(PlayerId(0), at(99, 100)).unwrap();
+    // Touching the site's west side: work starts without a step.
+    let beside = aoe_core::WorldPosition::new(100 * 1024 - 213, 100 * 1024 + 512);
+    let builder = world.spawn_villager(PlayerId(0), beside).unwrap();
     let house = world
         .issue_build(
             PlayerId(0),

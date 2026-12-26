@@ -118,7 +118,8 @@ fn build_times_of_five_ten_and_twenty_builders() {
                 world.advance();
                 ticks += 1;
                 most = most.max(at_work(&world, &men).len());
-                let b = &world.economy.buildings[&site];
+                // A settled crew's work is counted when it is asked for.
+                let b = world.building(site).unwrap();
                 let now = b.work_total - b.work_done;
                 (rate, left) = (left - now, now);
             }
