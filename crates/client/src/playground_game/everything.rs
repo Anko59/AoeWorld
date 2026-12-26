@@ -1,7 +1,6 @@
-//! What this page watches. A player may see the whole map: this connection
-//! alone sees the live world without fog, the game goes on unchanged for every
-//! other seat. A spectator (`?spectate=1`) holds no seat: it sees the whole map
-//! or one player's view, and its camera may follow an army.
+//! What this page watches. A player sees its own realm. A spectator
+//! (`?spectate=1`) holds no seat: it sees the whole live map or one player's
+//! view, and its camera may follow an army; the game goes on unchanged.
 //!
 //! The spectator's panel (`web/interface/spectate`) writes its choice into
 //! `#spectator`'s data attributes and sends it a `watch` event, or a `choose`
@@ -65,23 +64,21 @@ pub(super) fn hello(client: &Client) -> GameplayClientMessage {
     }
 }
 
-/// The menu button: shows everything, or one player's own view again.
+/// The panel's button: shows everything, or one player's own view again.
 pub(crate) fn toggle(client: &mut Client) {
     client.watching.everything = !client.watching.everything;
     ask(client);
     show_anew(client);
 }
 
-/// A new connection starts as the server starts it: a player with its own
-/// view, a spectator with the whole map.
+/// A spectator's new connection starts with the whole map: it asks again for
+/// what it watched.
 pub(super) fn resume(client: &mut Client) {
     if let Some(player) = client.watching.player {
         send(client, &GameplayClientMessage::Watch { player });
     }
-    if client.watching.everything || client.watching.spectator {
+    if client.watching.spectator {
         ask(client);
-    } else {
-        label(client);
     }
 }
 
@@ -103,25 +100,15 @@ fn ask(client: &mut Client) {
     label(client);
 }
 
-/// The server refused (another person plays too): the button tells the truth
-/// again and the wish is not repeated on the next connection.
-pub(super) fn answered(client: &mut Client, code: u16) {
-    if code == 403 && client.watching.everything && !client.watching.spectator {
-        client.watching.everything = false;
-        label(client);
-    }
-}
-
 fn label(client: &Client) {
     let on = client.watching.everything;
-    let own = if client.watching.spectator {
-        "Show this player's view"
-    } else {
-        "Show my own view"
-    };
     if let Some(button) = client.document.get_element_by_id("see-everything") {
         let _ = button.set_attribute("aria-pressed", if on { "true" } else { "false" });
-        button.set_text_content(Some(if on { own } else { "See the whole map" }));
+        button.set_text_content(Some(if on {
+            "Show this player's view"
+        } else {
+            "See the whole map"
+        }));
     }
 }
 

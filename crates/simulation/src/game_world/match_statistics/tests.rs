@@ -3,6 +3,7 @@ use aoe_core::{Seed, WorldPosition};
 
 mod enemy;
 mod identity;
+mod minutes;
 mod waste;
 
 #[test]

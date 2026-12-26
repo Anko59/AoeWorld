@@ -49,33 +49,36 @@ impl GameplayService {
             .remove(&session_id);
     }
 
-    /// Shows one session the whole live world, or its player's view again.
-    /// No other seat and no AI notices. What the camera shows runs in full
-    /// detail from now on, as where the player's own units see. An AI seat
-    /// never sees everything, nor a person in a match with others.
+    /// Shows a spectator the whole live world, or one player's view again. No
+    /// seat and no AI notices. What the camera shows runs in full detail from
+    /// now on, as where a player's own units see. A seat never sees everything.
     pub async fn see_everything(&self, session_id: u64, on: bool) {
-        let alone = self.people() == 1;
-        let refused = {
-            let mut sessions = self.sessions.lock().await;
-            let Some(session) = sessions.get_mut(&session_id) else {
-                return;
-            };
-            let refused = on && session.slot.is_some() && (session.ai || !alone);
-            if !refused {
-                session.see_everything(on);
-                if let Some(seen) = session.asked.or(session.subscription) {
-                    self.person_sees(session_id, session, seen);
-                }
-            }
-            refused
+        let seated = {
+            let sessions = self.sessions.lock().await;
+            sessions
+                .get(&session_id)
+                .is_some_and(|session| session.slot.is_some())
         };
-        if refused {
-            let message = "only the one person of a match can see everything".to_owned();
+        if !on || !seated {
+            self.set_sight(session_id, on).await;
+        } else {
+            let message = "a seat of the match sees its own realm only".to_owned();
             self.send_to(
                 session_id,
                 GameplayServerMessage::Error { code: 403, message },
             )
             .await;
+        }
+    }
+
+    /// Lifts the fog for a session, or lays it again.
+    pub(crate) async fn set_sight(&self, session_id: u64, everything: bool) {
+        let mut sessions = self.sessions.lock().await;
+        if let Some(session) = sessions.get_mut(&session_id) {
+            session.see_everything(everything);
+            if let Some(seen) = session.asked.or(session.subscription) {
+                self.person_sees(session_id, session, seen);
+            }
         }
     }
 
@@ -90,10 +93,11 @@ impl GameplayService {
             .collect()
     }
 
-    /// Whether anybody may watch this match without a seat: not while several
-    /// people play it, since one of them could look at the others that way.
-    pub(crate) fn may_spectate(&self) -> bool {
-        self.playback().is_some() || self.people() <= 1
+    /// Whether anybody may watch this match without a seat: a recorded one, or
+    /// AIs among themselves. Where a person plays, only the admin panel shows it:
+    /// a player would see the others that way.
+    pub(crate) fn open_to_all(&self) -> bool {
+        self.playback().is_some() || self.people() == 0
     }
 
     /// Shows a spectator the world of `player`; a seat keeps its own.

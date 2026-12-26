@@ -4,6 +4,8 @@
 // without a seat (crates/client/src/playground_game/everything.rs).
 import { set, attribute } from '/interface/dom/update.js';
 import { actorColour } from '/minimap.js';
+import { askAccess, offerPanel } from '/admin/access.js';
+import { openPanel } from './entry.js';
 
 const POLL_MS = 2000;
 const SPEEDS = [50, 100, 200, 400, 800, 1600, 3200];
@@ -62,7 +64,38 @@ const controller = () => ({ 'X-AoeWorld-Controller-Token': localStorage.getItem(
 const post = (path, body) => fetch(path, { method: 'POST', body: JSON.stringify(body),
   headers: { 'Content-Type': 'application/json', ...controller() } });
 
+/** The game menu's way to the admin panel, and a watcher's back to the seat this browser holds. */
+function initMenu() {
+  const panel = document.getElementById('open-admin'), back = document.getElementById('back-to-game');
+  if (!panel || !back) return;
+  panel.addEventListener('click', openPanel);
+  offerPanel(panel);
+  back.addEventListener('click', () => location.assign('/?play=1'));
+  back.hidden = !spectating() || !localStorage.getItem('aoeworld.resume-token');
+}
+
+/** The admin panel's displays over the map, loaded when they are first asked for. */
+function initStatistics(button, fly) {
+  let panel = null, root = null;
+  offerPanel(button);
+  const show = async shown => {
+    if (shown && !panel) {
+      root = document.createElement('section');
+      root.id = 'admin-over-map';
+      document.getElementById('playground').append(root);
+      root.addEventListener('admin-fly', event => { show(false); fly(event.detail.x, event.detail.y); });
+      const { mount } = await import('/admin/panel.js');
+      panel = mount(root);
+    }
+    root.hidden = !shown;
+    if (shown) panel.show(); else panel.hide();
+    attribute(button, 'aria-pressed', String(shown));
+  };
+  button.addEventListener('click', () => show(button.getAttribute('aria-pressed') !== 'true'));
+}
+
 export function initSpectator() {
+  initMenu();
   const root = document.getElementById('spectator');
   if (!root || !spectating()) return;
   root.hidden = false;
@@ -183,6 +216,8 @@ export function initSpectator() {
   async function refresh() {
     try {
       const response = await fetch('/spectate', { headers: controller() });
+      // Where a person plays, only the admin panel shows the match: ask, then join again.
+      if (response.status === 403 && await askAccess()) { location.reload(); return; }
       if (!response.ok) { set(part('note'), 'textContent', await response.text()); return; }
       state = await response.json();
       // The server ends the connection to show a recorded game at an earlier moment: a watcher has no
@@ -193,6 +228,7 @@ export function initSpectator() {
       draw();
     } catch (error) { /* the next poll tries again */ }
   }
+  if (part('statistics')) initStatistics(part('statistics'), (x, y) => { stopFollowing(); look(x, y); });
   const change = async (path, body) => { await post(path, body); await refresh(); };
   const speed = step => {
     const index = SPEEDS.findIndex(value => value >= state.speed_percent);

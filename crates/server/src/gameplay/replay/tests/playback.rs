@@ -197,7 +197,7 @@ async fn the_clock_of_a_persons_recorded_game_belongs_to_its_watchers() {
         .await
         .unwrap();
     assert!(!played.clock_is_a_persons().await);
-    assert!(played.may_spectate());
+    assert!(played.open_to_all());
     let (sender, _told) = tokio::sync::mpsc::channel(8);
     let seated = played.register_access(Access::Hello(None), sender.clone());
     assert!(seated.await.is_err(), "nobody takes the recorded seat");

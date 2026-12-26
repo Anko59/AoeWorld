@@ -10,12 +10,14 @@ use axum::{
 use serde::Deserialize;
 use serde_json::Value;
 
+pub(crate) mod access;
 pub(crate) mod client_perf;
 pub(crate) mod spectate;
 mod summary;
 
 pub(super) fn routes() -> Router<AppState> {
     Router::new()
+        .merge(access::routes())
         .route("/admin/match", get(match_state))
         .route("/admin/match/players/{id}", get(player_state))
         .route("/admin/perf", get(perf))

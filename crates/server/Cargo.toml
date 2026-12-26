@@ -19,6 +19,7 @@ aoe-scenario.workspace = true
 aoe-sdk.workspace = true
 aoe-simulation.workspace = true
 aoe-protocol = { workspace = true, features = ["server-repair"] }
+blake3 = "1.8"
 axum = { version = "0.8", features = ["ws"] }
 futures-util = "0.3"
 rayon = "1.12"

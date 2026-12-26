@@ -1,6 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "../../../server.js";
 import { gameAssets } from "../../game-assets.js";
+import { administer } from "../../admin.js";
 import { skirmish } from "../skirmish.js";
 
 // Watching the server's match by clicking, and leaving it again (#2433).
@@ -16,6 +17,7 @@ const quit = async (page: Page) => {
 };
 
 test("the main menu watches the running game", async ({ page }) => {
+  await administer(page);
   await page.goto("/?skipIntro=1");
   await page.getByRole("button", { name: "Watch Game" }).click();
   await expect(page).toHaveURL(/play=1&spectate=1/);
@@ -31,7 +33,7 @@ test("the main menu offers no game that may not be watched", async ({
   page,
 }) => {
   await page.route("**/spectate", (route) =>
-    route.fulfill({ status: 403, body: "several people play this match" }),
+    route.fulfill({ status: 403, body: "the admin secret is required" }),
   );
   await page.goto("/?skipIntro=1");
   await expect(page.locator("#main-menu")).toBeVisible();
@@ -61,11 +63,16 @@ test("a spectator who leaves does not end the match", async ({ page }) => {
   page.on("request", (request) => {
     if (request.url().endsWith("/skirmish/stop")) stops.push(request.url());
   });
-  // The second window of the person: it shares their token.
+  await administer(page);
   await page.goto("/?play=1");
   await expect(page.locator("#connection")).toHaveText("connected");
   await page.goto("/?play=1&spectate=1");
   await expect(page.locator("#connection")).toHaveText("connected");
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Back to my game" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
   await quit(page);
   expect(stops).toEqual([]);
   await expect(page).toHaveURL(/skipIntro=1$/);

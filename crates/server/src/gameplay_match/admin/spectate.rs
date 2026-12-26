@@ -2,13 +2,13 @@
 //! resources, armies, where the fights are. One table is made for all
 //! spectators at most every [`KEPT`], so watchers cost the match no more.
 use super::{Error, summary};
-use crate::gameplay_match::pause::may_set_clock;
+use crate::gameplay_match::{authorize, pause::may_set_clock};
 use crate::{AppState, GameplayService};
 use aoe_core::{FIXED_SUBUNITS_PER_TILE, PlayerId};
 use aoe_simulation::{GameWorld, UnitKind, UnitTask};
 use axum::{
     Json,
-    extract::State,
+    extract::{Query, State},
     http::{HeaderMap, StatusCode},
 };
 use serde::Deserialize;
@@ -24,14 +24,38 @@ const FIGHT_TILES: i32 = 48;
 #[derive(Default)]
 pub(crate) struct Kept(Option<(Instant, u64, Value)>);
 
+/// The colour the asker plays in, by its place among the eight: the others are
+/// shown as they see them.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Viewer {
+    colour: Option<usize>,
+}
+
+/// Every seat's colour as the match's person sees it; one number, `0xrrggbb`.
+fn colour_seats(table: &mut Value, service: &GameplayService, viewer: &Viewer) {
+    let person = service.slots.iter().find(|slot| slot.human);
+    let local = person.map_or(PlayerId(0), |slot| slot.player);
+    let number = |[r, g, b]: [u8; 3]| u32::from_be_bytes([0, r, g, b]);
+    let slot = viewer.colour.unwrap_or(usize::from(local.0));
+    let chosen = aoe_core::PLAYER_COLOURS[slot % 8];
+    for player in table["players"].as_array_mut().into_iter().flatten() {
+        let id = player["id"].as_u64().and_then(|id| u16::try_from(id).ok());
+        if let Some(id) = id {
+            let colour = aoe_core::player_colour(PlayerId(id), local, chosen);
+            player["colour"] = json!(number(colour));
+        }
+    }
+}
+
 pub(super) async fn report(
     State(state): State<AppState>,
+    Query(viewer): Query<Viewer>,
     headers: HeaderMap,
 ) -> Result<Json<Value>, Error> {
     let service = state.gameplay.read().await.clone();
-    if !service.may_spectate() {
-        let message = "several people play this match, so nobody may watch it".to_owned();
-        return Err((StatusCode::FORBIDDEN, message));
+    if !service.open_to_all() {
+        authorize(&state, &headers)?;
     }
     let mut kept = state.spectated.lock().await;
     let fresh = kept
@@ -47,6 +71,11 @@ pub(super) async fn report(
         }
     };
     drop(kept);
+    // The AIs are the server's own knowledge: the world does not hold them.
+    if state.ai_runtime == crate::AiRuntime::Rust {
+        summary::name_ai(&mut table, &service.ai_choices());
+    }
+    colour_seats(&mut table, &service, &viewer);
     table["recorded"] = json!(service.playback());
     // Whether this page may pause and change speed; outside the shared table.
     table["clock"] = json!(may_set_clock(&state, &headers).await.is_ok());
@@ -126,6 +155,7 @@ async fn table(service: &GameplayService) -> Result<Value, Error> {
     let seats = service.slot_infos().await;
     let names = service.seat_names();
     let tick_hz = service.tick_hz().await;
+    let (world_id, map) = (service.world_id(), service.map_hash());
     let world = service.world.clone().read_owned().await;
     tokio::task::spawn_blocking(move || {
         let mut table = summary::match_state(&world, &seats, tick_hz);
@@ -135,9 +165,17 @@ async fn table(service: &GameplayService) -> Result<Value, Error> {
                 let id = PlayerId(player["id"].as_u64().unwrap_or_default() as u16);
                 player["name"] = json!(names.get(&id));
                 player["score"] = json!(scores.get(&id));
+                player["surrendered_to"] = json!(world.surrendered_to(id).map(|by| by.0));
             }
         }
         table["tick_hz"] = json!(tick_hz);
+        table["world"] = json!(format!("{world_id:016x}"));
+        table["map_hash"] = json!(map.map(|hash| {
+            hash.iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect::<String>()
+        }));
+        table["side"] = json!(world.config().width_tiles);
         (table["armies"], table["fights"]) = armies(&world);
         table
     })

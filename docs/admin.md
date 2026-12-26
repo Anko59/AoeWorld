@@ -1,8 +1,10 @@
 # Live game administration
 
 Set `AOE_MATCH_TOKEN` when starting the server (including `make dev`). Every
-endpoint below requires the existing `x-aoeworld-admin-token` header; an absent,
-wrong, or unconfigured secret returns HTTP 403. Player/AI seat tokens do not
+endpoint below requires it on every request: a program sends the header
+`x-aoeworld-admin-token`, a browser the cookie of the
+[admin panel](#the-admin-panel). An absent, wrong, or unconfigured secret returns
+HTTP 403. Player/AI seat tokens do not
 permit administration. These endpoints observe or change the currently active
 match, including a match started from the skirmish menu. They never return seat
 tokens. Use a private local connection when sending the admin secret.
@@ -18,9 +20,40 @@ curl -fsS -H "x-aoeworld-admin-token: $AOE_MATCH_TOKEN" "$AOE_ADMIN_URL/admin/ma
 curl -fsS -H "x-aoeworld-admin-token: $AOE_MATCH_TOKEN" "$AOE_ADMIN_URL/admin/perf"
 ```
 
-Seeing the whole map is not an administration call: it belongs to one viewer.
-The only person of a match switches it from the game menu, *See the whole map*
-([fog of war](fog-of-war.md#seeing-the-whole-map)).
+## The admin panel
+
+*Admin panel* in the game menu or the main menu opens `/admin/` in the same tab,
+in place of the game: a second full game page beside the first would hold the
+whole match twice. The seat's realm goes on, and *Back to my game* returns to it.
+The buttons show only on a server that has a secret.
+
+The page asks for the secret once. `POST /admin/session` with `{"secret": …}`
+answers with a cookie that no script can read (`HttpOnly`, `SameSite=Strict`, 90
+days); its value is derived from the secret, which cannot be had from it. A new
+secret on the server ends every cookie. A wrong secret takes a second, one try at
+a time. `GET /admin/session` says `{"configured", "access"}`, `DELETE` forgets the
+access of this browser. The cookie also opens the map without fog
+([watching](spectator.md)), the clock (`/match/pause`, `/match/speed`) and every
+endpoint here.
+
+What the panel draws comes from the record of the match. It is saved and loaded
+with the game. Times are reference ticks, `hz` of them a second; `from` and
+`until` limit every answer.
+
+| Path | Answer |
+| --- | --- |
+| `/admin/history?fields=a,b&points=120` | Every realm's figures through time, at most 256 `points`; `fields` are `food wood gold stone` (stock), `population population_cap villagers infantry ranged cavalry siege support army_value tiles land_ppm losses`, and `food_rate wood_rate gold_rate stone_rate`, brought home a minute. |
+| `/admin/minutes?points=120` | One record a minute of each realm: age, score, worth lost and destroyed since the record before, kills and losses since the beginning, units and buildings by kind (a number in `unit_kinds`, `building_kinds`), villagers by work (food, wood, gold, stone, building, idle, other), and to whom it surrendered. |
+| `/admin/land` | Each change of a province's holder as `[tick, province, holder or null]`: the realm whose Governor alone sits there, else the one with the most finished buildings. |
+| `/admin/encounters` | Who killed whom: `[killer, victim, units, of them aboard]`. |
+| `/admin/battles?top=50&least=20` | The costliest fights with place, time and each side's losses, and those `running`. Deaths within the same or a neighbouring square of 48 tiles, with no pause over a minute, are one fight. |
+| `/admin/events` | Ages reached and realms that gave up, to the minute. |
+| `/admin/machine` | The [telemetry](#match-telemetry) rows of server and page. |
+
+A save holds the minutes finished before it; the deaths of the minute in which
+it was made are missing from `value_lost`, `value_destroyed` and the fights.
+
+## The match
 
 `GET /admin/match` returns:
 
@@ -96,7 +129,9 @@ Restarting or resuming a game starts a separate log for the new world.
 minute (or `null` before the first one), and recent client reports. The
 server minute counts completed ticks over wall time, including pauses, and
 records the last observed unit count and existing phase-time quantiles.
-`rust_ai` records the existing cumulative in-process AI counter summary.
+`memory` is the server process's memory in bytes, what of it is swapped out, and
+the machine's free and total memory; `processor` the cores that the process and
+the whole machine kept busy in that minute. `rust_ai` records the existing cumulative in-process AI counter summary.
 Hardware instruction counts are available there when the live AI counter
 is enabled by the host. Detailed simulation instruction counts come from
 the saved-replay profiler.

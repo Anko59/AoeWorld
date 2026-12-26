@@ -110,7 +110,7 @@ async fn castle_target_commands_and_a_slow_session_do_not_disconnect_other_socke
         "/game/ws",
         axum::routing::get(move |ws: axum::extract::WebSocketUpgrade| {
             let handler = handler.clone();
-            async move { ws.on_upgrade(move |socket| handle_socket(handler, socket)) }
+            async move { ws.on_upgrade(move |socket| handle_socket(handler, socket, false)) }
         }),
     );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

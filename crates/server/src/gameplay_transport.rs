@@ -17,7 +17,8 @@ mod requests;
 /// enough for a bot busy deciding, short enough to free a dead connection.
 const SEND_TIMEOUT: Duration = Duration::from_secs(20);
 
-pub(super) async fn handle_socket(service: GameplayService, socket: WebSocket) {
+/// `admin` when the page that connects has the server's administration.
+pub(super) async fn handle_socket(service: GameplayService, socket: WebSocket, admin: bool) {
     let (mut sink, mut stream) = socket.split();
     let hello = timeout(Duration::from_secs(5), stream.next()).await;
     let Some(Ok(Message::Binary(bytes))) = hello.ok().flatten() else {
@@ -34,7 +35,15 @@ pub(super) async fn handle_socket(service: GameplayService, socket: WebSocket) {
         }) => Access::Join(token),
         Ok(GameplayClientMessage::Spectate {
             version: GAMEPLAY_VERSION,
-        }) if service.may_spectate() => Access::Spectate,
+        }) => {
+            if !admin && !service.open_to_all() {
+                let message = "only this server's admin panel shows this match".to_owned();
+                let refusal = GameplayServerMessage::Error { code: 403, message };
+                let _ = send_socket(&mut sink, refusal).await;
+                return;
+            }
+            Access::Spectate
+        }
         _ => {
             let _ = send_socket(
                 &mut sink,

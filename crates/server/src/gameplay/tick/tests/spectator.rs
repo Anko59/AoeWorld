@@ -109,7 +109,14 @@ async fn whoever_a_spectator_watches_next_is_shown_whole() {
 }
 
 #[tokio::test]
-async fn a_match_between_people_cannot_be_watched() {
-    assert!(!start_with(true).await.service.may_spectate());
-    assert!(start_with(false).await.service.may_spectate());
+async fn a_match_with_a_person_is_not_open_and_its_seats_see_their_own_realm() {
+    assert!(!start_with(true).await.service.open_to_all());
+    let mut fixture = start_with(false).await;
+    assert!(!fixture.service.open_to_all(), "one person plays it");
+    let id = fixture.ids[0];
+    while fixture.receivers[0].try_recv().is_ok() {}
+    fixture.service.see_everything(id, true).await;
+    let told = fixture.receivers[0].try_recv().unwrap();
+    assert!(matches!(told, M::Error { code: 403, .. }), "{told:?}");
+    assert!(!fixture.service.sessions.lock().await[&id].everything);
 }

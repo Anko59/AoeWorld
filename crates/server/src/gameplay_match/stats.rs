@@ -14,6 +14,7 @@ use std::{
 };
 
 pub(crate) mod clock;
+mod machine;
 pub(crate) mod phases;
 mod summary;
 pub(crate) mod telemetry;

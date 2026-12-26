@@ -225,6 +225,8 @@
           <output data-part="speed"></output>
           <button type="button" data-part="faster" aria-label="Faster">+</button>
         </span>
+        <button id="see-everything" type="button" aria-pressed="false">See the whole map</button>
+        <button type="button" data-part="statistics" aria-pressed="false" hidden>Statistics</button>
         <button type="button" data-part="fights" aria-pressed="false">Follow the biggest fight</button>
         <select data-part="army" aria-label="Follow an army"></select>
         <form data-part="seek" hidden>
@@ -245,7 +247,6 @@
       <div class="menu-actions" role="group" aria-label="Match controls">
         <button id="resume-game" class="button-large button-primary" type="button" autofocus>Resume</button>
         <button id="pause-game" type="button" aria-pressed="false" aria-keyshortcuts="P Pause" title="Pause or resume the match (P)"><span>Pause game</span><kbd aria-hidden="true">P</kbd></button>
-        <button id="see-everything" type="button" aria-pressed="false" title="Lift the fog for you alone; the game and every other player go on unchanged">See the whole map</button>
       </div>
       <form id="save-form">
         <input id="save-name" type="text" maxlength="60" autocomplete="off" aria-label="Save name" placeholder="Name this saved game">
@@ -254,7 +255,8 @@
       </form>
       <div class="menu-actions menu-tools" role="group" aria-label="Session controls">
         <button type="button" disabled>Settings</button>
-        <form id="open-spectator" action="/" target="_blank" rel="noopener"><input type="hidden" name="play" value="1"><input type="hidden" name="spectate" value="1"><button type="submit">Watch in a second window</button></form>
+        <button id="open-admin" type="button" hidden title="Every realm's figures and the map without fog; your game goes on">Admin panel</button>
+        <button id="back-to-game" type="button" hidden>Back to my game</button>
         <button id="reconnect" type="button" aria-label="Reconnect to server">Reconnect</button>
         <button id="quit-game" type="button">Quit to Main Menu</button>
       </div>

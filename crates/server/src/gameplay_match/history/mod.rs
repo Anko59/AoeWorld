@@ -1,7 +1,7 @@
 //! Kingdom statistics are copied out at simulation boundaries. The writer
 //! owns serialization, compaction and I/O, independently of the tick lock.
 use aoe_core::{PlayerId, REFERENCE_HZ};
-use aoe_simulation::{GameWorld, MatchStatistics, StatisticsCheckpoint};
+use aoe_simulation::{GameWorld, MatchStatistics, MinuteStatistics, StatisticsCheckpoint};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::VecDeque,
@@ -16,16 +16,22 @@ use std::{
 use tempfile::TempDir;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, oneshot, watch};
 
+mod admin;
 mod archive;
 mod index;
 mod routes;
 mod seal;
 #[cfg(test)]
 mod tests;
+mod whole;
 mod window;
-pub(super) use routes::routes;
+
+pub(super) fn routes() -> axum::Router<crate::AppState> {
+    routes::routes().merge(admin::routes())
+}
 
 const STEP: u64 = 5 * REFERENCE_HZ as u64;
+const MINUTE: u64 = 60 * REFERENCE_HZ as u64;
 const QUEUE: usize = 8;
 const RECENT: usize = 16;
 const NO_SAMPLE: u64 = u64::MAX;
@@ -79,6 +85,12 @@ enum Job {
         sample: MatchStatistics,
         _pair_space: Option<OwnedSemaphorePermit>,
     },
+    Minute(MinuteStatistics),
+    /// One line of the minute telemetry.
+    Machine {
+        tick: u64,
+        line: String,
+    },
     Seal {
         folder: Arc<TempDir>,
         through: u64,
@@ -99,6 +111,14 @@ struct Pressure {
     max_write_us: AtomicU64,
 }
 
+/// A minute that could not be written is missing from the record; the rest goes on.
+fn count_failure(pressure: &Pressure, written: io::Result<()>) {
+    if let Err(error) = written {
+        tracing::warn!(%error, "a minute of the match was not recorded");
+        pressure.dropped.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
 struct Journal {
     root: Arc<TempDir>,
     imported: Option<Imported>,
@@ -116,6 +136,7 @@ pub(crate) struct History {
     submitted: AtomicU64,
     finished: AtomicBool,
     max_sample_us: AtomicU64,
+    max_minute_us: AtomicU64,
 }
 
 impl History {
@@ -159,9 +180,11 @@ impl History {
             submitted: AtomicU64::new(NO_SAMPLE),
             finished: AtomicBool::new(false),
             max_sample_us: AtomicU64::new(0),
+            max_minute_us: AtomicU64::new(0),
         };
         world.start_match_statistics(counters);
         if !resumed {
+            history.publish_minute(world);
             let mut baseline = world.take_match_statistics();
             baseline.start = baseline.tick;
             baseline.pairs.clear();
@@ -185,10 +208,36 @@ impl History {
         let last = self.sampled.load(Ordering::Relaxed);
         let now = world.statistics_tick();
         if now > last && (final_sample || now / STEP > last / STEP) {
+            // Before the sample: a save that holds the sample holds the minute too.
+            if final_sample || now / MINUTE > last / MINUTE {
+                self.publish_minute(world);
+            }
             let started = std::time::Instant::now();
             self.publish(world.take_match_statistics(), final_sample);
             self.max_sample_us
                 .fetch_max(started.elapsed().as_micros() as u64, Ordering::Relaxed);
+        }
+    }
+
+    fn publish_minute(&self, world: &mut GameWorld) {
+        let started = std::time::Instant::now();
+        if let Some(minute) = world.take_minute_statistics() {
+            self.send(Job::Minute(minute));
+        }
+        self.max_minute_us
+            .fetch_max(started.elapsed().as_micros() as u64, Ordering::Relaxed);
+    }
+
+    /// Keeps one line of the minute telemetry with the match.
+    pub(crate) fn machine(&self, tick: u64, line: String) {
+        self.send(Job::Machine { tick, line });
+    }
+
+    fn send(&self, job: Job) {
+        if let Some(journal) = &self.journal
+            && journal.sender.try_send(job).is_err()
+        {
+            journal.pressure.dropped.fetch_add(1, Ordering::Relaxed);
         }
     }
 
@@ -200,8 +249,8 @@ impl History {
         };
         let pressure = &journal.pressure;
         let depth = pressure.queued.fetch_add(1, Ordering::Relaxed) + 1;
-        // The channel has one extra slot for the final observation and one
-        // for a save barrier. A finalized match admits no further samples.
+        // The channel has one extra slot for the final observation, one for a
+        // save barrier, two for minutes and one for the machine's line. A finalized match admits no further samples.
         let job = if final_sample {
             Some(Job::Sample {
                 sample,
@@ -243,6 +292,7 @@ impl History {
             "peak_queued": pressure.peak.load(Ordering::Relaxed),
             "dropped": pressure.dropped.load(Ordering::Relaxed),
             "max_sample_us": self.max_sample_us.load(Ordering::Relaxed),
+            "max_minute_us": self.max_minute_us.load(Ordering::Relaxed),
             "max_write_us": pressure.max_write_us.load(Ordering::Relaxed),
         })
     }
@@ -313,7 +363,7 @@ impl Journal {
         }));
         let pressure = Arc::new(Pressure::default());
         let worker_pressure = pressure.clone();
-        let (sender, receiver) = mpsc::sync_channel(QUEUE + 2);
+        let (sender, receiver) = mpsc::sync_channel(QUEUE + 5);
         let (committed_tx, committed) = watch::channel(None);
         let worker_root = root.clone();
         let worker_recent = recent.clone();
@@ -346,6 +396,14 @@ impl Journal {
                             committed_tx.send_replace(Some(tick));
                         }
                         worker_pressure.max_write_us.fetch_max(started.elapsed().as_micros() as u64, Ordering::Relaxed);
+                    }
+                    Job::Minute(minute) => {
+                        let written = writer.whole.minute(minute);
+                        count_failure(&worker_pressure, written);
+                    }
+                    Job::Machine { tick, line } => {
+                        let written = writer.whole.machine(tick, &line);
+                        count_failure(&worker_pressure, written);
                     }
                     Job::Seal { folder, through, complete, admission } => {
                         let committed = *committed_tx.borrow();

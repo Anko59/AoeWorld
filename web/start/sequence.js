@@ -184,7 +184,7 @@ export function initStartSequence({ readJson, start, cancel }) {
   const openSetup = () => { show('setup'); estimateMap(); };
   el('single-player').addEventListener('click', openSetup);
   el('setup-back').addEventListener('click', () => show('menu'));
-  const offerWatchGame = initWatchGame(el('watch-game'));
+  const offerWatchGame = initWatchGame(el('watch-game'), el('menu-admin'));
   function startReady() {
     const connected = el('playground').dataset.controllerReady === 'true';
     const seated = /^[0-9a-f]{48}$/i.test(getToken() || '');

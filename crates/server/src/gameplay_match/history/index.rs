@@ -7,6 +7,8 @@ use std::{
 };
 
 const ENTRY: u64 = 24;
+/// No row is this long: a damaged index asks for no memory it cannot fill.
+const LONGEST_ROW: u64 = 16 << 20;
 
 pub(super) fn append<T: Serialize>(path: &Path, tick: u64, value: &T) -> io::Result<()> {
     let bytes = postcard::to_allocvec(value).map_err(io::Error::other)?;
@@ -81,13 +83,13 @@ impl Reader {
 
     pub fn at<T: DeserializeOwned>(&mut self, ordinal: u64) -> io::Result<T> {
         let [_, at, size] = self.entry(ordinal)?;
-        let size = u16::try_from(size).map_err(|_| {
-            io::Error::new(
+        if size > LONGEST_ROW {
+            return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
                 "statistics row exceeds its size bound",
-            )
-        })?;
-        let mut bytes = vec![0; usize::from(size)];
+            ));
+        }
+        let mut bytes = vec![0; size as usize];
         self.rows.seek(SeekFrom::Start(at))?;
         self.rows.read_exact(&mut bytes)?;
         postcard::from_bytes(&bytes).map_err(io::Error::other)
