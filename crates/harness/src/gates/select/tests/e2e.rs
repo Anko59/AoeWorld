@@ -159,16 +159,14 @@ fn the_pull_request_tier_fits_the_smallest_split() {
         .iter()
         .map(|spec| tiers.seconds[spec])
         .sum();
-    let room = u64::from(tiers.shards.min) * tiers.shards.target_seconds;
+    let room = 2 * tiers.shards.target_seconds;
     assert_eq!(room, 1200);
     let mut expected = tiers.pull_request.clone();
     expected.sort();
     assert_eq!(e2e(&["crates/server/src/lib.rs"]).2, expected);
     assert!(
         seconds <= room,
-        "the tier holds {seconds} s of Playwright, more than {} shards of {} s: move specs to post_merge",
-        tiers.shards.min,
-        tiers.shards.target_seconds
+        "the tier holds {seconds} s of Playwright, more than {room} s of test weights"
     );
 }
 

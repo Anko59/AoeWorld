@@ -110,57 +110,42 @@ pub(crate) fn eligible(registry: &Registry, cadence: Cadence) -> BTreeSet<String
 struct Evidence {
     everything: Option<String>,
     /// Crates with a changed source file.
-    code: BTreeMap<String, String>,
+    code: BTreeMap<String, Vec<String>>,
     /// Crates whose tests may read a changed file.
     reads: BTreeMap<String, String>,
     /// Jobs a path rule selects.
     jobs: BTreeMap<String, String>,
-    checks: Option<String>,
-    rust: bool,
-    /// A changed path that is documentation, and one that is not.
-    docs: bool,
-    other: bool,
-}
-
-/// One path of a change that only bumps dependencies.
-struct Bump {
-    path: String,
-    compiles: bool,
-    jobs: Vec<String>,
-}
-
-/// The dependency files of a change in which every path is one; `None` for any other change,
-/// an empty one included.
-fn bumps(rules: &Rules, graph: &Graph, paths: &[String]) -> Option<Vec<Bump>> {
-    if paths.is_empty() {
-        return None;
-    }
-    paths
-        .iter()
-        .map(|path| match rules.classify(path, |p| graph.owner(p)) {
-            Class::Bump { compiles, jobs, .. } => Some(Bump {
-                path: path.clone(),
-                compiles,
-                jobs,
-            }),
-            _ => None,
-        })
-        .collect()
+    checks: bool,
+    /// The files to list when every path is a dependency file.
+    bump: Option<String>,
+    other_than_docs: bool,
 }
 
 fn gather(rules: &Rules, graph: &Graph, paths: &[String]) -> Evidence {
     let mut found = Evidence::default();
+    let mut bumps = 0;
     if paths.is_empty() {
         found.everything =
             Some("no changed path: the base is unavailable or the diff is empty".to_owned());
     }
     for path in paths {
         let class = rules.classify(path, |p| graph.owner(p));
-        found.docs |= class == Class::Docs;
-        found.other |= class != Class::Docs;
+        found.other_than_docs |= class != Class::Docs;
         match class {
-            // Only a change made of dependency files alone takes the bump track (see `bumps`).
-            Class::Bump { rule, .. } | Class::Everything(rule) => {
+            // A mixed bump still selects everything, whichever path came first.
+            Class::Bump {
+                rule,
+                compiles,
+                jobs,
+            } => {
+                bumps += 1;
+                found.checks |= compiles;
+                for job in jobs {
+                    found.jobs.entry(job).or_insert(path.clone());
+                }
+                found.everything.get_or_insert(format!("{path} ({rule})"));
+            }
+            Class::Everything(rule) => {
                 found.everything.get_or_insert(format!("{path} ({rule})"));
             }
             Class::Unknown => {
@@ -168,9 +153,7 @@ fn gather(rules: &Rules, graph: &Graph, paths: &[String]) -> Evidence {
                     .everything
                     .get_or_insert(format!("{path} (no ci rule covers this path)"));
             }
-            Class::Checks => {
-                found.checks.get_or_insert(path.clone());
-            }
+            Class::Checks => found.checks = true,
             Class::Static | Class::Docs => {}
             Class::Harness => {
                 found
@@ -187,31 +170,23 @@ fn gather(rules: &Rules, graph: &Graph, paths: &[String]) -> Evidence {
                 }
             }
             Class::Crate { name, jobs } => {
-                found.rust |= graph.is_workspace(&name);
-                found.code.entry(name).or_insert(path.clone());
+                found.checks |= graph.is_workspace(&name);
+                found.code.entry(name).or_default().push(path.clone());
                 for job in jobs {
                     found.jobs.entry(job).or_insert(path.clone());
                 }
             }
         }
     }
-    found
-}
-
-/// Why `job` runs because of a changed crate, if one is in the closure of its crates.
-fn graph_reason(rules: &Rules, graph: &Graph, job: &str, found: &Evidence) -> Option<String> {
-    let rule = rules.jobs.get(job)?;
-    for subject in &rule.crates {
-        let closure = graph.closure(subject, rule.tests);
-        if let Some((name, path)) = found.code.iter().find(|(c, _)| closure.contains(*c)) {
-            return Some(if name == subject {
-                format!("{name} changed ({path})")
-            } else {
-                format!("{subject} builds on {name}, which changed ({path})")
-            });
+    if bumps > 0 && bumps == paths.len() {
+        found.everything = None;
+        let mut names: Vec<_> = paths.iter().take(3).map(String::as_str).collect();
+        if bumps > 3 {
+            names.push("…");
         }
+        found.bump = Some(names.join(", "));
     }
-    None
+    found
 }
 
 fn job_decision(
@@ -227,27 +202,36 @@ fn job_decision(
             format!("runs because everything is selected: {reason}"),
         );
     }
-    if !rules.jobs.contains_key(job) {
-        return (true, "runs because no ci rule narrows it".to_owned());
+    if let Some(what) = &found.bump {
+        return if found.jobs.contains_key(job) {
+            (
+                true,
+                format!(
+                    "runs because {what} is a dependency file of its tooling: its cheap scope only (install and type-check)"
+                ),
+            )
+        } else {
+            (
+                false,
+                format!(
+                    "skipped because this change only bumps dependencies ({what}); the push to dev and the daily full run test the new versions"
+                ),
+            )
+        };
     }
+    let Some(rule) = rules.jobs.get(job) else {
+        return (true, "runs because no ci rule narrows it".to_owned());
+    };
     if let Some(path) = found.jobs.get(job) {
         return (
             true,
             format!("runs because {path} is one of its inputs or plumbing"),
         );
     }
-    // A job whose rule lists `inputs` or `ignore` reads the changed paths itself: a path its
-    // `ignore` names is not a change to the crate graph it builds.
-    let rule = &rules.jobs[job];
-    let reason = if inputs::filters(rule) {
-        inputs::reason(rule, graph, paths)
-    } else {
-        graph_reason(rules, graph, job, found)
-    };
-    if let Some(reason) = reason {
+    if let Some(reason) = inputs::reason(rule, graph, paths, &found.code) {
         return (true, format!("runs because {reason}"));
     }
-    let crates = rules.jobs[job].crates.join(", ");
+    let crates = rule.crates.join(", ");
     (
         false,
         format!(
@@ -278,92 +262,6 @@ fn perf_scope(rules: &Rules, graph: &Graph, found: &Evidence) -> PerfScope {
     }
 }
 
-fn listed(bumps: &[Bump]) -> String {
-    let mut names: Vec<&str> = bumps.iter().map(|b| b.path.as_str()).take(3).collect();
-    if bumps.len() > 3 {
-        names.push("…");
-    }
-    names.join(", ")
-}
-
-/// The decision for a change made of dependency files alone: the `checks` leg when one of them
-/// compiles into the build, the `light` leg otherwise, the cheap scope of the jobs a file names
-/// (the npm files name the browser tooling), and no test. The push to `dev` and the daily full
-/// run test the new versions.
-fn bump_decision(
-    rules: &Rules,
-    registry: &Registry,
-    eligible: &BTreeSet<String>,
-    bumps: &[Bump],
-    total: usize,
-) -> Decision {
-    let named: BTreeSet<&String> = bumps.iter().flat_map(|b| &b.jobs).collect();
-    let compiles = bumps.iter().any(|b| b.compiles);
-    let what = listed(bumps);
-    let mut jobs = BTreeMap::new();
-    let mut reasons = BTreeMap::new();
-    for job in registry.jobs.keys() {
-        let (runs, reason) = if job == "static" {
-            (true, "runs on every pull request".to_owned())
-        } else if !eligible.contains(job) {
-            (false, after_merge_reason())
-        } else if named.contains(job) {
-            (
-                true,
-                format!(
-                    "runs because {what} is a dependency file of its tooling: its cheap scope only (install and type-check)"
-                ),
-            )
-        } else {
-            (
-                false,
-                format!(
-                    "skipped because this change only bumps dependencies ({what}); the push to dev and the daily full run test the new versions"
-                ),
-            )
-        };
-        jobs.insert(job.clone(), runs);
-        reasons.insert(job.clone(), reason);
-    }
-    let leg = if compiles { "checks" } else { "light" };
-    let unit = UnitScope {
-        selection: Selection::Crates {
-            changed: Vec::new(),
-            dependents: Vec::new(),
-            total,
-        },
-        perf_smoke: false,
-    };
-    reasons.insert(
-        "static".to_owned(),
-        format!(
-            "runs {leg} because this change only bumps dependencies ({what}): {}; {}",
-            if compiles {
-                "format, clippy on every target, deny and the wasm build, so the tree still compiles and passes the audit"
-            } else {
-                "the checks that compile nothing"
-            },
-            unit.selection.line()
-        ),
-    );
-    let browser = if jobs.get("browser") == Some(&true) {
-        BrowserScope::Check
-    } else {
-        BrowserScope::Full
-    };
-    Decision {
-        jobs,
-        reasons,
-        static_parts: vec![leg.to_owned()],
-        unit,
-        scopes: Scopes {
-            browser,
-            perf: PerfScope::Full,
-            e2e: rules.e2e.full(),
-        },
-    }
-}
-
 fn after_merge_reason() -> String {
     "skipped because it runs after merge only: on the daily full run of ci.yml, on a run started by hand on dev or main and on a pull request into main, not on a pull request into dev or a push to dev".to_owned()
 }
@@ -377,9 +275,6 @@ pub(crate) fn decide(
     paths: &[String],
 ) -> Decision {
     let total = graph.workspace().len();
-    if let Some(bumps) = bumps(rules, graph, paths) {
-        return bump_decision(rules, registry, eligible, &bumps, total);
-    }
     let found = gather(rules, graph, paths);
     let (unit, affected) = match &found.everything {
         Some(reason) => (
@@ -435,12 +330,13 @@ pub(crate) fn decide(
     let browser = if jobs.get("browser") == Some(&true)
         && found.everything.is_none()
         && found.reads.keys().all(|name| name == HARNESS)
-        && paths.iter().all(|p| {
-            p.starts_with("web/")
-                || p.starts_with("browser/tests/")
-                || p.starts_with("browser/night/")
-                || p == "gates/e2e-tiers.json"
-        }) {
+        && (found.bump.is_some()
+            || paths.iter().all(|p| {
+                p.starts_with("web/")
+                    || p.starts_with("browser/tests/")
+                    || p.starts_with("browser/night/")
+                    || p == "gates/e2e-tiers.json"
+            })) {
         BrowserScope::Check
     } else {
         BrowserScope::Full
@@ -466,16 +362,23 @@ pub(crate) fn decide(
     } else {
         rules.e2e.full()
     };
-    let full = found.everything.is_some() || found.rust || found.checks.is_some();
+    let full = found.everything.is_some() || found.checks;
     let mut static_parts = vec![if full { "checks" } else { "light" }.to_owned()];
     if affected > 0 {
         static_parts.push("unit".to_owned());
     }
     let why = if let Some(reason) = &found.everything {
         format!("everything is selected: {reason}")
+    } else if let Some(what) = &found.bump {
+        let detail = if full {
+            "format, clippy on every target, deny and the wasm build, so the tree still compiles and passes the audit"
+        } else {
+            "the checks that compile nothing"
+        };
+        format!("this change only bumps dependencies ({what}): {detail}")
     } else if full {
         "Rust code or a compile-time input changed".to_owned()
-    } else if found.docs && !found.other {
+    } else if !found.other_than_docs {
         "documentation only: the checks that compile nothing, and no test (the push to dev runs the tests that read documentation)".to_owned()
     } else {
         "no Rust code changed: the checks that compile nothing".to_owned()
