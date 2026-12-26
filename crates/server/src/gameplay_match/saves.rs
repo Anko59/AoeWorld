@@ -31,12 +31,14 @@ pub use format::SAVE_VERSION;
 use format::SaveVersion;
 pub use format::{SaveCard, SaveFile, SaveSeat};
 const MAX_NAME: usize = 60;
+/// The folder of the saves, in the folder of the map packages.
+pub(crate) const FOLDER: &str = "saves";
 pub const MAX_SAVE_BYTES: u64 = 2 << 30;
 
 type Error = (StatusCode, String);
 
 pub(crate) fn directory(state: &AppState) -> Option<PathBuf> {
-    Some(state.map_package_directory.as_deref()?.join("saves"))
+    Some(state.map_package_directory.as_deref()?.join(FOLDER))
 }
 
 fn slug(name: &str) -> String {
