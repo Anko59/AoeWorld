@@ -22,7 +22,7 @@ measured.
 ## A stage is a list, not a save
 
 A stage is a list of what is on the map: each player's age and stockpile, each
-finished building, each unit (`StageList`,
+finished building, each unit, and what was taken from each tree, bush and mine (`StageList`,
 `crates/simulation/src/game_world/snapshot/stage.rs`). A save holds the
 engine's whole state in a format whose version changes with the code. A list
 can be laid on the map again by later code: `GameWorld::apply_stage_list` on
