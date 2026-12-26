@@ -1,6 +1,6 @@
 //! The squares of fine ground say exactly what the prepared map holds.
 use super::super::{
-    ground::{LAND_LEVELS, LAND_STRIDE, MAX_LEVEL, OUTSIDE, SIDE, STRIDE, land, square},
+    ground::{LAND_LEVELS, LAND_STRIDE, MAX_LEVEL, OUTSIDE, SIDE, STRIDE, land, square, swayed},
     minimap::{MinimapClass, classify},
 };
 use aoe_core::TileCoord;
@@ -109,13 +109,17 @@ fn open_land_is_told_in_the_classes_of_the_raster_and_meets_at_the_borders() {
     };
     let mut kinds = std::collections::BTreeSet::new();
     for level in 0..=LAND_LEVELS {
-        let told = land(&terrain, level, (0, 0), &|| false).expect("land");
+        let told = land(&terrain, level, (0, 0), 60_000, &|| false).expect("land");
         assert_eq!(told.len(), LAND_STRIDE * LAND_STRIDE);
         for y in 1..LAND_STRIDE {
             for x in 1..LAND_STRIDE {
                 // The first tile of the pair's second sample is its centre.
                 let tile = |at: usize| ((2 * at - 1) << level) as i32;
-                let wanted = match class(tile(x), tile(y)) {
+                let at = TileCoord::new(tile(x), tile(y));
+                let inside = at.x < TILES && at.y < TILES;
+                let shown = if inside { swayed(at) } else { at };
+                assert!((shown.x - tile(x)).abs().max((shown.y - tile(y)).abs()) <= 3);
+                let wanted = match class(shown.x, shown.y) {
                     Some(class) if !covered(class) => class as u8 + 1,
                     _ => 0,
                 };
@@ -127,12 +131,12 @@ fn open_land_is_told_in_the_classes_of_the_raster_and_meets_at_the_borders() {
         assert!(told[..LAND_STRIDE].iter().all(|&kind| kind == 0), "beyond");
     }
     assert!(kinds.contains(&0) && kinds.len() > 2, "{kinds:?}");
-    let left = land(&terrain, 0, (0, 0), &|| false).expect("left");
-    let right = land(&terrain, 0, (1, 0), &|| false).expect("right");
+    let left = land(&terrain, 0, (0, 0), 60_000, &|| false).expect("left");
+    let right = land(&terrain, 0, (1, 0), 60_000, &|| false).expect("right");
     for row in 0..LAND_STRIDE {
         let at = |x: usize| row * LAND_STRIDE + x;
         assert_eq!(left[at(LAND_STRIDE - 2)], right[at(0)]);
         assert_eq!(left[at(LAND_STRIDE - 1)], right[at(1)]);
     }
-    assert!(land(&terrain, 0, (0, 0), &|| true).is_none());
+    assert!(land(&terrain, 0, (0, 0), 60_000, &|| true).is_none());
 }

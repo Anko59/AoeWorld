@@ -35,24 +35,9 @@ pub struct GameFrame {
     pub anchor: [f32; 2],
 }
 
-/// Optional nonblocking scenery; an empty group means the pack has no such art.
-#[derive(Default)]
-pub struct SceneryArt {
-    /// Native bare furrows under a Farm that is still being seeded.
-    pub farm_seedbed: (Vec<GameFrame>, Option<TerrainTopology>),
-    /// Native DAT gather-point flag (ten cells).
-    pub rally_flags: Vec<GameFrame>,
-    /// Raw 25-slot cliff-face group; only the reviewed slots are drawn.
-    pub cliff_faces: Vec<GameFrame>,
-    /// Grey rock piles drawn as loose rocks.
-    pub rocks: Vec<GameFrame>,
-    /// Native scrub prefix; only the three low succulent forms are selected.
-    pub shrubs: Vec<GameFrame>,
-    pub snags: Vec<GameFrame>,
-    pub stumps: Vec<GameFrame>,
-    /// Fallen mossy wood.
-    pub logs: Vec<GameFrame>,
-}
+#[path = "playground/scenery_art.rs"]
+mod scenery_art;
+pub use scenery_art::SceneryArt;
 
 /// The art of trees, plants, rocks and cliffs.
 pub type NatureArt = crate::nature_art::ByUnitId<BuildingArt>;

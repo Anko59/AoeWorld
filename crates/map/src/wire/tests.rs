@@ -316,10 +316,10 @@ fn every_documented_terrain_enum_maps_and_every_out_of_range_value_fails() {
         resource_family_from(23),
         Err(CompactChunkError::InvalidEnum)
     );
-    for value in 0..=16 {
+    for value in 0..=18 {
         assert_eq!(decoration_from(value).expect("decoration") as u8, value);
     }
-    assert_eq!(decoration_from(17), Err(CompactChunkError::InvalidEnum));
+    assert_eq!(decoration_from(19), Err(CompactChunkError::InvalidEnum));
 }
 
 #[test]
