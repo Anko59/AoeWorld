@@ -236,16 +236,17 @@ fn a_change_of_the_game_alone_compiles_no_judge_for_hooks_and_light_gates() {
     // A checkout with an older launcher finds it under the new commit's name.
     assert_eq!(judges(root, true).len(), 1);
 
+    // Loading a save runs the game code in the judge.
+    let mut fixtures = launch(root, &["program"]);
+    let fixtures = fixtures.env("AOE_JUDGE_GAME", "1").status().unwrap();
+    assert!(fixtures.success());
+    assert_eq!(observed(root, "build"), 2);
+    change(root, "crates/simulation/src/lib.rs");
     launched(root, &["exec", "ship"]);
-    assert_eq!(observed(root, "build"), 2, "a ship wants its own judge");
-    assert_eq!(
-        (judges(root, false).len(), judges(root, true).len()),
-        (1, 0)
-    );
-    assert!(
-        !judges(root, false).contains(&first[0]),
-        "one judge of the rules is enough"
-    );
+    assert_eq!(observed(root, "build"), 3, "a ship wants its own judge");
+    // The stand-in for `agent-prune` removes nothing.
+    assert_eq!(judges(root, false).len(), 3);
+    assert!(judges(root, true).is_empty());
 }
 
 #[test]

@@ -76,14 +76,14 @@ kept_judge() {
   done
 }
 # No moment to compile: the owner plays (the file `quiet` beside the judges says
-# so), less than 5000 MB are free, another call is building, or a build failed
-# in the last half hour.
+# so), less than 5000 MB are free, a build failed in the last half hour, or
+# another call is building, whose judge a ship or a review waits for.
 busy() {
   grep -qs OWNER-IS-PLAYING "$judges/quiet" && return 0
   free=$(awk '/^MemAvailable/ { print int($2 / 1024) }' /proc/meminfo 2>/dev/null)
   [ "${free:-5000}" -lt 5000 ] && return 0
   [ -n "$(find "$judges/build-failed" -mmin -30 2>/dev/null)" ] && return 0
-  ! flock -n "$judges/build.lock" true
+  [ "$event" != exec ] && ! flock -n "$judges/build.lock" true
 }
 # Light gates can share dev's judge unless their rules diverged; a branch that is
 # behind runs a kept judge that was built from the same rules.
@@ -124,11 +124,12 @@ if [ -n "$platform" ]; then
 elif [ ! -x "$binary" ] || [ -L "$binary" ] || [ "$event" = build ]; then
   mkdir -p "$judges" || exit 2
   # Hooks and light gates need a judge with dev's rules, not one of this very
-  # commit; while it is no moment to compile, the newest kept judge has to do.
+  # commit, unless they run the game code in it (AOE_JUDGE_GAME). While it is no
+  # moment to compile, the newest kept judge has to do.
   case $event:$key in
     build:*|*:bootstrap-*) ;;
     *)
-      [ "$event" = exec ] || kept=$(kept_judge "$(rules "$revision")")
+      [ "$event" = exec ] || [ -n "${AOE_JUDGE_GAME:-}" ] || kept=$(kept_judge "$(rules "$revision")")
       [ -n "$kept" ] || ! busy || kept=$(kept_judge) ;;
   esac
   if [ -z "$kept" ] && ! flock "$judges/build.lock" sh -c '[ -x "$1" ] && [ ! -L "$1" ] && [ "$2" != build ] || make -C "$3" --no-print-directory agent-hook-build AGENT_HOOK_REVISION="$4" AGENT_HOOK_OUTPUT="$1"' \
@@ -146,6 +147,7 @@ elif [ ! -x "$binary" ] || [ -L "$binary" ] || [ "$event" = build ]; then
     mkdir -p "${binary%/*}" && flock -n "$judges/build.lock" sh -c '[ -x "$2" ] || ln -sfn "$1" "$2"' sh "$kept" "$binary" 2>/dev/null
     binary=$kept
     judge="$judge, not built yet; a kept judge of origin/dev stands in"
+    [ -z "${AOE_JUDGE_GAME:-}" ] || echo "harness: judge $judge, with the game code of its own commit" >&2
   fi
 fi
 # A judge names its rules, so that a branch that falls behind finds it again.
