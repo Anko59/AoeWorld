@@ -47,6 +47,11 @@ export function initSymbols({ fog, actors, settlements, tokens, contacts, standi
       options.resources && { name: 'resources', version: resources.version, source: near => resources.items(unit, near), box: resourceBox },
     ].filter(Boolean).map(layer => ({ ...layer, lane: lanes[layer.name] }));
   }
+  function release() {
+    units.release(); board.reset(); stamps.clear();
+    for (const lane of Object.values(lanes)) lane.reset();
+    lost = []; picks = []; sightings = undefined; represented = 0;
+  }
   return {
     // True when the counts behind the symbols moved, so the view must be drawn.
     refresh(revision, now, options, worldWidth, worldHeight) {
@@ -123,6 +128,6 @@ export function initSymbols({ fog, actors, settlements, tokens, contacts, standi
     },
     clear() { picks = []; },
     get represented() { return represented; },
-    resources, release: stamps.clear, reset() { units.reset(); resources.reset(); board.reset(); stamps.clear(); lost = []; picks = []; },
+    resources, release, reset() { release(); units.reset(); resources.reset(); },
   };
 }

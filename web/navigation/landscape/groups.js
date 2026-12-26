@@ -109,6 +109,7 @@ export function createCells() {
       const owner = side[cell] >> 1, count = counts[cell], [share] = item.shares;
       share.owner = owner; share.colour = colours[cell]; share.count = share.dominantCount = 0; share.kind = -1; share.kinds = null;
       for (let man = head[cell]; man; man = next[man]) tally(share, (tags[man] >> 4 & 0xffff) - 1, 1, item.map);
+      item.map = share.kinds;
       item.worker = !!(side[cell] & 1); item.side = sideOf(owner, !!(tags[head[cell]] & 8)); item.owner = owner;
       item.x = xs[cell] / count; item.y = ys[cell] / count;
       item.count = item.weight = count; item.fighting = blows[cell];
@@ -116,7 +117,7 @@ export function createCells() {
     },
   };
 }
-const newItem = () => ({ worker: false, side: 0, owner: 0, x: 0, y: 0, count: 0, fighting: 0, weight: 0, shares: [newShare(0, 0)], map: new Map() });
+const newItem = () => ({ worker: false, side: 0, owner: 0, x: 0, y: 0, count: 0, fighting: 0, weight: 0, shares: [newShare(0, 0)], map: null });
 
 const everywhere = () => true;
 export function countUnits(records, sideOf = (owner, own) => own ? OWN : FOE) {
@@ -127,23 +128,22 @@ export function countUnits(records, sideOf = (owner, own) => own ? OWN : FOE) {
 
 // The coarse world report of foreign men the detailed stream does not reach:
 // [x, y, owner, colour, unit kind, men, civilian] per map cell.
-// Writes them into `items`, those of the last report.
-function readForces(values, sideOf, items) {
-  const size = Math.floor(values.length / 7);
-  items.length = Math.min(items.length, size);
-  for (let i = 0; i < size; i++) {
-    const at = i * 7, owner = values[at + 2], count = values[at + 5], item = items[i] ??= newItem(), [share] = item.shares;
-    item.worker = !!values[at + 6]; item.side = sideOf(owner, false); item.owner = owner;
-    item.x = values[at]; item.y = values[at + 1]; item.count = item.weight = count;
-    share.owner = owner; share.colour = values[at + 3]; share.kind = values[at + 4]; share.count = share.dominantCount = count;
-  }
+// An item can have held a mixed or fighting group of nearby men last time.
+function openForce(values, at, sideOf, item) {
+  const owner = values[at + 2], count = values[at + 5], [share] = item.shares;
+  item.worker = !!values[at + 6]; item.side = sideOf(owner, false); item.owner = owner;
+  item.x = values[at]; item.y = values[at + 1]; item.count = item.weight = count;
+  item.fighting = 0; share.kinds = item.map = null;
+  share.owner = owner; share.colour = values[at + 3]; share.kind = values[at + 4]; share.count = share.dominantCount = count;
+  return item;
 }
 
 export function initUnits(stanceOf = () => 0) {
   const sideOf = (owner, own) => own ? OWN : stanceOf(owner) === 0 ? FOE : OTHER;
-  const cells = createCells(), opened = [], afar = [], reports = createCopy();
-  // `afar` is what the reports say, read again only when they or a stance changed.
-  let revision, stamp = -Infinity, version = 0, read = true;
+  const cells = createCells(), opened = [], afar = createCopy(), reports = createCopy();
+  // Hold reports until their matching detailed count. Both stay packed,
+  // even when zooming out makes the whole world part of the view.
+  let revision, stamp = -Infinity, version = 0, read = true, peak = 0;
   // The workers or the soldiers for which `wanted(x, y, cell)` holds. The items
   // are used again by the next call: who keeps one copies it, as unitRule does.
   function both(worker, wanted) {
@@ -152,17 +152,30 @@ export function initUnits(stanceOf = () => 0) {
       if (cells.worker(cell) !== worker || !wanted(cells.x(cell), cells.y(cell), cell)) continue;
       found.push(cells.open(cell, sideOf, opened[found.length] ??= newItem()));
     }
-    for (const item of afar) if (item.worker === worker && wanted(item.x, item.y)) found.push(item);
+    const values = afar.values;
+    for (let at = 0; at + 6 < values.length; at += 7) {
+      if (!!values[at + 6] !== worker || !wanted(values[at], values[at + 1])) continue;
+      found.push(openForce(values, at, sideOf, opened[found.length] ??= newItem()));
+    }
+    peak = Math.max(peak, found.length);
     return found;
+  }
+  function release() {
+    revision = undefined; stamp = -Infinity; cells.count([]); afar.take([]);
+    opened.length = peak = 0; read = false;
   }
   return {
     get version() { return version; },
     ready: (next, now) => next !== revision && now - stamp >= CADENCE_MS,
     // The next update counts again, for instance when a stance changed.
-    restage() { revision = undefined; read = false; },
+    restage() { revision = undefined; },
     update(records, next, now) {
+      // Share the scratch items between fights, armies and workers, but
+      // release the extra ones after the camera leaves a crowd.
+      if (peak * 4 < opened.length) opened.length = peak;
+      peak = 0;
       cells.count(records);
-      if (!read) { readForces(reports.values, sideOf, afar); read = true; }
+      if (!read) { afar.take(reports.values); read = true; }
       revision = next; stamp = now; version++;
     },
     // Men beyond the detailed stream; the next update counts them in. The rows
@@ -181,7 +194,8 @@ export function initUnits(stanceOf = () => 0) {
       }
       return places.size ? both(false, (x, y) => places.has(key(x, y))) : [];
     },
-    reset() { revision = undefined; stamp = -Infinity; cells.count([]); reports.take([]); afar.length = opened.length = 0; read = true; version++; },
+    release,
+    reset() { release(); reports.take([]); read = true; version++; },
   };
 }
 

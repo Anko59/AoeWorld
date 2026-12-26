@@ -269,3 +269,55 @@ test("the map asks for fresh sites after a reset or a new catalogue", async ({
   });
   expect(requests).toEqual([true, false, false, true, true, false, true]);
 });
+
+test("foreign forces open only around the camera and survive a return to the map", async ({
+  page,
+}) => {
+  await page.goto("/diagnostics.html");
+  const read = await page.evaluate(async () => {
+    const module = "/navigation/landscape/groups.js";
+    const { initUnits, BLOWS } = await import(module);
+    let opened = 0;
+    const units = initUnits(() => {
+      opened++;
+      return 0;
+    });
+    const reports = new Float64Array(4096 * 7);
+    for (let i = 0; i < 4096; i++) {
+      reports.set([i, 50, 3, 297, 4, 70, i % 2], i * 7);
+    }
+    units.forces(reports);
+    reports.fill(0);
+    units.update([16 | BLOWS, 10, 50, 1, 50, 32, 10, 50, 1, 50], 1, 0);
+    const unseen = opened;
+    // Use the same scratch item for a local mixed fight, then foreign men.
+    units.soldiers((x: number) => x === 10);
+    const [far] = units.soldiers((x: number) => x === 4000);
+    const sample = [
+      opened,
+      far.count,
+      far.fighting,
+      far.shares[0].kind,
+      far.shares[0].kinds,
+    ];
+    const men = (cells: { count: number }[]) =>
+      cells.reduce((n, cell) => n + cell.count, 0);
+    const all = men(units.soldiers());
+    units.release();
+    units.update([], 2, 300);
+    const workers = men(units.workers());
+    units.forces([]);
+    const before = men(units.soldiers());
+    units.update([], 3, 600);
+    const after = men(units.soldiers());
+    return { unseen, sample, all, workers, before, after };
+  });
+  expect(read).toEqual({
+    unseen: 0,
+    sample: [2, 70, 0, 4, null],
+    all: 2048 * 70 + 2,
+    workers: 2048 * 70,
+    before: 2048 * 70,
+    after: 0,
+  });
+});
