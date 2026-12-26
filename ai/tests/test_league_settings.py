@@ -5,12 +5,13 @@ import random
 import pytest
 from test_league import card
 
-from league import dashboard, games, league, pick, store
+from league import dashboard, games, league, pick, store, style
 
 
 @pytest.fixture
 def judge(tmp_path, monkeypatch):
     monkeypatch.setattr(store, "ROOT", tmp_path)
+    monkeypatch.setattr(store, "ENGINE", tmp_path / "engine")
     monkeypatch.setattr(games, "hilly", lambda arena: True)
     monkeypatch.setattr(store, "RESULTS", tmp_path / "results")
     monkeypatch.setattr(store, "CANDIDATES", tmp_path / "candidates")
@@ -76,6 +77,7 @@ def test_the_page_hears_what_rests_on_games_and_what_is_a_guess(judge):
 
 def test_every_eighth_series_has_any_setting(judge):
     judge.weigh()
+    judge.basis = {kind: {"games": 9} for kind in pick.SETTINGS}
     gains, able = {kind: kind == "ffa20-90" for kind in pick.SETTINGS}, {"ffa20-60", "ffa20-90", "ffa20-150", "ffa50-90"}
     kinds = [pick.next_setting(gains, judge.basis, able, random.Random(number), number) for number in range(160)]
     assert {kind for number, kind in enumerate(kinds) if number % 8} == {"ffa20-90"}
@@ -119,3 +121,68 @@ def test_no_game_is_played_on_a_map_without_heights(tmp_path, monkeypatch):
     assert any("Suffolk" in text for text in said) and not any("Hills" in text for text in said)
     store.write(tmp_path / "series.json", [{"id": n, "arena": a} for n, a in enumerate(arenas)])
     assert [s["arena"]["name"] for s in league.League.open_series(None)] == ["Hills"], "a series begun on a flat map ends"
+
+
+def line(players, ends, ticks, winners=()):
+    """A result as the engine writes it, for the realms `players`, each with that many Villagers at the end."""
+    rows = [{"features": {"military": 0}, "census": {"Villager": n}, "alive": n > 0} for n in ends]
+    return {"seats": len(players), "programs": {"seats": [{"player": p} for p in players]},
+            "result": {"ended_at_tick": ticks, "winners": list(winners), "series": [{"tick": ticks, "seats": rows}],
+                       "elimination_order": [{"player": p, "tick": ticks - 10} for p, n in zip(players, ends) if not n]}}
+
+
+def test_a_realm_of_a_game_that_goes_on_is_not_its_seat():
+    left = line([3, 7, 12], [30, 0, 10], 60000)
+    assert games.places(left) == [1, 3, 1]
+    assert games.fitness(left)[1] == 0 and games.fitness(left)[0] > games.fitness(left)[2] > 0
+    assert games.places(line([3, 7, 12], [0, 30, 0], 60000, winners=[7])) == [2, 1, 2]
+
+
+def test_a_game_that_goes_on_is_written_down_with_the_numbers_of_its_realms():
+    left = line([3, 7, 12], [30, 0, 10], 90000)  # from minute 90 to 150: not one sample of its first 45 minutes
+    for row in left["result"]["series"][0]["seats"]:
+        row |= {"closeness": 0.5, "features": {"military": 0, "age": 2, "kills": 1, "losses": 0}}
+    for seat in left["programs"]["seats"]:
+        seat |= {"cpu_micros": 900, "decisions": 3}
+    left["programs"] |= {"waste": [], "civilisations": []}
+    arena = {"name": "m", "package": "x", "cut": [0, 0, 480, 480], "save": {"file": "s1.end", "minute": 90, "realms": 3}}
+    spec = {"id": "s2-00", "round": 3, "stage": "ffa20", "arena": arena, "seed": 1, "seats": ["a", "b", "c"], "minutes": 60}
+    row = games.summary(spec, left, 5, "")
+    assert (row["game_minutes"], row["from_minute"], row["players"]) == (60, 90, [3, 7, 12])
+    assert set(row["styles"][0]) == style.NAMES and not style.whole(row), "it is measured, and no AI is compared by it"
+    assert [games.realm(row, seat) for seat in range(3)] == [3, 7, 12]
+    begun = games.summary({**spec, "arena": {"name": "m"}}, left, 5, "")
+    assert "players" not in begun and games.realm(begun, 2) == 2
+
+
+def test_games_go_on_from_the_ends_of_others(judge, tmp_path):
+    def end(name, left, minute=90, stage="ffa20"):
+        folder = tmp_path / "run"
+        folder.mkdir(exist_ok=True)
+        (folder / "end").write_text(name)
+        store.write(folder / "end.json", {"tick": minute * 600, "seats": list(range(left))})
+        arena = {"name": f"map of {name}", "package": "x", "cut": [0, 0, 480, 480], "water": True}
+        games.keep_end({"id": name, "stage": stage, "arena": arena}, line([0], [1], 1), folder)
+
+    end("s0001-00", 5)
+    assert games.ends("ffa20") == [], "too few realms are left"
+    end("s0001-01", 11)
+    judge.next_game([])
+    known = {kind: {"games": 9} for kind in pick.SETTINGS if kind != "ffa20-60-save"}
+    chance = random.Random(1)
+    assert pick.next_setting(judge.gains, known, set(pick.SETTINGS), chance, 1) == "ffa20-60-save", "each kind is played once before it is judged"
+    judge.setting = lambda number, big: ("ffa20", 60, games.ends("ffa20"))
+    store.write(store.ROOT / "series.json", [])
+    judge.basis[pick.BIGGEST]["games"] = pick.KNOWN
+    spec = judge.next_game([])
+    assert spec["arena"]["save"] == {"file": "s0001-01.end", "minute": 90, "realms": 11} and len(spec["seats"]) == 11
+    assert pick.setting({"stage": "ffa20", "game_minutes": 60, "from_minute": 90}) == "ffa20-60-save"
+    assert pick.setting({"stage": "ffa20", "game_minutes": 60}) == "ffa20-60"
+    for n in range(2, 20):
+        end(f"s{n:04}-00", 12)
+    kept = [e["save"]["file"] for e in games.ends("ffa20")]
+    assert len(kept) == games.ENDS + 1 and "s0001-01.end" in kept, "a series still plays on the oldest"
+    assert all((games.ends_kept() / file).exists() for file in kept)
+    assert [s["arena"]["save"]["file"] for s in judge.open_series()] == ["s0001-01.end"]
+    store.write(store.ENGINE / "engine.json", {"commit": "another engine"})
+    assert judge.open_series() == [], "only the engine that wrote an end goes on from it: the series is over, nobody is blamed"

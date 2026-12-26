@@ -96,7 +96,7 @@ impl GameWorld {
         self.economy.stewards.visiting = None;
         if hired {
             self.route_metrics.hiring_visits += 1;
-            self.adjourn_town(id, false);
+            self.adjourn_town(id, self.economy.steward_homes[&id].council_at);
             if orders < work.orders {
                 // The next census will include changes in garrisons.
                 let h = &self.economy.steward_homes[&id];

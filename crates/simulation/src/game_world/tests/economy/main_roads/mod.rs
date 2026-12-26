@@ -173,6 +173,25 @@ fn a_road_that_stands_is_used() {
 }
 
 #[test]
+fn a_road_ends_at_a_field_that_is_still_being_laid() {
+    let (mut w, first) = realm();
+    let second = TileRect::from_xywh(80, 60, 4, 4);
+    town(&mut w, second);
+    // Fields close off the side of the town the road comes from.
+    for y in [52, 56, 60, 64, 68] {
+        let field = TileRect::from_xywh(76, y, 4, 4);
+        w.insert_building(P, BuildingKind::Farm, field, false)
+            .unwrap();
+    }
+    seat(&mut w, UnitKind::Steward, first);
+    play_until(&mut w, |w| joined(w, FIRST, second));
+    advance(&mut w, 1_000);
+    // Thirty-two columns lie between the first town and the fields.
+    let tiles = laid(&w);
+    assert!(tiles <= 34, "{tiles} tiles laid");
+}
+
+#[test]
 fn the_road_goes_around_a_wall() {
     let (mut w, first) = realm();
     let second = TileRect::from_xywh(80, 60, 4, 4);

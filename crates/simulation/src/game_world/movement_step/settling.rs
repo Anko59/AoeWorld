@@ -13,6 +13,9 @@ pub(crate) struct Obstruction {
     /// Until this tick the mover may overlap other bodies down to their hard
     /// distance (`collision::hard_distance`).
     pub(crate) pass_until: u64,
+    /// Who stopped the last try, for the next one to ask first. It changes no
+    /// answer, so it is neither hashed nor saved.
+    pub(crate) stopper: Option<aoe_core::EntityId>,
 }
 
 /// Obstructed ticks without progress before a mover may overlap other bodies
@@ -127,6 +130,7 @@ impl GameWorld {
             last_tick: u64::MAX,
             search_tick: u64::MAX,
             pass_until: 0,
+            stopper: None,
         });
         if obstruction.last_tick != self.tick.0 {
             // Formation avoidance remembers the side actually taken and

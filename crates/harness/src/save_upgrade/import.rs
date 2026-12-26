@@ -69,6 +69,7 @@ fn convert(bytes: &[u8]) -> UpgradeResult<SaveFile> {
     if !trailing.is_empty() || current.len() != bytes.len() + changes.added() {
         return Err("the save failed its binary round trip".into());
     }
+    older::start_trades(&mut save.world, version);
     Ok(save)
 }
 

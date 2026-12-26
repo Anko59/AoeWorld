@@ -41,7 +41,7 @@ fn flooded(generator: &MapChunkGenerator) -> BTreeMap<(i32, i32), u32> {
     bodies
 }
 
-fn prepared(make: impl Fn() -> MapChunkGenerator, packed: bool) -> MapChunkGenerator {
+pub(super) fn prepared(make: impl Fn() -> MapChunkGenerator, packed: bool) -> MapChunkGenerator {
     let source = make();
     let side = source.navigation_chunk_side();
     let chunks: Vec<_> = (0..side)

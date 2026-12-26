@@ -46,6 +46,37 @@ impl Decks {
 }
 
 impl ResourceOverlay {
+    pub(crate) fn bridge_stamp(&self) -> [u8; 32] {
+        self.navigation_state.snapshot.bridge_stamp
+    }
+
+    /// Every deck tile with each tile its deck leads to, chunk by chunk.
+    pub(crate) fn deck_steps(&self) -> impl Iterator<Item = (TileCoord, TileCoord)> + '_ {
+        let snapshot = &self.navigation_state.snapshot;
+        let decks = snapshot.bridge_chunks.keys.iter().flat_map(move |&(x, y)| {
+            let page = snapshot
+                .chunk((x, y))
+                .and_then(|chunk| chunk.bridges.cells.as_deref());
+            page.into_iter()
+                .flatten()
+                .enumerate()
+                .map(move |(at, &mask)| {
+                    let (column, row) = ((at % EDGE) as i32, (at / EDGE) as i32);
+                    let tile = TileCoord::new(x * CHUNK_TILES + column, y * CHUNK_TILES + row);
+                    (tile, mask)
+                })
+        });
+        decks.flat_map(|(tile, mask)| {
+            // The bits of `bridges.rs`'s directions, row by row around the tile.
+            (0..9)
+                .filter(move |bit| mask & (1_u16 << bit) != 0)
+                .map(move |bit| {
+                    let next = TileCoord::new(tile.x + bit % 3 - 1, tile.y + bit / 3 - 1);
+                    (tile, next)
+                })
+        })
+    }
+
     /// Connection masks in row-major order, centred on `tile`. Zero
     /// denotes a non-deck cell. A bank may still have a deck beside it.
     pub fn deck_window(&self, tile: TileCoord) -> Option<[u16; 9]> {

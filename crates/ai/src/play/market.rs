@@ -102,13 +102,17 @@ pub fn step(ctx: &mut Context<'_>) -> Result<(), OrderBudgetExhausted> {
         let surplus: [i64; 4] = std::array::from_fn(|i| stocks[i] - reserves[i]);
         let available: [i64; 4] = std::array::from_fn(|i| surplus[i] - spent[i]);
         let offered = if bulk { available } else { surplus };
-        let mut best = choices[0];
-        for choice in &choices[1..] {
-            if offered[choice.0] > offered[best.0] {
-                best = *choice;
+        // The largest surplus among those that still fetch a price: a glut of food at a spoiled
+        // price must not keep the realm from selling its wood.
+        let mut best: Option<(usize, TradeResource, u16)> = None;
+        for choice in choices.iter().filter(|choice| choice.2 >= sell_floor) {
+            if best.is_none_or(|best| offered[choice.0] > offered[best.0]) {
+                best = Some(*choice);
             }
         }
-        let (mut i, mut kind, mut price) = best;
+        let Some((mut i, mut kind, mut price)) = best else {
+            return Ok(());
+        };
         let mut lots;
         if bulk {
             let quote = i64::from(market_quote(price, false));

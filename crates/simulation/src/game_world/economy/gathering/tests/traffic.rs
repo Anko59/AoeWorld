@@ -46,6 +46,7 @@ fn a_gatherer_resumes_the_same_job_after_traffic_gives_out() {
         last_tick: world.tick().0,
         search_tick: world.tick().0,
         pass_until: 0,
+        stopper: None,
     });
     assert!(world.settle_obstructed_unit(index));
     assert_eq!(

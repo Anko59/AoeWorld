@@ -102,6 +102,14 @@ pub struct Options {
     /// unwatched land, as most of it is in a real match. Without it every unit is played in full.
     #[arg(long, conflicts_with_all = ["record", "save", "stage_list", "corpus", "cost", "budgets"])]
     unwatched: bool,
+    /// Write how the game stood at its end to this file, for `--from-end`; beside it goes
+    /// `<file>.json` with the tick and the player of each seat left.
+    #[arg(long, requires = "cut", conflicts_with_all = ["corpus", "rotate"])]
+    save_end: Option<PathBuf>,
+    /// Go on from the end of an earlier game (`--save-end`) on the same cut: --ticks more, with
+    /// --seats the realms it left. A seat keeps its realm's civilisation, technologies and land.
+    #[arg(long, requires_all = ["programs", "cut"], conflicts_with_all = ["civilisations", "record"])]
+    from_end: Option<PathBuf>,
     /// Directory for the tiny map packages (and the map of --save or --stage-list).
     #[arg(long, default_value = ".cache/ai-games/packages")]
     packages: PathBuf,
@@ -289,9 +297,10 @@ async fn play_all(options: &Options) -> Result<Vec<String>, BoxError> {
                     headless.log_events(path).await?;
                 }
                 budgets::probe::begin(options.budgets.probing());
+                let (from, _) = headless.seats_now().await;
                 let played = headless
                     .play_to_result(
-                        options.ticks,
+                        from + options.ticks,
                         options.sample_ticks,
                         // The runner's defaults; the per-process runner (#2351) makes them options.
                         2,
@@ -303,6 +312,9 @@ async fn play_all(options: &Options) -> Result<Vec<String>, BoxError> {
                 headless.finish_events().await?;
                 let recorded = headless.gameplay().finish_recording().await;
                 recorded.map_err(|error| error.to_string())?;
+                if let Some(path) = &options.save_end {
+                    record::save_end(&headless, path).await?;
+                }
                 let result = serde_json::to_value(played)?;
                 let programs = match &programs {
                     Some(_) => Some(programs::Outcome::read(&headless).await?),

@@ -107,6 +107,15 @@ impl FrameCache {
         self.layers
     }
 
+    /// Forget every cell and keep the layers: their pixels are gone.
+    pub fn clear(&mut self) {
+        self.occupied.fill([0; ROWS]);
+        self.entries.clear();
+        self.cold.clear();
+        self.no_space.fill(ROWS + 1);
+        self.all_pinned = false;
+    }
+
     /// Add space for visible cells without relocating any existing pixels.
     /// The caller must have permission to resize the renderer's atlas.
     pub fn grow(&mut self) -> bool {

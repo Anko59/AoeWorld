@@ -11,7 +11,7 @@ fn at(x: i32, y: i32) -> WorldPosition {
 
 /// Empty land with wood already paid for, no TC producing extra residents,
 /// and enough housing that every worker can concentrate on farming.
-fn farmland(count: i32) -> (GameWorld, EntityId, Vec<EntityId>) {
+pub(super) fn farmland(count: i32) -> (GameWorld, EntityId, Vec<EntityId>) {
     let mut w = world();
     w.set_fog_disabled(true);
     let footprint = aoe_core::TileRect::from_xywh(90, 90, 4, 4);

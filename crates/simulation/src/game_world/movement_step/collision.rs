@@ -7,6 +7,7 @@ mod around;
 #[path = "collision/bridge.rs"]
 mod bridge;
 mod index;
+mod oracle;
 mod terrain;
 pub(in crate::game_world) use around::Around;
 pub(crate) use index::{CellHasher, CollisionIndex, Neighborhood, key};
@@ -20,7 +21,7 @@ const HARD_OTHER: i64 = 100;
 
 #[derive(Clone, Copy)]
 struct SweepPolicy {
-    file: Option<aoe_core::EntityId>,
+    file: bool,
     soft: bool,
     work_squeeze: bool,
     /// A work approach whose granted squeeze still did not move it.
@@ -29,9 +30,15 @@ struct SweepPolicy {
     blocked: u16,
 }
 
+#[derive(Default)]
 pub(super) struct SweepContext<'a, 'b> {
     pub(super) bounds: Option<(i32, i32)>,
     pub(super) neighbors: Option<&'a Neighborhood<'b>>,
+    /// Ask only whoever stands exactly here. A step they let pass is not
+    /// clear: the others were not asked.
+    pub(super) only: Option<WorldPosition>,
+    /// Left naming the body that stopped the step.
+    pub(super) stopper: Option<&'a super::fast_paths::Stopper>,
 }
 
 /// The centre distance below which `unit` may never enter `other`.
@@ -167,7 +174,7 @@ impl GameWorld {
             repairing_spawn,
             SweepContext {
                 bounds,
-                neighbors: None,
+                ..SweepContext::default()
             },
         )
     }
@@ -183,7 +190,7 @@ impl GameWorld {
         repairing_spawn: bool,
         context: SweepContext<'_, '_>,
     ) -> bool {
-        let SweepContext { bounds, neighbors } = context;
+        let (bounds, neighbors) = (context.bounds, context.neighbors);
         let unit = &self.units[index].state;
         let dx = i64::from(to.x) - i64::from(from.x);
         let dy = i64::from(to.y) - i64::from(from.y);
@@ -204,8 +211,9 @@ impl GameWorld {
         });
         // Overflow keeps whole-tile bounds; otherwise use the half-step swept AABB.
         let swept = maximum_radius + padding + ((dx.abs().max(dy.abs()) + 1) / 2) as i32;
+        let overfull = self.collisions.overfull_near(from, to);
         let reach = own_radius
-            + if self.collisions.overfull_near(from, to) {
+            + if overfull {
                 768 + padding
             } else if bounds.is_some() {
                 swept
@@ -231,9 +239,24 @@ impl GameWorld {
                 clamp(i64::from(from.y.max(to.y)) + broad_radius),
             )
         };
+        let (at, reach, window) = match context.only {
+            // Whoever stops the step here stops the whole sweep too, unless
+            // that sweep might not read them: then nobody is asked.
+            Some(at)
+                if overfull
+                    || reach < own_radius + swept
+                    || !(window.0..=window.1).contains(&at.x)
+                    || !(window.2..=window.3).contains(&at.y) =>
+            {
+                return true;
+            }
+            Some(at) => (at, 0, (at.x, at.x, at.y, at.y)),
+            None => (midpoint, reach, window),
+        };
+        let mut asked = None;
         let clear = !self.collisions.blocked_in_with(
             index::BodyQuery {
-                at: midpoint,
+                at,
                 reach,
                 window,
                 naval: unit.kind.is_naval(),
@@ -245,6 +268,7 @@ impl GameWorld {
                 if id == unit.id {
                     return false;
                 }
+                asked = Some(id);
                 let record = &self.units[self.collisions.unit_index(id)];
                 let other = &record.state;
                 if other.hp == 0 || (stationary && other.moving) {
@@ -258,7 +282,7 @@ impl GameWorld {
                     narrow_water,
                     blocked,
                 } = *policy.get_or_insert_with(|| self.sweep_policy(index, from, unit));
-                if file.is_some() && other.player == unit.player {
+                if file && other.player == unit.player {
                     return false;
                 }
                 // Members of one formation stand a slot apart by construction
@@ -337,7 +361,11 @@ impl GameWorld {
                 }
             },
         );
-        if FAST && policy.is_none() {
+        // The first body to stop the step ends the sweep: it was asked last.
+        if let Some(stopper) = context.stopper {
+            stopper.set(asked.filter(|_| !clear));
+        }
+        if FAST && context.only.is_none() && policy.is_none() {
             if let Some(full) =
                 self.sweep_oracle(index, from, to, stationary, repairing_spawn, bounds)
             {
@@ -404,67 +432,20 @@ impl GameWorld {
                     || (blocked >= 64 && self.static_clearance(unit.kind, from.tile_floor()) <= 1)
             });
         let stalled_work = soft && attack.is_none() && self.stalled_work_approach(index);
+        // Those who walk alone form no file, and a crowd of them locks the
+        // mouth and the bends of a passage just the same.
+        let alone = blocked >= 64
+            && unit.task == UnitTask::Moving
+            && !unit.kind.is_naval()
+            && self.units[index].formation.is_none()
+            && self.static_clearance(unit.kind, from.tile_floor()) <= 2;
         SweepPolicy {
-            file,
+            file: file.is_some() || alone,
             soft,
             work_squeeze,
             stalled_work,
             narrow_water,
             blocked,
         }
-    }
-}
-
-#[cfg(not(test))]
-impl GameWorld {
-    #[inline(always)]
-    fn sweep_oracle(
-        &self,
-        _: usize,
-        _: WorldPosition,
-        _: WorldPosition,
-        _: bool,
-        _: bool,
-        _: Option<(i32, i32)>,
-    ) -> Option<bool> {
-        None
-    }
-}
-
-#[cfg(test)]
-impl GameWorld {
-    pub(super) fn collision_sweep_full(
-        &self,
-        index: usize,
-        from: WorldPosition,
-        to: WorldPosition,
-        stationary: bool,
-        repairing_spawn: bool,
-        bounds: Option<(i32, i32)>,
-    ) -> bool {
-        self.collision_sweep_impl::<false>(
-            index,
-            from,
-            to,
-            stationary,
-            repairing_spawn,
-            SweepContext {
-                bounds,
-                neighbors: None,
-            },
-        )
-    }
-    fn sweep_oracle(
-        &self,
-        index: usize,
-        from: WorldPosition,
-        to: WorldPosition,
-        stationary: bool,
-        repairing_spawn: bool,
-        bounds: Option<(i32, i32)>,
-    ) -> Option<bool> {
-        Some(crate::game_world::route_scheduler::GroupWork::unmeasured(
-            || self.collision_sweep_full(index, from, to, stationary, repairing_spawn, bounds),
-        ))
     }
 }

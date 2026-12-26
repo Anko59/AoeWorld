@@ -191,12 +191,12 @@ pub(super) fn valid(b: &GameplayBuildingState) -> bool {
             .all(|u| steward_valid(u) && vassal_valid(u) && governor_valid(u))
 }
 
-/// A Steward report belongs to a Steward and stays within the managed bounds.
+/// A Steward report belongs to a Steward and carries possible settings.
+/// `managed` and `residents` are not compared: a villager he manages may be
+/// outside the territory just then, and the owner's board must stay (#1967).
 fn steward_valid(u: &GarrisonUnitState) -> bool {
     u.steward.is_none_or(|r| {
         u.kind == UnitKind::Steward
-            && r.managed <= 100
-            && r.managed <= r.residents
             && r.cap <= 100
             && r.weights.iter().all(|w| *w <= 100)
             && r.weights.iter().any(|w| *w > 0)

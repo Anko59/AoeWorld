@@ -8,6 +8,12 @@ fn builder(world: &mut GameWorld, kind: UnitKind, x: i32, y: i32) -> EntityId {
     world.spawn_kind(ME, kind, at).unwrap()
 }
 
+/// A finished building that something else in a test needs.
+fn stands(world: &mut GameWorld, kind: BuildingKind, x: i32, y: i32, side: i32) -> EntityId {
+    let rect = TileRect::from_xywh(x, y, side, side);
+    world.insert_building(ME, kind, rect, true).unwrap()
+}
+
 fn lay(world: &mut GameWorld, crew: &[EntityId], kind: BuildingKind, x: i32) -> EntityId {
     let site = world.issue_build(ME, crew, kind, TileCoord::new(x, 100), false);
     site.unwrap()
@@ -16,6 +22,10 @@ fn lay(world: &mut GameWorld, crew: &[EntityId], kind: BuildingKind, x: i32) -> 
 /// Ticks until the building stands, and what its builder does afterwards.
 fn time(crew: &[UnitKind], kind: BuildingKind) -> (u32, UnitTask) {
     let (mut world, _, _) = village();
+    if kind == BuildingKind::Farm {
+        stands(&mut world, BuildingKind::Mill, 100, 94, 2);
+        fixture::survey(&mut world, ME, at(102, 102), 3);
+    }
     let ids: Vec<_> = crew
         .iter()
         .zip(98..)
@@ -69,15 +79,11 @@ fn an_engineer_gathers_nothing_and_a_siege_workshop_trains_him_in_the_castle_age
     assert!(!UnitKind::FishingShip.builds());
     let (mut world, _, _) = village();
     let engineer = builder(&mut world, UnitKind::Engineer, 99, 100);
-    let farm = TileRect::from_xywh(100, 100, 5, 5);
-    let farm = world
-        .insert_building(ME, BuildingKind::Farm, farm, true)
-        .unwrap();
+    let farm = stands(&mut world, BuildingKind::Farm, 100, 100, 5);
     assert!(world.issue_farm(ME, engineer, farm).is_err());
-    let rect = TileRect::from_xywh(108, 100, 4, 4);
-    let workshop = world
-        .insert_building(ME, BuildingKind::SiegeWorkshop, rect, true)
-        .unwrap();
+    let workshop = stands(&mut world, BuildingKind::SiegeWorkshop, 108, 100, 4);
+    // The village's own people and this Engineer fill its Town Center.
+    stands(&mut world, BuildingKind::House, 100, 108, 2);
     let player = world.economy.players.get_mut(&ME).unwrap();
     player.stockpile.food = 60;
     player.stockpile.gold = 40;

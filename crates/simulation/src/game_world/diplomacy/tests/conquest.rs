@@ -214,6 +214,37 @@ fn lethal_hit(game: &mut crate::GameWorld, source: (EntityId, PlayerId), target:
 }
 
 #[test]
+fn a_surrendered_allys_team_bonus_ends_with_the_alliance() {
+    use crate::civilisation::CivilisationRules;
+    use aoe_core::{Seed, WorldConfig};
+    let mut world = crate::GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
+    let third = PlayerId(2);
+    // Rules are accepted only before the seat owns anything.
+    let mut rules = CivilisationRules::new(8);
+    rules.set_team_sight(UnitKind::Knight, 2);
+    world.set_civilisation_rules(SECOND, rules).unwrap();
+    let mut homes = Vec::new();
+    for (player, x, y) in [(FIRST, 30, 30), (SECOND, 190, 30), (third, 110, 100)] {
+        let rect = TileRect::from_xywh(x, y, 4, 4);
+        homes.push(
+            world
+                .insert_building(player, BuildingKind::TownCenter, rect, true)
+                .unwrap(),
+        );
+    }
+    world.set_diplomacy_ai_seats(&[SECOND]);
+    world
+        .set_diplomatic_stance(FIRST, SECOND, crate::DiplomaticStance::Ally)
+        .unwrap();
+    assert_eq!(world.team_sight(FIRST, UnitKind::Knight, 4), 6);
+    let attacker = world.spawn_militia(third, at(180, 40)).unwrap();
+    lethal_hit(&mut world, (attacker, third), homes[1]);
+    world.advance();
+    assert_eq!(world.surrendered_to(SECOND), Some(third));
+    assert_eq!(world.team_sight(FIRST, UnitKind::Knight, 4), 4);
+}
+
+#[test]
 fn losing_an_ai_town_center_transfers_survivors_and_stock_to_its_destroyer() {
     use aoe_core::DiplomacyMessage;
     let mut world = world();

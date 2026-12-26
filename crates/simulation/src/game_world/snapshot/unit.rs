@@ -19,6 +19,10 @@ impl GameWorld {
             return;
         }
         let slot = self.lookup[&id];
+        // It may have gone to sleep where it was placed, in the stance of a new unit.
+        if self.units[slot].state.stance != state.stance {
+            self.combat.quiet.wake(id);
+        }
         let stored = &mut self.units[slot];
         stored.next_hit_tick = record.next_hit_tick;
         let unit = &mut stored.state;

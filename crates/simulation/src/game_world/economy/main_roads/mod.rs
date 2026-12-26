@@ -265,17 +265,17 @@ impl GameWorld {
     }
 
     /// A finished road, bridge or gate of `player`, or a road foundation:
-    /// ground a road may count on. So is a field: it can be walked, and a
+    /// ground a road may count on. So is a field, also while it is laid: a
     /// Steward lays them all round a town, so a road ends at its fields.
     fn road_stands(&self, player: PlayerId, tile: TileCoord) -> bool {
         self.building_at_for(player, tile)
             .and_then(|id| self.economy.buildings.get(&id))
             .is_some_and(|b| {
-                let crossing =
-                    matches!(b.kind, BuildingKind::Bridge | BuildingKind::Farm) || b.kind.is_gate();
+                let crossing = b.kind == BuildingKind::Bridge || b.kind.is_gate();
                 b.player == player
                     && b.hp > 0
-                    && (b.kind == BuildingKind::Road || (crossing && b.is_complete()))
+                    && (matches!(b.kind, BuildingKind::Road | BuildingKind::Farm)
+                        || (crossing && b.is_complete()))
             })
     }
 

@@ -10,7 +10,7 @@ export const buildSlots = {
     StoneGate: 'Z', PalisadeGate: 'X', Castle: 'C' },
 };
 
-// A row maps one cell to every replacement in a unit or technology line.
+// A row maps one cell to every replacement in a unit line; Rust places technologies.
 // The catalog still owns each command's site, availability, cost and effects.
 function cells(lines) {
   return Object.fromEntries(Object.entries(lines).flatMap(([cell, line]) =>
@@ -28,25 +28,4 @@ export const trainingCells = cells({
   G: 'CannonGalleon EliteCannonGalleon',
   X: 'CatapultGalleon',
   A: 'MasterOfCoin',
-});
-
-export const researchCells = cells({
-  Q: 'DoubleBitAxe BowSaw TwoManSaw HorseCollar HeavyPlow CropRotation GoldMining GoldShaftMining Forging IronCasting BlastFurnace Masonry Architecture',
-  W: 'StoneMining StoneShaftMining ScaleMailArmor ChainMailArmor PlateMailArmor Caravan Redemption TreadmillCrane',
-  E: 'ScaleBardingArmor ChainBardingArmor PlateBardingArmor Coinage Banking Atonement HeatedShot',
-  R: 'Guilds Fervor Ballistics',
-  T: 'Chemistry Devotion',
-  A: 'Loom ManAtArms LongSwordsman TwoHandedSwordsman Champion Crossbowman Arbalester LightCavalry Hussar CappedRam SiegeRam Fletching BodkinArrow Bracer Sanctity SiegeEngineers DemolitionShip HeavyDemolitionShip',
-  S: 'Wheelbarrow HandCart Pikeman Halberdier EliteSkirmisher Cavalier Paladin Onager SiegeOnager PaddedArcherArmor LeatherArcherArmor RingArcherArmor Faith MurderHoles',
-  D: 'TownWatch TownPatrol HeavyCavalryArcher HeavyCamelRider HeavyScorpion Illumination FortifiedWall',
-  F: 'Conscription BlockPrinting GuardTower Keep WarGalley HeavyWarships',
-  G: 'Arrowslits',
-  Z: 'FeudalAge CastleAge ImperialAge ThumbRing Bloodlines Hoardings Heresy FishingLines Gillnets',
-  X: 'Squires Husbandry Sappers Theocracy',
-  C: 'Arson ParthianTactics HerbalMedicine',
-  V: 'Gambesons Spies EliteCannonGalleon',
-  '1Q': 'Careening DryDock',
-  '1W': 'ClinkerConstruction CarvelHull',
-  '1E': 'Siphons Incendiaries',
-  '1R': 'Shipwright',
 });

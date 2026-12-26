@@ -28,6 +28,9 @@ pub struct TickProbe {
     orders: AtomicU64,
     planning_micros: AtomicU64,
     planning_started: Mutex<Option<std::time::Instant>>,
+    /// Land regions searched since the match began, and in the last tick.
+    land_total: AtomicU64,
+    land_searched: AtomicU64,
     phases: phases::Phases,
     /// Absent on a live server, which then opens none of these spans.
     parts: std::sync::OnceLock<phases::Parts>,
@@ -62,6 +65,13 @@ impl TickProbe {
         self.advance_micros
             .store(advance.as_micros() as u64, Ordering::Relaxed);
         self.orders.store(orders as u64, Ordering::Relaxed);
+    }
+
+    /// `total` counts since the match began, or since its caches were reset.
+    pub(crate) fn searched(&self, total: u64) {
+        let before = self.land_total.swap(total, Ordering::Relaxed);
+        self.land_searched
+            .store(total.saturating_sub(before), Ordering::Relaxed);
     }
 
     pub(crate) fn phase(&self, name: &'static str, elapsed: Duration) {
@@ -170,8 +180,10 @@ impl TickStats {
         let phases = probe.phases.drain();
         let planning = probe.planning_micros.swap(0, Ordering::Relaxed);
         if total > Duration::from_millis(200) {
+            let land_searched = probe.land_searched.load(Ordering::Relaxed);
             tracing::warn!(tick, total_us = total.as_micros() as u64, sim_us = sim,
-                planning_us = planning, orders, units, phases_us = ?phases, "slow gameplay tick");
+                planning_us = planning, orders, units, land_searched, phases_us = ?phases,
+                "slow gameplay tick");
         }
         inner.times.push_back(std::time::Instant::now());
         inner.records.push_back(TickRecord(

@@ -81,7 +81,7 @@ function computing(one) {
 }
 
 function kinds(data) {
-  // The league also lists small games that only coding agents play for practice: they have no length and count none.
+  // A small game that only coding agents play for practice has no length; it shows once one was played.
   const rows = data.status.settings.filter((one) => known(one.minutes) || one.games > 0);
   if (!rows.length) return null;
   const size = (one) => (one.from_save ? 0 : 1e6 * one.realms + (one.minutes ?? 0));
@@ -96,7 +96,7 @@ function kinds(data) {
       as: 'who',
       cell: (one) => [
         h('b', {}, plural(one.realms, 'realm')),
-        h('small', {}, [!known(one.minutes) && 'the test of a new AI', one.from_save && 'from a saved game'].filter(Boolean).join(' · ')),
+        h('small', {}, [!known(one.minutes) && (one.realms === 2 ? 'the test of a new AI' : 'practice of a coding agent'), one.from_save && 'from a saved game'].filter(Boolean).join(' · ')),
       ],
     },
     { title: 'Stops after', n: true, as: 'fact', cell: (one) => (known(one.minutes) ? `${number(one.minutes)} min` : '–') },
@@ -117,7 +117,7 @@ function waiting(data) {
   return [
     list(
       'Waiting for their tests',
-      'A new AI has to build and play one duel before it enters the ranked games.',
+      'A new AI has to build and play one test game before it enters the ranked games.',
       tests.map((one) => h('li', { class: 'cast' }, aiLink(data.byId.get(one.id), one.id), h('span', {}, one.why))),
     ),
     list(

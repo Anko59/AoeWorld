@@ -15,6 +15,8 @@ mod head_on;
 mod occupancy;
 #[path = "bridges/off_lane.rs"]
 mod off_lane;
+#[path = "bridges/other_shore.rs"]
+mod other_shore;
 #[path = "bridges/snapshot.rs"]
 mod snapshot;
 

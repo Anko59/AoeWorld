@@ -46,14 +46,26 @@ fn place(start: TileCoord) -> TileRect {
 
 #[test]
 fn a_place_cut_out_of_a_save_plays_on_alone() {
-    let (world, start, men) = game();
+    let (mut world, start, men) = game();
+    let mut dead = Vec::new();
+    for x in [20, 70] {
+        let tile = TileCoord::new(start.x + x, start.y + 24);
+        let deer = world.spawn_animal(crate::AnimalKind::Deer, at(tile));
+        dead.push(deer.unwrap());
+        assert!(world.strike_animal(dead[dead.len() - 1], men[0], 100));
+    }
     let whole = world.snapshot([0; 32]).unwrap();
     let before = whole.players.iter().find(|p| p.player == PlayerId(0));
     let before = *before.unwrap();
+    let meat = |save: &crate::WorldSnapshot| -> Vec<_> {
+        save.carcasses.iter().map(|c| c.animal.id).collect()
+    };
+    assert!(dead.iter().all(|id| meat(&whole).contains(id)));
     let cut = whole.cut(place(start));
     let left: Vec<_> = cut.units.iter().map(|u| u.unit.id).collect();
     assert!(men[..2].iter().all(|id| left.contains(id)));
     assert!(!men[2..].iter().any(|id| left.contains(id)));
+    assert!(meat(&cut).contains(&dead[0]) && !meat(&cut).contains(&dead[1]));
     assert_eq!(cut.formations.len(), 1);
     assert_eq!(cut.formations[0].members.len(), 2);
     assert!(cut.units.iter().all(|u| u.unit.player == PlayerId(0)));

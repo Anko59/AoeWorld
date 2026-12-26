@@ -64,7 +64,9 @@ impl GameWorld {
             // Its walk there may still fail: the farm stays its own meanwhile.
             self.remember_trade(worker, farm, BuildingKind::Farm);
         }
-        if let Err(EconomyError::Movement(_)) = ordered {
+        let scared = matches!(ordered, Err(EconomyError::FarmUnavailable))
+            && self.only_danger_keeps_from(player, worker, farm);
+        if scared || matches!(ordered, Err(EconomyError::Movement(_))) {
             self.stop_stray_clock(worker);
             self.economy.builders.insert(
                 worker,
@@ -76,6 +78,21 @@ impl GameWorld {
                 },
             );
         }
+    }
+
+    /// A full field nobody else works, refused because an enemy is near: it is tried again.
+    fn only_danger_keeps_from(&self, player: PlayerId, worker: EntityId, farm: EntityId) -> bool {
+        let Some(field) = self.building(farm) else {
+            return false;
+        };
+        let center = TileCoord::new(
+            field.footprint.min.x + field.footprint.width() / 2,
+            field.footprint.min.y + field.footprint.height() / 2,
+        );
+        let work = super::super::gathering::WorkTarget::Farm(farm);
+        field.food_remaining.is_some_and(|food| food > 0)
+            && self.economy.gatherers.occupied(work, worker) == 0
+            && self.office_wary(player, center)
     }
 
     /// Complete every site before choosing follow-up jobs. Read the members

@@ -13,6 +13,9 @@ pub(super) fn check(options: &Options) -> Result<(), BoxError> {
     if options.events.is_some() && options.games != 1 {
         return Err("--events takes one game: --games 1".into());
     }
+    if options.save_end.is_some() && options.games != 1 {
+        return Err("--save-end takes one game: --games 1".into());
+    }
     let Some(folder) = &options.record else {
         return Ok(());
     };
@@ -32,6 +35,10 @@ pub(super) async fn start(
     configs: &[Config],
     cut: Option<TileRect>,
 ) -> Result<HeadlessMatch, BoxError> {
+    if let Some(path) = &options.from_end {
+        let bytes = std::fs::read(path)?;
+        return Ok(HeadlessMatch::from_snapshot(plan, &bytes, cut, Some(configs)).await?);
+    }
     let drawn = options.civilisations.as_deref();
     let Some(folder) = &options.record else {
         return Ok(HeadlessMatch::start_on_region_with(plan, Some(configs), cut, drawn).await?);
@@ -42,6 +49,18 @@ pub(super) async fn start(
         marks: Marks::default(),
     };
     Ok(HeadlessMatch::start_recorded(plan, Some(configs), cut, drawn, &to).await?)
+}
+
+/// `--save-end`: the world as the game left it, and beside it when that was and who is left.
+pub(super) async fn save_end(game: &HeadlessMatch, path: &std::path::Path) -> Result<(), BoxError> {
+    let (tick, players) = game.seats_now().await;
+    let seats: Vec<u16> = players.iter().map(|player| player.0).collect();
+    std::fs::write(path, game.snapshot_bytes().await?)?;
+    let mut beside = path.as_os_str().to_owned();
+    beside.push(".json");
+    let told = serde_json::json!({"tick": tick, "seats": seats});
+    std::fs::write(std::path::PathBuf::from(beside), told.to_string())?;
+    Ok(())
 }
 
 /// The checked out revision: only its simulation plays the recording again.

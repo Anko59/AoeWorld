@@ -77,6 +77,8 @@ and their worker CPU time. Its tick-thread `feed`, `chunk_waits`, `join` and
 `settle` report zero because the live tick does none of that work. The
 `sessions` phase still measures the shared session intake and view locks.
 The `slow gameplay tick` log line shows the same phases, omitting zeros.
+Its `land_searched` counts the land regions that tick read to find out whether
+places are connected; thousands of them explain a slow `steward_economy`.
 
 A resumed skirmish shows where its restore went, on its `skirmish match created`
 log line only. `restore_us` is the whole restore of the save into the built world,

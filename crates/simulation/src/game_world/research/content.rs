@@ -79,6 +79,9 @@ impl BrowserUnit {
 /// One current, bounded numeric asset. No filesystem, browser, or game state.
 /// It is generated natively; production WASM only retains the decoder and data
 /// loaded at startup. Counts/row identities reject stale or partial assets.
+///
+/// `techs` is the one list of the seat's technologies: every built-in one in
+/// `Tech` order, then the civilisation's imported ones by code.
 #[derive(Debug)]
 pub struct BrowserContent {
     pub buildings: Vec<BrowserBuilding>,
@@ -101,11 +104,15 @@ fn optional(value: i32) -> Option<u8> {
 impl BrowserContent {
     pub fn decode(data: &[i32]) -> Result<Self, &'static str> {
         let buildings = crate::BUILDING_RULES.len();
-        let techs = crate::TECH_RULES.len();
         let units = UnitKind::ALL.len();
+        let codes = crate::Tech::CODE_COUNT;
+        let techs = data
+            .get(2)
+            .and_then(|&count| usize::try_from(count).ok())
+            .filter(|count| (crate::TECH_RULES.len()..=codes).contains(count))
+            .ok_or("invalid game content header")?;
         let length = 4 + buildings * BUILDING_WORDS + techs * TECH_WORDS + units * UNIT_WORDS;
-        if data.len() != length
-            || data[..4] != [MAGIC, buildings as i32, techs as i32, units as i32]
+        if data.len() != length || data[..2] != [MAGIC, buildings as i32] || data[3] != units as i32
         {
             return Err("invalid game content header");
         }
@@ -175,17 +182,29 @@ impl BrowserContent {
                 population_support: r[15] as u16,
             });
         }
-        for tech in 0..techs {
+        for index in 0..techs {
             let r = &data[offset..offset + TECH_WORDS];
             offset += TECH_WORDS;
-            if r[0] != tech as i32
-                || r[1] >= buildings as i32
+            // Built-in rows sit at their code; imported ones follow in order.
+            let expected = if index < crate::TECH_RULES.len() {
+                r[0] == index as i32
+            } else {
+                result
+                    .techs
+                    .last()
+                    .is_some_and(|last| r[0] > i32::from(last.tech) && r[0] < codes as i32)
+            };
+            let site = u8::try_from(r[1])
+                .ok()
+                .and_then(crate::BuildingKind::from_code);
+            if !expected
+                || site.is_none()
                 || r[2] > 3
-                || r[7] > techs as i32
+                || r[7] > codes as i32
                 || r[8] >= 1 << buildings
                 || r[9] > buildings as i32
                 || r[12] > 1
-                || r[13] > techs as i32
+                || r[13] > codes as i32
             {
                 return Err("invalid game content technology");
             }
@@ -195,9 +214,7 @@ impl BrowserContent {
                 .fold(0_u128, |mask, (i, &word)| {
                     mask | (u128::from(word as u32) << (32 * i))
                 });
-            if r[13] as u32 > technologies.count_ones()
-                || (techs < 128 && technologies >> techs != 0)
-            {
+            if r[13] as u32 > technologies.count_ones() || technologies >> codes != 0 {
                 return Err("invalid game content research requirements");
             }
             result.techs.push(BrowserTech {
@@ -231,13 +248,12 @@ impl BrowserContent {
                 || r[9] > 255
                 || r[10] > 255
                 || r[16] > 3
-                || r[17] > techs as i32
-                || techs > 128
+                || r[17] > crate::TECH_RULES.len() as i32
             {
                 return Err("invalid game content unit");
             }
             let upgrades = (0..4).fold(0_u128, |m, i| m | u128::from(r[18 + i] as u32) << (32 * i));
-            if techs < 128 && upgrades >> techs != 0 {
+            if upgrades >> crate::TECH_RULES.len() != 0 {
                 return Err("invalid game content unit");
             }
             let c = cost(&r[11..15]);

@@ -80,6 +80,11 @@ enum Command {
     },
     /// Replay the pinned England benchmark and summarize its measured rows.
     BenchmarkReference(game_score::stages::reference::Options),
+    /// Download the original art with the owner's key, NIGHT_ART_TOKEN (docs/scale/nightly-film.md).
+    NightArt {
+        #[arg(long, default_value = "local-assets/night")]
+        out: PathBuf,
+    },
     /// Post this nightly run's reference result on the scale issue.
     BenchmarkReferencePost,
     ScopeCheck {

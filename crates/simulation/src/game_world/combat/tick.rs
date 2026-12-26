@@ -140,6 +140,11 @@ impl GameWorld {
         self.advance_healing(changed);
         self.advance_regeneration(changed);
         self.combat.contacts.close();
+        // Movement looked at the queues before this step. Waiting for its
+        // next look would let the unit pick another fight first.
+        let mut released = std::mem::take(&mut self.combat.released);
+        self.resume_queued_moves(&mut released);
+        changed.append(&mut released);
     }
 
     /// One span per combat stage and tick: a clock read per unit would
@@ -231,9 +236,10 @@ impl GameWorld {
         };
         let Some(goal) = goal else {
             self.end_attack(id, changed);
-            // An attack-move member keeps its continuation; only a
-            // free-standing fighter picks on through ordinary acquisition.
-            if attacker.resume.is_none() {
+            // An attack-move member keeps its continuation and a queued leg
+            // comes next; only a free-standing fighter picks on through
+            // ordinary acquisition.
+            if attacker.resume.is_none() && !self.move_queues.contains_key(&id) {
                 self.next_target_after_kill(
                     id,
                     attacker.origin.unwrap_or(source.position),
@@ -341,6 +347,11 @@ impl GameWorld {
         };
         if self.units[index].state.hp > 0 {
             self.stop_movement(index);
+            if ended.is_some_and(|a| a.origin.is_none() && a.resume.is_none())
+                && self.move_queues.contains_key(&id)
+            {
+                self.combat.released.push(id);
+            }
             if let Some(mut resume) = ended.and_then(|a| a.resume) {
                 resume.empty = 0;
                 self.combat.resuming.insert(id, resume);

@@ -10,6 +10,16 @@ pub(super) enum Kind {
     Ground,
 }
 
+impl Sprite {
+    /// Ground whose neighbouring materials meet inside the face.
+    pub(crate) fn mixes_ground(&self) -> bool {
+        self.color[3] == -3.0
+            && self.color[2] as u32 % 8 == 6
+            && self.pages[3] & 1 != 0
+            && self.terrain_blend[0][2] as u32 & 3 != 0
+    }
+}
+
 #[cfg(test)]
 pub(super) fn draw_ranges(instances: &[Sprite]) -> Vec<(Range<u32>, Kind)> {
     let mut ranges = Vec::new();
@@ -22,11 +32,7 @@ pub(super) fn write_draw_ranges(instances: &[Sprite], ranges: &mut Vec<(Range<u3
     for (index, sprite) in instances.iter().enumerate() {
         let kind = if sprite.is_ground() {
             Kind::Ground
-        } else if sprite.color[3] == -3.0
-            && sprite.color[2] as u32 % 8 == 6
-            && sprite.pages[3] & 1 != 0
-            && sprite.terrain_blend[0][2] as u32 & 3 != 0
-        {
+        } else if sprite.mixes_ground() {
             Kind::Mixed
         } else {
             Kind::Plain

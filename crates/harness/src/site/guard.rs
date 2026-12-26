@@ -1,6 +1,7 @@
 //! What the public site may hold. The maps carry a CC BY-SA layer and the
 //! stage lists are where every unit of a game stands; neither is ever
-//! published (docs/scale/benchmark-locations.md). The build writes only the
+//! published (docs/scale/benchmark-locations.md); the film of the night shows water and heights
+//! only, which that layer has no part in. The build writes only the
 //! files of an allow-list, then this check reads every file of the output and
 //! fails on anything else, or on content shaped like a map package or a
 //! stage list, before anything is deployed.
@@ -26,6 +27,9 @@ pub(crate) fn allowed(relative: &str) -> bool {
             .iter()
             .any(|(file, _)| *file == relative)
         || super::changes::allowed(relative)
+        || super::night::FILES
+            .iter()
+            .any(|(file, _)| *file == relative)
         || relative == ".nojekyll"
         || relative == MARK
     {
@@ -73,6 +77,10 @@ pub(crate) fn check(out: &Path) -> Vec<String> {
                 stack.push(path);
             } else if !allowed(&relative) {
                 problems.push(format!("{relative}: not on the allow-list"));
+            } else if relative.starts_with("night/") {
+                if !fs::read(&path).is_ok_and(|b| super::night::is_film(&relative, &b)) {
+                    problems.push(format!("{relative}: not a film of the nightly game"));
+                }
             } else if super::changes::still(&relative).is_some() {
                 if !fs::read(&path).is_ok_and(|b| super::changes::stills::is_still(&b)) {
                     problems.push(format!("{relative}: not a small still picture"));

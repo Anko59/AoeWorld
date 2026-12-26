@@ -175,6 +175,7 @@ impl GameplayService {
             tracing::error!("gameplay tick worker failed");
             return;
         };
+        self.probe.searched(world.region_stats().searched);
         if let Some(commands) = recorded
             && world.tick().0 != barrier
             && let Err(error) = self.record_finished(world.tick().0 - 1, commands, &world)

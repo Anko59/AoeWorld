@@ -90,6 +90,10 @@ nonsense or needs more than `--answer-seconds` forfeits: its realm gets no more 
 The match ends when one contender is left. `ai-games --unwatched` plays all land by the simpler rules of land that no
 person watches, as most of a real match is; the result line says so. `aoe-harness ai-seat [config.json]` is today's AI as such a program.
 
+`ai-games --save-end <file>` writes how the game stood at its end, and `<file>.json` with the tick and the seats left. `--from-end <file>`
+starts another game from there, on the same cut, with one program for each realm that is left and `--ticks` more. The programs start
+afresh, as the AIs of a loaded save do; a realm keeps its civilisation, technologies, land and orders.
+
 `ai-games --events <file>` writes what happens in a game, gzipped, columns by tabs, the table's name first: each order with its
 verdict, each unit and building won or lost with the one who did it, and every minute all units, buildings, stocks and what each
 realm sees of the others. Writing it changes nothing in the game.
@@ -124,6 +128,10 @@ still open. Today's AI has one seat in every game, no AI more than five.
   kind. Four of the biggest are played first of all, for only they can say how wrong smaller ones are. `pick.learned` then takes
   from the games themselves what each kind costs, how much of a strength it shows and its lasting error; until enough AIs played both, these
   numbers are guesses, and `status.json` (`settings`) says which. One game of 50 at a time, and only with 4.5 GB of memory free.
+- **From a save**: a ranked game writes how it stood at its end (`ends/`, the last twelve of a size with eight or more realms left). A kind of
+  its own goes on from there for 60 minutes: other AIs take over the realms, each with its civilisation, technologies, land and army. In
+  139 games of twenty, the place at minute 60 decided most of the end; from minute 90 on, nothing of an AI's own strength
+  showed any more. So these games count little until `learned` finds otherwise. Every kind is played for one series before the formula may leave it out.
 - **Water**: every second series is on a map where realms start on both sides of water (`"water": true` in `arenas.json`), so an AI must
   cross it to conquer all. `ratings.json` has each AI's results by kind of map (`by_kind`: starts, fitness, times an even share).
   After its one duel an AI plays large games only.
@@ -190,7 +198,7 @@ A winner playing in process has none of the league's sandbox or query limit: rev
 
 `candidates/<id>/` holds the source, program and `candidate.json` of an AI (mutator, effort, tokens, cost, parents,
 idea, state and why), `games/<id>.json.gz` the full record of a game, `games.jsonl` one summary per game,
-`recordings/<revision>/<id>/` a game of a final, to [watch or film](spectator.md) with a build of that revision,
+`recordings/<revision>/<id>/` a ranked game, to [watch or film](spectator.md) with a build of that revision,
 `notebook.md` what the mutators wrote down for each other, `spent.json` the money by roster entry, `limits.json` (a list of
 sentences, if you write one) what the page should say is wrong in this round,
 `results/` what the public page reads (`status.json`: everything at work now), `log.txt` what happened.
