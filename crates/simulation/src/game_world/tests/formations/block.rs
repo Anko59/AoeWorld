@@ -2,6 +2,8 @@
 use super::*;
 use aoe_core::Formation;
 
+mod ranks;
+
 #[test]
 fn block_front_members_walk_on_the_first_tick_without_assembly() {
     let mut w = wide_world();

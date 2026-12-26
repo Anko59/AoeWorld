@@ -238,19 +238,6 @@ impl GameWorld {
         if group.direct || group.attack_move {
             return 0;
         }
-        if group.tight_destination() {
-            // Files that end inside a passage cannot reorder there: hold the
-            // whole reserve until every member is within half a tile.
-            let loose = group.members.iter().any(|member| {
-                self.group_work.members(1);
-                !(member.arrived || member.detached || member.blocked >= 240)
-                    && path::squared(
-                        member.ideal,
-                        self.units[self.lookup[&member.id]].state.position,
-                    ) > 512_i64.pow(2)
-            });
-            return if loose { 8 } else { 0 };
-        }
         let remaining = group.path.end() - group.progress;
         let arriving = group.path.points.last() == Some(&group.destination)
             && remaining <= i64::from(group.half_width) + 8 * 1024;
@@ -264,9 +251,7 @@ impl GameWorld {
                 continue;
             }
             let along = if packed {
-                i64::from(
-                    slots::packed(member.rank, count, group.packing_files, group.narrow_gap).y,
-                )
+                i64::from(slots::packed(member.rank, count, group.packing_files, group.gap).y)
             } else if group.form_distance == 0 {
                 i64::from(member.offset.y)
             } else {

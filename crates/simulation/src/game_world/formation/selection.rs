@@ -255,7 +255,7 @@ impl GameWorld {
         };
         let frontier = WorldPosition::from_tile_center(tile).unwrap_or(destination);
         let heading = WorldPosition::new(frontier.x - origin.x, frontier.y - origin.y);
-        let (gap, _) = self.formation_gaps(ids);
+        let gap = self.formation_gap(ids);
         let slots: Vec<_> = layout::slots(form, ids.len())
             .into_iter()
             .map(|p| WorldPosition::new(p.x * gap / 1040, p.y * gap / 1040))
@@ -327,8 +327,8 @@ impl GameWorld {
             .unwrap_or(aoe_map::LandBucket::Small)
     }
 
-    pub(super) fn formation_gaps(&self, ids: &[EntityId]) -> (i32, i32) {
-        // Leave room for a late member to pass occupied slots, plus one step.
+    /// Men stand side by side with room for one step between them.
+    pub(super) fn formation_gap(&self, ids: &[EntityId]) -> i32 {
         let (diameter, step) = ids.iter().fold((0, 0), |(diameter, step), id| {
             let unit = self.units[self.lookup[id]].state;
             let (speed, denominator) = self.movement_speed(unit.kind, unit.player);
@@ -337,7 +337,7 @@ impl GameWorld {
                 step.max(speed.div_ceil(denominator).min(512) as i32),
             )
         });
-        (diameter * 2 + step + 16, diameter + step + 16)
+        diameter + step + 16
     }
 }
 

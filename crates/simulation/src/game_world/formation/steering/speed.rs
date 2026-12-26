@@ -56,10 +56,11 @@ impl GameWorld {
         }
         let navigating = self.units[self.lookup[&leader]].order.is_some();
         let own = self.movement_speed(unit.state.kind, unit.state.player);
-        // Catch-up belongs to a trailing body. A front body cannot spend it
-        // to race an explicitly coordinated anchor and then wait at a waypoint.
+        // Catch-up belongs to a trailing body. One at its place in the ranks
+        // or ahead of it goes at the pace of the slowest, on every order: a
+        // rider never leaves the swordsmen of its army behind.
         let own = if member.progress >= group.progress + i64::from(member.offset.y) {
-            group.limited_speed(own)
+            slower(group.limited_speed(own), group.pace)
         } else {
             own
         };
@@ -84,5 +85,14 @@ impl GameWorld {
             unseen: false,
             static_clear: group.static_covers(unit.state.position, unit.state.kind),
         })
+    }
+}
+
+/// The slower of two speeds given as ratios.
+fn slower(a: (u64, u64), b: (u64, u64)) -> (u64, u64) {
+    if u128::from(b.0) * u128::from(a.1) < u128::from(a.0) * u128::from(b.1) {
+        b
+    } else {
+        a
     }
 }

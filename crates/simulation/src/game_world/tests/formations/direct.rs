@@ -36,7 +36,7 @@ fn a_building_between_the_group_and_its_goal_keeps_the_shared_route() {
 fn a_wall_across_the_lines_to_the_slots_keeps_the_shared_route() {
     let mut w = wide_world();
     w.set_fog_disabled(true);
-    let ids = army(&mut w, 12);
+    let ids = army(&mut w, 40);
     w.insert_building(
         PlayerId(1),
         BuildingKind::House,

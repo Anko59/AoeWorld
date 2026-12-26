@@ -231,8 +231,6 @@ impl GameWorld {
             settled: false,
             direct: false,
             gap: 0,
-            narrow_gap: 0,
-            slots_tight: false,
             packing_files: ids.len(),
             room_cache: None,
             long_files: false,
@@ -289,7 +287,7 @@ impl GameWorld {
     }
 
     pub(super) fn layout_formation_leg(&self, ids: &[EntityId], group: &mut Group) {
-        (group.gap, group.narrow_gap) = self.formation_gaps(ids);
+        group.gap = self.formation_gap(ids);
         self.layout_group_slots(group);
         group.direct = self.direct_order(group.anchor, group.destination, group);
     }

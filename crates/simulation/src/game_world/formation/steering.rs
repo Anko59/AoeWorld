@@ -10,6 +10,7 @@ mod contact;
 mod doze;
 mod group_ride;
 mod landing;
+mod lane;
 mod parking;
 mod ride;
 mod room;
@@ -315,20 +316,32 @@ impl GameWorld {
             // Every tile-centre edge admits this fixed inset lane. Keeping
             // its width fixed avoids steering across the bank on every change
             // of the circular clearance sample along a staircase route.
+            let mut own_lane = false;
             let lane_x = if self.near_deck(unit.position) || self.near_deck(point) {
                 // A single-lane deck has no lateral passing lane. At a bend,
                 // a smoothed normal can otherwise push an edge slot off it.
                 0
             } else if member.following_corridor {
                 let lateral = (512 - unit.kind.terrain_radius() - 2).max(0);
-                offset.x.clamp(-lateral, lateral)
+                let lane = if member.blocked < 16 {
+                    self.free_lane(unit.kind, point, next_rotation, offset.x)
+                } else {
+                    0
+                };
+                own_lane = lane.abs() > lateral;
+                if own_lane {
+                    lane
+                } else {
+                    offset.x.clamp(-lateral, lateral)
+                }
             } else {
                 offset.x
             };
             member.center = next_rotation.oriented(point, WorldPosition::new(lane_x, 0));
             // A body beside its lane cannot enter a one-lane deck diagonally:
             // before such a narrowing it first steps sideways onto the lane.
-            if (files < count || member.following_corridor)
+            if !own_lane
+                && (files < count || member.following_corridor)
                 && (self.static_clearance(unit.kind, member.center.tile_floor()) <= 1
                     || self.static_clearance(unit.kind, unit.position.tile_floor()) <= 1)
             {
@@ -481,17 +494,5 @@ impl GameWorld {
                 member.target = held;
             }
         }
-    }
-
-    /// The first half tile of a straight step from `from` towards `to`.
-    fn half_step_clear(&self, kind: UnitKind, from: WorldPosition, to: WorldPosition) -> bool {
-        let length = path::distance(from, to).max(1);
-        let step = length.min(512);
-        let next = WorldPosition::new(
-            from.x + (i64::from(to.x - from.x) * step / length) as i32,
-            from.y + (i64::from(to.y - from.y) * step / length) as i32,
-        );
-        self.unit_position_step_clear(kind, from, next)
-            .unwrap_or(false)
     }
 }

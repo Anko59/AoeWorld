@@ -37,7 +37,7 @@ impl GameWorld {
                 || !self.formation_layout_clear(group, heading));
         let deck = trailing < 15 && i32::from(trailing) * 512 < group.half_width;
         if deck {
-            return files_for(i32::from(clearance.min(trailing)), group.narrow_gap);
+            return files_for(i32::from(clearance.min(trailing)), group.gap);
         }
         let far = i64::from(group.half_width) + 8 * 1024;
         let mut cursor = group.path_cursor;
@@ -108,7 +108,7 @@ impl GameWorld {
         // The corridor's own tile is the half-tile margin.
         // The room alone sets the files: a count that followed the clearance
         // of the moment would rerank the block at every step of the approach.
-        files_for(room - 1, group.narrow_gap)
+        files_for(room - 1, group.gap)
     }
 
     /// Tiles a body can stand on across the corridor at `progress`, reaching

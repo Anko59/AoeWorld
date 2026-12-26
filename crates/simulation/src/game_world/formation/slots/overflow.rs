@@ -154,6 +154,27 @@ impl Overflow {
             .is_some_and(|&at| at < known)
     }
 
+    /// Whether `tile` is among the first `patch` tiles joined to the goal.
+    pub(super) fn reaches(
+        &self,
+        world: &GameWorld,
+        grounds: &mut Grounds,
+        tile: TileCoord,
+        patch: usize,
+    ) -> bool {
+        let ground = grounds
+            .0
+            .entry((self.goal, self.kind))
+            .or_insert_with(|| Ground::new(self.kind, self.goal));
+        let key = tile_key(tile);
+        while !ground.index.contains_key(&key) {
+            if ground.known.len() >= patch || ground.tile(world, ground.known.len()).is_none() {
+                return false;
+            }
+        }
+        true
+    }
+
     /// The next place that is `free` for a soldier of this player and kind, in
     /// the army of this leader; none once the joined ground is used up.
     /// Ground that other armies fill is passed over, however much there is.

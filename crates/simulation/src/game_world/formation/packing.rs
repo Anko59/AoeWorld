@@ -156,7 +156,7 @@ impl GameWorld {
             .map(|m| m.start_offset.y)
             .max()
             .unwrap_or(0);
-        let column = (rows.saturating_sub(1) as i64) * i64::from(group.narrow_gap);
+        let column = (rows.saturating_sub(1) as i64) * i64::from(group.gap);
         group.form_start = group.progress;
         group.form_distance = if column > i64::from(high - low) + 2 * 1024 {
             group
@@ -165,7 +165,7 @@ impl GameWorld {
                 .map(|m| {
                     path::distance(
                         m.start_offset,
-                        slots::packed(m.rank, count, files, group.narrow_gap),
+                        slots::packed(m.rank, count, files, group.gap),
                     ) * 2
                 })
                 .max()

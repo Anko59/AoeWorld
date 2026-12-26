@@ -1,5 +1,6 @@
 //! Turns the slots of a laid out block into places on the actual ground.
-use super::overflow::Refused;
+use super::overflow::{Overflow, Refused};
+use super::ranks::Slot;
 use super::*;
 use crate::game_world::movement_step::settling::GIVE_UP_AFTER_TICKS;
 use std::collections::{BTreeSet, VecDeque};
@@ -37,14 +38,14 @@ fn tiles_around(tile: TileCoord) -> impl Iterator<Item = TileCoord> {
 
 impl GameWorld {
     /// Members whose own slot is usable keep it. Only then do the others get
-    /// ground: beside their slot, or else around the goal. Served in one
+    /// ground around the goal. Served in one
     /// round, a blocked flank took the open slots of the comrades after it.
     /// Returns the members for whom there was no room at all.
     pub(super) fn give_places(
         &self,
         group: &mut Group,
-        assignments: Vec<(usize, WorldPosition)>,
-        largest: UnitKind,
+        assignments: Vec<(usize, Slot)>,
+        ground: Overflow,
         mut given: Given,
         shared: &mut Grounds,
     ) -> BTreeSet<usize> {
@@ -52,10 +53,14 @@ impl GameWorld {
         let first = &self.units[self.lookup[&group.members[0].id]];
         let (player, leader) = (first.state.player, first.formation);
         let mut displaced = VecDeque::new();
-        for (at, offset) in assignments {
+        for (at, (offset, free)) in assignments {
             self.group_work.members(1);
             let kind = self.units[self.lookup[&group.members[at].id]].state.kind;
             let desired = layout::oriented(goal_at, offset, group.heading);
+            if free {
+                self.give_place(group, at, offset, desired, Hold::Round(at), &mut given);
+                continue;
+            }
             // A slot beyond water or a wall that cuts it off from the
             // destination would send its member on a long detour: pull it
             // back along the line to the last point it can reach directly.
@@ -68,32 +73,21 @@ impl GameWorld {
         }
         // The ground the widest body can walk serves everybody. Where that is
         // full, a narrower one still gets what only it can reach.
-        let mut grounds = vec![overflow::Overflow::new(largest, goal_at.tile_floor())];
+        let mut grounds = vec![ground];
         let mut without_room = BTreeSet::new();
         while let Some((at, offset, kind, base)) = displaced.pop_front() {
-            let found = SLOT_SHIFTS
-                .iter()
-                .map(|&(x, y)| WorldPosition::new(base.x + x * 1024, base.y + y * 1024))
-                .find(|&point| {
-                    // A clipped ray needs retesting at its new sample spacing.
-                    self.place_free(group, kind, point, &given)
-                        && self.slot_reach(kind, goal_at, point) == point
-                })
-                .or_else(|| {
-                    let free = |point| self.try_place(group, kind, point, &given);
-                    let who = (player, kind, leader);
-                    let mut place = grounds[0].next(self, shared, who, free);
-                    if place.is_none() && kind != largest {
-                        let own = grounds.iter().position(|ground| ground.serves(kind));
-                        let own = own.unwrap_or_else(|| {
-                            grounds.push(overflow::Overflow::new(kind, goal_at.tile_floor()));
-                            grounds.len() - 1
-                        });
-                        place = grounds[own].next(self, shared, who, free);
-                    }
-                    self.group_work.overflow(u64::from(place.is_some()));
-                    place
+            let free = |point| self.try_place(group, kind, point, &given);
+            let who = (player, kind, leader);
+            let mut found = grounds[0].next(self, shared, who, free);
+            if found.is_none() && !grounds[0].serves(kind) {
+                let own = grounds.iter().position(|ground| ground.serves(kind));
+                let own = own.unwrap_or_else(|| {
+                    grounds.push(Overflow::new(kind, goal_at.tile_floor()));
+                    grounds.len() - 1
                 });
+                found = grounds[own].next(self, shared, who, free);
+            }
+            self.group_work.overflow(u64::from(found.is_some()));
             if let Some(place) = found {
                 self.give_place(group, at, offset, place, Hold::Round(at), &mut given);
                 continue;
@@ -143,7 +137,7 @@ impl GameWorld {
         without_room
     }
 
-    fn place_free(
+    pub(super) fn place_free(
         &self,
         group: &Group,
         kind: UnitKind,
@@ -249,14 +243,14 @@ impl GameWorld {
             .enumerate()
             .filter(|(_, m)| !m.arrived && !m.detached && m.stalled < GIVE_UP_AFTER_TICKS)
             .filter(|(_, m)| self.held_by_a_friend(group, kind(m), m.goal))
-            .map(|(at, m)| (at, m.offset))
+            .map(|(at, _)| at)
             .collect::<Vec<_>>();
         if taken.is_empty() {
             return;
         }
         let mut given = Given::new();
         for (at, member) in group.members.iter().enumerate() {
-            if taken.binary_search_by_key(&at, |t| t.0).is_err() {
+            if taken.binary_search(&at).is_err() {
                 let place = Place {
                     at: member.goal,
                     radius: kind(member).collision_radius(),
@@ -269,18 +263,23 @@ impl GameWorld {
                 given.entry(place.at.tile_floor()).or_default().push(place);
             }
         }
-        let largest = group
-            .members
-            .iter()
-            .map(kind)
-            .max_by_key(|kind| kind.collision_radius())
-            .unwrap_or(UnitKind::Militia);
+        let largest = self.widest_kind(group.members.iter().map(|m| &m.id));
         if let Some(mut group) = self.formations.remove(&leader) {
             let before: Vec<_> = taken
                 .iter()
-                .map(|t| (t.0, group.members[t.0].clone()))
+                .map(|&at| (at, group.members[at].clone()))
                 .collect();
-            let without_room = self.give_places(&mut group, taken, largest, given, shared);
+            // The next free places of the same ranks: an army sent where
+            // another already stands forms up behind it.
+            let ground = Overflow::new(largest, group.destination.tile_floor());
+            let assignments = if group.form == Formation::Line {
+                let slots = self.dense_ranks(&group, &taken, &given, &ground, shared);
+                self.assign_slots(&group, taken, slots)
+            } else {
+                let keep = |at: usize| (at, (group.members[at].offset, false));
+                taken.into_iter().map(keep).collect()
+            };
+            let without_room = self.give_places(&mut group, assignments, ground, given, shared);
             // Without a better place it goes on waiting where it was: its
             // counters must run, so that it comes to rest.
             for (at, old) in before {

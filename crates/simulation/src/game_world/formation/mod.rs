@@ -154,9 +154,6 @@ pub(crate) struct Group {
     settled: bool,
     direct: bool,
     gap: i32,
-    narrow_gap: i32,
-    /// Derived from the hashed offsets/gap whenever ranks or membership change.
-    slots_tight: bool,
     packing_files: usize,
     /// The route's room as last sampled, with the key it was sampled under.
     /// Derived, never hashed or saved; see `steering/room.rs`.
