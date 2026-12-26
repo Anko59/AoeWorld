@@ -8,6 +8,7 @@ use aoe_sdk::program::Player;
 use crate::Config;
 
 pub(crate) mod harvest_ledger;
+pub(crate) mod iron_castle_tide;
 
 /// The id of today's AI, the one a seat without an entry plays.
 pub const TODAY: &str = "default";
@@ -87,6 +88,18 @@ pub const LEVELS: &[Entry] = &[
         play: Play::Player {
             decision_hz: 2.0,
             make: harvest_ledger::player,
+        },
+    },
+    Entry {
+        level: Level::Light,
+        id: "r3_113_a_better_early_castle_tide",
+        name: "Iron Castle Tide",
+        rating: 1624.0,
+        uncertainty: 22.0,
+        family: Some("infantry tide"),
+        play: Play::Player {
+            decision_hz: 2.0,
+            make: iron_castle_tide::player,
         },
     },
 ];

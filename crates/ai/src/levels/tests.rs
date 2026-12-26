@@ -146,7 +146,14 @@ fn a_single_ai_is_no_mix() {
 
 #[test]
 fn this_build_has_todays_ai_and_the_winner_and_unique_ids() {
-    assert_eq!(ids(LEVELS), [TODAY, "r2_024_a_better_harvest_guard_bad_s"]);
+    assert_eq!(
+        ids(LEVELS),
+        [
+            TODAY,
+            "r2_024_a_better_harvest_guard_bad_s",
+            "r3_113_a_better_early_castle_tide"
+        ]
+    );
     let mut all: Vec<_> = LEVELS.iter().map(|entry| entry.id).collect();
     all.sort_unstable();
     all.dedup();
