@@ -205,7 +205,7 @@ struct SiteChunks<'a> {
 }
 
 /// One chunk's exact-fog bits (`None`: never seen) and ground (`None`: unread).
-type ChunkPair<'a> = (Option<&'a [u8; 1024]>, Option<&'a [Ground; 1024]>);
+type ChunkPair<'a> = (Option<&'a crate::fog::Explored>, Option<&'a [Ground; 1024]>);
 
 impl<'a> SiteChunks<'a> {
     const SIDE: i32 = 32;

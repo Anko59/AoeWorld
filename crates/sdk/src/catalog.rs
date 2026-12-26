@@ -354,3 +354,24 @@ mod probe_ground {
             .map_err(|_| serde::de::Error::custom("expected 1024 terrain cells"))
     }
 }
+
+impl ResourceCatalog {
+    pub(crate) fn index_bytes(&self) -> usize {
+        self.chunks.len() * size_of::<(ChunkKey, Arc<TerrainObservation>)>()
+            + self.requested.len() * size_of::<ChunkKey>()
+    }
+}
+
+impl TerrainObservation {
+    /// Retained public ground and node lists. The host can count this once
+    /// on insertion, regardless of how many seats have seen this chunk.
+    pub fn storage_bytes(&self) -> usize {
+        size_of::<Self>()
+            + self
+                .nodes
+                .0
+                .iter()
+                .map(|nodes| std::mem::size_of_val(&**nodes))
+                .sum::<usize>()
+    }
+}
