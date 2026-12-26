@@ -411,6 +411,7 @@ fn detour_world() -> (GameWorld, EntityId, EntityId) {
 mod loaned;
 mod misses;
 mod selection;
+mod together;
 
 fn long_detour(office: bool) -> (GameWorld, EntityId) {
     let (mut w, steward, _) = detour_world();

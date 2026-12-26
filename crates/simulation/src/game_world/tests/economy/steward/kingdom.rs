@@ -5,6 +5,7 @@ mod containment;
 mod continuity;
 mod coverage;
 mod discovery;
+mod dropped_orders;
 mod income;
 mod long_run;
 mod manual;

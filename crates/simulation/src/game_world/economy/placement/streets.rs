@@ -1,5 +1,5 @@
 //! Streets between buildings that nobody placed by hand.
-use super::{BuildingKind, EconomyError, GameWorld, perimeter};
+use super::{BuildingKind, EconomyError, GameWorld, perimeter_tiles};
 use crate::Stockpile;
 use aoe_core::{EntityId, PlayerId, TileRect};
 
@@ -14,7 +14,7 @@ impl GameWorld {
         footprint: TileRect,
     ) -> bool {
         kind.keeps_street()
-            && perimeter(footprint).into_iter().any(|tile| {
+            && perimeter_tiles(footprint).any(|tile| {
                 self.building_at_for(player, tile)
                     .and_then(|id| self.economy.buildings.get(&id))
                     .is_some_and(|b| b.kind.keeps_street())
