@@ -176,6 +176,11 @@ package format or generation changes, regenerate packages from the cached
 source inputs; old packages are not read. The default server package directory
 is `local-assets/map-packages`.
 
+The [whole-world relief](landscape/implementation.md#mountains) changes the
+content hash of source-backed world maps. Generate the same request in a fresh
+package directory. The source pages and geography key stay the same, while
+terrain chunks, navigation and province seats use the new identity.
+
 Hydrology evidence pages require `river_segments`, including an empty array
 where there are no rivers. Each record contains ten integers: start x/y,
 end x/y, width, start station, end station, original direction x/y and original

@@ -11,7 +11,12 @@ from . import games, store
 
 REPLAY_SECONDS = 600  # for a recorded hour: 7,200 decisions of the 25 ms an AI may compute take three minutes
 REPOSITORY = Path(__file__).resolve().parents[2]
-READ_BY_BUILDS = ["web/interface/menu/units.js", "web/interface/hierarchy/titles.js"]
+READ_BY_BUILDS = [
+    "web/interface/menu/units.js",
+    "web/interface/menu/buildings.js",
+    "web/interface/menu/classes.js",
+    "web/interface/hierarchy/titles.js",
+]
 
 
 def git(*words):
@@ -59,7 +64,7 @@ def probes():
 
 
 def record(arena, minutes=60):
-    """Records what a seat of today's AI receives in one duel, as a fixed test of orders. An hour of it:
+    """Records what a seat of the old AI receives in one duel, as a fixed test of orders. An hour of it:
     in ten minutes an AI with a better second half gave the same orders as its parent and was thrown out."""
     probes = store.ENGINE / "probes"
     probes.mkdir(parents=True, exist_ok=True)

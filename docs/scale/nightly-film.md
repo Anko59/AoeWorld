@@ -24,7 +24,8 @@ it plays. It holds no original art, so nobody has to give a key for it.
 
 The land shows water, coasts and heights and nothing that grows: forests, fields
 and ground come from the CC BY-SA layer of the maps, which is never published
-([licences](../geodata/licences.md)). The page credits the other sources.
+([licences](../geodata/licences.md)). So all land has one dry, neutral tone, in
+a desert as in a meadow. The page credits the other sources.
 
 The notes stay in the Actions cache, like the stage lists; only `film.mp4`,
 `still.jpg` and `film.json` (place, day and one line) leave the run. The
@@ -40,12 +41,44 @@ The game is planned for 15:47 UTC. GitHub starts this repository's planned runs
 five to eight hours late, so it plays the evening's `dev` and the film is there
 in the morning.
 
-## The key for close-ups with the original art
+## The film of the game itself
 
-The film of the map needs no key. Close-ups with the original art do: the art
-lies in a private repository, and this one is public. No close-up is made yet;
-what is ready is the way to the key and a trial of it
-([`night-art.yml`](../../.github/workflows/night-art.yml), `make night-art`).
+Once the owner has set his key to the original art, the nightly film is filmed in
+the game: the real client of the night's commit, with its interface, as in the
+films of the tournament. The drawn film above goes away when the first one is up.
+
+1. **The moments.** With the switch `NIGHT_ART` on, `benchmark-stages --moments`
+   saves the game at its start, every hour, before its end and at its five largest
+   battles (`notes/moments.rs`, `notes/battles.rs`). A battle counts by its second
+   side. The saves stay in the caches of the run, like the stage lists; they name
+   their map and hold neither the map nor any art. A battle is kept once, at its height.
+2. **The choice.** `browser/night/game/plan.js` takes up to seven of them: the start,
+   up to three battles, the winner on its way up, and the end. For one that cannot be
+   filmed it takes another.
+3. **The fight.** A server looks through two minutes of a battle in steps of five
+   seconds for the largest fight between two realms at war, by its smaller side and
+   rather in the open than behind trees (`fights.js`). When the pictures end and one
+   side is gone from them, the battle is not shown.
+4. **The filming.** The job `game-film` runs `make night-game-film`. A server shows
+   each saved moment as a recording without new orders, and `shoot.mjs` takes the
+   whole map, pictures each twice as near, and eight seconds on the ground. A runner
+   draws in software, so the game and the page's clock run at a quarter of the speed
+   there; the film plays them at the game's own speed.
+5. **The cut.** `cut.js` puts it together with the pacing of the tournament's films.
+   When anything fails, the job says why and the last film stays, with its date.
+
+A game that went on in another job counts its own clock from there; the film hides
+that clock, also in the spectator's panel, and says the true time in its sentence.
+
+*Actions*, *AoeWorld nightly benchmark game*, *Run workflow* with `film_trial` tries
+all of it on any branch, with a short game and the made-up art of the browser tests.
+
+## The key to the original art
+
+The art lies in a private repository, and this one is public. Its newest release
+must hold the art of the current game, packed as `*.tar.zst` or its parts, with
+`local-assets/` at the top; the name of the release does not matter. The key can be
+tried alone ([`night-art.yml`](../../.github/workflows/night-art.yml)).
 
 Only the owner sets it up, in his browser:
 
@@ -65,7 +98,8 @@ variable is there. Then *Actions*, *AoeWorld night art key*, *Run workflow*:
 green says that the key works, reads one private repository only, and that the
 art arrived whole.
 
-The rules, each held by a test: the job runs by hand on `dev` only, never for a
-pull request or a fork; one step gets the key, after everything is built; it
-uploads and caches nothing and prints only counts, no name. To take the key
+The rules, each held by a test: the trial of the key runs by hand and the film by
+schedule or by hand, both on `dev` only, never for a pull request or a fork; one
+step gets the key, after everything is built; nothing but the finished film is
+uploaded, nothing is cached, and the logs hold only counts, no name. To take the key
 back, delete the token on GitHub.

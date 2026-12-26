@@ -406,6 +406,12 @@ fn hash_package(
         // geography key covers source inputs only.
         hash.update(b"aoe-map-generation-recipe\0");
         hash.update(&generation_recipe_version.to_le_bytes());
+        // The surface, rock faces and province seats of a sourced world are
+        // derived from its relief. Renew those immutable outputs together,
+        // without moving its water, resources or the geography noise fields.
+        if request.is_whole_world() && environment.samples_per_axis > 0 {
+            hash.update(b"aoe-world-mountain-relief\0");
+        }
     }
     for source in source_locks {
         hash_field(&mut hash, source.id.as_bytes());

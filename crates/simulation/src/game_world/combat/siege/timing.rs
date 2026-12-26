@@ -1,6 +1,6 @@
 //! DAT attack release frame multiplied by its graphic's cell duration.
 use crate::{GameWorld, UnitKind};
-use aoe_core::{EntityId, PlayerId, Tick};
+use aoe_core::{EntityId, Tick};
 
 pub const fn native_attack_windup_millis(kind: UnitKind) -> Option<u64> {
     Some(match kind {
@@ -38,28 +38,16 @@ pub(crate) fn swing(started: &mut u64, now: u64, delay: u64, ready: u64) -> bool
 }
 
 impl GameWorld {
-    pub(crate) fn attack_windup(&self, player: PlayerId, kind: UnitKind) -> Option<u64> {
-        if kind.is_imported() {
-            return self
-                .imported_unit_stats(player, kind)?
-                .windup_millis
-                .map(u64::from);
-        }
-        native_attack_windup_millis(kind)
-    }
-
     pub(in crate::game_world::combat) fn reset_native_swing(
         &mut self,
         id: EntityId,
         kind: UnitKind,
         changed: &mut Vec<EntityId>,
     ) {
-        let timed = if kind.is_imported() {
-            self.unit(id)
-                .is_some_and(|u| self.attack_windup(u.player, kind).is_some())
-        } else {
-            native_attack_windup_millis(kind).is_some()
-        };
+        let timed = native_attack_windup_millis(kind).is_some()
+            || self
+                .unit(id)
+                .is_some_and(|u| self.attack_windup(u.player, kind).is_some());
         if timed
             && let Some(attack) = self.combat.attackers.get_mut(&id)
             && attack.swing_started != 0

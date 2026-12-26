@@ -30,26 +30,12 @@ impl GameWorld {
         if !building.is_complete() {
             return Err(EconomyError::UnderConstruction);
         }
-        let profile = self.civilisation_rules(player);
-        let imported = profile.and_then(|profile| profile.imported_unit(kind));
-        let site = if kind.is_imported() {
-            Some(
-                imported
-                    .and_then(|unit| {
-                        unit.training_sites
-                            .iter()
-                            .find(|site| site.building == building.kind)
-                    })
-                    .ok_or(EconomyError::WrongUnitKind)?,
-            )
-        } else {
-            if !super::trainable_units(building.kind).contains(&kind)
-                || profile.is_some_and(|rules| !rules.unit_available(kind))
-            {
-                return Err(EconomyError::WrongUnitKind);
-            }
-            None
-        };
+        let entry = crate::civilisation::Catalogue(self.civilisation_rules(player))
+            .unit(kind)
+            .ok_or(EconomyError::WrongUnitKind)?;
+        let site = entry
+            .site(building.kind)
+            .ok_or(EconomyError::WrongUnitKind)?;
         if kind == UnitKind::Steward && self.steward_reserved(building, None) {
             return Err(EconomyError::StewardExists);
         }
@@ -59,22 +45,8 @@ impl GameWorld {
         if kind.is_councillor() {
             self.councillor_trainable(player, kind)?;
         }
-        self.require_age(
-            player,
-            imported.map_or_else(|| kind.required_age(), |unit| unit.age),
-        )?;
-        let requires = imported.map_or_else(|| kind.required_tech(), |unit| unit.required);
-        if imported
-            .and_then(|unit| unit.counted_prerequisites)
-            .is_some_and(|req| !req.met(researched))
-            || [requires, site.and_then(|site| site.required)]
-                .into_iter()
-                .flatten()
-                .any(|tech| researched & tech.bit() == 0)
-        {
-            return Err(EconomyError::TechRequirementMissing);
-        }
-        if kind == UnitKind::WarGalley && !self.has_researched(player, crate::Tech::WarGalley) {
+        self.require_age(player, entry.age)?;
+        if !entry.unlocked(site, researched) {
             return Err(EconomyError::TechRequirementMissing);
         }
         if building.production_queue.len() >= VILLAGE_RULES.production_queue_limit {
@@ -86,7 +58,11 @@ impl GameWorld {
         let training = self
             .player_unit_training(player, kind)
             .ok_or(EconomyError::WrongUnitKind)?;
-        let seconds = site.map_or(training.seconds, |site| site.seconds);
+        let seconds = if entry.sites.len() > 1 {
+            site.seconds
+        } else {
+            training.seconds
+        };
         let percent = crate::training_speed_percent(building.kind, researched);
         let total_ticks =
             (u64::from(self.config.tick_hz) * u64::from(seconds) * 100 / percent).max(1);
@@ -235,6 +211,7 @@ impl GameWorld {
                 self.stop_production_head(id);
                 if let Some(building) = self.economy.buildings.get_mut(&id) {
                     building.production_queue.pop_front();
+                    self.release_queued_units(player, 1);
                 }
                 self.start_production_head(id);
                 self.finish_general_recruit(id, unit);

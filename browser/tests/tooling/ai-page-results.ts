@@ -51,6 +51,7 @@ const ai = (i: number) => {
       { kind: "land-20", starts: 443, times: 1.33 },
       { kind: "water-50", starts: 4, times: 0.66 },
       { kind: "land-save", starts: 1, times: 20 },
+      { kind: "water-wide", starts: 6, times: 0.9 },
       { kind: "islands-of-a-kind-nobody-knows", starts: 60, times: 1 },
     ],
     curve: rated
@@ -94,6 +95,7 @@ const kind = (
   games,
   learned: false,
   from_save: false,
+  wide: false,
 });
 
 const film = (n: number, game: string) => ({
@@ -164,6 +166,7 @@ export const awkwardResults = () => {
         kind(20, 150, 1260, 139),
         kind(50, 150, 7000, 0),
         { ...kind(50, 60, 4000, 3), from_save: true },
+        { ...kind(20, 90, 1500, 0), wide: true },
       ],
     },
     ais,

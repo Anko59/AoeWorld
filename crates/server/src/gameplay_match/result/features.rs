@@ -98,30 +98,7 @@ pub(crate) struct Seat {
 
 /// Units with no military value: they are counted as workers or not at all.
 fn civilian(kind: UnitKind) -> bool {
-    matches!(
-        kind,
-        UnitKind::Villager
-            | UnitKind::Steward
-            | UnitKind::Vassal
-            | UnitKind::Governor
-            | UnitKind::Abbot
-            | UnitKind::Ranger
-            | UnitKind::Captain
-            | UnitKind::Merchant
-            | UnitKind::Pioneer
-            | UnitKind::Chancellor
-            | UnitKind::Marshal
-            | UnitKind::Admiral
-            | UnitKind::Spymaster
-            | UnitKind::HighChaplain
-            | UnitKind::MasterOfCoin
-            | UnitKind::Engineer
-            | UnitKind::Spy
-            | UnitKind::FishingShip
-            | UnitKind::TransportShip
-            | UnitKind::TradeCart
-            | UnitKind::TradeCog
-    )
+    !kind.needs_food_upkeep() || matches!(kind, UnitKind::Engineer | UnitKind::Spy)
 }
 
 fn working(task: UnitTask) -> bool {
@@ -139,12 +116,13 @@ fn working(task: UnitTask) -> bool {
     )
 }
 
-/// The price of one unit in all four resources, from the shared rules table.
-fn price(kind: UnitKind) -> f64 {
-    let Some(kind) = aoe_sdk::UnitKind::from_code(kind as u16) else {
+/// Use the same price as the owner's army report, including seat and
+/// research effects. Look it up once per kind for this sample.
+fn price(world: &GameWorld, unit: &GameUnit) -> f64 {
+    let Some(training) = world.player_unit_training(unit.player, unit.kind) else {
         return 0.0;
     };
-    let cost = aoe_sdk::rules::unit_cost(kind);
+    let cost = training.cost;
     f64::from(cost.food) + f64::from(cost.wood) + f64::from(cost.gold) + f64::from(cost.stone)
 }
 
@@ -175,13 +153,20 @@ fn countdown(world: &GameWorld, player: PlayerId, tick_hz: u32) -> f64 {
 
 /// What one unit adds to its owner's features. Garrisoned units count the same as
 /// the units on the map.
-fn add_unit(features: &mut Features, unit: &GameUnit) {
+fn add_unit(tally: &mut Tally, world: &GameWorld, unit: &GameUnit) {
+    tally.able |= keeps_alive(unit.kind);
+    let features = &mut tally.features;
     if unit.kind == UnitKind::Steward || (unit.kind == UnitKind::Villager && working(unit.task)) {
         features.workers += 1.0;
     }
     if !civilian(unit.kind) && unit.max_hp > 0 {
         let health = f64::from(unit.hp) / f64::from(unit.max_hp);
-        features.military += price(unit.kind) * health;
+        let code = unit.kind as usize;
+        if code >= tally.prices.len() {
+            tally.prices.resize(code + 1, None);
+        }
+        let cost = tally.prices[code].get_or_insert_with(|| price(world, unit));
+        features.military += *cost * health;
     }
 }
 
@@ -190,14 +175,11 @@ pub(crate) fn keeps_alive(kind: UnitKind) -> bool {
     kind.builds() || !(civilian(kind) || kind == UnitKind::Scout)
 }
 
-fn trains(kind: BuildingKind) -> bool {
-    !aoe_simulation::trainable_units(kind).is_empty()
-}
-
 #[derive(Default)]
 struct Tally {
     able: bool,
     features: Features,
+    prices: Vec<Option<f64>>,
 }
 
 /// Every seat in `players`, in the order given, read from `world` in one pass over its units,
@@ -208,13 +190,14 @@ pub(crate) fn read(world: &GameWorld, players: &[PlayerId], tick_hz: u32) -> Vec
     // The value of a wounded soldier depends on its own remaining health.
     for unit in world.field_units().filter(|u| u.hp > 0) {
         if let Some(t) = tallies.get_mut(&unit.player) {
-            t.able |= keeps_alive(unit.kind);
-            add_unit(&mut t.features, &unit);
+            add_unit(t, world, &unit);
         }
     }
     for building in world.buildings().filter(|b| b.hp > 0) {
         if let Some(t) = tallies.get_mut(&building.player) {
-            t.able |= trains(building.kind);
+            t.able |= !world
+                .training_queue(building.player, building.kind)
+                .is_empty();
             if building.is_complete()
                 && matches!(
                     building.kind,
@@ -227,8 +210,7 @@ pub(crate) fn read(world: &GameWorld, players: &[PlayerId], tick_hz: u32) -> Vec
         // Shelter occupants keep their population and identity outside map storage.
         for garrisoned in building.garrison.iter().filter(|g| g.unit.hp > 0) {
             if let Some(t) = tallies.get_mut(&garrisoned.unit.player) {
-                t.able |= keeps_alive(garrisoned.unit.kind);
-                add_unit(&mut t.features, &garrisoned.unit);
+                add_unit(t, world, &garrisoned.unit);
             }
         }
     }
@@ -276,20 +258,16 @@ pub(crate) fn census(world: &GameWorld, players: &[PlayerId]) -> Vec<BTreeMap<St
     for unit in world.units().filter(|u| u.hp > 0) {
         count(
             unit.player,
-            format!("{:?}", unit.kind),
+            unit.kind.actor_key(),
             world.file_size(unit.id) as u32,
         );
     }
     for building in world.buildings().filter(|b| b.hp > 0) {
         if building.is_complete() {
-            count(building.player, format!("{:?}", building.kind), 1);
+            count(building.player, building.kind.actor_key(), 1);
         }
         for garrisoned in building.garrison.iter().filter(|g| g.unit.hp > 0) {
-            count(
-                garrisoned.unit.player,
-                format!("{:?}", garrisoned.unit.kind),
-                1,
-            );
+            count(garrisoned.unit.player, garrisoned.unit.kind.actor_key(), 1);
         }
     }
     players

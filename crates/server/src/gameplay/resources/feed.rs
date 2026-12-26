@@ -2,6 +2,7 @@ use super::super::GameplayService;
 use super::super::sight::Sight;
 use aoe_protocol::{GameplayServerMessage, ResourceAmount, ResourceState};
 use std::collections::{BTreeMap, VecDeque};
+use std::sync::Arc;
 
 /// Enough for the depletions of a late world between two sends: past it, a
 /// viewer that sees everything gets the whole list again.
@@ -111,7 +112,7 @@ impl GameplayService {
             return (Vec::new(), Vec::new());
         };
         let mut ready = Vec::new();
-        let mut known_by = BTreeMap::<Sight, Vec<ResourceAmount>>::new();
+        let mut known_by = BTreeMap::<Sight, Arc<Vec<ResourceAmount>>>::new();
         {
             let journal = self
                 .resource_journal
@@ -145,13 +146,15 @@ impl GameplayService {
                     // With fog disabled the shared snapshot/journal is authoritative;
                     // do not retain a million-entry fog-memory copy for every seat.
                     if sight.all {
-                        return Vec::new();
+                        return Arc::default();
                     }
-                    world
-                        .known_resource_amounts(session.viewer)
-                        .into_iter()
-                        .map(|(id, remaining)| ResourceAmount { id, remaining })
-                        .collect()
+                    Arc::new(
+                        world
+                            .known_resource_amounts(session.viewer)
+                            .into_iter()
+                            .map(|(id, remaining)| ResourceAmount { id, remaining })
+                            .collect(),
+                    )
                 });
                 if !sight.all
                     && session.resource_revision.is_some()
@@ -180,7 +183,7 @@ impl GameplayService {
                         changes: if from_revision.is_some() {
                             changes
                         } else {
-                            known.clone()
+                            known.as_ref().clone()
                         },
                     }
                 } else if let Some(changes) = delta {
@@ -234,7 +237,7 @@ pub(in crate::gameplay) struct ResourceUpdate {
     frames: Vec<ResourceState>,
     revision: u64,
     vision_revision: u64,
-    known: Vec<ResourceAmount>,
+    known: Arc<Vec<ResourceAmount>>,
 }
 
 /// Sends built resource frames; returns the sessions whose queue closed.
@@ -293,3 +296,9 @@ fn snapshot_frames(state: ResourceState) -> Vec<ResourceState> {
 #[path = "feed/tests.rs"]
 #[cfg(test)]
 mod tests;
+
+impl Journal {
+    pub(in crate::gameplay) fn storage_bytes(&self) -> usize {
+        crate::gameplay::probe::memory::deque(&self.changes)
+    }
+}

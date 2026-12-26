@@ -22,6 +22,9 @@
 .legend { display: flex; flex-wrap: wrap; gap: 4px 18px; list-style: none; font-size: 14px; }
 .legend li { display: inline-flex; align-items: center; gap: 6px; }
 .plain { list-style: none; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
+.levels { display: grid; gap: 14px 28px; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); margin: 0; padding: 0; list-style: none; }
+.levels li { display: grid; gap: 4px; align-content: start; justify-items: start; }
+.levels .note { margin: 0; }
 .limits { padding-left: 20px; list-style: disc; max-width: 74ch; font-size: 14px; }
 .cast { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 

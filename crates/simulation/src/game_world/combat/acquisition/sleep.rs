@@ -13,6 +13,8 @@ use crate::{GameUnit, GameWorld};
 use aoe_core::{ChunkCoord, EntityId, PlayerId, TileRect};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
+mod storage;
+
 #[derive(Debug)]
 struct Sleep {
     /// The chunks of an exact proof; a roaming one is filed by its home.
@@ -351,7 +353,7 @@ impl GameWorld {
         let Some(u) = self.unit(id) else {
             return;
         };
-        if !super::autonomous_kind(u.kind)
+        if !self.autonomous_kind(u.player, u.kind)
             || u.hp == 0
             || u.auto_scout
             || u.stance == aoe_core::CombatStance::NoAttack

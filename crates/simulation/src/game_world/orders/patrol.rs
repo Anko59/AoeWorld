@@ -1,5 +1,5 @@
 //! Repeat ordinary attack-move legs between two endpoints.
-use crate::{EconomyError, GameWorld, GameWorldError, UnitKind, unit_combat};
+use crate::{EconomyError, GameWorld, GameWorldError, UnitKind};
 use aoe_core::{EntityId, PlayerId, WorldPosition};
 
 impl GameWorld {
@@ -17,7 +17,7 @@ impl GameWorld {
             return Err(EconomyError::NotOwner);
         }
         if matches!(unit.kind, UnitKind::Villager | UnitKind::General)
-            || unit_combat(unit.kind).attack == 0
+            || !self.armed(unit.player, unit.kind)
         {
             return Err(EconomyError::WrongUnitKind);
         }

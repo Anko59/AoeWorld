@@ -1,5 +1,7 @@
 //! Filter the directional slope before quantization, never terrain classes.
 use super::{FLAT_SHADE, SHADE_STEP_PER_MILLE};
+use aoe_core::TileCoord;
+use aoe_map::{EnvironmentPageError, MapChunkGenerator};
 
 /// A radius of four source facets removes cell borders without washing out
 /// Finland's low relief. At least four raster pixels suppress subpixel aliasing
@@ -57,6 +59,25 @@ pub(super) fn shades(heights: &[i32], side: usize, spacing: i64, radius: usize) 
             (i64::from(FLAT_SHADE) + per_mille / SHADE_STEP_PER_MILLE).clamp(0, 15) as u8
         })
         .collect()
+}
+
+/// Light on the ridges the world map draws on its high ranges, 1 to 15, or
+/// zero where there are none. They are far steeper than the source relief, so
+/// the light nears its ends softly and a wall still differs from a slope.
+pub(in crate::maps) fn ridge_shade(
+    generator: &MapChunkGenerator,
+    tile: TileCoord,
+    reach: i32,
+    millimeters_per_tile: u64,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<u8, EnvironmentPageError> {
+    let Some(rise) = generator.ridge_rise(tile, reach, cancelled)? else {
+        return Ok(0);
+    };
+    let per_mille = rise.saturating_mul(10_000) / (millimeters_per_tile.max(1) as i64);
+    let half = 7 * SHADE_STEP_PER_MILLE;
+    let steps = per_mille.saturating_mul(7) / (per_mille.saturating_abs().saturating_add(half));
+    Ok((i64::from(FLAT_SHADE) + steps) as u8)
 }
 
 fn reflected(position: isize, side: usize) -> usize {

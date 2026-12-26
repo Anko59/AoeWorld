@@ -254,6 +254,8 @@ impl GameWorld {
             .notify_walkers_at(unit.position.tile_floor());
         self.wake_queue_exits(unit.position.tile_floor());
         self.collisions.observe_kind(unit.kind);
+        self.collisions
+            .observe_owner(unit.id, unit.player, unit.position.tile_floor());
         self.collisions.insert(
             unit.id,
             unit.position,

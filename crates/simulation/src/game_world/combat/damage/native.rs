@@ -3,7 +3,7 @@ use super::{
     HitPower,
 };
 use crate::civilisation::{
-    IGNORE_ARMOUR, NativeUnitEffect, NativeUnitStat, RESIST_IGNORE_ARMOUR, native_stat_value,
+    DamageEffects, IGNORE_ARMOUR, NativeUnitEffect, NativeUnitStat, RESIST_IGNORE_ARMOUR,
 };
 use crate::{BuildingKind, GameWorld, UnitKind};
 use aoe_core::{EntityId, PlayerId};
@@ -53,12 +53,14 @@ impl GameWorld {
         if native_attack.is_none() && native_armour.is_none() && structure_effects.is_empty() {
             return None;
         }
-        let (defence_effects, defence_research, imported_defender) = match victim {
+        let defence = match victim {
             TargetClasses::Unit(player, kind) => {
                 let researched = self.player_economy(player).map_or(0, |p| p.researched);
                 self.damage_effects(player, kind, researched)
             }
-            TargetClasses::Building(_, _, _, effects, researched) => (effects, researched, false),
+            TargetClasses::Building(_, _, _, effects, researched) => {
+                DamageEffects::projected(effects, researched)
+            }
         };
         // Combat ability 1 (Wootz Steel) ignores melee and pierce armour
         // unless the defender has ability 2.
@@ -75,24 +77,18 @@ impl GameWorld {
             Weapon::Building(..) => false,
         };
         let listed = |id| -> i32 {
-            let modified = |base| {
-                effective_class(
-                    defence_effects,
-                    NativeUnitStat::Armour(id),
-                    defence_research,
-                    base,
-                )
-            };
+            let stat = NativeUnitStat::Armour(id);
+            let modified = |base| defence.class(stat, base, None);
             let amount = if let Some(native) = native_armour {
-                let listed = native.listed_armour(id);
-                match (id, listed) {
-                    (MELEE, Some(_)) if !imported_defender => i32::from(melee),
-                    (PIERCE, Some(base)) if !imported_defender => {
-                        i32::from(pierce) + i32::from(base.min(0))
-                    }
-                    (_, Some(base)) => modified(base),
-                    (_, None) => return modified(native.base_armour),
-                }
+                let Some(base) = native.listed_armour(id) else {
+                    return modified(native.base_armour);
+                };
+                let projected = match id {
+                    MELEE => Some(i32::from(melee)),
+                    PIERCE => Some(i32::from(pierce) + i32::from(base.min(0))),
+                    _ => None,
+                };
+                defence.class(stat, base, projected)
             } else {
                 let generic = match victim {
                     TargetClasses::Unit(_, kind) => profiles::unit_armour(kind),
@@ -134,10 +130,11 @@ impl GameWorld {
             DamageKind::Melee => MELEE,
             DamageKind::Pierce => PIERCE,
         };
-        let (effects, researched, imported_attacker) = match weapon {
+        let attack = match weapon {
             Weapon::Unit(kind, researched) => self.damage_effects(source, kind, researched),
-            _ => (&[][..], 0, false),
+            _ => DamageEffects::projected(&[], 0),
         };
+        let (effects, researched) = (attack.changes, attack.researched);
         let team_attack = |id, value| match weapon {
             Weapon::Unit(kind, _) => {
                 self.team_stat(source, kind, NativeUnitStat::Attack(id), value)
@@ -148,12 +145,9 @@ impl GameWorld {
             let mut base = 0_i32;
             let mut bonuses = 0_i32;
             for &(id, amount) in &native.attacks {
-                // Stock principal attack already includes the research captured on launch.
-                let effective = if id == primary && !imported_attacker {
-                    i32::from(power.attack) + i32::from(amount.min(0))
-                } else {
-                    effective_class(effects, NativeUnitStat::Attack(id), researched, amount)
-                };
+                let projected =
+                    (id == primary).then(|| i32::from(power.attack) + i32::from(amount.min(0)));
+                let effective = attack.class(NativeUnitStat::Attack(id), amount, projected);
                 let effective = team_attack(id, effective);
                 let damage = (effective - armour(id)).max(0);
                 if id == primary {
@@ -172,8 +166,7 @@ impl GameWorld {
                         prior.stat == effect.stat && researched & prior.tech.bit() != 0
                     })
                 {
-                    let amount =
-                        team_attack(id, effective_class(effects, effect.stat, researched, 0));
+                    let amount = team_attack(id, attack.class(effect.stat, 0, None));
                     if amount > 0 {
                         bonuses = bonuses.saturating_add((amount - armour(id)).max(0));
                     }
@@ -232,13 +225,4 @@ impl GameWorld {
                 .min(i32::from(u16::MAX)) as u16,
         )
     }
-}
-
-pub(super) fn effective_class(
-    effects: &[NativeUnitEffect],
-    stat: NativeUnitStat,
-    researched: u128,
-    base: i16,
-) -> i32 {
-    (native_stat_value(effects, stat, researched, i64::from(base) * 100) / 100) as i32
 }

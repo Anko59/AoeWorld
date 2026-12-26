@@ -21,7 +21,9 @@ export const managerRule = {
   open: item => ({ members: [item] }),
   join(group, other) { group.members.push(...other.members ?? [other]); },
 };
-const CARDS = { Governor: [118, 34], Steward: [118, 34], General: [84, 38], Vassal: [92, 34] };
+// Width and height in CSS px, the only place that sets them. The bar of jobs or
+// income has its own strip below the text.
+const CARDS = { Governor: [148, 46], Steward: [148, 46], General: [84, 38], Vassal: [124, 36] };
 const rolesOf = group => Object.keys(CARDS).map(role => [role, group.members.filter(m => m.role === role).length]).filter(([, n]) => n);
 // What the seated Stewards of a group look after together: men, idle men and their jobs.
 export function crewOf(group) {
@@ -31,8 +33,11 @@ export function crewOf(group) {
 }
 const COLOURS = ['#d65c6a', '#c28a4b', '#f0c63e', '#aeb4c0', '#555'];
 const mixBar = parts => `<span class="sc-jobs">${parts.map((n, i) => `<i style="flex:${n};background:${COLOURS[i]}"></i>`).join('')}</span>`;
-const cardSize = group => group.members.length === 1 ? CARDS[group.members[0].role]
-  : [rolesOf(group).some(([role]) => role === 'Steward') ? 142 : 122, 12 + 15 * Math.max(2, rolesOf(group).length) + (rolesOf(group).some(([role]) => role === 'Steward') ? 15 : 0)];
+function cardSize(group) {
+  if (group.members.length === 1) return CARDS[group.members[0].role];
+  const roles = rolesOf(group), lines = 15 * Math.max(2, roles.length);
+  return roles.some(([role]) => role === 'Steward') ? [168, lines + 36] : [122, lines + 12];
+}
 export function managerBox(group) {
   const [width, height] = cardSize(group);
   return { half: width / 2 + 3, above: height / 2 + 3, below: height / 2 + 3 };
@@ -47,7 +52,7 @@ export function initTokens() {
   initManagerHover(layer);
   const nodes = new Map();
   let armies = [], economy = [], seats = [], afoot = [], version = 0, bridges = [], portraits = new Map(), hits = [];
-  let crossings = new Float64Array(0), roster = '';
+  let crossings = new Float64Array(0), roster = '', laid = 0;
   const roads = createRoads();
   // Roads change independently of moving armies. Keep our own copy of
   // the borrowed WASM view and compare its numbers without serializing.
@@ -66,7 +71,7 @@ export function initTokens() {
       if ((kind & 255) === 23) tiles[(kind >> 8) & 1].push(x0, y0, x1, y1);
       else bridges.push([x0, y0, x1, y1]);
     }
-    roads.set(tiles);
+    roads.set(tiles); laid++;
     return true;
   }
   function button(key, className) {
@@ -106,6 +111,7 @@ export function initTokens() {
   function place(node, { x, y, group }, id, scale) {
     const [width, height] = cardSize(group);
     node.hidden = false;
+    node.style.width = `${width}px`; node.style.height = `${height}px`;
     if (node.dataset.at !== `${x},${y}`) { node.dataset.at = `${x},${y}`; node.style.left = `${x}px`; node.style.top = `${y}px`; }
     if (id !== null) hits.push({ id, x: x / scale, y: y / scale, width: width / scale, height: height / scale });
   }
@@ -124,7 +130,6 @@ export function initTokens() {
       node.ariaLabel = `${lines.join(', ')}${crew ? `\n${men}\nObserved jobs: food ${food} · wood ${wood} · gold ${gold} · stone ${stone}` : ''}\nClick to ${shared ? 'select their building' : 'go there'}`;
     }
     node.setAttribute('aria-pressed', String(symbol.group.members.some(m => m.selected)));
-    [node.style.width, node.style.height] = cardSize(symbol.group).map(size => `${size}px`);
     place(node, symbol, shared ? -seat - 1 : null, scale);
   }
   function drawSteward(key, symbol, r, scale) {
@@ -151,7 +156,6 @@ export function initTokens() {
       node.innerHTML = `<span class="sc-art">${entityIcon('Vassal')}</span><span class="sc-body"><b>Vassal</b><small>${label}</small></span>`;
       node.ariaLabel = `Vassal · ${work ? `building: ${label}` : label}\nClick to select the Castle`;
     }
-    node.style.width = `${CARDS.Vassal[0]}px`;
     place(node, symbol, -building - 1, scale);
   }
   // The bar is what the province brought in over the last minute. A Governor
@@ -235,6 +239,8 @@ export function initTokens() {
       version++;
     },
     get version() { return version; },
+    // Changes whenever a road, wall or bridge does.
+    get roads() { return laid; },
     // Your managers as items of the grouping rule.
     managers(options) {
       const item = (role, id, x, y, selected, row, seat = -1) => ({ role, id, x, y, selected: !!selected, row, seat, side: OWN, weight: 1 });

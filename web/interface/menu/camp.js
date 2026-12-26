@@ -1,4 +1,4 @@
-import { buildableKinds, buildingKinds, names, price } from './catalog.js';
+import { buildingCode, names, price } from './catalog.js';
 
 // The groups one click lays out, in the order Rust knows them: the war camp
 // mixes the military buildings. Rust lays the group out and prices what fits.
@@ -20,8 +20,7 @@ const costOf = (rules, codes) => {
   return cost;
 };
 const canBuild = (kind, build) => {
-  const count = buildableKinds.length;
-  return build[(buildableKinds.indexOf(kind) + count - 1) % count] === 1;
+  return build[buildingCode(kind)] === 1;
 };
 
 // What the whole group costs, or nothing while none of it can be built. `build`
@@ -30,15 +29,15 @@ export function campPrice(id, rules, build) {
   const open = camps[id][1].filter(kind => canBuild(kind, build));
   if (!rules || !open.length) return '';
   const codes = [];
-  for (let at = 0; at < camp.size; at++) codes.push(buildingKinds.indexOf(open[at % open.length]), buildingKinds.indexOf('House'));
+  for (let at = 0; at < camp.size; at++) codes.push(buildingCode(open[at % open.length]), buildingCode('House'));
   return price(costOf(rules, codes));
 }
 
 // The same for a camp the player laid out: rows of kind, x, y and turned.
 export const siteKinds = sites => Array.from({ length: sites.length / 4 }, (_, at) => sites[at * 4]);
-export const sitesCost = (rules, sites) => costOf(rules, siteKinds(sites));
+export const kindsCost = costOf;
 export function ownPrice(index, rules, build) {
-  const open = siteKinds(camp.own[index]?.sites ?? []).filter(code => canBuild(buildingKinds[code], build));
+  const open = siteKinds(camp.own[index]?.sites ?? []).filter(code => build[code] === 1);
   return rules && open.length ? price(costOf(rules, open)) : '';
 }
 

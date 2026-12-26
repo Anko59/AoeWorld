@@ -13,8 +13,8 @@ mod army;
 pub use army::{ArmyLine, ArmyMix, ArmyReport, ArmyReports, ArmyWait, MAX_ARMY_KINDS};
 mod camp;
 pub use camp::{
-    CAMP_REACH, Camp, CampOrder, CampPiece, CampRefusal, CampShape, CampSite, Camps,
-    MAX_CAMP_NAME_BYTES, MAX_CAMP_SITES, MAX_CAMPS, camp_orders,
+    CAMP_REACH, Camp, CampGap, CampOrder, CampPiece, CampRefusal, CampShape, CampSite, Camps,
+    MAX_CAMP_NAME_BYTES, MAX_CAMP_SITES, MAX_CAMPS, camp_gaps, camp_orders,
 };
 mod bridge;
 pub use bridge::{BridgeSpan, raster_bridge_line, snap_bridge_start};
@@ -31,9 +31,15 @@ pub use diplomacy::{
     DiplomacyEntry, DiplomacyLog, DiplomacyMessage, DiplomacyNotice, MAX_DIPLOMACY_LOG,
     ResourceKind,
 };
+pub use economy_kinds::UnitClass;
 mod coordinates;
 mod tile_line;
 pub use combat::{CombatStance, DiplomaticStance};
+mod fields;
+pub use fields::{
+    FIELD_DELIVERY_SQUARED, field_corners, field_distance, field_places, field_slot, ring_cells,
+    ring_distance, ring_margin,
+};
 mod formation;
 pub use formation::{Formation, MAX_FORMATION_MEMBERS};
 mod projection;

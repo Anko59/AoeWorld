@@ -306,9 +306,9 @@ fn an_order_whose_last_men_lost_their_houses_says_so() {
     );
     let buildings = &world.economy.buildings;
     let houses: Vec<EntityId> = buildings
-        .iter()
-        .filter(|(_, b)| matches!(b.kind, BuildingKind::House | BuildingKind::TownCenter))
-        .map(|(id, _)| *id)
+        .values()
+        .filter(|b| matches!(b.kind, BuildingKind::House | BuildingKind::TownCenter))
+        .map(|b| b.id)
         .collect();
     for id in houses {
         world.destroy_building(id);

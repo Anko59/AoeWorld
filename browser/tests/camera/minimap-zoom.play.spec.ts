@@ -12,7 +12,7 @@ test("minimap wheel zoom follows the camera, drag pans the map, click still jump
   await expect(page.locator("#connection")).toHaveText("connected");
   const panel = page.locator("#minimap");
   const map = page.locator("#minimap-map");
-  await expect(page.locator("#minimap-entities rect").first()).toBeAttached();
+  await expect(page.locator("#minimap-marks path").first()).toBeAttached();
   await page.getByRole("button", { name: "Center on primary unit" }).click();
   await expect(panel).toHaveAttribute("data-camera-x", "8192.5");
   const before = await panel.getAttribute("data-camera-x");

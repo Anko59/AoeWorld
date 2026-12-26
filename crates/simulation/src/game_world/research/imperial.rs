@@ -18,9 +18,6 @@ pub const IMPERIAL_BUILDINGS: &[BuildingKind] = &[
     BuildingKind::Monastery,
     BuildingKind::SiegeWorkshop,
 ];
-const fn upgrade(from: U, to: U) -> TechEffect {
-    TechEffect::UpgradeUnit { from, to }
-}
 const fn imperial(
     tech: Tech,
     building: BuildingKind,
@@ -69,7 +66,7 @@ pub(super) const RULES: [TechRules; 19] = [
         cost(200, 0, 100, 0),
         45,
         after(Tech::LongSwordsman),
-        upgrade(U::LongSwordsman, U::TwoHandedSwordsman),
+        TechEffect::UpgradeUnits(&[(U::LongSwordsman, U::TwoHandedSwordsman)]),
     ),
     imperial(
         Tech::Champion,
@@ -77,7 +74,7 @@ pub(super) const RULES: [TechRules; 19] = [
         cost(650, 0, 350, 0),
         70,
         after(Tech::TwoHandedSwordsman),
-        upgrade(U::TwoHandedSwordsman, U::Champion),
+        TechEffect::UpgradeUnits(&[(U::TwoHandedSwordsman, U::Champion)]),
     ),
     imperial(
         Tech::Halberdier,
@@ -85,7 +82,7 @@ pub(super) const RULES: [TechRules; 19] = [
         cost(300, 0, 600, 0),
         50,
         after(Tech::Pikeman),
-        upgrade(U::Pikeman, U::Halberdier),
+        TechEffect::UpgradeUnits(&[(U::Pikeman, U::Halberdier)]),
     ),
     imperial(
         Tech::Arbalester,
@@ -93,7 +90,7 @@ pub(super) const RULES: [TechRules; 19] = [
         cost(450, 0, 350, 0),
         50,
         after(Tech::Crossbowman),
-        upgrade(U::Crossbowman, U::Arbalester),
+        TechEffect::UpgradeUnits(&[(U::Crossbowman, U::Arbalester)]),
     ),
     imperial(
         Tech::Cavalier,
@@ -101,7 +98,7 @@ pub(super) const RULES: [TechRules; 19] = [
         cost(300, 0, 300, 0),
         80,
         TechRequirement::None,
-        upgrade(U::Knight, U::Cavalier),
+        TechEffect::UpgradeUnits(&[(U::Knight, U::Cavalier)]),
     ),
     imperial(
         Tech::Paladin,
@@ -109,7 +106,7 @@ pub(super) const RULES: [TechRules; 19] = [
         cost(1300, 0, 750, 0),
         170,
         after(Tech::Cavalier),
-        upgrade(U::Cavalier, U::Paladin),
+        TechEffect::UpgradeUnits(&[(U::Cavalier, U::Paladin)]),
     ),
     imperial(
         Tech::Hussar,
@@ -117,7 +114,7 @@ pub(super) const RULES: [TechRules; 19] = [
         cost(500, 0, 600, 0),
         50,
         after(Tech::LightCavalry),
-        upgrade(U::LightCavalry, U::Hussar),
+        TechEffect::UpgradeUnits(&[(U::LightCavalry, U::Hussar)]),
     ),
     imperial(
         Tech::CappedRam,
@@ -125,7 +122,7 @@ pub(super) const RULES: [TechRules; 19] = [
         cost(300, 0, 0, 0),
         50,
         TechRequirement::None,
-        upgrade(U::BatteringRam, U::CappedRam),
+        TechEffect::UpgradeUnits(&[(U::BatteringRam, U::CappedRam)]),
     ),
     imperial(
         Tech::SiegeRam,
@@ -133,7 +130,7 @@ pub(super) const RULES: [TechRules; 19] = [
         cost(1000, 0, 0, 0),
         75,
         after(Tech::CappedRam),
-        upgrade(U::CappedRam, U::SiegeRam),
+        TechEffect::UpgradeUnits(&[(U::CappedRam, U::SiegeRam)]),
     ),
     imperial(
         Tech::Onager,
@@ -141,7 +138,7 @@ pub(super) const RULES: [TechRules; 19] = [
         cost(800, 0, 500, 0),
         75,
         TechRequirement::None,
-        upgrade(U::Mangonel, U::Onager),
+        TechEffect::UpgradeUnits(&[(U::Mangonel, U::Onager)]),
     ),
     imperial(
         Tech::BlastFurnace,

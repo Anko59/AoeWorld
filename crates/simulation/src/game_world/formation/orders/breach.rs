@@ -154,7 +154,7 @@ impl GameWorld {
                 ids.iter().any(|&id| {
                     let unit = self.units[self.lookup[&id]].state;
                     unit.stance != aoe_core::CombatStance::NoAttack
-                        && crate::unit_combat(unit.kind).attack > 0
+                        && self.armed(unit.player, unit.kind)
                 })
             };
             // The widest member decides whether the building can be walked round.

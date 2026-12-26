@@ -2,6 +2,34 @@
 use super::*;
 use crate::{Stockpile, UnitKind};
 
+#[path = "planning/crowded.rs"]
+mod crowded;
+#[path = "planning/waiting.rs"]
+mod waiting;
+
+#[test]
+fn paid_work_keeps_kind_then_id_order_and_distant_assigned_sites() {
+    let config = aoe_core::WorldConfig::new(256, 256, aoe_core::Seed(7)).unwrap();
+    let mut w = GameWorld::new(config).unwrap();
+    let p = PlayerId(0);
+    let domain = EntityId(400);
+    let mut build = |kind, x, complete| {
+        w.insert_building(p, kind, TileRect::from_xywh(x, 100, 1, 1), complete)
+            .unwrap()
+    };
+    let far = build(BuildingKind::Road, 240, false);
+    let near = build(BuildingKind::Road, 70, false);
+    let wall = build(BuildingKind::StoneWall, 80, false);
+    let first = build(BuildingKind::PalisadeWall, 90, false);
+    build(BuildingKind::Road, 230, false);
+    build(BuildingKind::StoneWall, 91, true);
+    w.economy.dispatch.sites.insert(far, Some(domain));
+    assert_eq!(
+        w.paid_vassal_work(domain, p, TileCoord::new(100, 100)),
+        [first, wall, far, near]
+    );
+}
+
 fn pending_domain() -> (GameWorld, EntityId, Site, EntityId) {
     let config = aoe_core::WorldConfig::new(256, 256, aoe_core::Seed(7)).unwrap();
     let mut w = GameWorld::new(config).unwrap();
@@ -29,7 +57,8 @@ fn pending_domain() -> (GameWorld, EntityId, Site, EntityId) {
     w.activate_vassal(v, castle);
     let worker = w.spawn_villager(PlayerId(0), at).unwrap();
     w.tick.0 = 2_400;
-    let tower = w.vassal_plan(v)[0];
+    w.vassal_plan(v);
+    let tower = w.economy.vassals.domains[&v].plan[0];
     assert_eq!(tower.kind, BuildingKind::WatchTower);
     assert!(w.vassal_planning_pending(v));
     (w, v, tower, worker)
@@ -46,21 +75,18 @@ fn finish_roads(w: &mut GameWorld, v: EntityId) {
 }
 
 #[test]
-fn f1_stalled_foundation_replan_survives_road_completion() {
-    let (mut w, v, tower, worker) = pending_domain();
+fn f1_occupied_foundation_replan_survives_road_completion() {
+    let (mut w, v, tower, _) = pending_domain();
     let player = PlayerId(0);
     let occupied = Site::new(BuildingKind::PalisadeWall, TileCoord::new(96, 98), 0);
     w.issue_build(player, &[], occupied.kind, occupied.tile, false)
         .unwrap();
-    w.spawn_militia(
-        PlayerId(1),
-        WorldPosition::from_tile_center(occupied.tile).unwrap(),
-    )
-    .unwrap();
-    let building = w
-        .issue_build(player, &[worker], tower.kind, tower.tile, false)
+    w.issue_build(player, &[], tower.kind, tower.tile, false)
         .unwrap();
-    assert_eq!(w.economy.builders.assigned_count(building), 1);
+    for tile in [occupied.tile, tower.tile] {
+        w.spawn_militia(PlayerId(1), WorldPosition::from_tile_center(tile).unwrap())
+            .unwrap();
+    }
     w.economy.vassals.domains.get_mut(&v).unwrap().plan = vec![occupied, tower];
     // Keep the staffing pass from purchasing unrelated foundations.
     w.economy.players.get_mut(&player).unwrap().stockpile = Stockpile::default();
@@ -76,17 +102,18 @@ fn f1_stalled_foundation_replan_survives_road_completion() {
     w.tick.0 += 1;
     finish_roads(&mut w, v);
     w.tick.0 = 2_600;
-    let rebuilt = w.vassal_plan(v);
+    w.vassal_plan(v);
+    let rebuilt = &w.economy.vassals.domains[&v].plan;
     assert_eq!(
         w.economy.vassals.domains[&v].planned, 2_600,
-        "F1: fortifications must rebuild by the stall's 200-tick deadline"
+        "F1: fortifications must rebuild by the refusal's 200-tick deadline"
     );
     assert!(
         rebuilt
             .iter()
             .filter(|s| s.kind == tower.kind)
             .all(|s| s.tile != tower.tile),
-        "F1: the stalled foundation must not be reused while refused"
+        "F1: the occupied foundation must not be reused while refused"
     );
 }
 
@@ -120,8 +147,8 @@ fn occupied_paid_foundation_does_not_hide_a_disconnected_paid_foundation() {
     w.economy.vassals.domains.get_mut(&v).unwrap().plan = vec![occupied, sealed];
     w.economy.players.get_mut(&player).unwrap().stockpile = Stockpile::default();
 
-    // The occupied foundation should remain in its grace period while the
-    // terrain failure is proven and schedules a rebuild.
+    // The occupied wall has no other place, so it waits while the terrain
+    // failure is proven and schedules a rebuild.
     let start = w.tick.0;
     for tick in (start..start + 100).step_by(20) {
         w.tick.0 = tick;
@@ -168,6 +195,28 @@ fn a_tower_is_not_founded_against_a_house_built_since_the_plan() {
         assert_eq!(founded.is_none(), touching);
         let refused = &w.economy.vassals.domains[&v].refused;
         assert_eq!(refused.contains_key(&tower.tile), touching);
+    }
+}
+
+#[test]
+fn missing_sites_retain_the_occupancy_seen_when_reading_the_plan() {
+    let (mut w, v, _, _) = pending_domain();
+    let p = PlayerId(0);
+    for (x, complete) in [(110, false), (120, true)] {
+        w.insert_building(
+            p,
+            BuildingKind::House,
+            TileRect::from_xywh(x, 100, 2, 2),
+            complete,
+        )
+        .unwrap();
+    }
+    let sites = [110, 115, 120].map(|x| Site::new(BuildingKind::Road, TileCoord::new(x, 100), 0));
+    let work = w.vassal_workload(&w.economy.vassals.domains[&v], &sites);
+    assert_eq!(work.deficits.len(), sites.len());
+    for deficit in work.deficits {
+        let tile = sites[deficit.index].tile;
+        assert_eq!(deficit.occupied, w.building_at_for(p, tile).is_some());
     }
 }
 

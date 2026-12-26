@@ -4,6 +4,7 @@ use crate::{building_ui, playground::game::map};
 use aoe_core::{EntityId, ScreenPoint, TileCoord, TileRect};
 pub(crate) mod compound;
 pub(crate) mod editor;
+mod fields;
 pub(crate) mod preview;
 pub(crate) mod strategic;
 
@@ -44,8 +45,11 @@ fn selected_of(client: &Client, fits: fn(UnitKind) -> bool) -> Vec<EntityId> {
 #[inline(never)]
 pub(super) fn completed(client: &Client) -> u32 {
     super::own_buildings(client, owner(client))
-        .filter(|b| !b.kind.is_imported() && b.construction == ConstructionState::Complete)
-        .fold(0, |mask, b| mask | (1 << b.kind as u8))
+        .filter(|b| b.construction == ConstructionState::Complete)
+        // Only the first 32 sites can be prerequisites in a research rule.
+        .fold(0, |mask, b| {
+            mask | 1_u32.checked_shl(b.kind as u32).unwrap_or(0)
+        })
 }
 
 #[inline(never)]
@@ -88,6 +92,7 @@ fn arm_ready(client: &mut Client, kind: BuildingKind) {
     client.village.placement = Some(kind);
     client.village.compound = None;
     client.village.repeat_placement = false;
+    client.village.fields_ordered.clear();
     client.village.wall_start = None;
     client.village.clear_move_cursor();
     client.village.unload_cursor = false;
@@ -105,6 +110,7 @@ pub(in super::super) fn cancel(client: &mut Client) {
     client.village.placement = None;
     client.village.compound = None;
     client.village.repeat_placement = false;
+    client.village.fields_ordered.clear();
     client.village.wall_start = None;
     let _ = client.canvas.set_attribute("data-order-mode", "");
 }
@@ -161,13 +167,7 @@ fn fits(
     footprint: TileRect,
     near: &[&aoe_protocol::GameplayBuildingState],
 ) -> bool {
-    let shoreline = kind == BuildingKind::Dock
-        || (kind.is_imported()
-            && building_ui::content::native_roster().is_some_and(|native| {
-                aoe_simulation::BuildingKind::from_code(kind as u8)
-                    .and_then(|kind| native.owner()?.building(kind))
-                    .is_some_and(|row| row.shoreline)
-            }));
+    let shoreline = building_ui::rules(kind).shoreline;
     if super::relics::ground(client)
         .iter()
         .any(|relic| footprint.contains(relic.position.tile_floor()))
@@ -335,7 +335,8 @@ pub(in super::super) fn place(client: &mut Client, point: ScreenPoint, release: 
     {
         return;
     }
-    let Some(at) = origin(client, point) else {
+    client.village.shift = shift;
+    let Some(fields::Aim { at, .. }) = fields::aim(client, point) else {
         return;
     };
     if client.village.compound.is_some() {
@@ -397,9 +398,12 @@ pub(in super::super) fn place(client: &mut Client, point: ScreenPoint, release: 
             queued: shift,
         }
     };
-    if send(client, message) && far {
-        client.village.pending_far_builds.insert(sequence, crew);
-        strategic::submitting();
+    if send(client, message) {
+        fields::ordered(client, kind, at);
+        if far {
+            client.village.pending_far_builds.insert(sequence, crew);
+            strategic::submitting();
+        }
     }
     if shift {
         client.village.repeat_placement = true;

@@ -116,6 +116,7 @@ impl GameWorld {
                 hash.update(&member.remaining.to_le_bytes());
                 hash.update(&member.blocked.to_le_bytes());
                 hash.update(&member.detour_progress.to_le_bytes());
+                hash.update(&member.no_way_until.to_le_bytes());
                 hash.update(&[
                     u8::from(member.arrived),
                     u8::from(member.detached),

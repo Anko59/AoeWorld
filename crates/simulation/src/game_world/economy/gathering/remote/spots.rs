@@ -111,3 +111,9 @@ impl GatherTask {
             .map_or(self.tile, |at| at.tile_floor())
     }
 }
+
+impl ParkedSpots {
+    pub(in crate::game_world::economy::gathering) fn storage_bytes(&self) -> usize {
+        crate::game_world::changes::memory::hash(&self.held)
+    }
+}

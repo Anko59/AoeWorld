@@ -83,6 +83,15 @@ fn whole(file: &Path, asset: &Asset) -> Result<bool> {
     Ok(fs::metadata(file)?.len() == asset.size && expected == Some(sum))
 }
 
+/// What a file is stored as: `part` of the packed art, which `make night-game-film` joins, or not.
+fn kind(name: &str) -> &'static str {
+    if name.contains(".tar.zst") {
+        "part"
+    } else {
+        "other"
+    }
+}
+
 /// Downloads every file of the newest release into `out`, a folder Git ignores.
 pub(crate) fn run(out: &Path) -> Result<()> {
     let key = std::env::var(KEY).unwrap_or_default();
@@ -97,14 +106,16 @@ pub(crate) fn run(out: &Path) -> Result<()> {
         Stdio::piped(),
     )
     .map_err(|_| "the key does not read the release: give it Contents, read-only")?;
-    let release: Release = parse(&newest)?;
+    let mut release: Release = parse(&newest)?;
     if release.assets.is_empty() {
         return Err("the newest release holds no file".into());
     }
+    // The parts of the archive are joined in the order of their names.
+    release.assets.sort_by(|a, b| a.name.cmp(&b.name));
     fs::create_dir_all(out)?;
     for (at, asset) in release.assets.iter().enumerate() {
         // A name from outside is never a path here.
-        let file = out.join(format!("{at:02}"));
+        let file = out.join(format!("{}-{at:02}", kind(&asset.name)));
         ask(
             &key,
             &format!("repos/{repository}/releases/assets/{}", asset.id),
@@ -173,6 +184,14 @@ mod tests {
         assert!(!whole(&file, &asset(4, Some(right))).unwrap());
     }
 
+    #[test]
+    fn the_parts_of_the_packed_art_are_told_from_the_other_files() {
+        assert_eq!(kind("art-2026.tar.zst.part00"), "part");
+        assert_eq!(kind("art-2026.tar.zst"), "part");
+        assert_eq!(kind("README.md"), "other");
+        assert!("part-02" < "part-10", "the shell joins them in this order");
+    }
+
     /// The rules of #2588 for the job that holds the key.
     #[test]
     fn the_key_is_given_to_one_step_on_dev_and_nothing_of_the_art_leaves_the_runner() {
@@ -199,12 +218,17 @@ mod tests {
         ] {
             assert!(!text.contains(forbidden), "{forbidden}");
         }
-        // No other workflow names the key or its environment.
+        // Only the film of the nightly game (see the test of its job) uses the key as well; the
+        // game's leg reads the switch, to know whether its battles are worth a save.
         let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.github/workflows");
         for entry in fs::read_dir(folder).unwrap().flatten() {
             let other = fs::read_to_string(entry.path()).unwrap();
-            if entry.file_name() != "night-art.yml" {
-                assert!(!other.contains("NIGHT_ART") && !other.contains("environment: night-art"));
+            let name = entry.file_name();
+            if name != "night-art.yml" && name != "benchmark-nightly.yml" {
+                assert!(!other.contains("NIGHT_ART_TOKEN"), "{name:?}");
+                assert!(!other.contains("environment: night-art"), "{name:?}");
+                let switch = other.matches("NIGHT_ART").count();
+                assert_eq!(switch, usize::from(name == "benchmark-leg.yml"), "{name:?}");
             }
         }
     }

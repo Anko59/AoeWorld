@@ -18,12 +18,13 @@ previous network remains usable until its replacement finishes. A domain with
 pending roads is not reported as developed, and a pending plan is never
 restarted merely because its age or replan timestamp is stale. Explicit
 replan requests have a separate earliest deadline: a changed threat side
-requests an immediate rebuild, and a refused placement or stalled foundation
-requests one within 200 ticks. Completion refreshes the ordinary cache timestamp
-without postponing that deadline. A due request rebuilds fortifications while
-retaining the current network and any in-flight road continuation. Builders may
-already be laying that network; restarting it here could choose a competing
-bridge span. The next ordinary network replan incorporates the updated sites.
+requests an immediate rebuild, and a refused placement or a tower's or gate's
+foundation under a standing foreign unit requests one within 200 ticks.
+Completion refreshes the ordinary cache timestamp without postponing that
+deadline. A due request rebuilds fortifications while retaining the current
+network and any in-flight road continuation. Builders may already be laying
+that network; restarting it here could choose a competing bridge span. The next
+ordinary network replan incorporates the updated sites.
 Defence keeps the existing
 fortifications available until that rebuild. Removal of a domain drops its
 continuation.

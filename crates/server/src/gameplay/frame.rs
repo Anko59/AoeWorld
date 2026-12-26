@@ -433,3 +433,26 @@ impl UnitFrame {
 #[path = "frame/tests.rs"]
 #[cfg(test)]
 mod tests;
+
+impl UnitFrame {
+    pub(super) fn storage_bytes(&self) -> usize {
+        use super::probe::memory::{tree, vector};
+        let marks = |marks: &Marks| vector(&marks.bits) + vector(&marks.set);
+        let mut bytes = size_of::<Self>()
+            + vector(&self.parts)
+            + self.parts.iter().map(vector).sum::<usize>()
+            + vector(&self.index.0)
+            + vector(&self.owner)
+            + vector(&self.listed)
+            + vector(&self.rank)
+            + vector(&self.free)
+            + marks(&self.changed)
+            + marks(&self.before)
+            + tree(&self.own);
+        for owner in self.own.values() {
+            bytes +=
+                tree(&owner.selected) + tree(&owner.overflow) + owner.keys.len() * size_of::<u64>();
+        }
+        bytes
+    }
+}

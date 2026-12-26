@@ -170,21 +170,8 @@ pub(crate) fn tower_attack(kind: BuildingKind, base: u16, researched: TechMask) 
 }
 
 /// Apply researched building replacements in prerequisite order.
-pub(crate) fn researched_building_kind(
-    mut kind: BuildingKind,
-    researched: TechMask,
-) -> BuildingKind {
-    if kind.is_tower() {
-        for tech in [Tech::GuardTower, Tech::Keep] {
-            if researched & tech.bit() != 0
-                && let TechEffect::UpgradeBuilding { from, to } = tech.rules().effect
-                && kind == from
-            {
-                kind = to;
-            }
-        }
-    }
-    kind
+pub(crate) fn researched_building_kind(kind: BuildingKind, researched: TechMask) -> BuildingKind {
+    crate::civilisation::BuildingUpgrade::resolve(kind, researched, &[])
 }
 
 /// Percent of the normal construction rate: Treadmill Crane.
@@ -283,21 +270,16 @@ impl crate::GameWorld {
             let base = self.building_age_stats(player, kind, age).0;
             self.building_hp_with_research(player, kind, base, researched)
         };
-        let hp = ages.map(|age| crate::BUILDING_RULES.map(|rule| hit_points(rule.kind, age)));
-        let imported: std::collections::BTreeMap<_, _> = self
-            .civilisation_rules(player)
-            .into_iter()
-            .flat_map(|rules| rules.imported_buildings())
-            .map(|(kind, _)| (kind, ages.map(|age| hit_points(kind, age))))
-            .collect();
+        let mut hp = [None; crate::BuildingKind::CODES.len()];
+        for row in crate::civilisation::Catalogue(self.civilisation_rules(player)).buildings() {
+            hp[row.kind as usize] = Some(ages.map(|age| hit_points(row.kind, age)));
+        }
         for id in self.player_building_ids(player) {
             let Some(b) = self.economy.buildings.get_mut(&id) else {
                 continue;
             };
-            if let Some(&target) = hp[b.age as usize]
-                .get(b.kind as usize)
-                .or_else(|| imported.get(&b.kind).map(|stats| &stats[b.age as usize]))
-                && refresh_hit_points(b, target)
+            if let Some(stats) = hp[b.kind as usize]
+                && refresh_hit_points(b, stats[b.age as usize])
             {
                 self.vision.dirty_buildings.insert(id);
             }

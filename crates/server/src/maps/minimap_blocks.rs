@@ -16,7 +16,7 @@
 //! block of 64 would be the whole coarse raster, in rows across the map again.
 use super::{
     MINIMAP_MIN_RIVER_WIDTH_UNITS, MINIMAP_WARP_MARGIN_TILES, MinimapClass, MinimapError, classify,
-    minimap_tile,
+    minimap_tile, ridge_shade,
 };
 use aoe_core::TileCoord;
 use aoe_map::{EnvironmentPageError, MapChunkGenerator, RasterSurface, WaterKind};
@@ -59,8 +59,14 @@ fn pool_for(samples: u16) -> Result<&'static rayon::ThreadPool, MinimapError> {
         .ok_or(MinimapError::Page(EnvironmentPageError::Unavailable))
 }
 
-/// Class and geographic height in centimetres of one sample.
-pub(super) type Sample = (MinimapClass, i32);
+#[derive(Clone, Copy)]
+pub(super) struct Sample {
+    pub class: MinimapClass,
+    /// Geographic height in centimetres.
+    pub height: i32,
+    /// Light on the drawn ridges of a high range, zero elsewhere.
+    pub ridge: u8,
+}
 
 /// The square blocks of one raster, numbered in row-major order. The last
 /// block of an axis is cut at the raster's edge.
@@ -140,6 +146,7 @@ pub(super) struct Sampler<'a> {
     /// over the whole map, so each axis is sampled along its own length.
     pub(super) sides: [u64; 2],
     pub(super) samples: u16,
+    pub(super) millimeters_per_tile: u64,
     pub(super) cancelled: &'a (dyn Fn() -> bool + Sync),
 }
 
@@ -154,7 +161,14 @@ impl Sampler<'_> {
         let blocks = Blocks::new(side);
         let next = AtomicUsize::new(0);
         let progress = Mutex::new(Progress {
-            samples: vec![(MinimapClass::Grass, 0); side * side],
+            samples: vec![
+                Sample {
+                    class: MinimapClass::Grass,
+                    height: 0,
+                    ridge: 0,
+                };
+                side * side
+            ],
             failure: None,
         });
         pool.in_place_scope(|scope| {
@@ -227,7 +241,20 @@ impl Sampler<'_> {
             .surface(generator, tile)?
             .ok_or(MinimapError::OutsideMap)?;
         let class = self.drawn_class(generator, tile, classify(surface))?;
-        Ok((class, surface.geographic_height_centimeters))
+        let reach = self.sides[0].max(self.sides[1]) / u64::from(self.samples) / 2;
+        let ridge = ridge_shade(
+            generator,
+            tile,
+            reach.clamp(1, 64) as i32,
+            self.millimeters_per_tile,
+            self.cancelled,
+        )
+        .map_err(MinimapError::Page)?;
+        Ok(Sample {
+            class,
+            height: surface.geographic_height_centimeters,
+            ridge,
+        })
     }
 
     fn tile(&self, axis: usize, index: usize) -> Result<i32, MinimapError> {

@@ -236,3 +236,66 @@ fn another_land_is_refused_without_a_search_until_a_bridge_leads_there() {
         assert!(!terrain.lands_apart(&overlay, near, far));
     }
 }
+
+/// A search that runs out of steps, and one that goes on tick by tick, are
+/// told as well: neither may leave another land an open question.
+#[test]
+fn a_search_that_runs_out_still_tells_another_land_apart() {
+    use crate::RegionReachability::{Unknown, Unreachable};
+    let terrain = prepared(|| flat_terrain_with_water_wall(64, 32, -1), true);
+    let overlay = ResourceOverlay::default();
+    let (near, far) = (TileCoord::new(28, 20), TileCoord::new(36, 22));
+    let ground = MapRegionGround::new(&terrain, &overlay, &|| false);
+    let flooding = Flooding(MapRegionGround::new(&terrain, &overlay, &|| false));
+    let mut regions = Regions::new(64, 64, LandBucket::Small);
+    assert_eq!(
+        regions.reachable_bounded(&flooding, 1, near, far, 1),
+        Unknown
+    );
+    assert_eq!(regions.resume_walk(&flooding, 1, near, far, 1, 7), Unknown);
+
+    let mut regions = Regions::new(64, 64, LandBucket::Small);
+    assert_eq!(
+        regions.reachable_bounded(&ground, 1, near, far, 1),
+        Unreachable
+    );
+    let searched = regions.stats().searched;
+    assert_eq!(
+        regions.reachable_bounded(&ground, 1, near, far, 1),
+        Unreachable
+    );
+    assert_eq!(regions.stats().searched, searched, "remembered");
+
+    let mut regions = Regions::new(64, 64, LandBucket::Small);
+    assert_eq!(
+        regions.resume_walk(&ground, 1, near, far, 1, 7),
+        Unreachable
+    );
+    assert_eq!(regions.stats().searched, 0);
+}
+
+/// A deck shares its region with the bank it leads from, and not the bank's
+/// land: what is kept for the bank may not answer for it.
+#[test]
+fn a_kept_refusal_says_nothing_about_a_bridge_deck_in_the_same_region() {
+    use crate::RegionReachability::{Unknown, Unreachable};
+    let terrain = prepared(|| flat_terrain_with_water_wall(64, 32, -1), true);
+    let mut overlay = ResourceOverlay::default();
+    // It ends in the river.
+    let (bank, end) = (TileCoord::new(30, 40), TileCoord::new(32, 40));
+    let span = aoe_core::BridgeSpan::new(bank, end).unwrap();
+    overlay.add_bridge(span).unwrap();
+    let (near, deck) = (TileCoord::new(28, 40), TileCoord::new(31, 40));
+    let far = TileCoord::new(36, 42);
+    let ground = MapRegionGround::new(&terrain, &overlay, &|| false);
+    assert!(ground.on_deck(deck) && !ground.on_deck(near));
+    let cold = Regions::new(64, 64, LandBucket::Small).reachable_bounded(&ground, 1, deck, far, 1);
+    assert_eq!(cold, Unknown);
+
+    let mut regions = Regions::new(64, 64, LandBucket::Small);
+    assert_eq!(
+        regions.reachable_bounded(&ground, 1, near, far, 1),
+        Unreachable
+    );
+    assert_eq!(regions.reachable_bounded(&ground, 1, deck, far, 1), cold);
+}
