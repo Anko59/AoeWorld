@@ -309,7 +309,7 @@ impl GameWorld {
             .iter()
             .filter_map(|id| Some((id, target(id)?, *self.lookup.get(id)?)))
             .filter(|&(&id, enemy, _)| target(&enemy).is_some_and(|other| other != id))
-            .map(|(&id, enemy, index)| (id, self.approach(index, enemy, &strides).0))
+            .map(|(&id, enemy, index)| (id, self.walk_in(index, enemy, &strides).0))
             .collect();
         if let Some(entry) = self.combat.held.battles.get_mut(&battle) {
             entry.members.extend(again);
@@ -384,7 +384,7 @@ impl GameWorld {
             if self.units[index].order.is_some() || unit.moving || unit.planning {
                 self.stop_movement(index);
             }
-            let (joins, far) = self.approach(index, attacker.target, strides);
+            let (joins, far) = self.walk_in(index, attacker.target, strides);
             member = joins;
             self.route_metrics.held_approaches += u64::from(far);
         }
@@ -399,7 +399,7 @@ impl GameWorld {
 
     /// When and where a fighter who joins a battle is beside `target`, and
     /// whether that is more than a step away.
-    fn approach(
+    fn walk_in(
         &self,
         index: usize,
         target: EntityId,
