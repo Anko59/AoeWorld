@@ -32,3 +32,40 @@ pub(crate) fn watch_ai_march(world: &mut crate::GameWorld) {
         unit_zoom: true,
     }]);
 }
+
+/// Units that only some civilisations have, imported from the game data for `seat`, which must
+/// not be in play yet. Each fights like the built-in kind given and has its own unit class.
+pub(crate) fn unique_units<const N: usize>(
+    world: &mut crate::GameWorld,
+    seat: aoe_core::PlayerId,
+    units: [(crate::UnitKind, i16); N],
+) -> [crate::UnitKind; N] {
+    use crate::civilisation::{CivilisationRules, ImportedUnit};
+    let mut rules = CivilisationRules::new(9);
+    let mut slot = 0;
+    let kinds = units.map(|(like, unit_class)| {
+        let kind = crate::UnitKind::from_imported_land(slot).unwrap();
+        let mut combat = *crate::unit_combat(like);
+        combat.kind = kind;
+        combat.training = None;
+        rules.add_imported_unit(ImportedUnit {
+            native_id: 3_000 + slot as u16,
+            name: format!("Unique unit {slot}"),
+            age: crate::Age::Castle,
+            combat,
+            training_sites: vec![],
+            required: None,
+            counted_prerequisites: None,
+            projectile: None,
+            windup_millis: None,
+            range_hundredths: [0, 100 * u16::from(combat.range)],
+            death_millis: None,
+            unit_class,
+            stat_effects: vec![],
+        });
+        slot += 1;
+        kind
+    });
+    world.set_civilisation_rules(seat, rules).unwrap();
+    kinds
+}
