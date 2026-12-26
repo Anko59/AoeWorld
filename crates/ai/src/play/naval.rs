@@ -4,9 +4,9 @@ use aoe_sdk::{BuildingKind, EntityId, Order, ResourceKind, UnitKind};
 
 use super::constructor;
 use crate::context::{Context, OrderBudgetExhausted};
-use crate::geometry::{dist, dist2, nearest};
+use crate::geometry::{dist2, nearest};
 use crate::roster::best_recruit;
-use crate::view::{Building, Node, Tile, Unit};
+use crate::view::{Building, Node, Tile};
 
 type Done = Result<(), OrderBudgetExhausted>;
 
@@ -15,27 +15,6 @@ pub(crate) mod landing;
 
 pub fn water_food(ctx: &Context<'_>, node: &Node) -> bool {
     node.kind == ResourceKind::Food && ctx.world.passable(node.tile()) == Some(false)
-}
-
-/// Fish are reached from an adjacent bank, never by a land route into water.
-pub fn food_reachable(ctx: &mut Context<'_>, villager: &Unit, node: &Node) -> bool {
-    if !water_food(ctx, node) {
-        return ctx.land_reachable(villager.tile(), node.tile());
-    }
-    let (x, y) = node.tile();
-    let mut banks = Vec::new();
-    for dx in -1..=1 {
-        for dy in -1..=1 {
-            let bank = (x + dx, y + dy);
-            if (dx != 0 || dy != 0) && ctx.world.passable(bank) == Some(true) {
-                banks.push(bank);
-            }
-        }
-    }
-    banks.sort_by(|a, b| dist(*a, villager.tile()).total_cmp(&dist(*b, villager.tile())));
-    banks
-        .into_iter()
-        .any(|bank| ctx.land_reachable(villager.tile(), bank))
 }
 
 /// Stewards service water by distance, even across a land barrier.

@@ -243,19 +243,6 @@ impl RoutePlanner {
         )
     }
 
-    /// A dormant formation consumes one shared leg and keeps its tiles,
-    /// never a separate speculative planner for every soldier.
-    pub fn first_march(
-        terrain: &dyn RouteTerrain,
-        overlay: &ResourceOverlay,
-        from: TileCoord,
-        goal: TileCoord,
-    ) -> (super::RoutePlannerPoll, u32) {
-        let mut planner = Self::new(from, goal, super::MAX_ROUTE_PLANNER_WORK);
-        let poll = planner.poll(terrain, overlay, super::MAX_ROUTE_PLANNER_WORK, &|| false);
-        (poll, planner.work())
-    }
-
     /// Corridors read ground outside the route's bounds. A newly opened
     /// shortcut there can change the walk, even if all its steps stay legal.
     pub fn can_cache_locally(&self) -> bool {
