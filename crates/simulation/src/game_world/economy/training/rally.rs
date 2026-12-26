@@ -263,7 +263,10 @@ impl GameWorld {
     }
 }
 
-pub(crate) fn hash_rally(hash: &mut blake3::Hasher, rally: Option<RallyPoint>) {
+pub(in crate::game_world) fn hash_rally(
+    hash: &mut crate::game_world::hash::Stream<'_>,
+    rally: Option<RallyPoint>,
+) {
     let Some(r) = rally else {
         hash.update(&[0]);
         return;
