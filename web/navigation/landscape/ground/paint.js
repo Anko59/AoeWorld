@@ -12,7 +12,7 @@ const CELLS = STRIDE * STRIDE;
 // the ridges of a high range, 1 to 15, or 0 where the raster's light holds.
 export const LAND_STRIDE = SIDE / 2 + 2;
 export const bytesOf = level => CELLS * 3 + (level <= 2 ? LAND_STRIDE * LAND_STRIDE : 0);
-const FOREST = 2, ROCK = 5, FIRST_WATER = 8, LAST_WATER = 11;
+const FOREST = 2, ROCK = 5, SNOW = 6, FIRST_WATER = 8, LAST_WATER = 11;
 // A felled wood is the brown forest floor of the detailed view, as dark beside
 // this palette's grass and soil as it is there, with a stump on some tiles.
 export const CLEARED = [116, 92, 54];
@@ -62,6 +62,7 @@ function landAt({ samples, values }, [width, height], x, y, out) {
 }
 
 const mix = (out, colour, share) => { for (let c = 0; c < 3; c++) out[c] += (colour[c] - out[c]) * share; };
+const within = value => Math.max(0, Math.min(1, value));
 const noise = (x, y) => { const n = Math.imul(x, 374761393) ^ Math.imul(y, 668265263); return (Math.imul(n ^ n >>> 13, 1274126177) >>> 0) / 4294967296; };
 
 // How much of a sample shows as rock. A boulder on open land covers a part of
@@ -72,6 +73,32 @@ function rockAt(data, at) {
   let around = 0;
   for (const next of [at - 1, at + 1, at - STRIDE, at + STRIDE]) around += data[CELLS * 2 + next] || 0;
   return share / 255 * (.3 + .7 * Math.min(1, around / 510));
+}
+
+// Rock as a height: its share around each sample, so that a wide patch rises
+// to its middle and a mountain has a bright and a dark side.
+function rockHeights(data, reach) {
+  const heights = new Float32Array(CELLS);
+  for (let at = 0; at < CELLS; at++) {
+    const share = data[CELLS * 2 + at];
+    if (!share || data[at] === 255) continue;
+    const x = at % STRIDE, y = Math.floor(at / STRIDE);
+    for (let sy = Math.max(0, y - reach); sy <= Math.min(STRIDE - 1, y + reach); sy++) {
+      for (let sx = Math.max(0, x - reach); sx <= Math.min(STRIDE - 1, x + reach); sx++) heights[sy * STRIDE + sx] += share / 255;
+    }
+  }
+  const all = (2 * reach + 1) ** 2;
+  return heights.map(sum => sum / all);
+}
+
+// The colour of rock on this land, lit from the north-west like the relief.
+// Among snow, snow lies on it.
+const face = [0, 0, 0];
+function rockFace(heights, at, land) {
+  const rise = heights[at + 1] + heights[at + STRIDE] - heights[at - 1] - heights[at - STRIDE] || 0;
+  const snow = within((Math.min(land[0], land[1], land[2]) - 160) / 40), light = 1 + Math.max(-.45, Math.min(.35, rise * .55));
+  for (let c = 0; c < 3; c++) face[c] = (palette[ROCK][c] + (palette[SNOW][c] - palette[ROCK][c]) * snow * .6) * light;
+  return face;
 }
 
 // The open land under each sample: red, green, blue and light. Close squares
@@ -107,12 +134,13 @@ function landOf({ level, x, y, data, sides }, land) {
 
 // One texel per sample, the border included.
 function paintSamples({ level, data }, open, felled, planted, pixels) {
-  const tiles = 4 ** level, out = [0, 0, 0];
+  const heights = rockHeights(data, level ? 1 : 2), tiles = 4 ** level, out = [0, 0, 0];
   for (let at = 0; at < CELLS; at++) {
     if (data[at] === 255) continue;
     for (let c = 0; c < 3; c++) out[c] = open[at * 4 + c];
     const trees = Math.min(1, data[at] / 254 + planted[at] / tiles), gone = Math.min(trees, felled[at] / tiles);
-    mix(out, palette[ROCK], rockAt(data, at) * .8);
+    const rock = rockAt(data, at);
+    if (rock) mix(out, rockFace(heights, at, out), rock * .8);
     mix(out, CLEARED, Math.min(1, gone * 1.4) * .9);
     mix(out, palette[FOREST], (trees - gone) ** .75 * .96);
     const water = data[CELLS + at];
@@ -122,8 +150,6 @@ function paintSamples({ level, data }, open, felled, planted, pixels) {
     pixels[at * 4 + 3] = 255;
   }
 }
-
-const within = value => Math.max(0, Math.min(1, value));
 
 // `TEXELS` texels per tile: round shores, rocks and clearings, single crowns
 // and stumps.
@@ -136,7 +162,7 @@ function paintTiles({ x, y, data }, open, felled, planted, pixels) {
     cleared[at] = felled[at] && (data[at] || planted[at]) ? 1 : 0;
     wet[at] = (data[CELLS + at] & 63) / 63;
   }
-  const height = new Float32Array(wide * wide);
+  const height = new Float32Array(wide * wide), heights = rockHeights(data, 2);
   for (let ty = 0; ty < wide; ty++) for (let tx = 0; tx < wide; tx++) {
     const at = Math.floor(ty / TEXELS) * STRIDE + Math.floor(tx / TEXELS);
     if (data[at] === 255) continue;
@@ -149,7 +175,7 @@ function paintTiles({ x, y, data }, open, felled, planted, pixels) {
     const landBetween = c => open[a * 4 + c] * wa + open[b * 4 + c] * wb + open[(a + down) * 4 + c] * wc + open[(b + down) * 4 + c] * wd;
     for (let c = 0; c < 3; c++) out[c] = landBetween(c);
     const rock = between(solid);
-    if (rock) mix(out, palette[ROCK], within((rock - .35) * 3.3) * .85);
+    if (rock) mix(out, rockFace(heights, at, out), within((rock - .35) * 3.3) * .85);
     const gone = between(cleared);
     if (gone) mix(out, CLEARED, within((gone - .25) * 2.5) * .8);
     const water = between(wet);

@@ -487,7 +487,6 @@ mod cover;
 mod fishing;
 #[path = "memo/mountains.rs"]
 mod mountains;
-pub(super) use mountains::raise_outcrop;
 #[path = "memo/shore.rs"]
 mod shore;
 pub(super) use shore::Shore;

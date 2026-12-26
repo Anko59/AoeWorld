@@ -11,7 +11,8 @@ fn range(height: impl Fn(i32, i32) -> i32) -> MapChunkGenerator {
     terrain.with_world_latitudes()
 }
 
-fn mountains(generator: &MapChunkGenerator) -> Vec<(TileCoord, u8)> {
+/// Tile, piece and size of every mountain; the summit of a group has size 0.
+fn mountains(generator: &MapChunkGenerator) -> Vec<(TileCoord, u8, u8)> {
     let side = generator.width_tiles / CHUNK_TILES;
     (0..side * side)
         .flat_map(|at| {
@@ -21,50 +22,57 @@ fn mountains(generator: &MapChunkGenerator) -> Vec<(TileCoord, u8)> {
                 .decorations
         })
         .filter(|d| d.family == DecorationFamily::Mountain)
-        .map(|d| (d.tile, d.variant))
+        .map(|d| (d.tile, d.variant, d.orientation & 3))
         .collect()
 }
 
+fn apart(a: TileCoord, b: TileCoord) -> i32 {
+    (a.x - b.x).abs().max((a.y - b.y).abs())
+}
+
 #[test]
-fn mountains_stand_apart_on_the_summits_and_block_their_feet() {
+fn mountains_stand_in_groups_on_the_ridges_with_passes_between_them() {
     let generator = range(|_, _| 5_000);
     let found = mountains(&generator);
-    assert!(found.len() >= 4, "{} mountains", found.len());
-    let open = |at: TileCoord| {
-        let blocked = |walkable: bool| generator.sample_base_tile(at).passable && !walkable;
-        !generator
-            .tile_at(at)
-            .is_some_and(|tile| blocked(tile.passable))
-    };
-    for (i, &(at, piece)) in found.iter().enumerate() {
-        // A line of twenty men passes: no loose rock within nine tiles.
-        for dy in -9..=9_i32 {
-            for dx in -9..=9_i32 {
-                let near = TileCoord::new(at.x + dx, at.y + dy);
+    let summits: Vec<TileCoord> = found.iter().filter(|m| m.2 == 0).map(|m| m.0).collect();
+    assert!(summits.len() >= 2, "{} groups", summits.len());
+    let gathered = |summit: TileCoord| found.iter().filter(|m| apart(m.0, summit) <= 6).count();
+    assert!(summits.iter().any(|&summit| gathered(summit) >= 4));
+    for (i, &summit) in summits.iter().enumerate() {
+        for &other in &summits[..i] {
+            let way = apart(summit, other);
+            assert!(way >= 24, "{summit:?} and {other:?} leave no way");
+        }
+        // A line of twenty men passes: no loose rock beside the group.
+        for dy in -14..=14_i32 {
+            for dx in -14..=14_i32 {
+                let near = TileCoord::new(summit.x + dx, summit.y + dy);
+                let closed = generator.sample_base_tile(near).passable
+                    && generator.tile_at(near).is_some_and(|tile| !tile.passable);
                 assert!(
-                    dx.abs().max(dy.abs()) <= 2 || open(near),
-                    "{near:?} by {at:?}"
+                    dx.abs().max(dy.abs()) <= 7 || !closed,
+                    "{near:?} by {summit:?}"
                 );
             }
         }
-        assert!(piece < 11);
-        for &(other, _) in &found[..i] {
-            let apart = (at.x - other.x).abs().max((at.y - other.y).abs());
-            assert!(
-                apart >= 14,
-                "{at:?} and {other:?} leave no way between them"
-            );
-        }
-        let top = generator.shaped_height(at.x, at.y, &|| false).unwrap();
-        for dy in -2..=2 {
-            for dx in -2..=2 {
+        let height = |at: TileCoord| generator.shaped_height(at.x, at.y, &|| false).unwrap();
+        assert!(
+            found
+                .iter()
+                .filter(|m| apart(m.0, summit) <= 6)
+                .all(|m| height(m.0) <= height(summit)),
+            "{summit:?} is not the highest of its group"
+        );
+    }
+    for &(at, piece, size) in &found {
+        assert!(piece < 11 && size < 3);
+        assert_eq!(summits.iter().filter(|&&s| apart(at, s) <= 6).count(), 1);
+        let reach = if size == 0 { 2 } else { 1 };
+        for dy in -reach..=reach {
+            for dx in -reach..=reach {
                 let foot = TileCoord::new(at.x + dx, at.y + dy);
                 let tile = generator.tile_at(foot).expect("in bounds");
                 assert!(!tile.passable, "{foot:?} under {at:?}");
-                // Summits are chosen among every second corner.
-                if dx % 2 == 0 && dy % 2 == 0 {
-                    assert!(generator.shaped_height(foot.x, foot.y, &|| false).unwrap() <= top);
-                }
             }
         }
     }

@@ -113,7 +113,8 @@ impl SceneResource {
     /// Low plant or bones standing on its tile; `visual_family` is the map
     /// decoration family code. Never enters resource/depletion or movement state.
     pub const PLANT: u8 = 18;
-    /// A mountain on its summit; `visual_variant` is the DE piece, 0 to 10.
+    /// A mountain; `visual_variant` is the DE piece, 0 to 10, and
+    /// `visual_family` its size, 0 the largest to 2, plus 4 if mirrored.
     pub const MOUNTAIN: u8 = 19;
     pub const RALLY_FLAG: u8 = 21;
 }

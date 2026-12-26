@@ -56,7 +56,7 @@ minimum and maximum game heights. The server takes them from source elevation
 and modeled water while it opens and checks the package's pages, and keeps the
 result with that opened package. Bilinear interpolation stays inside the
 source bounds. For the whole world the ceiling includes eight possible extra
-levels of ridge relief and two of rock face. The client projects that interval into a narrow
+levels of ridge relief. The client projects that interval into a narrow
 viewport strip instead of exploring the world square. Compact height probes
 let it discard off-screen candidates without repeatedly downloading them, and
 visible relief takes priority during eviction. Decoded terrain remains capped

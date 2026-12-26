@@ -131,14 +131,12 @@ fractional height from the four land tiles meeting at each vertex. Three
 rotated noise fields fold along their midlines to form ridges and spurs.
 Their strength rises between 850 and 2,200 m and fades within six tiles
 of water. Water and its first ring of banks keep their source corners.
-The lift ranges from zero in valleys to eight levels at peaks. Existing
-loose-rock footprints on raised ground carry up to two more levels of
-exposed cliff face. The faces use the same vertices where footprints join.
+The lift ranges from zero in valleys to eight levels at peaks. Loose rocks lie
+on the slope and add no height.
 
 Drawing, picking and province seat selection see the shaped surface. The
 geographic sample still drives climate and drainage. Movement and combat
-keep the source centre level, and every new ledge is already blocked by
-rock. Source-backed worlds include the relief rule in their content hash,
+keep the source centre level. Source-backed worlds include the relief rule in their content hash,
 so both navigation and the province atlas are baked with the new surface.
 
 Summits and their mountains are described with [their art](../../assets/landscape.md#mountains-and-the-cliffs-of-the-ground).

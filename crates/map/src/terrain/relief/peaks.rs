@@ -1,6 +1,7 @@
-//! Summits: where one of the DE mountain pieces stands. A summit is the
-//! highest corner of its surroundings, so a ridge carries a row of pieces with
-//! open ground between them, and a plateau, however high, carries none.
+//! Summits: where a group of the DE mountain pieces stands. A summit is the
+//! highest corner of its surroundings and carries the largest piece; smaller
+//! ones follow the ridge to both sides, with open ground between two groups. A
+//! plateau, however high, carries none.
 use super::{Latitudes, MAX_UPLIFT, relief_key, smooth};
 use crate::terrain::{elevation::AxisPosition, provider};
 use crate::{Biome, EnvironmentPageError, GroundMaterial, MapChunkGenerator};
@@ -8,10 +9,42 @@ use aoe_core::TileCoord;
 
 /// Summits stand on every second corner, which leaves no equal neighbours.
 pub(crate) const LATTICE: i32 = 2;
-/// Tiles around a summit in which nothing is higher. Two pieces, five tiles
-/// wide each, so stand at least fourteen tiles apart: nine stay open between
+/// Tiles around a summit in which nothing is higher. Two groups, which reach
+/// seven tiles each, so stand at least 24 tiles apart: nine stay open between
 /// them, for a line of twenty men.
-const DOMAIN: i32 = 12;
+const DOMAIN: i32 = 22;
+/// From the summit to the farthest tile that its group blocks.
+pub(crate) const GROUP_REACH: i32 = 7;
+/// The shoulders of the summit and the foot of the group, in tiles from it.
+const SHOULDER: i32 = 4;
+const FOOT: i32 = 6;
+
+/// What stands in a group, the largest first.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Peak {
+    Summit,
+    Shoulder,
+    Hill,
+    Rocks,
+}
+
+impl Peak {
+    /// Tiles blocked on each side of its own.
+    pub(crate) const fn reach(self) -> i32 {
+        match self {
+            Self::Summit => 2,
+            _ => 1,
+        }
+    }
+}
+
+/// The pieces of a group and their tiles, the summit first.
+pub(crate) type Group = [Option<(TileCoord, Peak)>; 5];
+
+const fn apart(a: (i32, i32), b: (i32, i32)) -> i32 {
+    let (x, y) = ((a.0 - b.0).abs(), (a.1 - b.1).abs());
+    if x > y { x } else { y }
+}
 /// Least height of a summit over the lowest ground of its domain, in
 /// geographic centimetres. A piece stands for a real mountain at every scale;
 /// the folded ridges of the world map ask for two and a half of its levels.
@@ -170,6 +203,57 @@ impl MapChunkGenerator {
         };
         let rise = at(reach, 0)? - at(-reach, 0)? + at(0, reach)? - at(0, -reach)?;
         Ok(Some(rise / (2 * i64::from(reach))))
+    }
+
+    /// The mountains around a summit. Both shoulders and a hill stand on the
+    /// highest ground around it, which is the ridge, the shoulders on either
+    /// side; the rocks lie at the lowest foot that faces the viewer.
+    pub(crate) fn group_around(
+        &self,
+        summit: TileCoord,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<Group, EnvironmentPageError> {
+        let pick = |radius: i32, fits: &dyn Fn((i32, i32)) -> bool, sign: i64| {
+            let mut best: Option<(i64, (i32, i32))> = None;
+            for dy in (-radius..=radius).step_by(LATTICE as usize) {
+                for dx in (-radius..=radius).step_by(LATTICE as usize) {
+                    if dx.abs().max(dy.abs()) != radius || !fits((dx, dy)) {
+                        continue;
+                    }
+                    let at = (summit.x + dx, summit.y + dy);
+                    let Some(height) = self.shaped_height(at.0, at.1, cancelled)? else {
+                        continue;
+                    };
+                    if best.is_none_or(|(top, _)| height * sign > top) {
+                        best = Some((height * sign, (dx, dy)));
+                    }
+                }
+            }
+            Ok::<_, EnvironmentPageError>(best.map(|(_, at)| at))
+        };
+        let clear = |near: &[Option<(i32, i32)>], at, tiles| {
+            near.iter()
+                .flatten()
+                .all(|&other| apart(at, other) >= tiles)
+        };
+        let first = pick(SHOULDER, &|_| true, 1)?;
+        let beyond = |at: (i32, i32)| {
+            first.is_some_and(|a| apart(a, at) >= SHOULDER && a.0 * at.0 + a.1 * at.1 <= 0)
+        };
+        let second = pick(SHOULDER, &beyond, 1)?;
+        let hill = pick(FOOT, &|at| clear(&[first, second], at, SHOULDER), 1)?;
+        let front = |at: (i32, i32)| at.0 + at.1 >= 4 && clear(&[first, second, hill], at, 3);
+        let rocks = pick(FOOT, &front, -1)?;
+        let piece = |at: Option<(i32, i32)>, peak| {
+            at.map(|(dx, dy)| (TileCoord::new(summit.x + dx, summit.y + dy), peak))
+        };
+        Ok([
+            Some((summit, Peak::Summit)),
+            piece(first, Peak::Shoulder),
+            piece(second, Peak::Shoulder),
+            piece(hill, Peak::Hill),
+            piece(rocks, Peak::Rocks),
+        ])
     }
 
     /// Whether the tile holds a summit. Most tiles end at the first neighbours.

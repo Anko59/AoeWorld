@@ -223,14 +223,17 @@ pub(super) fn building_depth(unit: SceneUnit, art: Option<&crate::BuildingArt>) 
 
 // Project the measured DE 623 ground rim onto the native 96×48 tile diamond.
 const ROCK_HALF_EXTENT: [f64; 2] = [100.0 / 96.0, 86.0 / 96.0];
-/// The tiles a mountain blocks around its summit tile.
-const MOUNTAIN_HALF_EXTENT: [f64; 2] = [2.5; 2];
+/// The tiles a mountain blocks around its own, the summit of a group and the
+/// smaller ones beside it.
+const MOUNTAIN_HALF_EXTENTS: [[f64; 2]; 2] = [[2.5; 2], [1.5; 2]];
 
 /// Ground covered by scenery that stands wider than its tile.
 pub(super) fn scenery_half_extent(r: SceneResource) -> Option<[f64; 2]> {
     match r.kind {
         SceneResource::ROCK => Some(ROCK_HALF_EXTENT),
-        SceneResource::MOUNTAIN => Some(MOUNTAIN_HALF_EXTENT),
+        SceneResource::MOUNTAIN => {
+            Some(MOUNTAIN_HALF_EXTENTS[usize::from(r.visual_family & 3 != 0)])
+        }
         _ => None,
     }
 }

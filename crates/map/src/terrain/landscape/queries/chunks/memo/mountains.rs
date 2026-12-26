@@ -3,7 +3,7 @@
 //! and combat. Sculpt the shared vertices used for drawing and picking.
 use super::*;
 use crate::terrain::{Provenance, TileSurface, WaterKind, relief, surface};
-use relief::{ALPINE_CM, FOOTHILLS_CM, Latitudes, MAX_OUTCROP, MAX_UPLIFT, ridge, ridge_strength};
+use relief::{ALPINE_CM, FOOTHILLS_CM, Latitudes, MAX_UPLIFT, ridge, ridge_strength};
 
 const WATER_REACH: u8 = 6;
 
@@ -135,18 +135,4 @@ fn upland(tile: Tile) -> bool {
         && tile.elevation_provenance == Provenance::SourceDerived
         && tile.water == WaterKind::None
         && tile.surface.walkable()
-}
-
-/// Only a loose-rock footprint can acquire a new vertical face. Neighbouring
-/// rocks share the same upper edge. The ledge tapers to zero in the valleys.
-pub(in super::super) fn raise_outcrop(surface: &mut TileSurface, base: TileSurface) {
-    if *surface == base {
-        return;
-    }
-    let mut levels = surface.corner_game_height_levels;
-    for (level, source) in levels.iter_mut().zip(base.corner_game_height_levels) {
-        let rise = level.saturating_sub(source);
-        *level = level.saturating_add(((rise + 2) / 3).min(i16::from(MAX_OUTCROP)));
-    }
-    *surface = surface::mesh(levels, SurfaceKind::CliffLedge);
 }

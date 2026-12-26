@@ -18,7 +18,7 @@ fn range_at(meters: i32) -> MapChunkGenerator {
 }
 
 #[test]
-fn crests_and_cliff_faces_leave_the_same_routes_and_town_sites() {
+fn crests_leave_the_same_routes_and_town_sites() {
     // So high, even level ground at the equator has snow, and only steep faces
     // of the world map show rock. The region has the exact same source, rock
     // rolls and forest reservations, and no ridges.
@@ -26,7 +26,7 @@ fn crests_and_cliff_faces_leave_the_same_routes_and_town_sites() {
     let world = range_at(8_700).with_world_latitudes();
     let mut edges = BTreeMap::new();
     let mut levels = std::collections::BTreeSet::new();
-    let (mut cliffs, mut ramps, mut blocked) = (0, 0, 0);
+    let (mut ramps, mut blocked) = (0, 0);
     let request = MapRequest {
         requested_side_meters: WHOLE_WORLD_SIDE_METERS,
         ..MapRequest::default()
@@ -55,14 +55,14 @@ fn crests_and_cliff_faces_leave_the_same_routes_and_town_sites() {
                 assert_eq!(before.game_height_level, after.game_height_level);
                 // Mountains, and the rocks of bare faces, block more than the region.
                 blocked += i32::from(before.passable && !after.passable);
-                // Only the loose rocks a mountain gathered are gone.
+                // Only the loose rocks a group of mountains gathered are gone.
                 let at = tile.tile;
                 assert!(
                     before.passable
                         || !after.passable
                         || mountains
                             .iter()
-                            .any(|m| (m.x - at.x).abs().max((m.y - at.y).abs()) <= 11),
+                            .any(|m| (m.x - at.x).abs().max((m.y - at.y).abs()) <= 22),
                     "{at:?} opened far from every mountain"
                 );
                 assert_eq!(before.water, after.water);
@@ -76,12 +76,8 @@ fn crests_and_cliff_faces_leave_the_same_routes_and_town_sites() {
                         .iter()
                         .all(|&h| h <= request.maximum_surface_level(8))
                 );
-                if after.surface.is_cliff() {
-                    assert!(!after.passable);
-                    assert_eq!(after.surface.kind, SurfaceKind::CliffLedge);
-                    cliffs += 1;
-                    continue;
-                }
+                // Rocks lie on the slope: no wall of their own under them.
+                assert_ne!(after.surface.kind, SurfaceKind::CliffLedge);
                 ramps += usize::from(after.surface.kind == SurfaceKind::Ramp);
                 for ((dx, dy), height) in [(0, 0), (1, 0), (1, 1), (0, 1)].into_iter().zip(corners)
                 {
@@ -93,7 +89,6 @@ fn crests_and_cliff_faces_leave_the_same_routes_and_town_sites() {
         }
     }
     assert!(levels.len() >= 6 && ramps > 2_000, "{levels:?}, {ramps}");
-    assert!(cliffs > 10, "{cliffs}");
     assert!(blocked > 0, "no mountain in nine chunks");
     assert!(
         blocked * 8 < 9 * 32 * 32,

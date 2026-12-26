@@ -150,17 +150,21 @@ them.
 
 ## Mountains and the cliffs of the ground
 
-A summit is the highest shaped corner within twelve tiles that rises 400 m, or
-2.5 km on the world map, over the lowest one (`terrain/relief/peaks.rs`). A
-mountain stands there and blocks five by five tiles, where all of them are dry,
-open, unreserved ground without a resource or a wood. Two mountains leave at
-least nine tiles between them, the width of a line of twenty men. A mountain
-gathers the loose rocks of nine tiles around it, which keeps the blocked ground
-and the work of route searches about as they were.
+A summit is the highest shaped corner within 22 tiles that rises 400 m, or
+2.5 km on the world map, over the lowest one (`terrain/relief/peaks.rs`). On
+rock or snow it carries a group: its own mountain on five by five tiles, two
+shoulders and a hill on the highest ground around it, which is the ridge, and a
+rock pile at the foot that faces the viewer, each on three by three. A piece
+stands where all its tiles are dry, open, unreserved ground without a resource
+or a wood. Two groups leave at least nine tiles between them, the width of a
+line of twenty men. A group gathers the loose rocks within fifteen tiles of its
+summit, which keeps the blocked ground about as it was.
 
 A `Mountain` decoration draws one of the eleven DE mountains (units 310, 311,
-744, 745 and 1041 to 1047; `n_mountain_01` to `11`) with its foot on the
-summit tile. The ground there chooses: full snow (9 to 11), snow-capped rock
+744, 745 and 1041 to 1047; `n_mountain_01` to `11`) with its foot on its tile;
+the orientation holds its size and whether it is mirrored. The snowy ones are
+drawn in the blue white of the snow, which hides the dry grass at their rim. The
+ground there chooses: full snow (9 to 11), snow-capped rock
 (6 to 8), red desert rock (3, 4) or green rock (1, 2, 5). Cliff walls use the
 sheet of the ground above them: snow (unit 1858), sand and cracked desert
 (1849), otherwise the default cliff (264). The three sheets share their slots

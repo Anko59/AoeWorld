@@ -105,9 +105,11 @@ impl MapChunkGenerator {
             |at| composition.rock_anchor(at),
             self.loose_rocks,
         )?;
-        let rocks = rocks.with_mountains(self.width_tiles, |at| {
-            Ok(self.loose_rocks && composition.mountain_anchor(at)?)
-        })?;
+        let rocks = if self.loose_rocks {
+            rocks.with_mountains(|summit| composition.group(summit))?
+        } else {
+            rocks
+        };
         for ly in 0..CHUNK_TILES {
             for lx in 0..CHUNK_TILES {
                 let position = TileCoord::new(
@@ -297,11 +299,6 @@ impl MapChunkGenerator {
         };
         if !matches!(rocks, RockQuery::Raster) {
             terrain.surface = memo.mountain_surface(position, base)?;
-            // A mountain stands on its slope, not on a ledge.
-            if base.passable && !terrain.passable && composition.mountain_over(position)?.is_none()
-            {
-                memo::raise_outcrop(&mut terrain.surface, base.surface);
-            }
         }
         let mut point = super::LandscapePoint {
             tile: LandscapeTile {
@@ -386,10 +383,10 @@ impl MapChunkGenerator {
             && dressing::allows_dressing(reserved)
         {
             let roll = memo.dressing_roll(position);
-            let mut variant = (roll >> 8) as u8;
+            let mut look = ((roll >> 8) as u8, ((roll >> 16) & 7) as u8);
             let family = if rock {
                 let (family, piece) = composition.pile(position, terrain, roll)?;
-                variant = piece.unwrap_or(variant);
+                look = piece.unwrap_or(look);
                 family
             } else {
                 dressing::family(self, position, terrain, appearance, roll)
@@ -398,8 +395,8 @@ impl MapChunkGenerator {
                 point.decoration = Some(LandscapeDecoration {
                     tile: position,
                     family,
-                    variant,
-                    orientation: ((roll >> 16) & 7) as u8,
+                    variant: look.0,
+                    orientation: look.1,
                 });
             }
         }

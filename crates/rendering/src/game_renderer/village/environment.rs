@@ -52,6 +52,12 @@ const PLANT_UNITS: [i32; 17] = [
 
 /// The DE mountains, in the order of their pieces.
 const MOUNTAIN_UNITS: [i32; 11] = [310, 311, 744, 745, 1041, 1042, 1043, 1044, 1045, 1046, 1047];
+/// Their sizes in a group: the summit, its shoulders and the hill at its foot.
+const MOUNTAIN_SIZES: [f32; 4] = [1.0, 0.78, 0.56, 0.56];
+/// The snowy ones, in the blue white of the snow ground. Their art has a rim
+/// of dry grass, which this turns into snow as well.
+const SNOWY_PIECES: std::ops::RangeInclusive<u8> = 8..=10;
+const SNOW_LIGHT: [f32; 4] = [0.80, 0.89, 1.0, 1.0];
 const ROCK_UNIT: i32 = 623;
 /// Rocks with snow on them, for a pile on snowy ground.
 const SNOW_ROCK_UNIT: i32 = 2734;
@@ -222,7 +228,22 @@ pub(super) fn emit(
             return;
         };
         frame = world_frame(frame);
+        let mountain = r.kind == SceneResource::MOUNTAIN;
+        let mirrored = mountain && r.visual_family & 4 != 0;
+        if mountain {
+            frame = scaled(frame, MOUNTAIN_SIZES[usize::from(r.visual_family & 3)]);
+        }
+        if mirrored {
+            frame.anchor[0] = frame.size[0] - frame.anchor[0];
+        }
         if let Some(mut sprite) = scene_sprite(frame, r.position, r.elevation_meters, camera) {
+            if mirrored {
+                sprite.uv[0] += sprite.uv[2];
+                sprite.uv[2] = -sprite.uv[2];
+            }
+            if mountain && SNOWY_PIECES.contains(&r.visual_variant) {
+                sprite.color = SNOW_LIGHT;
+            }
             if r.kind <= SceneResource::CHOPPED_TREE
                 && !(r.kind == 0 && matches!(r.visual_family, 5 | 6))
             {
@@ -235,6 +256,9 @@ pub(super) fn emit(
             plane.native_shadow(art, entry, out);
             if lies_flat(r) {
                 plane.lay(entry, out);
+            } else if mountain {
+                // Rising ground in front must not cut its foot off.
+                plane.footprint(entry, out);
             } else {
                 out(entry);
             }

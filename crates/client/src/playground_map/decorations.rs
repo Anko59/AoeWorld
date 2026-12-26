@@ -110,7 +110,7 @@ pub(super) fn scenery(scene: &scene::PreparedScene) -> impl Iterator<Item = Scen
             D::Cliff => (SceneResource::CLIFF, decoration.orientation),
             D::SnowStone => (SceneResource::ROCK, SceneResource::SNOWY),
             D::Stone => (SceneResource::ROCK, decoration.orientation),
-            D::Mountain => (SceneResource::MOUNTAIN, 0),
+            D::Mountain => (SceneResource::MOUNTAIN, decoration.orientation),
             plant => (SceneResource::PLANT, plant as u8),
         };
         let [x, y] = decoration.position.map(|value| value.floor() as u64);

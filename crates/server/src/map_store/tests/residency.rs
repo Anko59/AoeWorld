@@ -29,7 +29,7 @@ fn world_bounds_enclose_the_mountain_mesh_and_keep_the_water_floor() {
         height: 1,
         geographic_height_centimeters: vec![-320_000, 699_591],
     }));
-    assert_eq!(heights.levels(world), Some((-3, 16)));
+    assert_eq!(heights.levels(world), Some((-3, 14)));
     let region = MapRequest {
         requested_side_meters: 300_000,
         ..world
