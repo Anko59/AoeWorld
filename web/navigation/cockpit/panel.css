@@ -66,21 +66,24 @@ html[data-theme-art=original]:is([data-lod=map],[data-lod=markers]) #strategic-l
 #far-footprint { position:fixed; inset:0; width:100%; height:100%; pointer-events:none; z-index:2; overflow:visible; }
 #far-footprint polygon { fill:#58ec7966; stroke:#a9ffad; stroke-width:2; vector-effect:non-scaling-stroke; }
 #far-footprint[data-valid=false] polygon { fill:#e8353566; stroke:#ff6b5e; }
-/* Map tokens: compact plaques that keep land readable. */
-.army-token { display:block; width:84px; height:38px; padding:2px 4px 3px; border-bottom:2px solid var(--army-colour,#67a9ff); text-align:center; }
+/* Map tokens: compact plaques that keep land readable. tokens.js sets their sizes. */
+.army-token { display:block; padding:2px 4px 3px; border-bottom:2px solid var(--army-colour,#67a9ff); text-align:center; }
 .army-portrait { float:left; width:30px; height:30px; margin:-1px 3px 0 0; }
 .army-token b { display:block; font:700 14px/15px var(--font-body); }
 .army-token small { display:none; }
 .army-mix { display:flex; height:4px; margin-top:2px; background:#0c1518; }
 .army-mix i { display:block; height:100%; }
-.steward-card { justify-content:flex-start; gap:4px; width:118px; height:34px; padding:2px 4px; text-align:left; }
+.steward-card { justify-content:flex-start; gap:5px; padding:2px 6px; text-align:left; }
 :where(.steward-card[data-state=waiting]) { --button-edge:#e09a3c; }
 .steward-card[data-state=inactive] { border-bottom-style:dashed; }
 .steward-card .sc-art { flex:none; line-height:0; } .steward-card .sc-art .icon { width:26px; height:26px; }
-.steward-card .sc-body { flex:none; } .steward-card .sc-body b { display:block; font:700 14px/14px var(--font-body); } .steward-card small { display:block; font-size:9px; line-height:10px; opacity:.85; }
+.steward-card .sc-body { flex:none; } .steward-card .sc-body b { display:block; font:700 14px/15px var(--font-body); }
+:is(.steward-card,.manager-group) small { display:block; font-size:11px; line-height:14px; text-align:left; white-space:nowrap; opacity:.9; }
+/* The bar keeps its own strip: no text may reach it. */
+:is(.steward-card,.manager-group):has(> .sc-jobs) { padding-bottom:9px; }
 .steward-card .sc-jobs, .manager-group .sc-jobs { flex:1; display:flex; height:5px; position:absolute; left:4px; right:4px; bottom:2px; background:#0008; }
 .sc-jobs i { display:block; height:100%; }
-.manager-group { gap:5px; padding:2px 6px; } .manager-group b { display:block; font:700 12px/15px var(--font-body); text-align:left; white-space:nowrap; } .manager-group small { display:block; margin-bottom:4px; font-size:9px; line-height:11px; text-align:left; white-space:nowrap; opacity:.85; }
+.manager-group { gap:5px; padding:2px 6px; } .manager-group b { display:block; font:700 12px/15px var(--font-body); text-align:left; white-space:nowrap; }
 /* Icon sizes: the shared .art-icon box is 28px; these panels size their own. */
 #strategic-cockpit .art-icon, #far-dock .art-icon, #strategic-tokens .art-icon { display:block; flex:none; }
 .far-cell > .art-icon { width:38px; height:38px; margin:0 auto; }
