@@ -14,7 +14,7 @@ from .authors import desk, events, mutators, practice
 from .league import BUILT_IN, League
 from .store import free_memory, guest
 
-MIN_FREE_MB = {"frozen": 3000, "game": 3300, "big": 4500, "build": 4500, "mutator": 3400, "extra": 5000}
+MIN_FREE_MB = {"frozen": 3000, "game": 3300, "big": games.GOES_ON_MB, "build": 4500, "mutator": 3400, "extra": 5000}
 SURE_PLACES = 5  # more games than this only while memory is plenty; the youngest end when it gets short
 MIN_DISK_MB = 12000
 KEPT_FREE = 2  # places ranked games, half an hour each, leave for the mutators' checks and practice
@@ -104,15 +104,15 @@ class Service:
         they are and go on later, unless memory gets short; the others start again later."""
         if time.time() - self.looked > 5:
             self.looked, before = time.time(), self.guest
-            if guest():
-                self.seen = time.time()
+            self.seen = time.time() if guest() else self.seen
             # A server that restarts or loads a save is gone for a moment only.
             self.guest = time.time() - self.seen < QUIET_SECONDS
             if self.guest != before:
                 self.note("a game server runs: making room" if self.guest else "no game server: full width")
         self.workers = min(settings["beside"], settings["workers"]) if self.guest else settings["workers"]
-        awake = [entry for entry in self.games if not entry[0].frozen]
-        frozen = [entry for entry in self.games if entry[0].frozen]
+        for game in [game for game, _ in self.games if not game.frozen and games.waits(game, free_memory())]:
+            game.freeze()
+        awake, frozen = ([entry for entry in self.games if bool(entry[0].frozen) == still] for still in (False, True))
         if len(awake) > SURE_PLACES and free_memory() < MIN_FREE_MB["frozen"]:  # one a step, then look again
             self.give_up(awake, "memory is short")
         while len(awake) > self.workers:
@@ -122,10 +122,10 @@ class Service:
             else:
                 self.games.remove(entry)
                 self.drop(entry[0])
-        for entry in frozen[: self.workers - len(awake)]:
-            entry[0].thaw()
-        if len(frozen) > max(0, self.workers - len(awake)) and free_memory() < MIN_FREE_MB["frozen"]:
-            self.give_up(frozen, "memory is short")
+        for game in [game for game, _ in frozen if not games.waits(game, free_memory())][: max(0, self.workers - len(awake))]:
+            game.thaw()
+        if any(game.frozen for game, _ in frozen) and free_memory() < MIN_FREE_MB["frozen"]:
+            self.give_up(list(self.games), "memory is short")  # a small one that plays goes before one of 50 that waits
 
     def give_up(self, entries, why):
         """Ends one of these games for its memory. What it frees shows a little later, so the next has to wait for that."""
@@ -152,18 +152,18 @@ class Service:
 
     def halt(self, keep=False):
         """Give the processors back at once. In a pause, `keep`, league games freeze and go on after it; the cheapest to
-        play again is given up while others have less than 5 GB of memory. All else is played again later; mutators keep
-        thinking but get no games, and their clock stops."""
-        kept = [entry for entry in self.games if keep and entry[0].spec["purpose"] == "league"]
-        if kept and free_memory() < MIN_FREE_MB["extra"]:
-            self.give_up(kept, "memory is short in the pause")
-        for entry in self.games + self.builds:
-            if entry not in kept:
-                self.drop(entry[0])
+        play again is given up while others have less than 5 GB of memory, one of 50 realms only under 3 GB: it holds half a
+        GB. All else is played again later; mutators keep thinking but get no games, and their clock stops."""
+        kept, free = [entry for entry in self.games if keep and entry[0].spec["purpose"] == "league"], free_memory()
+        spare = [entry for entry in kept if free < MIN_FREE_MB["frozen"] or entry[0].spec["stage"] != "ffa50"]
+        if spare and free < MIN_FREE_MB["extra"]:
+            self.give_up(spare, "memory is short in the pause")
+        kept = [entry for entry in kept if entry in self.games]
+        for entry in [entry for entry in self.games + self.builds if entry not in kept]:
+            self.drop(entry[0])
         self.games, self.builds = kept, []
-        for game, _ in kept:
-            if not game.frozen:
-                game.freeze()
+        for game in [game for game, _ in kept if not game.frozen]:
+            game.freeze()
         for mutator in self.mutators:
             mutator.waited += 1
 
@@ -389,12 +389,12 @@ class Service:
             return
         if not self.basics():
             return
+        self.big = free_memory() > MIN_FREE_MB["big"] or any(game.spec["stage"] == "ffa50" for game, _ in self.games)  # for the page
         while self.room("game"):
             running = [g.spec for g, _ in self.games if g.spec["purpose"] != "practice"]
             ranked = sum(spec["purpose"] == "league" for spec in running)
-            full = ranked >= max(1, self.workers - (KEPT_FREE if self.mutators else 0))  # one also on a narrow machine
-            self.big = free_memory() > MIN_FREE_MB["big"]
-            if not (spec := self.league.next_trial(running) or (None if full else self.league.next_game(running, self.big))):
+            full = ranked >= max(1, self.workers - (KEPT_FREE if self.mutators else 0)) or any(g.spec.get("stage") == "ffa50" and g.frozen for g, _ in self.games)
+            if not (spec := self.league.next_trial(running) or (None if full else self.league.next_game(running, free_memory() > MIN_FREE_MB["big"]))):
                 break
             self.start(spec)
         if len(self.mutators) < settings["mutators"] and free_memory() > MIN_FREE_MB["mutator"]:

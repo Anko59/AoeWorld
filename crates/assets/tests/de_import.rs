@@ -109,9 +109,11 @@ fn synthetic_install_imports_into_a_verified_pack_with_previews_and_table() {
     let interface: aoe_assets::catalog::interface::Interface =
         serde_json::from_slice(&fs::read(report.pack.join("interface.json")).unwrap()).unwrap();
     fixture::theme::check(&interface);
-    for role in ["relic-pickup-cursor", "garrison-cursor"] {
-        let art = &interface.commands[role];
-        assert_eq!((art.width, art.height), (32, 32), "{role}");
+    assert_eq!(interface.cursors.len(), 48);
+    for side in [32, 48] {
+        let cursor = &interface.cursors[&format!("attack-{side}")];
+        assert_eq!((cursor.art.width, cursor.art.height), (side, side));
+        assert_eq!(cursor.hot, [2, 3]);
     }
     for id in fixture::HERO_PORTRAITS {
         assert!(interface.units.contains_key(&i32::from(id)), "hero {id}");

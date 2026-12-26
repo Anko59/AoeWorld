@@ -10,7 +10,7 @@ const output = "../.cache/hover-options";
 const nodes = [
   { kind: 0, name: "berry", gather: "forage", x: 8191, y: 8194 },
   { kind: 1, name: "tree", gather: "chop", x: 8190, y: 8192 },
-  { kind: 2, name: "gold", gather: "mine", x: 8196, y: 8190 },
+  { kind: 2, name: "gold", gather: "gold", x: 8196, y: 8190 },
 ];
 
 for (const mode of ["cursor", "outline", "glow"] as const) {

@@ -22,7 +22,7 @@ pub struct RoadWay {
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(in super::super) struct RoadAnswer {
     /// The walk it was asked to beat, and the answer.
-    kept: Option<Box<(u64, RoadWay)>>,
+    pub(super) kept: Option<Box<(u64, RoadWay)>>,
     /// Work spent on asking, part of the planner's work.
     work: u32,
 }
@@ -142,8 +142,14 @@ impl RoutePlanner {
         let (Some(&entry), Some(&exit)) = (road.turns.first(), road.turns.last()) else {
             return Ok(Choice::Left);
         };
+        // Even a perfectly straight exit has to fit. A blocked approach
+        // can spend all the saving before we need to prove the exit.
+        let rest = road.cost + heuristic(exit, to);
+        if heuristic(from, entry) + rest >= limit {
+            return Ok(Choice::Left);
+        }
         let (there, mut guidance) = match ground.way(graph, self.look, from, entry)? {
-            Way::Known(there, way) if there + road.cost < limit => (there, way),
+            Way::Known(there, way) if there + rest < limit => (there, way),
             Way::Unproved => return Ok(self.keep_road(limit, road)),
             _ => return Ok(Choice::Left),
         };

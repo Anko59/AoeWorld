@@ -180,3 +180,15 @@ fn the_remote_catalogue_and_the_default_sdk_share_one_roster() {
     }
     assert!(rules::Catalogue::decode(&[0; 3], &[]).is_err());
 }
+
+/// One row and the whole table say the same about every technology.
+#[test]
+fn a_single_technology_is_its_row_of_the_table() {
+    let table = rules::technologies();
+    assert!(!table.is_empty());
+    for tech in crate::Tech::ALL {
+        let row = table.iter().find(|row| row.tech == tech);
+        assert_eq!(rules::technology(tech), row);
+    }
+    assert_eq!(rules::technologies(), table);
+}

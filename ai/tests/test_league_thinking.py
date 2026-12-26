@@ -65,6 +65,14 @@ def test_a_lighter_copy_takes_the_place_only_when_it_is_as_strong():
     assert kept(0.1, 0.25) == {"first"}, "hardly lighter"
     assert kept(0.1, 0) == {"first"}, "never measured"
     assert kept(0.4, 2.0, "heavy") == {"first", "copy"}, "a stronger one that thinks more does not end it"
+    assert kept(0.12, 2.0, "heavy") == {"first"}, "no better for all that thinking"
+
+
+def test_a_lighter_copy_that_is_as_strong_ends_the_heavier_original():
+    play = style.measure([minute(m, Barracks=2, Militia=5 + m) for m in range(3, 30)], 0, 10)
+    pool = [card("old", "1", style=play, weight="heavy"), card("new", "2", style=play, weight="light")]
+    assert style.keep(pool, {"old": (0.1, 0.05), "new": (0.1, 0.05)}, 5) == ({"new"}, {"old": "new"})
+    assert style.keep(pool, {"old": (0.2, 0.05), "new": (0.1, 0.2)}, 5)[0] == {"old", "new"}, "hardly known yet, it ends nothing"
 
 
 def test_the_brief_for_an_ai_that_is_not_light_asks_for_less_thinking():

@@ -437,10 +437,7 @@ async fn completed_farm_has_a_work_cursor_for_a_selected_villager() {
         &client,
         f64::from(client.canvas.client_width()) / f64::from(client.canvas.width()),
     );
-    assert_eq!(
-        values[3], 2.0,
-        "a usable farm must not show forbidden feedback"
-    );
+    assert_eq!(values[3], 7.0, "a usable farm shows the work on it");
     client.canvas.remove();
 }
 

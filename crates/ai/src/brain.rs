@@ -82,6 +82,18 @@ impl Brain {
         run_managers(&mut ctx);
         ctx.board.bump("decisions");
     }
+
+    /// Only the diplomacy of a decision, for a realm that another AI plays.
+    pub fn parley(&mut self, world: &dyn View, events: &[Event], seat: &mut dyn Seat) {
+        let mut ctx = Context::new(world, events, &mut self.board, &self.config, seat);
+        absorb(&mut ctx);
+        if ctx.economy.is_some() {
+            run(&mut ctx, 4, |c| {
+                diplomacy::step(c);
+                Ok(())
+            });
+        }
+    }
 }
 
 /// Raise the statistic `name` to `value` when it is a new peak.

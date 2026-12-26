@@ -32,6 +32,8 @@ pub(crate) struct Results {
     /// Those that count in the ranking.
     pub(crate) ranked_games: usize,
     pub(crate) ais: Vec<Ai>,
+    /// `(level, id)` of the best AI of each level that has one, the cheapest level first.
+    pub(crate) best_of_level: Vec<(&'static str, String)>,
     pub(crate) families: Vec<Family>,
     pub(crate) agents: Vec<Agent>,
     pub(crate) games: Vec<PlayedGame>,
@@ -75,6 +77,7 @@ pub(crate) struct Ai {
     cost_us: Option<f64>,
     server_load: Option<f64>,
     server_load_per_unit: Option<f64>,
+    thread_of_199: Option<f64>,
     originality: Option<f64>,
     pub(crate) rating: Option<f64>,
     error: Option<f64>,
@@ -307,6 +310,7 @@ fn ais(records: &Records) -> Vec<Ai> {
                 cost_us: cost.cpu_us_per_decision,
                 server_load: cost.server_load,
                 server_load_per_unit: cost.server_load_per_unit,
+                thread_of_199: cost.thread_of_199,
                 originality: one.originality,
                 rating: rated.map(|row| row.rating),
                 error: rated.map(|row| row.error),
@@ -324,6 +328,18 @@ fn ais(records: &Records) -> Vec<Ai> {
         key(b).total_cmp(&key(a)).then(a.id.cmp(&b.id))
     });
     out
+}
+
+fn best_of_level(records: &Records) -> Vec<(&'static str, String)> {
+    let best = |level| {
+        let id = records.ratings.best_of_level.get(level)?.as_str()?;
+        let rated = records.ratings.rows.iter().any(|row| row.id == id);
+        rated.then(|| (level, id.to_owned()))
+    };
+    ["light", "middle", "heavy"]
+        .into_iter()
+        .filter_map(best)
+        .collect()
 }
 
 pub(crate) fn summarise(records: &Records, now: &str) -> Results {
@@ -367,6 +383,7 @@ pub(crate) fn summarise(records: &Records, now: &str) -> Results {
         games_played: records.games.len(),
         ranked_games: records.games.iter().filter(|game| game.ranked()).count(),
         ais: ais(records),
+        best_of_level: best_of_level(records),
         families: families(records, &settled),
         agents: agents(records, &settled),
         games: games(records, &settled),

@@ -275,16 +275,25 @@ fn give(
 
 /// Enemy clicks command defensive weapons; other clicks can still set rallies.
 fn building_attack_at_pointer(client: &mut Client, point: ScreenPoint) -> bool {
-    if client.selected.building_id.is_none() {
-        return false;
-    }
-    let Some(target_id) = super::picking::actor(client, point)
-        .filter(|a| a.2)
-        .map(|a| a.0)
-        .or_else(|| super::picking::enemy_building(client, point))
-    else {
+    let hover = super::picking::Hover::new(client, point);
+    let Some((ids, target_id)) = building_attack(client, &hover) else {
         return false;
     };
+    send_attack(client, ids, target_id);
+    true
+}
+
+/// The selected buildings that would fire at what is under the pointer.
+pub(super) fn building_attack(
+    client: &Client,
+    pointer: &super::picking::Hover<'_>,
+) -> Option<(Vec<aoe_core::EntityId>, aoe_core::EntityId)> {
+    client.selected.building_id?;
+    let target_id = pointer
+        .actor()
+        .filter(|a| a.2)
+        .map(|a| a.0)
+        .or_else(|| pointer.enemy_building())?;
     let ids = client
         .village
         .buildings
@@ -303,11 +312,7 @@ fn building_attack_at_pointer(client: &mut Client, point: ScreenPoint) -> bool {
         })
         .map(|b| b.id)
         .collect::<Vec<_>>();
-    if ids.is_empty() {
-        return false;
-    }
-    send_attack(client, ids, target_id);
-    true
+    (!ids.is_empty()).then_some((ids, target_id))
 }
 
 /// One message per chunk of at most MAX_FORMATION_MEMBERS units. A single

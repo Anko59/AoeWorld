@@ -84,16 +84,21 @@ export function finalView(final, data, leaders = []) {
     results('All starting places', final.all_starts, data, final.measure),
     results('The poorest third of them', final.worst_third_of_starts, data, final.measure),
     h(
-      'dl',
-      { class: 'terms' },
-      [
-        ['Who was in it', final.chosen],
-        ['How it was decided', final.rule],
-        ['What was changed on the way', final.changes.join(' ')],
-        ['What it does not show', final.limits],
-      ]
-        .filter(([, text]) => text)
-        .map(([label, text]) => h('div', {}, h('dt', {}, label), h('dd', {}, text))),
+      'details',
+      {},
+      h('summary', {}, 'How this final was decided, and what it does not show'),
+      h(
+        'dl',
+        { class: 'terms' },
+        [
+          ['Who was in it', final.chosen],
+          ['How it was decided', final.rule],
+          ['What was changed on the way', final.changes.join(' ')],
+          ['What it does not show', final.limits],
+        ]
+          .filter(([, text]) => text)
+          .map(([label, text]) => h('div', {}, h('dt', {}, label), h('dd', {}, text))),
+      ),
     ),
   );
 }
