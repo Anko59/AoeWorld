@@ -108,28 +108,29 @@ impl Overview {
     }
 
     /// Every touched pixel in ascending order with its current state.
-    pub(super) fn states(&self) -> impl Iterator<Item = (u16, u8)> + '_ {
-        self.rows.iter().enumerate().flat_map(|(index, slot)| {
-            let Some(row) = slot else {
-                return Box::new(std::iter::empty()) as Box<dyn Iterator<Item = (u16, u8)>>;
-            };
-            let columns = row
-                .touched
-                .iter()
-                .enumerate()
-                .flat_map(move |(word, bits)| {
-                    (0..64)
-                        .filter(move |bit| bits & (1 << bit) != 0)
-                        .map(move |bit| word * 64 + bit)
-                })
-                .collect::<Vec<_>>();
-            let states = columns.into_iter().map(move |column| {
-                let pixel = (index * 256 + column) as u16;
-                let state = if row.counts[column] > 0 { 2u8 } else { 1u8 };
-                (pixel, state)
-            });
-            Box::new(states) as Box<dyn Iterator<Item = (u16, u8)>>
-        })
+    pub(super) fn states(&self) -> Vec<(u16, u8)> {
+        // Reserve the one buffer that goes to the viewer. Iterate only the
+        // set bits, lowest first, without a temporary list for each row.
+        let count = self
+            .rows
+            .iter()
+            .flatten()
+            .flat_map(|row| row.touched)
+            .map(|bits| bits.count_ones() as usize)
+            .sum();
+        let mut states = Vec::with_capacity(count);
+        for (index, slot) in self.rows.iter().enumerate() {
+            let Some(row) = slot else { continue };
+            for (word, mut bits) in row.touched.into_iter().enumerate() {
+                while bits != 0 {
+                    let column = word * 64 + bits.trailing_zeros() as usize;
+                    bits &= bits - 1;
+                    let pixel = (index * 256 + column) as u16;
+                    states.push((pixel, 1 + u8::from(row.counts[column] != 0)));
+                }
+            }
+        }
+        states
     }
 }
 

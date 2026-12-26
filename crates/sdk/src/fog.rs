@@ -14,11 +14,12 @@ const CHUNK: i32 = 32;
 pub(crate) struct Explored([u64; 16]);
 
 impl Explored {
-    fn insert(&mut self, cell: usize) -> bool {
+    /// A run never crosses a chunk row. Two complete rows fit in a word.
+    fn add_row(&mut self, cell: usize, mask: u64) -> bool {
         let word = &mut self.0[cell / 64];
-        let bit = 1 << (cell % 64);
-        let fresh = *word & bit == 0;
-        *word |= bit;
+        let bits = mask << (cell % 64);
+        let fresh = bits & !*word != 0;
+        *word |= bits;
         fresh
     }
 }
@@ -91,21 +92,30 @@ impl FogMemory {
             let index = usize::from(*pixel);
             self.overview_explored[index / 64] |= 1 << (index % 64);
         }
-        if !tiles || view.disabled {
+        if !tiles || view.disabled || view.region.width() <= 0 {
             return changed;
         }
-        let width = view.region.width();
-        for (index, state) in view.tiles.iter().enumerate() {
-            if !matches!(*state, 1 | 2) {
-                continue;
-            }
-            let x = view.region.min.x + (index as i32 % width);
-            let y = view.region.min.y + (index as i32 / width);
-            let chunk = (x.div_euclid(CHUNK), y.div_euclid(CHUNK));
-            let bits = self.explored.entry(chunk).or_default();
-            let cell = (y.rem_euclid(CHUNK) * CHUNK + x.rem_euclid(CHUNK)) as usize;
-            if bits.insert(cell) {
-                changed.insert(chunk);
+        // One lookup per lit run of up to 32 cells. Skip unknown ground
+        // without allocating a chunk or walking the exploration tree.
+        for (dy, row) in view.tiles.chunks(view.region.width() as usize).enumerate() {
+            let y = view.region.min.y + dy as i32;
+            let mut dx = 0;
+            while dx < row.len() {
+                let x = view.region.min.x + dx as i32;
+                let column = x.rem_euclid(CHUNK);
+                let end = (dx + (CHUNK - column) as usize).min(row.len());
+                let mut mask = 0;
+                for (bit, state) in row[dx..end].iter().enumerate() {
+                    mask |= u64::from(matches!(*state, 1 | 2)) << bit;
+                }
+                dx = end;
+                if mask != 0 {
+                    let chunk = (x.div_euclid(CHUNK), y.div_euclid(CHUNK));
+                    let cell = (y.rem_euclid(CHUNK) * CHUNK + column) as usize;
+                    if self.explored.entry(chunk).or_default().add_row(cell, mask) {
+                        changed.insert(chunk);
+                    }
+                }
             }
         }
         changed

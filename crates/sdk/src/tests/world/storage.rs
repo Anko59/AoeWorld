@@ -1,6 +1,46 @@
 use super::*;
 
 #[test]
+fn unaligned_partial_rows_report_only_chunks_with_new_bits() {
+    let mut fog = crate::fog::FogMemory::default();
+    let mut seen = std::collections::BTreeSet::new();
+    for (tick, (left, top)) in [(31, 31), (31, 31), (7, 18), (32, 63), (0, 0)]
+        .into_iter()
+        .enumerate()
+    {
+        let region = TileRect::from_xywh(left, top, 67, 45);
+        let mut tiles = Vec::new();
+        let mut expected = std::collections::BTreeSet::new();
+        for y in top..top + 45 {
+            for x in left..left + 67 {
+                let state = ((x * 7 + y * 31) % 5).min(2) as u8;
+                tiles.push(state);
+                if state != 0 && seen.insert((x, y)) {
+                    expected.insert((x / 32, y / 32));
+                }
+            }
+        }
+        let view = FogState {
+            revision: 1,
+            tick: Tick(tick as u64),
+            region,
+            disabled: false,
+            tiles,
+            overview: vec![],
+        };
+        assert_eq!(fog.apply(view, (128, 128)), expected);
+        for y in 0..128 {
+            for x in 0..128 {
+                assert_eq!(
+                    fog.explored_exactly(TileCoord::new(x, y)),
+                    seen.contains(&(x, y))
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn the_mirror_counts_private_entries_and_remembers_exact_bits_after_the_window_moves() {
     let mut world = World::from_welcome(&welcome()).unwrap();
     let empty = world.mirror_storage_bytes();
