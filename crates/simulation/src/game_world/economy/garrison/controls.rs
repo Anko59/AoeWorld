@@ -60,6 +60,27 @@ impl GameWorld {
         }
     }
 
+    /// The farms whose farmers shelter or are on the way there: they go back
+    /// to them afterwards.
+    pub(in crate::game_world::economy) fn sheltered_farms(
+        &self,
+        player: PlayerId,
+    ) -> std::collections::BTreeSet<EntityId> {
+        let inside = self
+            .player_building_ids(player)
+            .into_iter()
+            .filter_map(|id| self.economy.buildings.get(&id))
+            .flat_map(|b| b.garrison.iter().map(|occupant| occupant.intent));
+        inside
+            .chain(self.economy.shelter_intents.values().copied())
+            .chain(self.economy.safety.sorties.values().copied())
+            .filter_map(|intent| match intent.work {
+                Some(Work::Farm(farm)) => Some(farm),
+                _ => None,
+            })
+            .collect()
+    }
+
     pub(super) fn resume_sheltered_work(
         &mut self,
         player: PlayerId,
