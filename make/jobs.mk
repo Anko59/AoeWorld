@@ -181,11 +181,12 @@ test-harness-steps:
 test-unit-steps:
 	@$(DOCKER_RUN) $(JOB_CARGO_ENV) cargo run --locked -p aoe-harness -- test-unit
 
-# Short native tests need only Docker's resource runner. The long-job wrapper
-# would first build the entire harness, even for one aoe-core test.
+# Short native tests need only Docker's resource runner. Ask for the test
+# targets explicitly: otherwise Cargo also builds a regular library for
+# doctests even when nothing links it. test-unit runs doctests separately.
 .PHONY: test-game-focused
 test-game-focused:
-	@$(DOCKER_RUN) cargo nextest run --locked -p aoe-core -p aoe-assets -p aoe-simulation --build-jobs 1 --no-tests fail --no-fail-fast -E $(call MOUNT_QUOTE,$(AOE_GAME_TEST_FILTER))
+	@$(DOCKER_RUN) cargo nextest run --locked -p aoe-core -p aoe-assets -p aoe-simulation --tests --build-jobs 1 --no-tests fail --no-fail-fast -E $(call MOUNT_QUOTE,$(AOE_GAME_TEST_FILTER))
 
 .PHONY: test-assets-de
 test-assets-de:
@@ -238,11 +239,12 @@ test-geographic-visuals-unit: orchestrator-tools
 
 .PHONY: test-native-focused
 # A developer-selected Nextest filter keeps iteration under the normal resource caps.
-# One build job: aoe-simulation and its test build together pass the 4 GiB cap of the container.
+# --tests keeps unit and integration targets, including their required libraries.
+# Serialize builds even when the package needs both versions of a heavy crate.
 test-native-focused:
 	@test -n "$$AOE_NATIVE_TEST_FILTER"
 	@test -n "$$AOE_NATIVE_TEST_PACKAGE"
-	@$(DOCKER_RUN) cargo nextest run --locked -p "$$AOE_NATIVE_TEST_PACKAGE" --build-jobs 1 --no-tests fail --no-fail-fast -E "$$AOE_NATIVE_TEST_FILTER"
+	@$(DOCKER_RUN) cargo nextest run --locked -p "$$AOE_NATIVE_TEST_PACKAGE" --tests --build-jobs 1 --no-tests fail --no-fail-fast -E "$$AOE_NATIVE_TEST_FILTER"
 
 test-harness-focused:
 	@test -n "$$HARNESS_TEST_FILTER"
