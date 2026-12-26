@@ -49,7 +49,7 @@ pub use land_use::{
     ordered_land_use_page_root,
 };
 pub use navigation::{
-    ANY_PLAYER, DEFAULT_HIERARCHY_EXPANSIONS, HierarchicalOutcome, LandBucket,
+    ANY_PLAYER, DEFAULT_HIERARCHY_EXPANSIONS, DIAGONAL_COST, HierarchicalOutcome, LandBucket,
     MAX_ROUTE_PLANNER_NODES, MAX_ROUTE_PLANNER_WORK, MAX_ROUTE_SEGMENT_TILES, MAX_ROUTE_TILES,
     MapRegionGround, MovementOutcome, NAVIGATION_FORMAT_VERSION, NavigationChunk,
     NavigationSnapshot, NavigationStorage, ORTHOGONAL_COST, Path, PortalAnswers,

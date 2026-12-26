@@ -4,10 +4,10 @@
 //! turn back, and what hurt it.
 use super::goals::{APART_TILES, Goals};
 use super::view::{ChunkView, WIDE_DARK};
-use super::{AutoScout, near, tie};
+use super::{AutoScout, OWN_SIGHT_TILES, near, tie};
 use crate::{GameWorld, UnitKind};
 use aoe_core::{EntityId, PlayerId, TileCoord};
-use aoe_map::{ORTHOGONAL_COST, Rounds, straight_cost};
+use aoe_map::{DIAGONAL_COST, ORTHOGONAL_COST, RegionVisit, Rounds, straight_cost};
 use std::collections::BTreeMap;
 
 /// Goals are compared in tiles of way.
@@ -87,6 +87,20 @@ impl Search {
     }
 }
 
+/// The way to a goal in the region of `visit`. That is entered where it is
+/// nearest, which by itself makes the way to a goal aslant longer, by up to
+/// this much of the way in. A goal in sight counts as straight ahead then.
+fn way_to(from: TileCoord, visit: &RegionVisit, tile: TileCoord) -> u64 {
+    let way = visit.cost + straight_cost(visit.entry, tile);
+    let straight = straight_cost(from, tile);
+    let aslant = visit.cost * u64::from(2 * ORTHOGONAL_COST - DIAGONAL_COST) / TILE;
+    if near(from, tile) <= OWN_SIGHT_TILES && way <= straight + aslant {
+        straight
+    } else {
+        way
+    }
+}
+
 /// Which of the four sides of `from` a tile lies on.
 fn side(from: TileCoord, tile: TileCoord) -> u8 {
     let (x, y) = (tile.x - from.x, tile.y - from.y);
@@ -149,7 +163,7 @@ impl GameWorld {
                     {
                         continue;
                     }
-                    let way = visit.cost + straight_cost(visit.entry, tile);
+                    let way = way_to(mind.from, &visit, tile);
                     let choice = (way, tie(search.salt, tile), tile);
                     squares
                         .entry((side(mind.from, tile), tile.x / SQUARE, tile.y / SQUARE))
