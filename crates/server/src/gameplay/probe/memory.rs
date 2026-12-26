@@ -91,6 +91,15 @@ pub(super) struct Detail {
     pub(super) navigation: Option<std::sync::Arc<aoe_map::NavigationSnapshot>>,
 }
 
+#[derive(Default, serde::Serialize)]
+pub(crate) struct HostStorage {
+    pub(crate) terrain_cache_bytes: usize,
+    pub(crate) static_files_bytes: usize,
+    pub(crate) tick_history_bytes: usize,
+    pub(crate) minimap_cache_bytes: usize,
+    pub(crate) environment_pages_bytes: usize,
+}
+
 #[derive(serde::Serialize)]
 pub(crate) struct AdminMemory {
     #[serde(flatten)]
@@ -98,7 +107,8 @@ pub(crate) struct AdminMemory {
     simulation_bytes: BTreeMap<&'static str, usize>,
     delivery: Delivery,
     initial_terrain_bytes: usize,
-    terrain_cache_bytes: usize,
+    #[serde(flatten)]
+    host: HostStorage,
     navigation_heap_bytes: usize,
     resource_journal_bytes: usize,
     history_recent_bytes: usize,
@@ -113,7 +123,7 @@ pub(crate) struct AdminMemory {
 }
 
 impl GameplayService {
-    pub(crate) async fn admin_memory(&self, terrain_cache_bytes: usize) -> AdminMemory {
+    pub(crate) async fn admin_memory(&self, host: HostStorage) -> AdminMemory {
         let mut detail = Detail::default();
         let base = self.sample_memory(Some(&mut detail)).await;
         let simulation_bytes = detail.simulation;
@@ -136,7 +146,11 @@ impl GameplayService {
             + delivery.pending_bytes
             + delivery.shared_frame_bytes.unwrap_or_default()
             + navigation_heap_bytes
-            + terrain_cache_bytes
+            + host.terrain_cache_bytes
+            + host.static_files_bytes
+            + host.tick_history_bytes
+            + host.minimap_cache_bytes
+            + host.environment_pages_bytes
             + initial_terrain_bytes
             + resource_journal_bytes
             + history_recent_bytes
@@ -157,7 +171,7 @@ impl GameplayService {
             simulation_bytes,
             delivery,
             initial_terrain_bytes,
-            terrain_cache_bytes,
+            host,
             navigation_heap_bytes,
             resource_journal_bytes,
             history_recent_bytes,

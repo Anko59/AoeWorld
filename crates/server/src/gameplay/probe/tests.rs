@@ -41,7 +41,14 @@ async fn only_admin_counts_backing_storage_and_process_pages() {
     let (tx, _rx) = tokio::sync::mpsc::channel(8);
     service.register(None, tx).await;
     let basic = serde_json::to_value(service.memory_usage().await).unwrap();
-    let admin = serde_json::to_value(service.admin_memory(12345).await).unwrap();
+    let host = memory::HostStorage {
+        terrain_cache_bytes: 12345,
+        static_files_bytes: 88,
+        tick_history_bytes: 91,
+        minimap_cache_bytes: 36,
+        environment_pages_bytes: 203,
+    };
+    let admin = serde_json::to_value(service.admin_memory(host).await).unwrap();
     assert!(basic.get("simulation_bytes").is_none());
     assert!(basic.get("process").is_none());
     assert_eq!(admin["sessions"], 1);
@@ -50,13 +57,16 @@ async fn only_admin_counts_backing_storage_and_process_pages() {
     assert!(admin["delivery"]["sessions_bytes"].as_u64().unwrap() > 0);
     assert!(admin["simulation_bytes"]["unit_slots"].is_number());
     assert!(admin["accounted_heap_bytes"].as_u64().unwrap() > 12345);
-    let unchanged = serde_json::to_value(service.admin_memory(0).await).unwrap();
+    let unchanged = serde_json::to_value(service.admin_memory(Default::default()).await).unwrap();
     // Other tests can populate the process-wide snapshot store concurrently.
     let local = |sample: &serde_json::Value| {
         sample["accounted_heap_bytes"].as_u64().unwrap()
             - sample["navigation_heap_bytes"].as_u64().unwrap()
     };
-    assert_eq!(local(&admin), local(&unchanged) + 12345);
+    assert_eq!(
+        local(&admin),
+        local(&unchanged) + 12345 + 88 + 91 + 36 + 203
+    );
 }
 
 #[tokio::test]
@@ -74,7 +84,7 @@ async fn shared_movement_baselines_count_once_and_pending_maps_include_their_cel
     let expected = memory::vector(&moves)
         + memory::vector(&moves[0].destinations)
         + memory::vector(&moves[0].order_ids);
-    let baseline = serde_json::to_value(service.admin_memory(0).await).unwrap();
+    let baseline = serde_json::to_value(service.admin_memory(Default::default()).await).unwrap();
     let units = vec![(3, aoe_core::PlayerId(1), 5); 41];
     let payload = memory::vector(&units);
     {
@@ -88,7 +98,7 @@ async fn shared_movement_baselines_count_once_and_pending_maps_include_their_cel
             forces: vec![],
         });
     }
-    let admin = serde_json::to_value(service.admin_memory(0).await).unwrap();
+    let admin = serde_json::to_value(service.admin_memory(Default::default()).await).unwrap();
     assert_eq!(admin["delivery"]["move_queues_bytes"], expected);
     assert_eq!(admin["delivery"]["pending_minimaps"], 1);
     assert_eq!(

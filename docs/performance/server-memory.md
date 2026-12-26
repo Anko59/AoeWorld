@@ -47,6 +47,10 @@ alone does not establish a percentage of resident pages.
   uncompressed capacity so a better compression ratio still reduces memory
   once the cache fills. Walk, portal, resource and route cache charges also
   enter the heap total.
+* `tick_history_bytes` counts the complete timing window and timestamps.
+  `static_files_bytes` covers the gzip cache, `minimap_cache_bytes` covers
+  completed rasters and `environment_pages_bytes` covers the registered
+  page indexes and their resident decoded samples.
 * `navigation_heap_bytes` measures live snapshots once per allocation across
   the active map and snapshot store. It includes decoded terrain and the
   land and water tables. `snapshot_bytes` and `snapshot_store.live_bytes`
