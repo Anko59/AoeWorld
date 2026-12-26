@@ -83,6 +83,7 @@ function overTime(data, rated) {
     .filter((ai) => ai.curve.length > 1)
     .map((ai) => ({
       name: ai.name,
+      family: ai.family,
       colour: colour(ai.family),
       points: ai.curve,
       quiet: !top.has(ai.id),

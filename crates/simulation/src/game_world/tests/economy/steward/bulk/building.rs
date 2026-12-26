@@ -45,15 +45,16 @@ fn an_unseen_town_lays_the_next_house_as_soon_as_the_last_one_stands() {
     assert!(rests, "no visits in between while nothing waits");
 }
 
-/// Every foundation counts, not only houses and camps.
+/// It used to come back three seconds after every foundation, though nothing had
+/// changed: a finished field is no reason for the next one either.
 #[test]
-fn a_visit_that_lays_a_field_is_followed_by_the_next_within_seconds() {
+fn an_unseen_town_that_laid_its_fields_meets_again_at_its_turn() {
     let (mut w, steward, _) = farmland(8);
     w.set_human_seats(&[PlayerId(1)]);
     // An empty store puts food first.
     let owner = w.economy.players.get_mut(&PlayerId(0)).unwrap();
     owner.stockpile.food = 0;
-    let mut fields = 0;
+    let (mut fields, mut waits) = (0, Vec::new());
     for _ in 0..30 * w.config().tick_hz {
         w.advance();
         let laid = count(&w, BuildingKind::Farm).0;
@@ -61,8 +62,117 @@ fn a_visit_that_lays_a_field_is_followed_by_the_next_within_seconds() {
             fields = laid;
             let next = w.economy.steward_homes[&steward].council_at;
             assert!(next > 0, "the meeting ended without a date");
-            assert!(next <= w.tick.0 + short(&w), "{next}, now {}", w.tick.0);
+            waits.push(next.saturating_sub(w.tick.0));
         }
     }
-    assert!(fields > 0, "no field was laid");
+    assert_eq!(fields, 8, "a villager waits for a field: {waits:?}");
+    let last = waits.last().unwrap();
+    assert!(*last > 2 * short(&w), "{waits:?}");
+}
+
+/// A town short of wood looked again only at its next turn, half a minute later.
+#[test]
+fn wood_for_the_house_brings_the_next_meeting() {
+    let (mut w, steward, workers) = farmland(12);
+    w.set_human_seats(&[PlayerId(1)]);
+    let home = w.economy.steward_homes.get_mut(&steward).unwrap();
+    for &id in &workers {
+        home.workers.insert(id);
+        let job = (steward, ResourceKind::Wood);
+        w.economy.stewards.controlled.insert(id, job);
+    }
+    let houses: Vec<_> = w
+        .player_buildings_of(PlayerId(0), BuildingKind::House)
+        .map(|b| b.id)
+        .collect();
+    for id in houses {
+        w.remove_building(id);
+    }
+    let cost = w.building_cost(PlayerId(0), BuildingKind::House).wood;
+    let store = |w: &mut GameWorld, wood| {
+        let owner = w.economy.players.get_mut(&PlayerId(0)).unwrap();
+        owner.stockpile.wood = wood;
+    };
+    for _ in 0..40 * w.config().tick_hz {
+        store(&mut w, cost - 1);
+        w.advance();
+    }
+    assert_eq!(count(&w, BuildingKind::House).0, 0);
+    let next = w.economy.steward_homes[&steward].council_at;
+    assert!(next > w.tick.0 + short(&w), "{next}, now {}", w.tick.0);
+    let recalls = w.route_metrics.town_recalls;
+    store(&mut w, cost);
+    let ticks = w.config().ticks(crate::STEWARD_RULES.period_ticks);
+    advance(&mut w, ticks as u32);
+    assert_eq!(count(&w, BuildingKind::House).0, 1, "no house for the wood");
+    assert!(w.route_metrics.town_recalls > recalls);
+}
+
+/// Walls on every side of a villager.
+fn shut_in(w: &mut GameWorld, id: EntityId) {
+    let at = w.unit(id).unwrap().position.tile_floor();
+    for (dx, dy) in (-1..=1).flat_map(|x| (-1..=1).map(move |y| (x, y))) {
+        let tile = TileCoord::new(at.x + dx, at.y + dy);
+        if tile != at && w.building_at(tile).is_none() {
+            let rect = aoe_core::TileRect::from_xywh(tile.x, tile.y, 1, 1);
+            w.insert_building(PlayerId(0), BuildingKind::StoneWall, rect, true)
+                .unwrap();
+        }
+    }
+}
+
+/// Orders for buildings and fields that the game refused for want of a way.
+fn no_way(w: &GameWorld) -> u64 {
+    let counters = w.counters();
+    counters["steward_build_no_way"] + counters["steward_farm_no_way"]
+}
+
+/// The house was always ordered from the first villager without a load.
+#[test]
+fn a_full_unseen_town_builds_its_house_though_its_first_villager_is_shut_in() {
+    let (mut w, steward, workers) = farmland(12);
+    w.set_human_seats(&[PlayerId(1)]);
+    // They work for the town, and the one shut in comes first.
+    let home = w.economy.steward_homes.get_mut(&steward).unwrap();
+    for &id in &workers {
+        home.workers.insert(id);
+        let job = (steward, ResourceKind::Wood);
+        w.economy.stewards.controlled.insert(id, job);
+    }
+    shut_in(&mut w, workers[0]);
+    let houses: Vec<_> = w
+        .player_buildings_of(PlayerId(0), BuildingKind::House)
+        .map(|b| b.id)
+        .collect();
+    for id in houses {
+        w.remove_building(id);
+    }
+    let ticks = 60 * w.config().tick_hz;
+    advance(&mut w, ticks);
+    assert!(count(&w, BuildingKind::House).0 > 0, "no house was laid");
+    assert_eq!(no_way(&w), 0, "orders to places nobody can walk to");
+}
+
+/// It gave the same refused orders at every meeting, three seconds apart.
+#[test]
+fn an_unseen_town_whose_villagers_are_all_shut_in_waits_for_its_turn() {
+    let (mut w, steward, workers) = farmland(4);
+    w.set_human_seats(&[PlayerId(1)]);
+    let owner = w.economy.players.get_mut(&PlayerId(0)).unwrap();
+    owner.stockpile.food = 0;
+    for &id in &workers {
+        shut_in(&mut w, id);
+    }
+    let mut rests = 0;
+    for _ in 0..90 * w.config().tick_hz {
+        let before = w.economy.steward_homes[&steward].council_at;
+        w.advance();
+        let next = w.economy.steward_homes[&steward].council_at;
+        if next != before && next > w.tick.0 {
+            assert!(next > w.tick.0 + 2 * short(&w), "{next}, now {}", w.tick.0);
+            rests += 1;
+        }
+    }
+    assert!(rests > 0, "the town never met");
+    assert_eq!(no_way(&w), 0, "orders to places nobody can walk to");
 }

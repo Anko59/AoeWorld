@@ -211,7 +211,7 @@ fn profile_details(report: &Value) -> Result<String, BoxError> {
         );
     }
     Ok(format!(
-        "<details><summary>Folded instructions per tick by function</summary>\n\n{profile}</details>\n\n"
+        "<details><summary>Own instructions per tick by function</summary>\n\n{profile}</details>\n\n"
     ))
 }
 

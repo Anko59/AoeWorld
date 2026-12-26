@@ -48,6 +48,8 @@ pub(super) struct Snapshot {
     pub attendance: Option<IdMap<usize>>,
     pub helpers: Option<Vec<(EntityId, aoe_core::TileCoord)>>,
     pub starting_village: Option<bool>,
+    /// Grounds this visit found no way between (`steward_can_walk`).
+    pub no_way: crate::game_world::NoWay,
     /// This visit's domain offer, once the job pass has computed it.
     pub offer: Option<u64>,
 }
