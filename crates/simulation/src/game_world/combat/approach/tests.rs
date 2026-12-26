@@ -86,7 +86,7 @@ fn contact_probe_keeps_its_route_until_the_next_blow_is_ready() {
     let attacker = w.combat.attackers[&actor];
     let goal = w.attack_goal(distant, PlayerId(0));
     let stats = w.unit_stats(actor).unwrap();
-    let result = w.refresh_contact_target(index, attacker, goal, &stats, &mut Vec::new());
+    let result = w.refresh_contact_target(index, attacker, goal, &stats, None, &mut Vec::new());
     assert_eq!(result.target, distant);
     assert_eq!(w.combat.stats.targeting_scanned, 0);
 }
