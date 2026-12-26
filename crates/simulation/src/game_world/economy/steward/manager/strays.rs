@@ -270,6 +270,7 @@ impl GameWorld {
             .map(|(&(_, worker), clock)| (worker, clock.at))
             .collect();
         let mut builds = 0;
+        let mut search = TownSearch::default();
         for (worker, at) in waiting {
             let stray = self.unit(worker).filter(|unit| self.is_stray_idle(unit));
             let Some(unit) = stray else {
@@ -298,7 +299,10 @@ impl GameWorld {
                 continue;
             }
             self.route_metrics.stray_searches += 1;
-            let mut search = TownSearch::default();
+            // Keep only the proof shared by workers of this realm.
+            search.tiles = 0;
+            search.pending = false;
+            search.room = false;
             let span = self.steward_span("steward_stray_search");
             let found = self.nearest_steward_with_room(player, unit.position, &mut search);
             drop(span);

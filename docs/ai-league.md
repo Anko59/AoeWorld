@@ -21,10 +21,11 @@ background service uses:
 | `start` | runs it in the background, also after a crash or the next login |
 | `status`, `table` | every mutator, candidate, game and cost now; all rated AIs, best first, with their best, typical and worst start |
 | `final N` | the N best AIs and the old one play every second ranked game, until it is clear who is the strongest |
-| `pause`, `resume` | freezes the league games at once, ends all else and starts nothing; goes on. While less than 5 GB of memory is free in a pause, the frozen games are given up one by one: the ones that ran shortest first, one of 50 realms only when less than 3 GB is free |
+| `pause`, `resume` | freezes the league games at once, ends all else and starts nothing; goes on. While less than 5 GB of memory is free in a pause, the frozen games are given up one by one, the ones that ran shortest first and one of 50 realms last, until one is left: that one only when less than 3 GB is free |
 | `stop` | ends it for good |
 | `set leave=7500` | somebody needs that many MB: all games and builds are given up as soon as less is free, and nothing starts until `leave=0` |
-| `set workers=6 beside=2 mutators=3 minutes=60 plays=12` | games at once, games at once while a game server runs on the machine, mutators at once, their time and practice games |
+| `set large=0` | no new game of 50 realms starts until `large=1`: for a day with many pauses, in which none of them would reach its end. The page says that they are off |
+| `set workers=6 beside=2 mutators=3 minutes=60 plays=12` | games at once, games at once while a game server runs on the machine, mutators at once, their time and practice games: `kept=2` places of all are for them, no more and no fewer; with `plays=0` there are none |
 
 It keeps 3 GB of memory and 12 GB of disk free for others, gives each game one processor and a memory
 limit, and runs below everything else in priority. When it sees an `aoe-server` process, such as the

@@ -24,6 +24,8 @@ pub(super) struct TownSearch {
     pub(super) room: bool,
     /// It stopped at a way not known yet; the next look goes on from there.
     pub(super) pending: bool,
+    /// Grounds already proved cut off from every town with room this pass.
+    lost: BTreeSet<(u32, u16)>,
 }
 
 impl GameWorld {
@@ -200,6 +202,12 @@ impl GameWorld {
         room: impl Fn(EntityId) -> bool,
         search: &mut TownSearch,
     ) -> Option<(EntityId, WorldPosition)> {
+        let ground = || {
+            let kind = UnitKind::Villager;
+            let bucket = LandBucket::for_radius(kind.collision_radius())?;
+            self.land_ground(bucket, self.route_origin(kind, at).tile_floor())
+        };
+        let lost = !search.lost.is_empty() && ground().is_some_and(|g| search.lost.contains(&g));
         let mut ranked: Vec<_> = candidates.collect();
         ranked.sort_unstable_by_key(|&(id, center)| (dist2(center, at), id));
         for (id, center) in ranked {
@@ -214,6 +222,7 @@ impl GameWorld {
             let alternatives = home
                 .town_center
                 .and_then(|town| self.economy.buildings.get(&town))
+                .filter(|_| !lost)
                 .into_iter()
                 .flat_map(|b| perimeter(b.footprint))
                 .filter(|&tile| tile != preferred.tile_floor())
@@ -232,6 +241,11 @@ impl GameWorld {
                     }
                 }
             }
+        }
+        // A town with room was tried, and the refusal has labelled this ground.
+        // A look round full towns must label nothing.
+        if search.room {
+            search.lost.extend(ground());
         }
         None
     }

@@ -353,6 +353,28 @@ impl GameWorld {
 }
 
 impl GameWorld {
+    /// The site of a builder without a job was finished by others or removed
+    /// meanwhile. One that mended a Town Center does not turn to gathering.
+    pub(in crate::game_world) fn build_on_from_closed(
+        &mut self,
+        player: PlayerId,
+        builder: EntityId,
+        site: EntityId,
+    ) {
+        let finished = self
+            .building(site)
+            .filter(|b| b.player == player && b.kind != BuildingKind::TownCenter)
+            .map(|b| (b.kind, b.footprint));
+        let Some((kind, footprint)) = finished else {
+            self.leave_site(builder, site);
+            return;
+        };
+        if !self.continue_foundation(builder, Some(kind), None) {
+            self.after_building(builder, player, site, kind, footprint);
+        }
+        self.rest_after_building(builder);
+    }
+
     /// What a builder does next: farm its farm, gather beside a new camp,
     /// go back to the farm or camp it built before, or stand idle.
     pub(super) fn after_building(

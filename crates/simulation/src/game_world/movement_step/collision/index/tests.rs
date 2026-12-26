@@ -1,4 +1,5 @@
 use super::*;
+use aoe_core::PlayerId;
 
 #[test]
 fn sidestep_neighborhood_keeps_live_query_order_bounds_and_work() {
@@ -260,4 +261,40 @@ fn only_bodies_written_since_the_proposals_are_asked_again() {
     assert!(index.proposals_stand(at(0), at(50)));
     index.begin_proposals();
     assert_eq!(asked(&index), [0; 0]);
+}
+
+/// Enemies in a crowd are found wherever they stand in it, and an owner is
+/// counted, not looked up: a pile of any size answers in one read.
+#[test]
+fn a_crowd_belongs_to_one_player_only_while_all_of_it_does() {
+    let tile = TileCoord::new(2, 3);
+    let at = WorldPosition::from_tile_center(tile).unwrap();
+    let (own, enemy) = (PlayerId(1), PlayerId(2));
+    let mut index = CollisionIndex::default();
+    let enter = |index: &mut CollisionIndex, id: u32, player| {
+        index.observe_owner(EntityId(id), player, tile);
+        index.insert(EntityId(id), at, false, id as usize);
+    };
+    for id in 0..CELL_LIMIT as u32 {
+        enter(&mut index, id, own);
+        assert!(!index.crowd_of(tile, own), "not overfull with {}", id + 1);
+    }
+    for id in CELL_LIMIT as u32..200 {
+        enter(&mut index, id, own);
+        assert!(index.crowd_of(tile, own) && !index.crowd_of(tile, enemy));
+    }
+    enter(&mut index, 200, enemy);
+    assert!(!index.crowd_of(tile, own));
+    index.remove(EntityId(200), tile, false);
+    assert!(index.crowd_of(tile, own));
+    // A man who changes sides where he stands.
+    index.observe_owner(EntityId(7), enemy, tile);
+    assert!(!index.crowd_of(tile, own));
+    index.remove(EntityId(7), tile, false);
+    assert!(index.crowd_of(tile, own));
+    for id in (40..200).chain(8..15) {
+        index.remove(EntityId(id), tile, false);
+    }
+    assert_eq!(index.crowd(tile, false).len(), CELL_LIMIT);
+    assert!(!index.crowd_of(tile, own), "no crowd any more");
 }
