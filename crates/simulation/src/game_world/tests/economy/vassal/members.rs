@@ -64,7 +64,7 @@ fn a_new_census_recruits_in_id_order_across_chunks() {
     d.walking = None;
     d.census = false;
     for _ in 0..2 {
-        w.visit_vassal(holder, &mut Vec::new(), None);
+        w.visit_vassal(holder, &mut Vec::new(), None, &[]);
         let d = &w.economy.vassals.domains[&holder];
         assert!(d.census && d.members.contains(&civilian));
         assert!(expected.iter().all(|id| d.members.contains(id)));
@@ -80,10 +80,10 @@ fn vassal_defence_only_responds_to_a_revealed_spy() {
     let at = WorldPosition::from_tile_center(TileCoord::new(95, 95)).unwrap();
     let spy = w.spawn_kind(PlayerId(2), UnitKind::Spy, at).unwrap();
     let contacts = [w.unit(spy).unwrap()];
-    w.vassal_defend(id, &contacts, &mut Vec::new());
+    w.vassal_defend(id, &contacts, &[], &mut Vec::new());
     assert!(!w.vassal_status(id).unwrap().alert);
     w.reveal_spy(spy);
-    w.vassal_defend(id, &contacts, &mut Vec::new());
+    w.vassal_defend(id, &contacts, &[], &mut Vec::new());
     assert!(w.vassal_status(id).unwrap().alert);
 }
 
@@ -259,7 +259,34 @@ fn a_border_raider_wakes_defence_before_a_map_is_due() {
     assert!(!w.peaceful_opening(id));
     assert!(w.castle_zone_requests(key.clone()).is_empty());
     let contact = w.unit(enemy).unwrap();
-    w.vassal_defend(id, &[contact], &mut Vec::new());
+    w.vassal_defend(id, &[contact], &[], &mut Vec::new());
     assert!(w.vassal_status(id).unwrap().alert);
     assert_eq!(w.castle_zone_requests(key.clone()), key);
+}
+
+#[test]
+fn a_castle_sends_its_soldiers_after_the_wolf_on_its_own_people() {
+    let (mut w, [id, _]) = overlapping();
+    w.set_fog_disabled(true);
+    let at = |x| WorldPosition::from_tile_center(TileCoord::new(x, 100)).unwrap();
+    let soldier = w.spawn_militia(PlayerId(0), at(88)).unwrap();
+    let own = w.spawn_villager(PlayerId(0), at(92)).unwrap();
+    let far = w.spawn_villager(PlayerId(0), at(200)).unwrap();
+    let foreign = w.spawn_villager(PlayerId(2), at(202)).unwrap();
+    let hunt = [foreign, far, own].map(|victim| {
+        let from = w.unit(victim).unwrap().position;
+        let from = WorldPosition::new(from.x + 2_048, from.y);
+        (
+            w.spawn_animal(crate::AnimalKind::Wolf, from).unwrap(),
+            victim,
+        )
+    });
+    let domain = w.economy.vassals.domains.get_mut(&id).unwrap();
+    domain.soldiers.insert(soldier);
+    // Only the last wolf is after somebody on the castle's own ground.
+    let ground = [soldier, own].map(|unit| w.unit(unit).unwrap());
+    w.vassal_defend(id, &ground, &hunt[..2], &mut Vec::new());
+    assert_eq!(w.unit(soldier).unwrap().attack_target, None);
+    w.vassal_defend(id, &ground, &hunt, &mut Vec::new());
+    assert_eq!(w.unit(soldier).unwrap().attack_target, Some(hunt[2].0));
 }
