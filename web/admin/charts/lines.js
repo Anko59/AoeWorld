@@ -6,12 +6,17 @@ import { ceiling, clock, s, short } from '../dom.js';
 export function timeAxis({ x, last, minutes, top, bottom, at }) {
   const step = last * minutes > 300 ? 60 : 30;
   const marks = [];
-  for (let t = 0; t <= last * minutes; t += step)
+  for (let t = 0; t <= last * minutes; t += step) {
+    if (!t && x(step / minutes) - x(0) < 46) continue;
     marks.push(s('text', { x: x(t / minutes), y: bottom + 15, 'text-anchor': t ? 'middle' : 'start', class: 'tick' }, clock(t)));
+  }
   return [marks, at != null && s('line', { x1: x(at), x2: x(at), y1: top, y2: bottom, class: 'now' })];
 }
 
-export function gridLines({ y, max, left, right, format = short, parts = 4 }) {
+/** As many steps as leave round numbers: thirds of 150, fifths of 250, quarters of 400. */
+const steps = max => ({ 1: 5, 1.5: 3, 2.5: 5, 3: 3, 5: 5, 6: 3 })[+(max / 10 ** Math.floor(Math.log10(max) + 1e-9)).toFixed(2)] ?? 4;
+
+export function gridLines({ y, max, left, right, format = short, parts = steps(max) }) {
   return Array.from({ length: parts + 1 }, (_, i) => (max * i) / parts).map(value => [
     s('line', { x1: left, x2: right, y1: y(value), y2: y(value), class: value ? 'grid' : 'base' }),
     s('text', { x: left - 6, y: y(value) + 4, 'text-anchor': 'end', class: 'tick' }, format(value)),
@@ -30,7 +35,7 @@ export function apart(wished, gap, low, high) {
 
 /** `lines`: [{ realm | colour, name, values, quiet? }], one value for each step of time. */
 export function lineChart(lines, { width, height, minutes, at, format = short, max: fixed, labels = true }) {
-  const left = 46, top = 10, bottom = height - 22, right = width - (labels ? 128 : 10);
+  const left = 46, top = 10, bottom = height - 22, right = width - (labels ? 140 : 10);
   const last = lines[0].values.length - 1;
   const max = fixed ?? ceiling(Math.max(...lines.flatMap(line => line.values.map(value => value ?? 0))));
   const x = i => left + ((right - left) * i) / last;

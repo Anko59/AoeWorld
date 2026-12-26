@@ -1,6 +1,6 @@
 // The whole world without fog: who holds which land, where the armies stand
 // and where men die. Drawn from summaries; no unit is loaded for it.
-import { h, short, whole } from '../dom.js';
+import { clamp, h, short, whole } from '../dom.js';
 
 const FULL = Math.PI * 2;
 
@@ -33,7 +33,7 @@ function politicalLayer(ids, side, holders, realms) {
     const rim = holder(i + 1) !== who || holder(i - 1) !== who || holder(i + side) !== who || holder(i - side) !== who;
     const [r, g, b] = colours[who];
     const own = realms[who].you;
-    picture.data.set(rim ? [r * 0.55, g * 0.55, b * 0.55, own ? 255 : 230] : [r, g, b, own ? 185 : 118], i * 4);
+    picture.data.set(rim ? [r * 0.55, g * 0.55, b * 0.55, own ? 255 : 230] : [r, g, b, own ? 200 : 150], i * 4);
   }
   ink.putImageData(picture, 0, 0);
   return canvas;
@@ -47,7 +47,8 @@ export function provinceAt(match, x, y) {
 
 export const LENSES = [['land', 'Land'], ['armies', 'Armies'], ['fights', 'Fights'], ['size', 'Size through time']];
 
-export function worldMap(match, state, pictures, go) {
+export function worldMap(match, state, tools) {
+  const { pictures, go } = tools;
   const canvas = h('canvas', { class: 'world-map', 'aria-label': 'The whole world, without fog' });
   const tip = h('div', { class: 'tip', hidden: true });
   const box = h('div', { class: 'map' }, canvas, tip);
@@ -66,8 +67,14 @@ export function worldMap(match, state, pictures, go) {
     ink.lineWidth = 1;
     ink.stroke();
   }
+  function dot(x, y, radius, fill) {
+    ink.beginPath();
+    ink.arc(x, y, radius, 0, FULL);
+    ink.fillStyle = fill;
+    ink.fill();
+  }
   function name(realm, x, y, size) {
-    ink.font = `600 ${size}px Cinzel, serif`;
+    ink.font = `700 ${size}px 'Linux Libertine', serif`;
     ink.textAlign = 'center';
     ink.lineWidth = 3.5;
     ink.strokeStyle = '#1a0f06d9';
@@ -79,8 +86,8 @@ export function worldMap(match, state, pictures, go) {
   const layers = {
     land() {
       ink.drawImage(political, 0, 0, edge, edge);
-      for (const realm of match.realms) for (const [x, y] of realm.tcs) disc(at(x), at(y), realm.you ? 2.6 : 1.8, realm.you ? '#ffe08a' : '#fff6e0');
-      for (const realm of match.best('tiles', match.last, 12)) if (realm.tcs[0]) name(realm, at(realm.tcs[0][0]), at(realm.tcs[0][1]) - 9, realm.you ? 15 : 12);
+      for (const realm of match.realms) for (const [x, y] of realm.tcs) dot(at(x), at(y), realm.you ? 2.2 : 1.2, realm.you ? '#ffe08a' : '#fff6e0a6');
+      for (const realm of match.best('tiles', match.last, 12)) if (realm.tcs[0]) name(realm, at(realm.tcs[0][0]), at(realm.tcs[0][1]) - 9, realm.you ? 19 : 16);
     },
     armies() {
       for (const [player, size, x, y] of [...match.armies].sort((a, b) => b[1] - a[1])) if (size > 9) disc(at(x), at(y), 2 + Math.sqrt(size) * 0.7, match.realms[player].colour);
@@ -105,12 +112,12 @@ export function worldMap(match, state, pictures, go) {
         const tiles = match.of('tiles', realm, state.at);
         if (home && tiles) disc(at(home[0]), at(home[1]), Math.sqrt(tiles) / 9, realm.colour);
       }
-      for (const realm of match.best('tiles', state.at, 10)) if (realm.tcs[0]) name(realm, at(realm.tcs[0][0]), at(realm.tcs[0][1]) + 4, 12);
+      for (const realm of match.best('tiles', state.at, 10)) if (realm.tcs[0]) name(realm, at(realm.tcs[0][0]), at(realm.tcs[0][1]) + 5, 16);
     },
   };
 
   function paint() {
-    const ratio = Math.min(2, devicePixelRatio || 1);
+    const ratio = Math.min(2, (devicePixelRatio || 1) * tools.zoom());
     edge = Math.min(box.clientWidth, box.clientHeight);
     if (!edge) return;
     canvas.width = canvas.height = Math.round(edge * ratio);
@@ -124,9 +131,13 @@ export function worldMap(match, state, pictures, go) {
     layers[state.lens]();
   }
 
+  /** The pointer's place as parts of the map, whatever the page's zoom. */
+  function where(event) {
+    const { left, top, width, height } = canvas.getBoundingClientRect();
+    return [clamp((event.clientX - left) / width, 0, 0.9999), clamp((event.clientY - top) / height, 0, 0.9999)];
+  }
   canvas.addEventListener('pointermove', event => {
-    const { left, top } = canvas.getBoundingClientRect();
-    const [px, py] = [event.clientX - left, event.clientY - top];
+    const [px, py] = where(event).map(part => part * edge);
     const id = ids[Math.floor((py / edge) * side) * side + Math.floor((px / edge) * side)];
     const realm = match.realms[match.holders[id]];
     tip.hidden = !id;
@@ -136,8 +147,8 @@ export function worldMap(match, state, pictures, go) {
   });
   canvas.addEventListener('pointerleave', () => { tip.hidden = true; });
   canvas.addEventListener('click', event => {
-    const { left, top } = canvas.getBoundingClientRect();
-    go(Math.round(((event.clientX - left) / edge) * match.side), Math.round(((event.clientY - top) / edge) * match.side));
+    const [x, y] = where(event);
+    go(Math.round(x * match.side), Math.round(y * match.side));
   });
   new ResizeObserver(paint).observe(box);
   return { box, paint };

@@ -2,11 +2,11 @@
    dark wood, Cinzel for titles, Linux Libertine for the rest. */
 .overseer {
   --paper: #ecd6b0; --paper-light: #f7e8c9; --edge: #b8913f; --dead: #8f2a1c; --now: #1f4fb8;
-  box-sizing: border-box; height: 100vh; min-width: 1280px; display: grid; grid-template-rows: 60px minmax(0, 1fr) 118px; gap: 8px; padding: 0 10px 10px;
-  background: #1b120a var(--overseer-wood, none); color: var(--ink); font: 15px/1.25 var(--font-body);
+  box-sizing: border-box; zoom: var(--zoom, 1); height: calc(100vh / var(--zoom, 1)); min-width: 1280px; display: grid; grid-template-rows: 60px minmax(0, 1fr) 118px; gap: 8px; padding: 0 10px 10px;
+  background: #1b120a var(--overseer-wood, none) center / cover; color: var(--ink); font: 15px/1.25 var(--font-body);
 }
 .overseer *, .overseer *::before { box-sizing: border-box; }
-.overseer :is(h1, h2, h3, p, ul, ol) { margin: 0; padding: 0; }
+.overseer :is(h1, h2, p, ul, ol) { margin: 0; padding: 0; }
 .overseer button { font: inherit; cursor: pointer; }
 .overseer button:focus-visible, .overseer input:focus-visible { outline: 2px solid #ffd976; outline-offset: 1px; }
 .overseer .topbar { display: flex; align-items: center; gap: 22px; margin: 0 -10px; padding: 0 22px; background: linear-gradient(#4a1712, #2c0c09); border-bottom: 3px solid var(--edge); color: var(--cream); }
@@ -31,8 +31,8 @@
 .overseer .seg button { padding: 4px 13px; border: 1px solid #7a5a22; margin-left: -1px; background: var(--paper-light); color: var(--ink-soft); font-weight: 700; }
 .overseer .seg button[aria-pressed=true] { background: #4a2f16; color: var(--cream); }
 
-.overseer .chart text { font: 13px var(--font-body); fill: var(--ink-soft); }
-.overseer .chart .name, .overseer .chart .worth { fill: var(--ink); font-size: 14px; }
+.overseer .chart text { font: 14px var(--font-body); fill: var(--ink-soft); }
+.overseer .chart .name, .overseer .chart .worth { fill: var(--ink); font-size: 15px; }
 .overseer .chart :is(.you, .worth) { font-weight: 700; }
 .overseer .chart .axis { font-style: italic; }
 .overseer .chart .halo { paint-order: stroke; stroke: #ecd6b0e0; stroke-width: 3.5px; }
@@ -50,7 +50,7 @@
 .overseer .blank { fill: #8c735024; }
 .overseer .cell:not([fill]) { fill: #fff6e04d; }
 .overseer .self { fill: #8c735040; }
-.overseer .matrix .in { font-size: 12px; fill: var(--ink); pointer-events: none; }
+.overseer .matrix .in { font-size: 14px; fill: var(--ink); pointer-events: none; }
 .overseer .matrix .in.light { fill: #fff6e0; }
 .overseer .ridge { fill: #a8322ab8; stroke: #5c150e; stroke-width: 1.2; }
 
@@ -78,14 +78,15 @@
 .overseer .ledger .bar { width: 27%; }
 .overseer .ledger .bar i { display: inline-block; height: 13px; vertical-align: -2px; margin-right: 6px; }
 .overseer .tugs { flex: 1; display: grid; align-content: space-around; }
-.overseer .tug { display: grid; grid-template-columns: 150px minmax(0, 1fr) 150px; gap: 9px; align-items: center; }
+.overseer .tug { display: grid; grid-template-columns: 142px minmax(0, 1fr) 142px; gap: 9px; align-items: center; }
 .overseer .tug .right { justify-content: flex-end; }
 .overseer .rope { display: flex; width: max(110px, var(--long)); justify-self: center; height: 21px; border: 1px solid #3a2716; }
 .overseer .rope i { min-width: 34px; font-style: normal; font-weight: 700; font-size: 14px; color: #fff; text-shadow: 0 0 2px #000, 0 1px 1px #000; padding: 1px 6px; }
 .overseer .rope i + i { text-align: right; border-left: 2px solid #fff6e0; }
 .overseer .fights { flex: 1; display: grid; align-content: space-around; list-style: none; }
-.overseer .fights li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 11px; align-items: center; }
+.overseer .fights li { display: grid; grid-template-columns: auto 172px minmax(0, 1fr) auto auto; gap: 11px; align-items: center; }
 .overseer .fights small { display: block; color: var(--ink-soft); font-size: 14px; }
+.overseer .force { display: flex; height: 17px; border: 1px solid #3a2716; }
 .overseer .fights strong { font: 600 21px var(--font-heading); color: var(--dead); }
 .overseer .fights button { padding: 3px 13px; border: 1px solid #3a2716; background: linear-gradient(#7a5a32, #4a3218); color: var(--cream); font-weight: 700; }
 .overseer .war { grid-template-columns: 1.12fr 1fr 1fr; }
@@ -115,8 +116,8 @@
 .overseer .card { padding: 10px 12px; background: linear-gradient(#f3e1bf, #e4cba0); border: 2px solid #7a5a22; }
 .overseer .card.you { outline: 2px solid var(--now); outline-offset: -5px; }
 .overseer .card > header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 9px; align-items: start; }
-.overseer h3 { font: 600 17px var(--font-heading); }
-.overseer .card p { font-size: 13px; color: var(--ink-soft); }
+.overseer .realm { font-size: 20px; }
+.overseer .card p { font-size: 14px; color: var(--ink-soft); }
 .overseer .card header button { border: 0; background: none; font-size: 20px; line-height: 1; color: var(--ink-soft); }
 .overseer .seal { display: block; margin: 2px auto; overflow: visible; }
 .overseer .ring { fill: none; stroke: #8c735080; }
@@ -127,9 +128,11 @@
 .overseer .charts { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 8px; min-height: 0; }
 .overseer .threads canvas { cursor: pointer; }
 .overseer .realms .seg { padding: 0 3px 6px 4px; }
-.overseer .machine { grid-template-columns: 1fr 1fr 1fr; grid-template-rows: 84px 1fr 1.15fr; }
+.overseer .machine { grid-template-columns: repeat(12, minmax(0, 1fr)); grid-template-rows: 84px 1fr 1.15fr; }
 .overseer .machine .figures { grid-column: 1 / -1; }
-.overseer .machine > :nth-child(4) { grid-area: 3 / 1 / 4 / 3; }
+.overseer .machine > .panel { grid-column: span 4; }
+.overseer .machine > :nth-child(5) { grid-column: span 6; }
+.overseer .machine > :nth-child(n + 6) { grid-column: span 3; }
 .overseer .memory { flex: 1; display: grid; align-content: space-around; font-size: 16px; }
 .overseer .memory div span { display: block; }
 .overseer .memory i { display: inline-block; height: 18px; background: #7d5a33; vertical-align: -4px; margin-right: 9px; }

@@ -3,6 +3,7 @@ import { arms } from '../arms.js';
 import { areaChart } from '../charts/areas.js';
 import { gridLines, lineChart } from '../charts/lines.js';
 import { squares } from '../charts/treemap.js';
+import { names } from '../charts/names.js';
 import { ceiling, h, nothing, panel, plot, s, short, sum, whole } from '../dom.js';
 
 export const GOODS = [['food', 'Food', '#b04a38'], ['wood', 'Wood', '#7d5a33'], ['gold', 'Gold', '#d3a01f'], ['stone', 'Stone', '#7f8890']];
@@ -19,13 +20,13 @@ function workers(match, at, width, height) {
   const mean = sum(shown.map(one => one.gain)) / sum(shown.map(one => one.men));
   const x = value => left + ((right - left) * value) / maxX, y = value => bottom - ((bottom - top) * value) / maxY;
   const reach = Math.min(maxX, maxY / mean);
-  const named = new Set([...[...shown].sort((a, b) => b.gain - a.gain).slice(0, 6), ...[...shown].sort((a, b) => b.men - a.men).slice(0, 4)]);
+  const named = new Set([...[...shown].sort((a, b) => b.gain - a.gain).slice(0, 9), ...[...shown].sort((a, b) => b.men - a.men).slice(0, 4)]);
   return s('svg', { width, height, class: 'chart' }, gridLines({ y, max: maxY, left, right }),
-    [0.25, 0.5, 0.75, 1].map(part => s('text', { x: x(maxX * part), y: bottom + 15, 'text-anchor': 'middle', class: 'tick' }, short(maxX * part))),
+    [0.25, 0.5, 0.75, 1].map(part => s('text', { x: x(maxX * part), y: bottom + 15, 'text-anchor': part === 1 ? 'end' : 'middle', class: 'tick' }, short(maxX * part))),
     s('line', { x1: x(0), y1: y(0), x2: x(reach), y2: y(reach * mean), class: 'mean' }), s('text', { x: x(reach) - 6, y: y(reach * mean) + 24, 'text-anchor': 'end', class: 'axis halo' }, `the world: ${mean.toFixed(1)} a minute each`),
     s('text', { x: right, y: bottom + 30, 'text-anchor': 'end', class: 'axis' }, 'villagers'), s('text', { x: left + 8, y: top + 14, class: 'axis' }, 'brought in each minute'),
     shown.map(({ realm, men, gain }) => s('circle', { cx: x(men), cy: y(gain), r: realm.you ? 8 : 5, fill: realm.colour, class: 'bubble' }, s('title', {}, `${realm.name}: ${whole(men)} villagers bring ${whole(gain)} a minute`))),
-    [...named].map(({ realm, men, gain }) => s('text', { x: x(men) - 9, y: y(gain) - 7, 'text-anchor': 'end', class: realm.you ? 'name you halo' : 'name halo' }, realm.name)));
+    names([...named].map(({ realm, men, gain }) => ({ realm, x: x(men), y: y(gain), r: realm.you ? 8 : 5 })), { left, right, top: top + 18, bottom }));
 }
 
 function stores(match, at, width, height) {
@@ -43,6 +44,6 @@ export function economyView(match, { at }) {
     panel('What the world brings in', 'delivered each minute by all realms', plot((width, height) => areaChart(world, { width, height, minutes: match.minutes, at, middle: true, label: 90 }))),
     panel('What lies unused', 'each square is the store of one realm', plot((width, height) => stores(match, at, width, height))),
     panel('How well they work', 'last ten minutes', plot((width, height) => workers(match, at, width, height))),
-    panel(`What ${match.you.name} brings in`, 'your realm, delivered each minute', plot((width, height) => areaChart(own, { width, height, minutes: match.minutes, at, label: 90 }))),
+    panel('What your realm brings in', 'delivered each minute', plot((width, height) => areaChart(own, { width, height, minutes: match.minutes, at, label: 90 }))),
     panel('Villagers through time', 'the busiest realms now', plot((width, height) => lineChart(leaders.map(realm => ({ realm, values: share('vil', realm) })), { width, height, minutes: match.minutes, at }))));
 }

@@ -15,8 +15,8 @@ function figures(match, at) {
     figure(`${alive}`, 'realms stand', `${match.realms.length - alive} have fallen`),
     figure(short(men), 'people', `${Math.round((100 * villagers) / men)}% are villagers`),
     figure(short(total('losses')), 'dead so far', `${whole(Math.round((total('losses') - sum(match.realms.map(realm => match.of('losses', realm, Math.max(0, at - 5))))) / 10))} a minute now`),
-    figure(short(total('value')), 'worth of all armies', 'food, wood, gold and stone'),
-    figure(short(total('stock')), 'lies in the stores', `${Math.round((100 * match.of('stock', match.you, at)) / total('stock'))}% of it is yours`));
+    figure(short(total('value')), 'army worth', 'food, wood, gold and stone'),
+    figure(short(total('stock')), 'in the stores', `${Math.round((100 * match.of('stock', match.you, at)) / total('stock'))}% of it is yours`));
 }
 
 export function greatest(match, at, count, choose) {
@@ -27,7 +27,7 @@ export function greatest(match, at, count, choose) {
     h('tbody', {}, top.map((realm, i) => h('tr', { class: realm.you && 'you', onclick: () => choose(realm) },
       h('td', { class: 'place' }, i + 1),
       h('td', {}, h('span', { class: 'who' }, arms(realm, 18), realm.name)),
-      h('td', { class: 'bar' }, h('i', { style: `width:${(78 * match.of('tiles', realm, at)) / most}%;background:${realm.colour}` }), h('span', {}, short(match.of('tiles', realm, at)))),
+      h('td', { class: 'bar' }, h('i', { style: `width:${(58 * match.of('tiles', realm, at)) / most}%;background:${realm.colour}` }), h('span', {}, short(match.of('tiles', realm, at)))),
       ['pop', 'value', 'kills', 'losses'].map(name => h('td', { class: 'number' }, short(match.of(name, realm, at))))))));
 }
 
@@ -50,12 +50,13 @@ export function fightsNow(match, count, go) {
     const place = provinceAt(match, x, y);
     return h('li', {}, arms(match.realms[leader], 20),
       h('span', {}, h('b', {}, match.realms[leader].name), others.length ? ` and ${match.realms[others[0][0]].name}` : '', h('small', {}, place ? `in ${place}` : 'at sea')),
+      h('span', { class: 'force', style: `width:${(100 * fighters) / match.fights[0][2]}%` }, Object.entries(players).sort((a, b) => b[1] - a[1]).map(([id, men]) => h('i', { style: `flex:${men};background:${match.realms[id].colour}`, title: `${match.realms[id].name}: ${whole(men)}` }))),
       h('strong', {}, whole(fighters)), h('button', { type: 'button', onclick: () => go(x, y) }, 'Go'));
   }));
 }
 
 export function worldView(match, state, tools) {
-  const map = worldMap(match, state, tools.pictures, tools.go);
+  const map = worldMap(match, state, tools);
   const lenses = h('div', { class: 'seg' }, LENSES.map(([key, label]) => h('button', { type: 'button', 'aria-pressed': String(state.lens === key), onclick: () => tools.set({ lens: key }) }, label)));
   const leaders = match.best('tiles', state.at, 8);
   return h('div', { class: 'view world' },

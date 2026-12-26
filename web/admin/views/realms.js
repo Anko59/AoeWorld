@@ -13,7 +13,7 @@ function threads(match, state, choose) {
   const values = realm => match.series[state.measure][realm.id];
   const fell = realm => match.falls.find(fall => fall.realm === realm)?.at ?? last + 1;
   const order = [...match.realms].sort((a, b) => fell(b) - fell(a) || values(b)[last] - values(a)[last]);
-  const most = Math.max(...match.realms.flatMap(values));
+  const most = Array.from({ length: last + 1 }, (_, i) => Math.max(1, ...match.realms.map(realm => values(realm)[i])));
   return plot((width, height) => {
     const left = 4, top = 4, foot = 20, thread = (height - top - foot) / order.length;
     const canvas = h('canvas', { width: width * 2, height: height * 2, style: `width:${width}px;height:${height}px` });
@@ -22,10 +22,12 @@ function threads(match, state, choose) {
     const step = (width - left * 2) / (last + 1);
     order.forEach((realm, row) => values(realm).forEach((value, i) => {
       if (!value || i >= fell(realm)) return;
-      ink.fillStyle = realm.you ? `rgb(47 98 216 / ${0.25 + 0.75 * Math.sqrt(value / most)})` : `rgb(${120 - 60 * Math.sqrt(value / most)} 44 14 / ${0.08 + 0.92 * Math.sqrt(value / most)})`;
+      ink.globalAlpha = 0.12 + 0.88 * Math.sqrt(value / most[i]);
+      ink.fillStyle = realm.colour;
       ink.fillRect(left + i * step, top + row * thread, step + 0.3, thread - 0.5);
     }));
-    ink.font = "12px 'Linux Libertine', serif";
+    ink.globalAlpha = 1;
+    ink.font = "14px 'Linux Libertine', serif";
     ink.fillStyle = '#5b4429';
     for (let t = 30; t <= last * match.minutes; t += 30) ink.fillText(clock(t), left + (t / match.minutes) * step - 10, height - 5);
     ink.fillStyle = '#d9a520';
@@ -42,14 +44,14 @@ function threads(match, state, choose) {
 
 /** Six measures against the best realm of the world in each. */
 function seal(match, realm, at) {
-  const size = 188, middle = size / 2, radius = 58;
+  const size = 232, middle = size / 2, radius = 64;
   const spot = (i, part) => [middle + Math.sin((i * Math.PI) / 3) * radius * part, middle - Math.cos((i * Math.PI) / 3) * radius * part];
   const ring = part => SEAL.map((_, i) => spot(i, part).map(value => value.toFixed(1)).join(' ')).join('L');
   const parts = SEAL.map(([key]) => Math.sqrt(match.of(key, realm, at) / Math.max(1, match.of(key, match.best(key, at, 1)[0], at))));
   return s('svg', { width: size, height: size, class: 'chart seal' }, [1, 0.66, 0.33].map(part => s('path', { d: `M${ring(part)}Z`, class: 'ring' })),
     s('path', { d: `M${parts.map((part, i) => spot(i, Math.max(part, 0.03)).map(value => value.toFixed(1)).join(' ')).join('L')}Z`, fill: realm.colour, stroke: realm.colour, class: 'shape' }),
     SEAL.map(([key, name], i) => {
-      const [x, y] = spot(i, 1.3);
+      const [x, y] = spot(i, i % 3 ? 1.5 : 1.3);
       return [s('text', { x, y: y - 2, 'text-anchor': 'middle', class: 'axis' }, name), s('text', { x, y: y + 12, 'text-anchor': 'middle', class: 'worth' }, short(match.of(key, realm, at)))];
     }));
 }
@@ -57,7 +59,7 @@ function seal(match, realm, at) {
 function card(match, realm, at, remove) {
   const units = Object.entries(realm.units).filter(([name]) => name !== 'Villager').sort((a, b) => b[1] - a[1]).slice(0, 5);
   const spaced = name => name.replace(/([a-z])([A-Z])/g, '$1 $2');
-  return h('article', { class: realm.you ? 'card you' : 'card' }, h('header', {}, arms(realm, 30), h('div', {}, h('h3', {}, realm.name), h('p', {}, `${realm.civ}, ${realm.alive ? `${realm.age} Age` : 'fallen'}, ${realm.tcs.length} towns, ${realm.castles} castles`)), h('button', { type: 'button', 'aria-label': `Take ${realm.name} away`, onclick: () => remove(realm) }, '×')),
+  return h('article', { class: realm.you ? 'card you' : 'card' }, h('header', {}, arms(realm, 30), h('div', {}, h('strong', { class: 'realm' }, realm.name), h('p', {}, `${realm.civ}, ${realm.alive ? `${realm.age} Age` : 'fallen'}, ${realm.tcs.length} towns${realm.castles ? `, ${realm.castles} castles` : ''}`)), h('button', { type: 'button', 'aria-label': `Take ${realm.name} away`, onclick: () => remove(realm) }, '×')),
     seal(match, realm, at),
     h('ul', { class: 'units' }, units.map(([name, count]) => h('li', {}, h('span', {}, spaced(name)), h('b', {}, short(count))))),
     h('div', { class: 'goods' }, GOODS.map(([key, name, colour]) => h('span', { title: name }, h('i', { style: `background:${colour}` }), short(realm.stock[key])))));
@@ -73,7 +75,7 @@ export function realmsView(match, state, tools) {
   } });
   const chart = ([key, name]) => panel(name, null, plot((width, height) => lineChart(pinned.map(realm => ({ realm, values: match.series[key][realm.id] })), { width, height, minutes: match.minutes, at: state.at })));
   return h('div', { class: 'view realms' },
-    panel('All 200 realms', 'one thread each: dark is much, bare is fallen. Click one to compare it.',
+    panel('All 200 realms', 'a thread each: strong colour is much, bare is fallen',
       h('div', { class: 'seg' }, MEASURES.map(([key, name]) => h('button', { type: 'button', 'aria-pressed': String(state.measure === key), onclick: () => tools.set({ measure: key }) }, name))), threads(match, state, toggle)),
     h('div', { class: 'compare' }, h('div', { class: 'finder' }, search, names, h('span', {}, 'Up to four side by side. The outer ring is the best realm of the world.')),
       h('div', { class: 'cards' }, pinned.map(realm => card(match, realm, state.at, toggle))),

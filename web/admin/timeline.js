@@ -22,7 +22,11 @@ export function timeline(match, state, set) {
         return place;
       }),
       s('line', { x1: x(state.at), x2: x(state.at), y1: 0, y2: bottom, class: 'now' }), s('circle', { cx: x(state.at), cy: bottom, r: 6, class: 'handle' }));
-    const move = event => set({ at: clamp(Math.round((event.clientX - drawing.getBoundingClientRect().left - left) / step), 0, match.last), running: false });
+    const move = event => {
+      const box = drawing.getBoundingClientRect();
+      const x = ((event.clientX - box.left) / box.width) * width;
+      set({ at: clamp(Math.round((x - left) / step), 0, match.last), running: false });
+    };
     drawing.addEventListener('pointerdown', move);
     drawing.addEventListener('pointermove', event => { if (event.buttons) move(event); });
     return drawing;

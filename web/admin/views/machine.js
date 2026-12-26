@@ -18,15 +18,23 @@ function minuteLine(match, rows, at, { width, height, max, format = short, lines
     target && [s('line', { x1: left, x2: right, y1: y(target), y2: y(target), class: 'mean' })],
     [0, 60, 120, 180, 240].filter(t => t <= until).map(t => s('text', { x: x(t), y: bottom + 15, 'text-anchor': t ? 'middle' : 'start', class: 'tick' }, clock(t))),
     lines.map(line => s('path', { d: rows.map((row, i) => { const value = line.value(row); return value == null ? '' : `${i && line.value(rows[i - 1]) != null ? 'L' : 'M'}${x(row.t).toFixed(1)} ${y(value).toFixed(1)}`; }).join(''), class: 'line', stroke: line.colour })),
-    lines.length > 1 && lines.map((line, i) => [s('rect', { x: left + 12 + i * 150, y: top + 2, width: 10, height: 10, fill: line.colour }), s('text', { x: left + 27 + i * 150, y: top + 11, class: 'name halo' }, line.name)]),
+    lines.length > 1 && lines.map((line, i) => [s('rect', { x: left + 12 + i * 90, y: top + 2, width: 10, height: 10, fill: line.colour }), s('text', { x: left + 27 + i * 90, y: top + 11, class: 'name halo' }, line.name)]),
     s('line', { x1: x(at * match.minutes), x2: x(at * match.minutes), y1: top, y2: bottom, class: 'now' }));
 }
 
+/** The rows laid on the match's own steps, the dearest of each step; a rare peak goes beyond the drawing and is told. */
 function phases(match, rows, at, width, height) {
   const names = match.phaseNames;
-  const layers = PHASES.map(([key, name, colour]) => ({ name, colour, values: rows.map(row => row.tps ? row.ph[names.indexOf(key)] : 0) }));
-  layers.push({ name: 'All the rest', colour: '#b9a988', values: rows.map(row => (row.tps ? Math.max(0, row.ph[names.indexOf('total')] - PHASES.reduce((all, [key]) => all + row.ph[names.indexOf(key)], 0)) : 0)) });
-  return areaChart(layers, { width, height, minutes: 1, format: value => `${whole(value)} ms`, label: 104 });
+  const part = (row, key) => row.ph[names.indexOf(key)];
+  const steps = Array.from({ length: match.last + 1 }, () => null);
+  for (const row of rows) {
+    const step = Math.min(match.last, Math.round(row.t / match.minutes));
+    if (row.tps && (!steps[step] || part(steps[step], 'total') < part(row, 'total'))) steps[step] = row;
+  }
+  const layers = PHASES.map(([key, name, colour]) => ({ name, colour, values: steps.map(row => (row ? part(row, key) : 0)) }));
+  layers.push({ name: 'All the rest', colour: '#b9a988', values: steps.map(row => (row ? Math.max(0, part(row, 'total') - PHASES.reduce((all, [key]) => all + part(row, key), 0)) : 0)) });
+  const totals = steps.map(row => (row ? part(row, 'total') : 0)).sort((x, y) => x - y);
+  return areaChart(layers, { width, height, minutes: match.minutes, at, max: ceiling(totals[Math.floor(totals.length * 0.97)] * 1.05), format: value => `${whole(value)} ms`, label: 104 });
 }
 
 const MB = 1024 * 1024;
@@ -38,19 +46,22 @@ function memory(match) {
 }
 
 export function machineView(match, { at }) {
-  const rows = match.server, now = rows.at(-1), page = match.client.at(-1);
-  const played = rows.filter(row => row.tps);
-  const late = played.find(row => row.tps < 9.5);
+  const minute = at * match.minutes, until = match.last * match.minutes;
+  const rows = match.server.filter(row => row.t <= until), pages = match.client.filter(row => row.t <= until);
+  const then = list => list.findLast(row => row.t <= minute) ?? list[0];
+  const now = then(rows.filter(row => row.tps)), page = then(pages);
+  // Behind for ten minutes on end: one slow minute, as after a load, is not falling behind.
+  const late = rows.find((_, i) => i + 10 <= rows.length && rows.slice(i, i + 10).every(row => row.tps < 9.5));
   const figure = (value, label, note) => h('div', { class: 'figure' }, h('b', {}, value), h('span', {}, label), h('small', {}, note));
   const chart = (list, options) => plot((width, height) => minuteLine(match, list, at, { width, height, ...options }));
   return h('div', { class: 'view machine' },
     h('div', { class: 'figures' },
-      figure(now.tps.toFixed(1), 'ticks a second', `10 is full speed, held until ${clock(late.t)}`), figure(`${whole(now.ph[match.phaseNames.indexOf('total')])} ms`, 'for one tick', '100 ms is the limit'),
-      figure(short(now.units), 'units', `${short(late.units)} when it fell behind`), figure(`${(now.ai / 60000).toFixed(1)}`, 'processors for the computer players', '199 of them'), figure(`${whole(page.f[0])} ms`, 'for one picture of your page', `the slowest took ${whole(page.f[2])} ms`)),
+      figure(now.tps.toFixed(1), 'ticks a second', late ? `10 is full speed, held until ${clock(late.t)}` : '10 is full speed, held all the time'), figure(`${whole(now.ph[match.phaseNames.indexOf('total')])} ms`, 'for one tick', '100 ms is the limit'),
+      figure(short(now.units), 'units', late ? `${short(late.units)} when it fell behind` : 'never fell behind'), figure(`${(now.ai / 60000).toFixed(1)}`, 'processors for the computer players', '199 of them'), figure(`${whole(page.f[0])} ms`, 'for one picture of your page', `the slowest took ${whole(page.f[2])} ms`)),
     panel('The pace of the game', 'ticks a second; the line is full speed', chart(rows.map(row => (row.tps ? row : { ...row, tps: null })), { max: 12, target: 10, lines: [{ value: row => row.tps, colour: '#2f6596' }] })),
     panel('Units in the world', 'the load on the machine', chart(rows, { lines: [{ value: row => row.units, colour: '#6b4a2a' }] })),
-    panel('What a tick is spent on', 'milliseconds, minute by minute since the game was loaded', plot((width, height) => phases(match, rows, at, width, height))),
-    panel('Thinking of the computer players', 'processors in use', chart(rows, { format: value => value.toFixed(1), lines: [{ value: row => row.ai / 60000, colour: '#7b4a9c' }] })),
-    panel('Your page', 'milliseconds for one picture', chart(match.client, { max: 600, lines: [{ name: 'usual', value: row => row.f[0], colour: '#2f7d6b' }, { name: 'one in twenty', value: row => row.f[1], colour: '#c78a12' }] })),
+    panel('Thinking of the computer players', 'processors in use', chart(rows, { format: value => value.toFixed(2), lines: [{ value: row => row.ai / 60000, colour: '#7b4a9c' }] })),
+    panel('What a tick is spent on', 'milliseconds; 100 is the limit for full speed', plot((width, height) => phases(match, rows, at, width, height))),
+    panel('Your page', 'milliseconds for one picture', chart(pages, { max: 600, lines: [{ name: 'usual', value: row => row.f[0], colour: '#2f7d6b' }, { name: 'one in twenty', value: row => row.f[1], colour: '#c78a12' }] })),
     panel('Memory of the server', 'at the last reading', memory(match)));
 }

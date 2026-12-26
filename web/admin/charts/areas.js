@@ -3,13 +3,13 @@ import { ceiling, s, short } from '../dom.js';
 import { apart, gridLines, timeAxis } from './lines.js';
 
 /** `layers`: [{ name, colour, values }], the first at the bottom. */
-export function areaChart(layers, { width, height, minutes, at, format = short, middle = false, label = 120 }) {
-  const left = middle ? 8 : 46, top = 10, bottom = height - 22, right = width - label;
+export function areaChart(layers, { width, height, minutes, at, format = short, middle = false, label = 120, max: fixed }) {
+  const left = middle ? 8 : 52, top = 10, bottom = height - 22, right = width - label;
   const last = layers[0].values.length - 1;
   const totals = layers[0].values.map((_, i) => layers.reduce((sum, layer) => sum + (layer.values[i] ?? 0), 0));
-  const max = middle ? Math.max(...totals) : ceiling(Math.max(...totals));
+  const max = middle ? Math.max(...totals) : fixed ?? ceiling(Math.max(...totals));
   const x = i => left + ((right - left) * i) / last;
-  const y = value => bottom - ((bottom - top) * value) / max;
+  const y = value => bottom - ((bottom - top) * Math.min(value, max)) / max;
   let floor = middle ? totals.map(total => (max - total) / 2) : totals.map(() => 0);
   const drawn = layers.map(layer => {
     const from = floor;

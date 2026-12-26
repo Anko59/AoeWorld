@@ -16,6 +16,9 @@ export function start(root, data, { pictures, go }) {
   const match = { ...readMatch(data), ground: { ids: readProvinces(pictures.provinces), side: pictures.provinces.width } };
   const others = match.best('tiles', match.last, 4).filter(realm => !realm.you).slice(0, 3);
   const state = { view: 'world', at: match.last, lens: 'land', measure: 'tiles', running: false, pinned: [match.you.id, ...others.map(realm => realm.id)] };
+  /** The page is drawn for 1920 by 1080; a larger screen gets larger text, not emptier panels. */
+  const zoom = () => Math.max(1, Math.min(innerWidth / 1920, innerHeight / 1080));
+  const fit = () => root.style.setProperty('--zoom', zoom());
   const main = h('main', {}), bottom = h('div', {}), tabs = h('nav', { 'aria-label': 'Views' });
   let timer = 0;
 
@@ -25,7 +28,7 @@ export function start(root, data, { pictures, go }) {
     draw();
     if (state.running) timer = setTimeout(() => set({ at: state.at + 1, running: state.at + 1 < match.last }), 220);
   }
-  const tools = { pictures, go, set, compare: realm => set({ view: 'realms', pinned: [...new Set([...state.pinned, realm.id])].slice(-4) }) };
+  const tools = { pictures, zoom, go, set, compare: realm => set({ view: 'realms', pinned: [...new Set([...state.pinned, realm.id])].slice(-4) }) };
 
   function draw() {
     if (location.hash.slice(1) !== state.view) history.replaceState(null, '', `#${state.view}`);
@@ -40,6 +43,8 @@ export function start(root, data, { pictures, go }) {
     main, bottom);
   const asked = location.hash.slice(1);
   if (VIEWS.some(([key]) => key === asked)) state.view = asked;
+  fit();
+  addEventListener('resize', fit);
   draw();
   return { set, state };
 }
