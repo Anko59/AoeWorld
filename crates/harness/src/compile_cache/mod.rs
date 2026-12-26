@@ -9,6 +9,10 @@ use std::{
 };
 
 const SOCKET: &str = "/aoe-sccache/server.sock";
+// Client-side compilation sends a compressed rlib and its metadata in one
+// StoragePutRaw. The development simulation alone takes about 35 MiB. The
+// default 8 MiB frame rejects that write before the cache can count it.
+const FRAME_LIMIT: &str = "SCCACHE_MAX_FRAME_LENGTH=67108864";
 
 fn normalize(value: &str, root: &str) -> String {
     if root.is_empty() || root == "/" {
@@ -61,6 +65,8 @@ fn service_arguments(directory: &str, identity: &str) -> Vec<String> {
         "-e",
         "SCCACHE_CACHE_SIZE=5368709120",
         "-e",
+        FRAME_LIMIT,
+        "-e",
         "SCCACHE_SERVER_UDS=/aoe-sccache/server.sock",
         "-e",
         "SCCACHE_IDLE_TIMEOUT=0",
@@ -76,23 +82,49 @@ fn service_arguments(directory: &str, identity: &str) -> Vec<String> {
     .collect()
 }
 
+// Starting an existing container keeps its original environment. Never
+// restart a running daemon out from under other builds.
+fn check_frame_limit(environment: &str) -> std::io::Result<()> {
+    if !environment.lines().any(|line| line == FRAME_LIMIT) {
+        return Err(std::io::Error::other(
+            "cache frame limit needs updating: when builds are idle, run make compile-cache-stop then make compile-cache-start",
+        ));
+    }
+    Ok(())
+}
+
 fn service(action: &str, directory: &str, identity: &str) -> std::io::Result<bool> {
     let name = service_name(directory, identity);
-    let start = || Command::new("docker").args(["start", &name]).output();
+    let docker = |args: &[&str]| Command::new("docker").args(args).output();
+    let start = || docker(&["start", &name]).map(|output| output.status.success());
     Ok(match action {
         "start" => {
-            // A racing worktree may create the named service between start and run.
-            start()?.status.success()
-                || Command::new("docker")
+            // Another worktree may create the named service between start and run.
+            if !start()?
+                && !Command::new("docker")
                     .args(service_arguments(directory, identity))
                     .status()?
                     .success()
-                || start()?.status.success()
+                && !start()?
+            {
+                return Ok(false);
+            }
+            let config = docker(&[
+                "inspect",
+                "--format",
+                "{{range .Config.Env}}{{println .}}{{end}}",
+                &name,
+            ])?;
+            if !config.status.success() {
+                return Ok(false);
+            }
+            check_frame_limit(&String::from_utf8_lossy(&config.stdout))?;
+            true
         }
-        "stop" => Command::new("docker")
-            .args(["stop", &name])
-            .status()?
-            .success(),
+        // Only remove the stopped container. The host bind mount keeps the cache.
+        "stop" => {
+            docker(&["stop", &name])?.status.success() && docker(&["rm", &name])?.status.success()
+        }
         "stats" => Command::new("docker")
             .args([
                 "exec",
