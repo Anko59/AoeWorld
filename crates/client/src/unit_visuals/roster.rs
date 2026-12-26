@@ -1,7 +1,28 @@
 //! Semantic pose groups for the complete spawned military and naval roster.
 use super::*;
-pub(super) fn military_poses(kind: UnitKind) -> Option<[Pose; 4]> {
+pub(super) fn public_poses(kind: UnitKind) -> Option<[Pose; 4]> {
     aoe_core::unit_roster!(poses kind)
+}
+
+/// While the player's art is loading, choose a whole set of poses for
+/// this class. Also use it for the transition back to rest out of reach.
+pub(super) fn military_poses(kind: UnitKind) -> Option<[Pose; 4]> {
+    use aoe_core::UnitClass;
+    if matches!(kind, UnitKind::Villager | UnitKind::FishingShip) {
+        return None;
+    }
+    public_poses(kind).or_else(|| {
+        let class = crate::building_ui::content::unit_class(kind);
+        public_poses(match class {
+            UnitClass::Ship => UnitKind::Galley,
+            UnitClass::Infantry => UnitKind::Militia,
+            UnitClass::Cavalry | UnitClass::Scout => UnitKind::Knight,
+            UnitClass::Siege => UnitKind::Mangonel,
+            UnitClass::Monk => UnitKind::Monk,
+            _ if kind.is_naval() => UnitKind::Galley,
+            _ => UnitKind::Archer,
+        })
+    })
 }
 
 /// Death and corpse poses of the Naval Warfare Overhaul ships.

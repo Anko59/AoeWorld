@@ -1,0 +1,374 @@
+//! Combat and service lookups for entities already on the map. A conversion
+//! may leave the receiving player with a type they cannot produce. Keep its
+//! baseline, but apply only research shared by both seats.
+use super::{BuildingBaseline, ImportedUnit, NativeUnitEffect, NativeUnitStat};
+use crate::game_world::combat::{self, military};
+use crate::{Age, BuildingKind, GameWorld, UnitCombat, UnitKind};
+use aoe_core::PlayerId;
+
+/// Which signed armour and attack entries still need research applied.
+/// The displayed principal attack may already include launch-time research,
+/// while additional damage classes always start at the listed value.
+#[derive(Clone, Copy)]
+pub(crate) struct DamageEffects<'a> {
+    pub changes: &'a [NativeUnitEffect],
+    pub researched: u128,
+    projected_primary: bool,
+}
+
+impl<'a> DamageEffects<'a> {
+    pub(crate) fn projected(changes: &'a [NativeUnitEffect], researched: u128) -> Self {
+        Self {
+            changes,
+            researched,
+            projected_primary: true,
+        }
+    }
+
+    pub(crate) fn class(self, stat: NativeUnitStat, listed: i16, projected: Option<i32>) -> i32 {
+        if self.projected_primary
+            && let Some(value) = projected
+        {
+            return value;
+        }
+        (super::effects::value(self.changes, stat, self.researched, i64::from(listed) * 100) / 100)
+            as i32
+    }
+}
+
+impl GameWorld {
+    pub(crate) fn base_unit_stats(&self, player: PlayerId, kind: UnitKind) -> &UnitCombat {
+        if kind.is_imported() {
+            return self
+                .imported_unit_stats(player, kind)
+                .map_or_else(|| crate::unit_combat(kind), |row| &row.combat);
+        }
+        self.civilisation_rules(player)
+            .and_then(|rules| rules.unit(kind))
+            .unwrap_or_else(|| crate::unit_combat(kind))
+    }
+
+    /// Converted units retain their unit identity even if the receiving
+    /// civilisation cannot produce that line itself.
+    pub(crate) fn imported_unit_stats(
+        &self,
+        player: PlayerId,
+        kind: UnitKind,
+    ) -> Option<&ImportedUnit> {
+        self.imported_unit_with_research(player, kind, 0)
+            .map(|(row, _)| row)
+    }
+
+    /// Converted units retain their roster stats. Only shared built-in research
+    /// applies to foreign kinds, since imported technology slots can name
+    /// different technologies in different civilisations.
+    pub(crate) fn imported_unit_with_research(
+        &self,
+        player: PlayerId,
+        kind: UnitKind,
+        researched: u128,
+    ) -> Option<(&ImportedUnit, u128)> {
+        if !kind.is_imported() {
+            return None;
+        }
+        if let Some(row) = self
+            .civilisation_rules(player)
+            .and_then(|profile| profile.imported_unit(kind))
+        {
+            return Some((row, researched));
+        }
+        self.economy
+            .civilisations
+            .iter()
+            .flatten()
+            .find_map(|seat| seat.rules.imported_unit(kind))
+            .map(|row| (row, researched & super::BUILT_IN_TECHS))
+    }
+
+    /// The order and service key of an upgraded site stay stable. A wall
+    /// keeps joining its neighbours and a dock keeps its production queue.
+    pub(crate) fn site_actor(&self, player: PlayerId, kind: BuildingKind) -> BuildingKind {
+        let Some(rules) = self.civilisation_rules(player) else {
+            return kind;
+        };
+        let steps = rules.building_upgrades();
+        if !steps.iter().any(|step| step.from == kind) {
+            return kind;
+        }
+        let mask = self.player_economy(player).map_or(0, |row| row.researched);
+        crate::civilisation::BuildingUpgrade::resolve(kind, mask, steps)
+    }
+
+    /// The new baseline already contains the replacement technology's
+    /// durability bonus. Other research still acts on the new baseline.
+    pub(crate) fn building_modifiers(
+        &self,
+        player: PlayerId,
+        kind: BuildingKind,
+        researched: u128,
+    ) -> u128 {
+        self.civilisation_rules(player).map_or(researched, |rules| {
+            rules
+                .building_upgrades()
+                .iter()
+                .filter(|step| step.from == kind)
+                .fold(researched, |mask, step| mask & !step.tech.bit())
+        })
+    }
+
+    pub(crate) fn building_baseline(
+        &self,
+        player: PlayerId,
+        kind: BuildingKind,
+    ) -> Option<BuildingBaseline> {
+        let kind = self.site_actor(player, kind);
+        if kind.is_imported() {
+            return self
+                .imported_building_stats(player, kind)
+                .map(|row| row.baseline);
+        }
+        self.civilisation_rules(player)?.building(kind)
+    }
+
+    pub(crate) fn building_age_stats(
+        &self,
+        player: PlayerId,
+        kind: BuildingKind,
+        age: Age,
+    ) -> (u16, u8) {
+        let kind = self.site_actor(player, kind);
+        if kind.is_imported()
+            && let Some(base) = self.building_baseline(player, kind)
+        {
+            return (base.hp, base.los);
+        }
+        let (hp, los) = kind.age_stats(age);
+        let Some(rules) = self.civilisation_rules(player) else {
+            return (hp, los);
+        };
+        let Some(base) = rules.building(kind) else {
+            return (hp, los);
+        };
+        let (generic_hp, generic_los) = kind.age_stats(kind.rules().age);
+        let hp_delta = rules.building_age_hp_delta(kind, i64::from(hp) - i64::from(generic_hp));
+        (
+            (i64::from(base.hp) + hp_delta).clamp(1, 60_000) as u16,
+            (i32::from(los) + i32::from(base.los) - i32::from(generic_los)).clamp(0, 64) as u8,
+        )
+    }
+
+    pub(crate) fn damage_effects(
+        &self,
+        player: PlayerId,
+        kind: UnitKind,
+        researched: u128,
+    ) -> DamageEffects<'_> {
+        if let Some((row, known)) = self.imported_unit_with_research(player, kind, researched) {
+            return DamageEffects {
+                changes: &row.stat_effects,
+                researched: known,
+                projected_primary: false,
+            };
+        }
+        DamageEffects::projected(self.stock_unit_effects(player, kind), researched)
+    }
+
+    pub(in crate::game_world::civilisation) fn entity_rules(
+        &self,
+        player: PlayerId,
+        kind: UnitKind,
+    ) -> Option<&super::super::CivilisationRules> {
+        self.civilisation_rules(player)
+            .filter(|rules| !kind.is_imported() || rules.imported_unit(kind).is_some())
+            .or_else(|| {
+                self.economy
+                    .civilisations
+                    .iter()
+                    .flatten()
+                    .map(|seat| &seat.rules)
+                    .find(|rules| rules.imported_unit(kind).is_some())
+            })
+    }
+
+    pub(crate) fn researched_unit_combat(
+        &self,
+        player: PlayerId,
+        kind: UnitKind,
+        feudal: bool,
+        researched: u128,
+    ) -> UnitCombat {
+        if let Some((row, known)) = self.imported_unit_with_research(player, kind, researched) {
+            return row.researched_combat(known);
+        }
+        let base =
+            military::apply_research_stats(*self.base_unit_stats(player, kind), feudal, researched);
+        self.stock_unit_combat(player, researched, base)
+    }
+
+    /// Just the speed terms on the movement path. The profile lookup and
+    /// research mask are shared with the full combat view.
+    pub(crate) fn researched_speed(
+        &self,
+        player: Option<PlayerId>,
+        kind: UnitKind,
+        feudal: bool,
+        researched: u128,
+    ) -> Option<u32> {
+        if let Some((row, known)) =
+            player.and_then(|owner| self.imported_unit_with_research(owner, kind, researched))
+        {
+            return row.combat.speed_hundredths.map(|speed| {
+                super::effects::value(
+                    &row.stat_effects,
+                    NativeUnitStat::Speed,
+                    known,
+                    i64::from(speed),
+                )
+                .max(0) as u32
+            });
+        }
+        let stats = player.map_or_else(
+            || crate::unit_combat(kind),
+            |owner| self.base_unit_stats(owner, kind),
+        );
+        if kind == UnitKind::FishingShip && stats.speed_hundredths.is_none() {
+            return Some(combat::FISHING_SHIP_SPEED_HUNDREDTHS);
+        }
+        let mut speed =
+            military::apply_movement_speed(kind, stats.speed_hundredths, feudal, researched)?;
+        if kind.is_naval() {
+            speed = military::naval_speed(kind, speed, researched);
+        }
+        if researched != 0
+            && let Some(owner) = player
+        {
+            speed = super::effects::value(
+                self.stock_unit_effects(owner, kind),
+                NativeUnitStat::Speed,
+                researched,
+                i64::from(speed),
+            )
+            .max(0) as u32;
+        }
+        Some(speed)
+    }
+
+    pub(crate) fn armed(&self, player: PlayerId, kind: UnitKind) -> bool {
+        let code = kind as usize;
+        if let Some(seat) = self
+            .economy
+            .civilisations
+            .get(usize::from(player.0))
+            .and_then(Option::as_ref)
+            && seat.rules.unit_available(kind)
+        {
+            return seat.armed[code / 64] & (1_u64 << (code % 64)) != 0;
+        }
+        // Conversion to a player without this line.
+        self.base_unit_stats(player, kind).attack > 0
+    }
+
+    pub(crate) fn autonomous_kind(&self, player: PlayerId, kind: UnitKind) -> bool {
+        kind != UnitKind::Villager && self.armed(player, kind)
+    }
+
+    pub(crate) fn has_unit_definition(&self, player: PlayerId, kind: UnitKind) -> bool {
+        crate::UNIT_COMBAT.get(kind as usize).is_some()
+            || self.imported_unit_stats(player, kind).is_some()
+    }
+
+    pub(crate) fn unit_projectile(
+        &self,
+        player: PlayerId,
+        kind: UnitKind,
+    ) -> Option<(super::ImportedProjectile, combat::DamageKind)> {
+        let row = self.imported_unit_stats(player, kind)?;
+        Some((row.projectile?, row.combat.attack_kind))
+    }
+
+    pub(crate) fn building_projectile(
+        &self,
+        player: PlayerId,
+        kind: BuildingKind,
+    ) -> Option<(super::ImportedProjectile, combat::DamageKind)> {
+        let row = self.imported_building_stats(player, self.site_actor(player, kind))?;
+        Some((row.projectile?, row.baseline.attack?.kind))
+    }
+
+    pub(crate) fn base_minimum_range(&self, player: PlayerId, kind: UnitKind) -> i64 {
+        self.imported_unit_stats(player, kind).map_or_else(
+            || {
+                i64::from(self.base_unit_stats(player, kind).min_range)
+                    * combat::MELEE_RANGE_SUBUNITS
+            },
+            |row| i64::from(row.range_hundredths[0]) * combat::MELEE_RANGE_SUBUNITS / 100,
+        )
+    }
+
+    pub fn attack_windup(&self, player: PlayerId, kind: UnitKind) -> Option<u64> {
+        self.imported_unit_stats(player, kind)
+            .and_then(|row| row.windup_millis.map(u64::from))
+            .or_else(|| combat::native_attack_windup_millis(kind))
+    }
+
+    pub(crate) fn death_duration(&self, player: PlayerId, kind: UnitKind) -> u64 {
+        match kind {
+            kind if let Some(row) = self.imported_unit_stats(player, kind) => {
+                row.death_millis.map_or(1000, u64::from)
+            }
+            crate::UnitKind::Villager | crate::UnitKind::Engineer => 1500_u64,
+            crate::UnitKind::Scout => 1900,
+            crate::UnitKind::Militia => 1000,
+            crate::UnitKind::ManAtArms => 1100,
+            crate::UnitKind::Archer | crate::UnitKind::Skirmisher | crate::UnitKind::Spearman => {
+                1000
+            }
+            kind if kind.is_naval() => 0,
+            crate::UnitKind::Knight
+            | crate::UnitKind::LightCavalry
+            | crate::UnitKind::Cavalier
+            | crate::UnitKind::Paladin
+            | crate::UnitKind::Hussar
+            | crate::UnitKind::CamelRider
+            | crate::UnitKind::HeavyCamelRider
+            | crate::UnitKind::CavalryArcher
+            | crate::UnitKind::HeavyCavalryArcher => 1850,
+            crate::UnitKind::BatteringRam
+            | crate::UnitKind::CappedRam
+            | crate::UnitKind::SiegeRam => 1200,
+            _ => 1000,
+        }
+    }
+}
+
+impl GameWorld {
+    pub(crate) fn researched_sight(
+        &self,
+        player: PlayerId,
+        kind: UnitKind,
+        feudal: bool,
+        researched: u128,
+    ) -> u8 {
+        match kind {
+            kind if let Some(sight) = self.unit_sight_override(player, kind, researched) => sight,
+            UnitKind::Scout if self.civilisation_rules(player).is_none() => {
+                if researched & crate::Tech::CastleAge.bit() != 0 {
+                    8
+                } else if researched & crate::Tech::FeudalAge.bit() != 0 {
+                    6
+                } else {
+                    4
+                }
+            }
+            kind => {
+                let base = military::researched_los(
+                    kind,
+                    self.base_unit_stats(player, kind).los,
+                    feudal,
+                    researched,
+                );
+                self.stock_unit_sight(player, kind, researched, base)
+            }
+        }
+    }
+}

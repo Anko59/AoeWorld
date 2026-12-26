@@ -1,6 +1,6 @@
 // Settlements: connected 20-tile cells of one owner. A change in a cell only
 // joins or splits the settlements it touches.
-import { buildingKinds, nativeEntry } from '/interface/menu/catalog.js';
+import { buildingKinds, knownBuilding } from '/interface/menu/catalog.js';
 import { ROW, createCells, rowOf } from '/navigation/landscape/places/rows.js';
 
 export const CAPITAL_MIN = 80;  // buildings: the main settlement of a realm above this is its capital
@@ -19,7 +19,7 @@ function cellOf(rows, at) {
   for (let i = 0; i < ROW; i++) if (!Number.isFinite(rows[at + i])) return undefined;
   const kind = rows[at + 5], owned = rows[at + 7];
   if ((owned !== 0 && owned !== 1) || rows[at + 3] <= rows[at + 1]
-    || !(buildingKinds[kind] || nativeEntry(1, kind)) || SKIP.has(kind)) return undefined;
+    || !knownBuilding(kind) || SKIP.has(kind)) return undefined;
   const cx = Math.floor((rows[at + 1] + rows[at + 3]) / 2 / CELL), cy = Math.floor((rows[at + 2] + rows[at + 4]) / 2 / CELL);
   if (!(cx >= 0 && cx < STRIDE && cy >= 0 && cy < STRIDE)) return undefined;
   return (rows[at + 9] * STRIDE + cy) * STRIDE + cx;

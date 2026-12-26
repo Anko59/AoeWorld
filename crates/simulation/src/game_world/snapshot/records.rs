@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{SavedFormationRoute, SavedRoute};
 
-pub const WORLD_SNAPSHOT_VERSION: u16 = 92;
+pub const WORLD_SNAPSHOT_VERSION: u16 = 94;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldSnapshot {
@@ -220,8 +220,8 @@ pub struct BuildingRecord {
     pub bridge_span: Option<aoe_core::BridgeSpan>,
     pub production_queue: Vec<ProductionEntry>,
     pub last_production_id: u64,
-    /// The General that reserved the front training entry, and its bought kind.
-    pub general_recruit: Option<(EntityId, crate::UnitKind)>,
+    /// The General who reserved the queue head. The entry holds its current unit kind.
+    pub general_recruit: Option<EntityId>,
     pub last_hit: Option<HitRecord>,
     pub work_done: u64,
     pub work_total: u64,

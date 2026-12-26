@@ -16,7 +16,13 @@ pub(super) fn compile_slots(
                 && (row.enables().any(|id| slots.units.contains_key(&id))
                     || is_supported_unique(civ, active, slots, id, row)
                     || row.upgrades().any(|(from, to)| {
-                        slots.units.contains_key(&from) || slots.units.contains_key(&to)
+                        slots.units.contains_key(&from)
+                            || slots.units.contains_key(&to)
+                            || (slots.building(from).is_some()
+                                && slots.buildings.contains_key(&to)
+                                && active
+                                    .iter()
+                                    .any(|node| node.kind == TreeKind::Building && node.id == to))
                     })))
             .then_some(id)
         }))
@@ -149,7 +155,7 @@ pub(super) fn compile_rows(
                     civ.id
                 )
             })?;
-        let upgrades = native_upgrades(research, slots, rules).collect();
+        let upgrades = native_upgrades(research, slots, rules, active, id);
         rules.add_imported_research(
             tech,
             ImportedResearch {

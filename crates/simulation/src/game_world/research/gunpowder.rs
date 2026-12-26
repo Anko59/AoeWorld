@@ -49,10 +49,7 @@ pub(super) const RULES: [TechRules; 5] = [
         (900, 0, 500),
         50,
         TechRequirement::Age(Age::Imperial),
-        TechEffect::UpgradeUnit {
-            from: U::CavalryArcher,
-            to: U::HeavyCavalryArcher,
-        },
+        TechEffect::UpgradeUnits(&[(U::CavalryArcher, U::HeavyCavalryArcher)]),
     ),
     imperial(
         Tech::HeavyCamelRider,
@@ -60,10 +57,7 @@ pub(super) const RULES: [TechRules; 5] = [
         (325, 0, 360),
         105,
         TechRequirement::Age(Age::Imperial),
-        TechEffect::UpgradeUnit {
-            from: U::CamelRider,
-            to: U::HeavyCamelRider,
-        },
+        TechEffect::UpgradeUnits(&[(U::CamelRider, U::HeavyCamelRider)]),
     ),
     imperial(
         Tech::HeavyScorpion,
@@ -71,10 +65,7 @@ pub(super) const RULES: [TechRules; 5] = [
         (800, 750, 0),
         50,
         TechRequirement::Age(Age::Imperial),
-        TechEffect::UpgradeUnit {
-            from: U::Scorpion,
-            to: U::HeavyScorpion,
-        },
+        TechEffect::UpgradeUnits(&[(U::Scorpion, U::HeavyScorpion)]),
     ),
     imperial(
         Tech::SiegeOnager,
@@ -82,9 +73,6 @@ pub(super) const RULES: [TechRules; 5] = [
         (1450, 0, 1000),
         150,
         TechRequirement::Technology(Tech::Onager),
-        TechEffect::UpgradeUnit {
-            from: U::Onager,
-            to: U::SiegeOnager,
-        },
+        TechEffect::UpgradeUnits(&[(U::Onager, U::SiegeOnager)]),
     ),
 ];

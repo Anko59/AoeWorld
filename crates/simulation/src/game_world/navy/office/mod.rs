@@ -67,7 +67,7 @@ impl GameWorld {
             if unit.player != player {
                 return Err(EconomyError::NotOwner);
             }
-            if !fleet_ship(unit.kind) {
+            if !self.fleet_ship(unit.player, unit.kind) {
                 return Err(EconomyError::WrongUnitKind);
             }
             if unit.hp == 0 || self.naval_route_disconnected(unit.position.tile_floor(), berth) {
@@ -145,7 +145,7 @@ impl GameWorld {
                 let ship = self.unit(id)?;
                 (ship.player == player
                     && ship.hp > 0
-                    && fleet_ship(ship.kind)
+                    && self.fleet_ship(ship.player, ship.kind)
                     && ship.kind != UnitKind::TransportShip)
                     .then_some(ship.position.tile_floor())
             })
@@ -299,8 +299,10 @@ impl GameWorld {
     }
 }
 
-fn fleet_ship(kind: UnitKind) -> bool {
-    kind == UnitKind::TransportShip || (kind.is_naval() && crate::unit_combat(kind).attack > 0)
+impl GameWorld {
+    fn fleet_ship(&self, player: PlayerId, kind: UnitKind) -> bool {
+        kind == UnitKind::TransportShip || (kind.is_naval() && self.armed(player, kind))
+    }
 }
 
 fn in_navy_reach(distance_squared: u64) -> bool {

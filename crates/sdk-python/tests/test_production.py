@@ -42,3 +42,30 @@ def test_mixed_production_orders_and_entry_id_cancellation(server, secret):
             queue[2][0],
         ]
         assert world.economy.gold == gold
+
+
+def test_catalogue_includes_the_same_lines_classes_and_prices_as_the_game():
+    catalog = aoeworld.Catalogue(b"", b"")
+    site = aoeworld.BuildingKind.BARRACKS
+    unit = aoeworld.UnitKind
+    tower = aoeworld.BuildingKind.WATCH_TOWER
+    assert catalog.current_building(tower, []) == tower
+    assert catalog.current_building(tower, [aoeworld.Tech.GUARD_TOWER]) == aoeworld.BuildingKind.GUARD_TOWER
+    assert site in catalog.buildings()
+    assert catalog.building(site)[0] == "Barracks"
+    assert unit.MILITIA in catalog.trainable(site)
+    options = catalog.training_options(site, aoeworld.Age.FEUDAL, [aoeworld.Tech.MAN_AT_ARMS])
+    assert unit.MILITIA not in options
+    assert unit.MAN_AT_ARMS in options
+    name, portrait, profile = catalog.unit(unit.MAN_AT_ARMS)
+    assert name and portrait
+    assert profile.soldier and profile.class_name == "Infantry"
+    assert profile.line == unit.MILITIA
+    assert profile.strength > 0
+    assert catalog.current(unit.MILITIA, [aoeworld.Tech.MAN_AT_ARMS]) == unit.MAN_AT_ARMS
+    assert catalog.build_place(site) is not None
+    cell = catalog.train_place(site, unit.MILITIA)
+    assert cell is not None and cell == catalog.train_place(site, unit.MAN_AT_ARMS)
+    assert catalog.unit_cost(unit.MILITIA, []) == aoeworld.unit_cost(unit.MILITIA)
+    with pytest.raises(ValueError):
+        aoeworld.Catalogue(b"broken", b"")

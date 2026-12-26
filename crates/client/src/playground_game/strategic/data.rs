@@ -421,6 +421,17 @@ pub(in super::super) fn update(client: &Client) {
             orders.extend([f64::from(q.entity_id.0), p[0], p[1]]);
         }
     }
+    let army = player.map(|p| {
+        let mut counts = p.unit_counts;
+        for (code, count) in counts.iter_mut().enumerate() {
+            if *count > 0
+                && aoe_simulation::army_class(aoe_simulation::UnitKind::CODES[code]).is_none()
+            {
+                *count = 0;
+            }
+        }
+        counts
+    });
     strategic_update(
         &armies,
         &economy,
@@ -429,7 +440,7 @@ pub(in super::super) fn update(client: &Client) {
         &workers,
         &orders,
         &summary,
-        player.map_or(&[], |p| p.unit_counts.as_slice()),
+        army.as_ref().map_or(&[], |counts| counts.as_slice()),
         &sites,
         all,
         &gone,
@@ -447,5 +458,6 @@ pub(in super::super) fn update(client: &Client) {
             [client.config.width_tiles, client.config.height_tiles],
         ),
     );
+    village::production::army::offer(client);
     village::presentation::forces(client);
 }

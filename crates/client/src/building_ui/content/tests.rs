@@ -84,3 +84,45 @@ fn malformed_runtime_content_is_rejected_before_installation() {
         assert!(decode(&serde_json::to_vec(&data).unwrap()).is_err());
     }
 }
+
+#[wasm_bindgen_test]
+fn seat_assets_are_published_together_only_for_the_expected_world() {
+    let owner = PlayerId(0);
+    let profile = CivilisationRules::new(1);
+    let rules = aoe_simulation::browser_content_for(Some(&profile))
+        .into_iter()
+        .flat_map(i32::to_le_bytes)
+        .collect::<Vec<_>>();
+    let roster = fixture_roster(owner, [(owner, profile)]).encode();
+    let seat = (2, 1);
+    let previous_key = EXPECTED_SEAT.replace(Some(seat));
+    let previous_menu = SEAT.take();
+    let previous_roster = NATIVE.take();
+    let unexpected: fn() = || panic!("partial or stale seat published");
+
+    install_seat((1, 1), &rules, Some(&roster), unexpected);
+    assert_eq!(EXPECTED_SEAT.get(), Some(seat));
+    assert!(SEAT.take().is_none() && NATIVE.take().is_none());
+
+    install_seat(seat, &rules, Some(&roster[..roster.len() - 1]), unexpected);
+    assert_eq!(EXPECTED_SEAT.get(), None);
+    assert!(SEAT.take().is_none() && NATIVE.take().is_none());
+
+    EXPECTED_SEAT.set(Some(seat));
+    install_seat(seat, &rules, Some(&roster), || {
+        assert!(SEAT.with_borrow(Option::is_some));
+        assert!(NATIVE.with_borrow(Option::is_some));
+    });
+    assert!(SEAT.with_borrow(Option::is_some));
+    assert!(NATIVE.with_borrow(Option::is_some));
+    clear_civilisation_world(|| {
+        assert!(SEAT.with_borrow(Option::is_none));
+        assert!(native_roster().is_none());
+        assert!(std::ptr::eq(menu_rules().as_ref(), super::rules()));
+    });
+    assert!(EXPECTED_SEAT.get().is_none());
+    install_seat(seat, &rules, Some(&roster), unexpected);
+    assert!(SEAT.replace(previous_menu).is_none());
+    assert!(NATIVE.replace(previous_roster).is_none());
+    EXPECTED_SEAT.set(previous_key);
+}
