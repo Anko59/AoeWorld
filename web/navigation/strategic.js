@@ -17,6 +17,7 @@ import { initFallen } from '/navigation/landscape/heroes/fallen.js';
 import { initProvinces } from '/navigation/landscape/provinces.js';
 import { initIntelligence } from '/navigation/landscape/intelligence.js';
 import { createSpace, observeHud } from '/navigation/landscape/space.js';
+import { createPicture } from '/navigation/landscape/layout/picture.js';
 import { createStill } from '/navigation/landscape/layout/still.js';
 import { installSprites, onSprites } from '/navigation/landscape/sprites.js';
 import { createDomains } from '/navigation/landscape/seats/domain.js';
@@ -89,7 +90,8 @@ export function initStrategic(fog, actors) {
   onNativeCatalog(changed);
   artReady.then(changed);
   onSprites(changed);
-  const domains = createDomains(), still = createStill();
+  // The ground takes most of a redraw to paint: a pan moves it, and paints 128 px at a time.
+  const domains = createDomains(), still = createStill(), groundPicture = createPicture(128);
   const provinces = initProvinces(changed, fog), intelligence = initIntelligence(changed), layers = initLayers(() => { changed(); redraw(); });
   cockpit.mount();
   function showControls(value) {
@@ -112,16 +114,28 @@ export function initStrategic(fog, actors) {
       // Nominal RGBA backing bytes, excluding driver and compositor storage.
       canvas.dataset.workingBytes = String(width * height * 4);
     }
-    context.setTransform(1, 0, 0, 1, 0, 0);
-    context.fillStyle = '#292929';
-    context.fillRect(0, 0, width, height);
     planeOf(state);
     context.imageSmoothingEnabled = true;
-    canvas.dataset.groundSquares = String(groundLayer.draw(context, state, () => {
-      if (terrain) { context.drawImage(terrain, 0, 0, worldWidth, worldHeight); return; }
-      context.fillStyle = '#383e3c';
-      context.fillRect(0, 0, worldWidth, worldHeight);
+    groundPicture.spoil(groundLayer.changes());
+    groundPicture.draw(context, context.getTransform(), [terrainRevision, groundLayer.whole, worldWidth, worldHeight].join(),
+      (to, matrix, box) => paintGround(to, matrix, box, state));
+  }
+  // The ground in `box`, some pixels of a picture whose plane lies at `matrix`.
+  function paintGround(to, matrix, [x0, y0, x1, y1], [worldWidth, worldHeight, , , , , zoom, level]) {
+    to.save();
+    to.resetTransform();
+    to.fillStyle = '#292929';
+    to.fillRect(x0, y0, x1 - x0, y1 - y0);
+    to.setTransform(matrix);
+    to.imageSmoothingEnabled = true;
+    const across = ((x0 + x1) / 2 - matrix.e) / (64 * zoom), down = ((y0 + y1) / 2 - matrix.f) / (32 * zoom);
+    const part = [worldWidth, worldHeight, (down + across) / 2, (down - across) / 2, x1 - x0, y1 - y0, zoom, level];
+    canvas.dataset.groundSquares = String(groundLayer.draw(to, part, () => {
+      if (terrain) { to.drawImage(terrain, 0, 0, worldWidth, worldHeight); return; }
+      to.fillStyle = '#383e3c';
+      to.fillRect(0, 0, worldWidth, worldHeight);
     }));
+    to.restore();
   }
   function paintFog(state) {
     if (fog.disabled) return;
@@ -320,7 +334,7 @@ export function initStrategic(fog, actors) {
     reveal.show(false);
     if (canvas.width !== 1) canvas.width = canvas.height = 1;
     canvas.dataset.workingBytes = '4';
-    provinces.release(); tokens.release(); symbols.release(); holdingsLayer.release(); still.clear();
+    provinces.release(); tokens.release(); symbols.release(); holdingsLayer.release(); still.clear(); groundPicture.clear();
   }
   function update(a, e, b, c = [], portraits = [], watched) {
       contacts.update(c, fog.disabled, watched);

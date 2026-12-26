@@ -251,3 +251,96 @@ test("the ground of a map that is not square takes its colours from its own rows
   expect(colours.north).toEqual(colours.grass);
   expect(colours.south).toEqual(colours.sand);
 });
+
+test("a pan over the ground shows the same as arriving there, squares that load meanwhile included", async ({
+  page,
+}) => {
+  await page.route("**/ground-test", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<canvas id="scene" style="width:1280px;height:720px"></canvas>`,
+    }),
+  );
+  await page.route("**/maps/test/ground/**", (route) => {
+    const parts = new URL(route.request().url()).pathname.split("/");
+    const [level = 0, x = 0, y = 0] = parts.slice(-3).map(Number);
+    return route.fulfill({
+      contentType: "application/octet-stream",
+      body: counted(level, x, y),
+    });
+  });
+  await page.goto("/ground-test");
+  const seen = await page.evaluate(async (tiles) => {
+    // @ts-expect-error Served browser module.
+    const { initGround } =
+      await import("/navigation/landscape/ground/index.js");
+    const module = "/navigation/landscape/layout/picture.js";
+    const { createPicture } = await import(module);
+    const [width, height, zoom] = [640, 360, 0.12];
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    if (!context) throw new Error("no context");
+    const ground = initGround();
+    ground.reset("test");
+    ground.raster({ samples: 4, cells: new Uint8Array(16).fill(0x80) });
+    const picture = createPicture(128);
+    let area = 0;
+    const paint = (
+      to: CanvasRenderingContext2D,
+      matrix: DOMMatrix,
+      [x0 = 0, y0 = 0, x1 = 0, y1 = 0]: number[],
+    ) => {
+      area += (x1 - x0) * (y1 - y0);
+      to.save();
+      to.setTransform(matrix);
+      const across = ((x0 + x1) / 2 - matrix.e) / (64 * zoom);
+      const down = ((y0 + y1) / 2 - matrix.f) / (32 * zoom);
+      const at = [(down + across) / 2, (down - across) / 2];
+      ground.draw(to, [tiles, tiles, ...at, x1 - x0, y1 - y0, zoom, 1], () => {
+        to.fillStyle = "#383e3c";
+        to.fillRect(0, 0, tiles, tiles);
+      });
+      to.restore();
+    };
+    const show = (kept: typeof picture, x: number, y: number) => {
+      ground.prepare(
+        [tiles, tiles, x, y, width, height, zoom, 1],
+        performance.now(),
+      );
+      const [a, b] = [64 * zoom, 32 * zoom];
+      const e = Math.round(width / 2 - (x - y) * a);
+      const f = Math.round(height / 2 - (x + y) * b);
+      kept.spoil(ground.changes());
+      context.clearRect(0, 0, width, height);
+      kept.draw(context, new DOMMatrix([a, b, -a, b, e, f]), 1, paint);
+    };
+    const wait = (ms: number) =>
+      new Promise((resolve) => setTimeout(resolve, ms));
+    // From one corner of the map to the wood and the lake, loading on the way.
+    for (let at = 0; at <= 100; at++) {
+      show(picture, 200 + at, 200 + at);
+      await wait(10);
+    }
+    let quiet = 0;
+    for (let i = 0; i < 500 && quiet < 20; i++) {
+      area = 0;
+      show(picture, 300, 300);
+      quiet = area ? 0 : quiet + 1;
+      await wait(20);
+    }
+    const read = () => context.getImageData(0, 0, width, height).data;
+    const kept = read();
+    show(createPicture(128), 300, 300);
+    const fresh = read();
+    let wrong = 0;
+    for (let i = 0; i < kept.length; i++)
+      if (Math.abs((kept[i] ?? 0) - (fresh[i] ?? 0)) > 8) wrong++;
+    const colours = new Set(new Uint32Array(kept.buffer)).size;
+    return { quiet, wrong, colours };
+  }, TILES);
+  expect(seen.quiet, "a still view paints nothing").toBe(20);
+  expect(seen.wrong).toBe(0);
+  expect(seen.colours, "wood, grass and lake show").toBeGreaterThan(20);
+});
