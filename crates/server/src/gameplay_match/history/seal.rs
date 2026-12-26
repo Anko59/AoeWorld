@@ -54,10 +54,26 @@ pub(super) fn copy(source: &Path, target: &Path, sync: bool) -> io::Result<()> {
     }
     if sync {
         // Files, then the folders that name them, then the prefix itself.
-        for path in files.iter().chain(&seats) {
-            fs::File::open(path)?.sync_all()?;
-        }
+        flush(&files)?;
+        flush(&seats)?;
         fs::File::open(target)?.sync_all()?;
     }
     Ok(())
+}
+
+/// Flushes on at most three threads of its own, so the match keeps its workers.
+/// Small sets take one thread. Every path is down when this returns.
+pub(super) fn flush(paths: &[PathBuf]) -> io::Result<()> {
+    let one = |path: &PathBuf| fs::File::open(path)?.sync_all();
+    std::thread::scope(|scope| {
+        let writers: Vec<_> = paths
+            .chunks(paths.len().div_ceil(3).max(64))
+            .map(|part| scope.spawn(move || part.iter().try_for_each(one)))
+            .collect();
+        writers.into_iter().try_for_each(|writer| {
+            writer
+                .join()
+                .map_err(|_| io::Error::other("a history flush thread panicked"))?
+        })
+    })
 }
