@@ -174,10 +174,15 @@ pub enum DecorationFamily {
     DeadPlant,
     /// Bleached animal bones on dry ground.
     Bones,
+    /// A mountain on its summit tile, blocking five by five tiles. `variant`
+    /// is the drawn piece, from green hills to full snow.
+    Mountain,
+    /// A loose rock pile on snow, blocking like `Stone`.
+    SnowStone,
 }
 
 impl DecorationFamily {
-    const ALL: [Self; 17] = [
+    const ALL: [Self; 19] = [
         Self::Shrub,
         Self::Grass,
         Self::Stone,
@@ -195,6 +200,8 @@ impl DecorationFamily {
         Self::Cactus,
         Self::DeadPlant,
         Self::Bones,
+        Self::Mountain,
+        Self::SnowStone,
     ];
 
     pub fn from_code(code: u8) -> Option<Self> {
@@ -202,8 +209,8 @@ impl DecorationFamily {
     }
 }
 
-/// Visual dressing with no resource identity or amount. Stone and cliff art
-/// mark footprints in the composed terrain. Orientation is in 0..=7.
+/// Visual dressing with no resource identity or amount. Stone, cliff and
+/// mountain art marks footprints in the composed terrain. Orientation is in 0..=7.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LandscapeDecoration {

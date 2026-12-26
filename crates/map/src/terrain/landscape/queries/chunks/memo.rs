@@ -13,6 +13,7 @@ struct Entry {
     base: Option<Tile>,
     candidate: Option<Option<ResourceNode>>,
     dressing_roll: Option<u64>,
+    cover: Option<Option<crate::terrain::relief::Cover>>,
     landscape: Option<LandscapeSample>,
     input: Option<crate::landscape_patches::Input>,
     /// Unfiltered density, keyed by the explicit wildness it was read with.
@@ -20,6 +21,10 @@ struct Entry {
     reserved: Option<bool>,
     reservations: Option<Reservations>,
     shore: Option<Shore>,
+    /// Extra height at the northwest corner, before exposed rock faces.
+    uplift: Option<u8>,
+    /// Distance from that corner's column to water along this row.
+    dry_span: Option<u8>,
 }
 
 /// One 192-tile cell and its wildness.
@@ -476,8 +481,12 @@ fn tagged_slot(position: TileCoord) -> usize {
 
 #[path = "memo/cache.rs"]
 mod cache;
+#[path = "memo/cover.rs"]
+mod cover;
 #[path = "memo/fishing.rs"]
 mod fishing;
+#[path = "memo/mountains.rs"]
+mod mountains;
 #[path = "memo/shore.rs"]
 mod shore;
 pub(super) use shore::Shore;

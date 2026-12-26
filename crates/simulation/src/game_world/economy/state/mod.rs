@@ -156,7 +156,6 @@ pub(crate) struct Economy {
     pub(crate) trade: IdMap<super::trade::TradeRun>,
     pub(crate) scouts: IdMap<scouting::AutoScout>,
     pub(crate) scout_searches: IdTree,
-    pub(crate) scout_cursor: Option<EntityId>,
     pub(crate) gatherers: gathering::Gatherers,
     /// Only for the counter `steward_gather_repeats`. Never hashed or saved.
     pub(crate) gather_refusals: gathering::RefusedPairs,

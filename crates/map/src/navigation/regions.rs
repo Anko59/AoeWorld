@@ -29,6 +29,7 @@ mod frontier;
 use bucket::BucketEdges;
 pub use bucket::LandBucket;
 mod course;
+pub use course::{RegionVisit, Rounds};
 mod label;
 mod lazy;
 mod proofs;
