@@ -6,6 +6,7 @@ use costs::{NEIGHBOURS, step_mask};
 mod crowd;
 use crate::{GameUnit, GameWorld, GameWorldError};
 use aoe_core::{EntityId, TileCoord, TileRect, WorldPosition};
+use aoe_map::RegionReachability;
 pub(crate) use crowd::Crowd;
 pub(crate) use refused::Refused;
 pub(crate) use sealed::{GroundChanges, Sealed};
@@ -419,18 +420,22 @@ impl GameWorld {
         });
         // The search is a short one: a whole land read at once took 0.9 s of
         // one step (#2434). An attacker under orders sets out on an open
-        // answer, and its route is proved in slices like any other; a soldier
-        // at rest leaves a foe alone who is only near over a long way round.
-        let reachable = |tile| {
-            bucket.is_none_or(|bucket| {
-                match self.land_reachable_bounded(unit.player, bucket, origin, tile) {
-                    Ok(aoe_map::RegionReachability::Unreachable) => false,
-                    Ok(aoe_map::RegionReachability::Unknown) => !acquiring,
-                    _ => true,
-                }
-            })
+        // answer when no firing tile has a proved way, and its route is proved
+        // in slices like any other; a soldier at rest leaves a foe alone who
+        // is only near over a long way round.
+        let way = |tile| {
+            let answer = bucket.and_then(|bucket| {
+                self.land_reachable_bounded(unit.player, bucket, origin, tile)
+                    .ok()
+            });
+            match answer {
+                Some(RegionReachability::Unknown) if acquiring => RegionReachability::Unreachable,
+                Some(answer) => answer,
+                None => RegionReachability::Connected,
+            }
         };
-        if acquiring && self.area_refused(unit, goal, (min, range), reachable) {
+        let walkable = |tile| way(tile).is_reachable();
+        if acquiring && self.area_refused(unit, goal, (min, range), walkable) {
             return Ok(None);
         }
         let mut candidates = Vec::new();
@@ -464,7 +469,7 @@ impl GameWorld {
                     && self.unit_step_clear(kind, to, from).unwrap_or(false))
             },
             |at| !acquiring || self.interaction_point_free(unit.id, at),
-            reachable,
+            way,
             &mut refused,
         )?;
         if acquiring && !refused.is_empty() {

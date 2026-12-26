@@ -51,3 +51,39 @@ fn an_attacker_sets_out_on_a_long_way_round_without_reading_it() {
     assert_eq!(whole, Ok(true));
     assert!(read > SHORT, "{read}");
 }
+
+/// The place nearest to somebody inside closed walls is inside too. A short
+/// search cannot tell that no way leads there, and the order was refused on its
+/// way though the archer can shoot over the wall from outside.
+#[test]
+fn an_archer_shoots_over_a_closed_wall_from_the_side_it_can_reach() {
+    let mut world = walled(4_096);
+    // A fence before the wall: too long a way round for the search by tiles,
+    // a short one for the search by regions.
+    for y in 0..60 {
+        block(&mut world, 50, y);
+    }
+    let archer = world
+        .spawn_kind(PlayerId(0), UnitKind::Archer, at(45, 10))
+        .unwrap();
+    let target = world
+        .spawn_kind(PlayerId(1), UnitKind::Villager, at(82, 10))
+        .unwrap();
+    let goal = world.attack_goal(target, PlayerId(0)).unwrap();
+    let (search, read) = reading(&mut world, |w| w.attack_search(archer, &goal).unwrap());
+    assert!(search.far, "the fence is too long for the search by tiles");
+    assert!(read <= 2 * SHORT, "{read}");
+    assert_eq!(world.issue_attack(PlayerId(0), archer, target), Ok(()));
+    let place = world.movement_order(archer).expect("on its way");
+    assert!(place.destination.tile_floor().x < 80, "{place:?}");
+    let unhurt = world.unit(target).unwrap().hp;
+    let hit = (0..6_000).any(|_| {
+        world.advance();
+        world.unit(target).is_none_or(|u| u.hp < unhurt)
+    });
+    assert!(
+        hit,
+        "{:?}",
+        world.unit(archer).unwrap().position.tile_floor()
+    );
+}
