@@ -1,6 +1,30 @@
 use super::*;
 
 #[test]
+fn farther_tower_lots_begin_just_beyond_the_exhausted_inner_rings() {
+    let config = aoe_core::WorldConfig::new(256, 256, aoe_core::Seed(7)).unwrap();
+    let mut w = GameWorld::new(config).unwrap();
+    w.set_fog_disabled(true);
+    let at = TileCoord::new(90, 90);
+    let p = PlayerId(0);
+    let kind = BuildingKind::WatchTower;
+    let mut refused = BTreeMap::new();
+    for near in [2, 3, 6] {
+        let far = 3 * near + 3;
+        let outer = near + 1;
+        for y in -near..=near {
+            for x in -near..=near {
+                refused.insert(TileCoord::new(at.x + x, at.y + y), 1);
+            }
+        }
+        assert_eq!(spot(&w, p, kind, at, 0..=near, &refused, None), None);
+        let next = spot(&w, p, kind, at, outer..=far, &refused, None);
+        assert_eq!(next, Some(TileCoord::new(at.x - outer, at.y - outer)));
+        assert_eq!(next, spot(&w, p, kind, at, 0..=far, &refused, None));
+    }
+}
+
+#[test]
 fn a_tower_with_no_placeable_spot_stays_a_deficit() {
     let config = aoe_core::WorldConfig::new(256, 256, aoe_core::Seed(7)).unwrap();
     let mut w = GameWorld::new(config).unwrap();

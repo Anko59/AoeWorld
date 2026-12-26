@@ -104,7 +104,7 @@ pub(super) fn fortify_crossing(
                 d.player,
                 BuildingKind::WatchTower,
                 target,
-                2,
+                0..=2,
                 &d.refused,
                 province,
             )

@@ -205,11 +205,11 @@ pub(super) fn spot(
     player: PlayerId,
     kind: BuildingKind,
     at: TileCoord,
-    reach: i32,
+    mut radii: std::ops::RangeInclusive<i32>,
     refused: &BTreeMap<TileCoord, u64>,
     province: Option<u64>,
 ) -> Option<TileCoord> {
-    (0..=reach).find_map(|r| {
+    radii.find_map(|r| {
         let area = TileRect::from_xywh(at.x - r, at.y - r, 2 * r + 1, 2 * r + 1);
         super::super::placement::border_tiles(area).find(|t| {
             let rect = footprint(kind, *t);
@@ -305,8 +305,9 @@ pub(super) fn sites(
                 return towers(at, around);
             }
             // Existing production in the inner domain serves the plan.
+            // The kind index already visits buildings in ascending ID order.
             w.player_buildings_of(player, kind)
-                .filter(|b| {
+                .find(|b| {
                     let (x, y) = (b.footprint.min.x - at.x, b.footprint.min.y - at.y);
                     b.hp > 0
                         && (within(center, b.footprint, reach / 2)
@@ -315,16 +316,15 @@ pub(super) fn sites(
                         && (b.is_complete() || !refused.contains_key(&b.footprint.min))
                 })
                 .map(|b| (b.id, b.footprint.min))
-                .min()
         };
-        let free = |around| spot(w, player, kind, at, around, refused, province);
-        // In a full town a building stands further off. The next plan must find it there, or it
-        // would order one more each time.
+        let free = |radii| spot(w, player, kind, at, radii, refused, province);
+        // A more distant building still takes precedence over a new
+        // distant site. Every closer lot has already been checked.
         let tile = standing(near)
             .map(|(_, tile)| tile)
-            .or_else(|| free(near))
+            .or_else(|| free(0..=near))
             .or_else(|| standing(far).map(|(_, tile)| tile))
-            .or_else(|| free(far));
+            .or_else(|| free(near + 1..=far));
         // Nothing placeable nearby: the deficit stays (the domain is
         // blocked, not developed) until ground or a refusal clears.
         sites.push(Site::new(kind, tile.unwrap_or(at), tier));
