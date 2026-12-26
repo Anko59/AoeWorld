@@ -2,8 +2,8 @@
 //! fighter turns its banked weapon time into blows on its target, and a
 //! battle with nobody left to strike ends.
 use super::{Member, ROUND_TICKS};
-use crate::GameWorld;
 use crate::game_world::combat::tick::Goal;
+use crate::{GameUnit, GameWorld};
 use aoe_core::{EntityId, WorldPosition};
 
 /// Whom a fighter strikes, and the goal of its walk when that enemy is new.
@@ -290,20 +290,23 @@ impl GameWorld {
         let walking = member.from > now;
         let mut distance = goal.distance_squared(unit.position).isqrt();
         if distance > range
-            && let Some(old) = former
+            && let Some(old) = &former
         {
             let left = member.from.saturating_sub(now);
-            let at = self.come_to(&unit, old.position, range, left);
+            let at = self.come_to(&unit, old, range, left);
             distance = goal.distance_squared(at).isqrt();
         }
         let walk = self.closing_ticks(&unit, next, distance, range);
         if walk > 0 || walking {
-            let start = if walking {
-                now
-            } else {
-                former
-                    .and_then(|u| u.death_tick)
-                    .map_or(member.from, |t| t.0.max(member.from))
+            // He turns when his enemy falls. One who found no ground beside a
+            // living enemy turns as he arrives, or now if he has waited since
+            // the last round.
+            let round = self.config.ticks(ROUND_TICKS);
+            let start = match former.and_then(|u| u.death_tick) {
+                _ if walking => now,
+                Some(fell) => fell.0.max(member.from),
+                None if former.is_some() && member.from + round <= now => now,
+                None => member.from,
             };
             let arrival = start.saturating_add(walk);
             let period = self.strike_period(&unit);
@@ -334,20 +337,23 @@ impl GameWorld {
         }
     }
 
-    /// How far `unit` has come on its straight way into reach of an enemy at
-    /// `to`, with `left` ticks still to walk.
-    fn come_to(
+    /// How far `unit` has come on its straight way into reach of `enemy`, with
+    /// `left` ticks still to walk. Of two who march at each other each walks
+    /// his own part of the way.
+    pub(super) fn come_to(
         &self,
-        unit: &crate::GameUnit,
-        to: WorldPosition,
+        unit: &GameUnit,
+        enemy: &GameUnit,
         range: i64,
         left: u64,
     ) -> WorldPosition {
-        let from = unit.position;
+        let (from, to) = (unit.position, enemy.position);
         let length = Goal::Unit(to, 0).distance_squared(from).isqrt();
         let (speed, per) = self.movement_speed(unit.kind, unit.player);
-        let ahead = left.saturating_mul(speed).checked_div(per).unwrap_or(0);
-        let come = length - range - i64::try_from(ahead).unwrap_or(i64::MAX - range);
+        let walk = self.closing_ticks(unit, enemy.id, length, range);
+        let gone = walk.saturating_sub(left).saturating_mul(speed);
+        let gone = gone.checked_div(per).unwrap_or(0);
+        let come = i64::try_from(gone).unwrap_or(i64::MAX).min(length - range);
         if come <= 0 {
             return from;
         }

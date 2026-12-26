@@ -29,6 +29,8 @@ pub(super) struct Places {
     /// The units somebody can still stand beside, by owner. A crowd asks
     /// here man by man: it must not read its own men or full enemies again.
     open: Vec<(PlayerId, Cells)>,
+    /// The buildings of the battle: round those there is room for everybody.
+    buildings: Vec<u32>,
 }
 
 /// An enemy, the way to it, and how many of a file found ground beside it.
@@ -107,9 +109,14 @@ impl GameWorld {
             left,
             least: least.unwrap_or(1),
             open: Vec::new(),
+            buildings: Vec::new(),
         };
         for (k, body) in field.bodies.iter().enumerate() {
-            if body.building || places.full(k) {
+            if body.building {
+                places.buildings.push(k as u32);
+                continue;
+            }
+            if places.full(k) {
                 continue;
             }
             let open = &mut places.open;
@@ -124,9 +131,9 @@ impl GameWorld {
         places
     }
 
-    /// How much of the way round body `k` its comrades leave free: of the
-    /// points beside it that a watched attacker looks at, those where one of
-    /// its own size would stand clear of them.
+    /// How much of the way round body `k` its comrades and allies leave free:
+    /// of the points beside it that a watched attacker looks at, those where
+    /// one of its own size would stand clear of them.
     fn free_round(&self, field: &Field, radii: &[i32], k: usize) -> i32 {
         let body = &field.bodies[k];
         let radius = radii[k];
@@ -141,8 +148,8 @@ impl GameWorld {
             for &other in field.cells.get(&key((x, y))).into_iter().flatten() {
                 let comrade = &field.bodies[other as usize];
                 if other as usize == k
-                    || comrade.player != body.player
                     || comrade.building
+                    || self.is_enemy(comrade.player, body.player)
                     || squared(comrade.at, body.at) >= i64::from(reach).pow(2)
                 {
                     continue;
@@ -206,7 +213,8 @@ impl GameWorld {
     }
 
     /// The nearest enemy that `men` hand weapons of `unit`'s file still find
-    /// ground beside and have a clear way to; they take it.
+    /// ground beside and have a clear way to, a man before a building; they
+    /// take it.
     pub(super) fn open_enemy(
         &self,
         field: &Field,
@@ -220,10 +228,10 @@ impl GameWorld {
                 !cells.is_empty() && self.is_enemy(unit.player, *player)
             })
             .collect();
-        if foes.is_empty() {
-            return None;
-        }
         let radius = unit.kind.collision_radius();
+        if foes.is_empty() {
+            return self.open_building(field, places, unit, men);
+        }
         let home = cell(unit.position);
         let mut nearest: BinaryHeap<Reverse<(i64, EntityId, usize)>> = BinaryHeap::new();
         for ring in 0..=RINGS + 1 {
@@ -258,7 +266,30 @@ impl GameWorld {
                 }
             }
         }
-        None
+        self.open_building(field, places, unit, men)
+    }
+
+    /// The nearest enemy building `unit` has a clear way to.
+    fn open_building(
+        &self,
+        field: &Field,
+        places: &mut Places,
+        unit: &GameUnit,
+        men: u64,
+    ) -> Option<Placed> {
+        let bodies = places.buildings.iter().map(|&k| &field.bodies[k as usize]);
+        let mut near: Vec<_> = bodies
+            .filter(|b| self.is_enemy(unit.player, b.player))
+            .map(|b| (squared(b.at, unit.position), b.id))
+            .collect();
+        near.sort_unstable();
+        near.into_iter().find_map(|(_, target)| {
+            let body = &field.bodies[field.index(target)?];
+            let open = self.field_target(field, body, unit.player);
+            let goal = open.then(|| self.held_goal(unit, target)).flatten()?;
+            let radius = unit.kind.collision_radius();
+            Some((target, goal, places.take(field, target, radius, men)))
+        })
     }
 }
 
