@@ -246,3 +246,62 @@ test("a Steward on foot wears a card and is counted with the managers beside him
     "1 Governor1 Steward",
   );
 });
+
+test("every manager card shows its whole text, clear of its bar", async ({
+  page,
+}) => {
+  const centre = (id: number, x: number, y: number, men: number) => {
+    const row = steward(id, x, y);
+    return [...row.slice(0, 5), men, men, 0];
+  };
+  // Every second man is on food, the others are idle.
+  const crew = (seat: number, first: number) =>
+    Array.from({ length: 240 }, (_, i) => {
+      const idle = i % 2;
+      return [first + i, seat, idle ? -1 : 0, idle, -1];
+    }).flat();
+  const seats = [
+    ...[1, 90, 91, 4060, 3900, 23, 0, 0, 1, 0],
+    ...[2, 6, 12, 3900, 4000, 12, 90, 80, 70, 60],
+    ...[2, -1, 13, 4100, 4000, -1, 0, 0, 0, 0],
+    ...[0, -1, 14, 3950, 4130, -1, 0, 0, 0, 0],
+  ];
+  const look = await board(page, {
+    seats,
+    castles: [...centre(1, 4000, 4000, 1138), ...centre(2, 4040, 4100, 1138)],
+    workers: [...crew(5001, 1000), ...crew(5002, 2000)],
+    armies: army(7, 4000, 3900),
+  });
+  // What sticks out of the free part of each card, in CSS px.
+  const cut = () =>
+    page
+      .locator(".steward-card, .manager-group, .army-token")
+      .evaluateAll((cards) =>
+        cards.flatMap((card) => {
+          const box = card.getBoundingClientRect();
+          const bar = card.querySelector(".sc-jobs")?.getBoundingClientRect();
+          return [...card.querySelectorAll("b, small")]
+            .filter((line) => {
+              const range = document.createRange();
+              range.selectNodeContents(line);
+              const text = range.getBoundingClientRect();
+              return (
+                text.left < box.left ||
+                text.right > box.right ||
+                text.top < box.top ||
+                text.bottom > (bar?.top ?? box.bottom)
+              );
+            })
+            .map((line) => `${card.textContent}: ${line.textContent}`);
+        }),
+      );
+  await look({ zoom: 0.05 });
+  const lone = page.locator(".steward-card", { hasText: "1138 workers" });
+  await expect(lone.first()).toContainText("120 idle");
+  expect(await cut()).toEqual([]);
+  await look({ zoom: 0.002 });
+  await expect(page.locator(".manager-group")).toContainText(
+    "2,276 workers, 240 idle",
+  );
+  expect(await cut()).toEqual([]);
+});
