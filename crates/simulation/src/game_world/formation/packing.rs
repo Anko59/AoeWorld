@@ -135,12 +135,6 @@ impl GameWorld {
         // Turning a compact crowd into a long column needs room to stretch.
         // Reserve its file order now, but blend from each physical lane rather
         // than pulling all rows into their narrow files in one tick.
-        let low = group
-            .members
-            .iter()
-            .map(|m| m.start_offset.y)
-            .min()
-            .unwrap_or(0);
         let high = group
             .members
             .iter()
@@ -152,19 +146,16 @@ impl GameWorld {
         // given a place in the column that he would have to run to.
         group.column_back = (column / 2 - i64::from(high)).max(0) as i32;
         group.form_start = group.progress;
-        group.form_distance = if column > i64::from(high - low) + 2 * 1024 {
-            group
-                .members
-                .iter()
-                .map(|m| {
-                    path::distance(m.start_offset, group.file_slot(m.rank)) * slots::FILES_FORM
-                })
-                .max()
-                .unwrap_or(0)
-                .min(path::distance(group.anchor, group.destination) / 2)
-        } else {
-            0
-        };
+        // Files little longer than the army is deep need this too: sent to
+        // their places at once, half of the men ran through each other.
+        let shifts = group
+            .members
+            .iter()
+            .map(|m| path::distance(m.start_offset, group.file_slot(m.rank)) * slots::FILES_FORM);
+        group.form_distance = shifts
+            .max()
+            .unwrap_or(0)
+            .min(path::distance(group.anchor, group.destination) / 2);
     }
 }
 

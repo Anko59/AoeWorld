@@ -208,7 +208,8 @@ impl GameWorld {
         let (given, mut grounds) = (places::Given::new(), Grounds::default());
         let ground = overflow::Overflow::new(largest, group.destination.tile_floor());
         let slots = if group.form == Formation::Line {
-            self.dense_ranks(group, &who, &given, &ground, &mut grounds)
+            self.thin_files(group)
+                .unwrap_or_else(|| self.dense_ranks(group, &who, &given, &ground, &mut grounds))
         } else {
             let mut slots = layout::slots(group.form, who.len())
                 .into_iter()

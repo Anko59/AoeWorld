@@ -108,6 +108,67 @@ impl GameWorld {
         slots
     }
 
+    /// The places of an army that attacks where its line has no room, as many
+    /// files wide as the ground at the goal. It comes to such a town as a thin
+    /// column that breaks one house and pours through. Dense ranks came five
+    /// abreast, broke two houses at once and met the defenders later.
+    pub(super) fn thin_files(&self, group: &Group) -> Option<Vec<Slot>> {
+        let count = group.members.len();
+        let ids = group.members.iter().map(|m| m.id).collect::<Vec<_>>();
+        let largest = self.widest_kind(&ids);
+        let clearance =
+            i32::from(self.static_clearance(UnitKind::Militia, group.destination.tile_floor()));
+        let gap = self.formation_gap(&ids);
+        let files = (clearance * 1024 / gap).max(1) as usize;
+        // Files longer than four fronts of an ordinary block are no shape but
+        // a thread across the country.
+        if !group.attack_move || clearance >= 15 || count > 64 * files * files {
+            return None;
+        }
+        let clear = |offset| {
+            let at = layout::oriented(group.destination, offset, group.heading);
+            self.body_position_clear(largest, at)
+        };
+        // An ordinary line in open order: is there room for it?
+        let open = gap + 2 * largest.collision_radius();
+        let line = layout::slots(Formation::Line, count)
+            .into_iter()
+            .map(|p| WorldPosition::new(p.x * open / 1040, p.y * open / 1040))
+            .collect::<Vec<_>>();
+        let half_width = line.iter().map(|p| p.x.abs()).max().unwrap_or(0) + open / 2;
+        if clearance * 512 >= half_width || line.iter().all(|&offset| clear(offset)) {
+            return None;
+        }
+        let rows = count.div_ceil(files) as i32;
+        let mut slots = (0..count as i32)
+            .map(|rank| {
+                WorldPosition::new(
+                    (2 * (rank / rows) - (files as i32 - 1)) * gap / 2,
+                    ((rows - 1) - 2 * (rank % rows)) * gap / 2,
+                )
+            })
+            .collect::<Vec<_>>();
+        // Rows past an obstacle ahead of the goal would all end on the goal:
+        // the block moves back until every row ahead of it is on open ground.
+        let ahead = slots.iter().map(|p| p.y).max().unwrap_or(0);
+        let blocked = |back| {
+            let mut rows = slots
+                .iter()
+                .map(|p| WorldPosition::new(p.x, p.y - back))
+                .filter(|p| p.y > 0);
+            rows.any(|p| !clear(p))
+        };
+        let mut back = 0;
+        while back < ahead && blocked(back) {
+            back += gap;
+        }
+        for slot in &mut slots {
+            slot.y -= back;
+        }
+        slots.sort_unstable_by_key(|p| (std::cmp::Reverse(p.y), p.x));
+        Some(slots.into_iter().map(|slot| (slot, false)).collect())
+    }
+
     /// Where the middle of the ranks of `ids` lies when they stand just ahead
     /// of a commander at `post`, or as far ahead of him as the ground goes.
     pub(crate) fn ranks_ahead_of(
