@@ -90,13 +90,14 @@ impl GameWorld {
 
         // A Steward and a Governor are known by where they sit: they leave
         // that seat of the old realm and take it again in the new one.
-        let seated: Vec<_> = buildings
-            .iter()
-            .filter_map(|&id| self.building(id))
-            .flat_map(|b| b.garrison.iter().map(move |g| (b.id, g.unit)))
-            .filter(|(_, unit)| unit.player == from)
-            .map(|(building, unit)| (building, unit.id, unit.kind))
-            .collect();
+        let mut seated = Vec::new();
+        for &id in &buildings {
+            let Some(building) = self.building(id) else {
+                continue;
+            };
+            let own = building.garrison.iter().filter(|g| g.unit.player == from);
+            seated.extend(own.map(|g| (id, g.unit.id, g.unit.kind)));
+        }
         for &(_, id, kind) in &seated {
             match kind {
                 UnitKind::Steward => self.forget_steward(id),

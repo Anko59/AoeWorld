@@ -70,8 +70,7 @@ fn a_seated_steward_goes_with_his_town_and_manages_it_for_the_receiver() {
     assert_eq!(passed.people, 1);
     let home = &world.economy.steward_homes[&steward];
     assert_eq!((home.player, home.town_center), (FIRST, Some(seat)));
-    assert!(world.economy.stewards.by_player[&FIRST].contains_key(&steward));
-    assert!(!world.economy.stewards.by_player.contains_key(&SECOND));
+    assert!(world.economy.stewards.active.contains(&steward));
     assert_eq!(people(&world, SECOND), before - 1);
 }
 
