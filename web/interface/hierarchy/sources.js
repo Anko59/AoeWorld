@@ -3,7 +3,6 @@
 // No new wire field is needed.
 import { ownTitle } from './civ-titles.js';
 
-const STEWARDS_MAX = 6, VASSALS_MAX = 1;
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 const states = ['idle', 'marching', 'fighting', 'retreating'];
 const SQUAD_CAPACITY = [20, 15, 10, 5];
@@ -22,7 +21,7 @@ export function governorManager(data, label = '') {
     role: 'Governor', place: `Province ${data.province}`, seat: 'seated in the province',
     area: `Province ${data.province} · ${plural(data.towns.length, 'town')}`,
     headcount: plural(villagers, 'villager'),
-    limit: `${plural(data.stewards, 'Steward')} · ${plural(data.vassals, 'Vassal')} (max ${STEWARDS_MAX} + ${VASSALS_MAX})`,
+    limit: `${plural(data.stewards, 'Steward')} · ${plural(data.vassals, 'Vassal')} · ${plural(data.capacity, 'district')}`,
     order: { text: data.order || 'own judgement', held: data.held, source: data.held || !data.order || data.order === 'own judgement' ? '' : 'from the King' },
     report: label ? { text: label } : null,
     under, go: first ? { building: first.id } : undefined,

@@ -23,10 +23,7 @@ pub(crate) use province::Provinces;
 mod works;
 pub use works::WorksGoal;
 mod governor;
-pub use governor::{
-    GOVERNOR_STEWARDS, GOVERNOR_VASSALS, GovernorCard, GovernorGoal, GovernorOrder, GovernorStatus,
-    ProvinceRule,
-};
+pub use governor::{GovernorCard, GovernorGoal, GovernorOrder, GovernorStatus, ProvinceRule};
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
 pub enum OfficeRank {

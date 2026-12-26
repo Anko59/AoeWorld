@@ -52,7 +52,7 @@ fn a_governor_trains_and_seats_the_stewards_of_its_province_only() {
         .find(|b| b.id != first && b.id != distant && b.id != second)
         .unwrap();
     assert!(sitting(&w, close.id, UnitKind::Steward).is_none());
-    assert!(usize::from(card.stewards) <= GOVERNOR_STEWARDS);
+    assert_eq!(card.stewards, card.capacity);
 }
 
 #[test]

@@ -11,9 +11,7 @@ const NEAR_VASSAL_TILES: i32 = 24;
 /// so even a small settled province can maintain its first Steward.
 pub(super) fn capacity(area: u32, stock: [u64; 4]) -> usize {
     let resources = stock.into_iter().fold(0u64, u64::saturating_add);
-    u64::from(area.div_ceil(25_000))
-        .min(resources.div_ceil(10_000))
-        .min(GOVERNOR_STEWARDS as u64) as usize
+    u64::from(area.div_ceil(25_000)).min(resources.div_ceil(10_000)) as usize
 }
 
 fn separation(at: TileCoord, seats: &[TileCoord]) -> i32 {
@@ -73,7 +71,7 @@ impl GameWorld {
                 .iter()
                 .filter(|t| !t.reserved)
                 .map(|t| (separation(t.at, &seats), t))
-                .filter(|(gap, t)| *gap >= SPACING * SPACING || (crowded && t.complete))
+                .filter(|(gap, t)| *gap >= SPACING * SPACING || (crowded && t.complete && *gap > 0))
                 .max_by_key(|&(gap, t)| {
                     (
                         gap,
@@ -123,19 +121,28 @@ impl GameWorld {
                 plan.actions.insert(0, action);
             }
         }
-        if usize::from(sites.vassals) < GOVERNOR_VASSALS
-            && let Some(castle) = sites.castle
-        {
-            // A Vassal of the realm standing near the Castle is sent in before a
-            // new one is paid for; one already walking in counts as seated.
-            match self.loose_vassal(office.player, castle, &mut plan.work) {
-                Some((_, true)) => {}
-                Some((vassal, false)) => plan.actions.push(Action::Garrison(vassal, castle)),
-                None if target >= 2 && sites.towns.iter().any(|t| t.complete) => {
-                    plan.actions
-                        .push(Action::Train(castle, UnitKind::Vassal, false));
+        // A pair of districts supports a Vassal. Fill the Castle furthest
+        // from existing works first, including those already on their way.
+        if usize::from(sites.vassals) < target / 2 && sites.towns.iter().any(|t| t.complete) {
+            let staffed: Vec<_> = sites
+                .castles
+                .iter()
+                .filter(|c| c.reserved)
+                .map(|c| c.at)
+                .collect();
+            let castle = sites
+                .castles
+                .iter()
+                .filter(|c| c.available)
+                .max_by_key(|c| (separation(c.at, &staffed), std::cmp::Reverse(c.id)));
+            if let Some(castle) = castle {
+                match self.loose_vassal(office.player, castle.id, &mut plan.work) {
+                    Some((_, true)) => {}
+                    Some((vassal, false)) => plan.actions.push(Action::Garrison(vassal, castle.id)),
+                    None => plan
+                        .actions
+                        .push(Action::Train(castle.id, UnitKind::Vassal, false)),
                 }
-                None => {}
             }
         }
     }

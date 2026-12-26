@@ -84,6 +84,8 @@ pub(crate) struct Economy {
     pub(crate) safety: super::garrison::office::Safety,
     /// Derived from live Steward garrison orders, at most one per Town Center.
     pub(crate) garrison_stewards: IdMap<EntityId>,
+    /// A Castle may have several Vassals on their way. Index them by destination.
+    pub(crate) garrison_vassals: BTreeSet<(EntityId, EntityId)>,
     pub(crate) garrison_reservations: IdMap<u8>,
     pub(crate) occupied_garrisons: IdTree,
     pub(crate) garrison_timers: super::garrison::timers::Timers,

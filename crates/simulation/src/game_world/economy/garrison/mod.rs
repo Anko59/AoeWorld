@@ -153,7 +153,7 @@ impl GameWorld {
         {
             return Err(EconomyError::GarrisonFull);
         }
-        let is_steward = actor.kind == UnitKind::Steward;
+        let manager = actor.kind;
         let mut intent = self
             .economy
             .shelter_intents
@@ -182,8 +182,10 @@ impl GameWorld {
         if intent != controls::ShelterIntent::default() {
             self.economy.shelter_intents.insert(unit, intent);
         }
-        if is_steward {
+        if manager == UnitKind::Steward {
             self.economy.garrison_stewards.insert(building, unit);
+        } else if manager == UnitKind::Vassal {
+            self.economy.garrison_vassals.insert((building, unit));
         }
         *self
             .economy
@@ -198,6 +200,7 @@ impl GameWorld {
             return;
         };
         self.economy.shelter_intents.remove(&id);
+        self.economy.garrison_vassals.remove(&(building, id));
         if let Some(count) = self.economy.garrison_reservations.get_mut(&building) {
             if self.economy.garrison_stewards.get(&building) == Some(&id) {
                 self.economy.garrison_stewards.remove(&building);

@@ -65,7 +65,7 @@ projection of the runs. Place names are generated because the package's historic
 estimates and no named settlements. They are the far view itself (#1970): a province is owned when your Governor is seated in it (whatever a rival has built there), ungoverned (red hatch) when you hold the most buildings there without one, or an enemy's.
 
 - A province is owned by the realm whose Governor sits in it. A province with no Governor is *ungoverned*: its
-  Stewards and Vassal keep working, and the far view shows it as such. Two realms' Governors in one province make
+  Stewards and Vassals keep working, and the far view shows it as such. Two realms' Governors in one province make
   it contested.
 - A Steward belongs to the province its Town Center stands in (for its Governor and reporting), but its
   walking domain is its own radius only: provinces do not clip it, so a domain may cross a province border.
@@ -78,8 +78,8 @@ places. The kingdom layer is the small council (section 8).
 
 | Track | Crew (not a unit) | Leader | Province | Council seat |
 | --- | --- | --- | --- | --- |
-| Economy | work crew of about 20 villagers | **Steward**, seated in a Town Center: up to 100 villagers in its walking domain | **Governor**, seated in the province's main Town Center or Castle: up to 6 Stewards and 1 Vassal, and more Stewards at standing Town Centers while 25 or more of its villagers have no place | **Chancellor** |
-| Works | build crew | **Vassal** (one per province), seated in a Castle: roads, bridges, walls, repairs | the Governor | the Chancellor |
+| Economy | work crew of about 20 villagers | **Steward**, seated in a Town Center: up to 100 villagers in its walking domain | **Governor**, seated in the province's main Town Center or Castle: Stewards and Vassals according to the province’s land and resources | **Chancellor** |
+| Works | build crew | **Vassal**, seated in a Castle: roads, bridges, walls, repairs | the Governor | the Chancellor |
 | Army | squad of about 20 soldiers | **General**, field hero: 10 squads (200 soldiers) | none | **Marshal**: up to 12 Generals |
 | Navy | squadron of about 10 ships | **Captain**, field hero on a flagship: 3 squadrons (30 ships) | none | **Admiral**: up to 8 Captains |
 | Church | monks | **Abbot**, field hero: about 10 monks; attaches to a General (heal) or a town (relics, conversion) | none | **High Chaplain** |
@@ -90,16 +90,19 @@ places. The kingdom layer is the small council (section 8).
 and an escort to a far site, founds a Town Center, hands it to a Steward and dissolves. A town founded in an
 ungoverned province waits for a Governor.
 
-**Creation.** The Governor creates and pays for its Stewards and its Vassal and founds Town Centers where its province
+**Creation.** The Governor creates and pays for its Stewards and Vassals and founds Town Centers where its province
 has resources. The Marshal raises Generals at the realm's Castles, the Admiral Captains at Docks, the High Chaplain
 Abbots at Monasteries, the Spymaster Rangers, the Master of Coin Merchants at Markets. A higher-up spends from the
 realm's stock (its treasury share, section 8). Before the higher-up exists, the player trains these managers.
 
 **Automatic settlement (#2193).** Divide land area by 25,000 tiles and initial land resources by 10,000 units,
-rounding each up. The smaller result, capped at six, is the Steward target. The Governor favours its seat first,
+rounding each up. The smaller result is the Steward target. The Governor favours its seat first,
 then the most distant towns, keeping at least 64 tiles between automatic seats. It founds one Town Center at a
-time on explored, reachable land to fill gaps. A province supporting two or more seats gets a Vassal once
-it has a completed town and a Castle. Explicit royal orders take precedence.
+time on explored, reachable land to fill gaps. With a completed town, each pair of districts calls for a Vassal.
+The Governor staffs separate Castles, favouring those far from existing Vassals. A queued or
+incoming manager counts against demand. If 25 villagers still lack a place, the Governor also
+staffs standing Town Centers nearby. Explicit royal orders take precedence, even above target.
+The province card counts the entire province and names the eight nearest towns and one Castle.
 
 **Succession.** None automatic. A manager's death leaves its office vacant; its crew or subordinates keep their last
 orders, which makes killing commanders matter. The player trains a new holder, which takes the vacant office.
@@ -309,7 +312,7 @@ are the contacts on the far map. Next, each step shipping on its own and judged 
 
 1. This specification (#1968).
 2. Remove the abstract ranks and the Offices dialog; Steward, Vassal and General play as before (#1969, done).
-3. Provinces become the far-view map; Steward domains stop at the province border (#1970).
+3. Provinces become the far-view map; Steward domains can cross province borders (#1970).
 4. The Governor (#1971).
 5. Field heroes (#1972), one PR each: Abbot (done: crew of up to ten idle monks adopted by proximity, orders attach
    to a General or a town, collect relics, release), Ranger, Captain, Merchant, Pioneer.

@@ -1,6 +1,6 @@
 //! The Governor (#1971, docs/hierarchy/spec.md sections 2 to 5): a hero unit sitting in a
 //! Castle or Town Center. While it sits there it owns the province of that building; it
-//! staffs the province with up to six Stewards and one Vassal, paying for them from the
+//! staffs the province with Stewards and Vassals according to its land and resources, using the
 //! realm's stock, and founds a Town Center where the province has resources and no town.
 //! A player's order replaces its intent and is held by the King until released or done.
 //! Its death leaves the office vacant: the Stewards go on working under their last orders.
@@ -24,9 +24,6 @@ mod status;
 pub use status::GovernorStatus;
 use status::distance;
 
-/// Design capacity of one Governor (spec section 3), not a performance cap.
-pub const GOVERNOR_STEWARDS: usize = 6;
-pub const GOVERNOR_VASSALS: usize = 1;
 /// Towns of one province a Governor's card names (the wire's bound).
 pub const GOVERNOR_TOWNS: usize = 8;
 const PERIOD_SECONDS: u64 = 5;
@@ -65,7 +62,7 @@ pub struct GovernorCard {
     pub capacity: u8,
     /// The province's Town Centers, nearest to the seat first.
     pub towns: [Option<EntityId>; GOVERNOR_TOWNS],
-    /// The Castle that holds, or could train, the province's Vassal.
+    /// One Castle that holds, or could train, a Vassal.
     pub castle: Option<EntityId>,
     /// Resources delivered inside the province in the last minute.
     pub income: [u32; 4],
@@ -144,6 +141,13 @@ struct Plan {
     vacate: bool,
 }
 
+struct Castle {
+    id: EntityId,
+    at: TileCoord,
+    reserved: bool,
+    available: bool,
+}
+
 struct Town {
     id: EntityId,
     complete: bool,
@@ -158,9 +162,7 @@ struct Town {
 struct Sites {
     towns: Vec<Town>,
     vassals: u8,
-    castle: Option<EntityId>,
-    /// The Castle whose Vassal is seated or queued.
-    vassal_castle: Option<EntityId>,
+    castles: Vec<Castle>,
     work: u64,
 }
 
@@ -259,54 +261,6 @@ impl GameWorld {
         }
     }
 
-    /// The seat's card: staffing against the design capacity, and the intent.
-    pub fn governor_card(&self, unit: EntityId) -> Option<GovernorCard> {
-        let office = self.office_held_by(OfficeRank::Governor, unit)?;
-        let province = office.territory.province?;
-        let sites = self.province_sites(office.player, province);
-        let now = self.tick.0;
-        let mut towns: Vec<_> = sites
-            .towns
-            .iter()
-            .map(|t| (distance(t.at, office.territory.seat), t.id))
-            .collect();
-        towns.sort_unstable();
-        let mut named = [None; GOVERNOR_TOWNS];
-        for (slot, (_, id)) in named.iter_mut().zip(towns) {
-            *slot = Some(id);
-        }
-        let district = economy::District::Province(province);
-        let income = self
-            .economy
-            .office_income
-            .districts_recent(
-                OfficeId::steward(office.player, district),
-                now,
-                self.config.tick_hz,
-            )
-            .map(|v| u32::try_from(v).unwrap_or(u32::MAX));
-        let capacity = self
-            .economy
-            .provinces
-            .settlement(province)
-            .map_or(0, |land| expansion::capacity(land.area, land.resources));
-        Some(GovernorCard {
-            capacity: capacity as u8,
-            towns: named,
-            castle: sites.vassal_castle.or(sites.castle),
-            income,
-            holder: office.holder,
-            province,
-            building: self.building_at(office.territory.seat),
-            stewards: u8::try_from(sites.towns.iter().filter(|t| t.steward.is_some()).count())
-                .unwrap_or(u8::MAX),
-            vassals: sites.vassals,
-            intent: office.intent(now),
-            held_by_king: office.direct_intent(now).is_some(),
-            report: office.last_report.clone(),
-        })
-    }
-
     fn province_sites(&self, player: PlayerId, province: u64) -> Sites {
         let mut sites = Sites::default();
         let inside =
@@ -333,15 +287,23 @@ impl GameWorld {
             if !inside(&b) || !b.is_complete() {
                 continue;
             }
-            let held = b.garrison.iter().any(|g| g.unit.kind == UnitKind::Vassal)
-                || b.queued_units().any(|kind| kind == UnitKind::Vassal);
-            sites.vassals = sites.vassals.saturating_add(u8::from(held));
-            if held && sites.vassal_castle.is_none() {
-                sites.vassal_castle = Some(b.id);
-            }
-            if !held && b.production_queue.is_empty() && sites.castle.is_none() {
-                sites.castle = Some(b.id);
-            }
+            let reserved = b.garrison.iter().any(|g| g.unit.kind == UnitKind::Vassal)
+                || b.queued_units().any(|kind| kind == UnitKind::Vassal)
+                || self
+                    .economy
+                    .garrison_vassals
+                    .range((b.id, EntityId(0))..=(b.id, EntityId(u32::MAX)))
+                    .next()
+                    .is_some();
+            sites.vassals = sites.vassals.saturating_add(u8::from(reserved));
+            sites.castles.push(Castle {
+                id: b.id,
+                at: b.footprint.min,
+                reserved,
+                available: !reserved
+                    && b.production_queue.is_empty()
+                    && b.garrison.len() < usize::from(self.building_garrison_capacity(&b)),
+            });
         }
         sites
     }
@@ -380,7 +342,6 @@ impl GameWorld {
         let sites = self.province_sites(player, province);
         plan.work += sites.work;
         let seats = sites.towns.iter().filter(|town| town.reserved).count();
-        let room = GOVERNOR_STEWARDS.saturating_sub(seats);
         // The King's order for this seat first.
         match goal {
             Some((GovernorGoal::TrainSteward, at)) => {
@@ -392,7 +353,7 @@ impl GameWorld {
                 match town {
                     None => {}
                     Some(town) if town.reserved => plan.actions.push(Action::Finish),
-                    Some(town) if town.queue_free && room > 0 => {
+                    Some(town) if town.queue_free => {
                         plan.actions
                             .push(Action::Train(town.id, UnitKind::Steward, true));
                     }

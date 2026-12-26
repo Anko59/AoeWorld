@@ -32,9 +32,10 @@ export function seatsOf(data) {
   const towns = data.towns.map((town, i) => ({ ...town, name: `Town ${i + 1}` }));
   const seated = towns.filter(filled);
   const free = towns.filter(town => !filled(town) && town.complete && town.queueFree);
-  const seats = Math.max(data.capacity, seated.length);
-  const vacant = Array.from({ length: seats - seated.length }, (_, i) => free[i] ?? null);
-  return { towns, seated, vacant, needs: vacant.length };
+  // The card names only the nearest towns. Count distant Stewards as well.
+  const unlisted = Math.max(0, data.stewards - towns.filter(town => town.seated).length);
+  const vacant = Array.from({ length: Math.max(0, data.capacity - seated.length - unlisted) }, (_, i) => free[i] ?? null);
+  return { towns, seated, vacant, unlisted, needs: vacant.length };
 }
 
 const seatTile = town => {
@@ -73,14 +74,16 @@ function vassalRow(vassal) {
 }
 
 export function provinceMarkup(data) {
-  const { towns, seated, vacant, needs } = seatsOf(data);
+  const { towns, seated, vacant, unlisted, needs } = seatsOf(data);
   const order = escapeMarkup(data.order || 'own judgement');
+  const others = (n, role) => n > 0 ? `<span class="chip">${n} more ${role}${n === 1 ? '' : 's'}</span>` : '';
   const chips = `<span class="chip ord">${order}${data.held ? ' · held by the King' : ''}</span>`
+    + others(unlisted, 'Steward') + others(data.vassals - (data.vassal?.seated || data.vassal?.training ? 1 : 0), 'Vassal')
     + (needs ? `<span class="chip warn" id="province-needs">${needs} ungoverned ${needs === 1 ? 'need' : 'needs'}</span>` : '')
     + `<span class="chip">${income(data.income)} / min</span>`;
   const tiles = seated.map(seatTile).join('') + vacant.map(vacantTile).join('') + vassalTile(data.vassal);
   const wanted = vacant.length ? `<li>${vacant.length} vacant Steward ${vacant.length === 1 ? 'seat' : 'seats'}${vacant.find(Boolean) ? `<button type="button" class="plank" data-train="${vacant.find(Boolean).id}">Train Steward</button>` : ' (a finished Town Center without a Steward is needed)'}</li>` : '';
-  const noVassal = data.capacity >= 2 && !data.vassal?.seated && !data.vassal?.training ? '<li>No Vassal for the province works</li>' : '';
+  const noVassal = data.capacity >= 2 && !data.vassals && !data.vassal?.seated && !data.vassal?.training ? '<li>No Vassal for the province works</li>' : '';
   return `<div id="province-head"><b>Province ${data.province}</b>${chips}</div>
     <div id="province-seats" role="list">${tiles}</div>
     <div id="province-table"><table><thead><tr><th>Town</th><th>Steward</th><th>Villagers</th><th>Focus</th><th>Status</th><th>At</th><th></th></tr></thead>

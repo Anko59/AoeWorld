@@ -210,8 +210,8 @@ fn a_governor_gives_the_villagers_without_a_place_another_steward() {
     }
 }
 
-/// Six Stewards are what a Governor plans a province with. They do not keep it
-/// from staffing a seventh Town Center for villagers nobody has a place for.
+/// Even above its settlement target a Governor staffs a seventh Town Center
+/// for villagers nobody has a place for.
 #[test]
 fn a_governor_with_six_full_stewards_appoints_another() {
     let (mut w, first) = province_one_with_resources(2_000);
@@ -220,7 +220,7 @@ fn a_governor_with_six_full_stewards_appoints_another() {
         let town = town_center_at(&mut w, x, y);
         stewards.push(seated_steward(&mut w, town));
     }
-    assert_eq!(stewards.len(), GOVERNOR_STEWARDS);
+    assert_eq!(stewards.len(), 6);
     let spare = town_center_at(&mut w, 100, 180);
     let governor = governor_at(&mut w, first);
     crowd(&mut w, 100, &stewards);

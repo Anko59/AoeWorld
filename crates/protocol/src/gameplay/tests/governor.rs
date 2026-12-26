@@ -102,10 +102,18 @@ fn a_governor_report_belongs_to_a_governor_and_stays_within_its_capacity() {
         encode_server(&msg(&b)).is_ok(),
         "hand-trained extras are reported, not dropped"
     );
-    b.garrison[0].governor.as_mut().unwrap().capacity = 7;
+    let large = b.garrison[0].governor.as_mut().unwrap();
+    large.capacity = 12;
+    large.vassals = 6;
+    let message = msg(&b);
+    assert_eq!(
+        decode_server(&encode_server(&message).unwrap()).unwrap(),
+        message
+    );
+    b.garrison[0].governor.as_mut().unwrap().capacity = 13;
     assert!(
         encode_server(&msg(&b)).is_err(),
-        "a province never calls for more than six seats"
+        "no atlas province can hold thirteen districts"
     );
     b.garrison[0].governor.as_mut().unwrap().capacity = 6;
     b.garrison[0].kind = UnitKind::Steward;
