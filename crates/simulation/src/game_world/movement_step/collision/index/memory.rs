@@ -16,7 +16,7 @@ impl CollisionIndex {
             + self
                 .stamps
                 .iter()
-                .map(|s| s.0.capacity() * size_of::<u64>())
+                .map(super::Stamps::storage_bytes)
                 .sum::<usize>()
     }
 }
