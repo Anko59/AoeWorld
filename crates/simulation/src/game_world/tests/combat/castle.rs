@@ -263,3 +263,30 @@ fn owner_load_prices_friendly_fire_without_crediting_a_kill() {
         assert_eq!(w.owner_load(me).kills, 0);
     }
 }
+
+#[test]
+fn a_mangonel_struck_at_its_feet_still_fires_at_the_enemies_it_can_reach() {
+    let mut w = castle();
+    let mangonel = w
+        .spawn_kind(PlayerId(0), UnitKind::Mangonel, at(100, 100))
+        .unwrap();
+    let militia = w.spawn_militia(PlayerId(1), at(101, 100)).unwrap();
+    w.issue_attack(PlayerId(1), militia, mangonel).unwrap();
+    // It answers the blow, but the striker is inside three tiles.
+    ticks_until(&mut w, 60, |w| {
+        w.unit(mangonel).unwrap().attack_target == Some(militia)
+    });
+    let far = w
+        .spawn_kind(PlayerId(1), UnitKind::Knight, at(100, 105))
+        .unwrap();
+    let index = w.lookup[&far];
+    w.units[index].state.stance = aoe_core::CombatStance::NoAttack;
+    let full = w.unit(far).unwrap().hp;
+    // The Militia needs thirteen blows, about 26 s, to break the Mangonel.
+    advance(&mut w, 200);
+    assert!(w.unit(mangonel).unwrap().hp > 0);
+    assert!(
+        w.unit(far).is_none_or(|u| u.hp < full),
+        "the Mangonel never fired at the Knight five tiles away"
+    );
+}
