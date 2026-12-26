@@ -378,13 +378,14 @@ impl GameWorld {
             let distance = self
                 .attack_goal(attacker.target, unit.player)
                 .map_or(0, |goal| goal.distance_squared(unit.position).isqrt());
-            let left = distance - self.marched_closer(&unit, attacker.target, strides);
-            let walk = self.closing_ticks(&unit, attacker.target, left.max(0), range);
+            let (mine, theirs) = self.marched_closer(&unit, attacker.target, strides);
+            let left = (distance - mine - theirs).max(0);
+            let walk = self.closing_ticks(&unit, attacker.target, left, range);
             if distance > range + i64::from(CONTACT_TILES * aoe_core::FIXED_SUBUNITS_PER_TILE) {
                 self.route_metrics.held_approaches += 1;
             }
             member.from = now + walk;
-            member.way = self.own_way(&unit, attacker.target, distance, range);
+            member.way = mine + self.own_way(&unit, attacker.target, left, range);
             let period = self.strike_period(&unit);
             let ready = self.weapon_ready_tick(index);
             member.charge = period.saturating_sub(ready.saturating_sub(member.from));
