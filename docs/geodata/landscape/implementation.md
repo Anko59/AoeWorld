@@ -85,7 +85,7 @@ reserved cells.
 
 ### Mountains
 
-Cliffs are relief, part of the physical base terrain, and depend on the
+Contour cliffs are part of the physical base terrain and depend on the
 relief; the only non-geographic input is the reserved start area. The
 starting glade uses geography and the central start position; its connector
 also uses the procedural forest seed to reach that forest layout's hub.
@@ -93,9 +93,9 @@ Cliff exclusion depends only on whether any tile in the cell is reserved.
 Pass noise and sprite variants use the geography key and world cell
 coordinates, never the procedural seed. The model is the Age of
 Empires II one, because that is the art the pack has: a cliff is a row of
-pieces, each a three-by-three tile cell of impassable ground (`SurfaceKind::
-Cliff`) that carries one cliff sprite as a `Cliff` decoration on its centre
-tile. The terrain mesh keeps its real heights; no height step is invented.
+pieces, each a three-by-three tile cell of impassable ground
+(`SurfaceKind::CliffLedge`) with a `Cliff` decoration on its centre tile.
+The mesh meets the uppermost crossed contour at the ledge.
 
 A cell of the world-anchored three-tile lattice is a cliff piece when all of
 these hold, evaluated from the four corner heights of the cell in game
@@ -124,6 +124,28 @@ Tests bound cliff coverage to 1–12% on the 768-tile alpine fixture (grades
 up to 22%). At least 99.9% of passable ground belongs to one four-connected
 region reaching all four edges, with remaining pockets at most 36 tiles;
 the same connectivity bounds hold around an isolated cone and hollow.
+
+On the whole world, a level at 1,000:1 spans a kilometre and even the
+Himalayas can fall below the first contour. The composed surface recovers
+fractional height from the four land tiles meeting at each vertex. Three
+rotated noise fields fold along their midlines to form ridges and spurs.
+Their strength rises between 850 and 2,200 m and fades within six tiles
+of water. Water and its first ring of banks keep their source corners.
+The lift ranges from zero in valleys to eight levels at peaks. Existing
+loose-rock footprints on raised ground carry up to two more levels of
+exposed cliff face. The faces use the same vertices where footprints join.
+
+Drawing, picking and province seat selection see the shaped surface. The
+geographic sample still drives climate and drainage. Movement and combat
+keep the source centre level, and every new ledge is already blocked by
+rock. Source-backed worlds include the relief rule in their content hash,
+so both navigation and the province atlas are baked with the new surface.
+
+Summits and their mountains are described with [their art](../../assets/landscape.md#mountains-and-the-cliffs-of-the-ground).
+On the world map a tile counts higher by 35% of its height over the shaped land
+around it (at most 1.5 km) and lower in a valley, so snow follows the ridges; a
+fall of 1 km inside a tile is bare rock. Level ground has a snow line up to
+1.5 km higher where that line is above the one at 46°: such plateaux are dry.
 
 Snow and bare rock follow an estimated warmest-month temperature, not biome
 cells. Packages carry no temperature or precipitation field (a climate source

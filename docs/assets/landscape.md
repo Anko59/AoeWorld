@@ -148,6 +148,24 @@ Each owns a directory group and terrain slot 12 to 15; a pack without the sheet
 draws dry grass, sand, grass and grass. Snow, rock and highland bands never take
 them.
 
+## Mountains and the cliffs of the ground
+
+A summit is the highest shaped corner within six tiles that rises 400 m, or
+2.5 km on the world map, over the lowest one (`terrain/relief/peaks.rs`). A
+mountain stands there and blocks five by five tiles, where all of them are dry,
+open, unreserved ground without a resource or a wood. Two mountains leave at
+least three tiles between them.
+
+A `Mountain` decoration draws one of the eleven DE mountains (units 310, 311,
+744, 745 and 1041 to 1047; `n_mountain_01` to `11`) with its foot on the
+summit tile. The ground there chooses: full snow (9 to 11), snow-capped rock
+(6 to 8), red desert rock (3, 4) or green rock (1, 2, 5). Cliff walls use the
+sheet of the ground above them: snow (unit 1858), sand and cracked desert
+(1849), otherwise the default cliff (264). The three sheets share their slots
+and outlines, so one set of crops serves them all. A rock pile on snow is a
+`SnowStone` and draws unit 2734. A pack without these units keeps the default
+cliff and draws no mountain.
+
 ## Snow ground
 
 Snow (scene material 7) draws optional soft ground 15026 as authored, including

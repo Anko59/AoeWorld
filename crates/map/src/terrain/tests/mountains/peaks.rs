@@ -1,0 +1,89 @@
+//! The drawn mountains of the world map: where they stand, what they block and
+//! what the snow around them does.
+use super::*;
+use crate::{CHUNK_TILES, DecorationFamily, GroundMaterial};
+
+/// A range as high as the Himalaya at a tropical or an alpine latitude.
+fn range(height: impl Fn(i32, i32) -> i32) -> MapChunkGenerator {
+    let mut terrain = relief(1, 13, height);
+    terrain.width_tiles = 192;
+    Arc::make_mut(terrain.elevation.as_mut().unwrap()).compression = Ratio::new(1_000, 1).unwrap();
+    terrain.with_world_latitudes()
+}
+
+fn mountains(generator: &MapChunkGenerator) -> Vec<(TileCoord, u8)> {
+    let side = generator.width_tiles / CHUNK_TILES;
+    (0..side * side)
+        .flat_map(|at| {
+            generator
+                .landscape_chunk_with_cancel(at % side, at / side, &|| false)
+                .unwrap()
+                .decorations
+        })
+        .filter(|d| d.family == DecorationFamily::Mountain)
+        .map(|d| (d.tile, d.variant))
+        .collect()
+}
+
+#[test]
+fn mountains_stand_apart_on_the_summits_and_block_their_feet() {
+    let generator = range(|_, _| 5_000);
+    let found = mountains(&generator);
+    assert!(found.len() >= 4, "{} mountains", found.len());
+    for (i, &(at, piece)) in found.iter().enumerate() {
+        assert!(piece < 11);
+        for &(other, _) in &found[..i] {
+            let apart = (at.x - other.x).abs().max((at.y - other.y).abs());
+            assert!(apart >= 8, "{at:?} and {other:?} leave no way between them");
+        }
+        let top = generator.shaped_height(at.x, at.y, &|| false).unwrap();
+        for dy in -2..=2 {
+            for dx in -2..=2 {
+                let foot = TileCoord::new(at.x + dx, at.y + dy);
+                let tile = generator.tile_at(foot).expect("in bounds");
+                assert!(!tile.passable, "{foot:?} under {at:?}");
+                assert!(generator.shaped_height(foot.x, foot.y, &|| false).unwrap() <= top);
+            }
+        }
+    }
+}
+
+#[test]
+fn lowlands_carry_no_ridges_and_no_mountains() {
+    let generator = range(|_, _| 400);
+    assert!(mountains(&generator).is_empty());
+    let at = TileCoord::new(90, 90);
+    assert_eq!(
+        generator.shaped_height(at.x, at.y, &|| false),
+        Ok(Some(40_000))
+    );
+}
+
+#[test]
+fn snow_lies_on_the_crests_of_a_high_plateau_and_leaves_its_valleys() {
+    let generator = range(|_, _| 5_000);
+    // Summed height over the land around, and tiles: snowy, then open or rock.
+    let mut land = [(0_i64, 0_i64); 2];
+    for cy in 1..5 {
+        for cx in 1..5 {
+            let chunk = generator
+                .landscape_chunk_with_cancel(cx, cy, &|| false)
+                .unwrap();
+            for tile in &chunk.tiles {
+                let height = |dx: i32, dy: i32| {
+                    generator
+                        .shaped_height(tile.tile.x + dx, tile.tile.y + dy, &|| false)
+                        .unwrap()
+                        .unwrap()
+                };
+                let around = height(8, 0) + height(-8, 0) + height(0, 8) + height(0, -8);
+                let bare = usize::from(tile.terrain.material != GroundMaterial::Snow);
+                land[bare].0 += height(0, 0) - around / 4;
+                land[bare].1 += 1;
+            }
+        }
+    }
+    let [(snowy, snow), (open, bare)] = land;
+    assert!(snow > 500 && bare > 500, "{snow} snowy, {bare} bare");
+    assert!(snowy / snow > open / bare + 50_000, "{land:?}");
+}

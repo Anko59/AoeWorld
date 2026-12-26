@@ -9,11 +9,27 @@ use super::{MapChunkGenerator, landscape};
 use crate::{EnvironmentPageError, Ratio};
 use aoe_core::TileCoord;
 
+pub(in crate::terrain) const MAX_UPLIFT: u8 = 8;
+pub(in crate::terrain) const MAX_OUTCROP: u8 = 2;
+
+impl crate::MapRequest {
+    /// Conservative ceiling for culling terrain. Only sourced world maps can
+    /// lift the mesh above the highest sampled or modelled water level.
+    pub fn maximum_surface_level(self, source_max: i16) -> i16 {
+        if self.is_whole_world() {
+            source_max.saturating_add(i16::from(MAX_UPLIFT + MAX_OUTCROP))
+        } else {
+            source_max
+        }
+    }
+}
+
 mod cover;
 pub(crate) use cover::Cover;
 pub(in crate::terrain) use cover::Latitudes;
 mod peaks;
 pub(crate) use peaks::mountain_piece;
+pub(in crate::terrain) use peaks::{ALPINE_CM, FOOTHILLS_CM, ridge, ridge_strength};
 mod rocks;
 pub(crate) use rocks::{MAX_ROCK_PER_THOUSAND, SCREE_REACH};
 

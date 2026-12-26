@@ -21,6 +21,10 @@ struct Entry {
     reserved: Option<bool>,
     reservations: Option<Reservations>,
     shore: Option<Shore>,
+    /// Extra height at the northwest corner, before exposed rock faces.
+    uplift: Option<u8>,
+    /// Distance from that corner's column to water along this row.
+    dry_span: Option<u8>,
 }
 
 /// One 192-tile cell and its wildness.
@@ -481,6 +485,9 @@ mod cache;
 mod cover;
 #[path = "memo/fishing.rs"]
 mod fishing;
+#[path = "memo/mountains.rs"]
+mod mountains;
+pub(super) use mountains::raise_outcrop;
 #[path = "memo/shore.rs"]
 mod shore;
 pub(super) use shore::Shore;

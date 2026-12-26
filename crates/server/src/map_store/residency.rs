@@ -129,7 +129,7 @@ impl PageResidency {
             root,
             entries,
             cache: Mutex::new(PageCache::default()),
-            height_bounds: heights.levels(package.request.compression),
+            height_bounds: heights.levels(package.request),
             hydrology,
             verified_page_loads: AtomicU64::new(0),
         }))
