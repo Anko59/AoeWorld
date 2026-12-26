@@ -245,3 +245,36 @@ fn a_miner_does_not_walk_off_to_another_field() {
     let (mut world, worker, mut task) = spent_worksite(ResourceKind::Gold);
     assert!(!world.resume_resource(worker, &mut task));
 }
+
+/// Work kept from an emptied tree shortens an unseen trip. In view a cutter
+/// with ten pieces of it took one a tick.
+#[test]
+fn kept_work_is_no_burst_of_wood_when_somebody_looks() {
+    let (mut w, node) = resource_mainland();
+    let at = TileCoord::new(node.tile.x - 4, node.tile.y);
+    let id = w
+        .spawn_villager(PlayerId(0), position(at).unwrap())
+        .unwrap();
+    w.issue_gather(PlayerId(0), id, node.id).unwrap();
+    let works = |w: &GameWorld| {
+        let task = w.economy.gatherers.get(&id);
+        task.is_some_and(|task| task.phase == GatherPhase::Gathering)
+    };
+    for _ in 0..60 * w.config.tick_hz {
+        w.advance();
+        if works(&w) {
+            break;
+        }
+    }
+    assert!(works(&w), "the villager never began");
+    let in_hand = |w: &GameWorld| w.unit(id).unwrap().carried.map_or(0, |load| load.amount);
+    let before = in_hand(&w);
+    let kept = 8 * u64::from(w.config.tick_hz) * 1_000_000;
+    let gatherers = &mut w.economy.gatherers;
+    gatherers.update_progress(&id, |task| task.credits = kept);
+    for _ in 0..5 * w.config.tick_hz {
+        w.advance();
+    }
+    let cut = in_hand(&w) - before;
+    assert!(cut <= 3, "{cut} pieces in five seconds");
+}
