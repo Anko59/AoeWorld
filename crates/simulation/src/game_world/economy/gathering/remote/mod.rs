@@ -204,9 +204,17 @@ impl GameWorld {
                 return;
             }
             // Finish the paid trip before switching to a newly built camp.
-            // A changed drop-off invalidates the site's cached answer.
+            // A changed drop-off invalidates the site's cached answer, a wall
+            // across the way to it the answer itself.
             let site = destination::trip_site(&trip.unit, tile, kind, fish);
-            if self.economy.trip_dropoffs.get(trip.unit.player, site) != Some(Some(trip.dropoff)) {
+            let kept = self.economy.trip_dropoffs.get(trip.unit.player, site);
+            let stands = kept == Some(Some(trip.dropoff))
+                && self
+                    .economy
+                    .buildings
+                    .get(&trip.dropoff)
+                    .is_some_and(|b| self.trip_way_proved(&trip.unit, b.footprint));
+            if !stands {
                 self.economy
                     .gatherers
                     .update_progress(&id, |task| task.remote = None);

@@ -214,6 +214,10 @@ impl GameWorld {
         counters.insert("awaiting_post".to_owned(), routes.awaiting_post);
         counters.insert("overflow_places".to_owned(), self.group_work.overflowed());
         counters.insert("departure_delay".to_owned(), routes.departure_delay);
+        counters.insert(
+            "trip_dropoffs_passed".to_owned(),
+            routes.trip_dropoffs_passed,
+        );
         counters.insert("shared_prospects".to_owned(), routes.shared_prospects);
         counters.insert(
             "deferred_castle_zones".to_owned(),
