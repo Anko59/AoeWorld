@@ -94,7 +94,7 @@ def test_ranked_games_leave_places_for_the_mutators_at_work(monkeypatch):
         busy.basics = lambda: True
         busy.league = SimpleNamespace(next_trial=lambda running: None, next_game=lambda running, big: {"purpose": "league"})
         busy.start = lambda spec, busy=busy: busy.games.append((SimpleNamespace(spec=spec), None))
-        busy.launch({"mutators": 0, "large": 1})
+        busy.launch({"mutators": 0})
         assert len(busy.games) == ranked
 
 
@@ -179,7 +179,7 @@ def test_short_games_never_tell_all_and_then_longer_ones_are_played():
         plans = [chance.sample(["a", "b", "c", "d"] * 5, 20) for _ in range(count)]
         told = pick.Estimate([{"stage": "ffa20", "series": None, "seats": s, "fitness": [0.2 + 0.01 * (n == "a") for n in s], "game_minutes": minutes}
                               for s in plans], "abcd")
-        found = {int(k[6:]): v for k, v in pick.gains(told, "abcd", told.draws(), random.Random(1)).items() if k.startswith("ffa20") and not pick.saved(k)}
+        found = {int(k[6:]): v for k, v in pick.gains(told, "abcd", told.draws(), random.Random(1)).items() if k.startswith("ffa20") and not pick.form(k)}
         apart = [d[0] - d[1] for d in told.draws(2000)]
         return statistics.pstdev(apart), max(found, key=found.get)
 

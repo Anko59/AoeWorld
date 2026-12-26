@@ -153,7 +153,7 @@ class Game:
         environment["XDG_RUNTIME_DIR"] = f"/run/user/{os.getuid()}"
         self.memory, self.frozen = 0, None
         self.process = subprocess.Popen(
-            capped(self.scope, stage["memory"]) + command, stdout=self.log, stderr=self.log, env=environment, start_new_session=True
+            capped(self.scope, spec["arena"].get("memory", stage["memory"])) + command, stdout=self.log, stderr=self.log, env=environment, start_new_session=True
         )
 
     def done(self):
@@ -393,6 +393,7 @@ def summary(spec, line, wall, began):
         "game_minutes": round(result["ended_at_tick"] / TICK_HZ / 60 - begun, 1),
         "from_minute": begun,  # 0: from scratch
         **({"players": [seat["player"] for seat in programs["seats"]]} if begun else {}),
+        "wide": bool(spec["arena"].get("wide")),
         "planned": spec.get("minutes"),
         "wall_seconds": wall,
         "began_at": began,
