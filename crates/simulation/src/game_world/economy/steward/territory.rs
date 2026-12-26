@@ -1,9 +1,12 @@
 //! Steward land ownership follows walking costs. Water work keeps its own
 //! shoreline service area so a land barrier does not strand fishing boats.
 mod labels;
+use super::super::placement::perimeter;
 use super::{Home, STEWARD_RULES};
+use crate::game_world::NoWay;
 use crate::{GameWorld, UnitKind};
 use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, PlayerId, TileCoord, TileRect, WorldPosition};
+use aoe_map::LandBucket;
 use labels::Labels;
 use std::sync::Arc;
 
@@ -330,6 +333,36 @@ impl Home {
 }
 
 impl GameWorld {
+    /// Can `worker` walk to a tile beside `target`? A town somebody watches reads
+    /// the labels of its land. Any other keeps none and asks the land itself,
+    /// once in a visit for two pieces of ground. It used to send the order: most
+    /// orders for a building were refused, one for every place around a
+    /// villager shut in.
+    pub(super) fn steward_can_walk(
+        &self,
+        worker: EntityId,
+        target: TileRect,
+        home: &Home,
+        none: &mut NoWay,
+    ) -> bool {
+        let Some(unit) = self.unit(worker) else {
+            return true;
+        };
+        let at = unit.position.tile_floor();
+        if home.regions.is_some() || target.contains(at) {
+            return home.connects(at, target);
+        }
+        let Some(bucket) = LandBucket::for_radius(unit.kind.collision_radius()) else {
+            return true;
+        };
+        let from = self.route_origin(unit.kind, unit.position).tile_floor();
+        let mut contacts = perimeter(target);
+        contacts.retain(|&tile| self.tile_passable(tile));
+        // A map that cannot be read refuses the order as well.
+        self.land_reachable_noted(unit.player, bucket, from, &contacts, none)
+            .unwrap_or(false)
+    }
+
     /// Labels every domain of this pass whose labels are stale, each on its
     /// own task: labels are a pure function of the domain's walking zone, and
     /// zones change only before the pass (`refresh_steward_walk`), so a visit
