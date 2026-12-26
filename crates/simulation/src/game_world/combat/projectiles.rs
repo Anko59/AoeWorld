@@ -173,14 +173,8 @@ impl GameWorld {
             .then(|| self.building(attacker).map(|b| b.kind))
             .flatten();
         let native = source
-            .filter(|kind| kind.is_imported())
-            .and_then(|kind| self.imported_unit_stats(player, kind))
-            .and_then(|unit| Some((unit.projectile?, unit.combat.attack_kind)))
-            .or_else(|| {
-                let kind = building.filter(|kind| kind.is_imported())?;
-                let row = self.imported_building_stats(player, kind)?;
-                Some((row.projectile?, row.baseline.attack?.kind))
-            });
+            .and_then(|kind| self.unit_projectile(player, kind))
+            .or_else(|| self.building_projectile(player, building?));
         let speed = native.map_or_else(
             || {
                 source.and_then(dat_projectile).map_or(
@@ -222,7 +216,9 @@ impl GameWorld {
             .map(|(projectile, kind)| (projectile.id, kind, researched))
             .or_else(|| {
                 let source = source?;
-                self.stock_unit_effects(player, source)
+                let terms = self.damage_effects(player, source, researched);
+                let (effects, researched) = (terms.changes, terms.researched);
+                effects
                     .iter()
                     .any(|effect| {
                         researched & effect.tech.bit() != 0

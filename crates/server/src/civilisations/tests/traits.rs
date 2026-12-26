@@ -174,7 +174,6 @@ const WITHOUT_CARD: &[(&str, &str)] = &[
         "Berbers: Kasbah",
         "engine flag 52 and allied Castle work rate",
     ),
-    ("Malay: Thalassocracy", "Dock replacement by Harbor (op 3)"),
     (
         "Vietnamese: Paper Money",
         "engine flag 15: lumber income in gold",

@@ -253,7 +253,7 @@ fn snapshot() -> GameplayServerMessage {
             age: aoe_protocol::Age::Dark,
             researched: 0,
             recent_deliveries: [0; 4],
-            unit_counts: [0; aoe_protocol::UnitKind::ALL.len()],
+            unit_counts: [0; aoe_protocol::UnitKind::COUNT],
             held_tiles: 0,
             held_share_ppm: 0,
             food_upkeep_per_minute: 0,
@@ -341,8 +341,9 @@ fn the_upkeep_rate_and_shortage_have_a_pinned_wire_form() {
     let mut expected = browser_bytes();
     expected[13] = 100;
     // The census follows three market prices and four delivery counters.
-    expected[17 + 7 + UnitKind::Scout as usize] = 100;
+    expected.splice(24..25, [1, UnitKind::Scout as u8, 100]);
     let economy_end = 17
+        + 2
         + hex(include_str!(
             "../../../browser/tests/wire/player-economy-tail.hex"
         ))

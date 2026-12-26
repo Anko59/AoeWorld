@@ -10,6 +10,7 @@ export function army_bind(quote, raise, cancel) { window.aoeNavigation?.producti
 export function army_armed() { return window.aoeNavigation?.production?.armed() ?? false; }
 export function army_placed(x, y, inside) { window.aoeNavigation?.production?.placed(x, y, inside); }
 export function army_orders(orders) { window.aoeNavigation?.production?.orders(orders); }
+export function army_units(classes, rows) { window.aoeNavigation?.production?.units(classes, rows); }
 export function army_answered(sequence, ok) { window.aoeNavigation?.production?.answered(sequence, ok); }
 ")]
 extern "C" {
@@ -17,20 +18,56 @@ extern "C" {
     fn army_armed() -> bool;
     fn army_placed(x: f64, y: f64, inside: bool);
     fn army_orders(orders: &js_sys::Array);
+    fn army_units(classes: &js_sys::Array, rows: &[f64]);
     fn army_answered(sequence: f64, ok: bool);
+}
+
+/// The units of the menu as `[code, heading, availability]` rows, sorted by
+/// heading. Classes with the same label share one heading.
+pub(super) fn menu(units: &[(UnitKind, u8)]) -> (Vec<&'static str>, Vec<[u16; 3]>) {
+    let mut sorted: Vec<_> = units
+        .iter()
+        .map(|&(kind, code)| (crate::building_ui::content::unit_class(kind), kind, code))
+        .collect();
+    sorted.sort_by_key(|row| row.0.menu_order());
+    let mut labels = Vec::new();
+    let mut rows = Vec::with_capacity(units.len());
+    for (class, kind, code) in sorted {
+        if labels.last().copied() != Some(class.label()) {
+            labels.push(class.label());
+        }
+        rows.push([kind as u16, (labels.len() - 1) as u16, u16::from(code)]);
+    }
+    (labels, rows)
+}
+
+/// Hands the page every unit the player's buildings train now.
+pub(crate) fn offer(client: &Client) {
+    let units = super::super::commerce::offered(client);
+    let (labels, rows) = menu(&units);
+    let labels = labels.into_iter().map(wasm_bindgen::JsValue::from_str);
+    let rows: Vec<f64> = rows.into_iter().flatten().map(f64::from).collect();
+    army_units(&labels.collect(), &rows);
 }
 
 /// What the player trains now of the line of a kind chosen earlier: his own
 /// upgrades change it, and so does a new match that lacks those of the last.
 fn current(kind: UnitKind, researched: u128) -> UnitKind {
-    use aoe_simulation::UnitKind as Known;
-    let Some(known) = Known::from_code(kind as u16) else {
-        return kind;
-    };
-    let last = known.upgraded(u128::MAX);
-    let mut line = Known::ALL.into_iter();
-    let first = line.find(|k| k.required_tech().is_none() && k.upgraded(u128::MAX) == last);
-    UnitKind::from_code(first.unwrap_or(known).upgraded(researched) as u16).unwrap_or(kind)
+    use crate::building_ui::content;
+    // A Castle and a Krepost share a line but train distinct actors. Follow
+    // the selected actor's own upgrades before considering a saved mix from
+    // a match in which the player had already researched a later rank.
+    let rank = content::current(kind, researched);
+    let code = aoe_simulation::UnitKind::CODES[rank as usize];
+    if content::menu_rules().unit(code).is_some_and(|row| {
+        row.sites
+            .iter()
+            .any(|site| row.trainable_at(site.building, researched))
+    }) {
+        rank
+    } else {
+        content::current(content::line(kind), researched)
+    }
 }
 
 /// The men of each kind for `total` and the parts the page shows. Two kinds

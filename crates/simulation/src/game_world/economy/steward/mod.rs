@@ -20,8 +20,8 @@ mod status;
 mod territory;
 mod watchdog;
 pub(crate) use manager::IdleClock;
-pub(crate) use rules::ERRANDS;
 use rules::Errand;
+pub(crate) use rules::{ERRANDS, ORDER_REFUSALS};
 pub use rules::{STEWARD_RULES, STEWARD_SPANS, StewardRules, StewardSettings, StewardWork};
 pub use status::{StewardStatus, StewardWait};
 pub use watchdog::STEWARD_STALL_SECONDS;
@@ -60,6 +60,8 @@ pub(crate) struct Home {
     pub(crate) visit_by: u64,
     /// Next broad review. A workforce change may call for hiring sooner.
     pub(in crate::game_world) council_at: u64,
+    /// The wood in store that brings it forward: a building waits for it.
+    wood_for: Option<u32>,
     /// Next common retry for unemployed villagers, and whether the
     /// treasury could not buy a field when they last tried.
     labour: Option<(u64, bool)>,
@@ -194,6 +196,7 @@ impl GameWorld {
                 rebalance_after: 0,
                 visit_by: 0,
                 council_at: 0,
+                wood_for: None,
                 labour: None,
                 rebalance_cursor: None,
                 assigned_at: BTreeMap::new(),

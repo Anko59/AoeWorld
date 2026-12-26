@@ -13,7 +13,7 @@ fn dark_players_cannot_claim_feudal_techs_and_wheelbarrow_loads_round_trip() {
         age: Age::Dark,
         researched: Tech::DoubleBitAxe.bit(),
         recent_deliveries: [0; 4],
-        unit_counts: [0; aoe_protocol::UnitKind::ALL.len()],
+        unit_counts: [0; aoe_protocol::UnitKind::COUNT],
         held_tiles: 0,
         held_share_ppm: 0,
         food_upkeep_per_minute: 0,

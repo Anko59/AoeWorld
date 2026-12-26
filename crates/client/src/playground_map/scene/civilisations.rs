@@ -109,9 +109,8 @@ impl Bindings {
 
 fn bind(state: &GameplayUnitState, rows: &CivilisationArt) -> Option<Binding> {
     let roster = crate::building_ui::content::native_roster()?;
-    let (art, speed) = if state.kind.is_imported() {
-        let kind = aoe_simulation::UnitKind::from_code(state.kind as u16)?;
-        let unit = roster.unit(state.player, kind)?;
+    let kind = aoe_simulation::UnitKind::from_code(state.kind as u16)?;
+    let (art, speed) = if let Some(unit) = roster.unit(state.player, kind) {
         let art = roster
             .player_civilisation(state.player)
             .and_then(|civ| rows.unit(civ, unit.native_id))
@@ -180,7 +179,7 @@ pub(super) fn unit(
             (tick - start.0 as f64).max(0.0) / hz,
             false,
         )
-    } else if state.task == UnitTask::Attacking && !state.kind.is_imported() {
+    } else if state.task == UnitTask::Attacking && manager_role(state.kind).is_some() {
         // A hero's swing is not an imported unit's timed native action: loop it.
         (art.attack.or(art.idle), clock, true)
     } else if matches!(
@@ -206,12 +205,8 @@ fn building_art(
         return None;
     }
     let roster = crate::building_ui::content::native_roster()?;
-    let imported = if kind.is_imported() {
-        let kind = aoe_simulation::BuildingKind::from_code(kind as u8)?;
-        Some(roster.building(player, kind)?.native_id)
-    } else {
-        None
-    };
+    let code = aoe_simulation::BuildingKind::from_code(kind as u8)?;
+    let imported = roster.building(player, code).map(|row| row.native_id);
     let rows = civilisation_art()?;
     let index = building_binding(&rows, roster.player_civilisation(player), imported, stock)?;
     Some((rows, index))
@@ -243,7 +238,7 @@ fn picture_key(player: aoe_core::PlayerId, kind: BuildingKind, stock: Option<i32
     building_art(player, kind, stock)
         .and_then(|(catalogue, index)| catalogue.buildings[index].idle)
         .map_or_else(
-            || stock.filter(|_| !kind.is_imported()).unwrap_or(-1),
+            || stock.filter(|_| kind.identity().is_some()).unwrap_or(-1),
             crate::game_assets::civilisation_thumbnail_key,
         )
 }

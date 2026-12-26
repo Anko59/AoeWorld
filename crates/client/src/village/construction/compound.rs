@@ -116,9 +116,15 @@ pub(super) fn kind_of(code: u8) -> Option<BuildingKind> {
 
 /// How a building stands in a camp; none for one that has no place in it.
 pub(super) fn shape(code: u8) -> Option<CampShape> {
+    let kind = aoe_simulation::BuildingKind::from_code(code)?;
+    let menu = building_ui::content::menu_rules();
+    let entry = menu.building(kind)?;
+    if entry.shoreline || !entry.buildable {
+        return None;
+    }
     Some(CampShape {
         size: size(kind_of(code)?),
-        piece: aoe_simulation::BuildingKind::from_code(code)?.camp_piece()?,
+        piece: kind.camp_piece()?,
     })
 }
 
@@ -304,7 +310,7 @@ pub(in super::super) fn arm_own(client: &mut Client, index: usize) {
 fn arm_sites(client: &mut Client, mut sites: Vec<CampSite>) {
     let players = &client.village.players;
     let player = players.iter().find(|p| p.player == owner(client));
-    let Some(age) = player.map(|p| p.age) else {
+    let Some((age, researched)) = player.map(|p| (p.age, p.researched)) else {
         return;
     };
     if !allows_land_placement(client) {
@@ -312,8 +318,9 @@ fn arm_sites(client: &mut Client, mut sites: Vec<CampSite>) {
     }
     let (completed, all) = (completed(client), sites.len());
     sites.retain(|site| {
-        kind_of(site.kind)
-            .is_some_and(|kind| building_ui::availability::unlocked(kind, completed, age))
+        kind_of(site.kind).is_some_and(|kind| {
+            building_ui::availability::unlocked(kind, completed, age, researched)
+        })
     });
     let Some(first) = sites.first().and_then(|site| kind_of(site.kind)) else {
         return;

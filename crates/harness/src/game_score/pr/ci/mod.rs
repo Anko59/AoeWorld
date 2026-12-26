@@ -8,6 +8,7 @@
 //! Informational. The job fails only on a fault: the game crashed, or two runs of one game played
 //! different games. A number that moved never fails it. Everything around the game (the reference,
 //! the comment) is soft: a failure there is one line in the log.
+mod cost_range;
 pub(crate) mod join;
 mod limits;
 mod reference;

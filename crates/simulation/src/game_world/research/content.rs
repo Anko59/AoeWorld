@@ -1,11 +1,14 @@
 //! Runtime presentation data projected from the authoritative simulation tables.
-use crate::civilisation::ResearchPrerequisites;
+use crate::civilisation::{ResearchPrerequisites, TrainingSite, TriggeredUpgrade};
+mod catalogue;
+mod places;
+const WORDS: usize = UnitKind::COUNT.div_ceil(64);
 use crate::{Stockpile, UnitCombat, UnitCost, UnitKind, UnitTraining};
 
 const MAGIC: i32 = 0x414f4544;
 const BUILDING_WORDS: usize = 16;
 const TECH_WORDS: usize = 18;
-const UNIT_WORDS: usize = 22;
+const UNIT_WORDS: usize = 18;
 
 #[derive(Clone, Copy, Debug)]
 pub struct BrowserBuilding {
@@ -16,13 +19,19 @@ pub struct BrowserBuilding {
     pub age: u8,
     pub buildable: bool,
     pub requires: Option<u8>,
-    trainable: u128,
+    trainable: [u64; WORDS],
+    pub required_tech: Option<crate::Tech>,
+    pub shoreline: bool,
+    pub garrison: u8,
+    pub attack: Option<crate::BuildingAttack>,
+    pub accepts: [bool; 4],
+    pub button: u8,
     pub blocks: bool,
     pub max_hp: u16,
     pub population_support: u16,
 }
 impl BrowserBuilding {
-    pub fn imported(
+    fn from_catalogue(
         kind: crate::BuildingKind,
         row: &crate::civilisation::NativeBrowserBuilding,
     ) -> Self {
@@ -32,9 +41,15 @@ impl BrowserBuilding {
             side: i32::from(row.footprint[0]),
             depth: i32::from(row.footprint[1]),
             age: row.age as u8,
-            buildable: true,
+            buildable: row.buildable,
             requires: None,
-            trainable: 0,
+            trainable: [0; WORDS],
+            required_tech: row.required,
+            shoreline: row.shoreline,
+            garrison: row.garrison,
+            attack: row.attack,
+            accepts: row.accepts,
+            button: row.button,
             blocks: true,
             max_hp: row.hp,
             population_support: row.population_support,
@@ -42,9 +57,14 @@ impl BrowserBuilding {
     }
 
     pub fn trains(&self, kind: u16) -> bool {
+        let code = usize::from(kind);
         self.trainable
-            .checked_shr(u32::from(kind))
-            .is_some_and(|bits| bits & 1 != 0)
+            .get(code / 64)
+            .is_some_and(|bits| bits & (1 << (code % 64)) != 0)
+    }
+
+    pub fn has_training(&self) -> bool {
+        self.trainable.iter().any(|&word| word != 0)
     }
 }
 
@@ -68,12 +88,11 @@ pub struct BrowserUnit {
     pub combat: UnitCombat,
     pub age: u8,
     pub requires_tech: Option<u8>,
-    upgrades: u128,
-}
-impl BrowserUnit {
-    pub fn superseded(&self, researched: u128) -> bool {
-        self.upgrades & researched != 0
-    }
+    pub counted: Option<ResearchPrerequisites>,
+    pub sites: Vec<TrainingSite>,
+    pub class: aoe_core::UnitClass,
+    pub line: UnitKind,
+    pub buttons: Vec<(crate::BuildingKind, u8)>,
 }
 
 /// One current, bounded numeric asset. No filesystem, browser, or game state.
@@ -87,6 +106,9 @@ pub struct BrowserContent {
     pub buildings: Vec<BrowserBuilding>,
     pub techs: Vec<BrowserTech>,
     pub units: Vec<BrowserUnit>,
+    pub replacements: Vec<TriggeredUpgrade>,
+    building_upgrades: Vec<crate::civilisation::BuildingUpgrade>,
+    pub building_techs: u128,
 }
 
 fn cost(row: &[i32]) -> Stockpile {
@@ -117,7 +139,7 @@ impl BrowserContent {
             return Err("invalid game content header");
         }
         // Bound every word before constructing records. Melee armour, the
-        // absent-speed sentinel and upgrade masks can be signed.
+        // absent-speed sentinel and technology masks can be signed.
         for (index, &word) in data[4..].iter().enumerate() {
             let unit_start = buildings * BUILDING_WORDS + techs * TECH_WORDS;
             let building = index < buildings * BUILDING_WORDS;
@@ -125,15 +147,10 @@ impl BrowserContent {
                 && index < unit_start
                 && (index - buildings * BUILDING_WORDS) % TECH_WORDS >= 14;
             let signed = tech_mask
-                || (index >= unit_start
-                    && matches!((index - unit_start) % UNIT_WORDS, 4 | 7 | 18..=21));
+                || (index >= unit_start && matches!((index - unit_start) % UNIT_WORDS, 4 | 7));
             let training_low = building && matches!(index % BUILDING_WORDS, 10 | 11);
             let training_high = building && index % BUILDING_WORDS == 12;
-            // The high upgrade-mask word carries technology bits 32..63.
-            let upgrades_high = index >= unit_start && (index - unit_start) % UNIT_WORDS == 19;
-            let valid = if upgrades_high {
-                word >= 0
-            } else if training_high {
+            let valid = if training_high {
                 word >= 0 && word < (1 << (units - 64))
             } else if training_low {
                 true
@@ -146,6 +163,9 @@ impl BrowserContent {
         }
         let mut offset = 4;
         let mut result = Self {
+            replacements: Vec::new(),
+            building_upgrades: Vec::new(),
+            building_techs: crate::civilisation::BuildingUpgrade::mask(&[]),
             buildings: Vec::with_capacity(buildings),
             techs: Vec::with_capacity(techs),
             units: Vec::with_capacity(units),
@@ -174,9 +194,18 @@ impl BrowserContent {
                 age: r[7] as u8,
                 buildable: r[8] != 0,
                 requires: optional(r[9]),
-                trainable: u128::from(r[10] as u32)
-                    | (u128::from(r[11] as u32) << 32)
-                    | (u128::from(r[12] as u32) << 64),
+                trainable: {
+                    let mut mask = [0; WORDS];
+                    mask[0] = u64::from(r[10] as u32) | (u64::from(r[11] as u32) << 32);
+                    mask[1] = u64::from(r[12] as u32);
+                    mask
+                },
+                required_tech: None,
+                accepts: crate::BUILDING_RULES[r[0] as usize].accepts,
+                button: 0,
+                shoreline: r[0] == crate::BuildingKind::Dock as i32,
+                garrison: crate::BuildingKind::CODES[r[0] as usize].garrison_capacity(),
+                attack: crate::building_combat(crate::BuildingKind::CODES[r[0] as usize]).attack,
                 blocks: r[13] != 0,
                 max_hp: r[14] as u16,
                 population_support: r[15] as u16,
@@ -252,10 +281,6 @@ impl BrowserContent {
             {
                 return Err("invalid game content unit");
             }
-            let upgrades = (0..4).fold(0_u128, |m, i| m | u128::from(r[18 + i] as u32) << (32 * i));
-            if upgrades >> crate::TECH_RULES.len() != 0 {
-                return Err("invalid game content unit");
-            }
             let c = cost(&r[11..15]);
             result.units.push(BrowserUnit {
                 combat: UnitCombat {
@@ -286,9 +311,24 @@ impl BrowserContent {
                 },
                 age: r[16] as u8,
                 requires_tech: optional(r[17]),
-                upgrades,
+                sites: result
+                    .buildings
+                    .iter()
+                    .filter(|site| site.trains(kind as u16))
+                    .map(|site| TrainingSite {
+                        building: crate::BuildingKind::CODES[site.kind as usize],
+                        seconds: r[15] as u32,
+                        required: None,
+                    })
+                    .collect(),
+                counted: None,
+                class: kind.class(kind.default_class()),
+                line: kind,
+                buttons: Vec::new(),
             });
         }
+        result.set_lines(&crate::civilisation::line_roots([]));
+        result.set_places();
         Ok(result)
     }
 

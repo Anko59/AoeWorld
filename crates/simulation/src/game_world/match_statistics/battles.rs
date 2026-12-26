@@ -1,6 +1,6 @@
 //! Impact-indexed encounters. Local membership is resolved from the existing
 //! spatial index only when a viewer asks for their selected fight.
-use super::{army, recent::Recent};
+use super::recent::Recent;
 use crate::{GameUnit, GameWorld, UnitKind};
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect};
 use serde::Serialize;
@@ -110,7 +110,7 @@ impl GameWorld {
         let civilian = |id| {
             let index = *self.lookup.get(&id)?;
             let unit = &self.units[index].state;
-            (unit.hp > 0 && army::class(unit.kind).is_none()).then_some(id)
+            (unit.hp > 0 && self.army_class(unit.player, unit.kind).is_none()).then_some(id)
         };
         let source_civilian = civilian(attacker);
         let target_civilian = civilian(target);
@@ -143,7 +143,7 @@ impl GameWorld {
             let cost = if own_loss {
                 own_value(self, viewer, kind)
             } else {
-                enemy_value(kind)
+                enemy_value(self, kind)
             };
             (cost, hp)
         });
@@ -225,7 +225,7 @@ impl GameWorld {
                 self.tick.0.saturating_sub(hit.tick.0) < 30 * u64::from(self.config.tick_hz)
             });
             if near(region.centre, unit.position.tile_floor())
-                && (army::class(unit.kind).is_some()
+                && (self.army_class(unit.player, unit.kind).is_some()
                     || recently_hit
                     || unit.attack_target.is_some()
                     || region.civilians.contains(&unit.id))
@@ -243,7 +243,7 @@ impl GameWorld {
         let (side, cost) = if unit.player == viewer {
             (&mut row.own, own_value(self, viewer, unit.kind))
         } else if !self.allied_seats(viewer, unit.player) && self.unit_visible_to(viewer, unit.id) {
-            (&mut row.enemy, enemy_value(unit.kind))
+            (&mut row.enemy, enemy_value(self, unit.kind))
         } else {
             return;
         };
@@ -257,9 +257,18 @@ pub(super) fn own_value(world: &GameWorld, owner: PlayerId, kind: UnitKind) -> u
     value(world.player_unit_training(owner, kind))
 }
 
-fn enemy_value(kind: UnitKind) -> u64 {
-    // Use standard prices so hidden rules and technology stay private.
-    value(GameWorld::unit_training(kind))
+fn enemy_value(world: &GameWorld, kind: UnitKind) -> u64 {
+    // A public baseline for this identity, independent of the victim's
+    // stockpile, team and research. Converted actors keep the same value.
+    let base = crate::civilisation::Catalogue(None).unit(kind).or_else(|| {
+        world
+            .economy
+            .civilisations
+            .iter()
+            .flatten()
+            .find_map(|seat| crate::civilisation::Catalogue(Some(&seat.rules)).unit(kind))
+    });
+    value(base.and_then(|entry| entry.combat.training))
 }
 
 fn value(training: Option<crate::UnitTraining>) -> u64 {

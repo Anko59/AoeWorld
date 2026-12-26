@@ -330,16 +330,17 @@ make game-score-pr          # by hand: the same table, played on this machine (n
 6. **The verdict.** The section's first lines say which case it is.
    - **Same game**: every `service` number is the merge base's. Nothing is judged (a cost per
      unit of service on instruction counts will be, exactly, once a run has them).
-   - **Different game: N numbers moved, M beyond their usual spread.** A deterministic game is
-     still chaotic: any change of behaviour perturbs every number a little, and one seed is
-     one sample. So a judged number (share of marches arrived, march to arrival and order to first
-     step p95, movers waiting, wait for a route, route orders stuck or expired, idle
-     villagers, resources delivered; in the staged scenarios units across the line, the crossing
-     rate, standing still in the neck, units waiting, first blow, units that only queued)
-     gets a row of the second table only when it moved beyond what it does across
-     seeds on the same code ([the usual spread](#the-usual-spread)): by more than twice its measured
-     spread, never under 5 percent, and by more than a minimum absolute move (the range it showed across
-     the seeds, and for a small count 10, for a delay 3 ticks). Better moves are held to the same tolerance.
+   - **Different game: N numbers moved, M beyond their usual spread.** A deterministic game is still
+     chaotic: any change of behaviour perturbs every number a little, and one seed is one sample. That
+     holds for the instruction total too, and the table says so under it: #2834 moved the late total by
+     +6.7 percent, and by -8.6 percent one base later (#2911). So a judged number (share of marches
+     arrived, march to arrival and order to first step p95, movers waiting, wait for a route, route orders
+     stuck or expired, idle villagers, resources delivered; in the staged scenarios units across the line,
+     the crossing rate, standing still in the neck, units waiting, first blow, units that only queued)
+     gets a row of the second table only when it moved beyond what it does across seeds on the same code
+     ([the usual spread](#the-usual-spread)): by more than twice its measured spread, never under 5
+     percent, and by more than a minimum absolute move (the range it showed across the seeds, and for a
+     small count 10, for a delay 3 ticks). Better moves are held to the same tolerance.
    - **A red stage is played again**: when a key effect of a nightly stage is worse beyond its spread,
      both sides play seeds 2 to 5 too and the middle values are compared, at the same tolerance (`ci/seeds.rs`).
    - Determinism (the same at 1 and 4 workers) and crash lines follow either way.
@@ -350,7 +351,7 @@ make game-score-pr          # by hand: the same table, played on this machine (n
    says so and the job passes.
 8. **Where it shows.** The performance comment of the pull request
    (`<!-- aoe-perf-comment -->`, one per pull request, edited in place) starts with the game
-   section: the verdict, the numbers beyond their usual spread, the full table folded, and what the
+   section: the [cost against recent pull requests](benchmark-stages.md#the-cost-against-recent-pull-requests), the verdict, the numbers beyond their usual spread, the full table folded, and what the
    run cost. The `target-performance` job writes the rest of the comment. Each of the two jobs
    writes its own part when it ends and keeps the other's part as it finds it, when that part
    is of the same run (`crates/harness/src/perf_comment/blocks.rs`): a part the other job has not

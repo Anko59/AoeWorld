@@ -7,7 +7,8 @@ impl GameWorld {
         if let Some(task) = self.economy.gatherers.get(&id)
             && let Some(trip) = &task.remote
             && let Some(&index) = self.lookup.get(&id)
-            && self.trip_holds(index, task, trip)
+            && self.trip_clock_holds(index, trip)
+            && self.trip_remaining(index, task, trip).is_some()
         {
             let load = Box::new(TimedLoad {
                 site,

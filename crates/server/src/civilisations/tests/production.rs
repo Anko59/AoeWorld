@@ -157,3 +157,82 @@ fn creation_time_effect_changes_the_live_production_queue() {
         2 * u64::from(config.tick_hz)
     );
 }
+
+mod catalogue;
+
+#[test]
+fn the_same_command_code_can_have_a_different_research_in_another_era() {
+    // An alternative last rank bypasses the project's penultimate rank.
+    let mut civ = invented(1, "Highlanders", true);
+    civ.era = "antiquity".into();
+    let mut barracks = unit(12, "Drill hall", 1, None, None);
+    barracks.kind = TreeKind::Building;
+    barracks.building = None;
+    civ.tree.push(barracks);
+    let mut hall = row(1200);
+    hall.unit_class = 3;
+    hall.locations.truncate(1);
+    hall.locations[0].building = 118;
+    civ.objects.insert(12, hall);
+    for mut node in [
+        unit(77, "Blade", 3, None, None),
+        unit(567, "Veteran blade", 4, Some(77), Some(1401)),
+    ] {
+        node.building = Some(12);
+        let mut soldier = row(70);
+        soldier.unit_class = 6;
+        soldier.locations.retain(|l| l.building == 12);
+        civ.objects.insert(node.id, soldier);
+        civ.tree.push(node);
+    }
+    civ.research.insert(
+        1401,
+        NativeResearch {
+            cost: Stockpile::default(),
+            locations: vec![NativeLocation {
+                building: 12,
+                seconds: 25,
+                button: 6,
+            }],
+            prerequisites: vec![],
+            required_count: 0,
+            commands: vec![(3, 77, 567, -1, 0.0)],
+        },
+    );
+    let catalog = Catalog::from_pack(
+        CivilisationPack {
+            dat_blake3: "a".repeat(64),
+            civilisations: vec![civ],
+        },
+        Default::default(),
+    )
+    .unwrap();
+    catalogue::walk_eras(&catalog);
+}
+
+fn check_rank_card(
+    bot: &aoe_sdk::rules::Civilisation,
+    trigger: Tech,
+    code: aoe_sdk::UnitKind,
+    line: aoe_sdk::UnitKind,
+    label: &str,
+) {
+    let card = bot
+        .technologies()
+        .iter()
+        .find(|card| card.tech as u8 == trigger as u8)
+        .unwrap_or_else(|| panic!("no SDK research for {label}"));
+    assert!(
+        card.unlocks.contains(&code),
+        "SDK unlock missing for {label}"
+    );
+    assert!(
+        card.upgrades.contains(&line),
+        "SDK upgrade missing for {label}"
+    );
+    assert_eq!(
+        card.upgrades.iter().filter(|&&kind| kind == line).count(),
+        1,
+        "duplicate SDK line for {label}"
+    );
+}

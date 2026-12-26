@@ -197,7 +197,7 @@ impl GameWorld {
         if attack_move
             && let Some(unit) = self.unit(id)
             && (unit.kind.is_naval() || unit.kind == crate::UnitKind::Villager)
-            && crate::unit_combat(unit.kind).attack > 0
+            && self.armed(unit.player, unit.kind)
         {
             if self.config.valid_map_position(destination)
                 && let Some(target) =

@@ -46,7 +46,7 @@ export function productionBuilding(b: ProductionBuilding) {
     queue.length,
     ...queue.flatMap((entry, i) => [
       ...uint(entry.id),
-      ...("unit" in entry ? [0, entry.unit] : [1, entry.tech]),
+      ...("unit" in entry ? [0, ...uint(entry.unit)] : [1, entry.tech]),
       ...uint(i === 0 ? (b.progress ?? 0) : 0),
       ...uint(500),
     ]),
@@ -142,8 +142,16 @@ export async function productionFixture(
         route.send(Buffer.from([3, bytes[1] ?? 0, 0, ...uint(tick)]));
       if (bytes[0] === 5 || bytes[0] === 43) {
         const batch = bytes[0] === 43;
-        const kind = bytes[batch ? 2 : 3] ?? 0;
-        const ids = batch ? bytes.subarray(4) : bytes.subarray(2, 3);
+        // The unit code is a postcard u16. Its width also moves the batch
+        // length and building IDs by a byte for high-numbered units.
+        let at = batch ? 2 : 3;
+        let kind = 0;
+        for (let shift = 0; shift <= 14; shift += 7) {
+          const byte = bytes[at++] ?? 0;
+          kind += (byte & 127) << shift;
+          if (byte < 128) break;
+        }
+        const ids = batch ? bytes.subarray(at + 1) : bytes.subarray(2, 3);
         let result: number | undefined;
         for (const id of ids) {
           const building = buildings.find((b) => b.id === id);

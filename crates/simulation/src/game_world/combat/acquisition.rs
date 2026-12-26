@@ -36,10 +36,6 @@ pub(crate) fn within_autonomous_pursuit(
     }
 }
 
-pub(crate) fn autonomous_kind(kind: UnitKind) -> bool {
-    super::unit_combat(kind).attack > 0 && kind != UnitKind::Villager
-}
-
 impl GameWorld {
     pub fn issue_stance(
         &mut self,
@@ -64,7 +60,7 @@ impl GameWorld {
             if u.player != player {
                 return Err(EconomyError::NotOwner);
             }
-            if !autonomous_kind(u.kind) {
+            if !self.autonomous_kind(u.player, u.kind) {
                 return Err(EconomyError::WrongUnitKind);
             }
             living.push(id);
@@ -312,7 +308,10 @@ impl GameWorld {
         origin: WorldPosition,
         changed: &mut Vec<EntityId>,
     ) {
-        if !autonomous_kind(self.unit(id).map_or(UnitKind::Villager, |u| u.kind)) {
+        if !self
+            .unit(id)
+            .is_some_and(|u| self.autonomous_kind(u.player, u.kind))
+        {
             return;
         }
         let Some(u) = self.unit(id).filter(|u| {

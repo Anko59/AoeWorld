@@ -4,6 +4,8 @@
 //! seat carries the bindings required to replay the game.
 
 mod buildings;
+mod class;
+pub use class::UnitClass;
 mod units;
 
 // The command slot is a fixed-width integer. Use the discriminant directly in binary

@@ -50,28 +50,31 @@ test("a full building card keeps its standard and native commands reachable", as
     const catalogSource = "/interface/menu/catalog.js";
     const commandsSource = "/interface/menu/commands.js";
     const renderSource = "/interface/menu/render.js";
-    const { buildableKinds, buildingKinds, installNative } = await import(
-      catalogSource
-    );
+    const { buildingKinds, installNative } = await import(catalogSource);
     const { describeCommands } = await import(commandsSource);
     const { commandSlots } = await import(renderSource);
     installNative([
       [1, 28, 3000, 0, 50, 0, 0, 0, "Stockade"],
       [1, 29, 3001, 0, 50, 0, 0, 0, "Storehouse"],
     ]);
-    const rules = {
-      buildings: buildingKinds.map(() => ({
-        age: 0,
-        buildable: true,
-        cost: [],
-      })),
-    };
+    const { buildSlots, gridKeys } = await import(
+      "/interface/menu/layout.js" as string
+    );
+    const buildings = buildingKinds.map((kind: string) => ({
+      age: 0,
+      cell: gridKeys.indexOf(buildSlots.economy[kind]),
+      buildable: !!buildSlots.economy[kind],
+      cost: [],
+    }));
+    for (const code of [28, 29]) {
+      buildings[code] = { age: 0, cell: code + 2, buildable: true, cost: [] };
+    }
+    const rules = { buildings };
     const commands = describeCommands(
       { villagers: true, commands: [] },
       {
         age: 0,
-        build: buildableKinds.map(() => 1),
-        native: [1, 28, 1, 1, 29, 1],
+        build: buildings.map(() => 1),
       },
       {},
       rules,
@@ -89,8 +92,8 @@ test("a full building card keeps its standard and native commands reachable", as
   expect(pages[1]).toEqual(
     expect.arrayContaining([
       "previous-commands",
-      "build-stockade-28",
-      "build-storehouse-29",
+      "build-native-building28",
+      "build-native-building29",
     ]),
   );
   expect(pages.flat()).toContain("build-bridge");

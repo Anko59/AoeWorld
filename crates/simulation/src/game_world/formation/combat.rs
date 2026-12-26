@@ -6,7 +6,7 @@ mod sectors;
 #[cfg(test)]
 mod tests;
 use super::*;
-use crate::game_world::combat::{tick::Goal, unit_combat};
+use crate::game_world::combat::tick::Goal;
 use crate::game_world::unit_index::presence::{PRESENCE_CELL_TILES, cell_bit, cell_mask};
 use aoe_core::CombatStance;
 use std::sync::OnceLock;

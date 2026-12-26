@@ -145,11 +145,22 @@ fn a_long_dropoff_trip_still_replaces_a_tree_in_the_reachable_work_area() {
     task.node = old.id;
     task.tile = old.tile;
     task.dropoff = Some(camp);
+    let before = world.gather_work();
     assert!(
         world.resume_resource(worker, &mut task),
         "the search bound is local to the forest, not the long return trip"
     );
     assert_eq!(task.node, next.id);
+    let after = world.gather_work();
+    assert_eq!(
+        after.replacement_candidates - before.replacement_candidates,
+        1
+    );
+    assert_eq!(
+        after.work_spots - before.work_spots,
+        1,
+        "the first move uses the free positions just ranked for this tree"
+    );
 }
 
 #[test]

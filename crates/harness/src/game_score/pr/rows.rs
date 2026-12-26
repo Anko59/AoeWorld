@@ -5,13 +5,19 @@
 use super::{
     compare::{Row, ScenarioDiff, Status, VILLAGE},
     numbers,
-    verdict::Verdicts,
+    verdict::{Verdicts, is_efficiency},
 };
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The label above the wall-time and memory rows.
 pub(super) const TIMINGS: &str =
     "Runner timings: wall time and memory on shared CI runners, not comparable between runs";
+
+/// The row whose total does not tell a change's cost once the game differs, and what the table says
+/// under it then (#2911: one change moved the late total by +6.7%, then by -8.6% one base later).
+const TOTAL: &str = "cost.counted.per_tick";
+pub(super) const OTHER_GAME: &str = "This change plays another game than the merge base: the total \
+     of one game does not show what the change costs";
 
 /// Where the rows come from and how to add one, for the section's last line.
 pub(super) const RECIPE: &str =
@@ -70,6 +76,12 @@ pub(super) fn table(diff: &ScenarioDiff, verdicts: &Verdicts, wall: bool) -> Str
             .join(" | "),
         "---|".repeat(diff.windows.len())
     );
+    let other_game = compared
+        && diff
+            .windows
+            .iter()
+            .flat_map(|window| &window.changed)
+            .any(|row| !is_efficiency(row));
     let mut timings = false;
     for known in numbers::known() {
         let path = known.path.as_str();
@@ -100,6 +112,12 @@ pub(super) fn table(diff: &ScenarioDiff, verdicts: &Verdicts, wall: bool) -> Str
             known.label.replace('|', "\\|"),
             cells.join(" | ")
         ));
+        if path == TOTAL && other_game {
+            out.push_str(&format!(
+                "| *{OTHER_GAME}* |{}\n",
+                " |".repeat(diff.windows.len())
+            ));
+        }
     }
     out
 }

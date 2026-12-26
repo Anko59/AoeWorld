@@ -188,18 +188,26 @@ const TOKENS: [&str; 2] = ["GITHUB_TOKEN", "GH_TOKEN"];
 /// The release build of the harness in `root`, into `target`.
 /// With `line_tables`, the build carries the line tables that phases need (`profile`).
 pub(super) fn build(root: &Path, target: &Path, line_tables: bool) -> Result<Finished, BoxError> {
+    run(build_command(root, target, line_tables), BUILD_DEADLINE)
+}
+
+/// A build with line tables compiles one crate at a time: the simulation beside the server
+/// passed the 4 GiB of the container, and the stage had no numbers for the merge base.
+fn build_command(root: &Path, target: &Path, line_tables: bool) -> Command {
     let mut command = Command::new("cargo");
     command
         .args(["build", "--release", "--locked", "-p", "aoe-harness"])
         .current_dir(root)
         .env("CARGO_TARGET_DIR", target);
     if line_tables {
-        command.env("CARGO_PROFILE_RELEASE_DEBUG", "line-tables-only");
+        command
+            .env("CARGO_PROFILE_RELEASE_DEBUG", "line-tables-only")
+            .env("CARGO_BUILD_JOBS", "1");
     }
     for token in TOKENS {
         command.env_remove(token);
     }
-    run(command, BUILD_DEADLINE)
+    command
 }
 
 /// What a game score child is told: `game-score` and its flags, run from `root`.

@@ -386,9 +386,36 @@ fn a_resource_hull_excludes_the_corners_of_its_sprite_rectangle() {
 fn roster_assigns_poses_to_every_non_worker() {
     for kind in UnitKind::ALL {
         assert_eq!(
-            super::military_poses(kind).is_some(),
+            super::roster::public_poses(kind).is_some(),
             !matches!(kind, UnitKind::Villager | UnitKind::FishingShip),
             "{kind:?}"
         );
     }
+}
+
+#[wasm_bindgen_test]
+fn presentation_has_a_pose_and_never_takes_another_actors_weapon() {
+    for kind in UnitKind::CODES {
+        assert_eq!(
+            super::military_poses(kind).is_some(),
+            !matches!(kind, UnitKind::Villager | UnitKind::FishingShip),
+            "{kind:?}"
+        );
+        assert_eq!(super::animation_combat(kind).kind as u16, kind as u16);
+    }
+}
+
+#[wasm_bindgen_test]
+fn animation_speed_comes_from_the_installed_seat() {
+    use crate::building_ui::content::replace_seat_rules;
+    use aoe_simulation as sim;
+    let mut profile = sim::civilisation::CivilisationRules::new(1);
+    profile.set_unit(sim::UnitCombat {
+        speed_hundredths: Some(125),
+        ..*sim::unit_combat(sim::UnitKind::Archer)
+    });
+    let content = sim::BrowserContent::decode(&sim::browser_content_for(Some(&profile))).unwrap();
+    let old = replace_seat_rules(Some(std::sync::Arc::new(content)));
+    assert_eq!(native_walk_speed(UnitKind::Archer), 1.25);
+    replace_seat_rules(old);
 }

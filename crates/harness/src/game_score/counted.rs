@@ -44,7 +44,7 @@ pub(super) struct Counted {
     /// Instructions per tick by phase, every thread (`profile`), when the build had line tables.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub phases: Option<BTreeMap<String, u64>>,
-    /// Instructions per tick for the highest folded function costs, with line tables.
+    /// Instructions per tick for the highest own function costs, with line tables.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub functions: Vec<FunctionCost>,
 }
@@ -141,7 +141,7 @@ pub(super) struct Slice {
     pub main: u64,
     /// Units alive when the slice began.
     pub units: u64,
-    /// Folded instructions by phase and by function across every thread.
+    /// Own instructions by phase and by function across every thread.
     pub profile: Option<Profile>,
 }
 

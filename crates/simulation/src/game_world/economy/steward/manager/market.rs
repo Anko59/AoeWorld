@@ -23,6 +23,7 @@ impl GameWorld {
         let home = &self.economy.steward_homes[&id];
         let now = self.tick.0;
         if now >= home.council_at
+            || self.wood_has_come(home)
             || self.market_due(home)
             || !home.census_done
             || home.walk_recheck
@@ -96,7 +97,9 @@ impl GameWorld {
         self.economy.stewards.visiting = None;
         if hired {
             self.route_metrics.hiring_visits += 1;
-            self.adjourn_town(id, self.economy.steward_homes[&id].council_at);
+            let home = &self.economy.steward_homes[&id];
+            let (audit, wood_for) = (home.council_at, home.wood_for);
+            self.adjourn_town(id, audit, wood_for);
             if orders < work.orders {
                 // The next census will include changes in garrisons.
                 let h = &self.economy.steward_homes[&id];
