@@ -2,6 +2,29 @@
 use super::*;
 use crate::{Stockpile, UnitKind};
 
+#[test]
+fn paid_work_keeps_kind_then_id_order_and_distant_assigned_sites() {
+    let config = aoe_core::WorldConfig::new(256, 256, aoe_core::Seed(7)).unwrap();
+    let mut w = GameWorld::new(config).unwrap();
+    let p = PlayerId(0);
+    let domain = EntityId(400);
+    let mut build = |kind, x, complete| {
+        w.insert_building(p, kind, TileRect::from_xywh(x, 100, 1, 1), complete)
+            .unwrap()
+    };
+    let far = build(BuildingKind::Road, 240, false);
+    let near = build(BuildingKind::Road, 70, false);
+    let wall = build(BuildingKind::StoneWall, 80, false);
+    let first = build(BuildingKind::PalisadeWall, 90, false);
+    build(BuildingKind::Road, 230, false);
+    build(BuildingKind::StoneWall, 91, true);
+    w.economy.dispatch.sites.insert(far, Some(domain));
+    assert_eq!(
+        w.paid_vassal_work(domain, p, TileCoord::new(100, 100)),
+        [first, wall, far, near]
+    );
+}
+
 fn pending_domain() -> (GameWorld, EntityId, Site, EntityId) {
     let config = aoe_core::WorldConfig::new(256, 256, aoe_core::Seed(7)).unwrap();
     let mut w = GameWorld::new(config).unwrap();

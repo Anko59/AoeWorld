@@ -123,8 +123,8 @@ impl GameWorld {
 }
 
 impl GameWorld {
-    /// Recover paid work whose placement lies outside the new plan. The owner
-    /// index is walked only when rebuilding the domain plan.
+    /// Recover paid work even outside the new plan. Read unfinished
+    /// sites only, then put them in the works' kind and ID order.
     fn paid_vassal_work(
         &self,
         domain: EntityId,
@@ -133,7 +133,7 @@ impl GameWorld {
     ) -> Vec<EntityId> {
         let radius_squared = u64::from(VASSAL_RADIUS.unsigned_abs()).pow(2);
         let province = self.economy.provinces.at(center);
-        [
+        let kinds = [
             BuildingKind::PalisadeWall,
             BuildingKind::StoneWall,
             BuildingKind::PalisadeGate,
@@ -141,21 +141,24 @@ impl GameWorld {
             BuildingKind::WatchTower,
             BuildingKind::Bridge,
             BuildingKind::Road,
-        ]
-        .into_iter()
-        .filter_map(|kind| self.economy.dropoffs.get(&(player, kind)))
-        .flatten()
-        .filter_map(|id| self.economy.buildings.get(id))
-        .filter(|b| {
-            !b.is_complete()
+        ];
+        let mut paid = Vec::new();
+        for id in self.economy.foundations.owned(player) {
+            let Some(b) = self.economy.buildings.get(&id) else {
+                continue;
+            };
+            if let Some(rank) = kinds.iter().position(|&k| k == b.kind)
                 && b.hp > 0
                 && (super::super::placement::distance_squared(center, b.footprint.min)
                     <= radius_squared
-                    || self.economy.dispatch.sites.get(&b.id) == Some(&Some(domain)))
+                    || self.economy.dispatch.sites.get(&id) == Some(&Some(domain)))
                 && self.works_building(province, b)
-        })
-        .map(|b| b.id)
-        .collect()
+            {
+                paid.push((rank, id));
+            }
+        }
+        paid.sort_unstable();
+        paid.into_iter().map(|(_, id)| id).collect()
     }
 }
 

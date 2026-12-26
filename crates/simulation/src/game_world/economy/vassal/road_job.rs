@@ -200,14 +200,6 @@ impl Planner {
                 .flat_map(|span| [span.from, span.to])
                 .collect(),
         };
-        let unfinished: Vec<_> = w
-            .player_buildings_of(player, BuildingKind::Road)
-            .filter(|b| b.hp > 0 && !b.is_complete() && in_domain(b.footprint))
-            .map(|b| (b.id, b.footprint.min))
-            .collect::<BTreeMap<_, _>>()
-            .into_values()
-            .collect();
-
         let mut tail = Vec::new();
         let share = usize::from(density.min(50));
         let stub_count = (stubs.len() * share).div_ceil(50);
@@ -220,7 +212,22 @@ impl Planner {
                 ));
             }
         }
-        tail.extend(unfinished.into_iter().map(|tile| (tile, TIER_ROAD, true)));
+        // Most roads have long stood. Ask only the player's open sites,
+        // restoring ID order after the spatial lookup.
+        let mut unfinished: Vec<_> = w
+            .economy
+            .foundations
+            .owned(player)
+            .filter_map(|id| w.building(id))
+            .filter(|b| b.kind == BuildingKind::Road && b.hp > 0 && in_domain(b.footprint))
+            .map(|b| (b.id, b.footprint.min))
+            .collect();
+        unfinished.sort_unstable_by_key(|&(id, _)| id);
+        tail.extend(
+            unfinished
+                .into_iter()
+                .map(|(_, tile)| (tile, TIER_ROAD, true)),
+        );
         // Slots describe the size of this domain's blueprint over the entire
         // survey. Polls still use the same work quantum at every density.
         let trunk_slots = 0..(nodes.len() * share).div_ceil(50);
@@ -442,3 +449,7 @@ impl GameWorld {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/economy/vassal/planning/foundations.rs"]
+mod tests;
