@@ -216,3 +216,46 @@ fn the_census_checks_bodies_beyond_the_cyclic_sample_limit() {
     );
     assert!(!grid.census_any(tile, tile, true, |_, _| true));
 }
+
+#[test]
+fn only_bodies_written_since_the_proposals_are_asked_again() {
+    use crate::game_world::route_scheduler::GroupWork;
+    let tile = TileCoord::new(2, 3);
+    let at = |x: i32| WorldPosition::new(2 * 1024 + x, 3 * 1024 + 500);
+    let mut index = CollisionIndex::default();
+    for id in 0..6 {
+        index.insert(EntityId(id), at(100 * id as i32), false, id as usize);
+    }
+    index.insert(EntityId(6), at(0), true, 6);
+    assert!(
+        !index.proposals_stand(at(0), at(50)),
+        "nothing was proposed"
+    );
+    index.begin_proposals();
+    let asked = |index: &CollisionIndex| {
+        let mut asked = Vec::new();
+        let window = (2 * 1024, 3 * 1024 - 1, 3 * 1024, 4 * 1024 - 1);
+        assert!(
+            !index.written_blocks(window, false, &GroupWork::default(), |id| {
+                asked.push(id.0);
+                false
+            })
+        );
+        asked.sort_unstable();
+        asked
+    };
+    assert_eq!(asked(&index), [0; 0]);
+    // One steps inside the tile, one leaves it, one enters it, one is taken
+    // off the map after its step, and a ship moves on its own layer.
+    let outside = WorldPosition::new(5 * 1024, 3 * 1024);
+    index.relocate(EntityId(1), tile, at(110), false);
+    index.relocate(EntityId(2), tile, outside, false);
+    index.insert(EntityId(7), at(900), false, 7);
+    index.relocate(EntityId(4), tile, at(410), false);
+    index.remove(EntityId(4), tile, false);
+    index.relocate(EntityId(6), tile, at(10), true);
+    assert_eq!(asked(&index), [1, 7]);
+    assert!(index.proposals_stand(at(0), at(50)));
+    index.begin_proposals();
+    assert_eq!(asked(&index), [0; 0]);
+}

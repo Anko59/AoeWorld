@@ -129,8 +129,8 @@ pub(crate) struct CollisionIndex {
     maximum_radii: [i32; 2],
     /// Land bodies per 2×2-tile cell.
     land_counts: LandCounts,
-    /// The tiles each layer wrote bodies to since this tick's movement
-    /// proposals (see `quiet_since_proposals`).
+    /// The bodies each layer wrote since this tick's movement proposals (see
+    /// `written_blocks`).
     stamps: [Stamps; 2],
     /// Proposals were made at least once, so `stamps` is being kept.
     proposing: bool,
@@ -198,7 +198,7 @@ impl CollisionIndex {
             self.indices.resize(at + 1, usize::MAX);
         }
         self.indices[at] = index;
-        self.stamp(tile, naval);
+        self.stamp(tile, naval, id);
         let cell = self.cells[usize::from(naval)].entry(tile);
         self.slots[at] = cell.len();
         cell.push(CellBody { id, at: position });
@@ -226,9 +226,6 @@ impl CollisionIndex {
         };
         if cell.get(slot).is_none_or(|body| body.id != id) {
             return;
-        }
-        if self.proposing {
-            self.stamps[usize::from(naval)].0.insert(key(tile));
         }
         if !naval {
             let (x, y) = coarse(tile);
@@ -266,7 +263,7 @@ impl CollisionIndex {
             && let Some(body) = cell.get_mut(slot).filter(|body| body.id == id)
         {
             body.at = position;
-            self.stamp(to, naval);
+            self.stamp(to, naval, id);
         }
     }
 
