@@ -110,6 +110,8 @@ fn launch(root: &Path, arguments: &[&str]) -> Command {
         .env_remove("GIT_INDEX_FILE")
         .env_remove("GIT_DIR")
         .env_remove("GIT_WORK_TREE")
+        .env_remove("AOE_QUIET_FILE")
+        .env("HOME", root.join("home"))
         .env("DISK_TEST_HOME", root.join(".git/aoe-agent-hook"))
         .env("DISK_TEST_BIN", &bin)
         .env("PATH", format!("{}:/usr/bin:/bin", bin.display()));
@@ -253,9 +255,10 @@ fn a_change_of_the_game_alone_compiles_no_judge_for_hooks_and_light_gates() {
 fn a_missing_judge_waits_for_a_calm_moment() {
     let temp = fixture(RECORDING_JUDGE);
     let root = temp.path();
-    let home = root.join(".git/aoe-agent-hook");
-    fs::create_dir_all(&home).unwrap();
-    fs::write(home.join("quiet"), "1798249837 OWNER-IS-PLAYING\n").unwrap();
+    let config = root.join("home/.config/aoeworld");
+    fs::create_dir_all(&config).unwrap();
+    let playing = "1798249837 OWNER-IS-PLAYING\n";
+    fs::write(config.join("quiet"), playing).unwrap();
     launched(root, &HOOK);
     assert_eq!(observed(root, "build"), 1, "without any judge it is built");
 
@@ -265,7 +268,17 @@ fn a_missing_judge_waits_for_a_calm_moment() {
     }
     assert_eq!(observed(root, "build"), 1, "not while the owner plays");
 
-    fs::remove_file(home.join("quiet")).unwrap();
+    fs::remove_file(config.join("quiet")).unwrap();
+    fs::write(config.join("elsewhere"), playing).unwrap();
+    let mut named = launch(root, &HOOK);
+    named.env("AOE_QUIET_FILE", config.join("elsewhere"));
+    assert!(named.status().unwrap().success());
+    assert_eq!(
+        observed(root, "build"),
+        1,
+        "a file named by the environment"
+    );
+
     fs::write(root.join("bin/free"), "4999\n").unwrap();
     launched(root, &HOOK);
     assert_eq!(observed(root, "build"), 1, "not while memory is short");

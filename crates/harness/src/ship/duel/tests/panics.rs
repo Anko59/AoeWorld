@@ -163,6 +163,7 @@ fn a_busy_build_pool_is_rerun_with_longer_pauses_never_judged() {
         stdout: Vec::new(),
         stderr: err.as_bytes().to_vec(),
         truncated: false,
+        failed: Default::default(),
         duration: Duration::ZERO,
     };
     let busy = "build pool busy: 4 of 4 build slots are in use";

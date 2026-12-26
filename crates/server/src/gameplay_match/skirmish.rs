@@ -92,6 +92,9 @@ pub(crate) struct Status {
     /// The AI levels an opponent can be given; none listed when there is one.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     levels: Vec<&'static str>,
+    /// The one of them that plays an opponent nobody chose a level for.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    usual_level: Option<&'static str>,
 }
 
 #[derive(Default)]
@@ -202,6 +205,7 @@ async fn status(state: &AppState) -> Status {
     status.max_opponents = max_opponents(state.ai_runtime);
     if state.ai_runtime == crate::AiRuntime::Rust {
         status.levels = levels::choices(skirmish.ai_levels);
+        status.usual_level = levels::usual_choice(skirmish.ai_levels);
     }
     status.paused = gameplay.paused();
     status.ai_hosts = inner.fleet.as_mut().map_or(0, |fleet| fleet.hosts());
