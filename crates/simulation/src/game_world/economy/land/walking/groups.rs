@@ -243,20 +243,33 @@ impl Groups {
 }
 
 impl Groups {
-    pub(super) fn storage_bytes(&self) -> (usize, usize) {
+    pub(super) fn storage_bytes(
+        &self,
+        geography: &mut super::patches::memory::Geography,
+    ) -> (usize, usize) {
         use crate::game_world::changes::memory::{tree, vector};
         let mut grids = 0;
         let mut index = tree(&self.0);
         for group in self.0.values() {
             index += tree(&group.sources);
+            if let Some(shapes) = group.shapes.get() {
+                let shapes = shapes.lock().unwrap_or_else(|e| e.into_inner());
+                index += tree(&shapes)
+                    + shapes
+                        .values()
+                        .map(|shape| std::mem::size_of_val(&**shape))
+                        .sum::<usize>();
+            }
             let Some(walk) = group.walking.as_deref() else {
                 continue;
             };
             index += vector(&walk.fields)
                 + vector(&walk.sources)
                 + tree(&walk.nearby)
-                + walk.patch_owners.storage_bytes();
+                + walk.nearby.values().map(vector).sum::<usize>()
+                + walk.patch_owners.storage_bytes(geography);
             for office in &walk.fields {
+                geography.claims(&office.active.claims);
                 grids += office.active.field.grid_bytes();
                 index += std::mem::size_of_val(&*office.active.claims);
             }

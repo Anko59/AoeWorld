@@ -443,8 +443,9 @@ mod tests;
 
 impl ZoneCache {
     pub(crate) fn storage_bytes(&self, out: &mut BTreeMap<&'static str, usize>) {
-        let (stewards, first) = self.stewards.storage_bytes();
-        let (vassals, second) = self.vassals.storage_bytes();
+        let mut geography = patches::memory::Geography::default();
+        let (stewards, first) = self.stewards.storage_bytes(&mut geography);
+        let (vassals, second) = self.vassals.storage_bytes(&mut geography);
         out.insert("steward_fields", stewards);
         out.insert("vassal_fields", vassals);
         out.insert("office_claims", first + second);
@@ -457,7 +458,8 @@ impl ZoneCache {
             .patches
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .storage_bytes();
+            .storage_bytes(&mut geography);
+        out.insert("office_patches", geography.bytes);
         out.insert("office_terrain", ground + patches);
     }
 }

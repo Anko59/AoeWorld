@@ -1,6 +1,7 @@
 //! A patch is a geographic group of like resources. Harvesting changes
 //! availability for gathering and routing, but cannot split its ownership.
 mod flood;
+pub(super) mod memory;
 mod owners;
 use super::{BLOCK_TILES, Field, page, pages};
 use crate::game_world::IdTree;
@@ -453,21 +454,3 @@ fn slot(tile: TileCoord) -> usize {
 #[cfg(test)]
 #[path = "tests/patch_flood.rs"]
 mod patch_flood;
-
-impl PatchOwners {
-    pub(super) fn storage_bytes(&self) -> usize {
-        use crate::game_world::changes::memory::tree;
-        // Count the fixed part only. Adjacent owners share patch geography
-        // and a mixed block can additionally have a per-tile array.
-        tree(&self.winners)
-            + tree(&self.tiles)
-            + self.tiles.len() * (size_of::<Owners>() + 2 * size_of::<usize>())
-    }
-}
-
-impl PatchCatalog {
-    pub(super) fn storage_bytes(&self) -> usize {
-        use crate::game_world::changes::memory::{tree, vector};
-        tree(&self.blocks) + vector(&self.patches)
-    }
-}
