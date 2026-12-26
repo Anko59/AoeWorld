@@ -163,37 +163,44 @@ impl GameWorld {
         }
     }
 
-    fn office_seats(&self) -> Vec<Seat> {
-        let mut seats = Vec::new();
-        for id in &self.economy.stewards.active {
-            let Some(home) = self.economy.steward_homes.get(id) else {
-                continue;
-            };
-            if !self.safety_turn(home.player) {
+    /// Both indexes give office IDs in order. Within each player the
+    /// Stewards still go first, then the Vassals, as in the sortie pass.
+    fn office_seats(&self) -> Vec<(PlayerId, Vec<Seat>)> {
+        let mut realms = BTreeMap::<PlayerId, Vec<Seat>>::new();
+        for (&player, towns) in &self.economy.stewards.by_player {
+            if !self.safety_turn(player) {
                 continue;
             }
-            let Some(town_center) = home
-                .town_center
-                .and_then(|c| self.economy.buildings.get(&c))
-            else {
-                continue;
-            };
-            seats.push(Seat {
-                player: home.player,
-                at: footprint_center(town_center.footprint),
-                shelter: town_center.id,
-            });
+            for id in towns.keys() {
+                let Some(town) = self
+                    .economy
+                    .steward_homes
+                    .get(id)
+                    .and_then(|home| home.town_center)
+                    .and_then(|c| self.economy.buildings.get(&c))
+                    .filter(|b| b.hp > 0 && b.is_complete())
+                else {
+                    continue;
+                };
+                realms.entry(player).or_default().push(Seat {
+                    player,
+                    at: footprint_center(town.footprint),
+                    shelter: town.id,
+                });
+            }
         }
-        self.vassal_seats(&mut seats);
-        seats.retain(|seat| {
-            self.safety_turn(seat.player)
+        for seat in self.vassal_seats() {
+            if self.safety_turn(seat.player)
                 && self
                     .economy
                     .buildings
                     .get(&seat.shelter)
                     .is_some_and(|b| b.hp > 0 && b.is_complete())
-        });
-        seats
+            {
+                realms.entry(seat.player).or_default().push(seat);
+            }
+        }
+        realms.into_iter().collect()
     }
 
     /// Every realm's danger is read once a second, a share of the realms on
@@ -205,11 +212,7 @@ impl GameWorld {
 
     /// The pass: read the danger, pull back the threatened, release the calm.
     pub(crate) fn advance_office_safety(&mut self) {
-        let mut realms = BTreeMap::<PlayerId, Vec<Seat>>::new();
-        for seat in self.office_seats() {
-            realms.entry(seat.player).or_default().push(seat);
-        }
-        let realms: Vec<_> = realms.into_iter().collect();
+        let realms = self.office_seats();
         let world = &*self;
         let read = parallel::par_map_each(&realms, |(player, seats)| {
             let mut chunks = BTreeSet::new();
@@ -246,11 +249,11 @@ impl GameWorld {
             self.prune_refused();
         }
         self.end_sorties();
-        let seats: Vec<Seat> = realms.into_iter().flat_map(|(_, seats)| seats).collect();
         if !self.economy.safety.danger.is_empty() {
-            self.pull_threatened(&seats);
+            self.pull_threatened(&realms);
         }
         if !self.economy.occupied_garrisons.is_empty() {
+            let seats: Vec<Seat> = realms.into_iter().flat_map(|(_, seats)| seats).collect();
             self.sortie(&seats);
             self.release_calm(&seats);
         }

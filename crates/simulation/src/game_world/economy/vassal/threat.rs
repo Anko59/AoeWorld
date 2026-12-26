@@ -1,17 +1,16 @@
 //! Attacks by structures and by units just outside the territory still raise
 //! an alert. Read only recent hit sources on the protected units and plan sites.
+use super::super::garrison::office::Seat;
 use super::*;
 use crate::GameUnit;
 impl GameWorld {
     /// The seats of the active Vassals, where their domains' villagers shelter.
-    pub(crate) fn vassal_seats(&self, seats: &mut Vec<super::super::garrison::office::Seat>) {
-        seats.extend(self.economy.vassals.domains.values().map(|d| {
-            super::super::garrison::office::Seat {
-                player: d.player,
-                at: d.center,
-                shelter: d.castle,
-            }
-        }));
+    pub(crate) fn vassal_seats(&self) -> impl Iterator<Item = Seat> + '_ {
+        self.economy.vassals.domains.values().map(|d| Seat {
+            player: d.player,
+            at: d.center,
+            shelter: d.castle,
+        })
     }
 
     pub(super) fn vassal_recent_attacker(
