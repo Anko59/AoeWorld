@@ -16,7 +16,8 @@ export function initManagerCard() {
 
 function paint() {
   if (!host) return;
-  const manager = [...reported.values()][0];
+  // A building can hold a Steward and a Governor: the Governor's board is its menu.
+  const manager = reported.get('Governor') ?? [...reported.values()][0];
   const key = JSON.stringify(manager ?? null);
   if (key === shown) return;
   shown = key;

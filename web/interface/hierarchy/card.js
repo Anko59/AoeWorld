@@ -58,7 +58,12 @@ function superior(manager, onGo) {
   if (manager.give) {
     const give = element('button', 'mc-give', 'Give order on map');
     give.type = 'button';
-    give.addEventListener('click', () => document.getElementById(manager.give)?.click());
+    give.addEventListener('click', () => {
+      const find = () => document.getElementById(manager.give);
+      // The command grid may be on its Focus page, which has no order buttons.
+      if (!find()) document.getElementById('focus-back')?.click();
+      find()?.click();
+    });
     row.append(give);
   }
   if (manager.go) {
