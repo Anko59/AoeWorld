@@ -14,6 +14,7 @@
   {"path": "cost.counted.phases.movement", "label": "instructions per tick: movement (Callgrind, every thread, by phase)", "kind": "cost", "better": "lower"},
   {"path": "cost.counted.phases.economy", "label": "instructions per tick: economy (Callgrind, every thread, by phase)", "kind": "cost", "better": "lower"},
   {"path": "cost.counted.phases.map_pages", "label": "instructions per tick: map pages (Callgrind, every thread, by phase)", "kind": "cost", "better": "lower"},
+  {"path": "cost.counted.phases.library", "label": "instructions per tick: library code, whoever calls it (Callgrind, every thread, by phase)", "kind": "cost", "better": "lower"},
   {"path": "cost.counted.phases.other", "label": "instructions per tick: other (Callgrind, every thread, by phase)", "kind": "cost", "better": "lower"},
   {"path": "cost.counted.slice_ticks", "label": "ticks counted under Callgrind", "kind": "cost", "better": "neither"},
   {"path": "efficiency.per_arrival", "label": "cost per arrival", "kind": "cost", "better": "lower", "declare": "cost-per-arrival"},
