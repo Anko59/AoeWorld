@@ -271,9 +271,8 @@ test("a pan over the ground shows the same as arriving there, squares that load 
   });
   await page.goto("/ground-test");
   const seen = await page.evaluate(async (tiles) => {
-    // @ts-expect-error Served browser module.
-    const { initGround } =
-      await import("/navigation/landscape/ground/index.js");
+    const land = "/navigation/landscape/ground/index.js";
+    const { initGround } = await import(land);
     const module = "/navigation/landscape/layout/picture.js";
     const { createPicture } = await import(module);
     const [width, height, zoom] = [640, 360, 0.12];
