@@ -188,9 +188,9 @@ export function initStrategic(fog, actors) {
     previewKey = '';
     if (canvas.dataset.detailPreview) delete canvas.dataset.detailPreview;
     // Everything on the ground that no man changes. Each layer says itself when
-    // it would look different.
+    // it would look different, and any switch of the layers may change its look.
     const under = [...state, scale, terrainRevision, groundLayer.revision, landRevision, domains.revision,
-      layers.enabled.ownership, layers.enabled.roads && tokens.roads, showProvinces && provinces.revision(state)].join(',');
+      JSON.stringify(layers.enabled), layers.enabled.roads && tokens.roads, showProvinces && provinces.revision(state)].join(',');
     const plane = () => planeOf(state);
     const project = ([x, y]) => [width / 2 + (x - cx - y + cy) * 64 * zoom,
       height / 2 + (x - cx + y - cy) * 32 * zoom];

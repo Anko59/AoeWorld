@@ -314,11 +314,23 @@ test("men who moved leave the ground as painted, and every change of the ground 
         )
         ?.click(),
     );
-    return { drawn, moved, anew, changes };
+    // Whatever a switch changes, the kept ground of the old one never stays.
+    const stale: string[] = [];
+    for (const button of document.querySelectorAll<HTMLButtonElement>(
+      "#strategic-layers [data-layer]",
+    )) {
+      await march(500 + (paints() % 9));
+      const before = paints();
+      button.click();
+      await frames(300);
+      if (paints() === before) stale.push(button.dataset["layer"] ?? "");
+    }
+    return { drawn, moved, anew, changes, stale };
   });
   expect(seen.drawn).toBeGreaterThanOrEqual(2);
   expect(seen.moved).toBe(0);
   expect(seen.anew).toBe(0);
+  expect(seen.stale).toEqual([]);
   for (const [name, pixels] of Object.entries(seen.changes))
     expect(pixels, name).toBeGreaterThan(100);
 });
