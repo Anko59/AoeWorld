@@ -6,7 +6,7 @@ use crate::gameplay::{Session, Slot, Subscription, sight::Sight};
 use crate::gameplay::{
     diplomacy, economy, fanout::subscription::Delivery, minimap, relics, wildlife,
 };
-use aoe_core::{Tick, TileRect};
+use aoe_core::{Tick, TileRect, WorldPosition};
 use aoe_protocol::{
     AnimalState, FogState, GameplayBuildingState, GameplayPlayerState,
     GameplayServerMessage as Message, GameplayUnitState, ProjectileState,
@@ -15,6 +15,7 @@ use aoe_simulation::GameWorld;
 use flate2::{Compression, read::GzDecoder, write::GzEncoder};
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::BTreeMap,
     fs::File,
     io::{Read, Seek, SeekFrom, Write},
     path::Path,
@@ -30,7 +31,8 @@ pub(crate) struct Note {
     units: Vec<GameplayUnitState>,
     buildings: Vec<GameplayBuildingState>,
     animals: Vec<AnimalState>,
-    projectiles: Vec<ProjectileState>,
+    /// Each with where it was in its flight.
+    projectiles: Vec<(WorldPosition, ProjectileState)>,
     /// The first seat, whose panel a spectator starts with.
     players: Vec<GameplayPlayerState>,
     /// What belongs to no place: land, scores, small map, relics.
@@ -53,6 +55,11 @@ impl Note {
         let scores = diplomacy::scores::Scores::new(world, slots);
         let seats = diplomacy::view(world, slots, player, 0, false, Some(&scores));
         let found = relics::view(world, sight, 0, whole, relics::markers(world));
+        let places: BTreeMap<_, _> = world
+            .projectiles()
+            .map(|p| (p.id, p.position(tick)))
+            .collect();
+        let flying = wildlife::projectiles(world, whole, sight).into_iter();
         let mut everywhere = vec![
             economy::holdings::message(&land, 0, tick),
             diplomacy::replacement(player, 0, seats.as_ref()),
@@ -64,7 +71,7 @@ impl Note {
             units: units.iter().map(state).collect(),
             buildings: buildings.into_values().collect(),
             animals: wildlife::animals(world, whole, sight),
-            projectiles: wildlife::projectiles(world, whole, sight),
+            projectiles: flying.map(|p| (places[&p.id], p)).collect(),
             players: economy::player(world, player).into_iter().collect(),
             everywhere,
         })
@@ -77,7 +84,7 @@ impl Note {
             revision, region, ..
         } = asked;
         let tick = self.tick;
-        let here = |at: aoe_core::WorldPosition| region.contains(at.tile_floor());
+        let here = |at: WorldPosition| region.contains(at.tile_floor());
         let within =
             |b: &&GameplayBuildingState| !asked.unit_zoom || economy::overlaps(b.footprint, region);
         let units = self.units.iter().filter(|u| here(u.position));
@@ -104,11 +111,11 @@ impl Note {
             animals: animals.copied().collect(),
         });
         let flying = self.projectiles.iter();
-        let flying = flying.filter(|p| here(p.from) || here(p.to));
+        let flying = flying.filter(|(at, _)| here(*at)).map(|(_, p)| *p);
         shown.push(Message::Projectiles {
             revision,
             tick,
-            projectiles: flying.copied().collect(),
+            projectiles: flying.collect(),
         });
         for message in &self.everywhere {
             let mut message = message.clone();

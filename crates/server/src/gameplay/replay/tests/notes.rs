@@ -162,3 +162,52 @@ async fn a_page_is_shown_its_own_part_of_a_wide_map() {
     assert_eq!(halves[0].1 + halves[1].1, note.animals.len());
     assert!(halves.iter().all(|half| half.0 > 0 && half.1 > 0));
 }
+
+/// An arrow belongs to the part of the map it flies over at that tick, as in the live game.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_page_is_shown_the_arrows_over_its_part_of_the_map() {
+    let maps = tempfile::tempdir().unwrap();
+    let game = started(maps.path(), 128, 2).await;
+    let service = game.gameplay();
+    let mut world = service.world.write().await;
+    let row = |x, y| (0..5).map(move |step| aoe_core::TileCoord::new(x + step, y));
+    let (x, y) = (0..128 * 128)
+        .map(|n| (n % 123, n / 128))
+        .find(|&(x, y)| row(x, y).all(|tile| world.tile_passable(tile)))
+        .unwrap();
+    let at = |x, y| WorldPosition::from_tile_center(aoe_core::TileCoord::new(x, y)).unwrap();
+    let (me, other) = (service.slots[0].player, service.slots[1].player);
+    let archer = world.spawn_kind(me, aoe_simulation::UnitKind::Archer, at(x, y));
+    let target = world.spawn_villager(other, at(x + 4, y)).unwrap();
+    world.issue_attack(me, archer.unwrap(), target).unwrap();
+    let tiles = (0..400)
+        .find_map(|_| {
+            world.advance();
+            let now = world.tick();
+            world.projectiles().find_map(|p| {
+                let tiles = [p.from, p.position(now), p.to].map(WorldPosition::tile_floor);
+                (tiles[1] != tiles[0] && tiles[1] != tiles[2]).then_some(tiles)
+            })
+        })
+        .expect("an arrow between two tiles");
+    let note = Note::of(&world, &service.slots).unwrap();
+    let sight = Sight {
+        player: me,
+        all: true,
+    };
+    let shown = tiles.map(|tile| {
+        let region = TileRect::from_xywh(tile.x, tile.y, 1, 1);
+        let view = note.seen_from(Subscription {
+            revision: 3,
+            region,
+            unit_zoom: true,
+        });
+        let noted = view.into_iter().find_map(|message| match message {
+            Message::Projectiles { projectiles, .. } => Some(projectiles),
+            _ => None,
+        });
+        assert_eq!(noted, Some(wildlife::projectiles(&world, region, sight)));
+        noted.unwrap().len()
+    });
+    assert_eq!(shown, [0, 1, 0]);
+}
