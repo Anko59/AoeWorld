@@ -113,7 +113,7 @@ hands requests to the league, lies outside it.
 1. Source and orders: the same code, or the same orders on the recorded games, as an earlier AI ends it.
 2. Trial: one duel against the AI of which the least is known, which only shows that the program works; losing it ends nothing. A
    practice game that counts for the AI has shown that already. Two failed games, two
-   games over their time or memory limit, or more than 25 ms of computing per decision end an AI.
+   games over their time or memory limit, or more than 25 ms of computing per decision, however few it takes, end an AI.
 3. Ranked games: all against all, 20 or 50 realms. The ranking rests on them; the duel of the trial counts a little.
 
 **Fitness** is what a game gives an AI. Who conquers all the others has 1. In a game that ends before that, it is the
@@ -181,7 +181,7 @@ eight games are compared. `apart` looks finer, at 17 lines of units and seven ki
 how often a single start is put to the right one of two AIs, against the same with the names mixed. No AI of 13 was told from itself. The best AI of each style lives on; a near-copy must be better by more than both
 uncertainties.
 Thinking time counts too (`rating.py`), beside strength and never as a part of it. It sorts AIs into light (up to 0.6 ms a decision),
-middle (1.2 ms) and heavy (25 ms, over that it is out), at two decisions a second and as the middle of an AI's large games. 199 light ones,
+middle (1.2 ms) and heavy, at two decisions a second and as the middle of an AI's large games. 199 light ones,
 as in a game of 200 realms, think with a quarter of one processor thread and middle ones with half, which leaves the game its ten ticks a
 second; heavy ones are for games with few of them. Each AI is judged against those that think no more than it does: so no heavy
 AI ends a light one, a heavy one must be stronger than all lighter ones, and `ratings.json` names the best of each level (`best_of_level`). Every

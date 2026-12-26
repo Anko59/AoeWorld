@@ -389,12 +389,12 @@ class Service:
             return
         if not self.basics():
             return
+        self.big = free_memory() > MIN_FREE_MB["big"]  # also when there is no place: the page says it
         while self.room("game"):
             running = [g.spec for g, _ in self.games if g.spec["purpose"] != "practice"]
             ranked = sum(spec["purpose"] == "league" for spec in running)
             full = ranked >= max(1, self.workers - (KEPT_FREE if self.mutators else 0))  # one also on a narrow machine
-            self.big = free_memory() > MIN_FREE_MB["big"]
-            if not (spec := self.league.next_trial(running) or (None if full else self.league.next_game(running, self.big))):
+            if not (spec := self.league.next_trial(running) or (None if full else self.league.next_game(running, free_memory() > MIN_FREE_MB["big"]))):
                 break
             self.start(spec)
         if len(self.mutators) < settings["mutators"] and free_memory() > MIN_FREE_MB["mutator"]:

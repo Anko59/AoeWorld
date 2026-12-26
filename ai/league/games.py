@@ -271,7 +271,7 @@ def relief(arena):
     out.unlink(missing_ok=True)
     command = [str(store.ENGINE / "aoe-harness"), "ai-games", "--games", "1", "--seats", "2", "--ticks", str(60 * TICK_HZ), "--workers", "1", "--source-package",
                str(store.MAPS / f"{arena['package']}.json"), "--cut", ",".join(map(str, arena["cut"])), "--out", str(out)]
-    subprocess.run(capped("league-map.scope", STAGES["ffa20"]["memory"]) + command, capture_output=True, timeout=600)
+    subprocess.run(capped("league-map.scope", arena.get("memory", STAGES["ffa20"]["memory"])) + command, capture_output=True, timeout=600)
     return store.read(out, {}).get("cut", {}).get("relief", {})  # a map on which no game starts has none
 
 
