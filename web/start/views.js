@@ -26,6 +26,8 @@ export function views() {
         <nav aria-label="Game modes">
           <button id="single-player" class="button-large button-primary" type="button">Single Player</button>
           <button id="load-game" class="button-large" type="button">Load Game</button>
+          <button id="watch-game" class="button-large" type="button" disabled>Watch Game</button>
+          <button id="menu-admin" class="button-large" type="button" hidden>Admin Panel</button>
           ${['Multiplayer', 'Campaign', 'Settings'].map(name => `<button class="button-large" type="button" disabled>${name}<small>Coming later</small></button>`).join('')}
         </nav>
         ${rule}<p class="menu-note">Choose your colours.<br>Chart your corner of the world.</p>

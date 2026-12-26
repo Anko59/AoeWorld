@@ -7,7 +7,8 @@ pub mod shader_data;
 #[cfg(any(feature = "frame-bench", test))]
 pub mod frame_cost;
 mod player;
-pub use player::{PLAYER_COLOURS, SceneUnitVisual, player_colour};
+pub use aoe_core::{PLAYER_COLOURS, player_colour};
+pub use player::SceneUnitVisual;
 
 #[cfg(any(target_arch = "wasm32", test))]
 #[path = "playground/nature_art.rs"]

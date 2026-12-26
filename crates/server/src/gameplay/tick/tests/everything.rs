@@ -18,7 +18,7 @@ async fn seeing_everything_from_home_changes_nothing_for_the_game_or_another_sea
     // is over the own village, which runs in full detail either way.
     let mut plain = start_with(false).await;
     let mut watched = start_with(false).await;
-    watched.service.see_everything(watched.ids[0], true).await;
+    watched.service.set_sight(watched.ids[0], true).await;
     let mut enemies = false;
     for tick in 0..60 {
         plain.service.tick().await;
@@ -77,7 +77,7 @@ async fn the_map_counts_follow_the_view_at_once_when_it_changes() {
     // The foreign men counted by map cell in the answer to each new view.
     let mut counted = Vec::new();
     for (revision, everything) in [(2, false), (3, true), (4, false)] {
-        fixture.service.see_everything(id, everything).await;
+        fixture.service.set_sight(id, everything).await;
         fixture.service.subscribe(id, revision, region, true).await;
         let mut fog = false;
         let mut men = None;
@@ -118,7 +118,7 @@ async fn the_simulation_is_told_whether_the_camera_sees_through_the_fog() {
         (true, HumanView::SEES_ALL),
         (false, PlayerId(0)),
     ] {
-        fixture.service.see_everything(id, everything).await;
+        fixture.service.set_sight(id, everything).await;
         fixture.service.tick().await;
         let world = fixture.service.world.read().await;
         let mut views = world.human_views().iter();
@@ -133,10 +133,10 @@ async fn the_simulation_is_told_whether_the_camera_sees_through_the_fog() {
 #[tokio::test]
 async fn only_the_one_person_of_a_match_may_see_everything() {
     let shared = start_with(true).await;
-    shared.service.see_everything(shared.ids[0], true).await;
+    shared.service.set_sight(shared.ids[0], true).await;
     assert!(!shared.service.sessions.lock().await[&shared.ids[0]].everything);
     let alone = start_with(false).await;
-    alone.service.see_everything(alone.ids[1], true).await;
+    alone.service.set_sight(alone.ids[1], true).await;
     assert!(!alone.service.sessions.lock().await[&alone.ids[1]].everything);
 }
 
@@ -162,7 +162,7 @@ async fn a_paused_match_still_sends_every_building_of_the_whole_map() {
     let region = TileRect::from_xywh(256, 256, 512, 512);
     service.tick().await;
     service.set_paused(true);
-    service.see_everything(id, true).await;
+    service.set_sight(id, true).await;
     service.subscribe(id, 1, region, false).await;
     let tick = service.world.read().await.tick();
     let mut held = BTreeSet::<EntityId>::new();
@@ -219,7 +219,7 @@ async fn what_the_camera_shows_comes_before_a_large_realms_other_buildings() {
     let (sender, mut receiver) = tokio::sync::mpsc::channel(64);
     let (id, _) = service.register(None, sender).await;
     service.tick().await;
-    service.see_everything(id, true).await;
+    service.set_sight(id, true).await;
     let region = TileRect::from_xywh(840, 840, 184, 184);
     for (revision, close) in [(1, true), (2, false), (3, true)] {
         service.subscribe(id, revision, region, close).await;

@@ -1,5 +1,9 @@
 //! Match-local minute records. File I/O runs outside the tick clock.
-use super::{TickStats, summary::phase_timings};
+use super::{
+    TickStats,
+    machine::{Counters, Memory, Processor, memory},
+    summary::phase_timings,
+};
 use crate::{AppState, GameplayService};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -25,6 +29,9 @@ pub enum MatchTelemetryRow {
         units: usize,
         phases_us: BTreeMap<String, Value>,
         rust_ai: Value,
+        /// What the process and its machine used, where the system tells it.
+        memory: Option<Memory>,
+        processor: Option<Processor>,
     },
     Client {
         elapsed_ms: u64,
@@ -39,9 +46,18 @@ pub(crate) struct MatchTelemetry {
     started: OnceLock<Instant>,
     writer: Mutex<()>,
     latest: Mutex<Option<Value>>,
+    /// The processor's counters at the end of the last minute.
+    counters: Mutex<Option<Counters>>,
 }
 
 impl MatchTelemetry {
+    /// The cores used since the call before; the first call has none.
+    fn processor(&self) -> Option<Processor> {
+        let mut last = self.counters.lock().unwrap_or_else(|e| e.into_inner());
+        let earlier = std::mem::replace(&mut *last, Counters::now());
+        last.as_ref()?.since(earlier.as_ref()?)
+    }
+
     pub(crate) fn latest(&self) -> Option<Value> {
         self.latest
             .lock()
@@ -63,6 +79,11 @@ async fn append(
     gameplay: &GameplayService,
     row: MatchTelemetryRow,
 ) -> io::Result<()> {
+    let (MatchTelemetryRow::Server { tick, .. } | MatchTelemetryRow::Client { tick, .. }) = &row;
+    // The record of the match counts reference ticks, whatever the world's rate.
+    let hz = u64::from(gameplay.tick_hz().await.max(1));
+    let at = tick * u64::from(aoe_core::REFERENCE_HZ) / hz;
+    gameplay.history.machine(at, serde_json::to_string(&row)?);
     let Some(root) = &state.map_package_directory else {
         return Ok(());
     };
@@ -152,6 +173,8 @@ async fn write_minute(
         units,
         phases_us,
         rust_ai: gameplay.rust_ai_perf(),
+        memory: memory(),
+        processor: gameplay.telemetry.processor(),
     };
     let latest = serde_json::to_value(&row)?;
     append(state, gameplay, row).await?;

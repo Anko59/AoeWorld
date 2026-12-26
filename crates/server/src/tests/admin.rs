@@ -11,9 +11,11 @@ use tokio::task::JoinHandle;
 
 const SECRET: &str = "admin-observability-test-secret";
 
+mod access_tests;
 mod client_perf_tests;
 mod client_stop_tests;
 mod order_demand_tests;
+mod spectate_tests;
 
 struct Server {
     address: SocketAddr,

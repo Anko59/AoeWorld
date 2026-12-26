@@ -5,6 +5,7 @@ import { createLoadingArt } from './loading-art.js';
 import { createLoadingBar } from './loading-bar.js';
 import { createWorldPicker, isWholeWorld } from './world-picker.js';
 import { createMapEstimate } from './map-estimate.js';
+import { initWatchGame, menuAsked } from '/interface/spectate/entry.js';
 
 const introKey = 'aoeworld.intro-seen';
 const colourKey = 'aoeworld.player-colour';
@@ -75,7 +76,7 @@ export function initStartSequence({ readJson, start, cancel }) {
   let canCancel = false;
   // A tab holding a resume token first asks the server for
   // a running match (resume) before choosing the cinematic or the menu.
-  let resuming = /^[0-9a-f]{48}$/i.test(getToken() || '');
+  let resuming = !menuAsked() && /^[0-9a-f]{48}$/i.test(getToken() || '');
   let finishResume = () => {};
   const resumeDecided = resuming
     ? new Promise(resolve => { finishResume = resolve; }) : Promise.resolve();
@@ -107,6 +108,7 @@ export function initStartSequence({ readJson, start, cancel }) {
         menu.classList.remove('art-pending');
       });
       el('single-player').focus();
+      offerWatchGame();
     }
     if (next === 'game') el('scene').focus();
   }
@@ -182,6 +184,7 @@ export function initStartSequence({ readJson, start, cancel }) {
   const openSetup = () => { show('setup'); estimateMap(); };
   el('single-player').addEventListener('click', openSetup);
   el('setup-back').addEventListener('click', () => show('menu'));
+  const offerWatchGame = initWatchGame(el('watch-game'), el('menu-admin'));
   function startReady() {
     const connected = el('playground').dataset.controllerReady === 'true';
     const seated = /^[0-9a-f]{48}$/i.test(getToken() || '');

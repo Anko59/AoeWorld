@@ -19,7 +19,9 @@ pub use camp::{
 mod bridge;
 pub use bridge::{BridgeSpan, raster_bridge_line, snap_bridge_start};
 mod clamp;
+mod colours;
 mod combat;
+pub use colours::{PLAYER_COLOURS, palette_colour, player_colour, player_index};
 mod diplomacy;
 mod match_chat;
 pub use match_chat::{

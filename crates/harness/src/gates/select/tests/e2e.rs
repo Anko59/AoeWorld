@@ -425,7 +425,7 @@ fn a_server_or_map_path_with_an_area_runs_its_specs() {
         ("crates/map/src/terrain/landscape/patches.rs", hooks),
         (
             "crates/server/src/gameplay_match/admin/summary.rs",
-            "tests/tooling/admin-summary.play.spec.ts",
+            "tests/tooling/admin/panel.play.spec.ts",
         ),
         (
             "crates/server/src/gameplay_transport/client_stop.rs",

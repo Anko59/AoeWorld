@@ -4,6 +4,9 @@
 // without a seat (crates/client/src/playground_game/everything.rs).
 import { set, attribute } from '/interface/dom/update.js';
 import { actorColour } from '/minimap.js';
+import { askAccess, offerPanel } from '/admin/access.js';
+import { initCard } from './card.js';
+import { openPanel } from './entry.js';
 
 const POLL_MS = 2000;
 const SPEEDS = [50, 100, 200, 400, 800, 1600, 3200];
@@ -57,10 +60,60 @@ export function pathAt(path, minute) {
   return { x: a.x + (b.x - a.x) * part, y: a.y + (b.y - a.y) * part };
 }
 
+// A browser that also holds the person's seat keeps its token; the clock is theirs.
+const controller = () => ({ 'X-AoeWorld-Controller-Token': localStorage.getItem('aoeworld.resume-token') || '' });
 const post = (path, body) => fetch(path, { method: 'POST', body: JSON.stringify(body),
-  headers: { 'Content-Type': 'application/json', 'X-AoeWorld-Controller-Token': localStorage.getItem('aoeworld.resume-token') || '' } });
+  headers: { 'Content-Type': 'application/json', ...controller() } });
+
+/** The game menu's way to the admin panel, and a watcher's back to the seat this browser holds. */
+function initMenu() {
+  const panel = document.getElementById('open-admin'), back = document.getElementById('back-to-game');
+  if (!panel || !back) return;
+  panel.addEventListener('click', openPanel);
+  offerPanel(panel);
+  back.addEventListener('click', () => location.assign('/?play=1'));
+  back.hidden = !spectating() || !localStorage.getItem('aoeworld.resume-token');
+}
+
+/** The admin panel's styles, once. */
+export function styles() {
+  if (!document.querySelector('link[href="/admin/style.css"]')) document.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="/admin/style.css">');
+}
+
+/** The admin panel's displays over the map, loaded when they are first asked for. */
+function initStatistics(button, fly) {
+  let panel = null, over = null;
+  offerPanel(button);
+  const show = async shown => {
+    if (shown && !panel) {
+      styles();
+      over = document.createElement('section');
+      over.id = 'admin-over-map';
+      over.setAttribute('aria-label', 'Statistics');
+      over.tabIndex = -1;
+      const root = document.createElement('div');
+      over.append(root);
+      // The keys belong to the panel while it covers the map.
+      over.addEventListener('keydown', event => {
+        event.stopPropagation();
+        if (event.key === 'Escape') show(false);
+      });
+      root.addEventListener('admin-back', () => location.assign('/?play=1'));
+      root.addEventListener('admin-map', () => show(false));
+      root.addEventListener('admin-fly', event => { show(false); fly(event.detail.x, event.detail.y); });
+      document.getElementById('playground').append(over);
+      const { mount } = await import('/admin/panel.js');
+      panel = mount(root);
+    }
+    over.hidden = !shown;
+    attribute(button, 'aria-pressed', String(shown));
+    if (shown) { panel.show(); over.focus(); } else { panel?.hide(); button.focus(); }
+  };
+  button.addEventListener('click', () => show(true));
+}
 
 export function initSpectator() {
+  initMenu();
   const root = document.getElementById('spectator');
   if (!root || !spectating()) return;
   root.hidden = false;
@@ -132,7 +185,7 @@ export function initSpectator() {
     let node = rows.get(player.id);
     if (!node) {
       node = document.createElement('tr');
-      node.innerHTML = '<th scope="row"><button type="button" class="spectator-name"></button></th><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td><button type="button" class="spectator-follow">Follow</button></td>';
+      node.innerHTML = '<th scope="row"><button type="button" class="spectator-name"></button></th><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td><button type="button" class="spectator-follow">Follow</button></td>';
       node.querySelector('.spectator-name').addEventListener('click', () => watch(player.id));
       node.querySelector('.spectator-follow').addEventListener('click', () => { attribute(root, 'data-player', player.id); tell(); follow({ kind: 'player', id: player.id }); });
       rows.set(player.id, node);
@@ -161,7 +214,7 @@ export function initSpectator() {
       node.style.setProperty('--seat', actorColour(seats.get(player.id)?.colour));
       attribute(node, 'data-shown', String(player.id === shown));
       attribute(node, 'data-status', player.status);
-      const values = [player.total, player.age, player.population, player.army.size, ...RESOURCES.slice(0, 3).map(kind => Math.floor(player.resources[kind]))];
+      const values = [player.total, player.age, player.population, player.army.size, ...RESOURCES.map(kind => Math.floor(player.resources[kind]))];
       values.forEach((value, column) => set(node.children[column + 1], 'textContent', typeof value === 'number' ? value.toLocaleString('en-US') : value));
       attribute(node.querySelector('.spectator-follow'), 'aria-pressed', String(following?.kind === 'player' && following.id === player.id));
     });
@@ -172,7 +225,7 @@ export function initSpectator() {
     set(part('pause'), 'textContent', state.paused ? 'Resume' : 'Pause');
     const recorded = state.recorded;
     part('seek').hidden = !recorded;
-    part('clock').hidden = state.human;
+    part('clock').hidden = !state.clock;
     const notes = !recorded ? '' : recorded.differs_at != null ? `This server plays another game than the recorded one since ${gameTime(recorded.differs_at, state.tick_hz)}.`
       : recorded.seeking ? 'Running there…' : recorded.ended ? 'The recording ends here.' : '';
     set(part('note'), 'textContent', notes);
@@ -180,7 +233,9 @@ export function initSpectator() {
 
   async function refresh() {
     try {
-      const response = await fetch('/spectate');
+      const response = await fetch('/spectate', { headers: controller() });
+      // Where a person plays, only the admin panel shows the match: ask, then join again.
+      if (response.status === 403 && await askAccess()) { location.reload(); return; }
       if (!response.ok) { set(part('note'), 'textContent', await response.text()); return; }
       state = await response.json();
       // The server ends the connection to show a recorded game at an earlier moment: a watcher has no
@@ -191,6 +246,8 @@ export function initSpectator() {
       draw();
     } catch (error) { /* the next poll tries again */ }
   }
+  initCard(() => state);
+  if (part('statistics')) initStatistics(part('statistics'), (x, y) => { stopFollowing(); look(x, y); });
   const change = async (path, body) => { await post(path, body); await refresh(); };
   const speed = step => {
     const index = SPEEDS.findIndex(value => value >= state.speed_percent);

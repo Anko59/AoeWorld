@@ -50,16 +50,20 @@ struct PauseState {
 const FASTEST: u32 = 3_200;
 
 impl GameplayService {
-    /// The clock belongs to the person of the match; a match without one (AIs
+    /// The clock belongs to the person of the match and to the admin panel; a match without one (AIs
     /// among themselves, a recorded game) to whoever watches it.
     pub(crate) async fn clock_is_a_persons(&self) -> bool {
         self.playback().is_none() && self.slot_infos().await.iter().any(|slot| slot.human)
     }
 }
 
-async fn may_set_clock(state: &AppState, headers: &HeaderMap) -> Result<(), (StatusCode, String)> {
+/// Whether this request may pause the match and change its speed.
+pub(super) async fn may_set_clock(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> Result<(), (StatusCode, String)> {
     let service = state.gameplay.read().await.clone();
-    if service.clock_is_a_persons().await {
+    if service.clock_is_a_persons().await && super::authorize(state, headers).is_err() {
         skirmish::authorize(state, headers).await?;
     }
     Ok(())
