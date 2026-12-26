@@ -62,13 +62,13 @@ pub(super) const POLL_OPERATIONS: usize = 128;
 
 impl GameWorld {
     /// The cached plan of domain `id`, rebuilt when stale.
-    pub(super) fn vassal_plan(&mut self, id: EntityId) -> Vec<Site> {
+    pub(super) fn vassal_plan(&mut self, id: EntityId) {
         let Some(d) = self.economy.vassals.domains.get(&id) else {
-            return Vec::new();
+            return;
         };
         if self.works_paused(d) {
             self.defer_unpaid_work(id);
-            return Vec::new();
+            return;
         }
         let age = self.player_economy(d.player).map_or(Age::Dark, |p| p.age);
         let requested = d.replan_at.is_some_and(|at| self.tick.0 >= at);
@@ -78,7 +78,7 @@ impl GameWorld {
                     && d.plan_age == age
                     && self.tick.0.saturating_sub(d.planned) < REPLAN_TICKS))
         {
-            return d.plan.clone();
+            return;
         }
         let mut plan = sites(
             self,
@@ -107,7 +107,7 @@ impl GameWorld {
             None
         };
         if let Some(d) = self.economy.vassals.domains.get_mut(&id) {
-            d.plan.clone_from(&plan);
+            d.plan = plan;
             d.paid = paid;
             d.plan_age = age;
             d.planned = self.tick.0;
@@ -118,7 +118,6 @@ impl GameWorld {
                 self.economy.vassals.planning.insert(id);
             }
         }
-        plan
     }
 }
 

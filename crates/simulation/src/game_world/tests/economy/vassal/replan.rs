@@ -2,6 +2,9 @@
 use super::*;
 use crate::{Stockpile, UnitKind};
 
+#[path = "planning/crowded.rs"]
+mod crowded;
+
 #[test]
 fn paid_work_keeps_kind_then_id_order_and_distant_assigned_sites() {
     let config = aoe_core::WorldConfig::new(256, 256, aoe_core::Seed(7)).unwrap();
@@ -52,7 +55,8 @@ fn pending_domain() -> (GameWorld, EntityId, Site, EntityId) {
     w.activate_vassal(v, castle);
     let worker = w.spawn_villager(PlayerId(0), at).unwrap();
     w.tick.0 = 2_400;
-    let tower = w.vassal_plan(v)[0];
+    w.vassal_plan(v);
+    let tower = w.economy.vassals.domains[&v].plan[0];
     assert_eq!(tower.kind, BuildingKind::WatchTower);
     assert!(w.vassal_planning_pending(v));
     (w, v, tower, worker)
@@ -99,7 +103,8 @@ fn f1_stalled_foundation_replan_survives_road_completion() {
     w.tick.0 += 1;
     finish_roads(&mut w, v);
     w.tick.0 = 2_600;
-    let rebuilt = w.vassal_plan(v);
+    w.vassal_plan(v);
+    let rebuilt = &w.economy.vassals.domains[&v].plan;
     assert_eq!(
         w.economy.vassals.domains[&v].planned, 2_600,
         "F1: fortifications must rebuild by the stall's 200-tick deadline"
