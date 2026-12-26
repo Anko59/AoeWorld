@@ -151,7 +151,6 @@ pub(crate) struct Combat {
     pub(crate) hp_quarters: Vec<u8>,
     pub(crate) seekers: IdTree,
     pub(crate) quiet: acquisition::sleep::Quiet,
-    pub(crate) tower_cursor: EntityId,
     pub(crate) tower_targets: IdMap<EntityId>,
     pub(crate) target_rounds: IdMap<u64>,
     /// Enemies per chunk and viewer, shared by the looks of one combat step.
