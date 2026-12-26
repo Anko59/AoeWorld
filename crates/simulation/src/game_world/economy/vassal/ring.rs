@@ -27,7 +27,7 @@ fn open(w: &GameWorld, player: PlayerId, tile: TileCoord) -> bool {
     }
     if let Some(b) = w
         .building_at_for(player, tile)
-        .and_then(|id| w.building(id))
+        .and_then(|id| w.economy.buildings.get(&id))
     {
         return b.player == player && b.kind.is_barrier();
     }

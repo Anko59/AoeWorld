@@ -69,6 +69,28 @@ impl Workload {
 }
 
 impl GameWorld {
+    /// Works need the kind, footprint and completion state, which only
+    /// change at building events. No queue or work progress is needed.
+    /// A sleeping construction clock can add health, so check the clock
+    /// if the stored value alone cannot establish that the site is live.
+    pub(super) fn live_work_site(&self, id: EntityId) -> Option<&crate::GameBuilding> {
+        let b = self.economy.buildings.get(&id)?;
+        (b.hp > 0 || self.economy.construction.project(b).hp > 0).then_some(b)
+    }
+
+    pub(super) fn live_work_sites(
+        &self,
+        player: PlayerId,
+        kind: BuildingKind,
+    ) -> impl Iterator<Item = &crate::GameBuilding> {
+        self.economy
+            .dropoffs
+            .get(&(player, kind))
+            .into_iter()
+            .flatten()
+            .filter_map(|&id| self.live_work_site(id))
+    }
+
     pub(super) fn vassal_workload(&self, d: &Domain, sites: &[Site]) -> Workload {
         let mut work = Workload {
             total: sites.len(),
@@ -86,12 +108,11 @@ impl GameWorld {
                         .is_none_or(|b| b.player == d.player)
                 })
                 .or(standing);
-            let building = id.and_then(|id| self.building(id)).filter(|b| {
+            let building = id.and_then(|id| self.live_work_site(id)).filter(|b| {
                 b.player == d.player
-                    && b.hp > 0
                     && (b.kind == site.kind || b.is_complete() && serves_site(b.kind, site.kind))
             });
-            let complete = building.as_ref().is_some_and(|b| b.is_complete());
+            let complete = building.is_some_and(|b| b.is_complete());
             let fortification = match site.kind {
                 kind if kind.is_tower() => Some(0),
                 kind if kind.is_wall() => Some(1),
@@ -105,7 +126,7 @@ impl GameWorld {
             } else if site.kind == BuildingKind::Road && !complete {
                 work.road_tiles_left = work.road_tiles_left.saturating_add(1);
             }
-            match building.as_deref() {
+            match building {
                 Some(b) if b.is_complete() => work.complete += 1,
                 Some(b) if counted.insert(b.id) => work.open.push((b.id, job(b))),
                 Some(_) => (),
@@ -118,11 +139,11 @@ impl GameWorld {
         }
         for &id in &d.paid {
             if let Some(b) = self
-                .building(id)
-                .filter(|b| b.player == d.player && !b.is_complete() && b.hp > 0)
+                .live_work_site(id)
+                .filter(|b| b.player == d.player && !b.is_complete())
                 && counted.insert(id)
             {
-                work.open.push((id, job(&b)));
+                work.open.push((id, job(b)));
             }
         }
         work
@@ -180,7 +201,7 @@ impl GameWorld {
 
     /// A placed job gets credit once, whoever completed it.
     pub(in super::super) fn finish_vassal_job(&mut self, vassal: EntityId, building: EntityId) {
-        let Some(job) = self.building(building).map(|b| job(&b)) else {
+        let Some(job) = self.economy.buildings.get(&building).map(job) else {
             return;
         };
         if let Some(d) = self.economy.vassals.domains.get_mut(&vassal) {

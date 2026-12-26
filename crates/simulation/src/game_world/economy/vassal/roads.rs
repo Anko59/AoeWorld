@@ -45,8 +45,7 @@ impl GameWorld {
             .filter_map(|s| BridgeSpan::new(s.tile, s.end?))
             .map(|s| s.footprint())
             .collect();
-        self.player_buildings_of(player, BuildingKind::Bridge)
-            .filter(|b| b.hp > 0)
+        self.live_work_sites(player, BuildingKind::Bridge)
             .filter_map(|b| b.bridge_span)
             .filter(|other| {
                 let tiles = other.tiles();
@@ -168,7 +167,7 @@ impl<'a> View<'a> {
             self.w.economy.provinces.contains(self.province, tile)
                 && self
                     .building_at(tile)
-                    .and_then(|id| self.w.building(id))
+                    .and_then(|id| self.w.economy.buildings.get(&id))
                     .is_some_and(|b| {
                         b.player == self.player
                             && (b.kind == BuildingKind::Road
@@ -227,7 +226,7 @@ impl<'a> View<'a> {
             // An unfinished road stays a deficit until it is complete.
             let unfinished = self
                 .building_at(tile)
-                .and_then(|id| self.w.building(id))
+                .and_then(|id| self.w.economy.buildings.get(&id))
                 .is_some_and(|b| b.kind == BuildingKind::Road && !b.is_complete());
             if unfinished && self.roads.insert(tile) {
                 self.out.push(Site::new(BuildingKind::Road, tile, tier));

@@ -249,7 +249,7 @@ pub(super) fn threat_vector(
             if owner != player
                 && rank < best
                 && w.economy.players.contains_key(&owner)
-                && w.building(id).is_some_and(|b| b.hp > 0)
+                && w.live_work_site(id).is_some()
             {
                 best = rank;
                 target = c;
@@ -274,10 +274,9 @@ pub(super) fn standing_towers(
     let mut towers: Vec<_> = BuildingKind::ALL
         .into_iter()
         .filter(|kind| kind.is_tower())
-        .flat_map(|kind| w.player_buildings_of(player, kind))
+        .flat_map(|kind| w.live_work_sites(player, kind))
         .filter(|b| {
-            b.hp > 0
-                && (b.is_complete() || !refused.contains_key(&b.footprint.min))
+            (b.is_complete() || !refused.contains_key(&b.footprint.min))
                 && w.works_footprint(province, b.footprint)
                 // A public building can obscure a private foundation.
                 && w.building_at_for(player, b.footprint.min) == Some(b.id)
@@ -315,12 +314,10 @@ pub(super) fn sites(
             }
             // Existing production in the inner domain serves the plan.
             // The kind index already visits buildings in ascending ID order.
-            w.player_buildings_of(player, kind)
+            w.live_work_sites(player, kind)
                 .find(|b| {
                     let (x, y) = (b.footprint.min.x - at.x, b.footprint.min.y - at.y);
-                    b.hp > 0
-                        && (within(center, b.footprint, reach / 2)
-                            || x.abs().max(y.abs()) <= around)
+                    (within(center, b.footprint, reach / 2) || x.abs().max(y.abs()) <= around)
                         && w.works_footprint(province, b.footprint)
                         && (b.is_complete() || !refused.contains_key(&b.footprint.min))
                 })
@@ -349,10 +346,9 @@ pub(super) fn sites(
             BuildingKind::MiningCamp,
         ]
         .into_iter()
-        .flat_map(|k| w.player_buildings_of(player, k))
+        .flat_map(|k| w.live_work_sites(player, k))
         .filter(|b| {
-            b.hp > 0
-                && within(center, b.footprint, reach)
+            within(center, b.footprint, reach)
                 && w.economy
                     .provinces
                     .contains(province, center_of(b.footprint))

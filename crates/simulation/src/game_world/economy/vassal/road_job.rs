@@ -130,8 +130,8 @@ impl Planner {
             BuildingKind::Dock,
         ]
         .into_iter()
-        .flat_map(|k| w.player_buildings_of(player, k))
-        .filter(|b| b.hp > 0 && b.is_complete() && in_domain(b.footprint))
+        .flat_map(|k| w.live_work_sites(player, k))
+        .filter(|b| b.is_complete() && in_domain(b.footprint))
         .map(|b| (b.id, b.footprint))
         .collect();
         standing
@@ -170,8 +170,7 @@ impl Planner {
             })
             .collect();
         let (routable, unroutable): (Vec<_>, Vec<_>) = w
-            .player_buildings_of(player, BuildingKind::Bridge)
-            .filter(|b| b.hp > 0)
+            .live_work_sites(player, BuildingKind::Bridge)
             .filter_map(|b| b.bridge_span)
             .partition(|&span| w.works_bridge(province, span));
         let net = Network {
@@ -215,8 +214,8 @@ impl Planner {
             .economy
             .foundations
             .owned(player)
-            .filter_map(|id| w.building(id))
-            .filter(|b| b.kind == BuildingKind::Road && b.hp > 0 && in_domain(b.footprint))
+            .filter_map(|id| w.live_work_site(id))
+            .filter(|b| b.kind == BuildingKind::Road && in_domain(b.footprint))
             .map(|b| (b.id, b.footprint.min))
             .collect();
         unfinished.sort_unstable_by_key(|&(id, _)| id);
