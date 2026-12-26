@@ -337,10 +337,11 @@ test("panning moves the painted roads instead of filling them again and keeps br
     tokens.update(army, [], input);
     const b = sample(context, 80);
     const c = sample(context, 40);
-    // Farther than the picture reaches: painted again, once.
-    const far = [sample(context, -200), sample(context, -200)].map(
-      (row) => row[5],
-    );
+    // Farther than the picture reaches only what comes in is painted: no road
+    // at first, none where the road is out of reach, and the road on the way
+    // back, once.
+    const far = [-200, -600, -200, -200].map((x) => sample(context, x)[5]);
+    far.push(context.getImageData(40, 17, 1, 1).data[3]);
     // WASM can reuse the same view. Remove two road tiles and move the
     // bridge without changing the array length or the army.
     input[2] = 0;
@@ -359,7 +360,7 @@ test("panning moves the painted roads instead of filling them again and keeps br
     [255, 255, 255, 0, true, 1],
     [255, 255, 255, 0, true, 1],
     [255, 255, 255, 0, true, 0],
-    [1, 0],
+    [0, 0, 1, 0, 255],
     [0, 255, 0, 0, true, 1],
     [0, 255, 0, 0, true, 0],
     [0, 0, 0, 0, true, 0],

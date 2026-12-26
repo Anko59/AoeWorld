@@ -46,6 +46,8 @@ export function inView([worldWidth, worldHeight, cx, cy, width, height, zoom], {
 export function initGround() {
   const squares = new Map(), felled = createTiles(), planted = createTiles();
   let hash = null, land = null, sides = [0, 0], loading = 0, quiet = 0, revision = 0, published = 0, unpublished = false, turn = 0;
+  // `whole` changes when every square may look different; `fresh` are the places of the rest.
+  let whole = 0, fresh = [];
   const wait = ({ level, changed }) => REPAINT_MS * Math.max(1, Math.min(2 ** level, 4 ** level / Math.max(1, changed)));
   const weight = square => (square.canvas ? square.canvas.width ** 2 * 4 : 0) + (square.data?.length ?? 0);
   function forget(key, square) { squares.delete(key); if (square.canvas) square.canvas.width = 0; }
@@ -67,15 +69,20 @@ export function initGround() {
     square.canvas = paintSquare(square, land, felled.counts(square), planted.counts(square));
     square.due = false; square.painted = now; square.changed = 0;
     unpublished = true;
+    const size = 2 ** square.level, x = (square.x * SIDE - 1) * size, y = (square.y * SIDE - 1) * size;
+    fresh.push([x, y, x + STRIDE * size, y + STRIDE * size]);
   }
   return {
     get revision() { return revision; },
+    get whole() { return whole; },
+    // Boxes of tiles around the squares painted since the last call.
+    changes() { const boxes = fresh; fresh = []; return boxes; },
     // What is felled stays: the client says what changed, on a new map too.
-    reset(next) { hash = next; land = null; clear(); quiet = 0; revision++; },
+    reset(next) { hash = next; land = null; clear(); quiet = 0; revision++; whole++; },
     raster(value) {
       land = value ? openLand(value) : null;
       for (const square of squares.values()) { square.due = true; square.painted = -Infinity; }
-      revision++;
+      revision++; whole++;
     },
     // `trees` are those the match placed, which the prepared map does not hold.
     felled(gone, standing, trees = [], removed = []) {
