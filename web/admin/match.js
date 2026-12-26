@@ -5,16 +5,18 @@ import { sum } from './dom.js';
 const LEADERS = ['#a8322a', '#2f7d6b', '#c78a12', '#7b4a9c', '#c4622d', '#4f7f1f', '#b0417a', '#6b4a2a', '#4a6f8f', '#8f7d1a'];
 
 export function readMatch(data) {
-  const { series, realms, n } = data;
+  const { series, realms, n, warStep = 5 } = data;
   const last = n - 1;
   const order = [...realms].filter(realm => !realm.you).sort((a, b) => series.tiles[b.id][last] - series.tiles[a.id][last]);
-  order.forEach((realm, i) => { realm.colour = LEADERS[i] ?? `hsl(${(realm.id * 137.5) % 360} 34% 42%)`; });
-  for (const realm of realms) if (realm.you) realm.colour = '#2f62d8';
+  order.forEach((realm, i) => { realm.colour ??= LEADERS[i] ?? `hsl(${(realm.id * 137.5) % 360} 34% 42%)`; });
+  for (const realm of realms) if (realm.you) realm.colour ??= '#2f62d8';
   const of = (name, realm, at) => series[name][realm.id][at] ?? 0;
   const world = name => Array.from({ length: n }, (_, i) => sum(series[name].map(values => values[i])));
   const best = (name, at, count) => [...realms].sort((a, b) => of(name, b, at) - of(name, a, at)).slice(0, count);
-  /** When each fallen realm lost its last man. */
+  /** When each fallen realm gave up, or lost its last man. */
   const falls = realms.flatMap(realm => {
+    const told = data.events?.find(event => event.kind === 'defeat' && event.id === realm.id);
+    if (told) return [{ realm, at: Math.min(last, Math.round(told.at)), by: realms[told.by] }];
     const pop = series.pop[realm.id];
     if (realm.alive || pop[last] > 0) return [];
     return [{ realm, at: pop.findLastIndex(value => value > 0) + 1 }];
@@ -27,8 +29,20 @@ export function readMatch(data) {
     war[a < b ? 'byA' : 'byB'] = steps;
     wars.set(key, war);
   }
-  const until = (steps, at) => sum(steps.filter(([step]) => step * 5 <= at).map(([, dead]) => dead));
+  const until = (steps, at) => sum(steps.filter(([step]) => step * warStep <= at).map(([, dead]) => dead));
   const warsAt = at => [...wars.values()].map(war => ({ ...war, killsA: until(war.byA, at), killsB: until(war.byB, at) }))
     .filter(war => war.killsA + war.killsB).sort((x, y) => y.killsA + y.killsB - x.killsA - x.killsB);
-  return { ...data, last, of, world, best, falls, warsAt, you: realms.find(realm => realm.you) };
+  /** Who held each province at a moment: replayed from the changes, or as it stands where they were not recorded. */
+  const holdersAt = at => {
+    if (!data.land) return data.holders ?? {};
+    const holders = {};
+    for (const [when, province, holder] of data.land) {
+      if (when > at + 0.5) break;
+      holders[province] = holder;
+    }
+    return holders;
+  };
+  /** The one who asks; where only computer players play, the largest realm. */
+  const you = realms.find(realm => realm.you) ?? best('tiles', last, 1)[0];
+  return { ...data, warStep, last, of, world, best, falls, warsAt, holdersAt, you };
 }

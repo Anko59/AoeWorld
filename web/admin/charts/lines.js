@@ -1,6 +1,6 @@
 // Lines through the match: one measure of several realms, each ending in its arms.
 import { arms } from '../arms.js';
-import { ceiling, clock, s, short } from '../dom.js';
+import { ceiling, clock, nothing, s, short } from '../dom.js';
 
 /** Hours along the bottom, and the moment being looked at. */
 export function timeAxis({ x, last, minutes, top, bottom, at }) {
@@ -38,6 +38,7 @@ export function lineChart(lines, { width, height, minutes, at, format = short, m
   const left = 46, top = 10, bottom = height - 22, right = width - (labels ? 140 : 10);
   const last = lines[0].values.length - 1;
   const max = fixed ?? ceiling(Math.max(...lines.flatMap(line => line.values.map(value => value ?? 0))));
+  if (!lines.some(line => line.values.some(value => value))) return nothing('Nothing recorded yet.');
   const x = i => left + ((right - left) * i) / last;
   const y = value => bottom - ((bottom - top) * Math.min(value, max)) / max;
   const path = values => values.map((value, i) => (value == null ? '' : `${i && values[i - 1] != null ? 'L' : 'M'}${x(i).toFixed(1)} ${y(value).toFixed(1)}`)).join('');

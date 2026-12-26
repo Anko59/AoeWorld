@@ -4,13 +4,9 @@ import { clamp, h, short, whole } from '../dom.js';
 
 const FULL = Math.PI * 2;
 
-/** The province numbers of the map picture, one for each of its points. */
-export function readProvinces(image) {
-  const canvas = h('canvas', { width: image.width, height: image.height });
-  const ink = canvas.getContext('2d', { willReadFrequently: true });
-  ink.drawImage(image, 0, 0);
-  const { data } = ink.getImageData(0, 0, image.width, image.height);
-  return Uint16Array.from({ length: image.width * image.height }, (_, i) => data[i * 4] | (data[i * 4 + 1] << 8));
+/** Names by province number: a label names the province it stands on, whatever the map's side. */
+export function provinceNames({ ids, side, labels = [], names }) {
+  return match => names ?? Object.fromEntries(labels.map(({ at: { x, y }, name }) => [ids[Math.floor((y / match.side) * side) * side + Math.floor((x / match.side) * side)], name]));
 }
 
 function rgb(colour) {
@@ -40,20 +36,19 @@ function politicalLayer(ids, side, holders, realms) {
 }
 
 /** The name of the province at a place, or nothing at sea. */
-export function provinceAt(match, x, y) {
-  const { ids, side } = match.ground;
+export function provinceAt(match, { ids, side }, x, y) {
   return match.provinces[ids[Math.floor((y / match.side) * side) * side + Math.floor((x / match.side) * side)]];
 }
 
 export const LENSES = [['land', 'Land'], ['armies', 'Armies'], ['fights', 'Fights'], ['size', 'Size through time']];
 
 export function worldMap(match, state, tools) {
-  const { pictures, go } = tools;
+  const { ground: { ground, ids, side }, go } = tools;
   const canvas = h('canvas', { class: 'world-map', 'aria-label': 'The whole world, without fog' });
   const tip = h('div', { class: 'tip', hidden: true });
   const box = h('div', { class: 'map' }, canvas, tip);
-  const { ids, side } = match.ground;
-  const political = politicalLayer(ids, side, match.holders, match.realms);
+  const holders = match.holdersAt(state.at);
+  const political = politicalLayer(ids, side, holders, match.realms);
   const ink = canvas.getContext('2d');
   let edge = 0;
 
@@ -87,7 +82,7 @@ export function worldMap(match, state, tools) {
     land() {
       ink.drawImage(political, 0, 0, edge, edge);
       for (const realm of match.realms) for (const [x, y] of realm.tcs) dot(at(x), at(y), realm.you ? 2.2 : 1.2, realm.you ? '#ffe08a' : '#fff6e0a6');
-      for (const realm of match.best('tiles', match.last, 12)) if (realm.tcs[0]) name(realm, at(realm.tcs[0][0]), at(realm.tcs[0][1]) - 9, realm.you ? 19 : 16);
+      for (const realm of match.best('tiles', state.at, 12)) if (realm.tcs[0]) name(realm, at(realm.tcs[0][0]), at(realm.tcs[0][1]) - 9, realm.you ? 19 : 16);
     },
     armies() {
       for (const [player, size, x, y] of [...match.armies].sort((a, b) => b[1] - a[1])) if (size > 9) disc(at(x), at(y), 2 + Math.sqrt(size) * 0.7, match.realms[player].colour);
@@ -123,7 +118,7 @@ export function worldMap(match, state, tools) {
     canvas.width = canvas.height = Math.round(edge * ratio);
     canvas.style.width = canvas.style.height = `${edge}px`;
     ink.setTransform(ratio, 0, 0, ratio, 0, 0);
-    ink.drawImage(pictures.ground, 0, 0, edge, edge);
+    ink.drawImage(ground, 0, 0, edge, edge);
     if (state.lens === 'fights' || state.lens === 'armies') {
       ink.fillStyle = '#120b0499';
       ink.fillRect(0, 0, edge, edge);
@@ -139,10 +134,10 @@ export function worldMap(match, state, tools) {
   canvas.addEventListener('pointermove', event => {
     const [px, py] = where(event).map(part => part * edge);
     const id = ids[Math.floor((py / edge) * side) * side + Math.floor((px / edge) * side)];
-    const realm = match.realms[match.holders[id]];
+    const realm = match.realms[holders[id]];
     tip.hidden = !id;
     if (!id) return;
-    tip.replaceChildren(h('b', {}, match.provinces[id] || 'Unnamed land'), h('br'), realm ? `${realm.name}, ${whole(match.of('pop', realm, match.last))} people, army worth ${short(match.of('value', realm, match.last))}` : 'held by nobody');
+    tip.replaceChildren(h('b', {}, match.provinces[id] || 'Unnamed land'), h('br'), realm ? `${realm.name}, ${whole(match.of('pop', realm, state.at))} people, army worth ${short(match.of('value', realm, state.at))}` : 'held by nobody');
     tip.style.transform = `translate(${Math.min(px + 14, edge - 230)}px, ${Math.min(py + 14, edge - 50)}px)`;
   });
   canvas.addEventListener('pointerleave', () => { tip.hidden = true; });

@@ -5,6 +5,7 @@ import { gridLines, lineChart } from '../charts/lines.js';
 import { squares } from '../charts/treemap.js';
 import { names } from '../charts/names.js';
 import { ceiling, h, nothing, panel, plot, s, short, sum, whole } from '../dom.js';
+import { agesChart, workChart } from './ages.js';
 
 export const GOODS = [['food', 'Food', '#b04a38'], ['wood', 'Wood', '#7d5a33'], ['gold', 'Gold', '#d3a01f'], ['stone', 'Stone', '#7f8890']];
 
@@ -38,12 +39,14 @@ function stores(match, at, width, height) {
 export function economyView(match, { at }) {
   const world = GOODS.map(([key, name, colour]) => ({ name, colour, values: perMinute(match, match.world(key)) }));
   const own = GOODS.map(([key, name, colour]) => ({ name, colour, values: perMinute(match, match.series[key][match.you.id]) }));
+  const further = [match.work && panel('What villagers do', 'all realms together', plot((width, height) => workChart(match, at, width, height))),
+    match.events?.length && panel('The ages', 'how many realms are in each', plot((width, height) => agesChart(match, at, width, height)))].filter(Boolean);
   const leaders = [...match.realms].sort((a, b) => income(match, b, at) - income(match, a, at)).slice(0, 7);
   const share = (key, realm) => match.series[key][realm.id];
-  return h('div', { class: 'view economy' },
+  return h('div', { class: `view economy more-${further.length}` },
     panel('What the world brings in', 'delivered each minute by all realms', plot((width, height) => areaChart(world, { width, height, minutes: match.minutes, at, middle: true, label: 90 }))),
     panel('What lies unused', 'each square is the store of one realm', plot((width, height) => stores(match, at, width, height))),
     panel('How well they work', 'last ten minutes', plot((width, height) => workers(match, at, width, height))),
-    panel('What your realm brings in', 'delivered each minute', plot((width, height) => areaChart(own, { width, height, minutes: match.minutes, at, label: 90 }))),
-    panel('Villagers through time', 'the busiest realms now', plot((width, height) => lineChart(leaders.map(realm => ({ realm, values: share('vil', realm) })), { width, height, minutes: match.minutes, at }))));
+    panel(match.you.you ? 'What your realm brings in' : `What ${match.you.name} brings in`, 'delivered each minute', plot((width, height) => areaChart(own, { width, height, minutes: match.minutes, at, label: 90 }))),
+    further.length ? further : panel('Villagers through time', 'the busiest realms now', plot((width, height) => lineChart(leaders.map(realm => ({ realm, values: share('vil', realm) })), { width, height, minutes: match.minutes, at }))));
 }

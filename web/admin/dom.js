@@ -32,6 +32,8 @@ export function short(value) {
 /** Minutes of game time as 3:54. */
 export const clock = minutes => `${Math.floor(minutes / 60)}:${String(Math.floor(minutes % 60)).padStart(2, '0')}`;
 export const sum = list => list.reduce((total, value) => total + (value ?? 0), 0);
+/** `part` of `all` in hundredths; nothing of nothing is nothing. */
+export const percent = (part, all) => (all ? (100 * part) / all : 0);
 export const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 
 /** A round number at or above `value`, for the top of an axis. */

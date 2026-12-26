@@ -1,5 +1,5 @@
 // Parts of a whole through the match, one lying on the other.
-import { ceiling, s, short } from '../dom.js';
+import { ceiling, nothing, s, short } from '../dom.js';
 import { apart, gridLines, timeAxis } from './lines.js';
 
 /** `layers`: [{ name, colour, values }], the first at the bottom. */
@@ -7,6 +7,7 @@ export function areaChart(layers, { width, height, minutes, at, format = short, 
   const left = middle ? 8 : 52, top = 10, bottom = height - 22, right = width - label;
   const last = layers[0].values.length - 1;
   const totals = layers[0].values.map((_, i) => layers.reduce((sum, layer) => sum + (layer.values[i] ?? 0), 0));
+  if (!totals.some(total => total)) return nothing('Nothing recorded yet.');
   const max = middle ? Math.max(...totals) : fixed ?? ceiling(Math.max(...totals));
   const x = i => left + ((right - left) * i) / last;
   const y = value => bottom - ((bottom - top) * Math.min(value, max)) / max;

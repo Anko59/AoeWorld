@@ -4,7 +4,7 @@ import { lineChart } from '../charts/lines.js';
 import { clock, h, panel, plot, s, short } from '../dom.js';
 import { GOODS } from './economy.js';
 
-const MEASURES = [['tiles', 'Land'], ['pop', 'People'], ['value', 'Army'], ['kills', 'Killed']];
+const MEASURES = [['tiles', 'Land'], ['pop', 'People'], ['value', 'Army'], ['kills', 'Killed'], ['vil', 'Villagers']];
 const SEAL = [['tiles', 'Land'], ['pop', 'People'], ['value', 'Army'], ['kills', 'Killed'], ['vil', 'Villagers'], ['stock', 'Stores']];
 
 /** One thread for each realm, the longest life and largest land first; dark is much, bare is gone. */
@@ -59,7 +59,7 @@ function seal(match, realm, at) {
 function card(match, realm, at, remove) {
   const units = Object.entries(realm.units).filter(([name]) => name !== 'Villager').sort((a, b) => b[1] - a[1]).slice(0, 5);
   const spaced = name => name.replace(/([a-z])([A-Z])/g, '$1 $2');
-  return h('article', { class: realm.you ? 'card you' : 'card' }, h('header', {}, arms(realm, 30), h('div', {}, h('strong', { class: 'realm' }, realm.name), h('p', {}, `${realm.civ}, ${realm.alive ? `${realm.age} Age` : 'fallen'}, ${realm.tcs.length} towns${realm.castles ? `, ${realm.castles} castles` : ''}`)), h('button', { type: 'button', 'aria-label': `Take ${realm.name} away`, onclick: () => remove(realm) }, '×')),
+  return h('article', { class: realm.you ? 'card you' : 'card' }, h('header', {}, arms(realm, 30), h('div', {}, h('strong', { class: 'realm' }, realm.name), h('p', {}, `${realm.civ ? `${realm.civ}, ` : ''}${realm.alive ? `${realm.age} Age` : 'fallen'}, ${realm.tcs.length} towns${realm.castles ? `, ${realm.castles} castles` : ''}`, realm.plays && h('br'), realm.plays && `played by ${realm.plays}`)), h('button', { type: 'button', 'aria-label': `Take ${realm.name} away`, onclick: () => remove(realm) }, '×')),
     seal(match, realm, at),
     h('ul', { class: 'units' }, units.map(([name, count]) => h('li', {}, h('span', {}, spaced(name)), h('b', {}, short(count))))),
     h('div', { class: 'goods' }, GOODS.map(([key, name, colour]) => h('span', { title: name }, h('i', { style: `background:${colour}` }), short(realm.stock[key])))));
@@ -75,9 +75,9 @@ export function realmsView(match, state, tools) {
   } });
   const chart = ([key, name]) => panel(name, null, plot((width, height) => lineChart(pinned.map(realm => ({ realm, values: match.series[key][realm.id] })), { width, height, minutes: match.minutes, at: state.at })));
   return h('div', { class: 'view realms' },
-    panel('All 200 realms', 'a thread each: strong colour is much, bare is fallen',
+    panel(`All ${match.realms.length} realms`, 'a thread each: strong colour is much, bare is fallen',
       h('div', { class: 'seg' }, MEASURES.map(([key, name]) => h('button', { type: 'button', 'aria-pressed': String(state.measure === key), onclick: () => tools.set({ measure: key }) }, name))), threads(match, state, toggle)),
     h('div', { class: 'compare' }, h('div', { class: 'finder' }, search, names, h('span', {}, 'Up to four side by side. The outer ring is the best realm of the world.')),
       h('div', { class: 'cards' }, pinned.map(realm => card(match, realm, state.at, toggle))),
-      h('div', { class: 'charts' }, MEASURES.map(chart))));
+      h('div', { class: 'charts' }, MEASURES.slice(0, 4).map(chart))));
 }

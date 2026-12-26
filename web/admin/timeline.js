@@ -5,7 +5,7 @@ import { clamp, clock, h, plot, s, short } from './dom.js';
 
 export function timeline(match, state, set) {
   const dead = match.world('losses').map((value, i, all) => (i ? value - all[i - 1] : 0));
-  const most = Math.max(...dead);
+  const most = Math.max(1, ...dead);
   const track = plot((width, height) => {
     const left = 14, right = width - 14, bottom = height - 20, step = (right - left) / match.last;
     const x = i => left + i * step;

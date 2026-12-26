@@ -2,7 +2,8 @@
 import { arms } from '../arms.js';
 import { gridLines, lineChart, timeAxis } from '../charts/lines.js';
 import { names } from '../charts/names.js';
-import { ceiling, clamp, h, nothing, panel, plot, s, short, sum, whole } from '../dom.js';
+import { ceiling, clamp, h, nothing, panel, percent, plot, s, short, sum, whole } from '../dom.js';
+import { largestBattles } from './battles.js';
 
 const FORCES = [['inf', 'Infantry', '#8a5a2b'], ['ran', 'Archers', '#3f7a4d'], ['cav', 'Cavalry', '#2f6596'], ['sie', 'Siege', '#b0522a'], ['sup', 'Others', '#7d6a99']];
 
@@ -62,8 +63,9 @@ function exchange(match, at, width, height) {
 /** The dead of each ten minutes in the longest wars, one ridge above the other. */
 function ridges(match, at, width, height) {
   const wars = match.warsAt(at).slice(0, 8);
-  const left = 250, bottom = height - 22, steps = Math.floor((match.last + 1) / 5); // the last, unfinished ten minutes would look like peace
-  const x = step => left + ((width - left - 12) * step * 5) / match.last;
+  const left = 250, bottom = height - 22, steps = Math.max(2, Math.floor((match.last + 1) / match.warStep)); // the last, unfinished ten minutes would look like peace
+  const x = step => left + ((width - left - 12) * step * match.warStep) / match.last;
+  if (!wars.length) return nothing('No war has been fought yet.');
   const rows = wars.map(war => {
     const dead = Array(steps).fill(0);
     for (const [step, count] of [...war.byA, ...war.byB]) if (step < steps) dead[step] += count;
@@ -72,7 +74,7 @@ function ridges(match, at, width, height) {
   const most = Math.max(1, ...rows.flatMap(row => row.dead));
   const high = (bottom - 34) / rows.length;
   return s('svg', { width, height, class: 'chart' },
-    timeAxis({ x: i => x(i / 5), last: match.last, minutes: match.minutes, top: 24, bottom, at }),
+    timeAxis({ x: i => x(i / match.warStep), last: match.last, minutes: match.minutes, top: 24, bottom, at }),
     rows.map(({ war, dead }, i) => {
       const base = 24 + (i + 1) * high;
       const line = dead.map((count, step) => `${x(step).toFixed(1)} ${(base - (count / most) * high * 1.6).toFixed(1)}`).join('L');
@@ -88,7 +90,7 @@ function made(match, at, count) {
   const most = Math.max(...top.map(men));
   return h('div', { class: 'made' }, h('div', { class: 'key' }, FORCES.map(([, name, colour]) => h('span', {}, h('i', { style: `background:${colour}` }), name))),
     top.map(realm => h('div', { class: 'row' }, h('span', { class: 'who' }, arms(realm, 17), realm.name),
-      h('span', { class: 'parts', style: `width:${(100 * men(realm)) / most}%` }, FORCES.map(([key, name, colour]) => h('i', { style: `flex:${match.of(key, realm, at)};background:${colour}`, title: `${name}: ${whole(match.of(key, realm, at))}` }))),
+      h('span', { class: 'parts', style: `width:${percent(men(realm), most)}%` }, FORCES.map(([key, name, colour]) => h('i', { style: `flex:${match.of(key, realm, at)};background:${colour}`, title: `${name}: ${whole(match.of(key, realm, at))}` }))),
       h('b', {}, short(men(realm))))));
 }
 
@@ -101,7 +103,7 @@ function deaths(match, at, width, height) {
     rate.map((value, i) => s('rect', { x: x(i) - 2.5, y: y(value), width: 5, height: bottom - y(value), class: 'dead' })), timeAxis({ x, last: match.last, minutes: match.minutes, top, bottom, at }));
 }
 
-export function warView(match, { at }) {
+export function warView(match, { at }, tools) {
   const strongest = match.best('value', at, 8);
   return h('div', { class: 'view war' },
     panel('Who kills whom', 'the realm on the left kills, the one above dies', plot((width, height) => killMatrix(match, at, width, height))),
@@ -109,5 +111,7 @@ export function warView(match, { at }) {
     panel('Worth of the armies', 'what it would cost to train them again', plot((width, height) => lineChart(strongest.map(realm => ({ realm, values: match.series.value[realm.id] })), { width, height, minutes: match.minutes, at }))),
     panel('What the armies are made of', 'men of the strongest', made(match, at, 9)),
     panel('How the wars burned', 'dead of both sides in each ten minutes', plot((width, height) => ridges(match, at, width, height))),
-    panel('Dead in all wars', 'each minute', plot((width, height) => deaths(match, at, width, height))));
+    match.battles
+      ? panel('The largest battles', `${whole(match.battles.fought)} fought so far; the bar is the worth of the dead`, largestBattles(match, 6, tools))
+      : panel('Dead in all wars', 'each minute', plot((width, height) => deaths(match, at, width, height))));
 }

@@ -97,6 +97,11 @@
 .overseer .war > :nth-child(4) { grid-area: 4 / 2 / 7 / 3; }
 .overseer .war > :nth-child(5) { grid-area: 4 / 3 / 7 / 4; }
 .overseer .war > :nth-child(6) { grid-area: 5 / 1 / 7 / 2; }
+.overseer .battles { flex: 1; display: grid; align-content: space-around; list-style: none; }
+.overseer .battles li { display: grid; grid-template-columns: 40px auto auto 250px minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.overseer .battles time { font: 600 17px var(--font-heading); }
+.overseer .battles small { display: block; color: var(--ink-soft); font-size: 14px; }
+.overseer .battles button { padding: 3px 13px; border: 1px solid #3a2716; background: linear-gradient(#7a5a32, #4a3218); color: var(--cream); font-weight: 700; }
 .overseer .made { flex: 1; display: grid; align-content: space-around; }
 .overseer .key { display: flex; gap: 14px; }
 .overseer .key i, .overseer .goods i { display: inline-block; width: 11px; height: 11px; margin-right: 5px; }
@@ -106,6 +111,11 @@
 .overseer .economy { grid-template-columns: 1.25fr 1fr 1fr; grid-template-rows: 1fr 1fr; }
 .overseer .economy > :nth-child(1) { grid-column: 1; }
 .overseer .economy > :nth-child(2) { grid-column: 2 / 4; }
+.overseer .more-1, .overseer .economy.more-2 { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+.overseer .more-1 > *, .overseer .more-2 > :nth-child(n + 3) { grid-column: span 4; }
+.overseer .more-2 > :nth-child(n + 3) { grid-column: span 3; }
+.overseer .economy:is(.more-1, .more-2) > :nth-child(1) { grid-column: span 5; }
+.overseer .economy:is(.more-1, .more-2) > :nth-child(2) { grid-column: span 7; }
 .overseer .store { position: absolute; overflow: hidden; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 0 6px; padding: 6px 7px; color: #fff; text-shadow: 0 1px 2px #000; border: 1px solid #0004; }
 .overseer .store span { width: 100%; font-size: 16px; }
 .overseer .realms { grid-template-columns: minmax(0, .8fr) minmax(0, 1.5fr); }
@@ -133,6 +143,11 @@
 .overseer .machine > .panel { grid-column: span 4; }
 .overseer .machine > :nth-child(5) { grid-column: span 6; }
 .overseer .machine > :nth-child(n + 6) { grid-column: span 3; }
+.overseer .measured > :nth-child(-n + 5) { grid-column: span 3; }
+.overseer .machine.measured > .figures { grid-column: 1 / -1; }
+.overseer .machine.measured > :nth-child(6) { grid-column: span 5; }
+.overseer .machine.measured > :nth-child(7) { grid-column: span 3; }
+.overseer .machine.measured > :nth-child(8) { grid-column: span 4; }
 .overseer .memory { flex: 1; display: grid; align-content: space-around; font-size: 16px; }
 .overseer .memory div span { display: block; }
 .overseer .memory i { display: inline-block; height: 18px; background: #7d5a33; vertical-align: -4px; margin-right: 9px; }
@@ -146,3 +161,4 @@
 .overseer .handle { fill: var(--now); stroke: #fff; stroke-width: 2; }
 .overseer .legend { position: absolute; left: 192px; top: 9px; font-size: 13px; color: var(--ink-soft); }
 .overseer .nothing { display: grid; place-items: center; color: var(--ink-soft); font-style: italic; }
+.overseer .waiting { place-self: center; grid-row: 2; font-size: 22px; color: var(--cream); text-align: center; }

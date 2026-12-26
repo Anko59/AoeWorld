@@ -38,7 +38,7 @@
     { "paths": ["web/interface/selection/army/**", "web/interface/menu/render.js", "web/interface/selection/centre.js"], "specs": ["tests/village/interface/army/**"] },
     { "paths": ["web/interface/spectate/**", "web/admin/access.js"], "specs": ["tests/village/interface/army/spectator.play.spec.ts", "tests/start/watch/**"] },
     { "paths": ["web/minimap.js", "web/locator/**", "web/navigation.js", "web/navigation/**"], "specs": ["tests/camera/**", "tests/capture2320/far-view-edges.play.spec.ts"] },
-    { "paths": ["web/admin.html", "web/admin.js", "crates/server/src/gameplay_match/admin/**"], "specs": ["tests/tooling/admin-summary.play.spec.ts"] },
+    { "paths": ["web/admin/**", "crates/server/src/gameplay_match/admin/**"], "specs": ["tests/tooling/admin/panel.play.spec.ts"] },
     { "paths": ["crates/server/src/gameplay_match/seats.rs", "crates/server/src/gameplay_match/seats/**", "crates/server/src/gameplay_match/construction/**", "crates/map/src/terrain.rs", "crates/map/src/terrain/**"], "specs": ["tests/camera/hooks.play.spec.ts"] },
     { "paths": ["browser/quarantine-reporter.ts"], "specs": ["tests/tooling/**"] },
     { "paths": ["crates/rendering/**"], "specs": ["tests/rendering/**", "tests/landscape/**", "tests/camera/land/**", "tests/proofs/**", "tests/memory/**"] }
@@ -90,7 +90,7 @@
     "tests/landscape/seats/far-view-seats.play.spec.ts",
     "tests/landscape/ground/far-view-ground.play.spec.ts",
     "tests/landscape/medallions/far-view-medallions.play.spec.ts",
-    "tests/tooling/admin-summary.play.spec.ts",
+    "tests/tooling/admin/panel.play.spec.ts",
     "tests/tooling/ai-page.spec.ts",
     "tests/tooling/site-charts.spec.ts",
     "tests/tooling/changes-page.spec.ts",
