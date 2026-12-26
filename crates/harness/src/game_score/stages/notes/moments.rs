@@ -1,0 +1,300 @@
+//! Saves of the night's game for its film (docs/scale/nightly-film.md): some at fixed times, and
+//! its largest battles. A save is as private as a stage list: it stays in the caches of the
+//! nightly run. It names its map and holds neither the map nor any art.
+use super::{SQUARE, Seen, battles::Battles};
+use crate::game_score::stages::Result;
+use aoe_server::{Config, GameplayService, HeadlessMatch};
+use aoe_simulation::GameWorld;
+use serde_json::{Value, json};
+use std::{
+    collections::BTreeMap,
+    fs,
+    path::{Path, PathBuf},
+    time::Instant,
+};
+
+pub(crate) const FOLDER: &str = "moments";
+/// Battles kept of one night; the film shows the best three.
+const KEPT: usize = 5;
+/// The first moment, once every realm stands. The others come at a fixed distance.
+const START: u64 = 1_200;
+/// Ticks a moment can be watched: twenty seconds of the game.
+const TICKS: u64 = 200;
+
+/// One kept moment; its folder is named `<tick>-<square>-<size>`, so that the next leg reads it
+/// from the name. A moment at a fixed time has no battle: square and size are zero.
+#[derive(Clone, Debug, PartialEq)]
+struct Moment {
+    tick: u64,
+    square: i32,
+    size: usize,
+}
+
+impl Moment {
+    fn parse(name: &str) -> Option<Self> {
+        let mut parts = name.split('-');
+        let moment = Self {
+            tick: parts.next()?.parse().ok()?,
+            square: parts.next()?.parse().ok()?,
+            size: parts.next()?.parse().ok()?,
+        };
+        parts.next().is_none().then_some(moment)
+    }
+
+    fn name(&self) -> String {
+        format!("{}-{}-{}", self.tick, self.square, self.size)
+    }
+}
+
+pub(super) struct Moments {
+    folder: PathBuf,
+    battles: Battles,
+    kept: Vec<Moment>,
+    /// Ticks between two moments that are saved whatever happens.
+    every: u64,
+    last: u64,
+}
+
+fn kept_in(folder: &Path) -> Vec<Moment> {
+    let mut kept: Vec<_> = fs::read_dir(folder)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| Moment::parse(entry.file_name().to_str()?))
+        .collect();
+    kept.sort_by_key(|moment| (moment.tick, moment.square));
+    kept
+}
+
+/// Where the film looks: the middle of each realm's densest square of buildings, and the sides of
+/// the battle on and round `square`, the most men first.
+fn about(world: &GameWorld, seen: &Seen, columns: i32, moment: &Moment) -> Value {
+    let mut built = BTreeMap::<(u16, i32, i32), (i64, i64, i64)>::new();
+    for building in world.buildings().filter(|building| building.hp > 0) {
+        let at = building.footprint.min;
+        let here = built
+            .entry((building.player.0, at.y / SQUARE, at.x / SQUARE))
+            .or_default();
+        *here = (
+            here.0 + 1,
+            here.1 + i64::from(at.x),
+            here.2 + i64::from(at.y),
+        );
+    }
+    let mut homes = BTreeMap::<u16, (i64, i64, i64)>::new();
+    for ((realm, ..), here) in built {
+        let home = homes.entry(realm).or_insert(here);
+        if here.0 > home.0 {
+            *home = here;
+        }
+    }
+    let mut sides = BTreeMap::<u16, usize>::new();
+    if moment.size > 0 {
+        for (&(square, realm), &men) in &seen.men {
+            let across = (square % columns - moment.square % columns).abs();
+            if across.max((square / columns - moment.square / columns).abs()) <= 1 {
+                *sides.entry(realm).or_default() += men;
+            }
+        }
+    }
+    let mut sides: Vec<_> = sides.into_iter().collect();
+    sides.sort_by_key(|&(realm, men)| (std::cmp::Reverse(men), realm));
+    json!({
+        "tick": moment.tick,
+        "clock": world.tick().0,
+        "size": moment.size,
+        "tiles": columns * SQUARE,
+        "at": [moment.square % columns, moment.square / columns].map(|at| at * SQUARE + SQUARE / 2),
+        "sides": sides,
+        "homes": homes
+            .into_iter()
+            .map(|(realm, (count, x, y))| (realm, x / count, y / count))
+            .collect::<Vec<_>>(),
+    })
+}
+
+impl Moments {
+    /// Goes on with what the leg before kept in `out`.
+    pub(super) fn open(out: &Path, every: u64, last: u64) -> Self {
+        let folder = out.join(FOLDER);
+        let kept = kept_in(&folder);
+        Self {
+            folder,
+            battles: Battles::default(),
+            kept,
+            every: every.max(1),
+            last,
+        }
+    }
+
+    /// Whether a moment is saved at `tick` whatever happens. The last one is that of the last note.
+    fn always(&self, tick: u64) -> bool {
+        tick == START || tick.is_multiple_of(self.every) || tick + super::EVERY == self.last
+    }
+
+    /// The kept battle that `new` takes the place of: the same one a little earlier, else the
+    /// smallest when all places are taken. `Err` when `new` is not worth it.
+    fn replaces(&self, new: &Moment) -> std::result::Result<Option<Moment>, ()> {
+        let battles = || self.kept.iter().filter(|old| old.size > 0);
+        let same = |old: &&Moment| old.square == new.square && new.tick - old.tick < 6_000;
+        if let Some(old) = battles().rev().find(same) {
+            return Ok(Some(old.clone()));
+        }
+        if battles().count() < KEPT {
+            return Ok(None);
+        }
+        match battles().min_by_key(|old| old.size) {
+            Some(least) if least.size < new.size => Ok(Some(least.clone())),
+            _ => Err(()),
+        }
+    }
+
+    /// Saves the match at a fixed time, and when a battle is among the largest so far.
+    pub(super) async fn take(
+        &mut self,
+        game: &HeadlessMatch,
+        seen: &Seen,
+        columns: i32,
+        tick: u64,
+    ) {
+        self.battles.choose(seen, columns, tick);
+        if self.always(tick) {
+            let hour = Moment {
+                tick,
+                square: 0,
+                size: 0,
+            };
+            self.keep(game, seen, columns, hour, None).await;
+        }
+        for (square, size) in self.battles.worth_saving() {
+            let new = Moment { tick, square, size };
+            if let Ok(old) = self.replaces(&new) {
+                self.keep(game, seen, columns, new, old).await;
+            }
+        }
+    }
+
+    /// A save that fails costs the film a scene and never the night its game.
+    async fn keep(
+        &mut self,
+        game: &HeadlessMatch,
+        seen: &Seen,
+        columns: i32,
+        new: Moment,
+        old: Option<Moment>,
+    ) {
+        let began = Instant::now();
+        let folder = self.folder.join(new.name());
+        let about = game
+            .gameplay()
+            .inspect_scale_world(|world| about(world, seen, columns, &new))
+            .await;
+        let saved = match game.gameplay().save_moment(&folder).await {
+            Ok(()) => fs::write(folder.join("about.json"), about.to_string())
+                .map_err(|error| error.to_string()),
+            Err(error) => Err(error.to_string()),
+        };
+        if let Err(error) = saved {
+            eprintln!(
+                "benchmark-stages: no moment kept at tick {}: {error}",
+                new.tick
+            );
+            let _ = fs::remove_dir_all(folder);
+            return;
+        }
+        if let Some(old) = old {
+            let _ = fs::remove_dir_all(self.folder.join(old.name()));
+            self.kept.retain(|kept| *kept != old);
+        }
+        eprintln!(
+            "benchmark-stages: kept the moment of tick {} in {:.1} s",
+            new.tick,
+            began.elapsed().as_secs_f64()
+        );
+        self.kept.push(new);
+    }
+}
+
+/// `night-moments`: every kept moment becomes a recording a server can show. One that cannot be
+/// restored is taken out, and the film goes on without it.
+pub(crate) fn run(directory: &Path, packages: &Path) -> Result<()> {
+    let folder = directory.join(FOLDER);
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()?;
+    let mut ready = 0;
+    for moment in kept_in(&folder) {
+        let own = folder.join(moment.name());
+        let hz = Config::DEFAULT_SIM_HZ;
+        let made = runtime.block_on(GameplayService::record_moment(&own, packages, hz, TICKS));
+        match made.map_err(|error| error.to_string()) {
+            Ok(()) => ready += 1,
+            Err(error) => {
+                eprintln!(
+                    "night-moments: the moment of tick {} is left out: {error}",
+                    moment.tick
+                );
+                fs::remove_dir_all(&own)?;
+            }
+        }
+    }
+    println!("night-moments: {ready} moments can be filmed");
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn moment(tick: u64, square: i32, size: usize) -> Moment {
+        Moment { tick, square, size }
+    }
+
+    #[test]
+    fn a_moment_is_read_back_from_its_folder_name() {
+        let out = tempfile::tempdir().unwrap();
+        let folder = out.path().join(FOLDER);
+        for name in ["900-5-40", "100-0-0", "not-a-moment", "1-2-3-4"] {
+            fs::create_dir_all(folder.join(name)).unwrap();
+        }
+        let moments = Moments::open(out.path(), 36_000, 216_000);
+        assert_eq!(moments.kept, [moment(100, 0, 0), moment(900, 5, 40)]);
+    }
+
+    #[test]
+    fn the_largest_battles_are_kept_and_a_growing_one_only_once() {
+        let mut moments = Moments {
+            folder: PathBuf::new(),
+            battles: Battles::default(),
+            kept: (1..KEPT)
+                .map(|n| moment(n as u64 * 100, n as i32, n * 10))
+                .collect(),
+            every: 36_000,
+            last: 216_000,
+        };
+        moments.kept.push(moment(1_200, 0, 0));
+        assert_eq!(moments.replaces(&moment(1_900, 50, 12)), Ok(None));
+        // The battle of square 3 grew: the later save takes the place of the earlier.
+        let grown = moments.replaces(&moment(1_900, 3, 60));
+        assert_eq!(grown, Ok(Some(moment(300, 3, 30))));
+        // Long after, it is another battle on the same ground.
+        assert_eq!(moments.replaces(&moment(9_000, 3, 60)), Ok(None));
+        moments.kept.push(moment(700, 60, 60));
+        // All places are taken: the smallest battle goes, never a moment at a fixed time.
+        let least = moments.replaces(&moment(9_000, 50, 12));
+        assert_eq!(least, Ok(Some(moment(100, 1, 10))));
+        assert_eq!(moments.replaces(&moment(9_000, 50, 9)), Err(()));
+    }
+
+    #[test]
+    fn the_start_every_hour_and_the_last_note_are_always_kept() {
+        let moments = Moments::open(Path::new(""), 36_000, 216_000);
+        let notes = (100..216_000).step_by(100);
+        assert_eq!(
+            notes
+                .filter(|&tick| moments.always(tick))
+                .collect::<Vec<_>>(),
+            [1_200, 36_000, 72_000, 108_000, 144_000, 180_000, 215_900]
+        );
+    }
+}

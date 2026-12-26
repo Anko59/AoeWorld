@@ -45,7 +45,7 @@ jobs:
         with:
           path: .cache/benchmark/stages
           key: benchmark-chain-${{ github.run_id }}-${{ steps.previous.outputs.leg }}
-      - run: make benchmark-stages BENCHMARK_STAGES_ARGS="--place ${{ inputs.place }} --package-directory .cache/benchmark/map --resume"
+      - run: make benchmark-stages BENCHMARK_STAGES_ARGS="--place ${{ inputs.place }} --package-directory .cache/benchmark/map --resume ${{ vars.NIGHT_ART == 'on' && '--moments 36000' || '' }}"
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .cache/benchmark/stages

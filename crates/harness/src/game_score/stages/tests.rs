@@ -38,30 +38,68 @@ fn nightly_job(name: &str) -> String {
     lines.collect::<Vec<_>>().join("\n")
 }
 
-#[test]
-fn only_the_film_leaves_the_film_job_and_it_gets_no_key() {
-    let film = nightly_job("film");
-    for forbidden in ["secrets", "github.token", "GH_TOKEN", "write", "cache/save"] {
-        assert!(!film.contains(forbidden), "{forbidden}");
-    }
-    let sent: Vec<&str> = film
-        .lines()
+/// What a job uploads: the paths of its one artifact.
+fn sent(job: &str) -> Vec<&str> {
+    job.lines()
         .map(str::trim)
         .filter(|line| line.starts_with(".cache/nightly-film"))
-        .collect();
-    assert_eq!(
-        sent,
-        [
-            ".cache/nightly-film/film.mp4",
-            ".cache/nightly-film/still.jpg",
-            ".cache/nightly-film/film.json"
-        ]
-    );
+        .collect()
+}
+
+const FILM: [&str; 3] = [
+    ".cache/nightly-film/film.mp4",
+    ".cache/nightly-film/still.jpg",
+    ".cache/nightly-film/film.json",
+];
+
+#[test]
+fn only_the_film_leaves_the_film_job_and_it_gets_no_key() {
+    for job in ["film", "film-trial"].map(nightly_job) {
+        for forbidden in [
+            "secrets",
+            "github.token",
+            "GH_TOKEN",
+            ": write",
+            "cache/save",
+            "environment:",
+        ] {
+            assert!(!job.contains(forbidden), "{forbidden}");
+        }
+        assert_eq!(sent(&job), FILM);
+    }
     // The lists and the notes say where every realm stands on the map: no job uploads them.
     let path = root().join(".github/workflows/benchmark-nightly.yml");
     let text = fs::read_to_string(path).unwrap();
-    assert_eq!(text.matches("upload-artifact").count(), 1);
+    assert_eq!(text.matches("upload-artifact").count(), 3);
     assert!(!text.contains("pull_request"));
+}
+
+/// The rules of #2588: the key only on `dev` and only once the owner switched it on, in one step
+/// that downloads; of the original art nothing leaves the runner but the film.
+#[test]
+fn the_film_of_the_game_gets_the_key_in_one_step_and_sends_only_itself() {
+    let job = nightly_job("game-film");
+    assert!(job.contains("github.ref == 'refs/heads/dev' && vars.NIGHT_ART == 'on'"));
+    assert!(job.contains("environment: night-art\n"));
+    assert!(job.contains(
+        "run: make night-art\n        env: { NIGHT_ART_TOKEN: \"${{ secrets.NIGHT_ART_TOKEN }}\" }"
+    ));
+    for forbidden in [
+        "github.token",
+        "GH_TOKEN",
+        ": write",
+        "cache/save",
+        "actions/cache@",
+    ] {
+        assert!(!job.contains(forbidden), "{forbidden}");
+    }
+    assert_eq!(sent(&job), FILM);
+    // The drawn film is there first; this one takes its place only when it is finished.
+    assert!(job.contains("overwrite: true"));
+    let path = root().join(".github/workflows/benchmark-nightly.yml");
+    let text = fs::read_to_string(path).unwrap();
+    assert_eq!(text.matches("secrets.").count(), 1, "no other job has it");
+    assert_eq!(text.matches("environment:").count(), 1);
 }
 
 #[test]

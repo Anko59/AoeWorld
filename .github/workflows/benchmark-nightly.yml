@@ -19,12 +19,16 @@ on:
         description: Play the unwatched-unit and unwatched-economy probes with the reference
         type: boolean
         default: false
+      film_trial:
+        description: Only try the film of the game on this branch, with made-up art and a short game
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ inputs.freeze_reference && 'benchmark-reference-freeze' || 'benchmark-nightly' }}
+  group: ${{ inputs.film_trial && format('film-trial-{0}', github.ref) || inputs.freeze_reference && 'benchmark-reference-freeze' || 'benchmark-nightly' }}
   cancel-in-progress: false
 
 jobs:
@@ -47,7 +51,7 @@ jobs:
       - run: make benchmark-reference-data BENCHMARK_REFERENCE_DATA_ARGS=--freeze
         env: { GH_TOKEN: "${{ github.token }}" }
   plan:
-    if: ${{ !inputs.freeze_reference }}
+    if: ${{ !inputs.freeze_reference && !inputs.film_trial }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     outputs:
@@ -114,7 +118,7 @@ jobs:
           restore-keys: benchmark-chain-${{ github.run_id }}-
       - run: make benchmark-nightly-summary
       # The stored entry carries the place's map: pull requests read lists and map from the cache alone.
-      - if: hashFiles('.cache/benchmark/stages/checkpoint.json') == ''
+      - if: hashFiles('.cache/benchmark/stages/checkpoint.json') == '' || vars.NIGHT_ART == 'on'
         run: make benchmark-nightly-fetch BENCHMARK_NIGHTLY_FETCH_ARGS="--place ${{ needs.plan.outputs.place }} --package-hash ${{ needs.plan.outputs.package_hash }}"
         env: { GH_TOKEN: "${{ github.token }}" }
       - if: hashFiles('.cache/benchmark/stages/checkpoint.json') == ''
@@ -124,6 +128,12 @@ jobs:
             .cache/benchmark/stages
             .cache/benchmark/map
           key: benchmark-stages-${{ needs.plan.outputs.place }}-${{ needs.plan.outputs.key }}
+      # The film of the game needs the map too, also of a night that ended on a checkpoint.
+      - if: vars.NIGHT_ART == 'on'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .cache/benchmark/map
+          key: night-map-${{ github.run_id }}
   # The film of the night (docs/scale/nightly-film.md), drawn from the notes the game left. It holds no original
   # art, so it needs no key; only the film, one still and its caption leave the runner, for the site.
   # After the browser jobs, beside `spread`: the night holds at most two runner slots at a time.
@@ -151,6 +161,78 @@ jobs:
             .cache/nightly-film/film.json
           if-no-files-found: error
           retention-days: 90
+          include-hidden-files: true
+  # The film of the game itself: the real client of this commit with its interface and the original art, at the
+  # moments the game was saved for it (docs/scale/nightly-film.md). Skipped until the owner has set his key. It
+  # takes the place of the drawn film only when it is finished. Nothing but the film leaves the runner: no
+  # picture, no art, no save, and a log of counts and times.
+  game-film:
+    needs: [plan, summary, film]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/dev' && vars.NIGHT_ART == 'on' && needs.summary.result == 'success' && needs.film.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    environment: night-art
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { ref: "${{ needs.plan.outputs.sha }}", persist-credentials: false }
+      - uses: ./.github/actions/docker-setup
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .cache/benchmark/map
+          key: night-map-${{ github.run_id }}
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .cache/benchmark/stages
+          key: benchmark-chain-${{ github.run_id }}-4
+          restore-keys: benchmark-chain-${{ github.run_id }}-
+      # Built before the key is there: the one step that has it only downloads.
+      - run: make night-game-film-build
+      - run: make night-disk
+      - run: make night-art
+        env: { NIGHT_ART_TOKEN: "${{ secrets.NIGHT_ART_TOKEN }}" }
+      - run: make night-game-film
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nightly-film
+          path: |
+            .cache/nightly-film/film.mp4
+            .cache/nightly-film/still.jpg
+            .cache/nightly-film/film.json
+          if-no-files-found: error
+          retention-days: 90
+          include-hidden-files: true
+          overwrite: true
+  # By hand on any branch: the same steps without the key, on a short game from the newest stored list, drawn with
+  # the made-up art of the browser tests. It shows what the film takes in time, memory and disk.
+  film-trial:
+    if: ${{ inputs.film_trial }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/docker-setup
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            .cache/benchmark/stages
+            .cache/benchmark/map
+          key: benchmark-stages-
+          restore-keys: benchmark-stages-
+      - run: make benchmark-stages BENCHMARK_STAGES_ARGS="--from .cache/benchmark/stages/middle.json --package-directory .cache/benchmark/map --out .cache/film-trial --budget-minutes 50 --moments 3000"
+      - run: make night-game-film-build
+      - run: make night-disk
+      - run: make night-game-film NIGHT_STAGES="$PWD/.cache/film-trial"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: film-trial
+          path: |
+            .cache/nightly-film/film.mp4
+            .cache/nightly-film/still.jpg
+            .cache/nightly-film/film.json
+          if-no-files-found: error
+          retention-days: 3
           include-hidden-files: true
   spread:
     # How far each stage row moves by chance on the lists of the night (#1109 step 11b): every stage at six
@@ -204,7 +286,7 @@ jobs:
         run: make client-frame-bench CLIENT_FRAME_BENCH_ARGS="--browser ${{ matrix.browser }} --package-directory .cache/benchmark/map --summary reports/browser-nightly/${{ matrix.browser }}.json"
   reference:
     needs: [browser, spread, freeze-reference]
-    if: ${{ !cancelled() && (!inputs.freeze_reference || needs.freeze-reference.result == 'success') }}
+    if: ${{ !cancelled() && !inputs.film_trial && (!inputs.freeze_reference || needs.freeze-reference.result == 'success') }}
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ (inputs.reference_probes || vars.AOE_REFERENCE_PROBES == 'true') && 240 || 120 }}
     permissions: { contents: write, issues: write }

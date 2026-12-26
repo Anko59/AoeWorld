@@ -74,6 +74,10 @@ pub(super) fn run(
         Command::BenchmarkReferenceData { freeze } => game_score::stages::reference::data(freeze)?,
         Command::BenchmarkReference(options) => game_score::stages::reference::run(options)?,
         Command::NightArt { out } => game_score::stages::art::run(&out)?,
+        Command::NightMoments {
+            directory,
+            packages,
+        } => game_score::stages::notes::moments::run(&directory, &packages)?,
         Command::BenchmarkReferencePost => game_score::stages::reference::post()?,
         Command::BenchmarkPoolCheck => game_score::pool::check(&std::env::current_dir()?)?,
         Command::ScopeCheck { revision } => {
