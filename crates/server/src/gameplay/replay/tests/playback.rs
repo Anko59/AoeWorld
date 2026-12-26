@@ -282,3 +282,60 @@ async fn watchers_of_a_game_on_a_part_of_a_map_get_the_ground_of_that_part() {
     assert_ne!(part, whole, "a chunk kept for the whole map is not reused");
     assert_eq!(played.recorded_part(&[0; 32]), None, "another map is whole");
 }
+
+/// The close-ups of the nightly film: a save of a running match, shown for some seconds.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_moment_of_a_match_plays_on_without_orders() {
+    let maps = tempfile::tempdir().unwrap();
+    let games = tempfile::tempdir().unwrap();
+    let folder = games.path().join("moment");
+    let plan = HeadlessPlan {
+        package_directory: maps.path().to_owned(),
+        map_hash: HeadlessMatch::store_square_package(maps.path(), 128, 5).unwrap(),
+        seats: 2,
+        seed: 5,
+        late_game_percent: None,
+        record_orders: false,
+        human: true,
+    };
+    let game = HeadlessMatch::start(&plan).await.unwrap();
+    for _ in 0..100 {
+        game.tick().await.unwrap();
+    }
+    // Who lives in it: a save keeps no half step of a walker, so the hash may differ.
+    let living = |world: &aoe_simulation::GameWorld| {
+        let units: Vec<_> = world.units().map(|u| (u.id, u.player, u.hp)).collect();
+        let buildings: Vec<_> = world.buildings().map(|b| (b.id, b.player, b.hp)).collect();
+        (world.tick().0, units, buildings)
+    };
+    let service = game.gameplay();
+    service.save_moment(&folder).await.unwrap();
+    let saved = {
+        let world = service.world.read().await;
+        living(&world)
+    };
+    let start = saved.0;
+    assert!(!saved.1.is_empty() && !saved.2.is_empty());
+    let hz = service.tick_hz().await;
+    // Made twice: a night that starts again finds its folder half done.
+    for _ in 0..2 {
+        GameplayService::record_moment(&folder, maps.path(), hz, 40)
+            .await
+            .unwrap();
+    }
+    let shown = GameplayService::from_recorded_game(&folder, maps.path())
+        .await
+        .unwrap();
+    let world = shown.world.read().await;
+    assert_eq!(living(&world), saved);
+    assert!(
+        !shown.clock_is_a_persons().await,
+        "whoever watches may pause it"
+    );
+    let mut reader = super::super::game::GameReader::open(&folder).unwrap();
+    for tick in start..start + 40 {
+        let step = reader.step(tick).unwrap();
+        assert!(step.is_ok_and(|step| step.commands.is_empty()));
+    }
+    assert!(reader.step(start + 40).unwrap().is_err(), "it ends there");
+}
