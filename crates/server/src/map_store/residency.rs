@@ -141,6 +141,15 @@ impl PageResidency {
         self.height_bounds
     }
 
+    pub(crate) fn storage_bytes(&self) -> usize {
+        let cache = self.cache.lock().unwrap_or_else(|e| e.into_inner());
+        self.entries.len() * (size_of::<EnvironmentPageKey>() + size_of::<PageEntry>())
+            + cache.order.capacity() * size_of::<EnvironmentPageKey>()
+            + cache.pages.len()
+                * (size_of::<EnvironmentPageKey>() + size_of::<Arc<EnvironmentPage>>())
+            + cache.pages.values().map(|p| page_bytes(p)).sum::<usize>()
+    }
+
     pub(crate) fn resident_pages(&self) -> usize {
         self.cache
             .lock()
@@ -407,6 +416,40 @@ fn decode_page(
         page.validate().map_err(|error| error.to_string())?;
     }
     Ok(page)
+}
+
+/// One decoded page, including its shared allocation and sample arrays.
+fn page_bytes(page: &EnvironmentPage) -> usize {
+    fn bytes<T>(v: &Vec<T>) -> usize {
+        v.capacity() * size_of::<T>()
+    }
+    size_of::<EnvironmentPage>()
+        + 2 * size_of::<usize>()
+        + match page {
+            EnvironmentPage::Elevation(p) => bytes(&p.geographic_height_centimeters),
+            EnvironmentPage::Water(p) => {
+                bytes(&p.ocean_coverage_percent) + bytes(&p.inland_coverage_percent)
+            }
+            EnvironmentPage::Vegetation(p) => bytes(&p.potential_biome_class),
+            EnvironmentPage::HistoricalLandUse(p) => {
+                bytes(&p.crop_percent)
+                    + bytes(&p.grazing_percent)
+                    + bytes(&p.population_pressure_per_square_kilometer)
+                    + bytes(&p.coverage)
+            }
+            EnvironmentPage::HydrologyEvidence(p) => {
+                bytes(&p.kind)
+                    + bytes(&p.method)
+                    + bytes(&p.river_segments)
+                    + p.water_model.as_ref().map_or(0, |model| {
+                        bytes(&model.kind)
+                            + bytes(&model.surface_level_centimeters)
+                            + bytes(&model.flow_direction)
+                            + bytes(&model.provenance)
+                    })
+            }
+            EnvironmentPage::ModernLandCover(p) => bytes(&p.worldcover_class),
+        }
 }
 
 fn page_dimensions(page: &EnvironmentPage) -> (u8, u8) {

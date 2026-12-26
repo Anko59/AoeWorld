@@ -12,6 +12,10 @@ pub(crate) struct Attackers {
 }
 
 impl Attackers {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        self.active.storage_bytes() + self.orders.storage_bytes()
+    }
+
     pub(crate) fn contains_key(&self, id: &EntityId) -> bool {
         self.active.contains(*id)
     }

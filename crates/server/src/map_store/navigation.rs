@@ -23,7 +23,9 @@ mod mapped;
 mod shared;
 mod stream;
 use mapped::read;
-pub(crate) use shared::{Usage as SnapshotUsage, usage as snapshot_usage};
+pub(crate) use shared::{
+    Usage as SnapshotUsage, heap_bytes as snapshot_heap_bytes, usage as snapshot_usage,
+};
 pub(crate) use stream::{PAGE_STEP, lap as stream_lap};
 
 fn chunk_side(generator: &MapChunkGenerator) -> Option<usize> {

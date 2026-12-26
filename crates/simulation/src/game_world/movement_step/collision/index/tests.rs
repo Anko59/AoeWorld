@@ -263,6 +263,32 @@ fn only_bodies_written_since_the_proposals_are_asked_again() {
     assert_eq!(asked(&index), [0; 0]);
 }
 
+#[test]
+fn collision_slots_round_trip_wide_unit_offsets_and_keep_sampling_order() {
+    let mut index = CollisionIndex::default();
+    let tile = TileCoord::new(1, 2);
+    let at = WorldPosition::from_tile_center(tile).unwrap();
+    let first = EntityId(3);
+    let second = EntityId(6);
+    let last = EntityId(10);
+    index.insert(first, at, false, 70_000);
+    index.insert(second, at, false, 1_000_000);
+    index.insert(last, at, false, 2_000_000);
+    assert_eq!(index.unit_index(second), 1_000_000);
+    assert_eq!(index.sampling_slot(last), 2);
+    index.remove(second, tile, false);
+    assert_eq!(index.sampling_slot(last), 1);
+    assert_eq!(index.sampling_slot(second), u64::MAX);
+    assert_eq!(index.sampling_slot(EntityId(4)), u64::MAX);
+    assert_eq!(index.sampling_slot(EntityId(999)), u64::MAX);
+    index.reindex(last, 999_999);
+    assert_eq!(index.unit_index(last), 999_999);
+    assert_eq!(index.sampling_slot(first), 0);
+    assert_eq!(index.body_at(last, tile, false), Some(at));
+    assert_eq!(std::mem::size_of_val(&index.slots[0]), 4);
+    assert_eq!(std::mem::size_of_val(&index.indices[0]), 4);
+}
+
 /// Enemies in a crowd are found wherever they stand in it, and an owner is
 /// counted, not looked up: a pile of any size answers in one read.
 #[test]

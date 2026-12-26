@@ -30,7 +30,7 @@ nothing from another place (but the AI tournament's and the first one, which rea
 | AI tournament | the AIs that coding agents write and how they fare ([below](#the-ai-tournament)) |
 | Contributors | per agent runtime and model, and per human: merged pull requests, sessions, lines, grades, reverts; the share of merges whose trailer says `Agent-Model: unknown` |
 
-"Like for like" is the change inside each stretch of one place, multiplied
+"Like for like" is the change inside each stretch of one place and size, multiplied
 over the stretches: a new place is a different game, so a change across a
 place change means nothing. It is left out when a stretch starts at zero or,
 for counts, under 20.
@@ -62,9 +62,15 @@ place and pull request. The reader chooses a period, and on the stage pages:
   difference between the places until they are played again.
 - **Per 1,000 units.** Divides a count of the whole game by the units alive.
 
-The change beside a number is always on one scale: the middle of the last three
-games of the period against the middle of its first three. Plain names, units and
-themes stand in `plain.rs`; a tracked row without one shows its own label.
+As measured, a line breaks where the map changes and where the units alive change
+by half or more from one game to the next (another size of the stage). The break
+carries the new place's name; the newest is always named, an older one where it fits.
+
+The change beside a number compares only the latest stretch between two such breaks:
+the middle of its last three games against the middle of its first three, with the
+place it holds for. After a move it says that the place is too new until the
+fourth. Zeros and counts under 20 give no percent. The first page's list of the week
+multiplies the changes of all visits of four games or more. Plain names, units and themes stand in `plain.rs`; a tracked row without one shows its own label.
 
 ## The history
 
@@ -205,6 +211,7 @@ minutes old.
   The two newest stand on top of the ranking. A film with a `picture` (its still, also an attachment) loads nothing until
   it is played; one without loads its first picture. These films are never on GitHub Pages, whose size and traffic are limited;
   only the one [film of the nightly game](scale/nightly-film.md) is, about 3 MB.
+  Under the films stand the makers of the ground they show ([licences](geodata/licences.md)).
 
 `browser/tests/tooling/ai-page.spec.ts` opens every view of the page at 375, 768 and 1440 px with long names and
 a deep descent, and fails when two texts overlap or one is cut off. It runs on

@@ -180,3 +180,11 @@ impl GameWorld {
                 || (corner(to.x, from.y)? && corner(from.x, to.y)?)))
     }
 }
+
+impl Land {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        self.slots
+            .get()
+            .map_or(0, |slots| std::mem::size_of_val(&**slots))
+    }
+}

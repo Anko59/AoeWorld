@@ -417,3 +417,10 @@ pub(crate) fn yield_spot_for(
 ) -> Option<WorldPosition> {
     world.yield_spot(world.lookup[&body], world.lookup[&mover], heading)
 }
+
+impl Yields {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        use crate::game_world::changes::memory::vector;
+        self.active.storage_bytes() + vector(&self.asks)
+    }
+}
