@@ -151,13 +151,12 @@ class Service:
             self.league.set(card, "new", "waiting for its first test")
 
     def halt(self, keep=False):
-        """Give the processors back at once. In a pause, `keep`, league games freeze and go on after it; the cheapest to
-        play again is given up while others have less than 5 GB of memory, one of 50 realms only under 3 GB: it holds half a
-        GB. All else is played again later; mutators keep thinking but get no games, and their clock stops."""
+        """Give the processors back at once. In a pause, `keep`, league games freeze and go on after it. While others have
+        less than 5 GB of memory they are given up, the cheapest to play again first, but the last only under 3 GB: it holds
+        half a GB at most. All else is played again later; mutators keep thinking but get no games, and their clock stops."""
         kept, free = [entry for entry in self.games if keep and entry[0].spec["purpose"] == "league"], free_memory()
-        spare = [entry for entry in kept if free < MIN_FREE_MB["frozen"] or entry[0].spec["stage"] != "ffa50"]
-        if spare and free < MIN_FREE_MB["extra"]:
-            self.give_up(spare, "memory is short in the pause")
+        if kept and free < MIN_FREE_MB["extra" if len(kept) > 1 else "frozen"]:
+            self.give_up(list(kept), "memory is short in the pause")
         kept = [entry for entry in kept if entry in self.games]
         for entry in [entry for entry in self.games + self.builds if entry not in kept]:
             self.drop(entry[0])
@@ -389,12 +388,12 @@ class Service:
             return
         if not self.basics():
             return
-        self.big = free_memory() > MIN_FREE_MB["big"] or any(game.spec["stage"] == "ffa50" for game, _ in self.games)  # for the page
+        self.big = settings["large"] and free_memory() > MIN_FREE_MB["big"] or any(game.spec["stage"] == "ffa50" for game, _ in self.games)  # for the page
         while self.room("game"):
             running = [g.spec for g, _ in self.games if g.spec["purpose"] != "practice"]
             ranked = sum(spec["purpose"] == "league" for spec in running)
             full = ranked >= max(1, self.workers - (KEPT_FREE if self.mutators else 0)) or any(g.spec.get("stage") == "ffa50" and g.frozen for g, _ in self.games)
-            if not (spec := self.league.next_trial(running) or (None if full else self.league.next_game(running, free_memory() > MIN_FREE_MB["big"]))):
+            if not (spec := self.league.next_trial(running) or (None if full else self.league.next_game(running, settings["large"] and free_memory() > MIN_FREE_MB["big"]))):
                 break
             self.start(spec)
         if len(self.mutators) < settings["mutators"] and free_memory() > MIN_FREE_MB["mutator"]:

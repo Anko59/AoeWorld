@@ -94,7 +94,7 @@ def test_ranked_games_leave_places_for_the_mutators_at_work(monkeypatch):
         busy.basics = lambda: True
         busy.league = SimpleNamespace(next_trial=lambda running: None, next_game=lambda running, big: {"purpose": "league"})
         busy.start = lambda spec, busy=busy: busy.games.append((SimpleNamespace(spec=spec), None))
-        busy.launch({"mutators": 0})
+        busy.launch({"mutators": 0, "large": 1})
         assert len(busy.games) == ranked
 
 
