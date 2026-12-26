@@ -246,9 +246,9 @@ fn a_miner_does_not_walk_off_to_another_field() {
     assert!(!world.resume_resource(worker, &mut task));
 }
 
-/// A villager sent to the one tree of the map, with `pieces` of work kept
-/// from an emptied one, and a Lumber Camp beside it. The camera of its owner
-/// stands on the tree or nowhere.
+/// A villager on its way to the one tree of the map, with `pieces` of work
+/// kept from an emptied one, and a Lumber Camp beside it. Its owner gave the
+/// order in view and, unless `watched`, looked away at once: it walks on.
 fn cutter_with_kept_work(pieces: u64, watched: bool) -> (GameWorld, EntityId) {
     let (mut w, node) = resource_mainland();
     let player = PlayerId(0);
@@ -257,14 +257,12 @@ fn cutter_with_kept_work(pieces: u64, watched: bool) -> (GameWorld, EntityId) {
         .unwrap();
     w.set_unwatched_trips(true);
     w.set_human_seats(&[player]);
-    if watched {
-        w.set_human_views(&[crate::HumanView {
-            player,
-            region: TileRect::from_xywh(node.tile.x - 16, node.tile.y - 16, 32, 32),
-            unit_zoom: true,
-        }]);
-    }
-    let at = position(TileCoord::new(node.tile.x - 6, node.tile.y)).unwrap();
+    w.set_human_views(&[crate::HumanView {
+        player,
+        region: TileRect::from_xywh(node.tile.x - 16, node.tile.y - 16, 32, 32),
+        unit_zoom: true,
+    }]);
+    let at = position(TileCoord::new(node.tile.x - 9, node.tile.y)).unwrap();
     let id = w.spawn_villager(player, at).unwrap();
     w.issue_gather(player, id, node.id).unwrap();
     w.advance();
@@ -273,6 +271,9 @@ fn cutter_with_kept_work(pieces: u64, watched: bool) -> (GameWorld, EntityId) {
     let kept = pieces * u64::from(w.config.tick_hz) * 1_000_000;
     let gatherers = &mut w.economy.gatherers;
     gatherers.update_progress(&id, |task| task.credits = kept);
+    if !watched {
+        w.set_human_views(&[]);
+    }
     (w, id)
 }
 
