@@ -11,6 +11,9 @@ struct Entry {
     command: Vec<String>,
     #[serde(default)]
     decision_hz: Option<f64>,
+    /// The first ancestors of its AI (docs/ai-league.md): seats that share one stay enemies.
+    #[serde(default)]
+    families: Vec<String>,
 }
 
 pub(super) struct Seats {
@@ -20,7 +23,7 @@ pub(super) struct Seats {
 }
 
 impl Seats {
-    pub fn read(path: &Path, answer_seconds: f64) -> Result<Self, BoxError> {
+    pub fn read(path: &Path, answer_seconds: f64, pacts: bool) -> Result<Self, BoxError> {
         let answer_limit = Duration::try_from_secs_f64(answer_seconds)?;
         let entries: Vec<Entry> = serde_json::from_slice(&fs::read(path)?)?;
         let mut seats = Self {
@@ -34,6 +37,8 @@ impl Seats {
             seats.programs.push(SeatProgram {
                 command: entry.command,
                 answer_limit,
+                families: entry.families,
+                pacts,
             });
         }
         Ok(seats)

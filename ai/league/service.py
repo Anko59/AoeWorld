@@ -331,7 +331,7 @@ class Service:
         if not (mutator.dir / "bot").exists():
             mutator.answer("There is no compiled AI yet.")
             return
-        card = {"id": me, "home": str(mutator.dir), "decision_hz": mutator.card()["decision_hz"]}
+        card = {"id": me, "home": str(mutator.dir), "parents": mutator.job.get("parents", []), "decision_hz": mutator.card()["decision_hz"]}
         began, program = time.time(), practice.version(mutator.built, card["decision_hz"])
         if checking and getattr(mutator, "looked", None) != mutator.built:
             def then(_, trouble):
@@ -382,7 +382,7 @@ class Service:
         return used < (self.workers and self.workers + (check or kind == "build")) and free_memory() > need
 
     def start(self, spec, after=None, extra=None):
-        self.games.append((games.Game(spec, {**self.league.cards, **(extra or {})}), after))
+        self.games.append((games.Game({"pacts": bool(store.control()["pacts"]), **spec}, {**self.league.cards, **(extra or {})}), after))
 
     def launch(self, settings):
         if shutil.disk_usage(store.ROOT).free < MIN_DISK_MB << 20:
