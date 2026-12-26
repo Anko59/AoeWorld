@@ -201,6 +201,7 @@ impl GameWorld {
             self.land_ground(bucket, self.route_origin(kind, at).tile_floor())
         };
         let lost = !search.lost.is_empty() && ground().is_some_and(|g| search.lost.contains(&g));
+        let mut refused = false;
         let mut ranked: Vec<_> = candidates.collect();
         ranked.sort_unstable_by_key(|&(id, center)| (dist2(center, at), id));
         for (id, center) in ranked {
@@ -224,14 +225,18 @@ impl GameWorld {
                 search.tried += 1;
                 match self.steward_walk_reachability(player, UnitKind::Villager, at, to) {
                     RegionReachability::Unknown => return None,
-                    RegionReachability::Unreachable => continue,
+                    RegionReachability::Unreachable => refused = true,
                     RegionReachability::Connected | RegionReachability::Straight => {
                         return Some((id, to));
                     }
                 }
             }
         }
-        search.lost.extend(ground());
+        // A refused walk has labelled this ground already. Where no town had
+        // room nothing was refused, and such a look must label nothing.
+        if refused {
+            search.lost.extend(ground());
+        }
         None
     }
 
