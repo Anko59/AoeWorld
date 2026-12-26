@@ -9,7 +9,7 @@ import pytest
 from test_league import card, game, root  # noqa: F401 (a fixture)
 
 from league import dashboard, finals, games, league, service, store
-from league.authors import events
+from league.authors import events, failure
 
 ROWS = """orders\t10\t0\tTrain\tAccepted\t1\t\t55\t\t\t{"building_id":55}
 orders\t700\t0\tBuild\tRejectedInvalidPlacement\t1\t4\t\t176\t340\t{"kind":"House"}
@@ -231,3 +231,47 @@ def test_a_broken_game_leaves_the_starts_equal_and_the_final_ends_at_its_number(
     turns(judge, 2, 0)
     assert "after 5 games" in finals.settle(judge) and finals.running() is None
     assert finals.start(judge, 2)["round"] == 2, "the first result stays"
+
+
+def test_a_final_of_many_plays_few_games_on_a_map_and_groups_share_their_starts(root):  # noqa: F811
+    judge = league.League()
+    names = [f"p{i:02}" for i in range(19)]
+    for name in names:
+        judge.cards[name] = card(name)
+    judge.arenas["final"] = [{"name": name, "package": "p", "cut": [0, 0, 480, 480]} for name in ("Hills", "Coast")]
+    order = [*names, "reference"]
+    store.write(store.ROOT / "final.json", {"ais": order, "since": store.now(), "series": [], "of_games": 8, "round": 3, "turns": 4, "pacts": 0, "chosen": "By hand."})
+    met = {}
+    for number in range(8):
+        spec = judge.in_series([], finals.running())
+        assert sorted(spec["seats"]) == sorted(order), "everybody once in each game"
+        for start, name in enumerate(spec["seats"]):
+            met.setdefault((spec["arena"]["name"], start), set()).add(name)
+        row = game(spec["seats"], [1] * 20, "ffa20")
+        judge.games.append({**row, "fitness": [0.2] * 20, "series": spec["series"], "turn": spec["turn"], "arena": spec["arena"]["name"]})
+        if number == 5:
+            assert finals.settle(judge) is None, "the second map is not whole"
+    assert met["Hills", 0] == met["Coast", 5] == {"p00", "p05", "p10", "p15"} and len(met) == 40
+    assert "after 8 games" in finals.settle(judge) and store.read(store.RESULTS / "final-round-3.json")["chosen"] == "By hand."
+
+
+def test_half_of_the_jobs_with_a_failure_behind_them_are_told_of_it(told):
+    judge = league.League()
+    judge.cards["r3_001_diplomat"] = {**card("r3_001_diplomat"), "state": "dropped"}
+    judge.games = [{**game(["r3_001_diplomat", "other"], [2, 1], "ffa20"), "id": "g1"}]
+    with gzip.open(store.EVENTS / "g1.tsv.gz", "at") as out:
+        out.write("orders\t900\t0\tBuild\tRejectedInvalidPlacement\t1\t4\t\t176\t340\t{}\n" * 30)
+    made, parent = {}, judge.cards["r3_001_diplomat"]
+    job = lambda i, kind="scratch", title="diplomat", trial=False: {"id": f"r3_{i:03}", "kind": kind, "title": title, "brief": "Win.", "trial": trial}
+    for other in (job(90, title="siege train"), job(91, trial=True)):
+        failure.note(judge, other, made, [])
+        assert other["brief"] == "Win." and "memory" not in other, "nothing to learn from, or a first small job"
+    jobs = [job(i, *(("improve", "a better one") if i % 3 else ("scratch", "diplomat, more thought"))) for i in range(30)]
+    for one in jobs:
+        failure.note(judge, one, made, [parent] if one["kind"] == "improve" else [])
+    chosen = [one for one in jobs if "memory" in one]
+    assert len(chosen) == len(made["memory"]) == failure.JOBS and sum(one["memory"]["told"] for one in chosen) == failure.JOBS // 2
+    assert all((one["brief"] != "Win.") == one["memory"]["told"] for one in chosen)
+    said = next(one["brief"] for one in chosen if one["memory"]["told"])
+    assert "32 of its 32 orders `Build` were refused, most often as `RejectedInvalidPlacement`" in said and "query g1" in said
+    assert "RejectedInvalidPlacement | 32" in events.ask("g1", said.split('"')[1])

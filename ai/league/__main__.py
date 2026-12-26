@@ -53,7 +53,7 @@ def compare():
     from .league import RANKED, League
 
     league, final = League(), finals.running()
-    rows = [g for g in league.games if g["stage"] == RANKED]
+    rows = [g for g in rating.counted(league.games) if g["stage"] == RANKED]
     if final:
         rows = finals.played(league, final)
         print(f"Only the {len(rows)} games of the final since {final['since']}.")
