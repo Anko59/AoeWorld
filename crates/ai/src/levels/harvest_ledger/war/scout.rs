@@ -146,7 +146,7 @@ impl Ai {
         let slot = self.war.looking % 8;
         let fields: Vec<TileCoord> = self.war.hosts.iter().filter_map(|h| h.place).collect();
         let hit = hit || (self.home_hit > 0 && turn.now < self.home_hit + 12 * turn.hz);
-        let tile = if slot % 4 == 0 || (hit && slot % 2 == 0) {
+        let tile = if slot.is_multiple_of(4) || (hit && slot.is_multiple_of(2)) {
             home
         } else if let Some(at) = seeker {
             at

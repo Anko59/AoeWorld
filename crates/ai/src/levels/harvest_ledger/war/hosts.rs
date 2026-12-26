@@ -193,11 +193,11 @@ impl Ai {
             }
         }
 
-        for i in 0..HOSTS {
-            if !fronts[i].is_empty() {
+        for (i, front) in fronts.iter().enumerate() {
+            if !front.is_empty() {
                 let mut host = std::mem::take(&mut self.war.hosts[i]);
                 let others: Vec<u64> = self.war.hosts.iter().filter_map(|h| h.victim).collect();
-                let place = self.campaign(turn, home, &mut host, &others, &fronts[i], &enemies);
+                let place = self.campaign(turn, home, &mut host, &others, front, &enemies);
                 host.place = if host.front.is_empty() {
                     None
                 } else {
