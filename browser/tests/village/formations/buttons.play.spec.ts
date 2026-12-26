@@ -70,14 +70,8 @@ for (const [kind, unitKind] of [["Militia", 2]] as const) {
     expect(orders[1]?.at(-2)).toBe(1);
     await page.locator("#attack-move-units").click();
     await expect(canvas).toHaveAttribute("data-order-mode", "attack-move");
-    // The armed mode has its own cursor, not the plain move crosshair.
-    await expect
-      .poll(() =>
-        canvas.evaluate((c) =>
-          getComputedStyle(c).cursor.includes("cursor-attack-move"),
-        ),
-      )
-      .toBe(true);
+    // Without the pack's art an armed order shows the plain crosshair.
+    await expect(canvas).toHaveCSS("cursor", "crosshair");
     await page.mouse.click(1120, 230, { button: "right" });
     await expect.poll(() => orders.length).toBe(3);
     expect(orders[2]?.at(-1)).toBe(1);
