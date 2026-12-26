@@ -115,6 +115,7 @@ fn civilian(kind: UnitKind) -> bool {
             | UnitKind::Spymaster
             | UnitKind::HighChaplain
             | UnitKind::MasterOfCoin
+            | UnitKind::Engineer
             | UnitKind::Spy
             | UnitKind::FishingShip
             | UnitKind::TransportShip
@@ -184,9 +185,9 @@ fn add_unit(features: &mut Features, unit: &GameUnit) {
     }
 }
 
-/// Whether a realm holding this unit is still in the game.
+/// Whether a realm holding this unit is still in the game: he fights, or can build it up again.
 pub(crate) fn keeps_alive(kind: UnitKind) -> bool {
-    kind == UnitKind::Villager || !(civilian(kind) || kind == UnitKind::Scout)
+    kind.builds() || !(civilian(kind) || kind == UnitKind::Scout)
 }
 
 fn trains(kind: BuildingKind) -> bool {

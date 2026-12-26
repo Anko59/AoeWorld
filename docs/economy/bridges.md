@@ -1,6 +1,7 @@
 # Buildable bridges
 
-Bridges are an AoeWorld extension, available to villagers from Feudal Age.
+Bridges are an AoeWorld extension, available to villagers from Feudal Age and
+to [Engineers](castle.md#the-engineer).
 Select villagers, open Economic buildings (`Q`), choose Bridge (`C`), and drag
 between two explored land banks. Two clicks also set the endpoints. Escape
 cancels placement. The preview uses resident, explored terrain; the server
