@@ -157,13 +157,13 @@ for (const width of [375, 768, 1440])
       await page.evaluate(() => {
         for (const box of document.querySelectorAll("details")) box.open = true;
       });
-      // A phone shows the first rows of the ranking until all are asked for.
-      const all = page.locator("button.all");
-      if (await all.isVisible()) await all.click();
       if (view !== "ai/r1_1")
         await expect(page.locator("#tabs a[aria-current]")).toBeInViewport({
           ratio: 0.9,
         });
+      // A phone shows the first rows of the ranking until all are asked for.
+      const all = page.locator("button.all");
+      if (await all.isVisible()) await all.click();
       const wrong = await faults(page);
       if (wrong.length > 0) found[view || "ranking"] = wrong;
     }
