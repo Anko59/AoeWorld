@@ -164,7 +164,7 @@ fn castle_blast_research_names_the_stock_unit_that_benefits() {
 fn a_single_technology_is_its_row_of_the_table() {
     let table = rules::technologies();
     assert!(!table.is_empty());
-    for tech in Tech::ALL {
+    for tech in crate::Tech::ALL {
         let row = table.iter().find(|row| row.tech == tech);
         assert_eq!(rules::technology(tech), row);
     }
