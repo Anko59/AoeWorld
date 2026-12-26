@@ -64,7 +64,10 @@ function tabs(current) {
 function draw() {
   document.getElementById('live').replaceChildren(...live());
   const { name, id } = route();
-  document.getElementById('tabs').replaceChildren(...tabs(name));
+  const strip = document.getElementById('tabs');
+  strip.replaceChildren(...tabs(name));
+  // On a phone the open tab may stand past the edge.
+  strip.scrollLeft = strip.querySelector('[aria-current]')?.offsetLeft ?? 0;
   if (!data) {
     if (failed)
       view.replaceChildren(empty('The results could not be loaded. This page tries again every two minutes.'));

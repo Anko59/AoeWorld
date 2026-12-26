@@ -157,6 +157,13 @@ for (const width of [375, 768, 1440])
       await page.evaluate(() => {
         for (const box of document.querySelectorAll("details")) box.open = true;
       });
+      // A phone shows the first rows of the ranking until all are asked for.
+      const all = page.locator("button.all");
+      if (await all.isVisible()) await all.click();
+      if (view !== "ai/r1_1")
+        await expect(page.locator("#tabs a[aria-current]")).toBeInViewport({
+          ratio: 0.9,
+        });
       const wrong = await faults(page);
       if (wrong.length > 0) found[view || "ranking"] = wrong;
     }
@@ -225,6 +232,27 @@ test("the AI tournament page explains the grading that holds and marks when it c
   await expect(view).toContainText("Ratings started anew on 24 December 2026");
   await expect(view).not.toContainText("falling never pays");
   await expect(view).not.toContainText("graded anew");
+});
+
+test("the AI tournament page shows strength against thinking time and the best of each level", async ({
+  page,
+}) => {
+  const results = awkwardResults();
+  await open(page, results);
+  const part = page
+    .locator("section")
+    .filter({ hasText: "Strength against thinking time" });
+  await expect(part.locator("line.spread:not(.context)")).toHaveCount(2);
+  await expect(part.locator("li")).toHaveText([
+    /^Light, up to 0\.6 ms: .* 1, 1,641 ± 41 at 93 µs; 199 realms of it think with 0\.2 of one processor thread$/,
+    /^Heavy, up to 25 ms: .* 9, 1,569 ± 57 at 197 µs; 199 realms/,
+  ]);
+
+  // Before the league has levels, the page tells what is both strong and cheap.
+  results.best_of_level = [];
+  await page.reload();
+  await expect(page.locator("#view")).toContainText("Strong or cheap");
+  await expect(page.locator("line.spread")).toHaveCount(0);
 });
 
 test("the AI tournament page tells the kinds of games apart", async ({

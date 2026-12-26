@@ -26,6 +26,9 @@ export const ranked = (data) => data.ais.filter((ai) => known(ai.rating) && !gon
 
 let sort = 'strength';
 let everyone = false;
+/** On a phone the table shows its first rows until the reader asks for all (style.css). */
+const FIRST_ROWS = 12;
+let whole = false;
 
 const STATE_NAMES = {
   building: 'waiting for its tests',
@@ -166,7 +169,20 @@ function ranking(data, rated) {
     'Every AI, by the live rating',
     `The first is the one whose rating is high for sure: the order follows the lower end of the bar. The bar is where the true rating lies nineteen times in twenty; more games make it shorter.${reference ? ' The upright line is the game’s own AI.' : ''}`,
     controls,
-    table(columns, rows, 'ranking'),
+    table(columns, rows, whole || rows.length <= FIRST_ROWS ? 'ranking' : 'ranking first'),
+    !whole &&
+      rows.length > FIRST_ROWS &&
+      h(
+        'button',
+        {
+          class: 'all',
+          onclick: () => {
+            whole = true;
+            data.redraw();
+          },
+        },
+        `Show all ${number(rows.length)}`,
+      ),
   );
 }
 
@@ -196,11 +212,45 @@ function rules(data) {
   );
 }
 
+const LEVELS = {
+  light: 'Light, up to 0.6 ms:',
+  middle: 'Middle, up to 1.2 ms:',
+  heavy: 'Heavy, up to 25 ms:',
+};
+
 function cost(data) {
   const dots = data.ais
     .filter((ai) => known(ai.rating) && ai.cost_us > 0 && ai.games >= data.settled_games && !gone(ai, data))
-    .map((ai) => ({ x: ai.cost_us, y: ai.rating, name: ai.name, href: `#/ai/${encodeURIComponent(ai.id)}` }));
+    .map((ai) => ({ id: ai.id, x: ai.cost_us, y: ai.rating, name: ai.name, href: `#/ai/${encodeURIComponent(ai.id)}` }));
   if (dots.length < 3) return null;
+  const best = data.best_of_level.map(([level, id]) => ({ level, ai: data.ais.find((ai) => ai.id === id) })).filter(({ ai }) => ai);
+  if (best.length) {
+    for (const dot of dots) {
+      dot.error = margin(data.ais.find((ai) => ai.id === dot.id));
+      dot.best = best.some(({ ai }) => ai.id === dot.id);
+    }
+    return section(
+      'Strength against thinking time',
+      'Each AI that still plays: processor time per decision, cheaper to the left, against its rating with the range it likely lies in. An AI competes within its level of thinking time; the best of each level is blue.',
+      costChart('Rating against decision cost', dots, micros),
+      h(
+        'ul',
+        { class: 'limits' },
+        best.map(({ level, ai }) =>
+          h(
+            'li',
+            {},
+            h('b', {}, LEVELS[level]),
+            ' ',
+            aiLink(ai),
+            `, ${number(ai.rating)} ± ${number(margin(ai))}`,
+            known(ai.cost_us) && ` at ${micros(ai.cost_us)}`,
+            known(ai.thread_of_199) && `; 199 realms of it think with ${ai.thread_of_199.toFixed(1)} of one processor thread`,
+          ),
+        ),
+      ),
+    );
+  }
   for (const dot of dots) dot.best = !dots.some((d) => d !== dot && d.x <= dot.x && d.y >= dot.y && (d.x < dot.x || d.y > dot.y));
   return section(
     'Strong or cheap',

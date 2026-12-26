@@ -34,6 +34,7 @@ const ai = (i: number) => {
     cost_us: 80 + i * 13,
     server_load: null as number | null,
     server_load_per_unit: null as number | null,
+    thread_of_199: i % 2 ? 0.2 : null,
     originality: 0.4,
     rating: rated ? rating : null,
     error: rated ? 20 + i : null,
@@ -166,6 +167,10 @@ export const awkwardResults = () => {
       ],
     },
     ais,
+    best_of_level: [
+      ["light", id(1)],
+      ["heavy", id(9)],
+    ],
     families: families.map((name, n) => ({
       name,
       first_seen: iso(n),

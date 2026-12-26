@@ -1,3 +1,4 @@
+.lede + .note { margin: 10px 0 28px; }
 .scenes { display: flex; flex-direction: column; border-top: 1px solid var(--hair); }
 .scene { border-bottom: 1px solid var(--hair); color: var(--ink); font-size: 14px; }
 .scene > summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 12px; padding: 14px 0; list-style: none; }

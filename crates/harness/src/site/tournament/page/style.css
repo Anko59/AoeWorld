@@ -65,17 +65,23 @@ td.range { width: 30%; min-width: 130px; }
 .idea { font-size: 17px; max-width: 64ch; }
 .profile .tiles { margin-top: 8px; }
 
+.all { display: none; }
 .chart, .plot { min-width: 0; }
 .end { fill: var(--ink); font-size: 13px; }
 .line.context { stroke: var(--context); stroke-width: 1.25; }
 .leader { fill: none; stroke: var(--rule); }
 .band { opacity: 0.12; }
+.spread { stroke: var(--series-1); stroke-width: 2; }
+.spread.context { stroke: var(--context); stroke-width: 1.25; }
 .dot { stroke: var(--page); stroke-width: 2; }
 .dot.context { fill: var(--context); }
 .middle { stroke: var(--ink); stroke-width: 2; }
 .ring { fill: none; stroke: var(--ink); stroke-width: 2; }
 
 @media (max-width: 720px) {
+  .tabs { gap: 12px; font-size: 14px; }
+  .ranking.first tbody tr:nth-child(n + 13) { display: none; }
+  .all { display: block; width: 100%; min-height: 44px; margin-top: 16px; }
   .headline { grid-template-columns: minmax(0, 1fr); gap: 20px; }
   .tree { --step: min(16px, 110px / var(--deepest)); }
   .kin .ai { flex: 1 1 60%; }

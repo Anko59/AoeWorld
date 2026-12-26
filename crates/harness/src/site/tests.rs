@@ -1,6 +1,6 @@
-use super::{backfill, game, guard, look, store};
+use super::{backfill, game, guard, look, pages, store};
 use serde_json::{Value, json};
-use std::{fs, path::Path};
+use std::{collections::BTreeMap, fs, path::Path};
 
 fn row(value: Value) -> store::Row {
     value.as_object().cloned().unwrap()
@@ -303,4 +303,13 @@ fn the_heading_letters_come_from_the_repository_and_may_be_published() {
         assert!(fs::metadata(out.path().join(file)).unwrap().len() > 0);
     }
     assert_eq!(guard::check(out.path()), Vec::<String>::new());
+}
+
+#[test]
+fn the_running_day_counts_only_when_it_is_the_first() {
+    let mut days = BTreeMap::from([("2026-12-25", 40), ("2026-12-26", 1)]);
+    pages::whole_days(&mut days, "2026-12-26T00:39:53Z");
+    assert_eq!(days, BTreeMap::from([("2026-12-25", 40)]));
+    pages::whole_days(&mut days, "2026-12-25T23:00:00Z");
+    assert_eq!(days.len(), 1);
 }
