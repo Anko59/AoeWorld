@@ -155,7 +155,7 @@ impl StartingNodes {
 
 /// Keep each kind together so looking for fish skips an entire forest.
 #[derive(Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
-struct ChunkNodes([Box<[Node]>; 4]);
+struct ChunkNodes([nodes::Group; 4]);
 
 impl FromIterator<Node> for ChunkNodes {
     fn from_iter<I: IntoIterator<Item = Node>>(nodes: I) -> Self {
@@ -163,7 +163,7 @@ impl FromIterator<Node> for ChunkNodes {
         for node in nodes {
             groups[node.kind as usize].push(node);
         }
-        Self(groups.map(Vec::into_boxed_slice))
+        Self(groups.map(nodes::Group::pack))
     }
 }
 
@@ -173,11 +173,12 @@ impl ChunkNodes {
             Some(kind) => std::slice::from_ref(&self.0[kind as usize]),
             None => self.0.as_slice(),
         };
-        groups.iter().flat_map(|group| group.iter().copied())
+        groups.iter().flat_map(nodes::Group::iter)
     }
 }
 
 mod ground;
+mod nodes;
 pub(crate) use ground::GroundChunk;
 
 /// The immutable ground and resources the SDK reads from a public map chunk.
@@ -353,7 +354,7 @@ impl TerrainObservation {
                 .nodes
                 .0
                 .iter()
-                .map(|nodes| std::mem::size_of_val(&**nodes))
+                .map(nodes::Group::storage_bytes)
                 .sum::<usize>()
     }
 }

@@ -144,3 +144,34 @@ fn shared_terrain_keeps_every_height_and_flag_and_serializes_in_row_order() {
     };
     assert_eq!(check(cells), 3072);
 }
+
+#[test]
+fn public_resources_share_the_tile_in_the_id_and_serialize_like_their_nodes() {
+    fn check(nodes: Vec<Node>) -> usize {
+        let bytes = postcard::to_allocvec(&nodes).unwrap();
+        let held = nodes::Group::pack(nodes.clone());
+        assert!(held.iter().eq(nodes));
+        assert_eq!(postcard::to_allocvec(&held).unwrap(), bytes);
+        assert_eq!(postcard::from_bytes::<nodes::Group>(&bytes).unwrap(), held);
+        held.storage_bytes()
+    }
+
+    let mut group = Vec::new();
+    for (x, y) in [(0, 0), (1, 1 << 13), (0x3_ffff, 0x3_ffff)] {
+        for slot in 0..=1 {
+            group.push(Node {
+                id: ((y as u64) << 19) | ((x as u64) << 1) | slot,
+                tile: TileCoord::new(x, y),
+                kind: ResourceKind::Wood,
+                initial: u16::MAX,
+                blocks_walk: slot != 0,
+            });
+        }
+    }
+    assert_eq!(check(group.clone()), group.len() * 8);
+    group[0].tile = TileCoord::new(-1, 0);
+    assert_eq!(check(group.clone()), group.len() * size_of::<Node>());
+    group[0].tile = TileCoord::new(0, 0);
+    group[0].id = STARTING_ID_BASE;
+    assert_eq!(check(group.clone()), group.len() * size_of::<Node>());
+}
