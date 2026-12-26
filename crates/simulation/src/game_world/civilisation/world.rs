@@ -40,7 +40,26 @@ impl GameWorld {
         self.economy
             .civilisations
             .resize_with(self.economy.civilisations.len().max(index + 1), || None);
+        let catalog = super::Catalogue(Some(&rules));
+        let mut military_sites = Vec::new();
+        let queues = BuildingKind::CODES
+            .iter()
+            .map(|&building| {
+                let mut queue = Vec::new();
+                for entry in catalog.queue(building) {
+                    if entry.class.soldier_role().is_some()
+                        && military_sites.last() != Some(&building)
+                    {
+                        military_sites.push(building);
+                    }
+                    queue.push(entry.kind);
+                }
+                queue
+            })
+            .collect();
         self.economy.civilisations[index] = Some(SeatRules {
+            queues,
+            military_sites,
             castle_unique_units: rules.castle_unit_families().into_keys().collect(),
             trait_stats: rules.trait_stats(),
             rules,

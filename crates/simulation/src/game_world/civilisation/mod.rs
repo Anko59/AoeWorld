@@ -22,9 +22,9 @@ mod world;
 pub use damage::NativeDamage;
 pub(crate) use imported::effects::{set_unit_max_hp, value as native_stat_value};
 pub use imported::{
-    ImportedBuilding, ImportedProjectile, ImportedResearch, ImportedUnit, NativeBrowserBuilding,
-    NativeBrowserContent, NativeBrowserSeat, NativeStatChange, NativeUnitEffect, NativeUnitStat,
-    TrainingSite, TriggeredUpgrade, UnitUpgrade,
+    BuildingEntry, Catalogue, ImportedBuilding, ImportedProjectile, ImportedResearch, ImportedUnit,
+    NativeBrowserBuilding, NativeBrowserContent, NativeBrowserSeat, NativeStatChange,
+    NativeUnitEffect, NativeUnitStat, TrainingSite, TriggeredUpgrade, UnitEntry, UnitUpgrade,
 };
 pub use prices::{NativePriceEffect, NativePrices, PriceTarget, unit_production_price};
 pub use traits::NativeTraits;
@@ -298,38 +298,25 @@ impl CivilisationRules {
     }
 
     /// Resolve the identity that an order for this kind will actually queue.
-    pub fn upgrade_unit(&self, kind: UnitKind, mut researched: u128) -> UnitKind {
-        let mut kind = kind;
-        // Each successful native step consumes its technology. This also
-        // bounds the walk for a malformed cyclic catalogue.
-        for _ in 0..self.imported_research.len() + self.triggered_upgrades.len() {
-            let next = self
-                .imported_technologies()
-                .filter(|(tech, _)| researched & tech.bit() != 0)
-                .flat_map(|(_, row)| row.upgrades.iter())
-                .chain(
-                    self.triggered_upgrades
-                        .iter()
-                        .filter(|effect| effect.requirement.met(researched))
-                        .map(|effect| &effect.upgrade),
-                )
-                .find(|upgrade| upgrade.from == kind);
-            let Some(next) = next else { break };
-            kind = next.to;
-        }
-        loop {
-            let next = kind.upgraded(researched);
-            if next == kind || self.unit_available(next) {
-                return next;
-            }
-            let Some(tech) = next
-                .required_tech()
-                .filter(|tech| researched & tech.bit() != 0)
-            else {
-                return kind;
-            };
-            researched &= !tech.bit();
-        }
+    pub fn upgrade_unit(&self, kind: UnitKind, researched: u128) -> UnitKind {
+        imported::resolve(kind, researched, self.replacements(), |next| {
+            self.unit_available(next)
+        })
+    }
+
+    pub fn replacements(&self) -> impl Iterator<Item = TriggeredUpgrade> + Clone + '_ {
+        self.imported_research
+            .iter()
+            .flat_map(|(&tech, row)| {
+                row.upgrades.iter().map(move |&upgrade| TriggeredUpgrade {
+                    requirement: ResearchPrerequisites {
+                        technologies: tech.bit(),
+                        required: 1,
+                    },
+                    upgrade,
+                })
+            })
+            .chain(self.triggered_upgrades.iter().copied())
     }
 
     /// A native override of the public unit baseline.
@@ -466,6 +453,8 @@ pub(crate) struct SeatRules {
     pub(super) rules: CivilisationRules,
     pub(super) digest: [u8; 32],
     pub(super) automatic_research: Vec<Tech>,
+    pub(super) queues: Vec<Vec<UnitKind>>,
+    pub(super) military_sites: Vec<BuildingKind>,
     pub(super) castle_unique_units: BTreeSet<UnitKind>,
     /// Traits any unit of this seat can have, so hits skip the lookup (`traits`).
     pub(super) trait_stats: u8,

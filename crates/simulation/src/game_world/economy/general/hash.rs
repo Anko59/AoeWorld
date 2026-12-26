@@ -33,7 +33,7 @@ impl Economy {
             for n in [a.scan.0, a.scan.1, a.micro_after] {
                 h.update(&(n as u64).to_le_bytes());
             }
-            for n in a.production_scan {
+            for &n in &a.production_scan {
                 h.update(&(n as u64).to_le_bytes());
             }
             for p in [a.destination, a.routed] {

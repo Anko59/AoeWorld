@@ -367,3 +367,86 @@ fn the_seat_starts_with_its_native_scout_and_uses_automatic_upgrades() {
     world.complete_research(player, Tech::CastleAge, &mut Vec::new());
     assert_eq!(world.unit(primary).unwrap().kind, successor);
 }
+
+#[test]
+fn a_general_recruits_a_seat_specific_archer_at_the_castle() {
+    let player = PlayerId(0);
+    let mut world = GameWorld::new(WorldConfig::new(100, 100, Seed(6)).unwrap()).unwrap();
+    let mut rules = CivilisationRules::new(7);
+    let kind = UnitKind::from_imported_land(319).unwrap();
+    let mut combat = *crate::unit_combat(UnitKind::Archer);
+    combat.kind = kind;
+    rules.add_imported_unit(ImportedUnit {
+        combat,
+        native_id: 3200,
+        name: "Guard archer".into(),
+        age: Age::Castle,
+        training_sites: vec![TrainingSite {
+            building: BuildingKind::Castle,
+            seconds: combat.training.unwrap().seconds,
+            required: None,
+        }],
+        required: None,
+        counted_prerequisites: None,
+        projectile: None,
+        windup_millis: None,
+        range_hundredths: [0, 400],
+        death_millis: None,
+        unit_class: 0,
+        stat_effects: vec![],
+    });
+    world.set_civilisation_rules(player, rules).unwrap();
+    world
+        .initialize_village(player, TileCoord::new(30, 30))
+        .unwrap();
+    let castle = world
+        .insert_building(
+            player,
+            BuildingKind::Castle,
+            TileRect::from_xywh(40, 40, 4, 4),
+            true,
+        )
+        .unwrap();
+    let state = world.economy.players.get_mut(&player).unwrap();
+    state.population_cap = 30;
+    state.stockpile.wood = 500;
+    state.stockpile.gold = 500;
+    state.age = Age::Castle;
+    let general = world
+        .spawn_kind(player, UnitKind::General, position(45, 45))
+        .unwrap();
+    world
+        .issue_general_mix(player, general, [0, 100, 0, 0, 0])
+        .unwrap();
+    world.issue_general_training(player, general, true).unwrap();
+    for _ in 0..60 {
+        world.advance();
+    }
+    assert_eq!(
+        world.building(castle).unwrap().production_queue[0]
+            .kind
+            .unit(),
+        Some(kind)
+    );
+    assert_eq!(world.unit_class(player, kind), aoe_core::UnitClass::Ranged);
+    assert_eq!(world.general_status(general).unwrap().queued, 1);
+}
+
+#[test]
+fn an_upgrade_can_continue_past_a_shared_rank() {
+    let mut profile = CivilisationRules::new(1);
+    let imperial = UnitKind::from_imported_land(318).unwrap();
+    let tech = Tech::from_imported_slot(0).unwrap();
+    profile.add_triggered_upgrade(TriggeredUpgrade {
+        requirement: ResearchPrerequisites {
+            technologies: tech.bit(),
+            required: 1,
+        },
+        upgrade: UnitUpgrade {
+            from: UnitKind::EliteSkirmisher,
+            to: imperial,
+        },
+    });
+    let known = Tech::EliteSkirmisher.bit() | tech.bit();
+    assert_eq!(profile.upgrade_unit(UnitKind::Skirmisher, known), imperial);
+}

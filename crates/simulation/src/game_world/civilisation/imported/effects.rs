@@ -270,9 +270,9 @@ impl GameWorld {
             }
         };
         let mut vision = Vec::new();
-        let touched = self
-            .units
-            .matching(player, |unit| unit.hp > 0 && unit.kind.is_imported());
+        let touched = self.units.matching(player, |unit| {
+            unit.hp > 0 && (hp[unit.kind as usize] > 0 || sight[unit.kind as usize])
+        });
         for at in touched {
             // Only a unit whose health changes is reported.
             let unit = &mut self.units.unreported(at).state;
@@ -287,9 +287,7 @@ impl GameWorld {
         }
         if hp.iter().any(|&hp| hp > 0) {
             self.refresh_sheltered_units(player, |unit| {
-                if unit.kind.is_imported() {
-                    update_hp(unit);
-                }
+                update_hp(unit);
             });
         }
         for id in vision {

@@ -4,6 +4,11 @@ use crate::{Age, BuildingKind, Tech, UnitCombat, UnitKind};
 use serde::{Deserialize, Serialize};
 
 mod browser;
+mod building;
+mod catalogue;
+pub use building::BuildingEntry;
+pub(crate) use catalogue::resolve;
+pub use catalogue::{Catalogue, UnitEntry};
 pub(crate) mod effects;
 pub use browser::{NativeBrowserBuilding, NativeBrowserContent, NativeBrowserSeat};
 pub use effects::{NativeStatChange, NativeUnitEffect, NativeUnitStat};
@@ -26,18 +31,6 @@ pub struct ImportedUnit {
     pub stat_effects: Vec<NativeUnitEffect>,
     /// The DAT unit class, which decides whether the unit is cavalry.
     pub unit_class: i16,
-}
-
-/// DE unit classes of mounted units: 12 is the mounted melee, camel and
-/// Steppe Lancer class, 36 the mounted archer class and 47 Scout Cavalry.
-pub const CAVALRY_UNIT_CLASSES: [i16; 3] = [12, 36, 47];
-
-impl ImportedUnit {
-    /// Cavalry takes automatic exploration, judged by the DAT class and not by
-    /// the unit's name or its slot.
-    pub fn is_cavalry(&self) -> bool {
-        CAVALRY_UNIT_CLASSES.contains(&self.unit_class)
-    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Deserialize, Serialize)]

@@ -16,6 +16,7 @@ type Row = (
     [u8; 3],
     Option<[u32; 5]>,
     Option<[String; 4]>,
+    Option<i16>,
 );
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -30,10 +31,34 @@ fn main() -> Result<(), Box<dyn Error>> {
             .strip_suffix(';')
             .ok_or("missing terminator")?,
     )?;
+    let buildings = "../../web/interface/menu/buildings.js";
+    println!("cargo:rerun-if-changed={buildings}");
+    let file = fs::read_to_string(buildings)?;
+    let data = file
+        .split_once("export default ")
+        .ok_or("missing buildings")?
+        .1;
+    let sites: Vec<(usize, String, String, Option<u16>)> = serde_json::from_str(
+        data.trim_end()
+            .strip_suffix(';')
+            .ok_or("missing terminator")?,
+    )?;
+    let mut building_ids = String::new();
+    let mut building_names = String::new();
+    for (index, (code, kind, name, portrait)) in sites.into_iter().enumerate() {
+        assert_eq!(code, index);
+        assert!(kind.bytes().all(|c| c.is_ascii_alphanumeric()));
+        building_names.push_str(&format!("Self::{kind} => Some(({name:?}, {portrait:?})),"));
+        if let Some(id) = portrait {
+            building_ids.push_str(&format!("($kind::{kind}, {id}),"));
+        }
+    }
     let mut kinds = String::new();
     let mut bindings = String::new();
     let mut stats = String::new();
     let mut upkeep = Vec::new();
+    let mut classes = Vec::new();
+    let mut entries = String::new();
     let mut combat = String::new();
     let mut poses = String::new();
     let mut queues = BTreeMap::<String, BTreeMap<usize, String>>::new();
@@ -42,7 +67,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             code,
             kind,
             name,
-            _,
+            portrait,
             tree,
             object,
             locations,
@@ -52,6 +77,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             [range, min, los],
             training,
             actions,
+            class,
         ) = row;
         assert_eq!(index, code, "unexpected wire position for {kind}");
         assert!(!name.is_empty() && kind.bytes().all(|c| c.is_ascii_alphanumeric()));
@@ -70,7 +96,10 @@ fn main() -> Result<(), Box<dyn Error>> {
             let [idle, walk, attack_pose, death] = actions;
             poses.push_str(&format!("UnitKind::{kind} => Some([Pose::{idle}, Pose::{walk}, Pose::{attack_pose}, Pose::{death}]),"));
         }
+        let mut sites = String::new();
         for (building, slot) in locations {
+            let seconds = training.ok_or("a producer requires training terms")?[4];
+            sites.push_str(&format!("TrainingSite {{ building: BuildingKind::{building}, seconds: {seconds}, required: None }},"));
             assert!(building.bytes().all(|c| c.is_ascii_alphanumeric()));
             let queue = queues.entry(building).or_default();
             assert!(
@@ -80,6 +109,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
         let cost =
             training.map(|[food, wood, gold, stone, seconds]| (food, wood, gold, stone, seconds));
+        entries.push_str(&format!(
+            "UnitKind::{kind} => Some(({name:?}, {portrait:?}, &[{sites}] as &[TrainingSite])),"
+        ));
+        classes.push(class);
         // Food per minute is total base price / 30, nearest with ties down.
         // Unpriced units cost one. UnitKind applies exemptions.
         upkeep.push(cost.map_or(1, |(food, wood, gold, stone, _)| {
@@ -101,19 +134,30 @@ fn main() -> Result<(), Box<dyn Error>> {
         producers.push_str(&format!("BuildingKind::{building} => &[{units}],"));
         menus.push_str(&format!("({building}) => {{ &[{units}] }};\n"));
     }
+    let slots = |domain: &str, count: usize| {
+        (0..count)
+            .map(|i| format!("Imported{domain}{i:03},"))
+            .collect::<String>()
+    };
+    let land = slots("Land", 320);
+    let naval = slots("Naval", 24);
     let generated = format!(
         r#"
 #[doc(hidden)]
 #[macro_export]
 macro_rules! unit_roster {{
-    (kinds [$($callback:tt)+] [$($args:tt)*] $land:tt $naval:tt) => {{
-        $($callback)+!($($args)* [{kinds}] $land $naval);
+    (kinds [$($callback:tt)+] [$($args:tt)*]) => {{
+        $($callback)+!($($args)* [{kinds}] [{land}] [{naval}]);
     }};
+    (buildings $kind:ident) => {{ &[{building_ids}] }};
+    (identity $kind:ident) => {{ match $kind {{ {building_names} _ => None }} }};
     (bindings $unit:ident) => {{ &[{bindings}] }};
     (stats $unit:ident $kind:ident $id:ident) => {{ match $kind {{ {stats} _ => $id }} }};
     (poses $kind:ident) => {{ match $kind {{ {poses} _ => None }} }};
     (queue $building:ident) => {{ match $building {{ {producers} _ => &[] }} }};
     (upkeep) => {{ {upkeep:?} }};
+    (entry $kind:ident) => {{ match $kind {{ {entries} _ => None }} }};
+    (classes) => {{ {classes:?} }};
     (combat) => {{ [{combat}] }};
     {menus}
 }}

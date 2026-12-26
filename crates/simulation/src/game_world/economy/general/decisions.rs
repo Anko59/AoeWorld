@@ -1,9 +1,4 @@
 use super::{survey::Survey, *};
-fn strength(u: GameUnit) -> u64 {
-    let s = crate::unit_combat(u.kind);
-    u64::from(u.hp) * u64::from(s.attack.max(1)) * 200
-        / u64::from(s.attack_period_centiseconds.max(1))
-}
 // Only heads can receive orders. Carry their followers' contribution to
 // this decision separately so a file never issues one move per soldier.
 #[derive(Default)]
@@ -76,7 +71,16 @@ impl GameWorld {
                 Some((at, strength))
             })
             .collect();
+        let strength = |u: GameUnit| {
+            let s = self.base_unit_stats(u.player, u.kind);
+            u64::from(u.hp) * u64::from(s.attack.max(1)) * 200
+                / u64::from(s.attack_period_centiseconds.max(1))
+        };
         let mut files = FileSupport::default();
+        if !survey.enemies.is_empty() || !survey.buildings.is_empty() {
+            files.friendly = units.iter().copied().map(strength).sum();
+            files.enemy = survey.enemies.iter().copied().map(strength).sum();
+        }
         if self.ranks.alive != 0 && (!survey.enemies.is_empty() || !survey.buildings.is_empty()) {
             for &head in &units {
                 for soldier in self.file_followers(head) {
@@ -215,9 +219,8 @@ impl DecisionView {
     }
 
     fn should_withdraw(&self) -> bool {
-        let friendly = self.files.friendly + self.army.iter().copied().map(strength).sum::<u64>();
+        let friendly = self.files.friendly;
         let enemy = self.files.enemy
-            + self.enemies.iter().copied().map(strength).sum::<u64>()
             + self
                 .buildings
                 .iter()

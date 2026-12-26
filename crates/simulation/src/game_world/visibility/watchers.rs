@@ -141,8 +141,10 @@ impl GameWorld {
         }
         let has_exit = |id| {
             self.economy.buildings.get(&id).is_some_and(|building| {
-                building.kind.garrison_capacity() > 0
-                    || !crate::trainable_units(building.kind).is_empty()
+                self.building_garrison_capacity(building) > 0
+                    || !self
+                        .training_queue(building.player, building.kind)
+                        .is_empty()
             })
         };
         (-1..=1).any(|dy| {

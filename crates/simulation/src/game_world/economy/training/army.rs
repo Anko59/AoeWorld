@@ -198,16 +198,7 @@ impl GameWorld {
     ) -> Vec<EntityId> {
         let researched = self.player_economy(player).map_or(0, |p| p.researched);
         let kind = self.upgrade_unit_kind(player, kind, researched);
-        let imported = self
-            .civilisation_rules(player)
-            .and_then(|rules| rules.imported_unit(kind));
-        let trains = |building: BuildingKind| match imported {
-            Some(row) if kind.is_imported() => {
-                let mut sites = row.training_sites.iter();
-                sites.any(|site| site.building == building)
-            }
-            _ => super::super::trainable_units(building).contains(&kind),
-        };
+        let trains = |building: BuildingKind| self.training_queue(player, building).contains(&kind);
         let owned = self
             .economy
             .dropoffs

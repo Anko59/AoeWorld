@@ -1,9 +1,14 @@
 use super::*;
 impl GameWorld {
-    pub(super) fn reinforcement_counts(&self, id: EntityId, army: &Army) -> [usize; 5] {
+    pub(super) fn reinforcement_counts(
+        &self,
+        id: EntityId,
+        player: PlayerId,
+        army: &Army,
+    ) -> [usize; 5] {
         let mut counts = self.general_counts(id, army).map(usize::from);
         for &kind in army.pending.values() {
-            if let Some(r) = role(kind) {
+            if let Some(r) = self.soldier_role(player, kind) {
                 counts[r] += 1;
             }
         }
@@ -24,8 +29,8 @@ impl GameWorld {
             return;
         }
         let weights = a.mix;
-        let mut cursors = a.production_scan;
-        let mut counts = self.reinforcement_counts(id, a);
+        let mut cursors = a.production_scan.clone();
+        let mut counts = self.reinforcement_counts(id, player, a);
         if ![
             UnitKind::Militia,
             UnitKind::Archer,
@@ -35,7 +40,7 @@ impl GameWorld {
         ]
         .into_iter()
         .enumerate()
-        .any(|(r, kind)| weights[r] > 0 && a.room_for(kind))
+        .any(|(r, kind)| weights[r] > 0 && self.army_has_room(a, player, kind))
         {
             // Full: stay idle until the player presses Train again.
             if let Some(a) = self.economy.generals.armies.get_mut(&id) {
@@ -53,16 +58,7 @@ impl GameWorld {
         let mut buildings = Vec::new();
         // Rotate bounded slices of each index. Out-of-sphere buildings must
         // not keep a later, eligible building hidden forever.
-        for (slot, kind) in [
-            crate::BuildingKind::Barracks,
-            crate::BuildingKind::ArcheryRange,
-            crate::BuildingKind::Stable,
-            crate::BuildingKind::SiegeWorkshop,
-            crate::BuildingKind::Castle,
-        ]
-        .into_iter()
-        .enumerate()
-        {
+        for (slot, &kind) in self.military_sites(player).iter().enumerate() {
             let Some(ids) = self
                 .economy
                 .dropoffs
@@ -101,9 +97,9 @@ impl GameWorld {
                     .cmp(&((counts[b] + 1) * usize::from(weights[a])))
                     .then(a.cmp(&b))
             });
-            let roster = crate::trainable_units(kind);
+            let roster = self.training_queue(player, kind).to_vec();
             // Keep a ram as the workshop's first reinforcement candidate.
-            let ram = UnitKind::BatteringRam.upgraded(researched);
+            let ram = self.upgrade_unit_kind(player, UnitKind::BatteringRam, researched);
             let preferred = roster.contains(&ram).then_some(ram);
             'roles: for &r in &roles {
                 for unit in preferred.into_iter().chain(
@@ -112,9 +108,9 @@ impl GameWorld {
                         .copied()
                         .filter(|&unit| Some(unit) != preferred),
                 ) {
-                    if role(unit) == Some(r)
-                        && unit.upgraded(researched) == unit
-                        && self.economy.generals.armies[&id].room_for(unit)
+                    if self.soldier_role(player, unit) == Some(r)
+                        && self.upgrade_unit_kind(player, unit, researched) == unit
+                        && self.army_has_room(&self.economy.generals.armies[&id], player, unit)
                         && self.issue_train(player, building, unit).is_ok()
                     {
                         let Some(actual) = self

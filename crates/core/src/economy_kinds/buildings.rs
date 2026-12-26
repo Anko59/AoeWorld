@@ -67,7 +67,7 @@ macro_rules! define_building_kinds {
 
         impl BuildingKind {
             pub const ALL: [Self; 28] = [$(Self::$builtin,)*];
-            const CODES: [Self; 44] = [$(Self::$builtin,)* $(Self::$imported,)*];
+            pub const CODES: [Self; 44] = [$(Self::$builtin,)* $(Self::$imported,)*];
             const IMPORTED_SLOTS: [Self; 16] = [$(Self::$imported,)*];
 
             pub fn from_imported_slot(slot: usize) -> Option<Self> {
@@ -76,6 +76,10 @@ macro_rules! define_building_kinds {
 
             pub const fn is_imported(self) -> bool {
                 self as usize >= Self::ALL.len()
+            }
+
+            pub fn identity(self) -> Option<(&'static str, Option<u16>)> {
+                $crate::unit_roster!(identity self)
             }
 
             /// Whether a free tile stays between this building and the next of its
@@ -94,6 +98,14 @@ macro_rules! define_building_kinds {
                         | Self::Dock
                         | Self::FishTrap
                 )
+            }
+
+            /// Stable key shared by selection records and browser portraits.
+            pub fn actor_key(self) -> String {
+                match self {
+                    $(Self::$builtin => stringify!($builtin).to_owned(),)*
+                    _ => format!("NativeBuilding{}", self as u16),
+                }
             }
 
             pub fn from_code(code: u8) -> Option<Self> {

@@ -16,6 +16,9 @@ pub use status::{GeneralStatus, SquadKind, SquadStatus};
 #[cfg(test)]
 #[path = "tests/head_to_head.rs"]
 mod head_to_head_tests;
+#[cfg(test)]
+#[path = "tests/soldiers.rs"]
+mod soldiers_tests;
 mod stances;
 mod survey;
 use stances::StanceOverride;
@@ -57,7 +60,7 @@ pub(crate) struct Army {
     pub micro_after: usize,
     pub scan: (usize, usize),
     /// Next bounded slice of each production-kind index.
-    pub production_scan: [usize; 5],
+    pub production_scan: Vec<usize>,
     pub retreat_until: u64,
     /// Objective whose final commander leg is admitted. Squad changes do not invalidate it.
     pub routed: Option<WorldPosition>,
@@ -86,34 +89,6 @@ pub(crate) struct Manager {
     pub retreats: u64,
     pub appearance_changes: IdTree,
 }
-pub(super) fn role(kind: UnitKind) -> Option<usize> {
-    Some(match kind {
-        UnitKind::Militia
-        | UnitKind::ManAtArms
-        | UnitKind::LongSwordsman
-        | UnitKind::Spearman
-        | UnitKind::Pikeman
-        | UnitKind::TwoHandedSwordsman
-        | UnitKind::Champion
-        | UnitKind::Halberdier => 0,
-        UnitKind::Archer
-        | UnitKind::Crossbowman
-        | UnitKind::Arbalester
-        | UnitKind::Skirmisher
-        | UnitKind::EliteSkirmisher
-        | UnitKind::HandCannoneer
-        | UnitKind::CavalryArcher
-        | UnitKind::HeavyCavalryArcher => 1,
-        UnitKind::Knight
-        | UnitKind::Cavalier
-        | UnitKind::Paladin
-        | UnitKind::CamelRider
-        | UnitKind::HeavyCamelRider => 2,
-        kind if kind.is_siege() => 3,
-        UnitKind::Scout | UnitKind::LightCavalry | UnitKind::Hussar => 4,
-        _ => return None,
-    })
-}
 /// Whether `p` lies inside a General's influence sphere centred on `centre`.
 pub(super) fn in_influence(centre: WorldPosition, p: WorldPosition) -> bool {
     distance(centre, p) <= (GENERAL_INFLUENCE_TILES * 1024).pow(2)
@@ -124,6 +99,12 @@ pub(super) fn distance(a: WorldPosition, b: WorldPosition) -> i64 {
     x * x + y * y
 }
 impl GameWorld {
+    /// The arm `player`'s `kind` serves in, and so whether it is a soldier: the one answer for
+    /// built-in and imported units.
+    pub(crate) fn soldier_role(&self, player: PlayerId, kind: UnitKind) -> Option<usize> {
+        self.unit_class(player, kind).soldier_role()
+    }
+
     pub(crate) fn register_general(&mut self, id: EntityId) {
         let Some(u) = self.unit(id) else { return };
         let castle = self
@@ -156,7 +137,7 @@ impl GameWorld {
                 state: GeneralState::Idle,
                 micro_after: 0,
                 scan: (0, 0),
-                production_scan: [0; 5],
+                production_scan: vec![0; self.military_sites(u.player).len()],
                 retreat_until: 0,
                 routed: None,
                 commander_march: None,
@@ -286,7 +267,7 @@ impl GameWorld {
     }
     pub(crate) fn claim_general_unit(&mut self, g: EntityId, u: GameUnit) {
         if self.vassal_controller(u.id).is_some()
-            || role(u.kind).is_none()
+            || self.soldier_role(u.player, u.kind).is_none()
             || u.hp == 0
             || self.embarked(u.id)
             || self.economy.generals.controlled.contains_key(&u.id)
@@ -295,11 +276,15 @@ impl GameWorld {
         }
 
         let mut promotion = None;
-        if let Some(a) = self.economy.generals.armies.get_mut(&g)
-            && a.members.len() + a.pending.len() < GENERAL_ARMY_LIMIT
-            && a.room_for(u.kind)
+        let room = self.economy.generals.armies.get(&g).is_some_and(|a| {
+            a.members.len() + a.pending.len() < GENERAL_ARMY_LIMIT
+                && self.army_has_room(a, u.player, u.kind)
+        });
+        if room
+            && let Some(arm) = self.squad_arm(u.player, u.kind)
+            && let Some(a) = self.economy.generals.armies.get_mut(&g)
         {
-            promotion = a.assign_squad(u.id, u.kind);
+            promotion = a.assign_squad(u.id, arm);
             a.members.insert(u.id);
             self.economy.generals.controlled.insert(u.id, g);
         }

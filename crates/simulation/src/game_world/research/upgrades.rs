@@ -149,20 +149,8 @@ impl GameWorld {
             return;
         }
         let mut upgraded = 0;
-        let bonus = self
-            .base_unit_stats(player, to)
-            .hp
-            .saturating_sub(self.base_unit_stats(player, from).hp);
-        let native_hp =
-            (from.is_imported() || to.is_imported()).then(|| self.unit_max_hit_points(player, to));
-        let training = self.base_unit_stats(player, to).training;
-        let sites = to
-            .is_imported()
-            .then(|| {
-                self.imported_unit_stats(player, to)
-                    .map(|row| row.training_sites.clone())
-            })
-            .flatten();
+        let maximum = self.unit_max_hit_points(player, to);
+        let training = self.player_unit_training(player, to);
         let mut vision = Vec::new();
         let researched = self.player_economy(player).map_or(0, |p| p.researched);
         let touched = self.units.matching(player, |s| s.kind == from && s.hp > 0);
@@ -170,12 +158,7 @@ impl GameWorld {
             let s = &mut self.units[at].state;
             s.kind = to;
             upgraded += 1 + self.ranks.count(s.id);
-            if let Some(maximum) = native_hp {
-                crate::civilisation::set_unit_max_hp(s, maximum);
-            } else {
-                s.hp += bonus;
-                s.max_hp += bonus;
-            }
+            crate::civilisation::set_unit_max_hp(s, maximum);
             changed.push(s.id);
             vision.push(s.id);
         }
@@ -197,9 +180,10 @@ impl GameWorld {
                 if e.kind.unit() == Some(from) {
                     e.kind = crate::ProductionKind::Unit(to);
                     if let Some(training) = training {
-                        let seconds = sites
-                            .as_ref()
-                            .and_then(|sites| sites.iter().find(|site| site.building == b.kind))
+                        let seconds = crate::civilisation::Catalogue(profile)
+                            .unit(to)
+                            .filter(|entry| entry.sites.len() > 1)
+                            .and_then(|entry| entry.site(b.kind))
                             .map_or(training.seconds, |site| site.seconds);
                         let total = u64::from(seconds) * u64::from(self.config.tick_hz) * 100
                             / crate::training_speed_percent(b.kind, researched);

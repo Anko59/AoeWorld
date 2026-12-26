@@ -291,7 +291,7 @@ impl GameWorld {
             let u = &self.units[index].state;
             let here = cell(u.position.tile_floor());
             if u.hp > 0
-                && super::super::general::role(u.kind).is_some()
+                && self.soldier_role(u.player, u.kind).is_some()
                 && !marked.contains(&here)
                 && self.unit_visible_to(player, *id)
             {

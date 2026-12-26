@@ -18,21 +18,24 @@ pub(crate) struct Squad {
     pub final_leg: bool,
 }
 
-pub(super) fn arm(kind: UnitKind) -> Option<usize> {
-    role(kind).map(|role| if role == 4 { 2 } else { role })
-}
+impl GameWorld {
+    /// The squad arm of a soldier: scouts ride with the cavalry.
+    pub(super) fn squad_arm(&self, player: PlayerId, kind: UnitKind) -> Option<usize> {
+        self.unit_class(player, kind).squad()
+    }
 
-impl Army {
     /// Include prepaid soldiers before admitting another body. Reservations
     /// fill existing offices first, then consume one of the ten free offices.
-    pub(crate) fn room_for(&self, kind: UnitKind) -> bool {
-        let mut offices: Vec<_> = self
+    pub(crate) fn army_has_room(&self, army: &Army, player: PlayerId, kind: UnitKind) -> bool {
+        let mut offices: Vec<_> = army
             .squads
             .iter()
             .map(|s| (s.arm, s.members.len()))
             .collect();
-        for kind in self.pending.values().copied().chain([kind]) {
-            let Some(arm) = arm(kind) else { return false };
+        for kind in army.pending.values().copied().chain([kind]) {
+            let Some(arm) = self.squad_arm(player, kind) else {
+                return false;
+            };
             if let Some((_, size)) = offices
                 .iter_mut()
                 .find(|(a, size)| *a == arm && *size < CAPACITY[arm])
@@ -46,13 +49,14 @@ impl Army {
         }
         true
     }
+}
 
+impl Army {
     pub(super) fn assign_squad(
         &mut self,
         id: EntityId,
-        kind: UnitKind,
+        arm: usize,
     ) -> Option<(Option<EntityId>, EntityId)> {
-        let arm = arm(kind)?;
         if let Some(squad) = self
             .squads
             .iter_mut()

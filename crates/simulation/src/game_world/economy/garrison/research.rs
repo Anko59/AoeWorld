@@ -34,22 +34,12 @@ impl GameWorld {
         {
             return;
         }
-        let hp = self
-            .base_unit_stats(player, to)
-            .hp
-            .saturating_sub(self.base_unit_stats(player, from).hp);
-        let native_hp =
-            (from.is_imported() || to.is_imported()).then(|| self.unit_max_hit_points(player, to));
+        let maximum = self.unit_max_hit_points(player, to);
         let mut upgraded = 0;
         self.refresh_sheltered_units(player, |u| {
             if u.kind == from {
                 u.kind = to;
-                if let Some(maximum) = native_hp {
-                    crate::civilisation::set_unit_max_hp(u, maximum);
-                } else {
-                    u.hp = u.hp.saturating_add(hp);
-                    u.max_hp = u.max_hp.saturating_add(hp);
-                }
+                crate::civilisation::set_unit_max_hp(u, maximum);
                 upgraded += 1;
             }
         });

@@ -1,5 +1,5 @@
 //! Which owned building a villager carrying a given resource returns to.
-use super::{BUILDING_RULES, placement::distance_squared};
+use super::placement::distance_squared;
 use crate::{BuildingKind, GameWorld};
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect};
 use aoe_map::ResourceKind;
@@ -145,19 +145,10 @@ impl GameWorld {
         if matches!(kind, BuildingKind::Dock | BuildingKind::Bridge) {
             self.economy.trip_dropoffs.water_changed();
         }
-        let imported = || {
-            self.civilisation_rules(player)
-                .into_iter()
-                .flat_map(|rules| rules.imported_buildings())
-                .any(|(building, row)| building == kind && row.accepts.iter().any(|&a| a))
-        };
-        let kinds = [
-            ResourceKind::Food,
-            ResourceKind::Wood,
-            ResourceKind::Gold,
-            ResourceKind::Stone,
-        ];
-        if kinds.iter().any(|&resource| kind.accepts(resource)) || imported() {
+        if crate::civilisation::Catalogue(self.civilisation_rules(player))
+            .building(kind)
+            .is_some_and(|row| row.accepts.contains(&true))
+        {
             self.economy.trip_dropoffs.player_changed(player);
         }
     }
@@ -241,17 +232,9 @@ impl GameWorld {
     }
 
     fn index_dropoffs(&self, player: PlayerId, kind: ResourceKind) -> DropoffSites {
-        let built_in = BUILDING_RULES
-            .iter()
-            .map(|rules| rules.kind)
-            .filter(|candidate| candidate.accepts(kind));
-        let imported = self
-            .civilisation_rules(player)
-            .into_iter()
-            .flat_map(|rules| rules.imported_buildings())
-            .filter_map(|(building, row)| row.accepts[kind as usize].then_some(building));
-        let candidates = built_in
-            .chain(imported)
+        let candidates = crate::civilisation::Catalogue(self.civilisation_rules(player))
+            .buildings()
+            .filter_map(|row| row.accepts[kind as usize].then_some(row.kind))
             .filter_map(|candidate| self.economy.dropoffs.get(&(player, candidate)))
             .flatten()
             .filter_map(|id| self.economy.buildings.get(id));

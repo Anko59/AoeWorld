@@ -229,7 +229,14 @@ fn carried_rule(unit: &UnitState) -> bool {
 /// The first rule `unit` breaks.
 pub(crate) fn unit_rule(unit: &UnitState) -> Option<&'static str> {
     let alive = unit.hp > 0;
-    if unit.sergeant && crate::SquadKind::for_unit(unit.kind).is_none() {
+    // Seat-defined land classes are checked by the simulation when it
+    // promotes a soldier. The wire has no seat catalogue.
+    if unit.sergeant
+        && (unit.kind.is_naval()
+            || !unit.kind.is_imported()
+                && crate::SquadKind::for_class(unit.kind.class(unit.kind.default_class()))
+                    .is_none())
+    {
         return Some("unit.sergeant");
     }
     if unit
