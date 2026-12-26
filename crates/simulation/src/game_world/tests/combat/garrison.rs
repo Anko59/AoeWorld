@@ -365,3 +365,24 @@ fn garrison_research_upgrades_occupants_and_blocked_exits_never_drop_them() {
     assert_eq!(world.unit(militia).unwrap().kind, UnitKind::ManAtArms);
     assert_eq!(world.unit(militia).unwrap().max_hp, 45);
 }
+
+/// People who found no room to leave a destroyed building used to be gone
+/// after a load.
+#[test]
+fn after_a_load_people_who_could_not_leave_a_destroyed_building_stand_there() {
+    let (mut w, building) = shelter(BuildingKind::WatchTower);
+    let inside = [UnitKind::Villager, UnitKind::Archer].map(|kind| enter(&mut w, building, kind));
+    let stood = w.economy.buildings.get_mut(&building).unwrap();
+    let (ground, waiting) = (stood.footprint, std::mem::take(&mut stood.garrison));
+    w.destroy_building(building);
+    w.economy.ejections.insert(building, (ground, waiting));
+    let mut fresh = world();
+    fresh.set_fog_disabled(true);
+    let (loaded, report) = crate::game_world::tests::snapshot_roundtrip::roundtrip(&w, fresh);
+    assert_eq!((report.units, report.units_lost), (2, 0), "{report:?}");
+    for id in inside {
+        let tile = loaded.unit(id).unwrap().position.tile_floor();
+        let near = TileRect::from_xywh(ground.min.x - 1, ground.min.y - 1, 3, 3);
+        assert!(near.contains(tile), "{tile:?}");
+    }
+}

@@ -168,3 +168,93 @@ fn a_hired_gatherer_goes_back_to_its_own_farm_not_to_an_office() {
     assert!(!w.economy.stewards.transfers.contains_key(&worker));
     assert!(w.economy.gatherers.contains_key(&worker));
 }
+
+fn loaded(w: &GameWorld) -> GameWorld {
+    let (loaded, report) = crate::game_world::tests::snapshot_roundtrip::roundtrip(w, world());
+    assert_eq!((report.units_lost, report.jobs_lost), (0, 0), "{report:?}");
+    loaded
+}
+
+/// Builds `site` to its end, whatever its builder does then.
+fn finishes(w: &mut GameWorld, worker: EntityId, site: EntityId) {
+    let limit = 4 * 60 * w.config().tick_hz;
+    let done = (0..limit).any(|_| {
+        w.advance();
+        builds(w, worker).is_none()
+    });
+    assert!(done && w.building(site).unwrap().is_complete());
+}
+
+#[test]
+fn after_a_load_a_stewards_builder_beyond_the_domain_walks_back() {
+    let (mut w, steward, worker, y, edge) = builder_at_the_edge();
+    let beyond = house(&mut w, edge + 2, y);
+    goes_on_to(&mut w, worker, beyond);
+    let mut w = loaded(&w);
+    finishes(&mut w, worker, beyond);
+    walks_back(&mut w, worker, steward);
+}
+
+#[test]
+fn after_a_load_a_lent_farmer_goes_back_to_its_farm() {
+    let (mut w, _, _) = active();
+    let field = TileRect::from_xywh(10, 10, 4, 4);
+    let farm = w
+        .insert_building(PlayerId(0), BuildingKind::Farm, field, true)
+        .unwrap();
+    let worker = villager_at(&mut w, 15, 11);
+    let site = house(&mut w, 17, 11);
+    sent_to_build(&mut w, worker, site);
+    let job = (ResourceKind::Food, WorkTarget::Farm(farm));
+    w.economy.dispatch.lent.insert(worker, job);
+    let mut w = loaded(&w);
+    finishes(&mut w, worker, site);
+    let farmers = w.economy.gatherers.count_target(WorkTarget::Farm(farm));
+    assert_eq!(farmers, 1, "it stays beside the house");
+}
+
+#[test]
+fn after_a_load_a_hired_builder_goes_to_a_steward_when_the_works_end() {
+    let (mut w, _, steward) = active();
+    let worker = villager_at(&mut w, 15, 11);
+    let site = house(&mut w, 17, 11);
+    sent_to_build(&mut w, worker, site);
+    w.economy.dispatch.hired.insert(worker);
+    let mut w = loaded(&w);
+    finishes(&mut w, worker, site);
+    walks_back(&mut w, worker, steward);
+}
+
+/// The Steward used to take back, after every load, each villager its owner
+/// had given other work.
+#[test]
+fn after_a_load_a_villager_its_owner_sent_to_a_farm_stays_its_owners() {
+    let (mut w, _, steward) = active();
+    let mut farm_from = |from: i32| {
+        let mut places = (from..from + 30).map(|x| TileRect::from_xywh(x, 97, 4, 4));
+        places
+            .find_map(|field| {
+                let farm = w.insert_building(PlayerId(0), BuildingKind::Farm, field, true);
+                Some((farm.ok()?, field.max.x))
+            })
+            .expect("room for a farm")
+    };
+    let (_, beside) = farm_from(91);
+    let (chosen, _) = farm_from(beside + 2);
+    let worker = villager_at(&mut w, beside, 97);
+    let claim = (steward, ResourceKind::Food);
+    w.economy.stewards.controlled.insert(worker, claim);
+    let home = w.economy.steward_homes.get_mut(&steward).unwrap();
+    home.workers.insert(worker);
+    w.issue_farm(PlayerId(0), worker, chosen).unwrap();
+    let stays = |w: &mut GameWorld| {
+        for _ in 0..3 {
+            pass(w);
+            assert_eq!(w.steward_controller(worker), None, "the Steward took it");
+        }
+        let farmers = w.economy.gatherers.count_target(WorkTarget::Farm(chosen));
+        assert_eq!(farmers, 1);
+    };
+    stays(&mut w);
+    stays(&mut loaded(&w));
+}

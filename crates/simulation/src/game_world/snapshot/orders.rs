@@ -3,6 +3,9 @@ use super::{GameWorld, RestoreReport, UnitRecord, WorldSnapshot};
 use crate::game_world::IdList;
 use aoe_core::EntityId;
 
+mod kept;
+pub(crate) use kept::SavedLabour;
+
 impl GameWorld {
     pub(super) fn snapshot_pending_moves(
         &self,
