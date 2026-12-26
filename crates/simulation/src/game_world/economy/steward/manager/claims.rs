@@ -13,6 +13,22 @@ impl GameWorld {
             self.release_steward_worker(id);
         }
     }
+    /// The workers their owner took from a Steward, for a save. One that a
+    /// Steward sent to another domain is on its way, not taken.
+    pub(crate) fn workers_by_hand(&self) -> Vec<EntityId> {
+        let offices = &self.economy.stewards;
+        let taken = offices.manual.iter().copied();
+        taken
+            .filter(|id| !offices.transfers.contains_key(id))
+            .collect()
+    }
+    /// After a load. The jobs put back before this can have claimed them.
+    pub(crate) fn restore_workers_by_hand(&mut self, taken: &[EntityId]) {
+        for &id in taken {
+            self.release_steward_worker(id);
+            self.economy.stewards.manual.insert(id);
+        }
+    }
     pub(crate) fn forget_steward_worker(&mut self, id: EntityId) {
         self.economy.stewards.transfers.remove(&id);
         self.economy.stewards.relocated.remove(&id);

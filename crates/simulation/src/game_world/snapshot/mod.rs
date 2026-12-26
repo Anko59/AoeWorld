@@ -225,6 +225,7 @@ impl GameWorld {
         self.stagger_restored_routes();
         self.restore_trades(&snapshot.trades);
         self.restore_vassal_releases(&snapshot.vassal_released);
+        self.restore_labour(take(&mut snapshot.labour));
         self.combat
             .records
             .restore(&snapshot.combat_records, &snapshot.projectiles);
