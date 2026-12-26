@@ -11,8 +11,10 @@ use super::*;
 /// A place in the block, and whether its ground was looked at and is free.
 pub(super) type Slot = (WorldPosition, bool);
 
-/// How many files wide the block is for every row it is deep.
-const FILES_PER_ROW: i64 = 4;
+/// How many files wide the block is for every row it is deep. The rear walks
+/// round the front to the fight: of two hundred against two hundred the last
+/// came at tick 551 with 4 files a row, at 500 with 8 and at 482 with 16.
+const FILES_PER_ROW: i64 = 8;
 
 struct Band {
     men: usize,
