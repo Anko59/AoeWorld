@@ -30,14 +30,14 @@ SCRATCH = [
 ]
 
 REFERENCE = [
-    ("today's AI, new army command", "Build on today's AI (crate `aoe-ai`, class `aoe_ai::Brain` with `aoe_ai::program::BrainPlayer`) and replace how it commits and marches its army by your own implementation of `aoe_ai::Candidate`. The economy stays. Your army must actually fight and finish realms."),
-    ("today's AI, poor starts", "Build on today's AI (crate `aoe-ai`, `aoe_ai::program::BrainPlayer`) and make it live on a terrible start: little wood, no gold near, steep ground, an enemy next door. See early what is missing, move or found a second town where it is, trade at the Market, take shelter and come out again. It must lose nothing on a good start."),
-    ("today's AI, a bigger economy", "Build on today's AI (crate `aoe-ai`, `aoe_ai::program::BrainPlayer`) and own its economy: no idle Villagers, no stock lying unspent, new towns and Stewards in time, the next age as soon as it pays. Its soldiers stay today's, but there are twice as many of them by minute 30."),
-    ("today's AI, finishing realms", "Build on today's AI (crate `aoe-ai`, `aoe_ai::program::BrainPlayer`) and make it finish what it starts: pick the weakest neighbour, keep reinforcing one attack, find and destroy the last building, take the land, go for the next one. In a game of 20 realms the winner is who grows by it."),
-    ("today's AI, war council", "Wrap today's AI (`aoe_ai::program::BrainPlayer`) in your own player that owns all soldiers: filter or replace its military orders and command the army yourself with a clearly different idea of war, while it runs the economy."),
+    ("the old AI, new army command", "Build on the old AI (crate `aoe-ai`, class `aoe_ai::Brain` with `aoe_ai::program::BrainPlayer`) and replace how it commits and marches its army by your own implementation of `aoe_ai::Candidate`. The economy stays. Your army must actually fight and finish realms."),
+    ("the old AI, poor starts", "Build on the old AI (crate `aoe-ai`, `aoe_ai::program::BrainPlayer`) and make it live on a terrible start: little wood, no gold near, steep ground, an enemy next door. See early what is missing, move or found a second town where it is, trade at the Market, take shelter and come out again. It must lose nothing on a good start."),
+    ("the old AI, a bigger economy", "Build on the old AI (crate `aoe-ai`, `aoe_ai::program::BrainPlayer`) and own its economy: no idle Villagers, no stock lying unspent, new towns and Stewards in time, the next age as soon as it pays. Its soldiers stay the old AI's, but there are twice as many of them by minute 30."),
+    ("the old AI, finishing realms", "Build on the old AI (crate `aoe-ai`, `aoe_ai::program::BrainPlayer`) and make it finish what it starts: pick the weakest neighbour, keep reinforcing one attack, find and destroy the last building, take the land, go for the next one. In a game of 20 realms the winner is who grows by it."),
+    ("the old AI, war council", "Wrap the old AI (`aoe_ai::program::BrainPlayer`) in your own player that owns all soldiers: filter or replace its military orders and command the army yourself with a clearly different idea of war, while it runs the economy."),
 ]
 
-TRIAL = """This is a short first job. Build on today's AI (crate `aoe-ai`, `aoe_ai::program::BrainPlayer`): wrap it in your
+TRIAL = """This is a short first job. Build on the old AI (crate `aoe-ai`, `aoe_ai::program::BrainPlayer`): wrap it in your
 own player in `src/ai.rs` and improve one thing you can see it do badly in a game. Get it to say READY with
 `tool check` early; a small change that works is what counts."""
 
@@ -50,7 +50,7 @@ def lighter(card):
 
 
 HEAVY = """
-This one may think: up to 12 ms a decision at two decisions a second, thirty times as long as today's AI. Such an AI is for
+This one may think: up to 12 ms a decision at two decisions a second, thirty times as long as the old AI. Such an AI is for
 games with few of them, and it only lives if it is clearly stronger than all that think less, so spend the time where it wins:
 try out plans before you choose one, reckon a fight before you go into it, plan the economy minutes ahead, place every group on its own.
 The check says what a decision takes; twice as many units take longer."""
@@ -97,11 +97,11 @@ carried through to the enemy's last building beats a clever detail.
   differently and why that should win", "decision_hz": 2.0}}` (0.2 to 4 decisions per second of game time).
 - `NOTES.md`, last: at most 15 lines on what you learnt about the game that the next mutator should know.
 
-The only crates are `aoe-sdk` and `aoe-ai` (today's AI) and the standard library. No files, network, clocks, threads, unsafe
+The only crates are `aoe-sdk` and `aoe-ai` (the old AI) and the standard library. No files, network, clocks, threads, unsafe
 or printing to standard output; `eprintln!` is shown to you after a game. An AI sees only what its realm
 sees. Decide deterministically. Thinking time counts, taken from large games at two decisions a second
 (half as many may take twice as long): up to 0.6 ms a decision an AI is light, up to 1.2 ms middle, above that heavy. More than 25 ms for one decision, however few there are, and it is out. An AI is
-judged against those that think no more than it does, so a heavier one must be stronger than the lighter ones; of two that play alike and as well, the lighter one stays. Today's AI takes 0.4 ms. One answer that takes more than 30 seconds, or a panic, loses the game at once. At most 100 orders per second of game time
+judged against those that think no more than it does, so a heavier one must be stronger than the lighter ones; of two that play alike and as well, the lighter one stays. The old AI takes 0.4 ms. One answer that takes more than 30 seconds, or a panic, loses the game at once. At most 100 orders per second of game time
 are accepted, so command groups and prefer standing orders.
 
 ## The interface

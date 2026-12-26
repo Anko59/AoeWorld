@@ -20,7 +20,7 @@ background service uses:
 | `probe` | records the fixed games, an hour of play each, that tell whether two AIs give the same orders; the league does it itself when there are none |
 | `start` | runs it in the background, also after a crash or the next login |
 | `status`, `table` | every mutator, candidate, game and cost now; all rated AIs, best first, with their best, typical and worst start |
-| `final N` | the N best AIs and today's play every second ranked game, until it is clear who is the strongest |
+| `final N` | the N best AIs and the old one play every second ranked game, until it is clear who is the strongest |
 | `pause`, `resume` | freezes the league games at once, ends all else and starts nothing; goes on. While less than 5 GB of memory is free in a pause, the frozen games are given up one by one: the ones that ran shortest first, one of 50 realms only when less than 3 GB is free |
 | `stop` | ends it for good |
 | `set leave=7500` | somebody needs that many MB: all games and builds are given up as soon as less is free, and nothing starts until `leave=0` |
@@ -93,7 +93,7 @@ each decision, what the seat received; it answers with orders (`aoe_sdk::program
 length in front). The match waits for each answer, so a game repeats exactly. A program that ends, answers
 nonsense or needs more than `--answer-seconds` forfeits: its realm gets no more orders and the game goes on.
 The match ends when one contender is left. `ai-games --unwatched` plays all land by the simpler rules of land that no
-person watches, as most of a real match is; the result line says so. `aoe-harness ai-seat [config.json]` is today's AI as such a program.
+person watches, as most of a real match is; the result line says so. `aoe-harness ai-seat [config.json]` is the old AI as such a program.
 
 `ai-games --save-end <file>` writes how the game stood at its end, and `<file>.json` with the tick and the seats left. `--from-end <file>`
 starts another game from there, on the same cut, with one program for each realm that is left and `--ticks` more. The programs start
@@ -128,7 +128,7 @@ games cut at 60 minutes a little better. The plain average over the game was wor
 score of a seat, its fitness less that of the others, is the strength of its AI, less theirs, plus how good the start is, plus luck. It
 gives each AI a strength and an uncertainty. From that the league draws what may be true, 400 times, and gives the seats of the next game in turn to AIs
 about which two draws disagree: on who is the best, and on who is among the best five. So seats go where the answer is
-still open. Today's AI has one seat in every game, no AI more than five.
+still open. The old AI has one seat in every game, no AI more than five.
 
 - **Short and small games mislead**: they judge the same AI wrongly in the same way every time, and more of them do not cure it. Each
   stored game holds every minute, so 141 large games were judged as if they had ended early (2026-12-25). The lasting error at 20, 60,
@@ -164,14 +164,14 @@ Such picking favours lucky AIs, so that one is the strongest is proven only in a
 **final** (`finals.py`): fixed AIs, 150 minutes, maps of its own (`final` in `arenas.json`; without them the ranked ones), and
 series in which every AI plays every start in turn. Its maps must have relief. It has at most half of the ranked games, so the league goes on. After each whole series it
 looks at the games of whole series only and, once each of its maps was played, ends when one AI is the strongest with a chance of 95 %, or after 75 games; the result is
-`results/final-round-N.json`, finals being counted on. Looking often makes a wrong end a little likelier than 5 %. An AI proven better than today's over 200
+`results/final-round-N.json`, finals being counted on. Looking often makes a wrong end a little likelier than 5 %. An AI proven better than the old one over 200
 starts always competes for a place, also when it left as a near-copy.
 
-The rating is the same strength in points: today's AI stays at 1500, 100 points are 0.1 more fitness, and each has its uncertainty.
+The rating is the same strength in points: the old AI stays at 1500, 100 points are 0.1 more fitness, and each has its uncertainty.
 So the order of the table is the order the formula works with.
 
-`python3 -m league compare` answers whether an AI is stronger than today's, also from bad starts: each AI against
-today's AI from the very same starts of the ranked games, or of the final while there is one. The 95 % range counts maps, not starts, because the starts
+`python3 -m league compare` answers whether an AI is stronger than the old one, also from bad starts: each AI against
+the old AI from the very same starts of the ranked games, or of the final while there is one. The 95 % range counts maps, not starts, because the starts
 of one map hang together. Bad starts are the third of a map's starts where the other AIs did worst.
 
 Style (`style.py`) is a few numbers from the minute-by-minute census: army mix, build order, aggression,
@@ -195,16 +195,16 @@ Each AI opponent of a new game can be light, middle or heavy (#2440). The level 
 decision, not strength. `LEVELS` in `crates/ai/src/levels.rs` lists the AIs this build has: level, the
 tournament's id, rating, uncertainty and how it plays. A level is offered only when its rating is further
 from every lighter offered one than both uncertainties together. With one level the screen says nothing.
-There are two: today's AI (light, 1500 by definition) and Harvest Ledger (middle), the winner of the second
+There are two: the old AI (light, 1500 by definition) and Harvest Ledger (middle), the winner of the second
 final, in `crates/ai/src/levels/harvest_ledger/`. A seat nobody chose a level for plays the strongest that is not
-heavy: Harvest Ledger. The league knows no alliances, so today's AI speaks for such a realm (`Diplomat`). That final was
+heavy: Harvest Ledger. The league knows no alliances, so the old AI speaks for such a realm (`Diplomat`). That final was
 played by 20 realms on maps of 480 tiles, not by the owner's 200 on a world. At 2 decisions a second of 0.79 ms, 199 realms of
-Harvest Ledger take 31 % of one processor core at real speed, those of today's AI (0.38 ms) 15 %; big realms cost more.
+Harvest Ledger take 31 % of one processor core at real speed, those of the old AI (0.38 ms) 15 %; big realms cost more.
 The limits were 3 and 10 ms until every one of 40 AIs turned out to need less than 1.1.
 
 `POST /skirmish` takes `levels`, one `"light"`, `"middle"`, `"heavy"` or null per opponent; null plays
 the `usual_level` that `GET /skirmish` names. Other names and levels not offered are refused. Levels need the server's own AI runtime. A
-saved game's card keeps each seat's AI id; should the server no longer have it, today's AI plays that
+saved game's card keeps each seat's AI id; should the server no longer have it, the old AI plays that
 seat and the log says so. `GET /admin/match` shows each seat's `level` and `ai`.
 
 To add a merged winner:
@@ -213,7 +213,7 @@ To add a merged winner:
    implementation of `aoe_sdk::program::Player` as a `Send + Sync` type.
 2. Add its row to `LEVELS`: the level of its `weight`, its id, rating and error from the league's results,
    and `Play::Player { decision_hz, make }` with the `decision_hz` of its `candidate.json`. A winner that is
-   only tunables of today's AI uses `Play::Brain`. A better light AI replaces today's row.
+   only tunables of the old AI uses `Play::Brain`. A better light AI replaces the old AI's row.
 3. Update the test `this_build_has_todays_ai_and_the_winner_and_unique_ids`.
 
 A winner playing in process has none of the league's sandbox or query limit: review its code as any other.
