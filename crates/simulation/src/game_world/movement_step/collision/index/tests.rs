@@ -254,6 +254,8 @@ fn only_bodies_written_since_the_proposals_are_asked_again() {
     index.relocate(EntityId(4), tile, at(410), false);
     index.remove(EntityId(4), tile, false);
     index.relocate(EntityId(6), tile, at(10), true);
+    // One that is told it stands where it stood has written nothing.
+    index.relocate(EntityId(5), tile, at(500), false);
     assert_eq!(asked(&index), [1, 7]);
     assert!(index.proposals_stand(at(0), at(50)));
     index.begin_proposals();

@@ -260,7 +260,10 @@ impl CollisionIndex {
             self.insert(id, position, naval, index);
         } else if let Some(&slot) = self.slots.get(id.0 as usize)
             && let Some(cell) = self.cells[usize::from(naval)].get_mut(to)
-            && let Some(body) = cell.get_mut(slot).filter(|body| body.id == id)
+            // One that stayed where it was changes nobody's sweep: no note.
+            && let Some(body) = cell
+                .get_mut(slot)
+                .filter(|body| body.id == id && body.at != position)
         {
             body.at = position;
             self.stamp(to, naval, id);

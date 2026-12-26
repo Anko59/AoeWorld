@@ -407,3 +407,50 @@ fn a_large_body_cannot_rule_out_a_smaller_archers_firing_tile() {
         assert_eq!(w.firing_check(&unit, Some(&mut batch))(point), id == small);
     }
 }
+
+#[test]
+fn melee_traffic_is_counted_once_a_turn_and_only_when_a_sweep_asks() {
+    use crate::UnitKind;
+    use aoe_core::{PlayerId, WorldConfig};
+    let mut w = GameWorld::new(WorldConfig::default()).unwrap();
+    w.set_fog_disabled(true);
+    let centre = WorldPosition::from_tile_center(TileCoord::new(50, 50)).unwrap();
+    let at = |x: i32, y: i32| WorldPosition::new(centre.x + x, centre.y + y);
+    let actor = w
+        .spawn_kind(PlayerId(0), UnitKind::Militia, centre)
+        .unwrap();
+    for (x, y) in [
+        (0, 420),
+        (0, -420),
+        (-420, 0),
+        (-420, 420),
+        (-420, -420),
+        (0, 840),
+    ] {
+        w.spawn_kind(PlayerId(0), UnitKind::Militia, at(x, y))
+            .unwrap();
+    }
+    let enemy = w
+        .spawn_kind(PlayerId(1), UnitKind::Militia, at(420, 0))
+        .unwrap();
+    let index = w.lookup[&actor];
+    w.units[index].state.attack_target = Some(enemy);
+    let goal = w.attack_goal(enemy, PlayerId(0)).unwrap();
+    assert!(w.crowded_melee_contact(actor, &goal));
+    let counted = |w: &GameWorld| {
+        w.melee_traffic_clearance
+            .as_ref()
+            .map(|(id, _, crowded)| (*id, crowded.get().copied()))
+    };
+    w.cache_work_approach(index);
+    assert_eq!(counted(&w), Some((actor, None)), "nobody asked yet");
+    assert!(w.melee_contact_traffic(actor, &goal));
+    assert_eq!(counted(&w), Some((actor, Some(true))));
+    // Another fighter's question is not answered from this turn.
+    let other = w.attack_goal(actor, PlayerId(1)).unwrap();
+    assert_eq!(
+        w.melee_contact_traffic(enemy, &other),
+        w.crowded_melee_contact(enemy, &other)
+    );
+    assert_eq!(counted(&w), Some((actor, Some(true))));
+}
