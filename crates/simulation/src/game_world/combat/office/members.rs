@@ -92,10 +92,18 @@ impl GameWorld {
     /// The same approach must be possible for a clash, an individual order
     /// and a replacement in a merged battle. Sharing a battle is not proof
     /// of contact. Leave a detour or a distant chase to ordinary movement.
+    /// Two of a battle are as near as they have come to each other by now,
+    /// however far apart they entered it. On the map each still stands where
+    /// he entered, so what is built across his way parts them.
     pub(super) fn held_goal(&self, unit: &crate::GameUnit, target: EntityId) -> Option<Goal> {
         let goal = self.attack_goal(target, unit.player)?;
         let (_, range) = self.native_attack_ranges(unit.player, &self.unit_state_stats(unit));
-        let distance = goal.distance_squared(unit.position);
+        let (out, start) = self.come_from(unit);
+        if !self.open_approach(unit.kind, out, Goal::Unit(start, 0), 0) {
+            return None;
+        }
+        let met = self.met(unit.id, target, goal);
+        let distance = met.distance_squared(start);
         if distance <= range * range {
             return Some(goal);
         }
@@ -108,14 +116,20 @@ impl GameWorld {
         {
             return None;
         }
-        self.open_approach(unit, goal, range).then_some(goal)
+        self.open_approach(unit.kind, start, met, range)
+            .then_some(goal)
     }
 
     /// The office can account for an autonomous fighter's final approach
     /// as time on foot when a straight walk to reach is clear. A chase,
     /// blocked walk or order from a person stays in detailed combat.
-    fn open_approach(&self, unit: &crate::GameUnit, goal: Goal, range: i64) -> bool {
-        let start = unit.position;
+    fn open_approach(
+        &self,
+        kind: crate::UnitKind,
+        start: WorldPosition,
+        goal: Goal,
+        range: i64,
+    ) -> bool {
         let end = goal.centre();
         let delta = (i64::from(end.x - start.x), i64::from(end.y - start.y));
         let steps = 1 + delta.0.abs().max(delta.1.abs()) * 4 / i64::from(FIXED_SUBUNITS_PER_TILE);
@@ -128,7 +142,7 @@ impl GameWorld {
             let tile = at.tile_floor();
             if tile != last {
                 if !self.building_step_clear(last, tile)
-                    || !matches!(self.unit_step_clear(unit.kind, last, tile), Ok(true))
+                    || !matches!(self.unit_step_clear(kind, last, tile), Ok(true))
                 {
                     return false;
                 }
@@ -159,6 +173,18 @@ impl GameWorld {
             0
         };
         Goal::Unit(self.come_to(&unit, member.way, left), radius)
+    }
+
+    /// Where `unit` set out in a battle and how far it has come by now. Both
+    /// are its place on the map as long as it is in none.
+    fn come_from(&self, unit: &crate::GameUnit) -> (WorldPosition, WorldPosition) {
+        let held = &self.combat.held;
+        let battle = held.members.get(&unit.id).and_then(|b| held.battles.get(b));
+        let member = battle.and_then(|b| b.members.get(&unit.id));
+        member.map_or((unit.position, unit.position), |m| {
+            let left = m.from.saturating_sub(self.tick.0);
+            (m.way.out, self.come_to(unit, m.way, left))
+        })
     }
 
     /// Where `unit` is on its `way`, with `left` ticks still to walk.
