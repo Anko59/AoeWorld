@@ -63,7 +63,7 @@ fn late_men_reach_their_places_among_comrades_at_rest() {
     let mut w = wide_world();
     let goal = center(100, 100);
     for (x, y) in (-6..=6).flat_map(|x| (-6..=6).map(move |y| (x, y))) {
-        if x < -1 || x > 1 || y < -1 || y > 1 {
+        if !(-1..=1).contains(&x) || !(-1..=1).contains(&y) {
             let at = WorldPosition::new(goal.x + 450 * x, goal.y + 450 * y);
             w.spawn_kind(PlayerId(0), UnitKind::Militia, at).unwrap();
         }
