@@ -329,12 +329,12 @@ class Service:
         if not self.room("game", practice=True):
             mutator.serving = "waiting"
             return
-        me = mutator.job["id"]
+        me, mutator.serving = mutator.job["id"], None
         if not (mutator.dir / "bot").exists():
             mutator.answer("There is no compiled AI yet.")
             return
         card = {"id": me, "home": str(mutator.dir), "decision_hz": mutator.card()["decision_hz"]}
-        began = time.time()
+        began, program = time.time(), practice.version(mutator.built, card["decision_hz"])
         if checking and getattr(mutator, "looked", None) != mutator.built:
             def then(_, trouble):
                 mutator.serving = None
@@ -347,7 +347,7 @@ class Service:
             mutator.serving = "playing"
             self.look(card, then)
             return
-        if checking and (row := mutator.ran.get(mutator.built)):
+        if checking and (row := mutator.ran.get(program)):
             mutator.keep()
             mutator.answer(desk.verdict(row, me, 0, HEAVY) + "This program went through a real game already: no other is needed.")
             return
@@ -362,8 +362,9 @@ class Service:
             story = desk.tell(game, row, me, mutator)
             said = desk.verdict(row, me, time.time() - began, HEAVY)
             if said.startswith("READY"):
-                mutator.keep()
-                mutator.ran[mutator.built] = row
+                mutator.ran[program] = row
+                if getattr(mutator, "looked", None) == mutator.built:  # it does well on the recorded games too
+                    mutator.keep()
             mutator.answer(said * checking + story)
 
         self.start(spec, after, {me: card})

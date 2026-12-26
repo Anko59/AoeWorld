@@ -234,13 +234,14 @@ class League:
 
     def next_trial(self, running):
         """The duel that shows whether a new candidate's program works, or `None`: against the AI of which the least is
-        known, and only when no practice game that counts has shown it. `running`: specs of running games."""
-        if self.dirty:
-            return None  # its practice games are not looked at yet
+        known (today's when a first duel broke: it may have been the other's fault), and only when no practice game that
+        counts has shown it. `running`: specs of running games."""
+        if self.dirty and any(card["state"] == "trial" for card in self.cards.values()):
+            self.refresh()  # its practice games may show it already
         for card in sorted(self.cards.values(), key=lambda c: c["created"]):
             if card["state"] == "trial" and not any(card["id"] in spec["seats"] for spec in running):
                 played = sum(card["id"] in g["seats"] for g in self.games)
-                return self.spec("duel", [card["id"], practice.opponent(self)], played, "trial")
+                return self.spec("duel", [card["id"], "reference" if card.get("broken") else practice.opponent(self)], played, "trial")
         return None
 
     def had(self, name):

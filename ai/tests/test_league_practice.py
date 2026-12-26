@@ -101,6 +101,21 @@ def test_a_program_is_proven_against_the_ai_of_which_the_least_is_known(judge):
     assert sorted(check["seats"]) == ["c", "new"] and check["minutes"] == 10 and "counts" not in check
     judge.cards["fresh"] = card("fresh", state="trial")
     assert sorted(judge.next_trial([])["seats"]) == ["c", "fresh"]
+    judge.broke(judge.next_trial([]), "over its time")
+    assert sorted(judge.next_trial([])["seats"]) == ["fresh", "reference"], "the other may have been at fault"
+
+
+def test_a_trial_comes_before_the_next_ranked_game_when_a_game_just_ended(judge):
+    judge.cards["fresh"] = card("fresh", state="trial")
+    judge.add(game(["a", "b"], [1, 2]))
+    assert judge.dirty and "fresh" in judge.next_trial([])["seats"]
+
+
+def test_a_practice_game_that_just_ended_spares_the_trial(judge):
+    judge.cards["new"] = card("new", state="trial", source_hash="source")
+    judge.cards["new"]["decision_hz"] = 2.0
+    played(judge, practice.spec(judge, author(), "ffa8", []))
+    assert judge.next_trial([]) is None and judge.cards["new"]["state"] == "active"
 
 
 def test_only_three_games_against_rivals_of_its_choice(judge):
@@ -136,9 +151,28 @@ def test_a_check_plays_no_game_when_this_program_went_through_one(judge, tmp_pat
     busy.room, busy.start = lambda kind, practice=False: True, lambda *_: pytest.fail("no game is needed")
     (tmp_path / "bot").touch()
     row = {**game(["new", "a"], [1, 2]), "orders": [5, 5], "cpu_us": [100, 100]}
-    one = author(dir=tmp_path, looked="source", ran={"source": row}, answer=said.append, keep=lambda: kept.append(1))
+    one = author(dir=tmp_path, looked="source", ran={"source 2.0": row}, answer=said.append, keep=lambda: kept.append(1))
+    one.serving = "waiting"  # there was no free place at first
     busy.ready(one, ["check"], None)
-    assert said[0].startswith("READY") and kept
+    assert said[0].startswith("READY") and kept and one.serving is None
+    started = []
+    busy.start, one.card = lambda *what: started.append(what), lambda: {"decision_hz": 4.0}
+    busy.ready(one, ["check"], None)
+    assert started and len(said) == 1, "deciding more often it is another program"
+
+
+@pytest.mark.parametrize("looked", [None, "source"])
+def test_only_a_version_that_did_well_on_the_recorded_games_is_kept_after_a_game(judge, tmp_path, monkeypatch, looked):
+    busy, kept, started = service.Service.__new__(service.Service), [], []
+    busy.league, busy.games, busy.builds, busy.workers = judge, [], [], 9
+    busy.room, busy.start = lambda kind, practice=False: True, lambda *what: started.append(what)
+    (tmp_path / "bot").touch()
+    one = author(dir=tmp_path, looked=looked, ran={}, practice=[], answer=lambda text: None, keep=lambda: kept.append(1))
+    monkeypatch.setattr(service.desk, "tell", lambda *_: "")
+    busy.ready(one, ["play"], None)
+    row = {**game(["new", "a"], [1, 2]), "orders": [5, 5], "cpu_us": [100, 100]}
+    started[0][1](None, row)
+    assert list(one.ran) == ["source 2.0"] and bool(kept) == bool(looked)
 
 
 def test_the_page_is_told_when_all_games_were_graded_again(judge):
