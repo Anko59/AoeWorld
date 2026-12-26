@@ -38,11 +38,15 @@ fn nightly_job(name: &str) -> String {
     lines.collect::<Vec<_>>().join("\n")
 }
 
-/// What a job uploads: the paths of its one artifact.
+/// What a job uploads: every path of its one artifact.
 fn sent(job: &str) -> Vec<&str> {
-    job.lines()
+    let (_, upload) = job.split_once("upload-artifact@").expect("an upload");
+    assert!(!upload.contains("upload-artifact@"), "one artifact a job");
+    let (_, paths) = upload.split_once("path: |\n").expect("a list of paths");
+    paths
+        .lines()
         .map(str::trim)
-        .filter(|line| line.starts_with(".cache/nightly-film"))
+        .take_while(|line| !line.contains(": "))
         .collect()
 }
 
@@ -94,6 +98,8 @@ fn the_film_of_the_game_gets_the_key_in_one_step_and_sends_only_itself() {
         assert!(!job.contains(forbidden), "{forbidden}");
     }
     assert_eq!(sent(&job), FILM);
+    // Art that cannot be used ends the job: made-up art never takes the last film's place.
+    assert!(job.contains("run: make night-game-film NIGHT_NEEDS_ART=1"));
     // The drawn film is there first; this one takes its place only when it is finished.
     assert!(job.contains("overwrite: true"));
     let path = root().join(".github/workflows/benchmark-nightly.yml");

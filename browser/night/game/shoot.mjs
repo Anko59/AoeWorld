@@ -11,7 +11,8 @@ import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { read } from "../story.js";
-import { plan } from "./plan.js";
+import { best, FEW, forest, inView, men, seconds, steady } from "./fights.js";
+import { LEAST, plan, said } from "./plan.js";
 
 const [stages, packages, out] = process.argv.slice(2);
 const root = path.join(
@@ -27,10 +28,17 @@ const GROUND = 0.75;
 const SLOW = 0.25;
 /// Seconds of the game filmed of one moment.
 const SECONDS = 8;
-const LEAST = 3;
+/// Seconds of the game in which the best of a battle is looked for, and the steps.
+const LOOK = 120;
+const STEP = 5;
+/// Tiles round the middle of a battle in which its fights are.
+const REACH = 72;
 const HIDE =
   "#playground > :not(canvas), body > :not(#playground) { visibility: hidden !important }";
-const NO_CLOCK = "#game-clock { visibility: hidden !important }";
+/// The moment stands still while the map is taken; the film goes on, so nothing says "paused".
+const NO_PAUSE = "#game-paused { visibility: hidden !important }";
+const NO_CLOCK =
+  '#game-clock, #spectator [data-part="time"] { visibility: hidden !important }';
 const began = Date.now();
 const say = (text) =>
   console.log(`${Math.round((Date.now() - began) / 1000)} s: ${text}`);
@@ -61,6 +69,56 @@ async function basePack() {
     if ((await has(pack, "buildings")) && (await has(pack, "civilisations")))
       return path.join("local-assets/packs", pack);
   throw new Error("the art is not that of the current game: publish it again");
+}
+
+const state = async () => (await fetch(`${HOST}/spectate`)).json();
+
+/// Runs the paused game to `tick`; back, it starts again from its save.
+async function reach(tick) {
+  await post("/spectate/seek", { tick });
+  let [seen, since] = [-1, Date.now()];
+  for (;;) {
+    const now = await state();
+    if (now.recorded?.differs_at != null)
+      throw new Error("the server plays another game");
+    // The table of the server is up to two seconds old; ten ticks more are no other fight.
+    if (now.tick >= tick && now.tick < tick + 10) return now;
+    if (now.tick !== seen) [seen, since] = [now.tick, Date.now()];
+    if (Date.now() - since > 120_000) throw new Error("the game stands");
+    await sleep(500);
+  }
+}
+
+/// The trees of the map this server plays: it answers for no other one.
+async function woods() {
+  const files = (await fs.readdir(packages)).filter((one) =>
+    one.endsWith(".json"),
+  );
+  for (const end = Date.now() + 60_000; Date.now() < end; await sleep(2_000))
+    for (const file of files) {
+      const map = path.basename(file, ".json");
+      const answer = await fetch(`${HOST}/maps/${map}/resources`);
+      if (answer.ok) return forest(new Uint32Array(await answer.arrayBuffer()));
+    }
+  say("the trees are not known: a fight may stand behind some");
+  return new Map();
+}
+
+/// Goes to the best fight of a kept battle: a great one in the open at once, a smaller one only when
+/// no better comes. Its place, and the state of the game there.
+async function battle(scene, trees) {
+  let now = await state();
+  const from = now.tick;
+  let found;
+  for (let step = 0; ; step++) {
+    const one = best(now.fights, scene.realms, scene, REACH, trees);
+    if (one && !(found?.worth >= one.worth)) found = { ...one, tick: now.tick };
+    if (found?.worth >= 80 * (1 - step / 22) || step * STEP >= LOOK) break;
+    now = await reach(from + (step + 1) * STEP * now.tick_hz);
+  }
+  if (!found) throw new Error("nobody fights any more");
+  if (found.tick !== now.tick) await reach(found.tick);
+  return { ...found, later: found.tick - from };
 }
 
 async function serve(folder, pack) {
@@ -107,6 +165,10 @@ async function open(browser, { x, y }, zoom) {
       [shown, since, rate] = [slowed(at), at, to];
     };
     performance.now = () => slowed(now());
+    // What the interface shows for a time stays as long in the film as in the game.
+    const wait = window.setTimeout.bind(window);
+    window.setTimeout = (work, ms = 0, ...rest) =>
+      wait(work, ms / rate, ...rest);
     window.requestAnimationFrame = (draw) => next((at) => draw(slowed(at)));
   });
   await page.goto(
@@ -133,6 +195,7 @@ const picture = (page, folder, name) =>
 
 async function look(browser, scene, at, folder) {
   const page = await open(browser, at, at.zoom);
+  await page.addStyleTag({ content: NO_PAUSE });
   if (!scene.clock) await page.addStyleTag({ content: NO_CLOCK });
   if (at.interface) await picture(page, folder, at.interface);
   const hidden = await page.addStyleTag({ content: HIDE });
@@ -157,7 +220,12 @@ async function film(page, folder) {
       .send("Page.screencastFrameAck", { sessionId: frame.sessionId })
       .catch(() => {});
   });
+  const time = async () =>
+    seconds(await page.locator("#game-clock").textContent());
+  const before = await time();
   await post("/match/speed", { percent: SLOW * 100 });
+  await cdp.send("Animation.enable");
+  await cdp.send("Animation.setPlaybackRate", { playbackRate: SLOW });
   await page.evaluate((slow) => window.filmAt(slow), SLOW);
   await cdp.send("Page.startScreencast", { format: "jpeg", quality: 90 });
   await post("/match/pause", { paused: false });
@@ -165,8 +233,16 @@ async function film(page, folder) {
   await cdp.send("Page.stopScreencast");
   await post("/match/pause", { paused: true });
   await Promise.all(writes);
-  const from = list[0]?.at ?? 0;
-  return list.map((one) => ({ file: one.file, at: (one.at - from) * SLOW }));
+  const times = steady(
+    list.map(({ at }) => at),
+    SLOW,
+  );
+  const ground = list.map(({ file }, n) => ({ file, at: times[n] }));
+  const played = (await time()) - before;
+  say(`${list.length} pictures of the ground, ${played} s of the game`);
+  if (list.length < 8 || played < SECONDS / 2 || times.at(-1) < SECONDS / 2)
+    throw new Error("the ground was hardly drawn");
+  return ground;
 }
 
 async function shoot(browser, scene, folder, pack) {
@@ -174,6 +250,9 @@ async function shoot(browser, scene, folder, pack) {
   const pages = [];
   try {
     await post("/match/pause", { paused: true });
+    const fight = scene.realms.length && (await battle(scene, await woods()));
+    if (fight) await post("/match/pause", { paused: true });
+    const place = fight || scene;
     const middle = scene.tiles / 2;
     const whole = Math.min(
       W / scene.tiles / 128,
@@ -183,7 +262,7 @@ async function shoot(browser, scene, folder, pack) {
       { x: middle, y: middle, zoom: whole, name: "whole", interface: "map" },
     ];
     for (let zoom = GROUND; zoom > whole * 1.5; zoom /= 2)
-      views.splice(1, 0, { x: scene.x, y: scene.y, zoom, name: `z${zoom}` });
+      views.splice(1, 0, { x: place.x, y: place.y, zoom, name: `z${zoom}` });
     for (const view of views) {
       // A page that stopped while it loaded is opened once more.
       const page = await look(browser, scene, view, folder).catch(() =>
@@ -193,8 +272,14 @@ async function shoot(browser, scene, folder, pack) {
       if (view.zoom !== GROUND) await pages.pop().close();
     }
     const ground = await film(pages[0], folder);
-    if (ground.length < 8) throw new Error("the ground was hardly drawn");
-    return { views, ground };
+    if (!fight) return { views, ground, say: said(scene) };
+    // The film must not name a battle that its pictures do not show.
+    await sleep(2_100);
+    const { fights } = await state();
+    const left = inView(fights, scene.realms, place, GROUND, W, H);
+    if (Math.min(...left) < FEW) throw new Error("the fight was soon over");
+    const say = said(scene, men(fight, scene.realms), fight.later);
+    return { views, ground, say };
   } finally {
     for (const page of pages) await page.close();
     await stop();
@@ -209,10 +294,7 @@ const moments = await Promise.all(
   })),
 );
 moments.sort((a, b) => a.tick - b.tick);
-const film_ = plan(
-  read(await fs.readFile(path.join(stages, "notes.jsonl"), "utf8")),
-  moments,
-);
+const notes = read(await fs.readFile(path.join(stages, "notes.jsonl"), "utf8"));
 const pack = await basePack();
 await fs.rm(out, { recursive: true, force: true });
 await fs.mkdir(out, { recursive: true });
@@ -224,23 +306,31 @@ const browser = await chromium.launch({
     "--ignore-gpu-blocklist",
   ],
 });
-const shown = [];
 say(
-  `${moments.length} moments kept, ${film_.scenes.length} to film, ${pack ? "the game's own" : "made-up"} art`,
+  `${moments.length} moments kept, ${pack ? "the game's own" : "made-up"} art`,
 );
+const [made, failed] = [new Map(), new Set()];
+let story;
 const beat = setInterval(() => say("filming"), 300_000);
 try {
-  for (const [at, scene] of film_.scenes.entries()) {
+  for (;;) {
+    story = plan(notes, moments, failed);
+    const scene = story.scenes.find(({ folder }) => !made.has(folder));
+    if (!scene) break;
+    const at = made.size + failed.size;
     const folder = path.join(out, String(at));
     await fs.mkdir(folder);
     try {
-      const made = await shoot(browser, scene, folder, pack);
-      shown.push({ ...scene, ...made, at });
-      say(`scene ${at + 1}: ${made.ground.length} pictures of the ground`);
+      made.set(scene.folder, {
+        ...(await shoot(browser, scene, folder, pack)),
+        at,
+      });
+      say(`scene ${at + 1} (${scene.kind}) is filmed`);
     } catch (error) {
+      failed.add(scene.folder);
       // The message could name a file of the art.
       say(
-        `scene ${at + 1} is left out: ${error.message.split("\n")[0].replace(/\S*\/\S*/g, "…")}`,
+        `scene ${at + 1} (${scene.kind}) is left out: ${error.message.split("\n")[0].replace(/\S*\/\S*/g, "…")}`,
       );
     }
   }
@@ -248,9 +338,13 @@ try {
   clearInterval(beat);
   await browser.close();
 }
-if (shown.length < LEAST)
-  throw new Error(`only ${shown.length} scenes: no film`);
+const scenes = story.scenes.map((scene) => ({
+  ...scene,
+  ...made.get(scene.folder),
+}));
+if (scenes.length < LEAST)
+  throw new Error(`only ${scenes.length} scenes: no film`);
 await fs.writeFile(
   path.join(out, "film.json"),
-  JSON.stringify({ ...film_, scenes: shown, size: [W, H] }),
+  JSON.stringify({ ...story, scenes, size: [W, H] }),
 );

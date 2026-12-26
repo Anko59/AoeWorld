@@ -1,7 +1,9 @@
 /* global createImageBitmap, document, fetch, FontFace, OffscreenCanvas */
 // Cuts the film of the night out of the pictures of shoot.mjs, one exact picture after the other: a
-// title, then for every moment the whole map, the way down and the ground, with one sentence. The
-// pacing and the way down are those of the tournament's films.
+// title, then for every moment the whole map, the way down and the ground, and one sentence over
+// all three. The pacing and the way down are those of the tournament's films.
+import { LEAST } from "./plan.js";
+
 export const RATE = 25;
 const TITLE = 4;
 const MAP = 2;
@@ -175,15 +177,17 @@ export async function draw(n) {
       const { ground } = film.scenes[at - 1];
       await over(at - 1, ground.at(-1).file, 1 - t / FADE);
     }
-  } else if (part.kind === "down") await down(at, t / part.long);
-  else {
+    sentence(film.scenes[at].say, t / FADE);
+  } else if (part.kind === "down") {
+    await down(at, t / part.long);
+    sentence(film.scenes[at].say, 1);
+  } else {
     const { ground, views, say } = film.scenes[at];
     const { a, b, on } = between(ground, t);
     await over(at, ground[a].file, 1);
     await over(at, ground[b].file, on);
     if (t < FADE) await over(at, `${views.at(-1).name}.jpg`, 1 - t / FADE);
-    const left = part.still ? 1 : (part.long - t) / FADE;
-    sentence(say, Math.min(t / FADE, left));
+    sentence(say, part.still ? 1 : (part.long - t) / FADE);
   }
 }
 
@@ -201,6 +205,23 @@ export function empty(pixels) {
   return black / count > 0.3 || spread < 4;
 }
 
+/// The pictures of a scene that are looked at before the cut: all of the way down, and of the ground every
+/// 25th and the last. One that was still loading usually comes early.
+export const looked = ({ views, ground }) => [
+  ...views.map(({ name }) => `${name}.jpg`),
+  ...ground
+    .filter((_, n) => n % 25 === 0 || n === ground.length - 1)
+    .map(({ file }) => file),
+];
+
+async function whole(at) {
+  for (const name of looked(film.scenes[at])) {
+    await over(at, name, 1);
+    if (empty(pen.getImageData(W / 4, H / 4, W / 2, H / 2).data)) return false;
+  }
+  return true;
+}
+
 export async function start() {
   film = await (await fetch("/shots/film.json")).json();
   [W, H] = film.size;
@@ -215,13 +236,13 @@ export async function start() {
     document.fonts.add(
       await new FontFace(name, `url(/web/fonts/${file})`).load(),
     );
-  for (const [at, { ground, views }] of film.scenes.entries())
-    for (const name of [`${views.at(-1).name}.jpg`, ground.at(-1).file]) {
-      await over(at, name, 1);
-      const middle = pen.getImageData(W / 4, H / 4, W / 2, H / 2).data;
-      if (empty(middle))
-        throw new Error(`scene ${at + 1} has an empty picture`);
-    }
+  // A scene with an empty picture is left out.
+  const good = [];
+  for (const [at, scene] of film.scenes.entries())
+    if (await whole(at)) good.push(scene);
+  film.scenes = good;
+  if (good.length < LEAST)
+    throw new Error(`only ${good.length} scenes without an empty picture`);
   all = parts(film.scenes);
   const battle = film.scenes.findIndex((scene) => scene.kind === "battle");
   const still = all.findIndex(

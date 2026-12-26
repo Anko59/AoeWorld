@@ -1,5 +1,5 @@
-//! Last night's game on the first page: its film, drawn without any original art by the nightly
-//! game's own run (docs/scale/nightly-film.md). The pages job takes the newest one from `dev`; a
+//! Last night's game on the first page: its film, made by the nightly game's own run, in the game
+//! itself or drawn as a map (docs/scale/nightly-film.md). The pages job takes the newest one from `dev`; a
 //! night without a new game keeps the last film with its own date.
 use super::collect::{Reader, Result};
 use crate::ci_report::format::escape;
@@ -107,7 +107,7 @@ pub(crate) fn section(film: Option<&(String, String)>) -> String {
     };
     let (name, under) = (escape(name), escape(under));
     format!(
-        r#"<section id="night" aria-label="The nightly game"><h2>The nightly game: {name}</h2><p class="note">{under}.</p><video controls preload="none" playsinline poster="night/still.jpg" src="night/film.mp4"></video><p class="note">Water and heights, simplified for the game: ETOPO 2022 (NOAA), Natural Earth, HydroLAKES and HydroRIVERS (HydroSHEDS). Plant cover, simplified: Potential biome v0.2 (Zenodo 3526620), <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>. Place names: GeoNames. <a href="https://github.com/Anko59/AoeWorld/blob/dev/docs/geodata/licences.md">Sources and licences</a>, among them <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p></section>"#
+        r#"<section id="night" aria-label="The nightly game"><h2>The nightly game: {name}</h2><p class="note">{under}.</p><video controls preload="none" playsinline poster="night/still.jpg" src="night/film.mp4"></video><p class="note">Water and heights, simplified for the game: ETOPO 2022 (NOAA), Natural Earth, HydroLAKES and HydroRIVERS (HydroSHEDS). Plant cover in films of the game itself, simplified: <a href="https://doi.org/10.5281/zenodo.3526620">Potential biome v0.2</a> by Tomislav Hengl (Zenodo 3526620), <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>. Place names: GeoNames. <a href="https://github.com/Anko59/AoeWorld/blob/dev/docs/geodata/licences.md">Sources and licences</a>, among them <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p></section>"#
     )
 }
 

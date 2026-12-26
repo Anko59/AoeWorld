@@ -1,7 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { between, camera, empty, find, lay, parts, pictures } from "./cut.js";
-import { plan } from "./plan.js";
+import {
+  between,
+  camera,
+  empty,
+  find,
+  lay,
+  looked,
+  parts,
+  pictures,
+} from "./cut.js";
+import { best, forest, inView, seconds, steady } from "./fights.js";
+import { plan, said } from "./plan.js";
 
 const head = {
   name: "Testland",
@@ -68,16 +78,82 @@ test("the film has the start, the largest battles, the winner's rise and the end
     battles.map(({ folder }) => folder),
     ["52000-9-90", "90000-9-30", "150000-9-60"],
   );
+  // The men are those the picture shows, a minute after the moment was kept.
   assert.equal(
-    battles[0].say,
-    "1:26 h: Ash and Birch are at war: 1,300 men against 90.",
+    said(battles[0], [1_300, 90], 600),
+    "1:27 h: Ash and Birch fight here, 1,300 men against 90.",
   );
   assert.deepEqual([film.scenes[0].x, film.scenes[0].y], [300, 310]);
   assert.match(
-    film.scenes[0].say,
+    said(film.scenes[0]),
     /^0:02 h: 3 realms start .* This is Birch\.$/,
   );
   assert.ok(film.scenes.every(({ clock }) => clock));
+});
+
+test("another battle takes the place of one that could not be filmed, and nothing that of the start", () => {
+  const moments = [
+    ...hours,
+    fight(52_000, 90),
+    fight(90_000, 30),
+    fight(150_000, 60),
+    fight(200_000, 20),
+    // Realms at peace are no battle.
+    { ...fight(120_000, 500), sides: [] },
+  ];
+  const failed = new Set(["1200-0-0", "52000-9-90"]);
+  const { scenes } = plan({ head, notes }, moments, failed);
+  assert.deepEqual(
+    scenes.filter(({ kind }) => kind === "battle").map(({ tick }) => tick),
+    [90_000, 150_000, 200_000],
+  );
+  assert.ok(scenes.every(({ kind }) => kind !== "start"));
+  assert.ok(scenes.every(({ folder }) => !failed.has(folder)));
+});
+
+test("the largest fight by its smaller side is shown, rather in the open and never one that is over", () => {
+  const one = (x, y, players) => ({ x, y, players });
+  const place = { x: 100, y: 100 };
+  const wide = one(110, 100, { 0: 400, 1: 6 });
+  const even = one(90, 100, { 0: 40, 1: 30 });
+  const over = one(100, 100, { 0: 400, 1: 4 });
+  const far = one(300, 100, { 0: 90, 1: 90 });
+  const others = one(100, 90, { 0: 80, 2: 80 });
+  const all = [wide, over, far, others, even];
+  const chosen = (trees, fights = all) =>
+    best(fights, [0, 1], place, 72, trees)?.x;
+  assert.equal(chosen(new Map()), 90);
+  assert.equal(chosen(new Map(), [over, far, others]), undefined);
+  // Forest on and before the even fight: the open one is better seen.
+  const open = one(110, 100, { 0: 20, 1: 20 });
+  const trees = forest(
+    [
+      [11, 12],
+      [11, 13],
+      [12, 12],
+      [12, 13],
+    ].flatMap(([x, y]) => [(x << 13) | (127 << 3) | 1, y << 3]),
+  );
+  assert.equal(trees.size, 4);
+  assert.equal(chosen(trees, [even, open]), 110);
+  assert.deepEqual(inView(all, [0, 1], even, 0.75, 1600, 900), [440, 34]);
+});
+
+test("a pause of the machine is cut out, and the clock of the page is read", () => {
+  assert.deepEqual(steady([10, 10.5, 30, 30.5], 0.25), [0, 0.125, 0.375, 0.5]);
+  assert.equal(seconds("07:05"), 425);
+  assert.equal(seconds("1:07:05"), 4_025);
+});
+
+test("pictures from all over a scene are looked at", () => {
+  const ground = Array.from({ length: 60 }, (_, n) => ({ file: `g${n}` }));
+  assert.deepEqual(looked({ views: [{ name: "whole" }], ground }), [
+    "whole.jpg",
+    "g0",
+    "g25",
+    "g50",
+    "g59",
+  ]);
 });
 
 test("the winner's place among the realms is told as it was then", () => {

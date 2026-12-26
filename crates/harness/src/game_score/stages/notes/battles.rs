@@ -22,6 +22,12 @@ pub(super) struct Battles {
     places: Vec<Place>,
 }
 
+/// Whether two squares are so near that a fight on one is that on the other.
+pub(super) fn near(one: i32, other: i32, columns: i32) -> bool {
+    let across = (one % columns - other % columns).abs();
+    across.max((one / columns - other / columns).abs()) <= 2
+}
+
 /// The men of the second realm round every square where men fight, the largest first.
 fn battles(seen: &Seen, columns: i32) -> Vec<(usize, i32)> {
     let mut all = Vec::new();
@@ -50,18 +56,16 @@ impl Battles {
     pub(super) fn choose(&mut self, seen: &Seen, columns: i32, tick: u64) {
         self.places.retain(|place| tick < place.until);
         for (size, square) in battles(seen, columns) {
-            let near = |place: &&mut Place| {
-                let across = (place.square % columns - square % columns).abs();
-                across.max((place.square / columns - square / columns).abs()) <= 2
-            };
-            if let Some(place) = self.places.iter_mut().find(near) {
+            let same = |place: &&mut Place| near(place.square, square, columns);
+            if let Some(place) = self.places.iter_mut().find(same) {
                 place.size = place.size.max(size);
                 continue;
             }
             if self.places.len() == PLACES {
                 let least = (0..PLACES).min_by_key(|&at| self.places[at].size);
                 let Some(least) = least.filter(|&at| self.places[at].size * 2 <= size) else {
-                    break;
+                    // A smaller one can still be one of the watched, which grew.
+                    continue;
                 };
                 self.places.remove(least);
             }
@@ -135,8 +139,12 @@ mod tests {
         fight(&mut seen, 900, 60, 39);
         battles.choose(&seen, 40, 200);
         assert!(battles.worth_saving().is_empty());
-        fight(&mut seen, 900, 60, 40);
+        // The smaller of the two grew by half behind a larger one that has no place.
+        fight(&mut seen, 45, 60, 30);
+        battles.choose(&seen, 40, 250);
+        assert_eq!(battles.worth_saving(), [(45, 30)]);
+        fight(&mut seen, 900, 60, 50);
         battles.choose(&seen, 40, 300);
-        assert_eq!(battles.worth_saving(), [(900, 40)]);
+        assert_eq!(battles.worth_saving(), [(900, 50)]);
     }
 }

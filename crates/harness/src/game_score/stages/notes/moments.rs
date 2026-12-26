@@ -1,8 +1,12 @@
 //! Saves of the night's game for its film (docs/scale/nightly-film.md): some at fixed times, and
 //! its largest battles. A save is as private as a stage list: it stays in the caches of the
 //! nightly run. It names its map and holds neither the map nor any art.
-use super::{SQUARE, Seen, battles::Battles};
+use super::{
+    SQUARE, Seen,
+    battles::{Battles, near},
+};
 use crate::game_score::stages::Result;
+use aoe_core::PlayerId;
 use aoe_server::{Config, GameplayService, HeadlessMatch};
 use aoe_simulation::GameWorld;
 use serde_json::{Value, json};
@@ -18,8 +22,11 @@ pub(crate) const FOLDER: &str = "moments";
 const KEPT: usize = 5;
 /// The first moment, once every realm stands. The others come at a fixed distance.
 const START: u64 = 1_200;
-/// Ticks a moment can be watched: twenty seconds of the game.
-const TICKS: u64 = 200;
+/// Ticks a moment can be watched: two minutes in which the film looks for the best of a battle, and
+/// the seconds it shows.
+const TICKS: u64 = 1_400;
+/// Two saves of one place within this many ticks show the same battle.
+const SAME: u64 = 6_000;
 
 /// One kept moment; its folder is named `<tick>-<square>-<size>`, so that the next leg reads it
 /// from the name. A moment at a fixed time has no battle: square and size are zero.
@@ -66,8 +73,19 @@ fn kept_in(folder: &Path) -> Vec<Moment> {
     kept
 }
 
-/// Where the film looks: the middle of each realm's densest square of buildings, and the sides of
-/// the battle on and round `square`, the most men first.
+/// The two realms at war with each other of which the smaller has the most men, the larger first;
+/// none when all of `sides`, the most men first, are at peace.
+fn enemies(sides: &[(u16, usize)], at_war: impl Fn(u16, u16) -> bool) -> Vec<(u16, usize)> {
+    for (n, &small) in sides.iter().enumerate() {
+        if let Some(&large) = sides[..n].iter().find(|large| at_war(large.0, small.0)) {
+            return vec![large, small];
+        }
+    }
+    Vec::new()
+}
+
+/// Where the film looks: the middle of each realm's densest square of buildings, and the two
+/// sides of the battle on and round `square`.
 fn about(world: &GameWorld, seen: &Seen, columns: i32, moment: &Moment) -> Value {
     let mut built = BTreeMap::<(u16, i32, i32), (i64, i64, i64)>::new();
     for building in world.buildings().filter(|building| building.hp > 0) {
@@ -99,12 +117,15 @@ fn about(world: &GameWorld, seen: &Seen, columns: i32, moment: &Moment) -> Value
     }
     let mut sides: Vec<_> = sides.into_iter().collect();
     sides.sort_by_key(|&(realm, men)| (std::cmp::Reverse(men), realm));
+    let sides = enemies(&sides, |a, b| world.at_war(PlayerId(a), PlayerId(b)));
+    let at = [moment.square % columns, moment.square / columns];
+    let at = at.map(|at| at * SQUARE + SQUARE / 2);
     json!({
         "tick": moment.tick,
         "clock": world.tick().0,
         "size": moment.size,
         "tiles": columns * SQUARE,
-        "at": [moment.square % columns, moment.square / columns].map(|at| at * SQUARE + SQUARE / 2),
+        "at": at,
         "sides": sides,
         "homes": homes
             .into_iter()
@@ -132,13 +153,20 @@ impl Moments {
         tick == START || tick.is_multiple_of(self.every) || tick + super::EVERY == self.last
     }
 
-    /// The kept battle that `new` takes the place of: the same one a little earlier, else the
-    /// smallest when all places are taken. `Err` when `new` is not worth it.
-    fn replaces(&self, new: &Moment) -> std::result::Result<Option<Moment>, ()> {
+    /// The kept battle that `new` takes the place of: the same one while it was smaller, else the
+    /// smallest when all places are taken. `Err` when `new` is not worth it, as the remnant of a
+    /// battle kept at its height.
+    fn replaces(&self, new: &Moment, columns: i32) -> std::result::Result<Option<Moment>, ()> {
         let battles = || self.kept.iter().filter(|old| old.size > 0);
-        let same = |old: &&Moment| old.square == new.square && new.tick - old.tick < 6_000;
-        if let Some(old) = battles().rev().find(same) {
-            return Ok(Some(old.clone()));
+        let same = |old: &&Moment| {
+            near(old.square, new.square, columns) && new.tick.saturating_sub(old.tick) < SAME
+        };
+        if let Some(old) = battles().filter(same).max_by_key(|old| old.size) {
+            return if old.size < new.size {
+                Ok(Some(old.clone()))
+            } else {
+                Err(())
+            };
         }
         if battles().count() < KEPT {
             return Ok(None);
@@ -168,7 +196,7 @@ impl Moments {
         }
         for (square, size) in self.battles.worth_saving() {
             let new = Moment { tick, square, size };
-            if let Ok(old) = self.replaces(&new) {
+            if let Ok(old) = self.replaces(&new, columns) {
                 self.keep(game, seen, columns, new, old).await;
             }
         }
@@ -262,28 +290,43 @@ mod tests {
     }
 
     #[test]
-    fn the_largest_battles_are_kept_and_a_growing_one_only_once() {
+    fn the_largest_battles_are_kept_each_once_and_at_its_height() {
+        // Battles of 10, 20, 30 and 40 men, far from each other on a map of 40 squares a row.
         let mut moments = Moments {
             folder: PathBuf::new(),
             battles: Battles::default(),
             kept: (1..KEPT)
-                .map(|n| moment(n as u64 * 100, n as i32, n * 10))
+                .map(|n| moment(n as u64 * 100, n as i32 * 200, n * 10))
                 .collect(),
             every: 36_000,
             last: 216_000,
         };
         moments.kept.push(moment(1_200, 0, 0));
-        assert_eq!(moments.replaces(&moment(1_900, 50, 12)), Ok(None));
-        // The battle of square 3 grew: the later save takes the place of the earlier.
-        let grown = moments.replaces(&moment(1_900, 3, 60));
-        assert_eq!(grown, Ok(Some(moment(300, 3, 30))));
+        let replaces = |moments: &Moments, new| moments.replaces(&new, 40);
+        assert_eq!(replaces(&moments, moment(1_900, 1_500, 12)), Ok(None));
+        // The battle of square 600 grew, a square further: the later save takes its place.
+        let grown = replaces(&moments, moment(1_900, 601, 60));
+        assert_eq!(grown, Ok(Some(moment(300, 600, 30))));
+        // What is left of it later does not, though a place is free.
+        assert_eq!(replaces(&moments, moment(5_000, 600, 15)), Err(()));
+        assert_eq!(replaces(&moments, moment(5_000, 600, 30)), Err(()));
         // Long after, it is another battle on the same ground.
-        assert_eq!(moments.replaces(&moment(9_000, 3, 60)), Ok(None));
-        moments.kept.push(moment(700, 60, 60));
+        assert_eq!(replaces(&moments, moment(9_000, 600, 15)), Ok(None));
+        moments.kept.push(moment(700, 1_200, 60));
         // All places are taken: the smallest battle goes, never a moment at a fixed time.
-        let least = moments.replaces(&moment(9_000, 50, 12));
-        assert_eq!(least, Ok(Some(moment(100, 1, 10))));
-        assert_eq!(moments.replaces(&moment(9_000, 50, 9)), Err(()));
+        let least = replaces(&moments, moment(9_000, 1_500, 12));
+        assert_eq!(least, Ok(Some(moment(100, 200, 10))));
+        assert_eq!(replaces(&moments, moment(9_000, 1_500, 9)), Err(()));
+    }
+
+    #[test]
+    fn the_sides_of_a_battle_are_at_war_with_each_other() {
+        let sides = [(1, 200), (2, 150), (3, 10)];
+        // Realms 1 and 2 are allies against realm 3.
+        let against = |a: u16, b: u16| (a == 3) != (b == 3);
+        assert_eq!(enemies(&sides, against), [(1, 200), (3, 10)]);
+        assert_eq!(enemies(&sides, |_, _| true), [(1, 200), (2, 150)]);
+        assert_eq!(enemies(&sides, |_, _| false), []);
     }
 
     #[test]

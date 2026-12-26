@@ -140,7 +140,7 @@ night-art: orchestrator-tools
 
 # The film of the game itself (docs/scale/nightly-film.md): every kept moment of the night (`--moments` of
 # benchmark-stages) is shown by a server of its own to the real client, with the art `night-art` downloaded, or
-# with made-up art when there is none. The pictures stay in NIGHT_FILM_OUT and are removed; only the film holds
+# with made-up art when there is none and NIGHT_NEEDS_ART is not set. The pictures stay in NIGHT_FILM_OUT and are removed; only the film holds
 # them. Everything is built before the key is there. A server and a browser share one container, so the filming
 # gets a hosted runner's larger share.
 .PHONY: night-game-film night-game-film-build night-disk
@@ -155,6 +155,7 @@ night-disk:
 	@[ "$$(df --output=avail -B1G "$(ROOT)" | tail -1)" -ge 14 ] || { echo 'night-disk: 14 GB are needed for the art and the film'; exit 1; }
 night-game-film: browser-deps ship-tools orchestrator-tools
 	@if ls local-assets/night/part-* >/dev/null 2>&1; then cat local-assets/night/part-* | zstd -dcq 2>/dev/null | tar -xf - --exclude=local-assets/map-packages local-assets 2>/dev/null || { echo 'night-game-film: the art could not be unpacked'; exit 1; }; rm -rf local-assets/night; fi
+	@[ -z "$(NIGHT_NEEDS_ART)" ] || [ -d local-assets/packs ] || { echo 'night-game-film: the newest release holds no art packed as *.tar.zst'; exit 1; }
 	@$(BENCHMARK_REFERENCE_RUN) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness -- night-moments --directory $(call MOUNT_QUOTE,$(abspath $(NIGHT_STAGES))) --packages $(call MOUNT_QUOTE,$(abspath $(NIGHT_MAPS)))
 	@$(subst $(RESOURCE_CAP),$(HOSTED_CAP),$(BROWSER_RUN)) node night/game/shoot.mjs $(call MOUNT_QUOTE,$(abspath $(NIGHT_STAGES))) $(call MOUNT_QUOTE,$(abspath $(NIGHT_MAPS))) $(call MOUNT_QUOTE,$(abspath $(NIGHT_FILM_OUT))/shots)
 	@$(MAKE) --no-print-directory nightly-film NIGHT_NOTES=$(call MOUNT_QUOTE,$(abspath $(NIGHT_FILM_OUT))/shots)

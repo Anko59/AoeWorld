@@ -51,19 +51,24 @@ films of the tournament. The drawn film above goes away when the first one is up
    saves the game at its start, every hour, before its end and at its five largest
    battles (`notes/moments.rs`, `notes/battles.rs`). A battle counts by its second
    side. The saves stay in the caches of the run, like the stage lists; they name
-   their map and hold neither the map nor any art.
+   their map and hold neither the map nor any art. A battle is kept once, at its height.
 2. **The choice.** `browser/night/game/plan.js` takes up to seven of them: the start,
-   up to three battles, the winner on its way up, and the end.
-3. **The filming.** The job `game-film` runs `make night-game-film`. A server shows
+   up to three battles, the winner on its way up, and the end. For one that cannot be
+   filmed it takes another.
+3. **The fight.** A server looks through two minutes of a battle in steps of five
+   seconds for the largest fight between two realms at war, by its smaller side and
+   rather in the open than behind trees (`fights.js`). When the pictures end and one
+   side is gone from them, the battle is not shown.
+4. **The filming.** The job `game-film` runs `make night-game-film`. A server shows
    each saved moment as a recording without new orders, and `shoot.mjs` takes the
    whole map, pictures each twice as near, and eight seconds on the ground. A runner
    draws in software, so the game and the page's clock run at a quarter of the speed
    there; the film plays them at the game's own speed.
-4. **The cut.** `cut.js` puts it together with the pacing of the tournament's films.
+5. **The cut.** `cut.js` puts it together with the pacing of the tournament's films.
    When anything fails, the job says why and the last film stays, with its date.
 
 A game that went on in another job counts its own clock from there; the film hides
-that clock and says the true time in its sentence.
+that clock, also in the spectator's panel, and says the true time in its sentence.
 
 *Actions*, *AoeWorld nightly benchmark game*, *Run workflow* with `film_trial` tries
 all of it on any branch, with a short game and the made-up art of the browser tests.

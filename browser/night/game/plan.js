@@ -7,6 +7,8 @@ import { clock, story } from "../story.js";
 const SCENES = 7;
 const BATTLES = 3;
 const APART = 6_000;
+/// A film with fewer scenes is none.
+export const LEAST = 3;
 
 /// The realms at `tick`, the strongest first: [realm, people, soldiers, score].
 function order(notes, tick) {
@@ -14,10 +16,14 @@ function order(notes, tick) {
   return note.realms.toSorted((a, b) => b[3] - a[3] || a[0] - b[0]);
 }
 
-function battle(moment, name) {
-  const [[a, men], [b, others]] = moment.sides;
-  const more = (n) => n.toLocaleString("en");
-  return `${name(a)} and ${name(b)} are at war: ${more(men)} men against ${more(others)}.`;
+/// The sentence of a scene. That of a battle counts the `men` who fight in the picture, and its time is
+/// `later` ticks after the kept moment.
+export function said(scene, men = [], later = 0) {
+  const time = `${clock(scene.tick + later)} h: `;
+  if (scene.kind !== "battle") return time + scene.say;
+  const [a, b] = men.map((count) => count.toLocaleString("en"));
+  const [one, other] = scene.names;
+  return `${time}${one} and ${other} fight here, ${a} men against ${b}.`;
 }
 
 /// What is said of `realm`, seen at its home.
@@ -29,8 +35,9 @@ function rise(realm, name, realms) {
   return `${name(realm)} is number ${place + 1} of ${realms.length} realms, with ${people} people.`;
 }
 
-/// `moments` are the `about.json` of the kept saves, each with its `folder`.
-export function plan({ head, notes }, moments) {
+/// `moments` are the `about.json` of the kept saves, each with its `folder`. Those whose folder is in
+/// `failed` could not be filmed: another battle or hour is taken for them.
+export function plan({ head, notes }, moments, failed = new Set()) {
   const told = story({ head, notes });
   const { first, name } = told;
   const chosen = [];
@@ -44,8 +51,8 @@ export function plan({ head, notes }, moments) {
   if (hours.length) take(hours[0], "start");
   if (hours.length > 1) take(hours.at(-1), "end");
   const battles = moments
-    .filter((one) => one.size && one.sides.length > 1)
-    .toSorted((a, b) => b.size - a.size || a.tick - b.tick);
+    .filter((one) => one.sides.length > 1 && !failed.has(one.folder))
+    .toSorted((a, b) => b.sides[1][1] - a.sides[1][1] || a.tick - b.tick);
   for (const one of battles)
     if (chosen.filter(({ kind }) => kind === "battle").length < BATTLES)
       if (free(one)) take(one, "battle");
@@ -53,31 +60,35 @@ export function plan({ head, notes }, moments) {
   while (chosen.length < SCENES) {
     const gap = (moment) =>
       Math.min(...chosen.map((one) => Math.abs(one.tick - moment.tick)));
-    const next = hours.filter(free).toSorted((a, b) => gap(b) - gap(a))[0];
+    const next = hours
+      .filter((one) => free(one) && !failed.has(one.folder))
+      .toSorted((a, b) => gap(b) - gap(a))[0];
     if (!next) break;
     take(next, "rise");
   }
   chosen.sort((a, b) => a.tick - b.tick);
-  const scenes = chosen.map((one) => {
+  const filmed = chosen.filter((one) => !failed.has(one.folder));
+  const scenes = filmed.map((one) => {
     const realms = order(notes, one.tick);
     const [x, y] = one.kind === "battle" ? one.at : home(one).slice(1);
-    const say =
-      one.kind === "battle"
-        ? battle(one, name)
-        : one.kind === "start"
-          ? `${told.score.size} realms start with one town each. This is ${name(first)}.`
-          : one.kind === "end"
-            ? told.close
-            : rise(first, name, realms);
+    const fighting = one.sides.map(([realm]) => realm);
+    const say = {
+      start: `${told.score.size} realms start with one town each. This is ${name(first)}.`,
+      end: told.close,
+      rise: rise(first, name, realms),
+    }[one.kind];
     return {
       folder: one.folder,
       kind: one.kind,
+      tick: one.tick,
       tiles: one.tiles,
       // A game that went on in another job counts its own clock from there.
       clock: one.clock === one.tick,
       x,
       y,
-      say: `${clock(one.tick)} h: ${say}`,
+      realms: fighting,
+      names: fighting.map(name),
+      say,
     };
   });
   return {
