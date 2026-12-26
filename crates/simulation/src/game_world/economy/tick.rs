@@ -76,7 +76,9 @@ impl GameWorld {
         // undrained history would grow storage without a transport obligation.
         self.economy.depletions.clear();
         self.ranks.soldier_ticks += self.ranks.alive as u64;
+        self.check_commuters("the last tick");
         let mut changed = self.advance_movement();
+        self.check_commuters("movement");
         self.with_order_issuer(crate::OrderIssuer::AutoScout, |w| {
             w.advance_auto_scout(&mut changed)
         });
@@ -113,15 +115,19 @@ impl GameWorld {
             }
             return self.collect_changed(changed);
         }
+        self.check_commuters("spacing");
         self.advance_garrisons(&mut changed);
         self.advance_combat(&mut changed);
         self.advance_surrender(&mut changed);
+        self.check_commuters("combat");
         probe(TickPhase::Combat);
         self.advance_construction(&mut changed);
         self.advance_gates();
+        self.check_commuters("construction");
         probe(TickPhase::Construction);
         let gathered = changed.len();
         self.advance_gathering(sink, &mut changed);
+        self.check_commuters("gathering");
         probe(TickPhase::Gathering);
         let training_next = self.advance_research(&mut changed);
         self.advance_training(&mut changed);
@@ -131,6 +137,7 @@ impl GameWorld {
         }
         probe(TickPhase::ResearchTraining);
         self.advance_managers(&mut changed);
+        self.check_commuters("managers");
         probe(TickPhase::StewardEconomy);
         self.remember_visible_buildings();
         probe(TickPhase::BuildingMemory);

@@ -9,6 +9,8 @@ use std::{fs, path::Path, process::Command};
 pub(super) fn run(plan: &Plan, out: &Path) -> Result<Measurement, BoxError> {
     let status = Command::new(std::env::current_exe()?)
         .args(plan.child_args(out))
+        // A game that crashes says where.
+        .env("RUST_BACKTRACE", "1")
         .status()?;
     if !status.success() {
         return Err(format!(

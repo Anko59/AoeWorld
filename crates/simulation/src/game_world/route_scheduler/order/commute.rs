@@ -182,6 +182,30 @@ impl GameWorld {
         true
     }
 
+    /// Diagnosis only: nobody on a timed walk holds an order without a length.
+    pub(crate) fn check_commuters(&self, after: &str) {
+        for (&id, &(due, to)) in &self.economy.commuting {
+            let Some(&index) = self.lookup.get(&id) else {
+                continue;
+            };
+            let stored = &self.units[index];
+            assert!(
+                stored
+                    .order
+                    .is_none_or(|o| o.destination != to || o.segment_length > 0),
+                "after {after}: a timed walk without a length: {id:?} tick {} due {due} to {to:?} builder {} gatherer {} visible {} order {:?} {:?} since {} route {}",
+                self.tick.0,
+                self.economy.builders.contains_key(&id),
+                self.economy.gatherers.contains_key(&id),
+                self.commute_is_visible(stored.state.position, to),
+                stored.order,
+                stored.state,
+                stored.planning_since,
+                stored.route.len()
+            );
+        }
+    }
+
     /// A trip that ends early leaves the walker as far as it would have come,
     /// not where it set out: a crew sent on from tile to tile of a road would
     /// lose every way it had begun. Only a clear straight way has such a
@@ -210,6 +234,12 @@ impl GameWorld {
             return trip;
         }
         let way = order;
+        assert!(
+            way.segment_length > 0,
+            "a timed walk without a length: {id:?} tick {} start {start} due {due} to {to:?} {unit:?} {:?}",
+            self.tick.0,
+            self.units[index]
+        );
         let mut done = (u64::from(way.segment_length) * elapsed / (due - start)) as u32;
         // Others may stand there now: back along the way to a free spot.
         let at = loop {
