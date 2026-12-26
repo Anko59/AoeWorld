@@ -163,8 +163,8 @@ def test_no_game_of_fifty_starts_while_it_would_not_reach_its_end(monkeypatch):
     room.games, room.builds, room.mutators, room.workers = [], [], [], 1
     room.league = SimpleNamespace(next_trial=lambda running: None, next_game=lambda running, big: asked.append(big))
     monkeypatch.setattr(room, "basics", lambda: True)
-    monkeypatch.setattr(service, "free_memory", lambda: 9000)
     monkeypatch.setattr(service.shutil, "disk_usage", lambda path: SimpleNamespace(free=1 << 50))
-    for large in (1, 0):
-        room.launch({"mutators": 0, "large": large})
+    for free in (9000, 4000):
+        monkeypatch.setattr(service, "free_memory", lambda: free)
+        room.launch({"mutators": 0, "large": 0})  # a switch of old, which once kept them off unseen
     assert [bool(big) for big in asked] == [True, False]

@@ -9,9 +9,9 @@ import time
 import traceback
 from concurrent import futures
 
-from . import build, dashboard, engine, finals, games, guests, store
+from . import build, dashboard, engine, finals, games, guests, rating, store
 from .authors import desk, events, mutators, practice
-from .league import BUILT_IN, HEAVY, League
+from .league import BUILT_IN, League
 from .store import free_memory, guest
 
 MIN_FREE_MB = {"frozen": 3000, "game": 3300, "big": 4500, "build": 4500, "mutator": 3400, "extra": 5000}
@@ -349,7 +349,7 @@ class Service:
             return
         if checking and (row := mutator.ran.get(program)):
             mutator.keep()
-            mutator.answer(desk.verdict(row, me, 0, HEAVY) + "This program went through a real game already: no other is needed.")
+            mutator.answer(desk.verdict(row, me, 0, rating.HEAVY) + "This program went through a real game already: no other is needed.")
             return
         spec = practice.spec(self.league, mutator, stage, rivals, CHECK_MINUTES if checking else None)
         mutator.serving = "playing"
@@ -360,7 +360,7 @@ class Service:
             mutator.serving = None
             mutator.practice += [row] if row else []
             story = desk.tell(game, row, me, mutator)
-            said = desk.verdict(row, me, time.time() - began, HEAVY)
+            said = desk.verdict(row, me, time.time() - began, rating.HEAVY)
             if said.startswith("READY"):
                 mutator.ran[program] = row
                 if getattr(mutator, "looked", None) == mutator.built:  # it does well on the recorded games too
@@ -393,8 +393,8 @@ class Service:
             running = [g.spec for g, _ in self.games if g.spec["purpose"] != "practice"]
             ranked = sum(spec["purpose"] == "league" for spec in running)
             full = ranked >= max(1, self.workers - (KEPT_FREE if self.mutators else 0))  # one also on a narrow machine
-            spec = self.league.next_trial(running) or (None if full else self.league.next_game(running, settings["large"] and free_memory() > MIN_FREE_MB["big"]))
-            if not spec:
+            self.big = free_memory() > MIN_FREE_MB["big"]
+            if not (spec := self.league.next_trial(running) or (None if full else self.league.next_game(running, self.big))):
                 break
             self.start(spec)
         if len(self.mutators) < settings["mutators"] and free_memory() > MIN_FREE_MB["mutator"]:
