@@ -42,6 +42,8 @@ pub(crate) struct Run {
     pub(crate) place: Option<usize>,
     pub(crate) sha: String,
     pub(crate) units: Option<f64>,
+    /// How its instructions were counted ([`game::way`]).
+    pub(crate) way: Option<u64>,
     /// More words for the tip.
     pub(crate) note: String,
 }
@@ -65,6 +67,8 @@ pub(crate) struct Graph<'a> {
     pub(crate) per_unit: bool,
     /// Its movement says nothing by itself, so none stands beside it.
     pub(crate) quiet: bool,
+    /// A count of instructions: its line also breaks where the way of counting changes.
+    pub(crate) counted: bool,
 }
 
 /// The charts of one page and the block that holds their points.
@@ -96,8 +100,9 @@ pub(crate) fn points(runs: &[Run], values: &[Option<f64>], per_unit: bool) -> Ve
 }
 
 /// The visit of each run ([`game::visits`]): a line breaks between two.
-pub(crate) fn visits(runs: &[Run]) -> Vec<usize> {
-    game::visits(runs.iter().map(|run| (run.place, run.units)))
+pub(crate) fn visits(runs: &[Run], counted: bool) -> Vec<usize> {
+    let way = |run: &Run| run.way.filter(|_| counted);
+    game::visits(runs.iter().map(|run| (run.place, run.units, way(run))))
 }
 
 fn factors(points: &[scale::Point], places: usize) -> Value {
@@ -148,7 +153,7 @@ impl Sheet {
         };
         let value = json!({
             "r": graph.runs, "l": lines, "b": graph.better, "u": graph.unit,
-            "s": graph.share, "d": graph.per_unit, "q": graph.quiet,
+            "s": graph.share, "d": graph.per_unit, "q": graph.quiet, "c": graph.counted,
             "f": factors(&whole, places), "g": per_unit,
         });
         self.graphs.insert(graph.id.clone(), value);
@@ -192,12 +197,14 @@ impl Sheet {
         for (name, list) in &self.runs {
             let rows: Vec<Value> = list
                 .iter()
-                .zip(visits(list))
+                .zip(visits(list, false))
                 .map(|(run, visit)| {
                     if let Some((number, title)) = pulls.get(&run.sha) {
                         named.insert(&run.sha, json!([number, title]));
                     }
-                    json!([run.at, run.place, run.sha, run.units, run.note, visit])
+                    json!([
+                        run.at, run.place, run.sha, run.units, run.note, visit, run.way
+                    ])
                 })
                 .collect();
             runs.insert(name.clone(), rows.into());
@@ -234,4 +241,4 @@ pub(crate) fn settings(places: bool) -> String {
 }
 
 /// What the switch does, in the page.
-pub(crate) const SCALE_NOTE: &str = "The nightly game changes place almost every day, and each place costs something else. \"Same scale for all places\" gives each place one factor, taken from places played right after each other and from places played again, so that the line goes on through a change of place. It is a rough guide: read the direction, not the exact percent. The numbers are then those of the latest place. Without it, the line breaks where the place or the size of the game changes. The percent beside a number always compares games on the latest place only.";
+pub(crate) const SCALE_NOTE: &str = "The nightly game changes place almost every day, and each place costs something else. \"Same scale for all places\" gives each place one factor, taken from places played right after each other and from places played again, so that the line goes on through a change of place. It is a rough guide: read the direction, not the exact percent. The numbers are then those of the latest place. Without it, the line breaks where the place or the size of the game changes. A line of instructions always breaks on 27 December, when the 20 counted ticks were spread over 210 instead of lying side by side. The percent beside a number always compares games on the latest place only.";

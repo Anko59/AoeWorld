@@ -38,7 +38,7 @@ const EMPTY: f64 = 20.0;
 /// The jumps of a line between two commits of one visit to a place: where,
 /// and by how many percent. Only the largest of neighbouring ones counts.
 pub(crate) fn steps(runs: &[Run], values: &[Option<f64>], least: f64) -> Vec<(usize, usize, f64)> {
-    let visit = visits(runs);
+    let visit = visits(runs, true);
     let known: Vec<(usize, f64)> = values
         .iter()
         .enumerate()
@@ -179,8 +179,8 @@ fn passed(site: &Site) -> Vec<Point> {
 }
 
 /// The points of a line for [`scale::moved`]: each with its visit in place of its place.
-fn visited(runs: &[Run], values: &[Option<f64>]) -> Vec<Placed> {
-    let runs: Vec<Run> = visits(runs)
+fn visited(runs: &[Run], values: &[Option<f64>], counted: bool) -> Vec<Placed> {
+    let runs: Vec<Run> = visits(runs, counted)
         .into_iter()
         .zip(runs)
         .map(|(visit, run)| Run {
@@ -194,13 +194,21 @@ fn visited(runs: &[Run], values: &[Option<f64>]) -> Vec<Placed> {
 /// The server's work for one unit on the latest place, against the first games there.
 fn work_now(site: &Site, runs: &[Run], values: &[Option<f64>]) -> Option<String> {
     let place = |run: &Run| Some(site.stretches.get(run.place?)?.place.as_str());
-    let all = visited(runs, values);
+    let all = visited(runs, values, true);
     let last = all.last()?.place;
     let mine: Vec<Placed> = all.into_iter().filter(|p| p.place == last).collect();
     let from = moment(&crate::ci_report::calendar::iso(mine[0].at), false);
     // Of the last game that was counted: a newer one may be on another place already.
     let counted = values.iter().rposition(Option::is_some)?;
     let place = escape(place(&runs[counted])?);
+    let first = |run: &Run| epoch_seconds(&run.at) == Some(mine[0].at);
+    let before = runs.iter().position(first)?;
+    let before = runs[..before].iter().rev().find_map(|run| run.way);
+    if mine.len() < FEW && before.is_some_and(|way| runs[counted].way != Some(way)) {
+        return Some(format!(
+            "The server's work is counted another way since {from}, so it does not compare with the days before"
+        ));
+    }
     if mine.len() < FEW {
         return Some(format!(
             "The late game is on {place} since {from}, so the server's work does not compare with the days before"
@@ -226,7 +234,7 @@ fn movers(site: &Site, runs: &[Run], rows: &[&Row]) -> String {
             continue;
         };
         let values: Vec<_> = rows.iter().map(|r| number(r, &t.path)).collect();
-        let week: Vec<Placed> = visited(runs, &values)
+        let week: Vec<Placed> = visited(runs, &values, game::counted(&t.path))
             .into_iter()
             .filter(|p| p.at >= newest - 7 * DAY)
             .collect();
@@ -321,7 +329,7 @@ pub(crate) fn today(site: &Site, sheet: &mut Sheet) -> (String, String) {
     html.push_str(&sheet.figure(hero(
         "speed",
         "Speed: server work for one unit",
-        "late game, as measured; the line breaks where the place or the size of the game changes",
+        "late game, as measured; the line breaks where the place, the size of the game or the way of counting changes",
         "instructions a tick",
         Some("lower"),
         "late",
@@ -429,7 +437,7 @@ pub(crate) fn today(site: &Site, sheet: &mut Sheet) -> (String, String) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Run, steps};
+    use super::{Run, steps, visits};
 
     fn runs(places: &[usize]) -> Vec<Run> {
         let run = |place: &usize| Run {
@@ -459,6 +467,18 @@ mod tests {
         }
         let values = [100.0, 100.0, 100.0, 100.0, 300.0, 300.0, 300.0, 300.0];
         assert!(steps(&games, &values.map(Some), 4.0).is_empty());
+    }
+
+    #[test]
+    fn another_way_of_counting_is_no_step_and_breaks_counts_only() {
+        let mut games = runs(&[0; 8]);
+        for (n, run) in games.iter_mut().enumerate() {
+            run.way = Some(if n < 4 { 0 } else { 210 });
+        }
+        let values = [100.0, 100.0, 100.0, 100.0, 130.0, 130.0, 130.0, 130.0];
+        assert!(steps(&games, &values.map(Some), 4.0).is_empty());
+        assert_eq!(visits(&games, true), [0, 0, 0, 0, 1, 1, 1, 1]);
+        assert_eq!(visits(&games, false), [0; 8]);
     }
 
     #[test]
