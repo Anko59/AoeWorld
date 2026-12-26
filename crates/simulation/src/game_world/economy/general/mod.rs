@@ -16,6 +16,9 @@ pub use status::{GeneralStatus, SquadKind, SquadStatus};
 #[cfg(test)]
 #[path = "tests/head_to_head.rs"]
 mod head_to_head_tests;
+#[cfg(test)]
+#[path = "tests/soldiers.rs"]
+mod soldiers_tests;
 mod stances;
 mod survey;
 use stances::StanceOverride;
@@ -86,31 +89,17 @@ pub(crate) struct Manager {
     pub retreats: u64,
     pub appearance_changes: IdTree,
 }
-pub(super) fn role(kind: UnitKind) -> Option<usize> {
-    Some(match kind {
-        UnitKind::Militia
-        | UnitKind::ManAtArms
-        | UnitKind::LongSwordsman
-        | UnitKind::Spearman
-        | UnitKind::Pikeman
-        | UnitKind::TwoHandedSwordsman
-        | UnitKind::Champion
-        | UnitKind::Halberdier => 0,
-        UnitKind::Archer
-        | UnitKind::Crossbowman
-        | UnitKind::Arbalester
-        | UnitKind::Skirmisher
-        | UnitKind::EliteSkirmisher
-        | UnitKind::HandCannoneer
-        | UnitKind::CavalryArcher
-        | UnitKind::HeavyCavalryArcher => 1,
-        UnitKind::Knight
-        | UnitKind::Cavalier
-        | UnitKind::Paladin
-        | UnitKind::CamelRider
-        | UnitKind::HeavyCamelRider => 2,
-        kind if kind.is_siege() => 3,
-        UnitKind::Scout | UnitKind::LightCavalry | UnitKind::Hussar => 4,
+/// The arm a unit serves in, by the class the game data gives it: infantry, archers, cavalry,
+/// siege or scouts. `None` for whoever is no land soldier.
+const fn arm_of_class(class: i16) -> Option<usize> {
+    Some(match class {
+        6 => 0,
+        // Foot archers, mounted gunners, mounted archers and hand cannoneers.
+        0 | 23 | 36 | 44 => 1,
+        12 => 2,
+        // Siege weapons, petards, packed and unpacked trebuchets, scorpions.
+        13 | 35 | 51 | 54 | 55 => 3,
+        47 => 4,
         _ => return None,
     })
 }
@@ -124,6 +113,20 @@ pub(super) fn distance(a: WorldPosition, b: WorldPosition) -> i64 {
     x * x + y * y
 }
 impl GameWorld {
+    /// The arm `player`'s `kind` serves in, and so whether it is a soldier: the one answer for
+    /// built-in and imported units.
+    pub(crate) fn soldier_role(&self, player: PlayerId, kind: UnitKind) -> Option<usize> {
+        // The Scout's own upgrades are cavalry by class and go on as scouts.
+        if matches!(kind, UnitKind::LightCavalry | UnitKind::Hussar) {
+            return Some(4);
+        }
+        let class = kind.built_in_class().or_else(|| {
+            self.imported_unit_stats(player, kind)
+                .map(|row| row.unit_class)
+        })?;
+        arm_of_class(class)
+    }
+
     pub(crate) fn register_general(&mut self, id: EntityId) {
         let Some(u) = self.unit(id) else { return };
         let castle = self
@@ -286,7 +289,7 @@ impl GameWorld {
     }
     pub(crate) fn claim_general_unit(&mut self, g: EntityId, u: GameUnit) {
         if self.vassal_controller(u.id).is_some()
-            || role(u.kind).is_none()
+            || self.soldier_role(u.player, u.kind).is_none()
             || u.hp == 0
             || self.embarked(u.id)
             || self.economy.generals.controlled.contains_key(&u.id)
@@ -295,11 +298,15 @@ impl GameWorld {
         }
 
         let mut promotion = None;
-        if let Some(a) = self.economy.generals.armies.get_mut(&g)
-            && a.members.len() + a.pending.len() < GENERAL_ARMY_LIMIT
-            && a.room_for(u.kind)
+        let room = self.economy.generals.armies.get(&g).is_some_and(|a| {
+            a.members.len() + a.pending.len() < GENERAL_ARMY_LIMIT
+                && self.army_has_room(a, u.player, u.kind)
+        });
+        if room
+            && let Some(arm) = self.squad_arm(u.player, u.kind)
+            && let Some(a) = self.economy.generals.armies.get_mut(&g)
         {
-            promotion = a.assign_squad(u.id, u.kind);
+            promotion = a.assign_squad(u.id, arm);
             a.members.insert(u.id);
             self.economy.generals.controlled.insert(u.id, g);
         }
