@@ -118,8 +118,18 @@ behind `dev` use ([local gates](local-gates.md)), removes `target/*/incremental`
 while another session builds. The source export remains for inspection and is
 replaced on the next build.
 
-The first build takes a few minutes. If it fails (Docker down), PreToolUse fails
-closed: every shell and edit call is refused until a person runs
+Hooks and light gates take any kept judge with the rules of `origin/dev`
+(`crates/harness`, `gates`, `make`, the launcher), so a commit that only changes
+the game compiles nothing for them; `exec` commands want the judge of that very
+commit. When one has to be built, one crate at a time, the call does so only in
+a calm moment. The newest kept judge stands in while the owner plays (a file
+`quiet` in `aoe-agent-hook/` contains `OWNER-IS-PLAYING`), less than 5000 MB of
+memory are free, another call is building, or a build failed within the last 30
+minutes. It is linked under the missing judge's name, where checkouts with an
+older launcher find it. `harness.sh build` always builds.
+
+The first build takes a few minutes. If it fails (Docker down) and no judge is
+kept, PreToolUse fails closed: every shell and edit call is refused until a person runs
 `.agents/hooks/harness.sh build` in a terminal. Other events only report.
 
 ## Events
