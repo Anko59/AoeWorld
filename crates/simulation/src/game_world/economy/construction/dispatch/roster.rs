@@ -3,9 +3,11 @@
 //! those a site of the pass could take are read: most waiting sites have nobody
 //! to hire, and used to learn it from a look at every villager of the realm.
 use super::*;
+use aoe_core::{ChunkCoord, SPATIAL_CHUNK_TILES};
 
 /// Side of a roster square, in tiles.
 const SQUARE_TILES: i32 = 16;
+const _: () = assert!(SPATIAL_CHUNK_TILES == 2 * SQUARE_TILES);
 
 type Square = (i32, i32);
 
@@ -43,13 +45,16 @@ pub(super) struct Vacancy {
     pub(super) jobless_only: bool,
 }
 
-/// Which villagers of a realm its sites of one pass could take.
+/// A chunk can serve several sites. Ordinary sites take villagers from
+/// particular squares, works take only those the Steward can spare.
 #[derive(Default)]
 struct Wanted {
-    /// A Vassal's works asks. It takes only whom a Steward can spare.
-    spare: bool,
-    /// The squares in reach of the other sites, which take anybody there.
-    squares: BTreeSet<Square>,
+    works: bool,
+    ordinary: u8,
+}
+
+fn square_bit((x, y): Square) -> u8 {
+    1 << (2 * (y & 1) + (x & 1))
 }
 
 #[derive(Default)]
@@ -102,24 +107,17 @@ impl Roster {
 impl GameWorld {
     /// The rosters of the realms with a site among `sites` short of builders.
     pub(super) fn hiring_rosters(&self, sites: &[EntityId]) -> BTreeMap<PlayerId, Roster> {
-        let mut realms = BTreeMap::<PlayerId, (bool, Wanted)>::new();
+        let mut realms = BTreeMap::<PlayerId, (bool, Vec<(TileRect, bool)>)>::new();
         for b in sites.iter().filter_map(|&id| self.building(id)) {
             let (short, wanted) = realms.entry(b.player).or_default();
             let assigned = self.economy.builders.assigned_count(b.id);
             *short |= assigned < self.automatic_builder_limit(&b);
-            if self.economy.dispatch.is_works(b.id) {
-                wanted.spare = true;
-            } else {
-                let (low, high) = corners(self.reach_area(b.footprint, AUTOMATIC_REACH));
-                for x in low.0..=high.0 {
-                    wanted.squares.extend((low.1..=high.1).map(|y| (x, y)));
-                }
-            }
+            wanted.push((b.footprint, self.economy.dispatch.is_works(b.id)));
         }
         realms.retain(|_, (short, _)| *short);
         let hiring: Vec<_> = realms.into_iter().collect();
-        let read = parallel::par_map_each(&hiring, |(player, (_, wanted))| {
-            self.read_roster(*player, Some(wanted))
+        let read = parallel::par_map_each(&hiring, |(player, (_, sites))| {
+            self.read_roster(*player, sites)
         });
         let players = hiring.into_iter().map(|(player, _)| player);
         players.zip(read).collect()
@@ -127,36 +125,67 @@ impl GameWorld {
 
     /// Every villager of the realm that is free to be hired.
     pub(super) fn hiring_roster(&self, player: PlayerId) -> Roster {
-        self.read_roster(player, None)
-    }
-
-    fn read_roster(&self, player: PlayerId, wanted: Option<&Wanted>) -> Roster {
         let mut roster = Roster::default();
-        let villagers = self.economy.villagers.get(&player);
-        for &id in villagers.into_iter().flatten() {
-            if wanted.is_none_or(|wanted| self.is_wanted(id, wanted))
-                && let Some(applicant) = self.applicant(player, id)
-            {
+        for &id in self.economy.villagers.get(&player).into_iter().flatten() {
+            if let Some(applicant) = self.applicant(player, id) {
                 roster.add(applicant);
             }
-        }
-        #[cfg(test)]
-        if wanted.is_some() {
-            roster.whole = Some(Box::new(self.hiring_roster(player)));
         }
         roster
     }
 
-    /// Asked first, for `applicant` costs many times as much. It leaves out
-    /// only villagers that `candidates_for` would refuse to every site of the
-    /// pass: whoever a Steward keeps is `works` only while `jobless`.
-    fn is_wanted(&self, id: EntityId, wanted: &Wanted) -> bool {
-        (wanted.spare && self.steward_can_spare(id))
-            || (!wanted.squares.is_empty()
-                && self.lookup.get(&id).is_some_and(|&index| {
-                    let at = self.units[index].state.position.tile_floor();
-                    wanted.squares.contains(&square(at))
-                }))
+    /// Read each spatial bucket in reach once. Overlapping sites share
+    /// applicants. The final choice still sorts by tier, distance and id.
+    fn read_roster(&self, player: PlayerId, sites: &[(TileRect, bool)]) -> Roster {
+        let mut chunks = BTreeMap::<ChunkCoord, Wanted>::new();
+        for &(footprint, works) in sites {
+            if works {
+                let origin = footprint.min;
+                let target = TileRect::from_xywh(origin.x, origin.y, 1, 1);
+                let area = self.reach_area(target, WORKS_REACH);
+                let side = SPATIAL_CHUNK_TILES;
+                for y in area.min.y / side..=(area.max.y - 1) / side {
+                    for x in area.min.x / side..=(area.max.x - 1) / side {
+                        chunks.entry(ChunkCoord { x, y }).or_default().works = true;
+                    }
+                }
+            } else {
+                let (low, high) = corners(self.reach_area(footprint, AUTOMATIC_REACH));
+                for x in low.0..=high.0 {
+                    for y in low.1..=high.1 {
+                        let chunk = ChunkCoord { x: x / 2, y: y / 2 };
+                        chunks.entry(chunk).or_default().ordinary |= square_bit((x, y));
+                    }
+                }
+            }
+        }
+        let mut roster = Roster::default();
+        for (chunk, wanted) in chunks {
+            let Some(ids) = self.chunks.get(&chunk) else {
+                continue;
+            };
+            for &id in ids {
+                if self.lookup.bucket_owner(id) != player {
+                    continue;
+                }
+                let unit = &self.units[self.lookup[&id]].state;
+                if unit.kind != UnitKind::Villager {
+                    continue;
+                }
+                let near = wanted.ordinary != 0
+                    && wanted.ordinary & square_bit(square(unit.position.tile_floor())) != 0;
+                if (near || (wanted.works && self.steward_can_spare(id)))
+                    && let Some(applicant) = self.applicant(player, id)
+                {
+                    roster.add(applicant);
+                }
+            }
+        }
+        #[cfg(test)]
+        {
+            roster.whole = Some(Box::new(self.hiring_roster(player)));
+        }
+        roster
     }
 
     fn applicant(&self, player: PlayerId, id: EntityId) -> Option<Applicant> {
@@ -258,14 +287,13 @@ impl GameWorld {
                 } else {
                     reach
                 };
+                if distance > (reach as u64).pow(2) || self.economy.builders.contains_key(&a.id) {
+                    return None;
+                }
                 let covered = a.steward.is_none_or(|steward| {
                     self.economy.steward_homes[&steward].covers(vacancy.footprint, 1)
                 });
-                // An earlier site of this pass may have hired it.
-                (distance <= (reach as u64).pow(2)
-                    && covered
-                    && !self.economy.builders.contains_key(&a.id))
-                .then_some((a.tier, distance, a.id))
+                covered.then_some((a.tier, distance, a.id))
             })
             .collect()
     }

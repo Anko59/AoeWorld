@@ -20,10 +20,31 @@ pub(crate) struct Dozes {
     fresh: Option<IdList>,
 }
 
+impl Dozes {
+    fn undoze(&mut self, id: EntityId, task: &GatherTask) {
+        if let Some(until) = self.walking.remove(id) {
+            self.until.remove(&(until, id));
+        }
+        if let Some(sleep) = task.sleep {
+            self.until.remove(&(sleep.until(), id));
+        }
+        if let Some(trip) = &task.remote {
+            self.until.remove(&(trip.due, id));
+        }
+        let target = task.target();
+        if let Some(ids) = self.by_target.get_mut(&target) {
+            ids.remove(&id);
+            if ids.is_empty() {
+                self.by_target.remove(&target);
+            }
+        }
+    }
+}
+
 impl Gatherers {
     pub(super) fn on_insert(&mut self, id: EntityId, old: Option<&GatherTask>) {
         match old {
-            Some(old) if !self.dozes.awake.contains(&id) => self.undoze(id, old.clone()),
+            Some(old) if !self.dozes.awake.contains(&id) => self.dozes.undoze(id, old),
             Some(_) => {}
             None => {
                 if let Some(fresh) = &mut self.dozes.fresh {
@@ -36,26 +57,7 @@ impl Gatherers {
 
     pub(super) fn on_remove(&mut self, id: EntityId, task: &GatherTask) {
         if !self.dozes.awake.remove(&id) {
-            self.undoze(id, task.clone());
-        }
-    }
-
-    fn undoze(&mut self, id: EntityId, task: GatherTask) {
-        if let Some(until) = self.dozes.walking.remove(id) {
-            self.dozes.until.remove(&(until, id));
-        }
-        if let Some(sleep) = task.sleep {
-            self.dozes.until.remove(&(sleep.until(), id));
-        }
-        if let Some(trip) = task.remote {
-            self.dozes.until.remove(&(trip.due, id));
-        }
-        let target = task.target();
-        if let Some(ids) = self.dozes.by_target.get_mut(&target) {
-            ids.remove(&id);
-            if ids.is_empty() {
-                self.dozes.by_target.remove(&target);
-            }
+            self.dozes.undoze(id, task);
         }
     }
 
@@ -92,20 +94,14 @@ impl Gatherers {
         if self.dozes.awake.contains(&id) {
             return;
         }
-        let Some(task) = self.get(&id).cloned() else {
-            return;
-        };
-        self.undoze(id, task);
-        self.dozes.awake.insert(id);
+        if let Some((task, dozes)) = self.sleeping_task(id) {
+            dozes.undoze(id, task);
+            dozes.awake.insert(id);
+        }
     }
 
     pub(crate) fn wake_target(&mut self, target: WorkTarget) {
-        let ids = self
-            .dozes
-            .by_target
-            .get(&target)
-            .cloned()
-            .unwrap_or_default();
+        let ids = self.dozes.by_target.remove(&target).unwrap_or_default();
         for id in ids {
             self.wake(id);
         }
@@ -213,26 +209,17 @@ impl GameWorld {
             self.economy.tick_work.gather_visits += dozing as usize;
             self.economy.tick_work.gather_slept += dozing as usize;
         }
-        for &id in changed {
+        let late = std::mem::take(&mut self.economy.late_changed);
+        for id in changed.iter().copied().chain(late) {
             self.wake_gatherer_event(id);
-            if let Some(unit) = self.unit(id) {
-                let (at, before) = (
-                    unit.position.tile_floor(),
-                    unit.previous_position.tile_floor(),
-                );
-                self.economy.gatherers.notify_walkers_at(at);
-                if before != at {
-                    self.economy.gatherers.notify_walkers_at(before);
-                }
-            }
-        }
-        for id in std::mem::take(&mut self.economy.late_changed) {
-            self.wake_gatherer_event(id);
-            if let Some(unit) = self.unit(id) {
-                let (at, before) = (
-                    unit.position.tile_floor(),
-                    unit.previous_position.tile_floor(),
-                );
+            // The event can change subscriptions. Only a walker near
+            // contact needs the positions of other units in the world.
+            if self.economy.gatherers.dozes.walking.has_contacts()
+                && let Some(&index) = self.lookup.get(&id)
+            {
+                let unit = &self.units[index].state;
+                let at = unit.position.tile_floor();
+                let before = unit.previous_position.tile_floor();
                 self.economy.gatherers.notify_walkers_at(at);
                 if before != at {
                     self.economy.gatherers.notify_walkers_at(before);

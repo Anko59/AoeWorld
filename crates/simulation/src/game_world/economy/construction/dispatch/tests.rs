@@ -92,7 +92,11 @@ fn hired(
     let works = world.economy.dispatch.is_works(site);
     let vacancy = Vacancy {
         footprint,
-        target: footprint,
+        target: if works {
+            TileRect::from_xywh(footprint.min.x, footprint.min.y, 1, 1)
+        } else {
+            footprint
+        },
         reach: if works { WORKS_REACH } else { AUTOMATIC_REACH },
         works,
         jobless_only,
@@ -202,4 +206,27 @@ fn realms_hire_the_same_crews_on_one_and_four_workers() {
             })
     };
     assert_eq!(run(1), run(4));
+}
+
+#[test]
+fn overlapping_works_read_their_neighbourhood_once_even_in_a_large_realm() {
+    let config = aoe_core::WorldConfig::new(1024, 1024, aoe_core::Seed(0)).unwrap();
+    let mut world = GameWorld::new(config).unwrap();
+    world.set_fog_disabled(true);
+    let [near, edge, far] =
+        [255, 384, 800].map(|x| world.spawn_villager(OWNER, at(x, 256)).unwrap());
+    world.spawn_villager(PlayerId(1), at(254, 256)).unwrap();
+    let plain = house(&mut world, OWNER, 252, 256);
+    let works = house(&mut world, OWNER, 256, 256);
+    world.economy.dispatch.sites.insert(plain, None);
+    world
+        .economy
+        .dispatch
+        .sites
+        .insert(works, Some(EntityId(9_999)));
+    let both = world.hiring_rosters(&[plain, works]);
+    assert_eq!(world.hiring_roster(OWNER).ids(), [near, edge, far]);
+    assert_eq!(both[&OWNER].ids(), [near, edge]);
+    assert_eq!(hired(&world, &both, plain, false), [near]);
+    assert_eq!(hired(&world, &both, works, false), [near, edge]);
 }
