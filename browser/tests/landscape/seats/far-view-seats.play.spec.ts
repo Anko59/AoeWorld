@@ -261,7 +261,7 @@ test("every manager card shows its whole text, clear of its bar", async ({
       return [first + i, seat, idle ? -1 : 0, idle, -1];
     }).flat();
   const seats = [
-    ...[1, 90, 91, 4060, 3900, 23, 0, 0, 1, 0],
+    ...[1, 90, 91, 4060, 3900, 19, 0, 0, 1, 0], // the longest name of a work
     ...[2, 6, 12, 3900, 4000, 12, 90, 80, 70, 60],
     ...[2, -1, 13, 4100, 4000, -1, 0, 0, 0, 0],
     ...[0, -1, 14, 3950, 4130, -1, 0, 0, 0, 0],
@@ -298,6 +298,9 @@ test("every manager card shows its whole text, clear of its bar", async ({
   await look({ zoom: 0.05 });
   const lone = page.locator(".steward-card", { hasText: "1138 workers" });
   await expect(lone.first()).toContainText("120 idle");
+  await expect(
+    page.locator(".steward-card", { hasText: "siege workshop" }),
+  ).toHaveCount(1);
   expect(await cut()).toEqual([]);
   await look({ zoom: 0.002 });
   await expect(page.locator(".manager-group")).toContainText(

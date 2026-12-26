@@ -23,7 +23,7 @@ export const managerRule = {
 };
 // Width and height in CSS px, the only place that sets them. The bar of jobs or
 // income has its own strip below the text.
-const CARDS = { Governor: [148, 46], Steward: [148, 46], General: [84, 38], Vassal: [100, 36] };
+const CARDS = { Governor: [148, 46], Steward: [148, 46], General: [84, 38], Vassal: [124, 36] };
 const rolesOf = group => Object.keys(CARDS).map(role => [role, group.members.filter(m => m.role === role).length]).filter(([, n]) => n);
 // What the seated Stewards of a group look after together: men, idle men and their jobs.
 export function crewOf(group) {
