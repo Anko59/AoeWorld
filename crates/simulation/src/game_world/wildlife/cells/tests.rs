@@ -134,14 +134,15 @@ fn foes_in_an_area_are_those_of_a_look_at_every_unit() {
         met
     };
     let start = walkers.map(|id| ChunkCoord::from_position(world.unit(id).unwrap().position));
-    for _ in 0..600 {
+    // A minute: they walk 0.9 tiles a second and at most 44 tiles.
+    for _ in 0..60 * world.config.tick_hz {
         world.advance();
         assert!(check(&world) > 0);
     }
     let end = walkers.map(|id| ChunkCoord::from_position(world.unit(id).unwrap().position));
     assert!(
         (0..3).all(|n| start[n] != end[n]),
-        "every walker changed chunk"
+        "every walker changed chunk: {start:?} to {end:?}"
     );
     let index = world.lookup[&walkers[0]];
     world.kill_unit(index);
