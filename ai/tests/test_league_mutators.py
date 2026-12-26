@@ -103,13 +103,17 @@ def test_ranked_games_leave_places_for_the_mutators_at_work(monkeypatch):
     assert not busy.room("game", check=True), "one place more, not two"
 
 
-def test_practice_leaves_the_last_place_to_a_ranked_game(monkeypatch):
+def test_practice_leaves_the_last_place_to_a_ranked_game(root, monkeypatch):
     monkeypatch.setattr(service, "free_memory", lambda: 9000)
-    busy, game = service.Service.__new__(service.Service), lambda purpose: (SimpleNamespace(spec={"purpose": purpose}), None)
+    busy, game = service.Service.__new__(service.Service), lambda purpose: (SimpleNamespace(spec={"purpose": purpose, "id": "m1-1"}), None)
     busy.builds = []
     for places, running, free in ((2, [], True), (2, ["practice"], False), (2, ["league"], True), (3, ["practice", "practice"], False), (1, [], True)):
         busy.workers, busy.games = places, [game(purpose) for purpose in running]
         assert busy.room("game", practice=True) == free and busy.room("game") == (len(running) < places)
+    store.set_control(kept=1)
+    for running, free in ((["league"], True), (["practice", "league"], False)):
+        busy.workers, busy.games = 5, [game(purpose) for purpose in running]
+        assert busy.room("game", practice=True) == free, "authors ask first: they would take every place that becomes free"
 
 
 def test_a_mutator_the_machine_killed_is_cut_off_not_blamed(root):

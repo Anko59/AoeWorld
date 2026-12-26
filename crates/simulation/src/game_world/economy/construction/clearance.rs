@@ -228,6 +228,18 @@ impl GameWorld {
         }
     }
 
+    /// The foundation or its crew is gone: whoever was stepping off it is free.
+    pub(in crate::game_world) fn stop_clearing(&mut self, kind: BuildingKind, footprint: TileRect) {
+        let Some(area) = kind.collision_rect(footprint, false) else {
+            return;
+        };
+        for unit in self.living_units_on_tiles(self.clamp_around(area)) {
+            if overlaps(area, &unit) {
+                self.rest_if_order_gone(unit.id);
+            }
+        }
+    }
+
     /// A builder found on its own foundation (it was pushed there) is set on
     /// the nearest free tile outside it, then approaches and works as usual.
     /// Returns whether it was moved (it then waits for the next tick).

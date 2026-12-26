@@ -6,8 +6,8 @@ use std::{
 };
 
 pub(crate) const MAX_NAVIGATION_CACHE_BYTES: usize = 128 * 1024 * 1024;
-/// Entries retained at once: a ground change scans them all, so the count,
-/// not only the bytes, is bounded.
+/// Entries retained at once: a ground change reads the ground of them all, so
+/// the count, not only the bytes, is bounded.
 pub(crate) const MAX_NAVIGATION_CACHE_ENTRIES: usize = 8_192;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -33,8 +33,8 @@ struct Entry {
     outcome: MovementOutcome,
     /// Planner work that produced the outcome from a fresh search.
     work: u32,
-    /// Ground the outcome depends on (`RoutePlanner::explored_area`).
-    area: TileRect,
+    /// Its place in `NavigationCache::grounds`.
+    slot: usize,
     bytes: usize,
     last_used: u64,
 }
@@ -59,6 +59,9 @@ pub(crate) struct NavigationCache {
     entries: BTreeMap<Key, Entry>,
     /// Same ordering as the old eviction scan, including saturated-clock ties.
     recency: BTreeSet<(u64, Key)>,
+    /// The ground each outcome depends on (`RoutePlanner::explored_area`), in
+    /// one row: every building placed and every tree felled reads them all.
+    grounds: Vec<(TileRect, Key)>,
     retained_bytes: usize,
     clock: u64,
     limit_bytes: usize,
@@ -96,6 +99,7 @@ impl NavigationCache {
             eviction_candidates: 0,
             entries: BTreeMap::new(),
             recency: BTreeSet::new(),
+            grounds: Vec::new(),
             retained_bytes: 0,
             clock: 0,
             limit_bytes,
@@ -152,10 +156,7 @@ impl NavigationCache {
             return;
         }
         self.clock = self.clock.saturating_add(1);
-        if let Some(previous) = self.entries.remove(&key) {
-            self.recency.remove(&(previous.last_used, key));
-            self.retained_bytes = self.retained_bytes.saturating_sub(previous.bytes);
-        }
+        self.remove(&key);
         while self.retained_bytes.saturating_add(bytes) > self.limit_bytes
             || self.entries.len() >= MAX_NAVIGATION_CACHE_ENTRIES
         {
@@ -163,12 +164,10 @@ impl NavigationCache {
             {
                 self.eviction_candidates += 1;
             }
-            let Some(eviction) = self.recency.pop_first().map(|(_, key)| key) else {
+            let Some(&(_, eviction)) = self.recency.first() else {
                 break;
             };
-            if let Some(removed) = self.entries.remove(&eviction) {
-                self.retained_bytes = self.retained_bytes.saturating_sub(removed.bytes);
-            }
+            self.remove(&eviction);
         }
         self.retained_bytes = self.retained_bytes.saturating_add(bytes);
         self.recency.insert((self.clock, key));
@@ -177,11 +176,27 @@ impl NavigationCache {
             Entry {
                 outcome,
                 work,
-                area,
+                slot: self.grounds.len(),
                 bytes,
                 last_used: self.clock,
             },
         );
+        self.grounds.push((area, key));
+    }
+
+    fn remove(&mut self, key: &Key) {
+        let Some(entry) = self.entries.remove(key) else {
+            return;
+        };
+        self.recency.remove(&(entry.last_used, *key));
+        self.retained_bytes = self.retained_bytes.saturating_sub(entry.bytes);
+        self.grounds.swap_remove(entry.slot);
+        // The last ground of the row took the free place.
+        if let Some((_, moved)) = self.grounds.get(entry.slot)
+            && let Some(moved) = self.entries.get_mut(moved)
+        {
+            moved.slot = entry.slot;
+        }
     }
 
     /// Drops the outcomes that depend on ground inside `changes`, in one scan.
@@ -194,30 +209,29 @@ impl NavigationCache {
                     && changed.min.y < area.max.y
             })
         };
-        self.drop_where(|_, entry| overlaps(&entry.area));
+        self.drop_where(|area, _| overlaps(area));
     }
 
     /// Drops the answers whose origin and destination `stale` names.
     pub(crate) fn forget(&mut self, stale: impl Fn(TileCoord, TileCoord) -> bool) {
-        self.drop_where(|key, _| stale(key.origin, key.destination));
+        self.drop_where(|_, key| stale(key.origin, key.destination));
     }
 
-    fn drop_where(&mut self, stale: impl Fn(&Key, &Entry) -> bool) {
-        let mut freed = 0;
-        self.entries.retain(|key, entry| {
-            let keep = !stale(key, entry);
-            if !keep {
-                freed += entry.bytes;
-                self.recency.remove(&(entry.last_used, *key));
-            }
-            keep
-        });
-        self.retained_bytes = self.retained_bytes.saturating_sub(freed);
+    fn drop_where(&mut self, stale: impl Fn(&TileRect, &Key) -> bool) {
+        let grounds = self.grounds.iter();
+        let dropped: Vec<Key> = grounds
+            .filter(|(area, key)| stale(area, key))
+            .map(|&(_, key)| key)
+            .collect();
+        for key in dropped {
+            self.remove(&key);
+        }
     }
 
     pub(crate) fn clear(&mut self) {
         self.entries.clear();
         self.recency.clear();
+        self.grounds.clear();
         self.retained_bytes = 0;
     }
 

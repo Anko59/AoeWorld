@@ -370,11 +370,12 @@ class Service:
     # ----- starting work --------------------------------------------------------------------
 
     def room(self, kind, practice=False, check=False):
-        """Whether one more may start. A build or an author's check may take one place more: none waits for a ranked game to end."""
+        """Whether one more may start. A build or a check may take one place more; practice leaves the last one."""
         if kind == "build" and self.builds:  # one compile at a time: each takes up to 3 GB
             return False
         used = len(self.games) + 2 * len(self.builds)
-        # Practice leaves the last place to a ranked game while none is played.
+        if practice and sum(g.spec["purpose"] == "practice" and not g.spec["id"].endswith("-check") for g, _ in self.games) >= max(1, store.control()["kept"]):
+            return False
         if practice and self.workers > 1 and not any(game.spec["purpose"] == "league" for game, _ in self.games):
             used += 1
         need = max(MIN_FREE_MB[kind], MIN_FREE_MB["extra"] if used >= SURE_PLACES else 0)

@@ -26,6 +26,8 @@ export function governorManager(data, label = '') {
     order: { text: data.order || 'own judgement', held: data.held, source: data.held || !data.order || data.order === 'own judgement' ? '' : 'from the King' },
     report: label ? { text: label } : null,
     under, go: first ? { building: first.id } : undefined,
+    count: { n: seated.length, max: Math.max(data.capacity, seated.length), what: 'Stewards' },
+    give: 'governor-found-town', superior: { role: 'King', name: 'King', sub: 'you' },
   };
 }
 
