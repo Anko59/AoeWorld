@@ -83,3 +83,10 @@ pub(crate) fn render(site: &Site) -> Vec<(String, String)> {
     }
     pages
 }
+
+/// Leaves out the day that is not over yet: just after midnight its figures are one push or none.
+pub(crate) fn whole_days<K: AsRef<str> + Ord, V>(days: &mut BTreeMap<K, V>, now: &str) {
+    if days.len() > 1 {
+        days.retain(|day, _| !now.starts_with(day.as_ref()));
+    }
+}

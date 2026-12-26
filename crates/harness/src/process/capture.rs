@@ -24,6 +24,8 @@ pub(crate) struct Captured {
     pub(crate) stdout: Vec<u8>,
     pub(crate) stderr: Vec<u8>,
     pub(crate) truncated: bool,
+    /// The failed tests of the whole output, also of what the tails dropped.
+    pub(crate) failed: failed_tests::FailedTests,
     pub(crate) duration: Duration,
 }
 
@@ -77,6 +79,7 @@ pub(crate) fn explicit_command(
 struct Pipe<R> {
     reader: R,
     log: BoundedLog,
+    failed: failed_tests::FailedTests,
     eof: bool,
 }
 
@@ -93,6 +96,7 @@ impl<R: Read + std::os::fd::AsFd> Pipe<R> {
         Ok(Self {
             reader,
             log: BoundedLog::new(),
+            failed: Default::default(),
             eof: false,
         })
     }
@@ -119,6 +123,7 @@ impl<R: Read + std::os::fd::AsFd> Pipe<R> {
                         file.write_all(&buffer[..amount])?;
                     }
                     self.log.push(&buffer[..amount]);
+                    self.failed.push(&buffer[..amount]);
                 }
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => break,
                 Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
@@ -214,6 +219,7 @@ fn capture_once<W: Write>(
         stdout: Vec::new(),
         stderr: Vec::new(),
         truncated: false,
+        failed: Default::default(),
         duration: started.elapsed(),
     };
     if let Err(error) = crate::jobs::guard::prepare_child(&mut command) {
@@ -344,6 +350,7 @@ fn capture_once<W: Write>(
             stdout: stdout.log.bytes.into_iter().collect(),
             stderr: stderr.log.bytes.into_iter().collect(),
             truncated,
+            failed: stderr.failed.merge(stdout.failed),
             duration: started.elapsed(),
         }
     }

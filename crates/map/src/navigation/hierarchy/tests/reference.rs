@@ -211,6 +211,51 @@ fn unpaid_march_depends_on_diagonal_side_tiles() {
 }
 
 #[test]
+fn closed_ground_checks_only_the_unissued_march_including_its_corners() {
+    use crate::navigation::long_routes_tests::flat_terrain_with_water_wall;
+    use crate::{RoutePlanner, RoutePlannerPoll};
+    let generator = flat_terrain_with_water_wall(64, 32, 46);
+    let answers = crate::PortalAnswers::default();
+    let terrain = Army(&generator, &answers, 100);
+    let overlay = ResourceOverlay::default();
+    for (from, to) in [(2, 58), (58, 2)] {
+        let mut planner = RoutePlanner::new(
+            TileCoord::new(5, from),
+            TileCoord::new(5, to),
+            crate::MAX_ROUTE_PLANNER_WORK,
+        );
+        assert!(matches!(
+            planner.poll(&terrain, &overlay, 8192, &|| false),
+            RoutePlannerPoll::Path(_)
+        ));
+        for ahead in [false, true] {
+            if ahead {
+                planner.plan_ahead(&terrain, &overlay, 8192, &|| false);
+            }
+            // Read the paid steps without granting a single new one.
+            let mut copy = planner.clone();
+            let RoutePlannerPoll::Path(tail) = copy.poll(&terrain, &overlay, 0, &|| false) else {
+                panic!("expected an unissued segment")
+            };
+            let bounds = planner.planned_steps_area().unwrap();
+            for y in 0..64 {
+                for x in 2..9 {
+                    let area = aoe_core::TileRect::from_xywh(x, y, 2, 1);
+                    let padded = aoe_core::TileRect::from_xywh(x - 1, y - 1, 4, 3);
+                    let near =
+                        bounds.contains(area.min) || bounds.contains(TileCoord::new(x + 1, y));
+                    assert_eq!(
+                        near && planner.touches(area),
+                        tail.tiles.iter().any(|&at| padded.contains(at)),
+                        "{from} to {to}, ahead {ahead}, {area:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn march_retains_a_detour_even_at_one_step_per_poll() {
     use crate::navigation::long_routes_tests::flat_terrain_with_water_wall;
     use crate::{RoutePlanner, RoutePlannerPoll};

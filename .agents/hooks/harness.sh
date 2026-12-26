@@ -75,11 +75,12 @@ kept_judge() {
     break
   done
 }
-# No moment to compile: the owner plays (the file `quiet` beside the judges says
-# so), less than 5000 MB are free, a build failed in the last half hour, or
-# another call is building, whose judge a ship or a review waits for.
+# No moment to compile: the owner plays (the file AOE_QUIET_FILE names, or else
+# ~/.config/aoeworld/quiet, says so), less than 5000 MB are free, a build failed
+# in the last half hour, or another call is building, whose judge a ship or a
+# review waits for.
 busy() {
-  grep -qs OWNER-IS-PLAYING "$judges/quiet" && return 0
+  grep -qs OWNER-IS-PLAYING "${AOE_QUIET_FILE:-${HOME:-}/.config/aoeworld/quiet}" && return 0
   free=$(awk '/^MemAvailable/ { print int($2 / 1024) }' /proc/meminfo 2>/dev/null)
   [ "${free:-5000}" -lt 5000 ] && return 0
   [ -n "$(find "$judges/build-failed" -mmin -30 2>/dev/null)" ] && return 0

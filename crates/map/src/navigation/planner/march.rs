@@ -10,6 +10,9 @@ use std::collections::BinaryHeap;
 
 #[path = "march/roads.rs"]
 mod roads;
+#[path = "march/tests.rs"]
+#[cfg(test)]
+mod tests;
 pub(super) use roads::RoadAnswer;
 pub use roads::RoadWay;
 
@@ -306,16 +309,26 @@ impl RoutePlanner {
             self.guidance.pop_front();
         }
         let destination = self.effective_destination();
-        let roads = self.guidance.is_empty() && terrain.roads_near(from, destination);
+        let nearby = self.guidance.is_empty() && terrain.roads_near(from, destination);
         // The answer reads roads beside the way: it is this order's own.
-        self.corridor_used |= roads;
+        self.corridor_used |= nearby;
+        // A road cannot join separate shores. Leave it to the corridor
+        // to find the reachable end. Unknown ground and lands joined by
+        // a bridge still get the ordinary road comparison.
+        let roads = nearby && !generator.lands_apart(overlay, from, destination);
         let graph = (answers, tick, generator);
-        if roads
-            && !self.road_pending
-            && self.take_road(graph, &ground, heuristic(from, destination))?
-                == roads::Choice::Unproved
-        {
-            return Ok(());
+        let mut rejected = None;
+        if !roads {
+            self.road.kept = None;
+        } else if !self.road_pending {
+            let walk = heuristic(from, destination);
+            // A price kept across polls may have read different ground.
+            let fresh = self.road.kept.is_none() && destination == self.destination;
+            match self.take_road(graph, &ground, walk)? {
+                roads::Choice::Unproved => return Ok(()),
+                roads::Choice::Left => rejected = fresh.then_some(walk),
+                roads::Choice::Taken => {}
+            }
         }
         let direct = if self.road_pending {
             None
@@ -373,8 +386,12 @@ impl RoutePlanner {
                 // where it leads aside. Portals lie off the shortest line,
                 // so a road must beat this way clearly.
                 let mut plain = None;
-                if roads && !limited && end == self.destination {
-                    let walk = roads::length(from, &corridor) * 17 / 20;
+                // The cheapest road just lost to the straight walk on
+                // this same ground. Ask again only for a looser price.
+                let detour = (roads && !limited && end == self.destination)
+                    .then(|| roads::length(from, &corridor) * 17 / 20)
+                    .filter(|&walk| rejected.is_none_or(|first| walk > first));
+                if let Some(walk) = detour {
                     let around = self.guidance.clone();
                     match self.take_road(graph, &ground, walk)? {
                         roads::Choice::Unproved => {
