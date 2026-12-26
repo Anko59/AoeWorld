@@ -3,6 +3,8 @@
 const SVG = 'http://www.w3.org/2000/svg';
 const DAY = 86400000;
 const EDGE = 3;
+// Fewer games than this on a new place say nothing about a change.
+const FEW = 4;
 const block = document.getElementById('points');
 const data = block ? JSON.parse(block.textContent) : { graphs: {}, runs: {}, places: [], pulls: {} };
 const form = document.querySelector('.settings');
@@ -52,18 +54,20 @@ function points(graph, line, scaled) {
     const measured = perUnit ? (raw * 1000) / run[3] : raw;
     const factor = run[1] === null ? null : factors?.[run[1]];
     const value = scaled && factor ? measured * factor[0] : measured;
-    // A line goes on through a change of place only on one scale.
-    const part = run[1] === null || !factors ? (run[1] ?? 0) : scaled ? `g${factor?.[1]}` : run[1];
-    out.push({ run, measured, value, part, group: factor?.[1] ?? 0 });
+    // A line goes on through another place or size of the game only on one scale.
+    out.push({ run, measured, value, part: scaled && factor ? `g${factor[1]}` : run[5] });
   });
   return out;
 }
 
-/** The middle of the last games against the middle of the first, on one scale. */
+/** The middle of the last games against the middle of the first, on the latest place only. */
 function moved(graph) {
-  const hasPlaces = (data.runs[graph.r] ?? []).some((run) => run[1] !== null);
-  if (graph.q || (hasPlaces && !(choice.unit && graph.d ? graph.g : graph.f))) return null;
-  const list = points(graph, graph.l[0], true).filter((point) => point.group === 0);
+  const all = points(graph, graph.l[0], false);
+  const { run } = all.at(-1);
+  const place = data.places[run[1]];
+  const list = all.filter((point) => point.run[5] === run[5]);
+  if (graph.q) return null;
+  if (place && list.length < FEW && list.length < all.length) return { place, since: date(list[0].run.time) };
   if (list.length < 2) return null;
   const edge = Math.min(EDGE, list.length >> 1);
   const first = median(list.slice(0, edge).map((p) => p.value));
@@ -71,8 +75,8 @@ function moved(graph) {
   const since = date(list[0].run.time);
   // A share moves by points: from 50% to 60% is 10 points, not 20%.
   const points100 = graph.s ? (last - first) / 10 : graph.u.startsWith('%') ? last - first : null;
-  if (points100 !== null) return { amount: points100, unit: ' points', since };
-  return first > 0 ? { amount: (last / first - 1) * 100, unit: '%', since } : null;
+  if (points100 !== null) return { amount: points100, unit: ' points', since, place };
+  return first > 0 ? { amount: (last / first - 1) * 100, unit: '%', since, place } : null;
 }
 
 function steps(low, high) {
@@ -92,7 +96,7 @@ function draw(figure) {
   const width = Math.round(plot.clientWidth);
   const height = Math.round(plot.clientHeight);
   if (!graph || !width || !height) return;
-  const scaled = graph.a || choice.scale;
+  const scaled = choice.scale;
   const lines = graph.l.map((line) => ({ name: line.n, points: points(graph, line, scaled) }));
   const all = lines.flatMap((line) => line.points);
   const now = figure.querySelector('.now');
@@ -104,7 +108,9 @@ function draw(figure) {
     const side = size === '0' || !graph.b || graph.b === 'neither' ? '' : change.amount < 0 === (graph.b === 'lower') ? 'good' : 'bad';
     words.className = `moved ${side}`;
     const amount = size === '0' ? 'no change' : `${change?.amount > 0 ? '+' : '−'}${size}${change?.unit}`;
-    words.textContent = change ? `${amount} since ${change.since}${side ? `, ${side === 'good' ? 'better' : 'worse'}` : ''}` : '';
+    const where = change?.place ? ` on ${change.place}` : '';
+    if (change?.unit) words.textContent = `${amount}${where} since ${change.since}${side ? `, ${side === 'good' ? 'better' : 'worse'}` : ''}`;
+    else words.textContent = change ? `${change.place} since ${change.since}: too new to compare` : '';
   }
   const placed = all.some((point) => point.run[1] !== null);
   const remarks = [];
@@ -145,19 +151,22 @@ function draw(figure) {
     before = label;
   }
   if (placed) {
-    // Where the game moved: a thin line, and the place's name where it fits.
+    // Where the place or the size of the game changed: a thin line and the new
+    // place's name. The newest is always named, an older one where it fits.
     const visits = [];
-    for (const point of lines[0].points) {
-      if (visits.at(-1)?.place !== point.run[1]) visits.push({ place: point.run[1], from: point.run.time });
-      visits.at(-1).to = point.run.time;
+    for (const { run } of lines[0].points) {
+      const last = visits.at(-1);
+      if (last?.visit === run[5]) continue;
+      const name = data.places[run[1]] ?? '';
+      visits.push({ visit: run[5], at: x(run.time), place: run[1], name: last && last.place === run[1] && run[3] ? `${name}, ${show(run[3])} units` : name });
     }
-    const next = (index) => (visits[index + 1] ? x(visits[index + 1].from) : width);
-    const fits = visits.map((visit, index) => next(index) - x(visit.from) > (data.places[visit.place]?.length ?? Infinity) * 6 + 6);
-    const named = fits.filter(Boolean).length * 2 > visits.length;
-    visits.forEach((visit, index) => {
-      const at = x(visit.from);
-      if (index) svg.append(make('line', { class: 'move', x1: at, x2: at, y1: 14, y2: height - 22 }));
-      if (named && fits[index]) svg.append(make('text', { class: 'place', x: at + 3, y: 10 }, data.places[visit.place]));
+    let free = width;
+    visits.reverse().forEach(({ at, name }, index) => {
+      const long = name.length * 6 + 6;
+      const from = index ? at + 3 : Math.max(0, Math.min(at + 3, width - long));
+      if (index < visits.length - 1) svg.append(make('line', { class: 'move', x1: at, x2: at, y1: 14, y2: height - 22 }));
+      if (name && from + long <= free) svg.append(make('text', { class: 'place', x: from, y: 10 }, name));
+      free = Math.min(free, from + long <= free ? from : at);
     });
   }
   lines.forEach((line, index) => {

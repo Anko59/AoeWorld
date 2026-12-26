@@ -143,37 +143,43 @@ pub(crate) fn factors(points: &[Point]) -> Option<BTreeMap<usize, Factor>> {
     )
 }
 
-/// Where the points of the latest group start and end on one scale: the middle
-/// of the first [`EDGE`] games and of the last ones.
-pub(crate) fn ends(points: &[Point]) -> Option<(f64, f64)> {
-    let factors = factors(points)?;
-    let scaled: Vec<f64> = points
-        .iter()
-        .filter_map(|p| factors.get(&p.place).map(|f| (f, p.value)))
-        .filter(|(f, _)| f.group == 0)
-        .map(|(f, value)| f.by * value)
-        .collect();
-    let edge = EDGE.min(scaled.len());
-    let first = median(scaled[..edge].to_vec());
-    let last = median(scaled[scaled.len() - edge..].to_vec());
-    (first > 0.0).then_some((first, last))
+/// How a number moved inside the visits of `points`, which are in time order and
+/// carry their visit as the place: the middle of the last games of each visit
+/// against the middle of its first ones, over all visits. What happened from one
+/// visit to the next is left out, since those games do not compare.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Moved {
+    /// The first level.
+    pub(crate) first: f64,
+    /// The changes multiplied: 1.1 is 10% more.
+    pub(crate) by: f64,
+    /// The changes added up.
+    pub(crate) sum: f64,
 }
 
-/// When the latest group starts: what [`change`] covers.
-pub(crate) fn start(points: &[Point]) -> Option<i64> {
-    let factors = factors(points)?;
-    let linked = |p: &&Point| factors.get(&p.place).is_some_and(|f| f.group == 0);
-    points.iter().find(linked).map(|p| p.at)
-}
-
-/// The change between [`ends`] in percent.
-pub(crate) fn change(points: &[Point]) -> Option<f64> {
-    ends(points).map(|(first, last)| (last / first - 1.0) * 100.0)
+pub(crate) fn moved(points: &[Point]) -> Option<Moved> {
+    let mut found: Option<Moved> = None;
+    for visit in points.chunk_by(|a, b| a.place == b.place) {
+        let edge = EDGE.min(visit.len() / 2);
+        let middle = |games: &[Point]| median(games.iter().map(|p| p.value).collect());
+        let (first, last) = (middle(&visit[..edge]), middle(&visit[visit.len() - edge..]));
+        if edge == 0 || first <= 0.0 {
+            continue;
+        }
+        let all = found.get_or_insert(Moved {
+            first,
+            by: 1.0,
+            sum: 0.0,
+        });
+        all.by *= last / first;
+        all.sum += last - first;
+    }
+    found
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Point, change, factors, start};
+    use super::{Point, factors, median, moved};
 
     const HOUR: i64 = 3600;
     const DAY: i64 = 24 * HOUR;
@@ -193,6 +199,13 @@ mod tests {
                 value: progress * size[place],
             })
             .collect()
+    }
+
+    /// The last game against the first, on one scale.
+    fn whole(points: &[Point]) -> f64 {
+        let factors = factors(points).unwrap();
+        let scaled = |p: &Point| p.value * factors[&p.place].by;
+        scaled(points.last().unwrap()) / scaled(&points[0])
     }
 
     fn near(a: f64, b: f64) -> bool {
@@ -228,7 +241,6 @@ mod tests {
             let scaled = p.value * factors[&p.place].by;
             assert!(near(scaled, 300.0 * progress), "{scaled} at {}", p.at);
         }
-        assert!(near(change(&points).unwrap() + 100.0, 50.0));
     }
 
     #[test]
@@ -247,10 +259,9 @@ mod tests {
             ],
             &size,
         );
-        let change = change(&points).unwrap();
-        assert!((-60.0..-30.0).contains(&change), "{change}");
-        let once = &points[..12];
-        assert!(super::change(once).unwrap().abs() < 1.0);
+        let all = whole(&points);
+        assert!((0.4..0.7).contains(&all), "{all}");
+        assert!(near(whole(&points[..12]), 1.0));
     }
 
     #[test]
@@ -261,7 +272,6 @@ mod tests {
         );
         let factors = factors(&points).unwrap();
         assert_eq!([0, 1, 2, 3].map(|p| factors[&p].group), [1, 1, 0, 0]);
-        assert_eq!(start(&points), Some(9 * DAY));
         // Each group is on the scale of its own latest place.
         assert!(near(factors[&3].by, 1.0) && near(factors[&2].by, 2.0));
         assert!(near(factors[&1].by, 1.0) && near(factors[&0].by, 2.05));
@@ -276,9 +286,27 @@ mod tests {
     #[test]
     fn a_zero_or_a_handful_has_no_common_scale() {
         let zero = played(&[(0, 0, 1.0), (1, 1, 0.0)], &[1000.0, 50.0]);
-        assert!(factors(&zero).is_none() && change(&zero).is_none());
+        assert!(factors(&zero).is_none());
         let few = played(&[(0, 0, 1.0), (1, 1, 1.0)], &[3.0, 12.0]);
         assert!(factors(&few).is_none());
         assert!(factors(&[]).is_none());
+    }
+
+    #[test]
+    fn a_number_moves_only_inside_a_visit() {
+        // 10% more on the first place, five times as much on the next, where it halves.
+        let point = |(at, (place, value)): (usize, (usize, f64))| Point {
+            at: at as i64 * HOUR,
+            place,
+            value,
+        };
+        let games = [(0, 100.0), (0, 110.0), (1, 500.0), (1, 250.0), (2, 9000.0)];
+        let points: Vec<Point> = games.into_iter().enumerate().map(point).collect();
+        let found = moved(&points).unwrap();
+        assert!(near(found.by, 0.55), "{found:?}");
+        assert!(near(found.first, 100.0) && near(found.sum, -240.0));
+        // One game on a place says nothing about a change.
+        assert_eq!(moved(&points[4..]), None);
+        assert_eq!(median(vec![3.0, 1.0]), 2.0);
     }
 }
