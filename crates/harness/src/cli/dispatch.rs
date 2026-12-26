@@ -71,9 +71,15 @@ pub(super) fn run(
         Command::BenchmarkNightlySummary { directory } => {
             game_score::stages::nightly::run_summary(&directory)?
         }
-        Command::BenchmarkReferenceData { freeze } => game_score::stages::reference::data(freeze)?,
+        Command::BenchmarkReferenceData { place, freeze } => {
+            game_score::stages::reference::data(&place, freeze)?
+        }
         Command::BenchmarkReference(options) => game_score::stages::reference::run(options)?,
         Command::NightArt { out } => game_score::stages::art::run(&out)?,
+        Command::NightMoments {
+            directory,
+            packages,
+        } => game_score::stages::notes::moments::run(&directory, &packages)?,
         Command::BenchmarkReferencePost => game_score::stages::reference::post()?,
         Command::BenchmarkPoolCheck => game_score::pool::check(&std::env::current_dir()?)?,
         Command::ScopeCheck { revision } => {
@@ -155,7 +161,7 @@ pub(super) fn run(
         Command::MatchBench(options) => perf_scale::match_bench::run(options)?,
         Command::GameScore(options) => game_score::run(options)?,
         Command::Fidelity(options) => game_score::fidelity::run(options)?,
-        Command::AiGames(options) => ai_games::run(options)?,
+        Command::AiGames(options) => ai_games::run(*options)?,
         Command::AiSeat { config } => ai_games::play_seat(config.as_deref())?,
         Command::BalanceMatch(options) => game_score::balance::run(options)?,
         Command::GameScorePr(options) => game_score::pr::run(options)?,

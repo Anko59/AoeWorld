@@ -10,6 +10,8 @@ const files = new URL(
   import.meta.url,
 );
 const site = "http://localhost:4173/";
+const CREDIT =
+  "Potential biome v0.2 by Tomislav Hengl (Zenodo 3526620), CC BY-SA 4.0";
 const types: Record<string, string> = {
   html: "text/html",
   js: "text/javascript",
@@ -215,6 +217,12 @@ test("the AI tournament page leaves out what nobody has and tells a final from t
   const player = film.locator("video");
   await expect(player).toHaveAttribute("poster", still);
   await expect(player).toHaveAttribute("preload", "none");
+  // The ground is made from open data: its makers stand under every film.
+  await expect(view.locator(".videos + .credit")).toContainText(CREDIT);
+  await expect(film.locator(".credit a", { hasText: "BY-SA" })).toHaveAttribute(
+    "href",
+    "https://creativecommons.org/licenses/by-sa/4.0/",
+  );
 });
 
 test("the AI tournament page explains the grading that holds and marks when it changed", async ({
@@ -227,11 +235,8 @@ test("the AI tournament page explains the grading that holds and marks when it c
   await expect(view).toContainText("Practice games of the coding agents count");
   await expect(view.locator("svg", { hasText: "graded anew" })).toHaveCount(1);
 
-  results.status.regraded = "";
-  await page.reload();
-  await expect(view).toContainText("Ratings started anew on 24 December 2026");
-  await expect(view).not.toContainText("falling never pays");
-  await expect(view).not.toContainText("graded anew");
+  await expect(view).toContainText("do not compare with those after");
+  await expect(view).toContainText("The yardstick, the game’s old AI, stays");
 });
 
 test("the AI tournament page shows strength against thinking time and the best of each level", async ({
@@ -244,8 +249,8 @@ test("the AI tournament page shows strength against thinking time and the best o
     .filter({ hasText: "Strength against thinking time" });
   await expect(part.locator("line.spread:not(.context)")).toHaveCount(2);
   await expect(part.locator("li")).toHaveText([
-    /^Light, up to 0\.6 ms: .* 1, 1,641 ± 41 at 93 µs; 199 realms of it think with 0\.2 of one processor thread$/,
-    /^Heavy, up to 25 ms: .* 9, 1,569 ± 57 at 197 µs; 199 realms/,
+    /^Light, up to 0\.6 ms.* 1Rating 1,641 ± 41, 93 µs a decision\. 199 realms of it think with 0\.2 of one processor thread\.$/,
+    /^Heavy, up to 25 ms.* 9Rating 1,569 ± 57, 197 µs a decision\. 199 realms/,
   ]);
 
   // Without levels, also in a file from before they existed, the page tells
@@ -282,7 +287,7 @@ test("the AI tournament page tells the kinds of games apart", async ({
   const played = view.locator("section", { hasText: "Kinds of games" });
   const kinds = played.locator("tbody tr");
   // The games of four that nobody has played are left out.
-  await expect(kinds).toHaveCount(5);
+  await expect(kinds).toHaveCount(6);
   await expect(kinds.nth(0)).toContainText("the test of a new AI");
   await expect(kinds.nth(1)).toContainText("13 min");
   await expect(kinds.nth(1)).toContainText("learned from games");
@@ -290,6 +295,7 @@ test("the AI tournament page tells the kinds of games apart", async ({
   await expect(kinds.nth(3)).toContainText("1 h 57 min, a guess");
   await expect(kinds.nth(3)).toContainText("it is the largest");
   await expect(kinds.nth(4)).toContainText("from a saved game");
+  await expect(kinds.nth(5)).toContainText("four times the ground for each");
 
   await page.evaluate(() => {
     location.hash = "#/ai/r1_1";
@@ -298,12 +304,13 @@ test("the AI tournament page tells the kinds of games apart", async ({
     hasText: "On land and across water",
   });
   const tiles = grounds.locator(".tiles > div");
-  await expect(tiles).toHaveCount(4);
+  await expect(tiles).toHaveCount(5);
   await expect(tiles.nth(0)).toHaveText("On land, 20 realms1.33×443 starts");
   await expect(tiles.nth(1)).toHaveText(
     "Across water, 50 realms0.66×only 4 starts",
   );
   await expect(tiles.nth(2)).toContainText("On land, from a save");
+  await expect(tiles.nth(3)).toContainText("Across water, on a wide map");
 
   // Results of a league that recorded none of it.
   for (const one of results.ais) Reflect.deleteProperty(one, "kinds");
@@ -338,6 +345,7 @@ for (const width of [375, 1440])
     const film = page.locator("#newest video");
     await expect(film).toHaveAttribute("src", results.videos[1]?.url ?? "");
     await expect(film).toHaveAttribute("poster", still);
+    await expect(page.locator("#newest .credit")).toContainText(CREDIT);
     expect(await faults(page)).toEqual([]);
     // Nothing of a film is loaded before somebody plays it.
     expect(asked.filter((url) => url.includes("/assets/film"))).toEqual([]);

@@ -472,6 +472,11 @@ async fn rust_seat_without_fog_reads_public_amounts_and_keeps_none() {
         let sessions = service.sessions.lock().await;
         let seat = &sessions[&id];
         assert_eq!(seat.resource_revision.is_none(), disabled);
+        assert!(seat.resident_fog.is_none());
+        assert_eq!(seat.ai_fog_tick, observation.fog.as_ref().map(|f| f.tick));
+        if !disabled {
+            assert!(observation.fog.is_some());
+        }
         if disabled {
             assert!(seat.resident_resources.is_empty());
         }

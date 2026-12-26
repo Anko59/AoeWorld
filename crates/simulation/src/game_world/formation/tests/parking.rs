@@ -115,6 +115,23 @@ fn a_parked_formation_wakes_on_a_unit_zoom_view() {
     assert!(w.route_scheduler_stats().metrics.group_member_work > before);
 }
 
+/// The margin of either camera leaves the map of 256 tiles on one side (#2895).
+#[test]
+fn a_parked_formation_wakes_under_a_camera_at_the_edge_of_the_map() {
+    for region in [
+        TileRect::from_xywh(10, 60, 50, 20),
+        TileRect::from_xywh(80, 60, 170, 20),
+    ] {
+        let (mut w, _, leader) = awaiting_route();
+        w.set_human_views(&[crate::HumanView {
+            player: PlayerId(1),
+            region,
+            unit_zoom: true,
+        }]);
+        assert!(w.active_movers.contains(leader), "{region:?}");
+    }
+}
+
 #[test]
 fn a_fixed_fogged_camera_wakes_a_parked_group_on_the_viewers_own_sight() {
     let (mut w, _, leader) = awaiting_route();

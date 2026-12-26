@@ -40,7 +40,7 @@ pub(super) fn watchers(w: &GameWorld) -> BTreeMap<EntityId, BTreeSet<PlayerId>> 
     w.vision
         .building_watchers
         .iter()
-        .map(|(id, watched)| (*id, watched.watchers.clone()))
+        .map(|(id, watched)| (*id, watched.watchers.iter().copied().collect()))
         .collect()
 }
 

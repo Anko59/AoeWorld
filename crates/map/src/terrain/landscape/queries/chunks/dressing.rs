@@ -1,5 +1,6 @@
 //! Small world-anchored scenery patches and loose-rock placement.
 use super::*;
+use crate::terrain::relief::{GROUP_REACH, Group, LATTICE, Peak};
 
 /// The native tile diamond is 96 by 48 px. Inverting its projection gives
 /// tile offsets (x + 2*y, -x + 2*y) / 96 relative to the centre hotspot.
@@ -14,6 +15,33 @@ pub(super) fn rock_footprint(center: TileCoord) -> impl Iterator<Item = TileCoor
     (-ROCK_REACH_Y..=ROCK_REACH_Y).flat_map(move |dy| {
         (-ROCK_REACH_X..=ROCK_REACH_X).map(move |dx| TileCoord::new(center.x + dx, center.y + dy))
     })
+}
+
+/// A group of mountains gathers the loose piles this near to its summit: the
+/// land is blocked by its rocks or by the mountains, not by both.
+pub(super) const MOUNTAIN_CLEARING: i32 = 15;
+
+/// The tiles a piece blocks. A DE mountain blocks six by six around a corner;
+/// ours stands on a tile and blocks the ones that its rock covers.
+pub(super) fn peak_footprint(center: TileCoord, peak: Peak) -> impl Iterator<Item = TileCoord> {
+    let reach = peak.reach();
+    (-reach..=reach).flat_map(move |dy| {
+        (-reach..=reach).map(move |dx| TileCoord::new(center.x + dx, center.y + dy))
+    })
+}
+
+/// The corners of the summit lattice within `reach` tiles of a box.
+pub(super) fn summits_near(
+    from: TileCoord,
+    to: TileCoord,
+    reach: i32,
+) -> impl Iterator<Item = TileCoord> {
+    let axis = move |low: i32, high: i32| {
+        let start = low - reach;
+        let first = start + (-start).rem_euclid(LATTICE);
+        (first..=high + reach).step_by(LATTICE as usize)
+    };
+    axis(from.y, to.y).flat_map(move |y| axis(from.x, to.x).map(move |x| TileCoord::new(x, y)))
 }
 
 const CHUNK_SIDE: usize = CHUNK_TILES as usize;
@@ -61,6 +89,30 @@ impl ChunkRocks {
         Ok(rocks)
     }
 
+    /// Stamps the mountains that reach into the chunk over its loose rocks.
+    pub(super) fn with_mountains(
+        mut self,
+        group: impl Fn(TileCoord) -> Result<Group, EnvironmentPageError>,
+    ) -> Result<Self, EnvironmentPageError> {
+        let far = TileCoord::new(
+            self.origin.x.saturating_add(CHUNK_TILES - 1),
+            self.origin.y.saturating_add(CHUNK_TILES - 1),
+        );
+        for summit in summits_near(self.origin, far, GROUP_REACH) {
+            for (at, peak) in group(summit)?.into_iter().flatten() {
+                for tile in peak_footprint(at, peak) {
+                    if let Some(index) = self.index(tile) {
+                        self.flags[index] |= COVERED;
+                    }
+                }
+                if let Some(index) = self.index(at) {
+                    self.flags[index] |= ANCHOR;
+                }
+            }
+        }
+        Ok(self)
+    }
+
     fn index(&self, tile: TileCoord) -> Option<usize> {
         let x = tile.x.wrapping_sub(self.origin.x) as usize;
         let y = tile.y.wrapping_sub(self.origin.y) as usize;
@@ -104,7 +156,7 @@ pub(super) fn rock_anchor<const N: usize, const W: usize>(
         return Ok(false);
     }
     let scree = scree_at(generator, memo, position, base, roll)?;
-    let cover = generator.ground_cover(position, base.geographic_height_centimeters, base.biome);
+    let cover = memo.cover(position, base)?;
     let ordinary = |floor| {
         roll < generator.rock_per_thousand(
             position,
@@ -149,6 +201,41 @@ pub(super) fn rock_anchor<const N: usize, const W: usize>(
                 || neighbor.density.tree
                 || neighbor.density.opening != crate::landscape_patches::Opening::None)
         {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+/// Whether a piece of a group fits on its tile: open, dry, unreserved land
+/// that carries no field, tree or resource.
+pub(super) fn peak_fits<const N: usize, const W: usize>(
+    generator: &MapChunkGenerator,
+    memo: &memo::Memo<'_, N, W>,
+    (position, peak): (TileCoord, Peak),
+    composed: &dyn Fn(TileCoord) -> Result<Option<(LandscapeSample, Tile)>, EnvironmentPageError>,
+    reserved_at: &dyn Fn(TileCoord) -> Result<Reservations, EnvironmentPageError>,
+) -> Result<bool, EnvironmentPageError> {
+    if !generator.landscape_in_bounds(position) {
+        return Ok(false);
+    }
+    for at in peak_footprint(position, peak) {
+        let Some(tile) = memo.base(at)? else {
+            return Ok(false);
+        };
+        // A summit stands on rock or snow, never in a meadow.
+        if !tile.passable
+            || tile.water != crate::WaterKind::None
+            || (at == position && peak == Peak::Summit && memo.cover(at, tile)?.is_none())
+            || !allows_dressing(reserved_at(at)?)
+            || memo.resource(at, tile)?.is_some()
+        {
+            return Ok(false);
+        }
+        let Some((sample, _)) = composed(at)? else {
+            return Ok(false);
+        };
+        if !uncultivated(sample.historical_land_use) || sample.density.tree {
             return Ok(false);
         }
     }

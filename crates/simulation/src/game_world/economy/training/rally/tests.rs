@@ -69,3 +69,25 @@ fn exhausted_animal_rallies_keep_the_food_profession_after_the_carcass_is_remove
         );
     }
 }
+
+/// A ram reaches farther than the half tile between it and the spot (so does a
+/// fishing ship): no walk starts, and none ends to clear the task.
+#[test]
+fn a_unit_that_comes_out_in_reach_of_an_eaten_rally_is_idle() {
+    let mut world = GameWorld::new(WorldConfig::new(256, 256, Seed(1)).unwrap()).unwrap();
+    world.set_fog_disabled(true);
+    let out = position(TileCoord::new(100, 100)).unwrap();
+    let ram = world
+        .spawn_kind(PlayerId(0), UnitKind::BatteringRam, out)
+        .unwrap();
+    world.apply_rally(
+        ram,
+        RallyPoint {
+            target: RallyTarget::Animal(EntityId(9_999)),
+            position: position(TileCoord::new(101, 100)).unwrap(),
+            animal_kind: Some(AnimalKind::Sheep),
+        },
+    );
+    assert!(world.movement_order(ram).is_none(), "in reach already");
+    assert_eq!(world.unit(ram).unwrap().task, crate::UnitTask::Idle);
+}

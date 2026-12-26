@@ -1,23 +1,23 @@
-// Which tiles the viewer knows to be felled: one bit per tile, in blocks as
-// wide as the finest square of ground.
+// A set of tiles, such as those the viewer knows to be felled: one bit per
+// tile, in blocks as wide as the finest square of ground.
 import { SIDE, STRIDE } from '/navigation/landscape/ground/paint.js';
 
 const id = (bx, by) => by * 65536 + bx;
 
-export function createFelled() {
+export function createTiles() {
   const blocks = new Map();
   return {
     // Applies `x, y` pairs and returns for each block that changed how many
     // tiles did and the box `[x0, y0, x1, y1]` they lie in.
-    change(felled, standing) {
+    change(joined, left) {
       const changed = new Map();
-      for (const [tiles, gone] of [[felled, true], [standing, false]]) {
+      for (const [tiles, held] of [[joined, true], [left, false]]) {
         for (let i = 0; i + 1 < tiles.length; i += 2) {
           const x = tiles[i], y = tiles[i + 1], bx = Math.floor(x / SIDE), by = Math.floor(y / SIDE), key = id(bx, by);
           let block = blocks.get(key);
-          if (!block) { if (!gone) continue; blocks.set(key, block = new Uint8Array(SIDE * SIDE / 8)); }
+          if (!block) { if (!held) continue; blocks.set(key, block = new Uint8Array(SIDE * SIDE / 8)); }
           const bit = (y - by * SIDE) * SIDE + x - bx * SIDE;
-          if (gone) block[bit >> 3] |= 1 << (bit & 7); else block[bit >> 3] &= ~(1 << (bit & 7));
+          if (held) block[bit >> 3] |= 1 << (bit & 7); else block[bit >> 3] &= ~(1 << (bit & 7));
           const entry = changed.get(key);
           if (!entry) { changed.set(key, { tiles: 1, box: [x, y, x, y] }); continue; }
           const { box } = entry;
@@ -27,7 +27,7 @@ export function createFelled() {
       }
       return [...changed.values()];
     },
-    // Felled tiles in each sample of a square, its border included.
+    // Tiles of the set in each sample of a square, its border included.
     counts({ level, x, y }) {
       const counts = new Uint16Array(STRIDE * STRIDE), size = 2 ** level;
       const x0 = (x * SIDE - 1) * size, y0 = (y * SIDE - 1) * size, span = STRIDE * size;

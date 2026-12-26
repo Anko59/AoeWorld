@@ -72,6 +72,22 @@ fn corners(area: TileRect) -> (Square, Square) {
 }
 
 impl Roster {
+    /// Seek once when there are fewer occupied squares than columns to
+    /// search. A large roster can span distant towns on the same column:
+    /// seek to the first relevant row in each column in that case.
+    fn nearby(&self, area: TileRect) -> impl Iterator<Item = &Applicant> {
+        let (low, high) = corners(area);
+        let sparse = self.squares.len() <= (high.0 - low.0 + 1) as usize;
+        let last = if sparse { low.0 } else { high.0 };
+        (low.0..=last)
+            .flat_map(move |x| {
+                let end = if sparse { high.0 } else { x };
+                self.squares.range((x, low.1)..=(end, high.1))
+            })
+            .filter(move |((_, y), _)| (low.1..=high.1).contains(y))
+            .flat_map(|(_, applicants)| applicants)
+    }
+
     fn add(&mut self, applicant: Applicant) {
         let square = square(applicant.tile);
         self.squares.entry(square).or_default().push(applicant);
@@ -171,15 +187,20 @@ impl GameWorld {
             || self.economy.builders.contains_key(&id)
             || self.economy.stewards.transfers.contains_key(&id)
             || self.economy.garrison_orders.contains_key(&id)
-            || self.steward_has_held_job(id)
             || self.office_danger_at(player, tile)
         {
+            return None;
+        }
+        // Confirming control checks the resident, the territory and the
+        // seat. The same confirmation serves all three job questions.
+        let steward = self.steward_controller(id);
+        let home = steward.and_then(|s| self.economy.steward_homes.get(&s));
+        if home.is_some_and(|h| h.holds_job(id)) {
             return None;
         }
         let gathering = self.economy.gatherers.contains_key(&id);
         let manual = self.economy.stewards.manual.contains(&id);
         let idle = !manual && u.task == UnitTask::Idle && !u.moving && !u.planning && !gathering;
-        let steward = self.steward_controller(id);
         let tier = match (idle, gathering, steward) {
             (true, ..) => Tier::Idle,
             (_, true, Some(_)) => Tier::Managed,
@@ -191,7 +212,7 @@ impl GameWorld {
         // has not adopted yet. The one loan is a villager the Steward found no
         // work for: it stays the Steward's meanwhile and returns to its job
         // pass, never to idle elsewhere.
-        let jobless = idle && self.steward_found_no_work(id);
+        let jobless = idle && home.is_some_and(|h| h.has_no_work_for(id));
         let works = (jobless && steward.is_some()) || !self.steward_claims(player, id, u.position);
         Some(Applicant {
             id,
@@ -241,11 +262,9 @@ impl GameWorld {
     ) -> Vec<(Tier, u64, EntityId)> {
         let (target, reach) = (vacancy.target, vacancy.reach);
         let area = self.reach_area(target, reach);
-        let (low, high) = corners(area);
-        // A works site reaches over 17 by 17 squares, nearly all of them empty.
-        (low.0..=high.0)
-            .flat_map(|x| roster.squares.range((x, low.1)..=(x, high.1)))
-            .flat_map(|(_, applicants)| applicants)
+        let mut last_home = None;
+        roster
+            .nearby(area)
             .filter(|a| {
                 area.contains(a.tile)
                     && (a.works || !vacancy.works)
@@ -258,14 +277,23 @@ impl GameWorld {
                 } else {
                     reach
                 };
-                let covered = a.steward.is_none_or(|steward| {
-                    self.economy.steward_homes[&steward].covers(vacancy.footprint, 1)
-                });
                 // An earlier site of this pass may have hired it.
-                (distance <= (reach as u64).pow(2)
-                    && covered
-                    && !self.economy.builders.contains_key(&a.id))
-                .then_some((a.tier, distance, a.id))
+                if distance > (reach as u64).pow(2) || self.economy.builders.contains_key(&a.id) {
+                    return None;
+                }
+                // Neighbours often answer to the same Steward. Coverage
+                // depends only on its domain and this one vacancy.
+                let covered = a.steward.is_none_or(|steward| {
+                    if let Some((id, covers)) = last_home
+                        && id == steward
+                    {
+                        return covers;
+                    }
+                    let covers = self.economy.steward_homes[&steward].covers(vacancy.footprint, 1);
+                    last_home = Some((steward, covers));
+                    covers
+                });
+                covered.then_some((a.tier, distance, a.id))
             })
             .collect()
     }

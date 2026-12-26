@@ -15,6 +15,9 @@ use super::*;
 use crate::game_world::combat::office::CLASH_TILES;
 use crate::game_world::unit_index::presence::PRESENCE_CELL_TILES;
 
+#[cfg(test)]
+mod tests;
+
 /// The sight assumed for a member whose own sight is unknown.
 const DEFAULT_SIGHT: i32 = 8;
 
@@ -128,13 +131,18 @@ impl GameWorld {
             area.width() + 2 * BUILDING_REACH_TILES,
             area.height() + 2 * BUILDING_REACH_TILES,
         );
+        // Only the cells of a chunk that holds an enemy building are read.
         let buildings = look_chunks(area, SPATIAL_CHUNK_TILES)
-            .any(|chunk| self.enemies_present(&self.vision.building_chunks, chunk, player))
-            && look_chunks(area, PRESENCE_CELL_TILES).any(|cell| {
-                self.vision
-                    .building_cells
-                    .players(cell)
-                    .any(|owner| self.is_enemy(player, owner))
+            .filter(|&chunk| self.enemies_present(&self.vision.building_chunks, chunk, player))
+            .any(|chunk| {
+                let side = SPATIAL_CHUNK_TILES;
+                let (x, y) = (chunk.x * side, chunk.y * side);
+                let part = TileRect::new(
+                    TileCoord::new(area.min.x.max(x), area.min.y.max(y)),
+                    TileCoord::new(area.max.x.min(x + side), area.max.y.min(y + side)),
+                );
+                look_chunks(part, PRESENCE_CELL_TILES)
+                    .any(|cell| self.enemies_present(&self.vision.building_cells, cell, player))
             });
         buildings.then_some(Contact::Building)
     }

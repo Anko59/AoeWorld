@@ -227,7 +227,7 @@ class Desk:
         return self.tried(self.spec(stage, [rivals[i % len(rivals)] for i in range(games.STAGES[stage]["seats"] - 1)]), False)
 
     def same(self):
-        """One fixed game of today's AI against itself, as one number: the same on every computer when games are exact."""
+        """One fixed game of the old AI against itself, as one number: the same on every computer when games are exact."""
         spec = {**FIXED, "arena": self.arenas["duel"][0]}
         civilisations, games.CIVILISATIONS = games.CIVILISATIONS, Path("/none")
         try:
@@ -261,7 +261,7 @@ class Desk:
         if same := self.known():
             return f"Not sent: this is the unchanged code of {same}. The tournament throws copies away; change how it plays."
         if anyway != "anyway" and store.read(WORK / "better.json", {}).get("digest") != checked["digest"]:
-            return ("Not sent yet: this version has not beaten today's AI in a whole game. Play ./tool play reference duel, find out from the game why it "
+            return ("Not sent yet: this version has not beaten the old AI in a whole game. Play ./tool play reference duel, find out from the game why it "
                     "loses, and improve it. If the person wants it sent as it is: ./tool submit anyway")
         files = {str(f.relative_to(TAKEN)): f.read_text() for f in build.sources(TAKEN)}
         files["card.json"] = json.dumps({key: card[key] for key in ("name", "idea", "assistant", "decision_hz", "parents") if key in card})

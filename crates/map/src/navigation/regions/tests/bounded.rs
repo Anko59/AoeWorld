@@ -337,3 +337,42 @@ fn a_short_flood_is_shared_only_until_a_larger_request_or_a_local_edit() {
         RegionReachability::Straight
     );
 }
+
+#[test]
+fn a_refused_walk_is_known_until_ground_beside_it_changes() {
+    let mut grid = Grid::new(256, 256);
+    let mut regions = Regions::new(256, 256, LandBucket::Small);
+    let (from, to) = (TileCoord::new(10, 10), TileCoord::new(200, 200));
+    for y in 0..256 {
+        grid.set(TileCoord::new(50, y), RegionTile::Blocked);
+    }
+    assert!(
+        !regions.walk_refused(1, from, to, 0),
+        "nobody has looked yet"
+    );
+    let found = (0..16)
+        .map(|tick| regions.resume_walk(&grid, 1, from, to, 64, tick))
+        .find(|&found| found != RegionReachability::Unknown);
+    assert_eq!(found, Some(RegionReachability::Unreachable));
+    // Everybody on the same two grounds shares the answer; nobody searches.
+    let searched = regions.stats().searched;
+    let (beside, near) = (TileCoord::new(12, 14), TileCoord::new(203, 198));
+    assert!(regions.walk_refused(1, from, to, 20));
+    assert!(regions.walk_refused(1, beside, near, 20));
+    assert!(!regions.walk_refused(1, to, from, 20), "the other way");
+    assert!(!regions.walk_refused(2, from, to, 20), "another player");
+    assert_eq!(regions.stats().searched, searched);
+    // A tree falls far from the closed side: the answer stands.
+    regions.invalidate(TileCoord::new(230, 20), TileCoord::new(231, 21));
+    assert!(regions.walk_refused(1, from, to, 21));
+    // The wall opens: it is asked anew.
+    grid.set(TileCoord::new(50, 128), RegionTile::Open);
+    regions.invalidate(TileCoord::new(50, 128), TileCoord::new(51, 129));
+    assert!(!regions.walk_refused(1, from, to, 22));
+    assert!((22..40).any(|tick| {
+        regions
+            .resume_walk(&grid, 1, from, to, 64, tick)
+            .is_reachable()
+    }));
+    assert!(!regions.walk_refused(1, from, to, 40));
+}

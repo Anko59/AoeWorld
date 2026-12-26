@@ -157,3 +157,27 @@ impl GameWorld {
             .is_some_and(|p| p.population_used < p.population_cap)
     }
 }
+
+impl QueueTimers {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        use crate::game_world::changes::memory::{hash, set, tree, vector};
+        let clock =
+            |c: &WorkClock| c.awake.storage_bytes() + c.clocks.storage_bytes() + set(&c.due);
+        clock(&self.training)
+            + clock(&self.research)
+            + tree(&self.players)
+            + self
+                .players
+                .values()
+                .map(IdList::storage_bytes)
+                .sum::<usize>()
+            + hash(&self.exits)
+            + self
+                .exits
+                .values()
+                .map(IdList::storage_bytes)
+                .sum::<usize>()
+            + self.subscribed.storage_bytes()
+            + self.subscribed.values().map(vector).sum::<usize>()
+    }
+}

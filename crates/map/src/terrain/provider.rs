@@ -90,7 +90,7 @@ pub(super) fn sample_base_tile_with_cliff(
     // a candidate too steep to walk never advertises a passable ford.
     let ford = water == WaterKind::River && sample.wadeable && surface_kind.walkable();
     let material = match water {
-        WaterKind::None => material_for(biome.0, geographic_height_centimeters),
+        WaterKind::None => material_for(biome.0),
         WaterKind::River if ford => GroundMaterial::Ford,
         WaterKind::River | WaterKind::Lake | WaterKind::Ocean => GroundMaterial::Water,
         WaterKind::Shallow => GroundMaterial::Shore,

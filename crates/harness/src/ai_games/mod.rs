@@ -95,6 +95,15 @@ pub struct Options {
     /// Record the game into this new folder, to watch it later (docs/spectator.md).
     #[arg(long, conflicts_with_all = ["save", "stage_list", "corpus", "rotate"])]
     record: Option<PathBuf>,
+    /// Save the game every so many ticks into --save-to, each save named by its tick (docs/spectator.md).
+    #[arg(long, requires = "save_to", conflicts_with_all = ["save", "stage_list", "corpus", "rotate"])]
+    save_every: Option<u64>,
+    /// Note the whole map every so many ticks into --save-to, for films of the game (docs/spectator.md).
+    #[arg(long, requires = "save_to", conflicts_with_all = ["save", "stage_list", "corpus", "rotate"])]
+    note_every: Option<u64>,
+    /// Folder of --save-every and --note-every; with --record the same folder, to watch from there.
+    #[arg(long)]
+    save_to: Option<PathBuf>,
     /// Write every order, event and minute of the game to this file (docs/ai-league.md).
     #[arg(long, conflicts_with_all = ["save", "stage_list", "corpus", "rotate", "cost", "budgets"])]
     events: Option<PathBuf>,
@@ -295,6 +304,12 @@ async fn play_all(options: &Options) -> Result<Vec<String>, BoxError> {
                 }
                 if let Some(path) = &options.events {
                     headless.log_events(path).await?;
+                }
+                if let (Some(ticks), Some(folder)) = (options.save_every, &options.save_to) {
+                    headless.save_every(ticks, folder).await?;
+                }
+                if let (Some(ticks), Some(folder)) = (options.note_every, &options.save_to) {
+                    headless.note_every(ticks, folder).await?;
                 }
                 budgets::probe::begin(options.budgets.probing());
                 let (from, _) = headless.seats_now().await;

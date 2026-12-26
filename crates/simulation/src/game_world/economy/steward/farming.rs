@@ -7,7 +7,7 @@ use super::{
     snapshot::Snapshot,
 };
 use crate::{BuildingKind, GameWorld};
-use aoe_core::{EntityId, TileCoord, TileRect};
+use aoe_core::{EntityId, TileCoord, TileRect, field_slot, ring_cells, ring_margin};
 use aoe_map::ResourceKind;
 use std::collections::BTreeSet;
 
@@ -17,18 +17,6 @@ fn farm_centre(footprint: TileRect) -> TileCoord {
         footprint.min.x + footprint.width() / 2,
         footprint.min.y + footprint.height() / 2,
     )
-}
-
-/// Farm-sized cells needed to cover `extent` tiles: the ceiling of extent / pitch.
-fn ring_cells(extent: i32, pitch: i32) -> i32 {
-    (extent + pitch - 1) / pitch
-}
-
-/// How far the farm grid starts before a drop-off of `extent` tiles, so that
-/// the ring stands evenly round it. A grid that starts at the building's corner
-/// leaves the far corner fields of a Mill out of the delivery distance.
-fn ring_margin(extent: i32, pitch: i32) -> i32 {
-    (ring_cells(extent, pitch) * pitch - extent) / 2
 }
 
 impl GameWorld {
@@ -356,22 +344,11 @@ impl GameWorld {
                 continue;
             }
             let (kind, tile) = if candidate < farm_slots {
-                let rect = anchors[candidate / 16].1;
-                // Farm cells tile the anchor's ring at the farm's own pitch.
-                let columns = ring_cells(rect.width(), fw) + 2;
-                let rows = ring_cells(rect.height(), fd) + 2;
-                let slot = (candidate % 16) as i32;
-                let (x, y) = (slot % columns, slot / columns);
-                if y >= rows || (x > 0 && x < columns - 1 && y > 0 && y < rows - 1) {
+                let depot = anchors[candidate / 16].1;
+                let Some(tile) = field_slot(depot, [fw, fd], candidate % 16) else {
                     continue;
-                }
-                (
-                    BuildingKind::Farm,
-                    TileCoord::new(
-                        rect.min.x - ring_margin(rect.width(), fw) + (x - 1) * fw,
-                        rect.min.y - ring_margin(rect.height(), fd) + (y - 1) * fd,
-                    ),
-                )
+                };
+                (BuildingKind::Farm, tile)
             } else {
                 let offset = candidate - farm_slots;
                 let rect = anchors[offset / 8].1;

@@ -1,4 +1,4 @@
-"""How AIs did from the very same starts, and against today's AI, and what their thinking costs. The strength itself is `pick.Estimate`."""
+"""How AIs did from the very same starts, and against the old AI, and what their thinking costs. The strength itself is `pick.Estimate`."""
 
 import math
 

@@ -155,8 +155,14 @@ fn blocked_member_routes_out_of_a_west_facing_pocket_and_rejoins() {
         )
         .unwrap();
         let (mut detached, mut rejoined) = (false, false);
+        let (mut held, mut longest) = (0, 0);
         for _ in 0..3500 {
+            let before = w.unit(lagger).unwrap().position;
             w.advance();
+            // Trees never step aside: it looks for its own way at once.
+            let stands = w.unit(lagger).unwrap().position == before;
+            held = if stands && !detached { held + 1 } else { 0 };
+            longest = longest.max(held);
             assert!(w.formation(lagger).is_some(), "a detour keeps membership");
             if w.is_detached_member(w.lookup[&lagger]) {
                 detached = true;
@@ -167,6 +173,7 @@ fn blocked_member_routes_out_of_a_west_facing_pocket_and_rejoins() {
                 rejoined = true;
             }
         }
+        assert!(longest <= 16, "stood {longest} ticks against the trees");
         assert!(
             detached && rejoined,
             "carrier={carrier} detour={detached} rejoin={rejoined}"
@@ -220,4 +227,44 @@ fn a_line_formation_on_open_ground_re_forms_and_keeps_its_shape_on_the_march() {
 fn path_distance(a: WorldPosition, b: WorldPosition) -> i64 {
     let (dx, dy) = (i64::from(a.x - b.x), i64::from(a.y - b.y));
     (dx * dx + dy * dy).isqrt()
+}
+
+/// A soldier shut in on all sides asks for a way of his own now and then, not at every retry
+/// tick: there is none, on the march or after it.
+#[test]
+fn a_shut_in_soldier_does_not_ask_for_a_way_at_every_retry() {
+    let mut w = wide_world();
+    let mut men = army(&mut w, 20);
+    let shut_in = w
+        .spawn_kind(PlayerId(0), UnitKind::Militia, center(40, 60))
+        .unwrap();
+    men.push(shut_in);
+    for wall in [
+        TileRect::from_xywh(38, 58, 5, 1),
+        TileRect::from_xywh(38, 62, 5, 1),
+        TileRect::from_xywh(38, 59, 1, 3),
+        TileRect::from_xywh(42, 59, 1, 3),
+    ] {
+        w.insert_building(PlayerId(0), BuildingKind::House, wall, true)
+            .unwrap();
+    }
+    w.prepare_navigation(&|| false).unwrap();
+    w.issue_formation_move(
+        PlayerId(0),
+        &men,
+        Formation::Line,
+        center(200, 45),
+        false,
+        false,
+    )
+    .unwrap();
+    let mut answers = BTreeSet::new();
+    let ticks = w.config().ticks(2_400);
+    for _ in 0..ticks {
+        w.advance();
+        answers.extend(w.formation_no_way_until(shut_in).filter(|&until| until > 0));
+    }
+    assert!(!answers.is_empty(), "he never asked");
+    // Six seconds held by the ground, as before, and never sooner after a refusal.
+    assert!(answers.len() <= 2_400 / 120, "{} searches", answers.len());
 }

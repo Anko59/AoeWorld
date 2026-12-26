@@ -81,6 +81,10 @@ impl GameWorld {
         else {
             self.units[index].route_caller = previous_caller;
             self.store_planner(index, previous);
+            let until = self.tick.0 + self.config.ticks(RETRY_EVERY);
+            if let Some(group) = self.formations.get_mut(&carrier.leader) {
+                group.members[at].no_way_until = until;
+            }
             return handed_over;
         };
         self.install_formation_route(

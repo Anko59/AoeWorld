@@ -21,7 +21,7 @@ pub(super) use kinds::{native_building, native_kind, native_tech, wire_kind};
 use kinds::{wire_building, wire_market_prices, wire_tech};
 #[cfg(test)]
 pub(super) use seen::subscription_buildings;
-pub(super) use seen::{building_in_camera, buildings, first_buildings};
+pub(super) use seen::{building_in_camera, buildings, first_buildings, overlaps};
 use vassal::{wire_governor, wire_vassal};
 
 /// Owned economy units remain selectable offscreen; population workloads use spatial queries.

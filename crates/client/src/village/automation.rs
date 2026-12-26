@@ -3,21 +3,31 @@ use super::{Client, orders::send, owner};
 use aoe_protocol::GameplayClientMessage as Message;
 
 #[inline(never)]
-pub(super) fn state(client: &Client) -> [f64; 2] {
+pub(super) fn state(client: &Client) -> [f64; 3] {
     tally(client.selected.units.iter().filter_map(|id| {
         let unit = client.units.get(id)?;
-        (unit.player == owner(client) && unit.hp > 0)
-            .then_some((unit.can_auto_scout, unit.auto_scout))
+        (unit.player == owner(client) && unit.hp > 0).then_some((
+            unit.can_auto_scout,
+            unit.auto_scout,
+            rests(unit),
+        ))
     }))
 }
 
-/// `[eligible, scouting]` over living owned (can_auto_scout, auto_scout) selections.
-pub(super) fn tally(units: impl IntoIterator<Item = (bool, bool)>) -> [f64; 2] {
-    let mut counts = [0.0, 0.0];
-    for (eligible, scouting) in units {
+/// A scout is idle only when it can reach no more unexplored ground.
+fn rests(unit: &aoe_protocol::GameplayUnitState) -> bool {
+    unit.auto_scout && unit.task == aoe_protocol::UnitTask::Idle && !unit.moving && !unit.planning
+}
+
+/// `[eligible, scouting, resting]` over the living units of the player that are
+/// selected, each (can_auto_scout, auto_scout, nothing left to explore).
+pub(super) fn tally(units: impl IntoIterator<Item = (bool, bool, bool)>) -> [f64; 3] {
+    let mut counts = [0.0; 3];
+    for (eligible, scouting, resting) in units {
         if eligible {
             counts[0] += 1.0;
             counts[1] += f64::from(u8::from(scouting));
+            counts[2] += f64::from(u8::from(resting));
         }
     }
     counts

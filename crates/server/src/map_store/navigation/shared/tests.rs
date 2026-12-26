@@ -48,3 +48,19 @@ fn oversized_snapshots_and_empty_metadata_are_bounded() {
     cache.prune();
     assert!(cache.entries.is_empty());
 }
+
+#[test]
+fn heap_accounting_includes_an_evicted_world_and_ignores_duplicate_handles() {
+    let mut store = SnapshotCache::new(0);
+    let game = snapshot();
+    let another = snapshot();
+    let first = game.heap_bytes();
+    let total = first + another.heap_bytes();
+    store.insert("a".into(), game.clone());
+    store.insert("b".into(), game.clone());
+    assert_eq!(unique_bytes(store.live(), Some(game.clone())), first);
+    assert_eq!(unique_bytes(store.live(), Some(another)), total);
+    store.entries.clear();
+    assert_eq!(unique_bytes(store.live(), Some(game)), first);
+    assert_eq!(unique_bytes(store.live(), None), 0);
+}

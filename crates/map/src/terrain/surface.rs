@@ -116,6 +116,10 @@ pub(super) fn from_heights(
     } else {
         SurfaceKind::Cliff
     };
+    mesh(corner_game_height_levels, kind)
+}
+
+pub(super) fn mesh(corner_game_height_levels: [i16; 4], kind: SurfaceKind) -> TileSurface {
     let triangulation = if i32::from(corner_game_height_levels[0])
         + i32::from(corner_game_height_levels[2])
         <= i32::from(corner_game_height_levels[1]) + i32::from(corner_game_height_levels[3])

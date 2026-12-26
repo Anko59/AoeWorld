@@ -97,3 +97,48 @@ fn a_death_on_the_way_does_not_leave_the_others_ashore() {
     advance(&mut world, 1_200);
     assert_eq!(world.transport_cargo(boat), &[left]);
 }
+
+fn loaded(world: &GameWorld) -> GameWorld {
+    let snapshot = world.snapshot([0; 32]).unwrap();
+    let mut loaded = river();
+    loaded
+        .restore_snapshot(&snapshot, [0; 32], &|| false)
+        .unwrap();
+    loaded
+}
+
+#[test]
+fn after_a_load_a_ship_still_takes_the_people_called_to_it_aboard() {
+    let mut world = river();
+    let (west, _, east_water, _) = banks(&world);
+    let inland = TileCoord::new(west.x - 4, west.y);
+    let boat = ship(&mut world, UnitKind::TransportShip, east_water, 0);
+    let first = world.spawn_militia(PlayerId(0), at(inland)).unwrap();
+    let second = world.spawn_militia(PlayerId(0), at(inland)).unwrap();
+    world
+        .issue_load(PlayerId(0), &[first, second], boat)
+        .unwrap();
+    advance(&mut world, 10);
+    assert!(world.transport_cargo(boat).is_empty());
+    let mut loaded = loaded(&world);
+    advance(&mut loaded, 1_200);
+    assert_eq!(loaded.transport_cargo(boat), &[first, second]);
+}
+
+#[test]
+fn after_a_load_a_ship_still_lands_its_people() {
+    let mut world = river();
+    let (west, west_water, _, east) = banks(&world);
+    let boat = ship(&mut world, UnitKind::TransportShip, west_water, 0);
+    let soldier = world.spawn_militia(PlayerId(0), at(west)).unwrap();
+    world.issue_load(PlayerId(0), &[soldier], boat).unwrap();
+    assert_eq!(world.transport_cargo(boat), &[soldier]);
+    world.issue_unload(PlayerId(0), boat, east).unwrap();
+    advance(&mut world, 10);
+    assert_eq!(world.transport_cargo(boat), &[soldier]);
+    let mut loaded = loaded(&world);
+    advance(&mut loaded, 1_200);
+    assert!(loaded.transport_cargo(boat).is_empty());
+    let landed = loaded.unit(soldier).unwrap().position.tile_floor();
+    assert!(landed.x >= east.x - 1, "{landed:?}, shore {east:?}");
+}

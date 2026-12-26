@@ -1,12 +1,13 @@
-use super::{Pin, measured_window, modes, profile_details};
+use super::{Night, Pin, measured_window, modes, profile_details};
 use crate::game_score::{counted::Counted, plan::Unwatched, profile::FunctionCost};
 use serde_json::json;
 
 #[test]
 fn the_frozen_ref_checks_source_map_tick_and_unit_count() {
     let pin = Pin {
-        run: 42,
         place: "england".to_owned(),
+        nightly_rows: 2,
+        run: 42,
         package_hash: "map".to_owned(),
         commit: "source".to_owned(),
         tick: 216_000,
@@ -34,15 +35,21 @@ fn the_frozen_ref_checks_source_map_tick_and_unit_count() {
 }
 
 #[test]
-fn the_night_runs_rows_one_and_two_and_probes_are_optional() {
-    let normal: Vec<_> = modes(false)
+fn a_night_runs_the_rows_its_pin_asks_for_and_probes_are_optional() {
+    assert_eq!(
+        modes(1, false).map(|row| row.number).collect::<Vec<_>>(),
+        [1]
+    );
+    let normal: Vec<_> = modes(2, false)
         .map(|row| (row.number, row.unwatched))
         .collect();
     assert_eq!(
         normal,
         [(1, Unwatched::AsPlayed), (2, Unwatched::AllWatched)]
     );
-    let probes: Vec<_> = modes(true).map(|row| (row.number, row.unwatched)).collect();
+    let probes: Vec<_> = modes(1, true)
+        .map(|row| (row.number, row.unwatched))
+        .collect();
     assert_eq!(
         probes,
         [
@@ -88,4 +95,55 @@ fn the_reference_summary_renders_the_counted_report_profile() {
     assert!(summary.contains("example::move::&lt;Unit&gt;"));
     assert!(summary.contains("crates/simulation/src/movement.rs</code> | 500 |"));
     assert!(profile_details(&json!({"scenarios": []})).is_err());
+}
+
+fn night(run: u64, list: &str, per_tick: u64) -> Night {
+    Night {
+        run,
+        place: "pannonia".to_owned(),
+        list: list.to_owned(),
+        sha: format!("sha{run}"),
+        units: 179_432,
+        per_tick,
+    }
+}
+
+#[test]
+fn a_night_is_read_back_from_its_comment() {
+    let night = night(7, "list", 728_676_247);
+    let body = format!(
+        "The frozen late game. [Nightly run 7](x).\n\n{}",
+        night.mark().expect("a night is plain JSON")
+    );
+    assert_eq!(Night::read(&body), Some(night));
+    assert_eq!(Night::read("Row 1 counted 5 instructions/tick."), None);
+    assert_eq!(Night::read("<!-- late-game-night {} -->"), None);
+}
+
+#[test]
+fn a_night_a_tenth_dearer_than_the_cheapest_of_the_last_seven_is_told() {
+    let steady: Vec<_> = (1..=9).map(|run| night(run, "list", 1_000)).collect();
+    assert_eq!(night(10, "list", 1_099).dearer(&steady), None);
+    let words = night(10, "list", 1_100)
+        .dearer(&steady)
+        .expect("a tenth more");
+    assert!(words.contains("10 % more than on `sha"), "{words}");
+
+    // Slow growth adds up: no single night is a tenth dearer than the one before it.
+    let growing: Vec<_> = (1..=5)
+        .map(|run| night(run, "list", 960 + 40 * run))
+        .collect();
+    let words = night(6, "list", 1_200)
+        .dearer(&growing)
+        .expect("a fifth more");
+    assert!(words.contains("20 % more than on `sha1`"), "{words}");
+
+    // A cost that was meant is the normal one after seven nights, in whatever order they come.
+    let mut meant = vec![night(1, "list", 500)];
+    meant.extend((2..=8).rev().map(|run| night(run, "list", 1_000)));
+    assert_eq!(night(9, "list", 1_000).dearer(&meant), None);
+
+    // Another list is another game, and a run tried again is not compared with itself.
+    assert_eq!(night(10, "new list", 9_000).dearer(&steady), None);
+    assert_eq!(night(1, "list", 9_000).dearer(&steady), None);
 }

@@ -199,7 +199,7 @@ fn public_buildings_match_camera_scans_across_bucket_edges_and_keep_plans_privat
             observation::Seat {
                 region,
                 resources: None,
-                resident: Vec::new(),
+                resident: Default::default(),
             },
         );
     }

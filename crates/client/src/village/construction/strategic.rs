@@ -60,9 +60,10 @@ pub(crate) fn preview(client: &Client) {
         far_build_preview(&[], "");
         return;
     };
-    let Some(at) = client.pointer.and_then(|p| origin(client, p)) else {
+    let Some(aim) = client.pointer.and_then(|p| fields::aim(client, p)) else {
         return;
     };
+    let fields::Aim { at, beside } = aim;
     if client.village.compound.is_some() {
         let plan = compound::plan(client, at);
         let valid = !plan.sites.is_empty();
@@ -74,7 +75,15 @@ pub(crate) fn preview(client: &Client) {
     let span = Span::new(client, kind, &tiles);
     let valid = span.valid();
     let skipping = valid && span.laid() < tiles.len();
-    let reason = if skipping {
+    let reason = if beside == Some(fields::Beside::Full) {
+        "No room is left for a farm around this building"
+    } else if beside == Some(fields::Beside::Unknown) {
+        "The ground around this building is not loaded or not explored yet"
+    } else if beside.is_some() && valid {
+        "Click to lay the farm here · the next one follows while Shift is held"
+    } else if kind == BuildingKind::Farm && valid {
+        "Click to place a foundation · hold Shift over a Town Center or Mill to lay farms around it"
+    } else if skipping {
         "Click to place the pieces shown · blocked tiles are skipped · Esc cancels"
     } else if valid {
         "Click to place a foundation · Esc cancels"
@@ -125,9 +134,12 @@ pub(crate) fn chunks(client: &Client) -> Vec<(i32, i32)> {
     let Some(at) = client.pointer.and_then(|p| origin(client, p)) else {
         return Vec::new();
     };
+    // A farm beside a depot is chosen from all the ground around it.
     let footprints: Vec<_> = if client.village.compound.is_some() {
         let sites = compound::sites(client, at);
         sites.iter().filter_map(compound::footprint).collect()
+    } else if let Some(ground) = fields::ground(client) {
+        vec![ground]
     } else {
         let tiles = tiles(client, at).unwrap_or_default();
         let tiles = tiles.into_iter();

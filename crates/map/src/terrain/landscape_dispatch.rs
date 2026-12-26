@@ -13,8 +13,18 @@ pub struct LandscapePoint {
     pub decoration: Option<LandscapeDecoration>,
 }
 
-/// What a strategic raster reads of one composed tile. It holds no
-/// passability, the only composed terrain value that loose rocks change.
+#[derive(Clone, Copy)]
+pub(super) enum RockQuery {
+    /// Resolve the footprint at a single point.
+    Point,
+    /// Anchor and coverage flags already collected for the chunk.
+    Chunk((bool, bool)),
+    /// Omit both rock coverage and the mesh for a strategic raster.
+    Raster,
+}
+
+/// What a strategic raster reads of one composed tile. It omits both
+/// passability and the corner mesh, including the faces of loose rocks.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct RasterSurface {
     pub water: WaterKind,
@@ -291,7 +301,11 @@ impl MapChunkGenerator {
         position: TileCoord,
         cancelled: &dyn Fn() -> bool,
     ) -> Result<Option<LandscapePoint>, EnvironmentPageError> {
-        self.evaluate_point_with_rocks::<SURFACE_ONLY, PHYSICAL>(position, None, cancelled)
+        self.evaluate_point_with_rocks::<SURFACE_ONLY, PHYSICAL>(
+            position,
+            RockQuery::Point,
+            cancelled,
+        )
     }
 
     /// The raster's projection of [`Self::landscape_surface_with_cancel`]: the
@@ -304,9 +318,8 @@ impl MapChunkGenerator {
         tile: TileCoord,
         cancelled: &dyn Fn() -> bool,
     ) -> Result<Option<RasterSurface>, EnvironmentPageError> {
-        let no_rocks = Some((false, false));
         Ok(self
-            .evaluate_point_with_rocks::<true, true>(tile, no_rocks, cancelled)?
+            .evaluate_point_with_rocks::<true, true>(tile, RockQuery::Raster, cancelled)?
             .map(|point| RasterSurface::from(&point)))
     }
 

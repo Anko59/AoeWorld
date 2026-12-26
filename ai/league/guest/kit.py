@@ -24,6 +24,7 @@ from . import REPOSITORY
 
 HERE = Path(__file__).parent
 LOST = 3  # lost games of each AI that go along, for `losses`
+TREE_PART = 100  # files in one request for a tree
 GAME = store.ROOT / "kit"  # the packed source and what it is
 BUILT_FROM = ["crates", "ai/league", "gates", "web", "fuzz/corpus", "Cargo.toml", "Cargo.lock", "LICENSE"]
 SHOWN = ("id", "name", "idea", "family", "kind", "parents", "state", "decision_hz")
@@ -185,8 +186,10 @@ def publish(folder, branch="main"):
             new += 1
             api("POST", "git/blobs", {"content": base64.b64encode(data).decode(), "encoding": "base64"})
         tree.append({"path": path, "mode": "100755" if path == "tool" else "100644", "type": "blob", "sha": sha})
-    made = api("POST", "git/trees", {"tree": tree})["sha"]  # the whole tree: what is not in the folder goes
-    commit = api("POST", "git/commits", {"message": f"The tournament's AIs and results of {store.now()}", "tree": made, "parents": [parent], "author": who, "committer": who})["sha"]
+    made = {}  # starts from nothing, so what is not in the folder goes; in parts, because GitHub gives up on a long list
+    for at in range(0, len(tree), TREE_PART):
+        made = {"base_tree": api("POST", "git/trees", {"tree": tree[at : at + TREE_PART], **made})["sha"]}
+    commit = api("POST", "git/commits", {"message": f"The tournament's AIs and results of {store.now()}", "tree": made["base_tree"], "parents": [parent], "author": who, "committer": who})["sha"]
     if branch == "main":
         api("PATCH", "git/refs/heads/main", {"sha": commit, "force": False})
     else:

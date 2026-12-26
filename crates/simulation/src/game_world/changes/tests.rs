@@ -129,3 +129,22 @@ fn one_players_upgrade_reports_only_that_players_units() {
         "another player's technology republished this unit"
     );
 }
+
+#[test]
+fn memory_sample_counts_retained_slots_and_does_not_consume_changes() {
+    let mut game = world();
+    let before = game.retained_memory_bytes();
+    let id = game.spawn_unit(PlayerId(0), at(8)).unwrap();
+    game.advance();
+    let live = game.retained_memory_bytes();
+    assert!(live["unit_slots"] >= size_of::<StoredUnit>());
+    assert!(live["unit_index"] > before["unit_index"]);
+    assert!(live["collisions"] > before["collisions"]);
+    assert!(live["vision_visible"] > before["vision_visible"]);
+    assert_eq!(game.unit_changes(), &[id]);
+    assert_eq!(game.retained_memory_bytes(), live);
+    game.remove_unit(id);
+    let after = game.retained_memory_bytes();
+    assert_eq!(after["unit_slots"], live["unit_slots"]);
+    assert!(after["unit_owners"] < live["unit_owners"]);
+}

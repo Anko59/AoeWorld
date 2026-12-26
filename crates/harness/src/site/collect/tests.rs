@@ -470,3 +470,23 @@ fn unseen_play_is_read_from_artifacts_of_dev_only() {
     );
     assert_eq!(*read.borrow(), ["repos/o/r/actions/artifacts/1/zip"]);
 }
+
+#[test]
+fn a_night_is_read_from_the_workflows_own_comment_only() {
+    let body = r#"Costs. <!-- late-game-night {"run":7,"place":"pannonia","list":"l","sha":"a","units":179432,"per_tick":728} -->"#;
+    let comment = |login: &str, body: &str| json!({"user": {"login": login}, "created_at": "2026-12-27T10:00:00Z", "body": body});
+    let answers = HashMap::from([(
+        "repos/o/r/issues/978/comments?since=2026-12-26T00:00:00Z".to_owned(),
+        json!([
+            comment("github-actions[bot]", body),
+            comment("github-actions[bot]", "Another daily line."),
+            comment("somebody", &body.replace(":7,", ":8,")),
+        ]),
+    )]);
+    let git = HashMap::new();
+    let rows = super::nights::rows(&reader(&answers, &git), &[]).unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["id"], json!("7|pannonia"));
+    assert_eq!(rows[0]["when"], json!("2026-12-27T10:00:00Z"));
+    assert_eq!(rows[0]["per_tick"], json!(728));
+}

@@ -8,9 +8,12 @@ export const EDGE = '#e2b84a';
 
 export function createDomains() {
   const zones = new Map();
-  let selected = new Set();
+  let selected = new Set(), revision = 0;
   return {
+    // Changes whenever the zones shown do.
+    get revision() { return revision; },
     zone(id, edges) {
+      revision++;
       if (!edges.length) { zones.delete(id); return; }
       const lines = [];
       for (let at = 0; at < edges.length; at += 4) lines.push([edges[at], edges[at + 1], edges[at + 2], edges[at + 3]]);
@@ -18,8 +21,12 @@ export function createDomains() {
       for (const loop of chainLoops(lines)) traceLoop(path, loop, 1);
       zones.set(id, path);
     },
-    select(rows) { selected = new Set(rows.filter(row => row.selected).map(row => row.unit)); },
-    reset() { zones.clear(); selected.clear(); },
+    select(rows) {
+      const next = new Set(rows.filter(row => row.selected).map(row => row.unit));
+      if (next.size !== selected.size || [...next].some(id => !selected.has(id))) revision++;
+      selected = next;
+    },
+    reset() { zones.clear(); selected.clear(); revision++; },
     draw(context, plane, zoom, u) {
       let shown = 0;
       context.save();

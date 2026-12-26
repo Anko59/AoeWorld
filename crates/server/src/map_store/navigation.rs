@@ -9,7 +9,7 @@ use std::{
     time::Instant,
 };
 
-const MAGIC: &[u8; 8] = b"AOENAV06";
+const MAGIC: &[u8; 8] = b"AOENAV07";
 const HEADER_BYTES: usize = 44;
 const INDEX_RECORD_BYTES: usize = 44;
 const MAX_CHUNK_BYTES: usize = 4 << 20;
@@ -23,7 +23,9 @@ mod mapped;
 mod shared;
 mod stream;
 use mapped::read;
-pub(crate) use shared::{Usage as SnapshotUsage, usage as snapshot_usage};
+pub(crate) use shared::{
+    Usage as SnapshotUsage, heap_bytes as snapshot_heap_bytes, usage as snapshot_usage,
+};
 pub(crate) use stream::{PAGE_STEP, lap as stream_lap};
 
 fn chunk_side(generator: &MapChunkGenerator) -> Option<usize> {

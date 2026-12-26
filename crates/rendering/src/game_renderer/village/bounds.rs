@@ -222,7 +222,21 @@ pub(super) fn building_depth(unit: SceneUnit, art: Option<&crate::BuildingArt>) 
 }
 
 // Project the measured DE 623 ground rim onto the native 96×48 tile diamond.
-pub(super) const ROCK_HALF_EXTENT: [f64; 2] = [100.0 / 96.0, 86.0 / 96.0];
+const ROCK_HALF_EXTENT: [f64; 2] = [100.0 / 96.0, 86.0 / 96.0];
+/// The tiles a mountain blocks around its own, the summit of a group and the
+/// smaller ones beside it.
+const MOUNTAIN_HALF_EXTENTS: [[f64; 2]; 2] = [[2.5; 2], [1.5; 2]];
+
+/// Ground covered by scenery that stands wider than its tile.
+pub(super) fn scenery_half_extent(r: SceneResource) -> Option<[f64; 2]> {
+    match r.kind {
+        SceneResource::ROCK => Some(ROCK_HALF_EXTENT),
+        SceneResource::MOUNTAIN => {
+            Some(MOUNTAIN_HALF_EXTENTS[usize::from(r.visual_family & 3 != 0)])
+        }
+        _ => None,
+    }
+}
 
 /// Static body depth used by hit testing before comparing against terrain.
 pub fn scene_unit_depth(art: &GameArt, unit: SceneUnit) -> f64 {
@@ -244,8 +258,8 @@ pub(super) fn object_depth(object: WorldObject) -> f64 {
     let clearance = match object {
         // Order feedback stays above a building used as the rally target.
         WorldObject::Resource(r, _, _) if r.kind == SceneResource::RALLY_FLAG => 4.0,
-        WorldObject::Resource(r, _, _) if r.kind == SceneResource::ROCK => {
-            return footprint_depth(position, r.elevation_meters, ROCK_HALF_EXTENT);
+        WorldObject::Resource(r, _, _) if let Some(half) = scenery_half_extent(r) => {
+            return footprint_depth(position, r.elevation_meters, half);
         }
         WorldObject::Unit(unit) if unit.kind.building_side().is_some() => {
             return building_depth(unit, None);

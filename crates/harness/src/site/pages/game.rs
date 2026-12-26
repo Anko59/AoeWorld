@@ -145,7 +145,6 @@ pub(crate) fn stage(site: &Site, index: usize, sheet: &mut Sheet) -> String {
             per_unit: per_unit(&t.path),
             // How many units live follows the place, not our work.
             quiet: t.path == "size.units",
-            ..Graph::default()
         });
         if let Some(at) = words.important {
             large[at] = html;

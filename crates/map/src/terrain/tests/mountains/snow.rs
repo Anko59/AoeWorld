@@ -174,7 +174,9 @@ fn the_world_map_has_true_latitudes_and_a_green_north() {
             (found - latitude).abs() < 0.1,
             "{latitude} is read as {found}"
         );
-        let cover = generator.ground_cover(at, 15_000, crate::Biome::Boreal);
+        let cover = generator
+            .ground_cover(at, 15_000, crate::Biome::Boreal, &|| false)
+            .unwrap();
         assert_eq!(cover, None, "snow or rock at 150 m, {latitude} degrees");
     }
 }
@@ -331,11 +333,15 @@ fn visual_variety_keeps_climatic_rock_and_snow_cover_and_no_forage_in_it() {
                     .landscape_chunk_with_cancel(x, y, &|| false)
                     .expect("chunk");
                 for tile in &chunk.tiles {
-                    let Some(cover) = generator.ground_cover(
-                        tile.tile,
-                        tile.terrain.geographic_height_centimeters,
-                        tile.terrain.biome,
-                    ) else {
+                    let Some(cover) = generator
+                        .ground_cover(
+                            tile.tile,
+                            tile.terrain.geographic_height_centimeters,
+                            tile.terrain.biome,
+                            &|| false,
+                        )
+                        .unwrap()
+                    else {
                         continue;
                     };
                     let (slot, expected) = match cover {

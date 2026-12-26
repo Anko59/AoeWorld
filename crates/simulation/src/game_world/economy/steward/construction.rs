@@ -3,7 +3,7 @@ use crate::{BuildingKind, GameWorld};
 use aoe_core::{EntityId, TileCoord, TileRect};
 use aoe_map::LandBucket;
 
-pub(super) const FARM_DROPOFF_DISTANCE_SQUARED: u64 = 36;
+pub(super) use aoe_core::FIELD_DELIVERY_SQUARED as FARM_DROPOFF_DISTANCE_SQUARED;
 /// Beyond this haul the ordinary job search considers a closer camp.
 pub(super) const CAMP_DISTANCE_SQUARED: u64 = 8 * 8;
 

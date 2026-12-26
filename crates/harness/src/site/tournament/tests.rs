@@ -454,15 +454,15 @@ fn the_kinds_of_games_are_published_and_an_odd_one_costs_only_itself() {
     tournament(dir.path());
     let status = json!({"state": "running", "regraded": "2026-12-25T22:04:00Z", "settings": [
         {"setting": "ffa20-90", "realms": 20, "minutes": 90, "core_seconds": 762, "gain": null, "games": 97, "learned": true},
-        {"setting": "duel", "realms": 2, "minutes": null, "core_seconds": 73, "games": 136, "learned": null, "from_save": 60},
+        {"setting": "duel", "realms": 2, "minutes": null, "core_seconds": 73, "games": 136, "learned": null, "from_save": 60, "wide": true},
         {"setting": "ffa50-90", "realms": "fifty"}, {"setting": "new"}, null]});
     fs::write(dir.path().join("status.json"), status.to_string()).unwrap();
     let published = serde_json::to_value(results(dir.path())).unwrap();
     assert_eq!(published["status"]["state"], "running");
     assert_eq!(published["status"]["regraded"], "2026-12-25T22:04:00Z");
     let shown = json!([
-        {"realms": 20, "minutes": 90.0, "core_seconds": 762.0, "games": 97, "learned": true, "from_save": false},
-        {"realms": 2, "minutes": null, "core_seconds": 73.0, "games": 136, "learned": false, "from_save": true}]);
+        {"realms": 20, "minutes": 90.0, "core_seconds": 762.0, "games": 97, "learned": true, "from_save": false, "wide": false},
+        {"realms": 2, "minutes": null, "core_seconds": 73.0, "games": 136, "learned": false, "from_save": true, "wide": true}]);
     assert_eq!(published["status"]["settings"], shown);
 }
 

@@ -292,15 +292,9 @@ pub(super) fn animate(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
             perf::publish(&shared.borrow());
         }
         if let Some(cb) = next.borrow().as_ref() {
-            // Compositing can delay frame dispatch even when this callback is
-            // cheap. Give input and WebSocket tasks a bounded window to run
-            // before asking for more rendering work. Exclude our own delay.
-            let busy_ms = (now() - time).max(frame_interval_ms - f64::from(previous_yield_ms));
-            let yield_ms = if busy_ms >= 50.0 {
-                (busy_ms / 8.0).clamp(16.0, 100.0) as i32
-            } else {
-                0
-            };
+            // Exclude our own delay.
+            let interval_ms = frame_interval_ms - f64::from(previous_yield_ms);
+            let yield_ms = yield_after(now() - time, interval_ms);
             previous_yield_ms = yield_ms;
             schedule_game_frame(cb.as_ref().unchecked_ref(), yield_ms);
         }
@@ -316,6 +310,17 @@ pub(super) fn animate(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                 .unchecked_ref(),
         )?;
     Ok(())
+}
+
+/// Compositing can delay frame dispatch even when the callback is cheap. Gives
+/// input and WebSocket tasks a bounded window to run before more rendering
+/// work. One missed beat of a slow screen (50 ms at 40 Hz) is no such delay:
+/// a pause after it would only make the next picture late as well.
+fn yield_after(callback_ms: f64, interval_ms: f64) -> i32 {
+    if callback_ms < 50.0 && interval_ms < 100.0 {
+        return 0;
+    }
+    (callback_ms.max(interval_ms) / 8.0).clamp(16.0, 100.0) as i32
 }
 
 #[derive(Default, Debug, PartialEq, Eq)]

@@ -102,7 +102,7 @@ fn repeated_haunt_replaces_its_footprint_without_duplicate_or_stale_tile_entries
     let id = building.id;
     let old = building.footprint;
     let mut vision = PlayerVision::default();
-    vision.remembered.insert(id, building);
+    vision.remembered.insert(id, std::sync::Arc::new(building));
     for _ in 0..3 {
         vision.haunt(id, old);
     }
@@ -110,7 +110,8 @@ fn repeated_haunt_replaces_its_footprint_without_duplicate_or_stale_tile_entries
     assert!(vision.ghost_tiles.values().all(|ids| ids == &[id]));
 
     let new = TileRect::from_xywh(100, 100, 4, 4);
-    vision.remembered.get_mut(&id).unwrap().footprint = new;
+    let seen = vision.remembered.get_mut(&id).unwrap();
+    std::sync::Arc::make_mut(seen).footprint = new;
     vision.haunt(id, new);
     assert_eq!(vision.ghost_sites[&id], new);
     assert!(vision.remembered.contains_key(&id));
@@ -394,4 +395,95 @@ fn a_hole_cut_from_a_view_leaves_each_other_tile_once() {
             }
         }
     }
+}
+
+#[test]
+fn crowded_sight_keeps_exact_counts_across_the_byte_boundary() {
+    let mut vision = PlayerVision::default();
+    let a = TileCoord::new(31, 31);
+    let b = TileCoord::new(0, 0);
+    for n in 0..70_000 {
+        assert_eq!(vision.raise_visible(a), n == 0);
+        if n < 256 {
+            assert_eq!(vision.raise_visible(b), n == 0);
+        }
+    }
+    assert_eq!(vision.visible_tiles, 2);
+    for n in 1..=256 {
+        assert_eq!(vision.lower_visible(b), n == 256);
+    }
+    assert!(!vision.lower_visible(b));
+    assert_eq!(vision.visible_tiles, 1);
+    for n in 1..=70_000 {
+        assert_eq!(vision.state(a), super::TileVisibility::Visible);
+        assert_eq!(vision.lower_visible(a), n == 70_000);
+    }
+    assert_eq!(vision.visible_tiles, 0);
+    assert!(vision.visible.is_empty());
+}
+
+#[test]
+fn shared_watchers_stay_sorted_and_shrink_to_the_owner() {
+    use super::watchers::Watchers;
+    let owner = aoe_core::PlayerId(6);
+    let mut list = Watchers::One([owner]);
+    assert_eq!(list.storage_bytes(), 0);
+    let mut all = std::collections::BTreeSet::from([owner]);
+    for id in [6, 9, 0, 9, 3, 5, 6, 1, 2, 4, u16::MAX] {
+        let player = aoe_core::PlayerId(id);
+        assert_eq!(list.insert(player), all.insert(player));
+        assert!(list.iter().eq(&all));
+        assert!(list.contains(&player));
+    }
+    assert!(list.storage_bytes() >= all.len() * size_of::<aoe_core::PlayerId>());
+    for id in [3, 9, 9, 1, 2, 0, 4, 5, u16::MAX] {
+        let player = aoe_core::PlayerId(id);
+        list.remove(&player);
+        all.remove(&player);
+        assert!(list.iter().eq(&all));
+    }
+    assert_eq!(list.storage_bytes(), 0);
+    assert!(list.contains(&owner));
+}
+
+#[test]
+fn shared_buildings_detach_before_a_write_and_republish_only_to_watchers() {
+    let owner = PlayerId(1);
+    let absent = PlayerId(2);
+    let mut world = GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
+    let id = world
+        .place_town_center(owner, TileCoord::new(64, 64))
+        .unwrap();
+    let shared = |w: &GameWorld, p| {
+        std::ptr::eq(
+            w.economy.buildings.get(&id).unwrap(),
+            w.remembered_building(p, id).unwrap(),
+        )
+    };
+    let snapshot = world.vision.players[&owner].remembered[&id].clone();
+    let hp = snapshot.hp;
+    world
+        .vision
+        .players
+        .entry(absent)
+        .or_default()
+        .remembered
+        .insert(id, snapshot);
+    assert!(shared(&world, owner) && shared(&world, absent));
+    let before = world.retained_memory_bytes()["remembered_buildings"];
+
+    world.building_mut(id).unwrap().hp -= 1;
+    assert!(!shared(&world, owner));
+    assert_eq!(world.remembered_building(owner, id).unwrap().hp, hp);
+    let after = world.retained_memory_bytes()["remembered_buildings"];
+    assert_eq!(
+        after - before,
+        size_of::<GameBuilding>() + 2 * size_of::<usize>()
+    );
+
+    world.remember_changed_buildings();
+    assert!(shared(&world, owner));
+    assert_eq!(world.remembered_building(owner, id).unwrap().hp, hp - 1);
+    assert!(!shared(&world, absent));
+    assert_eq!(world.remembered_building(absent, id).unwrap().hp, hp);
 }

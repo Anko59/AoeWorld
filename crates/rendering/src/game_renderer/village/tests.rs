@@ -3,6 +3,7 @@ use aoe_core::EntityId;
 use wasm_bindgen_test::wasm_bindgen_test;
 mod barriers;
 mod native_roster;
+mod nature_art;
 mod residency;
 
 #[wasm_bindgen_test]
@@ -51,7 +52,7 @@ pub(super) fn art() -> GameArt {
         resident: Vec::new(),
         resident_shadows: Vec::new(),
         building_clocks: Vec::new(),
-        environment: Vec::new(),
+        environment: Default::default(),
         actors: Vec::new(),
         actor_rows: Vec::new(),
         buildings: std::array::from_fn(|_| Vec::new()),

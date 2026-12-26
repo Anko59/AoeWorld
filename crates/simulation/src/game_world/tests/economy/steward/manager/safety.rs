@@ -59,6 +59,29 @@ pub(super) fn seconds(w: &GameWorld, n: u32) -> u32 {
 }
 
 #[test]
+fn danger_refreshes_only_on_the_owners_turn() {
+    let (mut w, _, _) = active();
+    w.set_fog_disabled(true);
+    let p = PlayerId(0);
+    let spot = TileCoord::new(120, 110);
+    let enemy = raider(&mut w, spot.x, spot.y);
+    let hz = u64::from(w.config().tick_hz);
+    w.tick.0 = w.tick.0.next_multiple_of(hz) + 1;
+    w.advance_office_safety();
+    assert!(!w.office_danger_at(p, spot));
+    w.tick.0 = w.tick.0.next_multiple_of(hz);
+    w.advance_office_safety();
+    assert!(w.office_danger_at(p, spot));
+    kill(&mut w, enemy);
+    w.tick.0 += 1;
+    w.advance_office_safety();
+    assert!(w.office_danger_at(p, spot));
+    w.tick.0 = w.tick.0.next_multiple_of(hz);
+    w.advance_office_safety();
+    assert!(!w.office_danger_at(p, spot));
+}
+
+#[test]
 fn enemies_in_the_domain_pull_threatened_villagers_into_the_town_center_and_they_work_again() {
     let (mut w, town_center, steward) = active();
     let ticks = seconds(&w, 20);

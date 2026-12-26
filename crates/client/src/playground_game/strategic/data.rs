@@ -9,11 +9,11 @@ use wasm_bindgen::prelude::wasm_bindgen;
 
 #[wasm_bindgen(
     inline_js = "export function strategic_update(a, e, b, c, w, o, s, counts, sites, all, gone, crossings, commerce, seats, governed, watched) { const v = window.aoeNavigation?.strategic; v?.receive(a, e, crossings ? b : null, c, w, o, watched); v?.seats?.(seats); v?.cockpit?.(s, counts); v?.settlements?.(all ? sites : null, governed, all ? null : sites, gone); v?.commerce?.(commerce); }
-export function strategic_felled(felled, standing) { window.aoeNavigation?.strategic?.felled?.(felled, standing); }
+export function strategic_felled(...tiles) { window.aoeNavigation?.strategic?.felled?.(...tiles); }
 export function strategic_land(land, cell) { const v = window.aoeNavigation?.strategic; v?.holdings?.(land, cell); return !!v; }"
 )]
 extern "C" {
-    fn strategic_felled(felled: &[i32], standing: &[i32]);
+    fn strategic_felled(felled: &[i32], standing: &[i32], planted: &[i32], removed: &[i32]);
     fn strategic_land(land: &[f64], cell: f64) -> bool;
     fn strategic_update(
         armies: &[f64],
@@ -182,7 +182,12 @@ pub(in super::super) fn army_record(
 /// colours changed: a large world has tens of thousands of runs.
 pub(in super::super) fn refresh_ground(client: &mut Client) {
     if let Some(change) = client.resources.felled_change() {
-        strategic_felled(&change.felled, &change.standing);
+        strategic_felled(
+            &change.felled,
+            &change.standing,
+            &change.planted,
+            &change.removed,
+        );
     }
     if !super::active(client) && !client.landscape_cover.visible() {
         return;

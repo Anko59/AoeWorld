@@ -1,4 +1,4 @@
-import { buildableKinds, buildingKinds, id, names, nativeEntry, price, techCodes, trainingKinds } from './catalog.js';
+import { buildableKinds, buildingKinds, FARM_TIP, id, names, nativeEntry, price, techCodes, trainingKinds } from './catalog.js';
 import { camp, campPrice, campTitle, ownPrice, ownTitle } from './camp.js';
 import { buildSlots, gridKeys, trainingCells } from './layout.js';
 
@@ -21,6 +21,18 @@ const singles = ['Vassal', 'General', 'Steward', 'Governor', 'Abbot', 'Ranger', 
 const formations = ['Line', 'Box', 'Staggered', 'Flank'];
 const stances = ['Aggressive', 'Defensive', 'Stand Ground', 'No Attack'];
 const ageNames = ['Dark Age', 'Feudal Age', 'Castle Age', 'Imperial Age'];
+
+// A scout stands idle only when no unexplored ground is left that it can reach.
+// Its card says so, for one that waits closed in by trees looks forgotten.
+export const scoutTask = (card, { scoutsDone }) =>
+  card.type === 'unit' && scoutsDone ? 'No way to unexplored ground' : card.task;
+
+const scoutTitle = ({ scouts, scouting, scoutsDone }) => {
+  const title = scouting === scouts ? 'Stop auto-scout' : 'Auto-scout';
+  if (!scoutsDone) return title;
+  const who = scouting === 1 ? 'it can' : `${scoutsDone} of ${scouting} can`;
+  return `${title} · nothing left to explore that ${who} reach`;
+};
 
 export function describeCommands(card, state, shelter, rules, { page, stance, formation }) {
   const buildTabs = [
@@ -74,7 +86,7 @@ export function describeCommands(card, state, shelter, rules, { page, stance, fo
     second ? (card.villagers && patrol ? '1W' : '1Q') : 'Q'));
   if (shelter.enter) general.push(command('garrison', 'Garrison · choose a friendly shelter', ['garrison', 'towncenter'], [15, 0], 'T'));
   if (state.scouts) general.push(command('auto-scout',
-    state.scouting === state.scouts ? 'Stop auto-scout' : 'Auto-scout', ['auto-scout', 'scout'],
+    scoutTitle(state), ['auto-scout', 'scout'],
     [0, buildableKinds.length + techCodes + 4], card.villagers ? '1E' : 'E', {
       pressed: state.scouting === 0 ? 'false' : state.scouting === state.scouts ? 'true' : 'mixed',
     }));
@@ -202,7 +214,7 @@ function construction(kind, index, state, rules, key) {
   const enabled = state.build[index] === 1;
   const reason = enabled ? '' : rule && rule.age > state.age ? 'requires ' + ageNames[rule.age] : 'Requirements or resources unavailable';
   return entity('build-' + id(kind), names[kind], kind, [0, index], key,
-    { cost, disabled: !enabled, reason, className: 'build-command' });
+    { cost, disabled: !enabled, reason: reason || (kind === 'Farm' ? FARM_TIP : ''), className: 'build-command' });
 }
 
 function buildingActions(state) {

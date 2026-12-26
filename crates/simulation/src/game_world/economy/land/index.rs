@@ -170,3 +170,13 @@ pub(super) fn diff<T: Ord + Copy>(
     removed.extend(a[i..].iter().copied().map(&source));
     added.extend(b[j..].iter().copied().map(source));
 }
+
+impl Index {
+    pub(super) fn storage_bytes(&self) -> usize {
+        use crate::game_world::changes::memory::{tree, vector};
+        tree(&self.buildings)
+            + tree(&self.blocks)
+            + self.blocks.values().map(vector).sum::<usize>()
+            + self.changed.len() * size_of::<EntityId>()
+    }
+}

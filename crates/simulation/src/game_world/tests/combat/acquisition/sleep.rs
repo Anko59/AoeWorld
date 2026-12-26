@@ -36,6 +36,14 @@ fn an_idle_army_without_threats_stops_visiting_its_units() {
     }
     assert!(visits < 128, "quiet army made {visits} unit visits");
     assert_eq!(on.combat_stats().acquisition_slept, 64);
+    // One that is awake takes a few bits here, one that sleeps its whole look.
+    let [empty, asleep] =
+        [&quiet(true, 0).0, &on].map(|w| w.retained_memory_bytes()["combat_wakes"]);
+    assert!(
+        asleep >= empty + 64 * 16,
+        "64 sleepers: {empty} to {asleep} bytes"
+    );
+    pair_tick(&mut on, &mut off, 240);
 }
 
 #[test]

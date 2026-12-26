@@ -40,7 +40,7 @@ pub(crate) fn art() -> GameArt {
         resident: Vec::new(),
         resident_shadows: Vec::new(),
         building_clocks: Vec::new(),
-        environment: Vec::new(),
+        environment: Default::default(),
         actors: Vec::new(),
         actor_rows: Vec::new(),
         buildings: std::array::from_fn(|_| Vec::new()),

@@ -47,12 +47,29 @@ fn dead_planning_attacking_and_auto_scouting_soldiers_are_not_idle() {
             1 => unit.planning = true,
             2 => unit.moving = true,
             3 => unit.attack_target = Some(aoe_core::EntityId(9)),
-            4 => unit.auto_scout = true,
+            4 => {
+                unit.auto_scout = true;
+                unit.task = UnitTask::Moving;
+            }
             _ => unit.task = UnitTask::Attacking,
         }
         village.remember_idle(PlayerId(0), &unit);
         assert_eq!(village.idle_military.len(), 0, "scenario {scenario}");
     }
+}
+
+#[wasm_bindgen_test]
+fn a_scout_with_nowhere_left_to_explore_is_found_as_idle() {
+    let mut village = Village::default();
+    let mut unit = super::workers::villager(UnitTask::Idle);
+    unit.kind = UnitKind::Scout;
+    unit.auto_scout = true;
+    village.remember_idle(PlayerId(0), &unit);
+    assert_eq!(village.idle_military.len(), 1);
+    unit.moving = true;
+    unit.task = UnitTask::Moving;
+    village.remember_idle(PlayerId(0), &unit);
+    assert_eq!(village.idle_military.len(), 0);
 }
 
 #[wasm_bindgen_test]

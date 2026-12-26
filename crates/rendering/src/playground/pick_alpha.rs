@@ -134,7 +134,7 @@ impl GameArt {
                 .chain(self.scenery.logs.iter())
                 .copied(),
         );
-        for recipe in self.compositions.iter().chain(&self.environment) {
+        for recipe in self.compositions.iter().chain(self.environment.iter()) {
             for part in recipe
                 .parts
                 .iter()

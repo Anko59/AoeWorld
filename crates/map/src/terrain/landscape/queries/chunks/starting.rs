@@ -27,7 +27,12 @@ impl MapChunkGenerator {
                 material: surface::material(
                     base,
                     0,
-                    self.ground_cover(position, base.geographic_height_centimeters, base.biome),
+                    self.ground_cover(
+                        position,
+                        base.geographic_height_centimeters,
+                        base.biome,
+                        &|| false,
+                    )?,
                 ),
                 height_centimeters: base.geographic_height_centimeters,
             },

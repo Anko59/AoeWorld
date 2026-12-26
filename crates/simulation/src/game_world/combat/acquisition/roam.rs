@@ -32,6 +32,11 @@ pub(crate) struct Roaming {
 }
 
 impl Roaming {
+    pub(super) fn storage_bytes(&self) -> usize {
+        use crate::game_world::changes::memory::{set, tree, vector};
+        tree(&self.homes) + self.homes.values().map(set).sum::<usize>() + vector(&self.verify)
+    }
+
     pub(super) fn join(&mut self, id: EntityId, roam: Roam, player: PlayerId) {
         self.homes
             .entry(roam.home)

@@ -210,6 +210,9 @@ fn the_build_writes_every_page_and_the_history_and_passes_its_own_guard() {
         notes: vec![],
         stills: Default::default(),
         unseen: vec![],
+        nights: vec![row(
+            json!({"id": "1|pannonia", "when": "2026-12-27T10:00:00Z", "place": "pannonia", "list": "l", "sha": "a", "units": 179_432, "per_tick": 728_000_000}),
+        )],
         night: None,
     };
     super::write(&site, &data, &out).unwrap();
@@ -224,6 +227,7 @@ fn the_build_writes_every_page_and_the_history_and_passes_its_own_guard() {
     }
     let index = fs::read_to_string(out.join("index.html")).unwrap();
     assert!(index.contains("<b>4,000</b> units at its end"), "{index}");
+    assert!(index.contains("pannonia, 179k units"), "{index}");
     assert!(out.join("data/stage_rows.jsonl").is_file());
     // An earlier output is replaced; anything else is never deleted.
     super::write(&site, &data, &out).unwrap();
@@ -268,6 +272,21 @@ fn a_return_to_an_earlier_place_counts_as_a_move() {
     ];
     game::number_stretches(&mut rows);
     assert_eq!(game::moves(&rows), 2);
+}
+
+#[test]
+fn a_visit_ends_with_another_map_or_another_size() {
+    let games = [
+        (Some(0), Some(148_000.0)),
+        (Some(0), None),
+        (Some(0), Some(150_000.0)),
+        (Some(0), Some(37_000.0)),
+        (Some(1), Some(37_000.0)),
+        (Some(0), Some(37_000.0)),
+        (None, None),
+    ];
+    let visits = game::visits(games.into_iter());
+    assert_eq!(visits, [0, 0, 0, 1, 2, 3, 4]);
 }
 
 #[test]

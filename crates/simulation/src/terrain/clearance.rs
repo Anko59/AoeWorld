@@ -294,3 +294,19 @@ fn relax(distance: &mut [u8], x: usize, y: usize, direction: isize) {
         }
     }
 }
+
+impl Field {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        use crate::game_world::changes::memory::tree;
+        let pages = self.published.get().map_or(0, |slots| {
+            std::mem::size_of_val(&**slots)
+                + slots.iter().filter(|s| s.get().is_some()).count() * size_of::<[u8; 4096]>()
+        });
+        let other = self.other.lock().unwrap_or_else(|e| e.into_inner());
+        pages
+            + tree(&other.pages)
+            + other.pages.len() * size_of::<[u8; 4096]>()
+            + tree(&other.solids)
+            + other.solids.len() * size_of::<Solid>()
+    }
+}

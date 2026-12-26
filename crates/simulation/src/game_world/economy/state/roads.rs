@@ -169,16 +169,8 @@ impl Roads {
         }
     }
 
-    /// The areas with a road tile that `keep` admits by their bounds: the
-    /// first tile and the side.
-    fn areas(
-        &self,
-        from: TileCoord,
-        walk: u64,
-        keep: impl Fn(TileCoord, i32) -> bool,
-    ) -> impl Iterator<Item = (TileCoord, u16)> {
-        // Even getting to the first road tile has to fit in the walk.
-        // TileCoord sorts by x first, then y.
+    /// Even getting to the first road tile has to fit in the walk.
+    fn entry_bounds(from: TileCoord, walk: u64) -> (TileCoord, TileCoord) {
         let r = (walk / u64::from(aoe_map::ORTHOGONAL_COST)).min(i32::MAX as u64) as i32;
         let low = area_of(TileCoord::new(
             from.x.saturating_sub(r),
@@ -188,6 +180,18 @@ impl Roads {
             from.x.saturating_add(r),
             from.y.saturating_add(r),
         ));
+        (low, high)
+    }
+
+    /// The areas with a road tile that `keep` admits by their bounds.
+    fn areas(
+        &self,
+        from: TileCoord,
+        walk: u64,
+        keep: impl Fn(TileCoord, i32) -> bool,
+    ) -> impl Iterator<Item = (TileCoord, u16)> {
+        let (low, high) = Self::entry_bounds(from, walk);
+        // TileCoord sorts by x first, then y.
         self.areas
             .range(low..=high)
             .filter(move |(area, _)| (low.y..=high.y).contains(&area.y))
@@ -205,7 +209,6 @@ impl Roads {
     }
 
     /// The cells of those areas.
-    #[cfg(test)]
     pub(crate) fn cells(
         &self,
         from: TileCoord,
@@ -223,6 +226,29 @@ impl Roads {
                 Some(TileCoord::new(first.x + bit % SIDE, first.y + bit / SIDE))
             })
         })
+    }
+
+    /// On a short trip there may be fewer cells within walking distance
+    /// than there are networks in the world. Group just these possible
+    /// entrances by network. Subsequent links still see the entire road.
+    pub(crate) fn local_starts(
+        &self,
+        from: TileCoord,
+        walk: u64,
+        keep: impl Fn(TileCoord, i32) -> bool,
+    ) -> Option<aoe_map::FastMap<TileCoord, Vec<TileCoord>>> {
+        let (low, high) = Self::entry_bounds(from, walk);
+        let width = u64::from(low.x.abs_diff(high.x)) + 1;
+        let height = u64::from(low.y.abs_diff(high.y)) + 1;
+        if width * height * u64::from(u16::BITS) >= self.networks.len() as u64 {
+            return None;
+        }
+        let mut starts = aoe_map::FastMap::<_, Vec<_>>::default();
+        for cell in self.cells(from, walk, keep) {
+            let key = self.cells[&cell].network;
+            starts.entry(key).or_default().push(cell);
+        }
+        Some(starts)
     }
 
     /// Storage keys can depend on edit order. Compare networks by

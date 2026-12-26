@@ -8,6 +8,12 @@ use aoe_core::{PlayerId, TileCoord, TileRect};
 pub type ExploredChunks = Vec<((i32, i32), [u64; 16])>;
 
 impl GameWorld {
+    /// The explored tiles of one 32x32 chunk, a row in every word half; `None`
+    /// when `player` knows nothing of it.
+    pub(crate) fn explored_chunk(&self, player: PlayerId, chunk: (i32, i32)) -> Option<&[u64; 16]> {
+        self.vision.players.get(&player)?.explored.get(&chunk)
+    }
+
     /// Visit unexplored ground with one bitmap lookup per intersecting fog chunk.
     pub(crate) fn for_each_unexplored(
         &self,
@@ -107,7 +113,7 @@ impl GameWorld {
                                 .get(&building.id)
                                 .is_some_and(|watched| watched.watchers.contains(&viewer)))
                 })
-                .map(BuildingRecord::from)
+                .map(|building| BuildingRecord::from(building.as_ref()))
                 .collect();
             (!buildings.is_empty()).then(|| BuildingMemoryRecord {
                 viewer,
@@ -126,7 +132,7 @@ impl GameWorld {
             for sighting in &record.buildings {
                 vision
                     .remembered
-                    .insert(sighting.id, sighting.last_sighting());
+                    .insert(sighting.id, std::sync::Arc::new(sighting.last_sighting()));
                 vision.changed.insert(sighting.id);
             }
             for id in &record.ghosts {

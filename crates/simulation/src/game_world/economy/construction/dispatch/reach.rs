@@ -19,6 +19,11 @@ impl GameWorld {
         tries: usize,
         may_park: bool,
     ) -> Vec<(Tier, u64, EntityId)> {
+        // With nobody to send there is no door to test and no evidence
+        // for parking the site or bringing it back into service.
+        if candidates.is_empty() {
+            return candidates;
+        }
         candidates.sort_unstable();
         let bucket = aoe_map::LandBucket::for_radius(UnitKind::Villager.collision_radius());
         let site = self
@@ -34,9 +39,8 @@ impl GameWorld {
             candidates.truncate(tries);
             return candidates;
         }
-        let asked = !candidates.is_empty();
         let mut goals = perimeter(footprint);
-        goals.retain(|&tile| self.tile_passable(tile));
+        goals.retain(|&tile| self.cached_tile_passable(tile));
         // Villagers on one piece of ground share the answer.
         let mut known = BTreeMap::new();
         let mut found = Vec::new();
@@ -66,7 +70,7 @@ impl GameWorld {
             if let Some(holder) = self.economy.dispatch.sites.get(&id).copied().flatten() {
                 self.vassal_site_has_way(holder, id);
             }
-        } else if may_park && asked && self.economy.dispatch.parked.insert(id) {
+        } else if may_park && self.economy.dispatch.parked.insert(id) {
             self.route_metrics.sites_cut_off += 1;
         }
         found

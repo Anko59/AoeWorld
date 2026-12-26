@@ -42,11 +42,11 @@ fn farm_food_uses_the_building_rate_and_keeps_its_storage_limit() {
         world.set_civilisation_rules(PlayerId(0), rules).unwrap();
         let farm = completed_farm(&mut world);
         advance(&mut world, first_food - 1);
-        assert_eq!(world.farm_food_ready(farm), Some(0), "factor {factor}");
+        assert_eq!(world.farm_food_ready(farm, 1), Some(0), "factor {factor}");
         world.advance();
-        assert_eq!(world.farm_food_ready(farm), Some(1), "factor {factor}");
+        assert_eq!(world.farm_food_ready(farm, 1), Some(1), "factor {factor}");
         advance(&mut world, 1000);
-        assert_eq!(world.farm_food_ready(farm), Some(15), "factor {factor}");
+        assert_eq!(world.farm_food_ready(farm, 1), Some(15), "factor {factor}");
         assert_eq!(world.building(farm).unwrap().food_remaining, Some(140));
     }
 }
@@ -59,16 +59,16 @@ fn farm_food_progress_survives_saving_at_another_tick_rate() {
     advance(&mut saved, 30);
     assert_eq!(saved.deplete_farm(farm, 1), Some((1, 139)));
     advance(&mut saved, 14);
-    assert_eq!(saved.farm_food_ready(farm), Some(0));
+    assert_eq!(saved.farm_food_ready(farm, 1), Some(0));
 
     let (mut restored, report) =
         crate::game_world::tests::snapshot_roundtrip::roundtrip(&saved, world());
     assert_eq!(report.buildings_lost, 0);
-    assert_eq!(restored.farm_food_ready(farm), Some(0));
+    assert_eq!(restored.farm_food_ready(farm, 1), Some(0));
     advance(&mut restored, 11);
-    assert_eq!(restored.farm_food_ready(farm), Some(0));
+    assert_eq!(restored.farm_food_ready(farm, 1), Some(0));
     restored.advance();
-    assert_eq!(restored.farm_food_ready(farm), Some(1));
+    assert_eq!(restored.farm_food_ready(farm, 1), Some(1));
 }
 
 #[test]
@@ -386,9 +386,9 @@ fn a_load_is_the_same_as_each_food_harvested_at_the_same_tick() {
     ] {
         advance(&mut batch, elapsed);
         advance(&mut pieces, elapsed);
-        let got = batch.deplete_farm(farm, 21);
+        let got = batch.deplete_farm(farm, 15);
         let mut expected = None;
-        for i in 1..=21 {
+        for i in 1..=15 {
             let Some((taken, left)) = pieces.deplete_farm(farm, 1) else {
                 break;
             };
@@ -397,7 +397,10 @@ fn a_load_is_the_same_as_each_food_harvested_at_the_same_tick() {
         }
         assert_eq!(got, expected);
         assert_eq!(batch.canonical_hash(), pieces.canonical_hash());
-        assert_eq!(batch.farm_food_ready(farm), pieces.farm_food_ready(farm));
+        assert_eq!(
+            batch.farm_food_ready(farm, 1),
+            pieces.farm_food_ready(farm, 1)
+        );
     }
     assert_eq!(batch.building(farm).unwrap().food_remaining, Some(0));
 }

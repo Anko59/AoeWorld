@@ -143,14 +143,14 @@ impl GameWorld {
 
     /// Reuse contact pressure only while this mover owns the sequential turn.
     pub(crate) fn melee_contact_traffic(&self, id: EntityId, goal: &Goal) -> bool {
-        if let Some((cached, at, clear)) = self.melee_traffic_clearance
-            && cached == id
+        if let Some((cached, at, crowded)) = &self.melee_traffic_clearance
+            && *cached == id
             && self
                 .lookup
                 .get(&id)
-                .is_some_and(|&index| self.units[index].state.position == at)
+                .is_some_and(|&index| self.units[index].state.position == *at)
         {
-            return clear;
+            return *crowded.get_or_init(|| self.crowded_melee_contact(id, goal));
         }
         self.crowded_melee_contact(id, goal)
     }

@@ -9,6 +9,9 @@ use crate::navigation::heuristic;
 use aoe_core::TileCoord;
 use std::collections::{BTreeMap, BTreeSet};
 
+mod rounds;
+pub use rounds::{RegionVisit, Rounds};
+
 /// The cheapest way found into a region: its cost, the tile it enters by and
 /// the region it comes from.
 #[derive(Clone, Copy)]

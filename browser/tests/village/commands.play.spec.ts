@@ -70,21 +70,23 @@ test("villager resource cursors, live resource selection, grid and own minimap m
   await expect(page.locator("#selection-load")).not.toHaveText(initial, {
     timeout: 35_000,
   });
-  // Whole-world pixels may combine villagers and the Town Center. All
-  // authoritative actors must still contribute to the pixel counts.
-  const markerCount = (kind: string) =>
-    page
-      .locator("#minimap-entities rect")
-      .evaluateAll(
-        (nodes, key) =>
-          nodes.reduce(
-            (count, node) => count + Number(node.getAttribute(key)),
-            0,
-          ),
-        kind,
-      );
-  await expect.poll(() => markerCount("data-units")).toBe(4);
-  await expect.poll(() => markerCount("data-buildings")).toBe(1);
+  // A cell of the whole-world map may combine villagers. All authoritative
+  // actors must still contribute to the counts it is drawn from.
+  const markerCount = (building: number) =>
+    page.evaluate((building) => {
+      const { records, stride } = (
+        Reflect.get(window, "aoeNavigation") as {
+          minimapShown(): { records: ArrayLike<number>; stride: number };
+        }
+      ).minimapShown();
+      let count = 0;
+      for (let at = 0; at < records.length; at += stride)
+        if (((records[at] ?? 0) & 1) === building)
+          count += stride === 6 ? (records[at + 5] ?? 0) : 1;
+      return count;
+    }, building);
+  await expect.poll(() => markerCount(0)).toBe(4);
+  await expect.poll(() => markerCount(1)).toBe(1);
   await centerVillage(page, true);
   const idle = (await actors())
     .filter((actor) => actor.kind === "Villager")

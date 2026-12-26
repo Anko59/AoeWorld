@@ -30,7 +30,7 @@ pub(super) fn resolve(input: Input<'_>) -> Result<GameArt, JsValue> {
     let group = |role| group_frames(&ranges, &records, role);
     let mut terrain: [Vec<GameFrame>; 16] = Default::default();
     actors::fill_groups(&mut terrain, &TERRAIN_ROLES, &ranges, &records);
-    let mut environment = Vec::new();
+    let mut environment = aoe_rendering::NatureArt::default();
     let mut resolved_buildings = Vec::new();
     for b in buildings::resolve(&manifest, &selected, &records) {
         if aoe_assets::catalog::ENVIRONMENT_UNIT_IDS.contains(&b.unit_id) {
@@ -46,17 +46,21 @@ pub(super) fn resolve(input: Input<'_>) -> Result<GameArt, JsValue> {
         buildings::foundation(&manifest, &selected, &records)?
     };
 
-    let native_cliffs = environment
-        .iter()
-        .find(|b| b.unit_id == 264)
-        .and_then(|b| b.parts.first())
-        .map(|p| {
-            if p.animation.is_empty() {
-                vec![p.frame]
-            } else {
-                p.animation.clone()
-            }
-        });
+    let cliffs = |unit| {
+        environment
+            .iter()
+            .find(|b| b.unit_id == unit)
+            .and_then(|b| b.parts.first())
+            .map(|p| {
+                if p.animation.is_empty() {
+                    vec![p.frame]
+                } else {
+                    p.animation.clone()
+                }
+            })
+    };
+    let native_cliffs = cliffs(264);
+    let cliff_grounds = [1858, 1849].map(|unit| cliffs(unit).unwrap_or_default());
     Ok(GameArt {
         pick_masks: Default::default(),
         resident: vec![None; residents],
@@ -97,6 +101,7 @@ pub(super) fn resolve(input: Input<'_>) -> Result<GameArt, JsValue> {
                 rally_range,
                 group(AssetRole::RallyFlag),
             ),
+            cliff_grounds,
             cliff_faces: native_cliffs.unwrap_or_else(|| group(AssetRole::CliffFace)),
             rocks: group(AssetRole::RockPile),
             shrubs: Vec::new(),

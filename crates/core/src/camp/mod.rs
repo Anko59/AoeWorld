@@ -3,6 +3,9 @@
 use crate::{TileCoord, TileLine, TileRect, gate_follows_y};
 use serde::{Deserialize, Deserializer, Serialize};
 
+mod gaps;
+pub use gaps::{CampGap, camp_gaps};
+
 /// Camps one player keeps, and buildings in one: guards for frames and saves,
 /// not for play. A block of 1,000 buildings with walls stays well below.
 pub const MAX_CAMPS: usize = 32;

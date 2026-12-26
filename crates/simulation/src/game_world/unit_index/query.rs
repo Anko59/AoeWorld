@@ -1,10 +1,19 @@
 //! Local queries share the unit buckets maintained by placement and movement.
 use crate::{GameQueryStats, GameUnit, GameWorld};
-use aoe_core::{ChunkCoord, EntityId, SPATIAL_CHUNK_TILES, TileRect, WorldRect};
+use aoe_core::{ChunkCoord, EntityId, SPATIAL_CHUNK_TILES, TileCoord, TileRect, WorldRect};
 use std::collections::BTreeSet;
 
 impl GameWorld {
+    /// Nobody stands outside the map, so a search that leaves it is cut at the edge. Callers look
+    /// around a camera or a building and need not know how near the edge it is (#2901).
+    fn cut_to_map(&self, rect: TileRect) -> TileRect {
+        let (width, height) = (self.config.width_tiles, self.config.height_tiles);
+        let cut = |t: TileCoord| TileCoord::new(t.x.clamp(0, width), t.y.clamp(0, height));
+        TileRect::new(cut(rect.min), cut(rect.max))
+    }
+
     pub fn query(&self, rect: TileRect) -> (Vec<GameUnit>, GameQueryStats) {
+        let rect = self.cut_to_map(rect);
         let mut candidates = BTreeSet::new();
         let mut stats =
             self.visit_buckets(rect, |bucket| candidates.extend(bucket.iter().copied()));
@@ -25,6 +34,7 @@ impl GameWorld {
         rect: TileRect,
         mut visit: impl FnMut(&GameUnit),
     ) {
+        let rect = self.cut_to_map(rect);
         let Ok(bounds) = WorldRect::from_tiles(rect) else {
             return;
         };

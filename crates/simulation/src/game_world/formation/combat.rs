@@ -204,7 +204,10 @@ impl GameWorld {
 
 /// The squares of side `size` (spatial chunks or presence cells) that a tile
 /// rectangle touches.
-pub(super) fn look_chunks(bounds: TileRect, size: i32) -> impl Iterator<Item = ChunkCoord> {
+pub(in crate::game_world) fn look_chunks(
+    bounds: TileRect,
+    size: i32,
+) -> impl Iterator<Item = ChunkCoord> {
     let (x0, y0) = (bounds.min.x.div_euclid(size), bounds.min.y.div_euclid(size));
     let (x1, y1) = (
         (bounds.max.x - 1).div_euclid(size),

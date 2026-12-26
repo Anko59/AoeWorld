@@ -95,10 +95,17 @@ async fn perf(State(state): State<AppState>, headers: HeaderMap) -> Result<Json<
     report["clients"] = state.client_perf.lock().await.recent(service.world_id());
     report["rust_ai"] = service.rust_ai_perf();
     report["kingdom_history"] = service.history.diagnostics();
+    let terrain = state.terrain_cache.lock().await.usage();
+    let host = crate::gameplay::probe::memory::HostStorage {
+        terrain_cache_bytes: terrain.resident_bytes,
+        static_files_bytes: state.static_files.storage_bytes(),
+        tick_history_bytes: state.tick_stats.storage_bytes(),
+        minimap_cache_bytes: state.minimaps.storage_bytes(),
+        environment_pages_bytes: state.page_residencies.read().await.storage_bytes(),
+    };
     report["gameplay_memory"] =
-        serde_json::to_value(service.memory_usage().await).map_err(internal)?;
-    report["terrain_cache"] =
-        serde_json::to_value(state.terrain_cache.lock().await.usage()).map_err(internal)?;
+        serde_json::to_value(service.admin_memory(host).await).map_err(internal)?;
+    report["terrain_cache"] = serde_json::to_value(terrain).map_err(internal)?;
     report["snapshot_store"] =
         serde_json::to_value(crate::map_store::navigation::snapshot_usage()).map_err(internal)?;
     Ok(Json(report))

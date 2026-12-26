@@ -147,3 +147,44 @@ fn an_office_farmer_has_work_before_the_first_trip() {
         UnitTask::Moving
     );
 }
+
+/// Food banked over 40 minutes by a farmer with Hand Cart, who carries more
+/// than the ordinary farm store holds, at a farm that does not run out.
+fn carted(watched: bool) -> u32 {
+    let (mut world, worker, _, farm) = mill_and_farm();
+    finish(&mut world, farm, 700);
+    world.building_mut(farm).unwrap().food_remaining = Some(5_000);
+    let owner = world.economy.players.get_mut(&PlayerId(0)).unwrap();
+    owner.researched |= crate::Tech::Wheelbarrow.bit() | crate::Tech::HandCart.bit();
+    world.wake_player_gatherers(PlayerId(0));
+    let farmer = world.unit(worker).unwrap();
+    assert!(world.gather_capacity(&farmer, true) > 15);
+    world.set_unwatched_trips(true);
+    world.set_human_seats(&[PlayerId(1)]);
+    let look = if watched {
+        at(100, 100)
+    } else {
+        at(2_000, 2_000)
+    };
+    world.set_human_views(&[HumanView {
+        player: PlayerId(1),
+        region: aoe_core::TileRect::from_xywh(look.x - 16, look.y - 16, 64, 36),
+        unit_zoom: true,
+    }]);
+    let food = stock(&world).0;
+    let ticks = 2_400 * world.config.tick_hz;
+    advance(&mut world, ticks);
+    stock(&world).0 - food
+}
+
+#[test]
+fn an_unwatched_farmer_with_hand_cart_banks_the_watched_food() {
+    let (watched, unwatched) = (carted(true), carted(false));
+    assert!(watched > 0);
+    let gap = (f64::from(unwatched) - f64::from(watched)) / f64::from(watched);
+    assert!(
+        gap.abs() <= 0.05,
+        "food: unwatched {unwatched} against watched {watched} ({:+.1}%)",
+        gap * 100.0
+    );
+}

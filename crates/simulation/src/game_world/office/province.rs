@@ -138,3 +138,15 @@ impl Provinces {
         (local < run.end).then_some(run.province)
     }
 }
+
+impl Provinces {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        use crate::game_world::changes::memory::{tree, vector};
+        tree(&self.chunks)
+            + self.chunks.values().map(vector).sum::<usize>()
+            + tree(&self.seats)
+            + tree(&self.settlements)
+            + tree(&self.crossings)
+            + self.crossings.values().map(vector).sum::<usize>()
+    }
+}

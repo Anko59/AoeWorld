@@ -28,6 +28,11 @@ impl Registry {
         }
     }
 
+    /// Each entry owns one page index and its own LRU of decoded pages.
+    pub(crate) fn storage_bytes(&self) -> usize {
+        self.providers.values().map(|p| p.storage_bytes()).sum()
+    }
+
     #[cfg(test)]
     pub(crate) fn len(&self) -> usize {
         self.providers.len()

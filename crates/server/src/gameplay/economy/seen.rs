@@ -14,7 +14,7 @@ pub(in crate::gameplay) fn building_in_camera(
     state.player == player || overlaps(state.footprint, region)
 }
 
-fn overlaps(footprint: TileRect, region: TileRect) -> bool {
+pub(in crate::gameplay) fn overlaps(footprint: TileRect, region: TileRect) -> bool {
     footprint.min.x < region.max.x
         && footprint.max.x > region.min.x
         && footprint.min.y < region.max.y

@@ -1,11 +1,14 @@
 //! A patch is a geographic group of like resources. Harvesting changes
 //! availability for gathering and routing, but cannot split its ownership.
 mod flood;
+pub(super) mod memory;
+mod owners;
 use super::{BLOCK_TILES, Field, page, pages};
 use crate::game_world::IdTree;
 use crate::{GameWorld, Terrain};
 use aoe_core::{EntityId, TileCoord, TileRect};
 use aoe_map::{CHUNK_TILES, MapChunkGenerator, ObjectKind, ResourceKind, ResourceOverlay};
+use owners::Owners;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, MutexGuard, OnceLock};
 
@@ -270,7 +273,7 @@ struct Winner {
 #[derive(Debug, Default)]
 pub(super) struct PatchOwners {
     winners: BTreeMap<TileCoord, Winner>,
-    tiles: BTreeMap<Key, Arc<[Option<EntityId>; CELLS]>>,
+    tiles: BTreeMap<Key, Arc<Owners>>,
 }
 
 impl Claim {
@@ -370,8 +373,7 @@ impl PatchOwners {
                         let key = page(tile, BLOCK_TILES);
                         if let Some(block) = tiles.get_mut(&key) {
                             let block = Arc::make_mut(block);
-                            block[slot(tile)] = None;
-                            if block.iter().all(Option::is_none) {
+                            if block.remove(slot(tile)) {
                                 tiles.remove(&key);
                             }
                         }
@@ -391,8 +393,8 @@ impl PatchOwners {
                 for &tile in &*next.patch.data.tiles {
                     let block = tiles
                         .entry(page(tile, BLOCK_TILES))
-                        .or_insert_with(|| Arc::new([None; CELLS]));
-                    Arc::make_mut(block)[slot(tile)] = Some(next.owner);
+                        .or_insert_with(|| Arc::new(Owners::empty(next.owner)));
+                    Arc::make_mut(block).put(slot(tile), next.owner);
                 }
             }
         }
@@ -414,7 +416,7 @@ impl PatchOwners {
     }
 
     pub(super) fn owner(&self, tile: TileCoord) -> Option<EntityId> {
-        self.tiles.get(&page(tile, BLOCK_TILES))?[slot(tile)]
+        self.tiles.get(&page(tile, BLOCK_TILES))?.get(slot(tile))
     }
 
     pub(super) fn clearings(&self) -> impl Iterator<Item = (EntityId, &[TileCoord])> + '_ {
@@ -429,10 +431,7 @@ impl PatchOwners {
 
     /// Read only populated blocks. The key is (x, y), so each column of
     /// the box is a contiguous range in the patch map.
-    pub(super) fn blocks(
-        &self,
-        bounds: TileRect,
-    ) -> impl Iterator<Item = (TileRect, &[Option<EntityId>; CELLS])> {
+    pub(super) fn blocks(&self, bounds: TileRect) -> impl Iterator<Item = (TileRect, &Owners)> {
         let last = TileCoord::new(bounds.max.x - 1, bounds.max.y - 1);
         let (x0, y0) = page(bounds.min, BLOCK_TILES);
         let (x1, y1) = page(last, BLOCK_TILES);

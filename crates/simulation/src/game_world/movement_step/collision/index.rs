@@ -8,7 +8,9 @@ use grid::Grid;
 use std::hash::Hasher;
 
 mod grid;
+mod memory;
 mod neighborhood;
+mod owners;
 mod stamps;
 pub(crate) use neighborhood::Neighborhood;
 use stamps::Stamps;
@@ -121,16 +123,19 @@ pub(crate) fn key(tile: TileCoord) -> u64 {
 #[derive(Debug, Default)]
 pub(crate) struct CollisionIndex {
     cells: [Cells; 2],
-    slots: Vec<usize>,
-    indices: Vec<usize>,
+    // A unit and its slot are bounded by the ordinary EntityId space
+    // (high IDs belong to herd animals). As in gather_units, both fit u32.
+    slots: Vec<u32>,
+    indices: Vec<u32>,
     /// Where cells overflow: a stack of bodies says nothing about sweeps on
     /// the other side of the map.
     overfull: stamps::Overfull,
+    owners: owners::Owners,
     maximum_radii: [i32; 2],
     /// Land bodies per 2×2-tile cell.
     land_counts: LandCounts,
-    /// The tiles each layer wrote bodies to since this tick's movement
-    /// proposals (see `quiet_since_proposals`).
+    /// The bodies each layer wrote since this tick's movement proposals (see
+    /// `written_blocks`).
     stamps: [Stamps; 2],
     /// Proposals were made at least once, so `stamps` is being kept.
     proposing: bool,
@@ -160,19 +165,19 @@ impl CollisionIndex {
     }
 
     pub(crate) fn unit_index(&self, id: EntityId) -> usize {
-        self.indices[id.0 as usize]
+        self.indices[id.0 as usize] as usize
     }
 
     pub(crate) fn reindex(&mut self, id: EntityId, index: usize) {
         if let Some(slot) = self.indices.get_mut(id.0 as usize) {
-            *slot = index;
+            *slot = index as u32;
         }
     }
 
     pub(crate) fn sampling_slot(&self, id: EntityId) -> u64 {
         self.slots
             .get(id.0 as usize)
-            .filter(|&&n| n != usize::MAX)
+            .filter(|&&n| n != u32::MAX)
             .map_or(u64::MAX, |&n| n as u64)
     }
 
@@ -185,7 +190,7 @@ impl CollisionIndex {
     ) {
         let tile = position.tile_floor();
         let at = id.0 as usize;
-        if self.slots.get(at).is_some_and(|&slot| slot != usize::MAX) {
+        if self.slots.get(at).is_some_and(|&slot| slot != u32::MAX) {
             return;
         }
         // Bodies are on the map: the grids hold no negative tiles.
@@ -194,16 +199,22 @@ impl CollisionIndex {
             return;
         }
         if at >= self.slots.len() {
-            self.slots.resize(at + 1, usize::MAX);
-            self.indices.resize(at + 1, usize::MAX);
+            self.slots.resize(at + 1, u32::MAX);
+            self.indices.resize(at + 1, u32::MAX);
         }
-        self.indices[at] = index;
-        self.stamp(tile, naval);
+        self.indices[at] = index as u32;
+        self.stamp(tile, naval, id);
         let cell = self.cells[usize::from(naval)].entry(tile);
-        self.slots[at] = cell.len();
+        self.slots[at] = cell.len() as u32;
         cell.push(CellBody { id, at: position });
+        if !naval {
+            self.owners.entered(tile, id);
+        }
         if cell.len() == CELL_LIMIT + 1 {
             self.overfull.filled(tile);
+            if !naval {
+                self.owners.filled(tile, cell);
+            }
         }
         if !naval {
             let (x, y) = coarse(tile);
@@ -216,7 +227,7 @@ impl CollisionIndex {
         let Some(&slot) = self
             .slots
             .get(id.0 as usize)
-            .filter(|&&slot| slot != usize::MAX)
+            .filter(|&&slot| slot != u32::MAX)
         else {
             return;
         };
@@ -224,23 +235,24 @@ impl CollisionIndex {
         let Some(cell) = cells.get_mut(tile) else {
             return;
         };
-        if cell.get(slot).is_none_or(|body| body.id != id) {
+        if cell.get(slot as usize).is_none_or(|body| body.id != id) {
             return;
         }
-        if self.proposing {
-            self.stamps[usize::from(naval)].0.insert(key(tile));
-        }
         if !naval {
+            self.owners.left(tile, id);
             let (x, y) = coarse(tile);
             let count = self.land_counts.0.get(x, y);
             self.land_counts.0.set(x, y, count.saturating_sub(1));
         }
         if cell.len() == CELL_LIMIT + 1 {
             self.overfull.eased(tile, self.proposing);
+            if !naval {
+                self.owners.eased(tile);
+            }
         }
-        cell.swap_remove(slot);
-        self.slots[id.0 as usize] = usize::MAX;
-        if let Some(displaced) = cell.get(slot) {
+        cell.swap_remove(slot as usize);
+        self.slots[id.0 as usize] = u32::MAX;
+        if let Some(displaced) = cell.get(slot as usize) {
             self.slots[displaced.id.0 as usize] = slot;
         }
         if cell.is_empty() {
@@ -263,10 +275,13 @@ impl CollisionIndex {
             self.insert(id, position, naval, index);
         } else if let Some(&slot) = self.slots.get(id.0 as usize)
             && let Some(cell) = self.cells[usize::from(naval)].get_mut(to)
-            && let Some(body) = cell.get_mut(slot).filter(|body| body.id == id)
+            // One that stayed where it was changes nobody's sweep: no note.
+            && let Some(body) = cell
+                .get_mut(slot as usize)
+                .filter(|body| body.id == id && body.at != position)
         {
             body.at = position;
-            self.stamp(to, naval);
+            self.stamp(to, naval, id);
         }
     }
 
@@ -279,7 +294,9 @@ impl CollisionIndex {
         naval: bool,
     ) -> Option<WorldPosition> {
         let slot = *self.slots.get(id.0 as usize)?;
-        let body = self.cells[usize::from(naval)].get(tile)?.get(slot)?;
+        let body = self.cells[usize::from(naval)]
+            .get(tile)?
+            .get(slot as usize)?;
         (body.id == id).then_some(body.at)
     }
 
@@ -293,7 +310,7 @@ impl CollisionIndex {
             .flat_map(|c| c.bodies.iter_mut())
             .flatten()
         {
-            body.at = centre(indices[body.id.0 as usize]);
+            body.at = centre(indices[body.id.0 as usize] as usize);
         }
     }
 
@@ -303,7 +320,7 @@ impl CollisionIndex {
     pub(crate) fn assert_bodies(&self, centre: impl Fn(usize) -> WorldPosition) {
         for (tile, cell) in self.cells.iter().flat_map(Cells::entries) {
             for body in cell {
-                let at = centre(self.indices[body.id.0 as usize]);
+                let at = centre(self.indices[body.id.0 as usize] as usize);
                 if at.tile_floor() == tile {
                     assert_eq!(body.at, at, "{:?}", body.id);
                 }

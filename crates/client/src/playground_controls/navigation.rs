@@ -54,6 +54,7 @@ export function gameplay_key(event) {
   }
   if (document.querySelector('dialog[open]') || event.repeat || event.altKey || event.metaKey ||
       (event.target instanceof Element && event.target.closest('input:not([type=button]):not([type=checkbox]):not([type=radio]),textarea,select,[contenteditable]'))) return 0;
+  if (event.key === 'Shift') return 44;
   if (/^Digit[0-9]$/.test(event.code)) {
     event.preventDefault();
     return Number(event.code.slice(5)) + (event.ctrlKey ? 20 : event.shiftKey ? 30 : 10);

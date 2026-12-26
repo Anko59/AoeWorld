@@ -381,3 +381,21 @@ impl Journal {
         segments
     }
 }
+
+impl History {
+    pub(crate) fn recent_bytes(&self) -> usize {
+        use crate::gameplay::probe::memory::{deque, vector};
+        let Some(journal) = &self.journal else {
+            return 0;
+        };
+        let recent = journal.recent.lock().unwrap_or_else(|e| e.into_inner());
+        deque(&recent.tail)
+            + recent
+                .tail
+                .iter()
+                .map(|sample| {
+                    size_of::<MatchStatistics>() + vector(&sample.realms) + vector(&sample.pairs)
+                })
+                .sum::<usize>()
+    }
+}

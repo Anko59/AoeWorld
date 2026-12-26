@@ -226,7 +226,22 @@ async fn a_seats_chunk_waits_in_the_queue_when_the_preparation_lanes_are_full() 
         browser_usage,
         "native seats do not populate the browser terrain cache"
     );
+    let terrain_bytes = || gameplay.ai_seats.mirror_storage().1;
+    let first = terrain_bytes();
+    assert!(first >= chunk.storage_bytes() + key.content_hash.len());
     let again = source.queued(&gameplay, key.clone()).await.unwrap();
+    assert_eq!(terrain_bytes(), first, "another reader shares the catalog");
+    let other = crate::maps::SeatTerrain::new(&state, &gameplay).await;
+    assert_eq!(
+        terrain_bytes(),
+        first,
+        "a seating retry leaves the live pool counted"
+    );
+    let second = other.queued(&gameplay, key.clone()).await.unwrap();
+    assert_eq!(terrain_bytes(), 2 * first);
+    drop(second);
+    drop(other);
+    assert_eq!(terrain_bytes(), first);
     assert!(std::sync::Arc::ptr_eq(&chunk, &again));
     let wire = crate::maps::terrain_chunk(&state, key, false)
         .await

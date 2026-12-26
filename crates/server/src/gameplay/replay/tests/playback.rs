@@ -93,6 +93,78 @@ async fn a_recorded_ai_game_plays_again_tick_for_tick() {
     assert_eq!(civilisations(&world), played_with);
 }
 
+/// Saves taken while a recorded game plays change nothing in it. It goes on from any of them, to its
+/// last tick, and says that it is only nearly the recorded game; from its start it is exactly that.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_recorded_game_goes_on_from_a_save_in_its_middle() {
+    let maps = tempfile::tempdir().unwrap();
+    let games = tempfile::tempdir().unwrap();
+    let plan = HeadlessPlan {
+        package_directory: maps.path().to_owned(),
+        map_hash: HeadlessMatch::store_square_package(maps.path(), 128, 5).unwrap(),
+        seats: 2,
+        seed: 5,
+        late_game_percent: None,
+        record_orders: false,
+        human: false,
+    };
+    let mut ends = Vec::new();
+    for saved in [false, true] {
+        let to = RecordTo {
+            folder: games.path().join(saved.to_string()),
+            revision: "test".to_owned(),
+            marks: Marks {
+                reached_every: 10,
+                hash_every: 50,
+            },
+        };
+        let game = HeadlessMatch::start_recorded(&plan, None, None, None, &to)
+            .await
+            .unwrap();
+        if saved {
+            game.save_every(405, &to.folder).await.unwrap();
+        }
+        for _ in 0..1500 {
+            game.tick().await.unwrap();
+        }
+        game.gameplay().finish_recording().await.unwrap();
+        let world = game.gameplay().world.read().await;
+        ends.push((world.tick(), world.canonical_hash()));
+    }
+    assert_eq!(ends[0], ends[1], "saving changes nothing");
+
+    let folder = games.path().join("true");
+    let from_save = |tick| GameplayService::from_save_of_recorded_game(&folder, maps.path(), tick);
+    assert!(from_save(404).await.is_err(), "no save by then");
+    for (asked, from) in [(405, 405), (1100, 810), (9000, 1215)] {
+        let played = from_save(asked).await.unwrap();
+        assert_eq!(played.world.read().await.tick().0, from);
+        let state = played.playback().unwrap();
+        assert!(state.from_save);
+        assert_eq!(state.differs_at, Some(from));
+        play_out(&played).await;
+        let world = played.world.read().await;
+        assert_eq!(world.tick(), ends[1].0);
+        assert_eq!(world.players().count(), plan.seats);
+    }
+    let played = GameplayService::from_recorded_game(&folder, maps.path())
+        .await
+        .unwrap();
+    play_out(&played).await;
+    let state = played.playback().unwrap();
+    assert_eq!((state.from_save, state.differs_at), (false, None));
+    let world = played.world.read().await;
+    assert_eq!((world.tick(), world.canonical_hash()), ends[1]);
+}
+
+async fn play_out(played: &GameplayService) {
+    while let Clock::Step { .. } = played.clock().await {
+        played.tick().await;
+        played.check_playback().await;
+    }
+    assert!(played.playback().unwrap().ended);
+}
+
 /// Nobody plays in a recording, so whoever watches it holds the clock, also
 /// when a person played the game.
 #[tokio::test(flavor = "multi_thread")]
@@ -195,7 +267,7 @@ async fn watchers_of_a_game_on_a_part_of_a_map_get_the_ground_of_that_part() {
     };
     // The far corner of the part: no village's first look fetched it.
     let whole = served(3, 3).await;
-    state.play_recorded_game(&folder, 0).await.unwrap();
+    state.play_recorded_game(&folder, 0, false).await.unwrap();
     let part = served(3, 3).await;
 
     let played = state.gameplay.read().await.clone();
@@ -209,4 +281,61 @@ async fn watchers_of_a_game_on_a_part_of_a_map_get_the_ground_of_that_part() {
     assert_eq!(part, aoe_map::CompactChunk::encode(&ground).unwrap());
     assert_ne!(part, whole, "a chunk kept for the whole map is not reused");
     assert_eq!(played.recorded_part(&[0; 32]), None, "another map is whole");
+}
+
+/// The close-ups of the nightly film: a save of a running match, shown for some seconds.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_moment_of_a_match_plays_on_without_orders() {
+    let maps = tempfile::tempdir().unwrap();
+    let games = tempfile::tempdir().unwrap();
+    let folder = games.path().join("moment");
+    let plan = HeadlessPlan {
+        package_directory: maps.path().to_owned(),
+        map_hash: HeadlessMatch::store_square_package(maps.path(), 128, 5).unwrap(),
+        seats: 2,
+        seed: 5,
+        late_game_percent: None,
+        record_orders: false,
+        human: true,
+    };
+    let game = HeadlessMatch::start(&plan).await.unwrap();
+    for _ in 0..100 {
+        game.tick().await.unwrap();
+    }
+    // Who lives in it: a save keeps no half step of a walker, so the hash may differ.
+    let living = |world: &aoe_simulation::GameWorld| {
+        let units: Vec<_> = world.units().map(|u| (u.id, u.player, u.hp)).collect();
+        let buildings: Vec<_> = world.buildings().map(|b| (b.id, b.player, b.hp)).collect();
+        (world.tick().0, units, buildings)
+    };
+    let service = game.gameplay();
+    service.save_moment(&folder).await.unwrap();
+    let saved = {
+        let world = service.world.read().await;
+        living(&world)
+    };
+    let start = saved.0;
+    assert!(!saved.1.is_empty() && !saved.2.is_empty());
+    let hz = service.tick_hz().await;
+    // Made twice: a night that starts again finds its folder half done.
+    for _ in 0..2 {
+        GameplayService::record_moment(&folder, maps.path(), hz, 40)
+            .await
+            .unwrap();
+    }
+    let shown = GameplayService::from_recorded_game(&folder, maps.path())
+        .await
+        .unwrap();
+    let world = shown.world.read().await;
+    assert_eq!(living(&world), saved);
+    assert!(
+        !shown.clock_is_a_persons().await,
+        "whoever watches may pause it"
+    );
+    let mut reader = super::super::game::GameReader::open(&folder).unwrap();
+    for tick in start..start + 40 {
+        let step = reader.step(tick).unwrap();
+        assert!(step.is_ok_and(|step| step.commands.is_empty()));
+    }
+    assert!(reader.step(start + 40).unwrap().is_err(), "it ends there");
 }

@@ -87,28 +87,26 @@ impl GameWorld {
         self.update_observer(id, sight);
     }
 
-    /// The proposal's body sweep still holds: a plain lone mover (no group,
-    /// attack or obstruction record, on land) reads only the bodies in its
-    /// window, and none was written there since the proposals (#978).
-    pub(super) fn sweep_still_clear(&self, index: usize, to: WorldPosition) -> bool {
+    /// Whether a step whose body sweep passed when it was proposed passes it
+    /// still. A plain lone mover (no group, attack or obstruction record, on
+    /// land) reads only where the others stand, so of them only those written
+    /// since can have changed the answer, and they alone are asked (#2434).
+    /// The full sweep stays for everybody else: a comrade who only stops
+    /// moving, or a friend who starts to work, changes theirs too.
+    pub(super) fn proposed_sweep_holds(&self, index: usize, to: WorldPosition) -> bool {
         let stored = &self.units[index];
-        let unit = stored.state;
-        let quiet = stored.formation.is_none()
+        let unit = &stored.state;
+        let written = stored.formation.is_none()
             && stored.obstruction.is_none()
             && unit.attack_target.is_none()
             && !unit.kind.is_naval()
-            && self.collisions.quiet_since_proposals(
-                unit.position,
-                to,
-                unit.kind.collision_radius(),
-                false,
-            );
-        debug_assert!(
-            !quiet || self.collision_sweep(index, unit.position, to, false, false),
-            "a quiet window changed the sweep of unit {:?}",
-            unit.id
-        );
-        quiet
+            && self.collisions.proposals_stand(unit.position, to);
+        let _span = self.fine_span("body_sweep");
+        let context = SweepContext {
+            written,
+            ..SweepContext::default()
+        };
+        self.collision_sweep_impl::<true>(index, unit.position, to, false, false, context)
     }
 
     /// Counts one ordered individual turn for the movement census.

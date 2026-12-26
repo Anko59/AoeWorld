@@ -35,6 +35,25 @@ fn chunks(area: TileRect) -> impl Iterator<Item = ChunkCoord> {
 }
 
 impl Rest {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        use crate::game_world::changes::memory::{tree, vector};
+        self.awake.storage_bytes()
+            + self.parked.storage_bytes()
+            + self.jobs.storage_bytes()
+            + self
+                .jobs
+                .values()
+                .map(|job| vector(&job.chunks))
+                .sum::<usize>()
+            + tree(&self.chunks)
+            + self
+                .chunks
+                .values()
+                .map(IdList::storage_bytes)
+                .sum::<usize>()
+            + self.resting.storage_bytes()
+    }
+
     pub(crate) fn register(&mut self, id: EntityId) {
         self.remove(id);
         self.awake.insert(id);

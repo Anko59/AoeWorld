@@ -2,8 +2,8 @@
 use super::*;
 
 impl GameWorld {
-    /// Sends the threatened villagers of the realms that own `seats` to shelter.
-    pub(super) fn pull_threatened(&mut self, seats: &[Seat]) {
+    /// Sends the threatened villagers of the realms read this tick to shelter.
+    pub(super) fn pull_threatened(&mut self, realms: &[(PlayerId, Vec<Seat>)]) {
         // Who walks to a shelter without a place reserved there: read once, as
         // `issue_garrison` reserves one for everybody sent from here.
         let walking: Vec<_> = self
@@ -15,23 +15,24 @@ impl GameWorld {
             })
             .map(|(&id, _)| id)
             .collect();
-        // Only the realms whose seats were read this tick.
-        let read: BTreeSet<_> = seats.iter().map(|seat| seat.player).collect();
-        let players: Vec<_> = self
-            .economy
-            .safety
-            .danger
-            .keys()
-            .copied()
-            .filter(|player| read.contains(player))
-            .collect();
-        for player in players {
+        for &(player, ref seats) in realms {
+            let Some(cells) = self.economy.safety.danger.get(&player) else {
+                continue;
+            };
             let mut chunks = BTreeSet::new();
-            for &(x, y) in &self.economy.safety.danger[&player] {
+            for &(x, y) in cells {
                 let per_chunk = SPATIAL_CHUNK_TILES / CELL_TILES;
                 chunks.insert((x.div_euclid(per_chunk), y.div_euclid(per_chunk)));
             }
-            let chunks: Vec<_> = chunks.into_iter().collect();
+            let chunks: Vec<_> = chunks
+                .into_iter()
+                .filter(|&(x, y)| {
+                    self.chunks
+                        .presence
+                        .players(ChunkCoord { x, y })
+                        .any(|p| p == player)
+                })
+                .collect();
             let world = &*self;
             let mut threatened = parallel::par_map_each(&chunks, |&(x, y)| {
                 let near = world
@@ -65,7 +66,7 @@ impl GameWorld {
             let mut candidates: Vec<Seat> = seats
                 .iter()
                 .copied()
-                .filter(|seat| seat.player == player && self.available_places(seat.shelter) != 0)
+                .filter(|seat| self.available_places(seat.shelter) != 0)
                 .collect();
             for id in threatened {
                 self.pull_back(player, id, &mut candidates, &walking);
@@ -85,7 +86,7 @@ impl GameWorld {
         };
         let doors = perimeter(building.footprint)
             .into_iter()
-            .filter(|tile| self.tile_passable(*tile));
+            .filter(|tile| self.cached_tile_passable(*tile));
         let mut any = false;
         for door in doors {
             any = true;

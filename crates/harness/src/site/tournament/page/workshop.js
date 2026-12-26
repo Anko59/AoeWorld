@@ -96,7 +96,7 @@ function kinds(data) {
       as: 'who',
       cell: (one) => [
         h('b', {}, plural(one.realms, 'realm')),
-        h('small', {}, [!known(one.minutes) && (one.realms === 2 ? 'the test of a new AI' : 'practice of a coding agent'), one.from_save && 'from a saved game'].filter(Boolean).join(' · ')),
+        h('small', {}, [!known(one.minutes) && (one.realms === 2 ? 'the test of a new AI' : 'practice of a coding agent'), one.from_save && 'from a saved game', one.wide && 'four times the ground for each'].filter(Boolean).join(' · ')),
       ],
     },
     { title: 'Stops after', n: true, as: 'fact', cell: (one) => (known(one.minutes) ? `${number(one.minutes)} min` : '–') },

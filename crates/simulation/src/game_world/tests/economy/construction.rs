@@ -264,3 +264,24 @@ fn a_completed_palisade_ring_blocks_pathing_in_both_directions() {
     let around = WorldPosition::from_tile_center(at(110, 100)).unwrap();
     assert!(world.issue_move(builders[0], around).is_ok());
 }
+
+#[test]
+fn a_construction_order_adds_storage_before_the_builder_arrives() {
+    let (mut world, _, _) = village();
+    let builder = villager_at(&mut world, 90, 100);
+    fixture::survey(&mut world, PlayerId(0), at(100, 100), 0);
+    let before = world.retained_memory_bytes();
+    let site = world
+        .issue_build(
+            PlayerId(0),
+            &[builder],
+            BuildingKind::Outpost,
+            at(100, 100),
+            false,
+        )
+        .unwrap();
+    let ordered = world.retained_memory_bytes();
+    assert!(ordered["construction"] > before["construction"]);
+    assert_eq!(world.building(site).unwrap().progress_permille(), 0);
+    assert_eq!(ordered, world.retained_memory_bytes());
+}

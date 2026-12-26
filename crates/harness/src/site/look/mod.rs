@@ -1,7 +1,7 @@
 //! The look every page shares (`site.css`) and its charts (docs/site.md). The
 //! words and last numbers of a chart stand in the page; its points go into one
 //! JSON block that `site.js` draws, for the period and the scale the reader chose.
-use super::{Result, pages::layout::show, scale};
+use super::{Result, game, pages::layout::show, scale};
 use crate::ci_report::format::escape;
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, fmt::Write, fs, path::Path};
@@ -63,8 +63,6 @@ pub(crate) struct Graph<'a> {
     pub(crate) share: bool,
     /// Whether dividing it by the units alive says something.
     pub(crate) per_unit: bool,
-    /// Always on one scale for all places, whatever the switch says.
-    pub(crate) scaled: bool,
     /// Its movement says nothing by itself, so none stands beside it.
     pub(crate) quiet: bool,
 }
@@ -95,6 +93,11 @@ pub(crate) fn points(runs: &[Run], values: &[Option<f64>], per_unit: bool) -> Ve
             })
         })
         .collect()
+}
+
+/// The visit of each run ([`game::visits`]): a line breaks between two.
+pub(crate) fn visits(runs: &[Run]) -> Vec<usize> {
+    game::visits(runs.iter().map(|run| (run.place, run.units)))
 }
 
 fn factors(points: &[scale::Point], places: usize) -> Value {
@@ -145,7 +148,7 @@ impl Sheet {
         };
         let value = json!({
             "r": graph.runs, "l": lines, "b": graph.better, "u": graph.unit,
-            "s": graph.share, "d": graph.per_unit, "a": graph.scaled, "q": graph.quiet,
+            "s": graph.share, "d": graph.per_unit, "q": graph.quiet,
             "f": factors(&whole, places), "g": per_unit,
         });
         self.graphs.insert(graph.id.clone(), value);
@@ -189,11 +192,12 @@ impl Sheet {
         for (name, list) in &self.runs {
             let rows: Vec<Value> = list
                 .iter()
-                .map(|run| {
+                .zip(visits(list))
+                .map(|(run, visit)| {
                     if let Some((number, title)) = pulls.get(&run.sha) {
                         named.insert(&run.sha, json!([number, title]));
                     }
-                    json!([run.at, run.place, run.sha, run.units, run.note])
+                    json!([run.at, run.place, run.sha, run.units, run.note, visit])
                 })
                 .collect();
             runs.insert(name.clone(), rows.into());
@@ -230,4 +234,4 @@ pub(crate) fn settings(places: bool) -> String {
 }
 
 /// What the switch does, in the page.
-pub(crate) const SCALE_NOTE: &str = "The nightly game changes place almost every day, and each place costs something else. \"Same scale for all places\" gives each place one factor, taken from places played right after each other and from places played again, so that the line goes on through a change of place. It is a rough guide: read the direction, not the exact percent. The numbers are then those of the latest place. Where nothing links two places, the line breaks.";
+pub(crate) const SCALE_NOTE: &str = "The nightly game changes place almost every day, and each place costs something else. \"Same scale for all places\" gives each place one factor, taken from places played right after each other and from places played again, so that the line goes on through a change of place. It is a rough guide: read the direction, not the exact percent. The numbers are then those of the latest place. Without it, the line breaks where the place or the size of the game changes. The percent beside a number always compares games on the latest place only.";

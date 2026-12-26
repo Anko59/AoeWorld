@@ -87,7 +87,7 @@ async function gatherPage(page: Page, clamp: boolean) {
     <canvas id="scene" width="1280" height="720" data-hud-revision="0"></canvas>
     <div id="minimap" data-camera-x="100" data-camera-y="100" data-zoom="1"
       data-world-width="1000" data-world-height="1000"></div>
-    <div id="resource-highlight"></div><div id="minimap-entities"></div><div id="minimap-resources"></div>
+    <div id="resource-highlight"></div><div id="minimap-resources"></div>
     <div id="selection" data-count="1"></div></body>`,
     }),
   );

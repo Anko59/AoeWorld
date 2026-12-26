@@ -274,7 +274,7 @@ impl Seat {
         let started = thread_cpu();
         let messages = self.decide();
         stats.record(thread_cpu().saturating_sub(started));
-        stats.counters(self.session, &self.brain.board.stats);
+        stats.counters(self.session, &self.brain.board.stats, self.mirror.world());
         messages
     }
 

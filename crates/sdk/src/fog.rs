@@ -8,8 +8,36 @@ use std::collections::{BTreeMap, BTreeSet};
 
 const CHUNK: i32 = 32;
 
+/// One remembered bit per cell. The live window still distinguishes
+/// visible cells from explored ones.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Explored([u64; 16]);
+
+impl Explored {
+    /// A run never crosses a chunk row. Two complete rows fit in a word.
+    fn add_row(&mut self, cell: usize, mask: u64) -> bool {
+        let word = &mut self.0[cell / 64];
+        let bits = mask << (cell % 64);
+        let fresh = bits & !*word != 0;
+        *word |= bits;
+        fresh
+    }
+}
+
+impl std::ops::Index<usize> for Explored {
+    type Output = u8;
+    #[inline]
+    fn index(&self, cell: usize) -> &u8 {
+        if self.0[cell / 64] & (1 << (cell % 64)) == 0 {
+            &0
+        } else {
+            &1
+        }
+    }
+}
+
 /// The last chunk a run of `visibility_memo` lookups read, and its remembered bits.
-pub(crate) type ChunkMemo<'a> = Option<((i32, i32), Option<&'a [u8; 1024]>)>;
+pub(crate) type ChunkMemo<'a> = Option<((i32, i32), Option<&'a Explored>)>;
 
 /// The server's strategic overview is 256 x 256 pixels over the whole map.
 const OVERVIEW_AXIS: i64 = 256;
@@ -19,7 +47,7 @@ pub struct FogMemory {
     /// The view the server last sent whole, with its changes since laid over.
     view: Option<FogState>,
     /// Explored chunks: 0 unexplored, 1 explored (never downgraded).
-    explored: BTreeMap<(i32, i32), Box<[u8; 1024]>>,
+    explored: BTreeMap<(i32, i32), Box<Explored>>,
     /// Pixels of the strategic overview ever seen explored: the slot's whole
     /// map memory at coarse resolution, whatever window it subscribed to.
     overview_explored: Box<[u64; 65_536 / 64]>,
@@ -64,25 +92,30 @@ impl FogMemory {
             let index = usize::from(*pixel);
             self.overview_explored[index / 64] |= 1 << (index % 64);
         }
-        if !tiles || view.disabled {
+        if !tiles || view.disabled || view.region.width() <= 0 {
             return changed;
         }
-        let width = view.region.width();
-        for (index, state) in view.tiles.iter().enumerate() {
-            if !matches!(*state, 1 | 2) {
-                continue;
-            }
-            let x = view.region.min.x + (index as i32 % width);
-            let y = view.region.min.y + (index as i32 / width);
-            let chunk = (x.div_euclid(CHUNK), y.div_euclid(CHUNK));
-            let bits = self
-                .explored
-                .entry(chunk)
-                .or_insert_with(|| Box::new([0; 1024]));
-            let bit = &mut bits[(y.rem_euclid(CHUNK) * CHUNK + x.rem_euclid(CHUNK)) as usize];
-            if *bit == 0 {
-                *bit = 1;
-                changed.insert(chunk);
+        // One lookup per lit run of up to 32 cells. Skip unknown ground
+        // without allocating a chunk or walking the exploration tree.
+        for (dy, row) in view.tiles.chunks(view.region.width() as usize).enumerate() {
+            let y = view.region.min.y + dy as i32;
+            let mut dx = 0;
+            while dx < row.len() {
+                let x = view.region.min.x + dx as i32;
+                let column = x.rem_euclid(CHUNK);
+                let end = (dx + (CHUNK - column) as usize).min(row.len());
+                let mut mask = 0;
+                for (bit, state) in row[dx..end].iter().enumerate() {
+                    mask |= u64::from(matches!(*state, 1 | 2)) << bit;
+                }
+                dx = end;
+                if mask != 0 {
+                    let chunk = (x.div_euclid(CHUNK), y.div_euclid(CHUNK));
+                    let cell = (y.rem_euclid(CHUNK) * CHUNK + column) as usize;
+                    if self.explored.entry(chunk).or_default().add_row(cell, mask) {
+                        changed.insert(chunk);
+                    }
+                }
             }
         }
         changed
@@ -125,7 +158,7 @@ impl FogMemory {
             })
     }
 
-    pub(crate) fn exact_chunk(&self, chunk: (i32, i32)) -> Option<&[u8; 1024]> {
+    pub(crate) fn exact_chunk(&self, chunk: (i32, i32)) -> Option<&Explored> {
         #[cfg(test)]
         crate::catalog::CHUNK_LOOKUPS.with(|n| n.set(n.get() + 1));
         self.explored.get(&chunk).map(Box::as_ref)
@@ -271,4 +304,15 @@ fn chunks_of(region: TileRect) -> Vec<(i32, i32)> {
         }
     }
     chunks
+}
+
+impl FogMemory {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        let chunks = self.explored.len()
+            * (size_of::<(i32, i32)>() + size_of::<Box<Explored>>() + size_of::<Explored>());
+        let view = self.view.as_ref().map_or(0, |v| {
+            v.tiles.capacity() + v.overview.capacity() * size_of::<(u16, u8)>()
+        });
+        chunks + std::mem::size_of_val(&*self.overview_explored) + view
+    }
 }

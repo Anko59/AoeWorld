@@ -59,6 +59,15 @@ impl GameWorld {
         Some((group.direct, navigating, member.detached, member.blocked))
     }
 
+    /// Test probe: until when a member whose own search found no way waits.
+    #[cfg(test)]
+    pub(crate) fn formation_no_way_until(&self, id: EntityId) -> Option<u64> {
+        let group = self
+            .formations
+            .get(&self.units[*self.lookup.get(&id)?].formation?)?;
+        Some(group.members[group.member_index(id)?].no_way_until)
+    }
+
     /// Test probe: a member's slot offset and rank in its group, and the
     /// heading of the anchor path leg the group is on.
     #[cfg(test)]
@@ -133,6 +142,30 @@ impl GameWorld {
             ) > BESIDE_SLOT.pow(2)
     }
 
+    /// Trees, water, cliffs or buildings hold a soldier: it stands, and the
+    /// ground right in front of it is closed towards both its place and the
+    /// army's road. Unlike comrades they never step aside, so waiting is no
+    /// use: it asks for its own way at its next retry tick. Only one whose own
+    /// search has just found no way waits like the others.
+    fn held_by_ground(&self, member: &Member) -> bool {
+        const STEP: i64 = 1024;
+        let unit = &self.units[self.lookup[&member.id]].state;
+        self.tick.0 >= member.no_way_until
+            && self.local_retry(member.id)
+            && unit.position == unit.previous_position
+            && [member.target, member.center].into_iter().all(|to| {
+                let far = path::distance(unit.position, to).max(1);
+                let ahead =
+                    |from: i32, to: i32| from + (i64::from(to - from) * STEP.min(far) / far) as i32;
+                let step =
+                    WorldPosition::new(ahead(unit.position.x, to.x), ahead(unit.position.y, to.y));
+                to == unit.position
+                    || !self
+                        .straight_walk_clear(unit.kind, unit.position, step, 2)
+                        .0
+            })
+    }
+
     fn beside_slot(&self, member: &Member) -> bool {
         let index = self.lookup[&member.id];
         path::squared(self.units[index].state.position, member.goal) <= BESIDE_SLOT.pow(2)
@@ -171,10 +204,14 @@ impl GameWorld {
             }
             if member.stalled >= GIVE_UP_AFTER_TICKS {
                 return self.retry_pending(member)
-                    && (tick + u64::from(member.id.0))
-                        .is_multiple_of(self.config.ticks(RETRY_EVERY));
+                    && ((tick + u64::from(member.id.0))
+                        .is_multiple_of(self.config.ticks(RETRY_EVERY))
+                        || self.held_by_ground(member));
             }
             if member.blocked >= DETACH_AFTER {
+                return true;
+            }
+            if member.blocked > 0 && !self.beside_slot(member) && self.held_by_ground(member) {
                 return true;
             }
             // Beside its slot a detour cannot do better, and a crowd would
@@ -280,11 +317,13 @@ impl GameWorld {
                     && self.clear_edge(index, unit.position, member.goal, false));
                 let ended = self.units[index].order.is_none() && !unit.planning;
                 if unit.position == member.goal || near || ended || timed_out || wedged {
-                    ready.push((member.id, timed_out || (wedged && !navigating)));
+                    let no_way = self.units[index].last_movement_error.is_some();
+                    ready.push((member.id, timed_out || (wedged && !navigating), no_way));
                 }
             }
         }
-        for (id, timed_out) in ready {
+        let wait = self.config.ticks(RETRY_EVERY);
+        for (id, timed_out, no_way) in ready {
             self.combat.quiet.wake(id);
             self.combat.healing.wake(id);
             let index = self.lookup[&id];
@@ -309,6 +348,9 @@ impl GameWorld {
             member.blocked = 0;
             member.remaining = i64::MAX;
             member.stalled = if timed_out { GIVE_UP_AFTER_TICKS } else { 0 };
+            if no_way {
+                member.no_way_until = self.tick.0 + wait;
+            }
             member.arrived = self.units[index].state.position == member.goal;
             self.units[index].state.moving = !member.arrived && !timed_out;
             self.units[index].state.task = if self.units[index].state.moving {

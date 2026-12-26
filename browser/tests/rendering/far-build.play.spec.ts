@@ -189,6 +189,37 @@ test("a camp the player laid out is kept by the match and stands as it was drawn
     "Siege Workshop (Castle Age",
   );
   const ground = editor.locator("canvas");
+  await expect(ground).toHaveAttribute("data-whole", "true");
+  // The price is that of the buildings listed, without those left out for now.
+  const sums = await editor.evaluate(async (dialog) => {
+    const { buildingKinds, names } = await import(
+      "/interface/menu/catalog.js" as string
+    );
+    const rules = (
+      window as unknown as {
+        aoeBuildings: { buildings: { cost: number[] }[] };
+      }
+    ).aoeBuildings.buildings;
+    const later = dialog.querySelector(".camp-later")?.textContent ?? "";
+    const sums = { now: 0, later: 0 };
+    for (const row of dialog.querySelectorAll("li")) {
+      const [count, name] = (row.textContent ?? "").split(" × ");
+      const code = buildingKinds.findIndex(
+        (kind: string) => names[kind] === name,
+      );
+      const wood = Number(count) * (rules[code]?.cost[1] ?? NaN);
+      sums[later.includes(name ?? "") ? "later" : "now"] += wood;
+    }
+    return sums;
+  });
+  expect(sums.now).toBeGreaterThan(0);
+  expect(sums.later).toBeGreaterThan(0);
+  await expect(editor.locator("dl")).toContainText(
+    `${sums.now.toLocaleString("en")} wood`,
+  );
+  await expect(editor.locator(".camp-later")).toContainText(
+    `${sums.later} wood`,
+  );
   const box = await ground.boundingBox();
   if (!box) throw new Error("the ground plan is not on the page");
   // A building past the edge widens the plan, and the same point is then other
@@ -214,6 +245,48 @@ test("a camp the player laid out is kept by the match and stands as it was drawn
   await expect(editor.locator(".camp-status")).toHaveText(
     "Something stands there already",
   );
+  // With the house still chosen, a drag moves the ground: the same point is other ground.
+  const drag = async (from: { x: number; y: number }, by: number) => {
+    await page.mouse.move(box.x + from.x, box.y + from.y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + from.x, box.y + from.y + by, { steps: 4 });
+    await page.mouse.up();
+  };
+  const bare = { x: 24, y: box.height * 0.86 };
+  await drag(bare, -box.height * 0.2);
+  await expect(editor.locator("li", { hasText: "House" })).toHaveText(
+    "11 × House",
+  );
+  await ground.click({ position: far });
+  await expect(editor.locator("li", { hasText: "House" })).toHaveText(
+    "12 × House",
+  );
+  // Beside it, along one side, the plan writes the free tiles between the two.
+  await ground.hover({
+    position: { x: far.x + box.height * 0.16, y: far.y + box.height * 0.08 },
+  });
+  await expect(ground).toHaveAttribute("data-gaps", /\d/);
+  await ground.press("ArrowDown");
+  await ground.click({ position: far });
+  await expect(editor.locator("li", { hasText: "House" })).toHaveText(
+    "13 × House",
+  );
+  // A gate turned where it stands is measured as it stands now, and again after Undo.
+  const beside = { x: far.x - box.height * 0.2, y: far.y - box.height * 0.1 };
+  await editor.locator('[data-kind="15"]').click();
+  await ground.click({ position: beside });
+  await expect(editor.locator("li", { hasText: "Palisade Gate" })).toHaveText(
+    "1 × Palisade Gate",
+  );
+  await ground.press("Escape");
+  await ground.click({ position: beside });
+  await expect(ground).toHaveAttribute("data-gaps", /\d/);
+  const unturned = (await ground.getAttribute("data-gaps")) ?? "";
+  await editor.getByRole("button", { name: "Turn gate" }).click();
+  await expect(ground).not.toHaveAttribute("data-gaps", unturned);
+  await editor.getByRole("button", { name: "Undo" }).click();
+  await expect(ground).toHaveAttribute("data-gaps", unturned);
+  await editor.getByRole("button", { name: "Take away" }).click();
   await editor.locator("input").fill("Front");
   await editor.getByRole("button", { name: "Save", exact: true }).click();
   await expect(editor.locator(".camp-status")).toContainText("Saved as");

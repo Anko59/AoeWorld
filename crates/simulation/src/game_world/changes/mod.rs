@@ -1,5 +1,6 @@
 //! Sparse mutation journals. Immutable access never marks a unit; mutable
 //! access conservatively marks it, including orders between simulation ticks.
+pub(crate) mod memory;
 use super::{GameWorld, IdMap, IdTree, StoredUnit};
 use aoe_core::{EntityId, PlayerId};
 use std::collections::BTreeMap;
@@ -66,7 +67,9 @@ pub(crate) struct Units {
     /// Each player's slots keyed by unit id, so one player's technology visits
     /// only that player's units. Kept by `push` and `swap_remove`; a unit
     /// changes owner only by leaving the store and re-entering it.
-    owned: BTreeMap<PlayerId, IdMap<usize>>,
+    // IDs of different realms interleave. A world-sized page table per
+    // owner used to allocate a 2 KiB block for even one unit in 4096.
+    owned: BTreeMap<PlayerId, BTreeMap<EntityId, u32>>,
 }
 
 impl Deref for Units {
@@ -116,7 +119,7 @@ impl Units {
         self.owned
             .get(&player)
             .into_iter()
-            .flat_map(|slots| slots.values().copied())
+            .flat_map(|slots| slots.values().map(|&slot| slot as usize))
             .filter(|&at| keep(&self.values[at].state))
             .collect()
     }
@@ -182,7 +185,7 @@ impl Units {
                 .get_mut(&unit.state.player)
                 .and_then(|slots| slots.get_mut(&unit.state.id))
             {
-                *slot = at;
+                *slot = at as u32;
             }
         }
     }
@@ -191,7 +194,7 @@ impl Units {
         self.owned
             .entry(unit.state.player)
             .or_default()
-            .insert(unit.state.id, self.values.len());
+            .insert(unit.state.id, self.values.len() as u32);
         self.values.push(unit);
     }
     /// `f` of each record named in `work`, whose slots rise and come once
@@ -241,7 +244,7 @@ impl Units {
                 .get_mut(&moved.state.player)
                 .and_then(|slots| slots.get_mut(&moved.state.id))
             {
-                *slot = at;
+                *slot = at as u32;
             }
         }
         removed
@@ -343,3 +346,9 @@ impl GameWorld {
 
 #[cfg(test)]
 mod tests;
+
+impl<T> Reports<T> {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        self.values.storage_bytes() + self.dirty.storage_bytes()
+    }
+}

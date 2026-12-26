@@ -18,7 +18,7 @@ pub(crate) struct Source {
 }
 
 /// Every source the site reads. Only these files are ever written or published.
-pub(crate) const SOURCES: [Source; 8] = [
+pub(crate) const SOURCES: [Source; 9] = [
     Source {
         name: "stage_rows",
         key: "id",
@@ -59,6 +59,11 @@ pub(crate) const SOURCES: [Source; 8] = [
         key: "id",
         time: "when",
     },
+    Source {
+        name: "nights",
+        key: "id",
+        time: "when",
+    },
 ];
 
 /// Each source by name, for the code that writes it.
@@ -70,6 +75,7 @@ pub(crate) const DAILY_COUNTS: Source = SOURCES[4];
 pub(crate) const PULLS: Source = SOURCES[5];
 pub(crate) const NOTES: Source = SOURCES[6];
 pub(crate) const UNSEEN: Source = SOURCES[7];
+pub(crate) const NIGHTS: Source = SOURCES[8];
 
 pub(crate) fn source(name: &str) -> Option<Source> {
     SOURCES.iter().copied().find(|s| s.name == name)

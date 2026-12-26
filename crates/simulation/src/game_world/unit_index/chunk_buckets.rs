@@ -129,3 +129,12 @@ impl ChunkBuckets {
 
 #[cfg(test)]
 mod tests;
+
+impl ChunkBuckets {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        use crate::game_world::changes::memory::vector;
+        vector(&self.buckets)
+            + self.buckets.iter().map(vector).sum::<usize>()
+            + self.presence.storage_bytes()
+    }
+}

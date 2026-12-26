@@ -1,6 +1,6 @@
 //! Resolve overlaps between standing actors and nearby footprint-sorted sprites.
 use super::*;
-use bounds::{ROCK_HALF_EXTENT, bridge_deck, building_half_extent, footprint_depth};
+use bounds::{bridge_deck, building_half_extent, footprint_depth, scenery_half_extent};
 use std::collections::HashMap;
 
 /// Cell side, in tiles, of the lookup that keeps the scan off distant buildings.
@@ -63,14 +63,17 @@ impl Fronts {
             let depth = foundation_depths.raise(unit.id, depth);
             fronts.insert_footprint(unit.position, half, depth);
         }
-        for &rock in resources.iter().filter(|r| r.kind == SceneResource::ROCK) {
+        for &rock in resources {
+            let Some(half) = scenery_half_extent(rock) else {
+                continue;
+            };
             if !environment::present(art, rock) && scenery::frame(art, rock).is_none() {
                 continue;
             }
             fronts.insert_footprint(
                 rock.position,
-                ROCK_HALF_EXTENT,
-                footprint_depth(rock.position, rock.elevation_meters, ROCK_HALF_EXTENT),
+                half,
+                footprint_depth(rock.position, rock.elevation_meters, half),
             );
         }
         fronts

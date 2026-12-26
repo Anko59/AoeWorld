@@ -95,6 +95,23 @@ fn gameplay_collections_are_bounded() {
         };
         MAX_SUBSCRIBED_UNITS + 1
     ];
+    // A view of any size is sent whole: what one message cannot hold follows in a tick.
+    let view = ServerMessage::view((4, Tick(9)), &too_many, &[], &[]);
+    let [
+        ServerMessage::Snapshot { units: first, .. },
+        ServerMessage::Tick {
+            revision: 4,
+            tick: Tick(9),
+            changed_units: rest,
+            ..
+        },
+    ] = &view[..]
+    else {
+        panic!("one snapshot and one tick");
+    };
+    assert_eq!((first.len(), rest.len()), (MAX_SUBSCRIBED_UNITS, 1));
+    let small = ServerMessage::view((4, Tick(9)), &too_many[..2], &[], &[]);
+    assert_eq!(small.len(), 1);
     assert!(matches!(
         encode_server(&ServerMessage::Snapshot {
             revision: 1,

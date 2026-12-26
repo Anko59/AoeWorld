@@ -73,3 +73,63 @@ fn a_field_patched_as_ground_is_explored_matches_a_whole_build() {
         field = patched;
     }
 }
+
+#[test]
+fn a_finished_guide_keeps_only_costs_even_with_barriers() {
+    let world = GameWorld::new(WorldConfig::new(128, 128, Seed(7)).unwrap()).unwrap();
+    let bounds = TileRect::from_xywh(9, 17, 72, 81);
+    let origin = TileRect::from_xywh(48, 48, 3, 3);
+    let wall = TileCoord::new(44, 44);
+    let key = TerrainKey::new(&world, PlayerId(0), origin, bounds).with_barriers([wall]);
+    let field = Field::new(&world, key).unwrap();
+    let before: Vec<_> = tiles(bounds).map(|t| field.cost(t)).collect();
+    let total = &world.economy.walking.guide_bytes;
+    let guide = std::sync::Arc::new(field.into_guide(total));
+    let bytes = before.len() + before.len().div_ceil(64) * 8;
+    assert_eq!(world.retained_memory_bytes()["guide_costs"], bytes);
+    assert!(tiles(bounds).map(|t| guide.cost(t)).eq(before));
+    assert_eq!(guide.cost(bounds.max), None);
+    let held = guide.clone();
+    drop(guide);
+    assert_eq!(world.retained_memory_bytes()["guide_costs"], bytes);
+    drop(held);
+    assert_eq!(world.retained_memory_bytes()["guide_costs"], 0);
+}
+
+#[test]
+fn office_ground_round_trips_every_step_mask_including_isolated_seeds() {
+    let cells: Vec<_> = (0..=u8::MAX)
+        .map(Some)
+        .chain([None, Some(0), None])
+        .collect();
+    let mut masks = Masks::pack(cells.clone());
+    assert!((0..cells.len()).map(|slot| masks.get(slot)).eq(cells));
+    assert_eq!(masks.storage_bytes(), 259 + 5 * size_of::<u64>());
+    let before = masks.clone();
+    for (slot, cell) in [
+        (0, None),
+        (64, Some(0)),
+        (256, Some(0)),
+        (257, Some(1)),
+        (258, Some(255)),
+    ] {
+        masks.set(slot, cell);
+        assert_eq!(masks.get(slot), cell);
+    }
+    assert!(masks.changes(&before).eq([0, 64, 256, 257, 258]));
+    assert!(before.changes(&before).next().is_none());
+}
+
+#[test]
+fn the_unobstructed_uniform_guide_needs_no_cost_grid() {
+    let world = GameWorld::new(WorldConfig::new(192, 192, Seed(7)).unwrap()).unwrap();
+    let bounds = TileRect::from_xywh(0, 0, 160, 160);
+    let origin = TileRect::from_xywh(64, 64, 32, 32);
+    let field = Field::new(&world, TerrainKey::new(&world, PlayerId(0), origin, bounds)).unwrap();
+    let guide = world.route_guide(PlayerId(0), origin, bounds).unwrap();
+    assert_eq!(field.grid_bytes(), 0);
+    assert_eq!(world.retained_memory_bytes()["guide_costs"], 0);
+    for tile in tiles(bounds) {
+        assert_eq!(guide.cost(tile), field.cost(tile));
+    }
+}

@@ -123,3 +123,44 @@ fn parallel_filter_preserves_id_order_across_empty_pages_and_herd_animals() {
         .collect::<Vec<_>>();
     assert_eq!(map.par_filter_map(keep), expected);
 }
+
+#[test]
+fn the_storage_census_includes_empty_allocated_pages_and_sparse_high_ids() {
+    let mut ids = IdMap::new();
+    assert_eq!(ids.storage_bytes(), 0);
+    ids.insert(EntityId(83), [0u64; 16]);
+    let allocated = ids.storage_bytes();
+    assert!(allocated >= size_of::<super::Block<[u64; 16]>>() + 128);
+    ids.remove(&EntityId(83));
+    assert_eq!(ids.storage_bytes(), allocated);
+    ids.insert(EntityId(HIGH), [0u64; 16]);
+    assert!(ids.storage_bytes() >= allocated + 128);
+}
+
+#[test]
+fn a_large_record_starts_alone_and_an_abandoned_page_releases_its_buffer() {
+    type Record = [u64; 40];
+    let mut ids = IdMap::<Record>::new();
+    ids.insert(EntityId(5), [5; 40]);
+    assert_eq!(ids.page(EntityId(5)).unwrap().0.items.capacity(), 1);
+    ids.entry(EntityId(6)).or_insert([6; 40]);
+    assert_eq!(ids.page(EntityId(5)).unwrap().0.items.capacity(), 2);
+    for id in 0..64 {
+        ids.insert(EntityId(id), [id as u64; 40]);
+    }
+    let full = ids.storage_bytes();
+    ids.clear();
+    assert_eq!(ids.storage_bytes(), full, "bulk clear is for reuse");
+    ids.insert(EntityId(7), [7; 40]);
+    assert_eq!(ids.remove(&EntityId(7)), Some([7; 40]));
+    let empty = ids.storage_bytes();
+    assert!(full - empty >= 64 * size_of::<Record>());
+    for id in 0..64 {
+        ids.entry(EntityId(id)).or_insert([id as u64; 40]);
+    }
+    ids.retain(|id, _| id.0 == 23);
+    assert_eq!(ids.get(&EntityId(23)), Some(&[23; 40]));
+    ids.retain(|_, _| false);
+    assert!(ids.is_empty());
+    assert_eq!(ids.storage_bytes(), empty);
+}

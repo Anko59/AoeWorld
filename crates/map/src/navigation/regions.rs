@@ -29,6 +29,7 @@ mod frontier;
 use bucket::BucketEdges;
 pub use bucket::LandBucket;
 mod course;
+pub use course::{RegionVisit, Rounds};
 mod label;
 mod lazy;
 mod proofs;
@@ -88,6 +89,10 @@ pub trait RegionGround {
     /// True only when no walk can join the two tiles, known without reading
     /// the ground between them. False says nothing.
     fn apart(&self, _from: TileCoord, _to: TileCoord) -> bool {
+        false
+    }
+    /// A bridge deck joins lands and has none of its own.
+    fn on_deck(&self, _tile: TileCoord) -> bool {
         false
     }
     /// The owner may pass an unlocked gate even while it is closed.

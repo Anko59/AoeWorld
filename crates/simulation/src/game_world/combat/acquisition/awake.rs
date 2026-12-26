@@ -38,6 +38,13 @@ fn turn_mask(tick: u64, period: u64) -> impl Fn(usize) -> u64 {
 }
 
 impl Awake {
+    pub(super) fn storage_bytes(&self) -> usize {
+        self.active.storage_bytes()
+            + self.idle.storage_bytes()
+            + self.delegated.storage_bytes()
+            + self.stirred.storage_bytes()
+    }
+
     /// Joins as idle: a newcomer (a spawn, a woken sleeper) is idle until
     /// an event says otherwise, and that event activates it.
     pub(crate) fn insert(&mut self, id: EntityId) {

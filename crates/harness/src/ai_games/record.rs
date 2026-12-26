@@ -13,6 +13,9 @@ pub(super) fn check(options: &Options) -> Result<(), BoxError> {
     if options.events.is_some() && options.games != 1 {
         return Err("--events takes one game: --games 1".into());
     }
+    if options.save_to.is_some() && options.games != 1 {
+        return Err("--save-to takes one game: --games 1".into());
+    }
     if options.save_end.is_some() && options.games != 1 {
         return Err("--save-end takes one game: --games 1".into());
     }

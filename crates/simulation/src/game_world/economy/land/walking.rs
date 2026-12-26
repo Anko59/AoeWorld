@@ -23,18 +23,7 @@ use groups::Groups;
 use office::OfficeField;
 use patches::{Claim, PatchBlocks, PatchOwners};
 
-/// A walking-cost guide towards `origin` over `bounds`, with `player`'s walls
-/// and gates and every building as barriers, read by route guides
-/// (`route_scheduler/fields.rs`). Mud and later changes are not in it: a
-/// descent checks each step against the live ground.
-#[derive(Debug)]
-pub(crate) struct RouteGuide(Field);
-
-impl RouteGuide {
-    pub(crate) fn cost(&self, tile: TileCoord) -> Option<u16> {
-        self.0.cost(tile)
-    }
-}
+pub(crate) use field::RouteGuide;
 
 impl GameWorld {
     /// Original forest identities survive depletion and include starting woods.
@@ -57,7 +46,7 @@ impl GameWorld {
         let blocked = &self.economy.blocked_tiles;
         let buildings = field::tiles(bounds).filter(|tile| blocked.contains(tile));
         let terrain = field::TerrainKey::new(self, player, origin, bounds).with_barriers(buildings);
-        Field::new(self, terrain).map(RouteGuide)
+        Field::new(self, terrain).map(|field| field.into_guide(&self.economy.walking.guide_bytes))
     }
 }
 
@@ -315,6 +304,8 @@ impl Walking {
 pub(crate) struct ZoneCache {
     revision: u64,
     patch_revision: u64,
+    /// One charge per immutable guide, released with its last shared handle.
+    guide_bytes: Arc<std::sync::atomic::AtomicUsize>,
     changed: BTreeMap<(i32, i32), GroundRevision>,
     walls: BTreeSet<TileCoord>,
     ground: std::sync::Mutex<ground::Ground>,
@@ -440,3 +431,30 @@ impl GameWorld {
 
 #[cfg(test)]
 mod tests;
+
+impl ZoneCache {
+    pub(crate) fn storage_bytes(&self, out: &mut BTreeMap<&'static str, usize>) {
+        let mut geography = patches::memory::Geography::default();
+        let (stewards, first) = self.stewards.storage_bytes(&mut geography);
+        let (vassals, second) = self.vassals.storage_bytes(&mut geography);
+        out.insert("steward_fields", stewards);
+        out.insert("vassal_fields", vassals);
+        out.insert("office_claims", first + second);
+        let ground = self
+            .ground
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .storage_bytes();
+        let patches = self
+            .patches
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .storage_bytes(&mut geography);
+        out.insert(
+            "guide_costs",
+            self.guide_bytes.load(std::sync::atomic::Ordering::Relaxed),
+        );
+        out.insert("office_patches", geography.bytes);
+        out.insert("office_terrain", ground + patches);
+    }
+}

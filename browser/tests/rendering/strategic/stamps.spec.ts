@@ -105,6 +105,82 @@ test("a layer on the ground is painted for a new zoom, change or place, not for 
   ]);
 });
 
+test("a long pan paints only what comes in, and shows what a fresh painting would", async ({
+  page,
+}) => {
+  await page.route("**/picture-test", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<body></body>" }),
+  );
+  await page.goto("/picture-test");
+  const seen = await page.evaluate(async () => {
+    const module = "/navigation/landscape/layout/picture.js";
+    const { createPicture } = await import(module);
+    const [width, height, margin] = [300, 200, 32];
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    if (!context) throw new Error("Missing test context");
+    let area = 0;
+    let shade = 0;
+    // Every cell of ten tiles has its own colour; `shade` changes one of them.
+    const paint = (
+      to: CanvasRenderingContext2D,
+      matrix: DOMMatrix,
+      [x0 = 0, y0 = 0, x1 = 0, y1 = 0]: number[],
+    ) => {
+      area += (x1 - x0) * (y1 - y0);
+      to.save();
+      to.setTransform(matrix);
+      for (let y = -20; y < 20; y++)
+        for (let x = -20; x < 20; x++) {
+          const blue = x === 0 && y === 0 ? shade : 0;
+          to.fillStyle = `rgb(${120 + x * 6} ${120 + y * 6} ${blue})`;
+          to.fillRect(x * 10, y * 10, 10, 10);
+        }
+      to.restore();
+    };
+    const picture = createPicture(margin);
+    const pixels = (kept: typeof picture, x: number, y: number) => {
+      context.clearRect(0, 0, width, height);
+      kept.draw(context, new DOMMatrix([4, 0, 0, 4, x, y]), 1, paint);
+      return new Uint32Array(
+        context.getImageData(0, 0, width, height).data.buffer,
+      );
+    };
+    // Right, down, back over the start, slantwise, and one jump off the picture.
+    const path: [number, number][] = [];
+    for (let at = 0; at <= 300; at += 20) path.push([at, 0]);
+    for (let at = 0; at <= 200; at += 20) path.push([300, at]);
+    for (let at = 0; at <= 400; at += 20) path.push([300 - at, 200 - at]);
+    path.push([600, 500], [100, 100]);
+    pixels(picture, 0, 0);
+    let wrong = 0;
+    let most = 0;
+    let steps = 0;
+    for (const [at, [x, y]] of path.entries()) {
+      if (at === 20) {
+        shade = 255;
+        picture.spoil([[0, 0, 10, 10]]);
+      }
+      area = 0;
+      const kept = pixels(picture, x, y);
+      if (at > 1 && at < path.length - 2) {
+        most = Math.max(most, area);
+        if (area) steps++;
+      }
+      // Drawn once, a picture paints straight onto the screen.
+      const fresh = pixels(createPicture(margin), x, y);
+      for (let i = 0; i < kept.length; i++) if (kept[i] !== fresh[i]) wrong++;
+    }
+    return { wrong, share: most / (width * height), steps, of: path.length };
+  });
+  expect(seen.wrong).toBe(0);
+  expect(seen.share, "no step paints a whole screen").toBeLessThan(0.7);
+  expect(seen.steps).toBeGreaterThan(5);
+  expect(seen.steps, "most steps paint nothing").toBeLessThan(seen.of * 0.7);
+});
+
 test("province borders leave out blocks off the screen and nothing on it", async ({
   page,
 }) => {

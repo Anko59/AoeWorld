@@ -13,6 +13,17 @@ pub(crate) struct Destinations {
     by_unit: HashMap<u64, [Option<TileCoord>; 2], BuildHasherDefault<CellHasher>>,
 }
 impl Destinations {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        use crate::game_world::changes::memory::hash;
+        hash(&self.by_unit)
+            + hash(&self.by_tile)
+            + self
+                .by_tile
+                .values()
+                .map(|ids| ids.len() * size_of::<EntityId>())
+                .sum::<usize>()
+    }
+
     pub(crate) fn remove(&mut self, id: EntityId) {
         if let Some(tiles) = self.by_unit.remove(&u64::from(id.0)) {
             for tile in tiles.into_iter().flatten() {

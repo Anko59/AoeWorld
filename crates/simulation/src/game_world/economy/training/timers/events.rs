@@ -44,6 +44,8 @@ impl GameWorld {
                     .queued_technologies
                     .remove(&(building.player, tech as u8));
             }
+            let units = building.queued_units().count();
+            self.release_queued_units(building.player, units);
         }
         self.stop_production_head(id);
     }

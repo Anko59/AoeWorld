@@ -420,12 +420,11 @@ samples whose total or schedule lateness exceeded the tick period;
 `missed_total` is the process timing recorder's cumulative missed count. A
 new match's first recorded tick discards the previous match's window.
 
-`gameplay_memory`, `terrain_cache` and `snapshot_store` reuse `/health`'s live
-structure accounting without initializing the diagnostic world. Retained/cache
-bytes describe logical capacities, **not RSS**, allocator slack, stacks or
-in-flight allocations. Compare process/container RSS separately. Quantiles and
-summaries run on request; the tick records only its existing phase counters
-and a timestamp.
+`GET /admin/perf` adds a [server memory report](performance/server-memory.md)
+to the live counters from `/health`. Compare the capacities in
+`gameplay_memory` with resident pages under `gameplay_memory.process`.
+The detailed walk and allocator sample run on request. The tick records
+its existing phase counters and a timestamp.
 
 In the game, append `?perf=1` to the URL or press **F3** to toggle the overlay;
 Ctrl+right-click is a queued movement order.

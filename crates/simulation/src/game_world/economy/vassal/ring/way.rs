@@ -3,7 +3,7 @@
 //! (#1063). After planning, the ground the ring separates is flooded and,
 //! where the gates do not join it, a stretch of wall is left out.
 use super::*;
-use crate::game_world::economy::placement::perimeter;
+use crate::game_world::economy::placement::perimeter_tiles;
 use crate::game_world::economy::vassal::roads::footprint_of;
 
 /// Tiles flooded round the ring. Ground that leads this far away counts as
@@ -23,51 +23,52 @@ struct Ground {
 
 impl Ground {
     fn index(area: TileRect, t: TileCoord) -> usize {
-        ((t.y - area.min.y) * (area.max.x - area.min.x) + t.x - area.min.x) as usize
-    }
-
-    fn inside(area: TileRect, t: TileCoord) -> bool {
-        t.x >= area.min.x && t.y >= area.min.y && t.x < area.max.x && t.y < area.max.y
+        ((t.y - area.min.y + 1) * (area.width() + 2) + t.x - area.min.x + 1) as usize
     }
 
     fn at(&self, t: TileCoord) -> usize {
-        if Self::inside(self.area, t) {
+        if self.area.contains(t) {
             self.label[Self::index(self.area, t)]
         } else {
             NONE
         }
     }
 
-    fn flood(area: TileRect, walkable: impl Fn(TileCoord) -> bool) -> Self {
-        let tiles = (area.max.x - area.min.x) * (area.max.y - area.min.y);
-        let mut label = vec![NONE; tiles as usize];
-        let mut size = Vec::new();
-        let mut stack = Vec::new();
+    fn flood(area: TileRect, mut walkable: impl FnMut(TileCoord) -> bool) -> Self {
+        // Read each tile once, including a blocked tile beside several
+        // open ones. Leave a closed border for the four neighbour reads.
+        const OPEN: usize = NONE - 1;
+        let stride = area.width() as usize + 2;
+        let mut label = vec![NONE; stride * (area.height() as usize + 2)];
         for y in area.min.y..area.max.y {
             for x in area.min.x..area.max.x {
-                let start = TileCoord::new(x, y);
-                if label[Self::index(area, start)] != NONE || !walkable(start) {
-                    continue;
+                let t = TileCoord::new(x, y);
+                if walkable(t) {
+                    label[Self::index(area, t)] = OPEN;
                 }
-                let piece = size.len();
-                let mut count = 0;
-                label[Self::index(area, start)] = piece;
-                stack.push(start);
-                while let Some(t) = stack.pop() {
-                    count += 1;
-                    for (dx, dy) in STEPS {
-                        let next = TileCoord::new(t.x + dx, t.y + dy);
-                        if Self::inside(area, next)
-                            && label[Self::index(area, next)] == NONE
-                            && walkable(next)
-                        {
-                            label[Self::index(area, next)] = piece;
-                            stack.push(next);
-                        }
+            }
+        }
+        let mut size = Vec::new();
+        let mut stack = Vec::new();
+        // Piece numbers break ties at doors. Keep row-major seed order.
+        for start in 0..label.len() {
+            if label[start] != OPEN {
+                continue;
+            }
+            let piece = size.len();
+            let mut count = 0;
+            label[start] = piece;
+            stack.push(start);
+            while let Some(i) = stack.pop() {
+                count += 1;
+                for next in [i - stride, i - 1, i + 1, i + stride] {
+                    if label[next] == OPEN {
+                        label[next] = piece;
+                        stack.push(next);
                     }
                 }
-                size.push(count);
             }
+            size.push(count);
         }
         Self { area, label, size }
     }
@@ -137,6 +138,33 @@ fn opening(
     })
 }
 
+/// Buildings served by the wall openings. A footprint can straddle the
+/// edge of the survey. Confirm at least one tile in it still names the
+/// building, including for angled bridges and private foundations.
+fn served_buildings(
+    w: &GameWorld,
+    player: PlayerId,
+    area: TileRect,
+) -> impl Iterator<Item = &crate::GameBuilding> {
+    w.economy
+        .dropoffs
+        .range((player, BuildingKind::TownCenter)..)
+        .take_while(move |((owner, _), _)| *owner == player)
+        .filter(|((_, kind), _)| kind.rules().blocks && !kind.is_barrier())
+        .flat_map(|(_, ids)| ids)
+        .filter_map(move |id| w.economy.buildings.get(id))
+        .filter(move |b| {
+            let r = b.footprint;
+            let xs = r.min.x.max(area.min.x)..r.max.x.min(area.max.x);
+            let mut ys = r.min.y.max(area.min.y)..r.max.y.min(area.max.y);
+            !xs.is_empty()
+                && ys.any(|y| {
+                    xs.clone()
+                        .any(|x| w.building_at_for(player, TileCoord::new(x, y)) == Some(b.id))
+                })
+        })
+}
+
 /// Takes wall sites out of `out` until the village, its buildings and the
 /// ground beyond the ring are joined as far as the ring had parted them.
 pub(super) fn keep_a_way(
@@ -161,6 +189,30 @@ pub(super) fn keep_a_way(
             .and_then(|id| w.economy.buildings.get(&id))
             .filter(|b| b.player == player)
     };
+    // Stretches of wall still to be built: a standing or paid one stays.
+    let mut runs: Vec<Vec<TileCoord>> = Vec::new();
+    for site in out.iter() {
+        let t = site.tile;
+        if !planned.contains(&t) || own(t).is_some() {
+            continue;
+        }
+        match runs.last_mut() {
+            Some(run)
+                if run
+                    .last()
+                    .is_some_and(|last| (t.x - last.x).abs() + (t.y - last.y).abs() == 1)
+                    && (t.x == run[0].x || t.y == run[0].y) =>
+            {
+                run.push(t);
+            }
+            _ => runs.push(vec![t]),
+        }
+    }
+    if runs.is_empty() {
+        return;
+    }
+    runs.sort_by_key(|run| (std::cmp::Reverse(run.len()), run[0].y, run[0].x));
+
     let reach = radius + MARGIN;
     let area = TileRect::from_xywh(
         center.x - reach,
@@ -183,7 +235,7 @@ pub(super) fn keep_a_way(
         if line && planned.contains(&t) {
             return false;
         }
-        w.tile_passable(t)
+        w.cached_tile_passable(t)
             || (line && gates.contains(&t))
             || (w.economy.gate_tiles.contains_key(&t) && own(t).is_some())
     });
@@ -193,34 +245,16 @@ pub(super) fn keep_a_way(
     let (low_x, high_x) = (center.x - reach, center.x + reach);
     let (low_y, high_y) = (center.y - reach, center.y + reach);
     for y in area.min.y..area.max.y {
-        for x in area.min.x..area.max.x {
-            if x == low_x || y == low_y || x == high_x || y == high_y {
-                outside.insert(ground.at(TileCoord::new(x, y)));
-            }
+        for x in [low_x, high_x] {
+            outside.insert(ground.at(TileCoord::new(x, y)));
+        }
+    }
+    for x in area.min.x..area.max.x {
+        for y in [low_y, high_y] {
+            outside.insert(ground.at(TileCoord::new(x, y)));
         }
     }
     outside.remove(&NONE);
-
-    // Stretches of wall still to be built: a standing or paid one stays.
-    let mut runs: Vec<Vec<TileCoord>> = Vec::new();
-    for site in out.iter() {
-        let t = site.tile;
-        if !planned.contains(&t) || own(t).is_some() {
-            continue;
-        }
-        match runs.last_mut() {
-            Some(run)
-                if run
-                    .last()
-                    .is_some_and(|last| (t.x - last.x).abs() + (t.y - last.y).abs() == 1)
-                    && (t.x == run[0].x || t.y == run[0].y) =>
-            {
-                run.push(t);
-            }
-            _ => runs.push(vec![t]),
-        }
-    }
-    runs.sort_by_key(|run| (std::cmp::Reverse(run.len()), run[0].y, run[0].x));
 
     let mut joined: Vec<usize> = (0..ground.size.len()).collect();
     join(&mut joined, &outside);
@@ -239,17 +273,8 @@ pub(super) fn keep_a_way(
     // beside each of the realm's buildings in the box. A nook with neither
     // is walled as before.
     let mut anchors: BTreeSet<usize> = outside.first().copied().into_iter().collect();
-    let buildings: BTreeSet<EntityId> = (area.min.y..area.max.y)
-        .flat_map(|y| (area.min.x..area.max.x).map(move |x| TileCoord::new(x, y)))
-        .filter_map(|t| w.building_at_for(player, t))
-        .collect();
-    for b in buildings
-        .iter()
-        .filter_map(|id| w.economy.buildings.get(id))
-        .filter(|b| b.player == player && b.kind.rules().blocks && !b.kind.is_barrier())
-    {
-        let largest = perimeter(b.footprint)
-            .into_iter()
+    for b in served_buildings(w, player, area) {
+        let largest = perimeter_tiles(b.footprint)
             .map(|t| ground.at(t))
             .filter(|&piece| piece != NONE)
             .max_by_key(|&piece| (ground.size[piece], std::cmp::Reverse(piece)));
@@ -282,3 +307,7 @@ pub(super) fn keep_a_way(
         .collect();
     out.retain(|s| !(s.kind.is_wall() && free.contains(&s.tile)));
 }
+
+#[cfg(test)]
+#[path = "../../../tests/economy/vassal/planning/way.rs"]
+mod tests;

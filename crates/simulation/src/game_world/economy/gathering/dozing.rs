@@ -275,3 +275,18 @@ impl GameWorld {
         }
     }
 }
+
+impl Dozes {
+    pub(super) fn storage_bytes(&self) -> usize {
+        use crate::game_world::changes::memory::tree;
+        self.awake.storage_bytes()
+            + self.walking.storage_bytes()
+            + self.until.len() * size_of::<(u64, EntityId)>()
+            + tree(&self.by_target)
+            + self
+                .by_target
+                .values()
+                .map(|ids| ids.len() * size_of::<EntityId>())
+                .sum::<usize>()
+    }
+}

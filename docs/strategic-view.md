@@ -97,12 +97,16 @@ from `/maps/{hash}/ground/{level}/{x}/{y}`, sixteen tiles per sample down to one
 then single trees and shores from the same finest squares
 (`web/navigation/landscape/ground/`). The server counts the trees, water and
 rock of each sample in the prepared map; a map still being prepared answers 503
-and the raster stays. Each step fades in over the one before as the camera comes
+and the raster stays. Squares of up to four tiles per sample also tell the kind
+of open land at every second sample, by the rule and in the classes of the raster:
+the same patches of grass, dry grass and bare soil that the detailed view draws. Each step fades in over the one before as the camera comes
 closer. After a jump a step four times coarser is loaded first, so the view is never
 half blurred. The browser asks for a square once, paints for a few milliseconds per frame and keeps at most
 72 MiB of squares. The client tells the far view which trees the viewer knows to
-be felled, as changes only (`crates/client/src/resource_state/felled.rs`): they
-show as a pale clearing with stumps at every step. A coarse square with only a
+be felled and which the match placed around the starts, as changes only
+(`crates/client/src/resource_state/felled.rs`). Placed trees stand like all
+others; felled ones show as the brown forest floor of the
+detailed view, with some stumps in the closest step. A coarse square with only a
 few newly felled trees repaints less often than a close one, since they hardly
 show there.
 

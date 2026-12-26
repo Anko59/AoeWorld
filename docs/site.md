@@ -19,7 +19,7 @@ nothing from another place (but the AI tournament's and the first one, which rea
 
 | Page | Shows |
 |---|---|
-| Today | are we getting better: four figures with their movement (server work for one unit, the browser's download, units alive, pushes that pass CI), the largest steps with what was merged at each, what moved most this week, then the key rows on the three stages with their like-for-like change and the places of the nightly game |
+| Today | are we getting better: four figures with their movement (server work for one unit, the browser's download, units alive, pushes that pass CI), the largest steps with what was merged at each, what the frozen late games cost from night to night, what moved most this week, then the key rows on the three stages with their like-for-like change and the places of the nightly game |
 | Early, Middle, Late game | the important rows of `gates/benchmark/rows.json` large, the others folded by theme, those that never moved in one table, and the rows with no history on that stage |
 | Cost by part | instructions per tick by part of the tick, from the daily run, per stage |
 | Browser | the client bundle and the browser counters on `dev` |
@@ -30,7 +30,7 @@ nothing from another place (but the AI tournament's and the first one, which rea
 | AI tournament | the AIs that coding agents write and how they fare ([below](#the-ai-tournament)) |
 | Contributors | per agent runtime and model, and per human: merged pull requests, sessions, lines, grades, reverts; the share of merges whose trailer says `Agent-Model: unknown` |
 
-"Like for like" is the change inside each stretch of one place, multiplied
+"Like for like" is the change inside each stretch of one place and size, multiplied
 over the stretches: a new place is a different game, so a change across a
 place change means nothing. It is left out when a stretch starts at zero or,
 for counts, under 20.
@@ -62,9 +62,15 @@ place and pull request. The reader chooses a period, and on the stage pages:
   difference between the places until they are played again.
 - **Per 1,000 units.** Divides a count of the whole game by the units alive.
 
-The change beside a number is always on one scale: the middle of the last three
-games of the period against the middle of its first three. Plain names, units and
-themes stand in `plain.rs`; a tracked row without one shows its own label.
+As measured, a line breaks where the map changes and where the units alive change
+by half or more from one game to the next (another size of the stage). The break
+carries the new place's name; the newest is always named, an older one where it fits.
+
+The change beside a number compares only the latest stretch between two such breaks:
+the middle of its last three games against the middle of its first three, with the
+place it holds for. After a move it says that the place is too new until the
+fourth. Zeros and counts under 20 give no percent. The first page's list of the week
+multiplies the changes of all visits of four games or more. Plain names, units and themes stand in `plain.rs`; a tracked row without one shows its own label.
 
 ## The history
 
@@ -72,7 +78,8 @@ The `site-data` branch holds one JSON-lines file per source under `data/`,
 one row per line, each with a key: `stage_rows` (`id`: commit and stage),
 `ci_runs` (`run`), `ci_jobs` (`id`: day and job), `client_rows` (`id`: commit
 and metric), `daily_counts` (`id`: day, stage and part), `pulls` and `notes`
-(both `number`), and `unseen` (`id`: commit and scenario). A new row replaces the stored row with the same key; rows are
+(both `number`), `unseen` (`id`: commit and scenario), and `nights` (`id`: run and
+place). A new row replaces the stored row with the same key; rows are
 kept in time order. The tracked rows and the places are derived at build time
 from `gates/benchmark/rows.json` and `gates/benchmark/pool.json`.
 
@@ -101,6 +108,7 @@ token can write contents (to push `site-data`) and read the rest.
 | `notes` | pull requests into any branch, changed since a day before the newest row: the part of the description for people, its attachments, and the files of the merge commit | all of them when nothing is stored |
 | `data/stills/` | the first 4 MB of each attached video without a still picture, newest first | no new batch after four minutes; the next run goes on |
 | `unseen` | the artifacts named `fidelity` (`fidelity.json`) of any workflow's run on `dev`, never of a pull request or a fork | created since a day before the newest row; a scenario that breaks a bound is said and left out |
+| `nights` | the nightly workflow's own comments on [#978](https://github.com/Anko59/AoeWorld/issues/978) with a hidden `late-game-night` line ([the frozen late games](scale/benchmark-stages.md#the-frozen-late-games)) | updated since two days before the newest row |
 
 An empty history is seeded once from the assets of the draft release
 `site-backfill` (the first metrics page's files); a published release of that
@@ -176,12 +184,12 @@ minutes old.
 - A game with `purpose` `trial` is listed but counts in no figure worked out here, such as the results against others;
   the tournament's own rating weighs the duel of a new AI a little. `practice` games count like those of the league.
 - `regraded` in `status.json` is the time from which all ratings follow the rule that also counts what a fallen realm did
-  before: with it the page explains that rule and marks the moment in the ratings over time.
-- `by_kind` in a row of `ratings.json` (`{"land-20": [starts, mean fitness, times]}`, also `water-…` and `…-save`) shows
+  before (26 December 2026): the page says that older ratings do not compare, and marks the moment in the ratings over time.
+- `by_kind` in a row of `ratings.json` (`{"land-20": [starts, mean fitness, times]}`, also `water-…`, `…-save` and `…-wide`) shows
   how an AI does on land and across water. `times` is its fitness over the mean of all realms of the same game, not a
   multiple of strength: fitness rests on the root of the share of strength. A kind that does not parse is counted and left out alone.
 - `map.water` and `from_minute` of a game (the minute of the save it started from) stand in its row; without them nothing does.
-- `settings` in `status.json` are the kinds of games: `realms`, `minutes`, `games`, `from_save`, `core_seconds` (the computing
+- `settings` in `status.json` are the kinds of games: `realms`, `minutes`, `games`, `from_save`, `wide` (four times the ground for each realm), `core_seconds` (the computing
   time of one, measured from the fourth game on) and `learned`, true once games show how well a kind foretells the
   largest one, by which the others are judged. `gain`, `shows` and `lasting_error` are not published.
 - `status.json` also carries who is at work, games under way, waiting and postponed jobs, spending and `limits`
@@ -190,7 +198,7 @@ minutes old.
   leader of the live rating, and an AI of a final is never shown as out, also when the league keeps another one that plays alike.
 - `final` in `status.json` (`round`, `ais`, `games`, `of_games`) announces a final being played; its result replaces it.
 - The live rating is ordered by the lower end of each range, so one lucky game never leads.
-- `cost.server_load` and `cost.server_load_per_unit` compare with the game's own AI, which is 1; an AI without them shows "not measured yet".
+- `cost.server_load` and `cost.server_load_per_unit` compare with `reference`, which is 1: the game's old AI, which the league keeps as its yardstick since the game itself plays a league AI; an AI without them shows "not measured yet".
 - `best_of_level` in `ratings.json` names the strongest AI of the levels of thinking time `light`, `middle` and `heavy`; the page then
   shows every living AI's rating, with its range, against its cost. `cost.thread_of_199` is the part of one processor thread
   that 199 realms of an AI think with. Without levels the page marks the AIs that nothing beats in both strength and cost.
@@ -204,7 +212,8 @@ minutes old.
   a `game` also stands in that game's own row, where it loads when it is opened.
   The two newest stand on top of the ranking. A film with a `picture` (its still, also an attachment) loads nothing until
   it is played; one without loads its first picture. These films are never on GitHub Pages, whose size and traffic are limited;
-  only the one [film of the nightly game](scale/nightly-film.md) is, about 3 MB.
+  only the one [film of the nightly game](scale/nightly-film.md) is, at most 12 MB.
+  Under the films stand the makers of the ground they show ([licences](geodata/licences.md)).
 
 `browser/tests/tooling/ai-page.spec.ts` opens every view of the page at 375, 768 and 1440 px with long names and
 a deep descent, and fails when two texts overlap or one is cut off. It runs on

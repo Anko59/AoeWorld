@@ -40,8 +40,8 @@ impl Walking {
         // Each populated block is read once, including partial edge blocks.
         for (area, block) in self.patch_owners.blocks(bounds) {
             for (here, there) in overlap(bounds, area).into_iter().flatten() {
-                for (keep, &owner) in owned[here].iter_mut().zip(&block[there]) {
-                    if let Some(owner) = owner {
+                for (keep, slot) in owned[here].iter_mut().zip(there) {
+                    if let Some(owner) = block.get(slot) {
                         *keep = owner == id;
                     }
                 }

@@ -80,6 +80,54 @@ fn house(world: &mut GameWorld, player: PlayerId, x: i32, y: i32) -> EntityId {
         .unwrap()
 }
 
+#[test]
+fn crew_load_includes_other_sites_but_only_for_the_hiring_realm() {
+    let mut w = open_world();
+    let near = house(&mut w, OWNER, 50, 60);
+    let away = house(&mut w, OWNER, 160, 60);
+    let other = house(&mut w, PlayerId(1), 200, 60);
+    let mut assign = |player, x, building| {
+        let worker = w.spawn_villager(player, at(x, 58)).unwrap();
+        w.economy.builders.insert(
+            worker,
+            BuildTask {
+                building,
+                works_repair: false,
+                attempts: 0,
+                queue: Vec::new(),
+            },
+        );
+        worker
+    };
+    assign(OWNER, 51, near);
+    let loan = assign(OWNER, 161, away);
+    let helper = assign(OWNER, 162, away);
+    assign(PlayerId(1), 201, other);
+    w.economy
+        .dispatch
+        .lent
+        .insert(loan, (aoe_map::ResourceKind::Wood, WorkTarget::Node(7)));
+    assert_eq!(w.crew_load(&[near]), BTreeMap::from([(OWNER, (3, 1))]));
+    w.economy.builders.remove(&helper);
+    assert_eq!(
+        w.crew_load(&[other, near, away]),
+        BTreeMap::from([(OWNER, (2, 1)), (PlayerId(1), (1, 0))])
+    );
+}
+
+#[test]
+fn an_empty_roster_says_nothing_about_access_to_a_site() {
+    let mut world = open_world();
+    let id = house(&mut world, OWNER, 100, 100);
+    for parked in [false, true] {
+        if parked {
+            world.economy.dispatch.parked.insert(id);
+        }
+        assert!(world.builders_with_a_way(id, vec![], 3, true).is_empty());
+        assert_eq!(world.construction_parked(id), parked);
+    }
+}
+
 /// Whom the site finds in its realm's roster, which must be whom it would find
 /// in a roster of the whole realm.
 fn hired(
@@ -153,6 +201,82 @@ fn a_roster_names_whom_the_sites_of_its_pass_could_take() {
     let nobody = world.hiring_rosters(&[away]);
     assert!(nobody[&OWNER].ids().is_empty());
     assert!(hired(&world, &nobody, away, false).is_empty());
+}
+
+#[test]
+fn coverage_follows_both_the_applicants_steward_and_the_vacancy() {
+    let mut world = open_world();
+    let seats = [60, 174].map(|x| {
+        let town = world
+            .insert_building(
+                OWNER,
+                BuildingKind::TownCenter,
+                TileRect::from_xywh(x, 60, 4, 4),
+                true,
+            )
+            .unwrap();
+        let steward = world
+            .spawn_kind(OWNER, UnitKind::Steward, at(x - 1, 61))
+            .unwrap();
+        world.issue_garrison(OWNER, steward, town).unwrap();
+        (steward, x)
+    });
+    for _ in 0..40 {
+        world.advance();
+    }
+    let crews = seats.map(|(steward, x)| {
+        [x + 6, x + 7].map(|x| {
+            let id = world.spawn_villager(OWNER, at(x, 60)).unwrap();
+            world.claim_steward_worker(steward, id, aoe_map::ResourceKind::Food);
+            assert_eq!(world.steward_controller(id), Some(steward));
+            world.steward_note_search_in_vain(steward, id);
+            id
+        })
+    });
+    let roster = world.hiring_roster(OWNER);
+    for ((_, x), crew) in seats.into_iter().zip(crews) {
+        let footprint = TileRect::from_xywh(x + 10, 60, 1, 1);
+        let vacancy = Vacancy {
+            footprint,
+            target: footprint,
+            reach: WORKS_REACH,
+            works: true,
+            jobless_only: true,
+        };
+        let found: Vec<_> = world
+            .candidates_for(&roster, &vacancy)
+            .into_iter()
+            .map(|(_, _, id)| id)
+            .collect();
+        assert_eq!(found, crew);
+    }
+}
+
+#[test]
+fn distant_towns_in_the_same_columns_do_not_change_hiring_order() {
+    let mut w = open_world();
+    let target = TileRect::from_xywh(80, 66, 1, 1);
+    let vacancy = Vacancy {
+        footprint: target,
+        target,
+        reach: 17,
+        works: false,
+        jobless_only: false,
+    };
+    let [a, b, c] = [94, 64, 80].map(|x| w.spawn_villager(OWNER, at(x, 66)).unwrap());
+    let found = |w: &GameWorld| {
+        w.candidates_for(&w.hiring_roster(OWNER), &vacancy)
+            .into_iter()
+            .map(|(_, _, id)| id)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(found(&w), [b, a, c]);
+    for y in (128..240).step_by(16) {
+        for x in [64, 80, 96] {
+            w.spawn_villager(OWNER, at(x, y)).unwrap();
+        }
+    }
+    assert_eq!(found(&w), [b, a, c]);
 }
 
 /// Who steps off another foundation into a site's reach was not on the roster.

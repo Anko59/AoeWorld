@@ -33,7 +33,7 @@ impl GameWorld {
             while realm
                 .way
                 .front()
-                .is_some_and(|&tile| self.road_stands(player, tile))
+                .is_some_and(|&tile| self.road_tile(player, tile).stands())
             {
                 realm.way.pop_front();
             }

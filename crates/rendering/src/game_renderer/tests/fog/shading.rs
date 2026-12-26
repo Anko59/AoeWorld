@@ -12,7 +12,7 @@ fn resource_and_unit_identity_collision_cannot_change_their_fog_shading() {
         resident: Vec::new(),
         resident_shadows: Vec::new(),
         building_clocks: Vec::new(),
-        environment: Vec::new(),
+        environment: Default::default(),
         actors: Default::default(),
         actor_rows: Vec::new(),
         buildings: std::array::from_fn(|_| Vec::new()),

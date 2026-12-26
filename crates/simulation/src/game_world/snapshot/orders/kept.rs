@@ -49,9 +49,10 @@ impl GameWorld {
 
     /// After the jobs: giving those out again can clear or claim any of this.
     pub(in crate::game_world::snapshot) fn restore_labour(&mut self, mut saved: SavedLabour) {
+        // A scout may be inside a building; a worker there is no longer on any list.
+        self.economy.rangers.released.extend(saved.scouts.drain(..));
         saved.cut(|id| self.lookup.contains_key(id));
         self.restore_workers_by_hand(&saved.by_hand);
-        self.economy.rangers.released.extend(saved.scouts);
         let dispatch = &mut self.economy.dispatch;
         for (id, kind, target) in saved.lent {
             dispatch.lent.insert(id, (kind, target));

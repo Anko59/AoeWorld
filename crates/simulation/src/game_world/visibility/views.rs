@@ -150,13 +150,23 @@ impl GameWorld {
         for index in 0..self.vision.watched_views.len() {
             let view = self.vision.watched_views[index];
             // A file can enter the watch margin on a stationary camera.
-            self.deploy_view(with_margin(view.region));
+            // Spatial queries reject the entire rectangle if even one tile
+            // lies off the map. Clip the margin before taking pan strips.
+            let mut area = with_margin(view.region);
+            area.min.x = area.min.x.max(0);
+            area.min.y = area.min.y.max(0);
+            area.max.x = area.max.x.min(self.config.width_tiles);
+            area.max.y = area.max.y.min(self.config.height_tiles);
+            if area.min.x >= area.max.x || area.min.y >= area.max.y {
+                continue;
+            }
+            self.deploy_view(area);
             if old.contains(&view) {
                 continue;
             }
             // What was watched already is awake: a camera that slides wakes
             // only the strips it uncovers.
-            let mut fresh = vec![with_margin(view.region)];
+            let mut fresh = vec![area];
             for before in &old {
                 fresh = without(&fresh, with_margin(before.region));
             }

@@ -245,7 +245,7 @@ impl GameWorld {
         }
         if task.animal.is_some() {
             if self.task_remaining(task).is_some_and(|left| left > 0)
-                && self.walking_resource_reachable(id, task.tile)
+                && !self.walking_resource_refused(id, task.tile)
                 && self.resource_has_work_spot(id, task.tile)
             {
                 return self.restart_approach(id, task);

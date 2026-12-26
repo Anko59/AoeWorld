@@ -44,6 +44,7 @@ const SHADE_STEP_PER_MILLE: i64 = 25;
 mod blocks;
 #[path = "minimap_relief.rs"]
 mod relief;
+pub(super) use relief::ridge_shade;
 
 /// Low nibble of every raster byte. Values are part of the client contract.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -174,10 +175,11 @@ pub(crate) fn minimap_raster_at_samples(
         generator,
         sides,
         samples,
+        millimeters_per_tile: geographic_millimeters_per_tile,
         cancelled,
     }
     .run()?;
-    let (classes, heights): (Vec<_>, Vec<_>) = points.into_iter().unzip();
+    let heights: Vec<_> = points.iter().map(|point| point.height).collect();
     let spacing_millimeters = (u128::from(tiles_per_side)
         * u128::from(geographic_millimeters_per_tile.max(1))
         / u128::from(samples))
@@ -196,7 +198,8 @@ pub(crate) fn minimap_raster_at_samples(
     raster.extend_from_slice(&[0, 0]);
     for y in 0..side {
         for x in 0..side {
-            let class = classes[y * side + x];
+            let point = &points[y * side + x];
+            let class = point.class;
             let shade = if matches!(
                 class,
                 MinimapClass::Shore
@@ -205,6 +208,8 @@ pub(crate) fn minimap_raster_at_samples(
                     | MinimapClass::Ocean
             ) {
                 FLAT_SHADE
+            } else if point.ridge > 0 {
+                point.ridge
             } else {
                 shades[y * side + x]
             };

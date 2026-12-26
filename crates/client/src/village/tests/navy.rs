@@ -32,17 +32,17 @@ fn board_cursor_requires_land_passengers_and_a_living_allied_transport_with_room
 #[wasm_bindgen_test]
 fn auto_scout_button_counts_only_the_units_the_server_lets_scout() {
     use super::super::automation::tally;
-    // (can_auto_scout, auto_scout): workers and fishers arrive as false.
+    // (can_auto_scout, auto_scout, nothing left): workers and fishers arrive as false.
     assert_eq!(
         tally([
-            (true, false),
-            (true, true),
-            (true, true),
-            (true, false),
-            (false, true),
-            (false, false),
+            (true, false, false),
+            (true, true, true),
+            (true, true, false),
+            (true, false, false),
+            (false, true, true),
+            (false, false, false),
         ]),
-        [4.0, 2.0]
+        [4.0, 2.0, 1.0]
     );
-    assert_eq!(tally([(false, false)]), [0.0, 0.0]);
+    assert_eq!(tally([(false, false, false)]), [0.0; 3]);
 }

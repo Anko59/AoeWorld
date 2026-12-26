@@ -75,6 +75,7 @@ export const names = {
   Wonder: 'Palace',
   Sheep: 'Sheep', Deer: 'Deer', Boar: 'Boar', Wolf: 'Wolf',
 };
+export const FARM_TIP = 'hold Shift over a Town Center or Mill to lay farms around it';
 export const buildingNames = buildingKinds.map(kind => names[kind]);
 export const techName = kind => kind === 'WarGalley' ? 'Medium Warships' : names[kind];
 

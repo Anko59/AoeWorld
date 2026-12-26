@@ -142,7 +142,7 @@ def test_league_games_fill_their_seats_and_the_page_gets_each_line_once(root):
     judge.refresh()
     first = game(["a", "reference"], [1, 2])
     judge.add(first)
-    assert first["notable"] == "a beats today's AI for the first time"
+    assert first["notable"] == "a beats the old AI for the first time"
     judge.add(game(["a", "reference"], [1, 2]))
     assert "notable" not in judge.games[-1]
     judge.refresh()
@@ -257,7 +257,7 @@ def test_every_ai_plays_every_start_of_a_final_once(root):
         judge.cards[name] = card(name)
     store.write(root / "final.json", {"ais": [*"abcd", "reference"], "series": [], "of_games": 75, "since": ""})
     specs = []
-    for _ in range(5):  # four and today's AI
+    for _ in range(5):  # four and the old AI
         specs.append(judge.next_game(specs + [{"purpose": "league", "series": "other"}] * 9))
     assert len({(s["series"], s["seed"], s["arena"]["name"]) for s in specs}) == 1
     for seat in range(20):
@@ -462,3 +462,10 @@ def test_a_game_stopped_from_outside_is_played_again_and_charged_to_nobody(root)
     assert work.games == [] and "played again" in (root / "log.txt").read_text()
     game.process.returncode = -9
     assert not game.interrupted()
+
+
+def test_a_league_that_goes_on_shows_the_built_in_ais_as_they_are_called_now(root):
+    store.save({**league.League().cards["reference"], "name": "Another name", "family": "another", "idea": "x", "style_games": 7})
+    now = league.League().cards["reference"]
+    assert (now["name"], now["family"], now["style_games"]) == ("The old AI", "old AI", 7)
+    assert store.candidates()["reference"] == now, "what the page reads"

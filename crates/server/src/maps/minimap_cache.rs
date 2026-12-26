@@ -74,6 +74,15 @@ impl Default for Minimaps {
 }
 
 impl Minimaps {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        let entries = self.ready.entries();
+        entries.capacity() * size_of::<(String, Arc<[u8]>)>()
+            + entries
+                .iter()
+                .map(|(key, raster)| key.capacity() + raster.len() + 2 * size_of::<usize>())
+                .sum::<usize>()
+    }
+
     /// Waits for the turn to compute a raster.
     pub(in crate::maps) async fn lock(&self) -> tokio::sync::MutexGuard<'_, MinimapCache> {
         self.computing.lock().await

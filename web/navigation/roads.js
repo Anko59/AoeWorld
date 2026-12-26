@@ -58,10 +58,10 @@ export function createRoads() {
     picture.spoil(changed);
     return next;
   }
-  function paint(context, matrix) {
+  function paint(context, matrix, part) {
     owners.forEach((parts, own) => {
       // One fill for all: blocks filled apart would show a seam between them.
-      const path = new Path2D(), shown = [...parts.values()].filter(({ box }) => touches(matrix, box, context.canvas));
+      const path = new Path2D(), shown = [...parts.values()].filter(({ box }) => touches(matrix, box, context.canvas, 1, part));
       if (!shown.length) return;
       for (const part of shown) path.addPath(part.path);
       context.save();

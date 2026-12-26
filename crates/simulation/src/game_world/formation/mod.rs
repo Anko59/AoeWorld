@@ -26,6 +26,7 @@ pub use selection::GroupProbe;
 mod slots;
 mod steering;
 pub(crate) use anchor::AnchorPace;
+pub(super) use combat::look_chunks;
 pub(crate) use path::step as group_step;
 pub(crate) use resume::Resume;
 pub(crate) use steering::{Formations, RideRefusals, Rides};
@@ -99,6 +100,9 @@ pub(crate) struct Member {
     /// one boxed-in unit cannot keep the whole group unsettled.
     stalled: u16,
     remaining: i64,
+    /// Its own search found no way: until this tick, ground that holds it is
+    /// no reason to ask again at once.
+    no_way_until: u64,
 }
 
 impl Member {
@@ -124,6 +128,7 @@ impl Member {
             following_corridor: false,
             stalled: 0,
             remaining: i64::MAX,
+            no_way_until: 0,
         }
     }
 }

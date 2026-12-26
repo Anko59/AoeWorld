@@ -35,7 +35,7 @@ pub(crate) use settling::Obstruction;
 mod yielding;
 pub(crate) use yielding::Yields;
 #[cfg(test)]
-pub(crate) use yielding::yield_candidate;
+pub(crate) use yielding::{yield_candidate, yield_spot_for};
 
 /// A proposed tick of one mover.
 #[derive(Debug)]
@@ -404,15 +404,8 @@ impl GameWorld {
         } else if self.arrival_slot_occupied(index)
             // Terrain and buildings were proved by the proposal and cannot
             // change during the apply phase. Only earlier movers' new
-            // positions can: re-sweep the bodies, not the static footprints.
-            || !(self.sweep_still_clear(index, step.state.position)
-                || self.collision_sweep(
-                    index,
-                    self.units[index].state.position,
-                    step.state.position,
-                    false,
-                    false,
-                ))
+            // positions can: ask the bodies, not the static footprints.
+            || !self.proposed_sweep_holds(index, step.state.position)
         {
             return false;
         }

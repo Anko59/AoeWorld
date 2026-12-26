@@ -48,3 +48,16 @@ fn the_default_camp_is_a_camp_a_player_could_have_saved() {
         assert!(camp.valid(shape), "{count}");
     }
 }
+
+#[wasm_bindgen_test]
+fn the_page_is_told_the_free_tiles_and_where_units_pass() {
+    let house = BuildingKind::House as i32;
+    let farm = BuildingKind::Farm as i32;
+    let [side, _] = compound::size(BuildingKind::Barracks);
+    let gaps = |other: [i32; 4]| camp_gaps(&other, &[BARRACKS, 0, 0, 0]);
+    let open = gaps([house, side + 2, 0, 0]);
+    assert_eq!(open.len(), 6);
+    assert_eq!(open[4..], [2, 1]);
+    assert_eq!(gaps([house, side, 0, 0])[4..], [0, 0]);
+    assert_eq!(gaps([farm, side, 0, 0])[4..], [0, 1], "units cross a farm");
+}

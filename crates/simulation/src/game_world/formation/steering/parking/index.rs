@@ -381,3 +381,32 @@ impl std::ops::Index<&EntityId> for Formations {
             .unwrap_or_else(|| &self.inactive[id].group)
     }
 }
+
+impl Formations {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        use crate::game_world::changes::memory::{deque, hash, set, vector};
+        let groups = self.iter().map(|(_, group)| {
+            size_of::<Group>()
+                + vector(&group.members)
+                + deque(&group.queue)
+                + vector(&group.path.points)
+                + vector(&group.path.lengths)
+        });
+        let watches =
+            self.inactive
+                .values()
+                .filter_map(|record| match &record.watch.as_ref()?.chunks {
+                    Coverage::Sparse(chunks) => Some(set(chunks)),
+                    Coverage::Area(_) => None,
+                });
+        self.active.storage_bytes()
+            + self.inactive.storage_bytes()
+            + groups.sum::<usize>()
+            + watches.sum::<usize>()
+            + hash(&self.by_chunk)
+            + self.by_chunk.values().map(set).sum::<usize>()
+            + self.waiting.storage_bytes()
+            + vector(&self.on_turn)
+            + vector(&self.woken_waiters)
+    }
+}

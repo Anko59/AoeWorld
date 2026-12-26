@@ -1,4 +1,4 @@
-import { aggregateActors, actorColour, minimapOrderPoint, minimapProject, minimapWorldPoint } from '/minimap.js';
+import { minimapOrderPoint, minimapProject, minimapWorldPoint } from '/minimap.js';
 import { createCopy } from '/navigation/landscape/layout/copy.js';
 import { initLocator } from '/navigation/minimap/locator.js';
 import { initMarks } from '/navigation/minimap/marks.js';
@@ -12,16 +12,14 @@ function drawnMap(bounds, stretch) {
   return { width, height, stretch, inset, origin: [bounds.left + inset[0], bounds.top + inset[1]] };
 }
 
-// Terrain/fog are retained SVG images. Only their transform and occupied actor
-// pixels change; neither zoom nor panning regenerates a world raster.
+// Terrain/fog are retained SVG images. Only their transform and the actors'
+// marks change; neither zoom nor panning regenerates a world raster.
 export function initMinimapView(svg, panel, jump, order, { alerts, flares, pings, inspectAlert } = {}) {
   const locator = initLocator(document.getElementById('minimap-marker'));
   const drawMarks = initMarks(document.getElementById('minimap-marks'));
   let ground = null, frame = null;
   const layer = document.getElementById('minimap-view');
-  const entities = document.getElementById('minimap-entities');
   const indicator = document.getElementById('minimap-zoom');
-  const nodes = new Map();
   let world = [1, 1], camera = [0, 0], revision = 0, generation = 0;
   // Numbers for every man and building known.
   const actors = createCopy(), overview = createCopy();
@@ -36,6 +34,8 @@ export function initMinimapView(svg, panel, jump, order, { alerts, flares, pings
   // below it, so the coarse cells stay until a stream with buildings arrives.
   let asked = true, complete = true;
   const fine = () => zoom >= 4 && complete;
+  // What the marks are drawn from: men and buildings, or cells with a count.
+  const shown = () => fine() ? { records: actors.values, stride: 5 } : { records: overview.values, stride: 6 };
   function render() {
     locator.draw(ground, world, state());
     const next = [world, center, zoom, side, generation, frame?.width, frame?.height, frame?.inset].flat().join(',');
@@ -46,26 +46,8 @@ export function initMinimapView(svg, panel, jump, order, { alerts, flares, pings
     attribute(panel, 'data-minimap-zoom', zoom);
     const label = `${Number(zoom.toFixed(1))}×`;
     if (indicator.textContent !== label) indicator.textContent = label;
-    const live = new Set();
-    const [dots, stride] = fine() ? [actors.values, 5] : [overview.values, 6];
-    for (const pixel of aggregateActors(dots, world, state(), side, stride)) {
-      live.add(pixel.key);
-      let node = nodes.get(pixel.key);
-      if (!node) {
-        node = document.createElementNS(svg.namespaceURI, 'rect');
-        entities.append(node);
-        nodes.set(pixel.key, node);
-      }
-      const scale = 256 / side;
-      const values = { x: (pixel.x - pixel.size / 2) * scale, y: (pixel.y - pixel.size / 2) * scale,
-        width: pixel.size * scale, height: pixel.size * scale, fill: actorColour(pixel.colour),
-        'data-player': pixel.owner, 'data-count': pixel.count,
-        'data-units': pixel.units, 'data-buildings': pixel.buildings,
-        class: pixel.buildings ? 'minimap-building' : 'minimap-unit' };
-      for (const [key, value] of Object.entries(values)) attribute(node, key, value);
-    }
-    for (const [key, node] of nodes) if (!live.has(key)) { node.remove(); nodes.delete(key); }
-    drawMarks(dots, world, state(), frame, stride);
+    const { records, stride } = shown();
+    drawMarks(records, world, state(), frame, stride);
     pings?.draw(world, state(), frame);
     alerts?.draw(world, state(), frame);
     flares?.draw(world, state(), frame);
@@ -128,7 +110,7 @@ export function initMinimapView(svg, panel, jump, order, { alerts, flares, pings
   indicator.addEventListener('click', reset);
   // Actor and camera updates follow HUD writes. Reading layout there forces a
   // document-wide flush even when the minimap has not changed size. Measure
-  // only at initialization and on resize, before updating its retained dots.
+  // only at initialization and on resize, before updating its retained marks.
   function resize() {
     const bounds = svg.getBoundingClientRect();
     side = Math.max(1, Math.floor(Math.min(bounds.width, bounds.height)));
@@ -140,7 +122,7 @@ export function initMinimapView(svg, panel, jump, order, { alerts, flares, pings
   // A CSS zoom of the menu keeps the map's own size, so no observer need fire.
   window.addEventListener('resize', resize);
   resize();
-  return { update, reset, state, records: () => actors.values, revision: () => revision,
+  return { update, reset, state, shown, records: () => actors.values, revision: () => revision,
     // A complete replacement, including an empty one, survives resubscription.
     minimap(values) {
       if (!overview.take(values)) return;

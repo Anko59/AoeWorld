@@ -3,7 +3,7 @@
 //! the whole box again, about 5M instructions a field. Only the tiles whose
 //! shortest walk used a removed edge are solved again, from their neighbours
 //! that kept theirs, and tiles that gained an edge spread from where they are.
-use super::{Field, REACH, TerrainKey, barrier_bits, center, chunk_index, neighbors};
+use super::{Field, Masks, REACH, TerrainKey, barrier_bits, center, chunk_index, neighbors};
 use crate::{GameWorld, Terrain};
 use aoe_core::TileCoord;
 use aoe_map::{CHUNK_TILES, MapRegionGround, ResourceOverlay};
@@ -15,22 +15,19 @@ impl Field {
     /// when an office seed changed, which only a fresh walk handles.
     pub(super) fn repair_costs(
         &self,
-        old_ground: &[Option<u8>],
+        old_ground: &Masks,
         old_costs: &[u16],
-        ground: &[Option<u8>],
+        ground: &Masks,
     ) -> Option<Vec<u16>> {
         let steps = self.steps();
         let mut costs = old_costs.to_vec();
         let mut suspects = BinaryHeap::new();
         let mut gained = Vec::new();
-        for (slot, (&before, &after)) in old_ground.iter().zip(ground).enumerate() {
-            if before == after {
-                continue;
-            }
+        for slot in ground.changes(old_ground) {
             if self.seeded(slot) {
                 return None;
             }
-            let (before, after) = (before.unwrap_or(0), after.unwrap_or(0));
+            let (before, after) = (old_ground.steps[slot], ground.steps[slot]);
             for bit in bits(before & !after) {
                 let to = (slot as i32 + steps[bit].0) as usize;
                 if costs[to] <= REACH {
@@ -57,7 +54,7 @@ impl Field {
             }
             lost[tile] = true;
             reset.push(tile);
-            for bit in bits(old_ground[tile].unwrap_or(0)) {
+            for bit in bits(old_ground.steps[tile]) {
                 let (offset, step) = steps[bit];
                 let to = (tile as i32 + offset) as usize;
                 if costs[to] == cost + step {
@@ -93,14 +90,14 @@ impl Field {
     /// The office's own tiles hold a cost but never spread it.
     fn arrivals<'a>(
         &'a self,
-        ground: &'a [Option<u8>],
+        ground: &'a Masks,
         tile: usize,
     ) -> impl Iterator<Item = (usize, u16)> + 'a {
         let steps = self.steps();
         (0..8).filter_map(move |bit| {
             let (offset, step) = steps[bit];
             let from = usize::try_from(tile as i32 - offset).ok()?;
-            let mask = (*ground.get(from)?)?;
+            let mask = *ground.steps.get(from)?;
             (mask & (1 << bit) != 0 && !self.inside(from)).then_some((from, step))
         })
     }
@@ -144,7 +141,7 @@ impl Field {
         }
         let changed = terrain.changed_slots(&old.terrain);
         // Past an eighth of the box, the whole build costs no more.
-        if changed.len() * 8 > old_ground.len() {
+        if changed.len() * 8 > old_ground.steps.len() {
             return Err(terrain);
         }
         let field = Self {
@@ -177,7 +174,7 @@ impl Field {
             let chunk = chunks
                 .entry(page)
                 .or_insert_with(|| world.economy.walking.ground_chunk(&region, page, size));
-            ground[slot] = field.cell(tile, chunk[chunk_index(tile)], overlay);
+            ground.set(slot, field.cell(tile, chunk[chunk_index(tile)], overlay));
         }
         if region.error().is_some() {
             return Ok(None);

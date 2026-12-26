@@ -135,3 +135,15 @@ impl Scouts {
         projected
     }
 }
+
+impl Observers {
+    pub(super) fn storage_bytes(&self) -> usize {
+        crate::game_world::changes::memory::vector(&self.slots) + self.herd_recruits.storage_bytes()
+    }
+}
+
+impl Scouts {
+    pub(super) fn storage_bytes(&self) -> usize {
+        crate::game_world::changes::memory::hash(&self.counts)
+    }
+}

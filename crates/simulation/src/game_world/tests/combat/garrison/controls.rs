@@ -134,3 +134,57 @@ fn an_empty_bell_does_not_consume_the_next_ring() {
     world.issue_town_bell(player, center).unwrap();
     assert_eq!(world.economy.garrison_orders.get(&worker), Some(&center));
 }
+
+/// A Town Center in the first and in the last corner of the map, and the tiles towards the middle.
+fn corner_towns() -> [(GameWorld, EntityId, impl Fn(i32) -> WorldPosition); 2] {
+    [(3, 7, 1), (249, 248, -1)].map(|(min, door, inward)| {
+        let mut world = super::world();
+        world.set_fog_disabled(true);
+        let ground = TileRect::from_xywh(min, min, 4, 4);
+        let town = world
+            .insert_building(PlayerId(0), BuildingKind::TownCenter, ground, true)
+            .unwrap();
+        (world, town, move |n| {
+            at(door + inward * n, door + inward * n)
+        })
+    })
+}
+
+/// The bell calls from 25 tiles around, and that square leaves the map here (#2901).
+#[test]
+fn a_town_bell_in_a_corner_of_the_map_calls_the_villagers_in() {
+    let player = PlayerId(0);
+    for (mut world, town, towards_the_middle) in corner_towns() {
+        let near = world.spawn_villager(player, towards_the_middle(4)).unwrap();
+        let far = world
+            .spawn_villager(player, towards_the_middle(40))
+            .unwrap();
+        world.issue_town_bell(player, town).unwrap();
+        ticks_until(&mut world, 300, |w| w.unit(near).is_none());
+        assert_eq!(world.building(town).unwrap().garrison[0].unit.id, near);
+        assert!(world.unit(far).is_some());
+    }
+}
+
+/// A town looks for its raiders 20 tiles around, and that square leaves the map here (#2901).
+#[test]
+fn a_besieged_town_in_a_corner_of_the_map_makes_its_sortie() {
+    for (mut world, town, towards_the_middle) in corner_towns() {
+        enter(&mut world, town, UnitKind::Steward);
+        for _ in 0..6 {
+            enter(&mut world, town, UnitKind::Villager);
+        }
+        for inside in world.building_mut(town).unwrap().garrison.iter_mut() {
+            // As the town's office pulls them back.
+            inside.intent.office = inside.unit.kind == UnitKind::Villager;
+        }
+        let raider = world
+            .spawn_kind(PlayerId(1), UnitKind::Militia, towards_the_middle(9))
+            .unwrap();
+        world
+            .issue_stance(PlayerId(1), &[raider], aoe_core::CombatStance::StandGround)
+            .unwrap();
+        let chance = 40 * world.config().tick_hz;
+        ticks_until(&mut world, chance, |w| w.counters()["office_sorties"] > 0);
+    }
+}

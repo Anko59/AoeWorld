@@ -414,3 +414,29 @@ pub(crate) fn apply_amounts(
         }
     }
 }
+
+impl World {
+    /// Estimate private mirror storage from collection sizes without scanning
+    /// entities. Shared terrain is counted once by the serving catalog. Shared
+    /// resource snapshots, path caches and tree node overhead are excluded.
+    pub fn mirror_storage_bytes(&self) -> usize {
+        let units = self.units.len() * (size_of::<EntityId>() + size_of::<GameplayUnitState>());
+        let buildings =
+            self.buildings.len() * (size_of::<EntityId>() + size_of::<GameplayBuildingState>());
+        let amounts = if Arc::strong_count(&self.amounts) == 1 {
+            self.amounts.len() * (size_of::<u64>() + size_of::<u16>())
+        } else {
+            0
+        };
+        size_of::<Self>()
+            + units
+            + buildings
+            + amounts
+            + self.animals.len() * (size_of::<EntityId>() + size_of::<Animal>())
+            + self.projectiles.capacity() * size_of::<Projectile>()
+            + self.dying_seen.len() * size_of::<EntityId>()
+            + self.move_queues.capacity() * size_of::<aoe_protocol::MoveQueue>()
+            + self.catalog.index_bytes()
+            + self.fog.storage_bytes()
+    }
+}

@@ -170,7 +170,7 @@ async fn webgpu_landscape_dirt_pixels_use_authoritative_primary_after_texture_as
         resident: Vec::new(),
         resident_shadows: Vec::new(),
         building_clocks: Vec::new(),
-        environment: Vec::new(),
+        environment: Default::default(),
         actors: Vec::new(),
         actor_rows: Vec::new(),
         buildings: std::array::from_fn(|_| Vec::new()),

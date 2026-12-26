@@ -88,6 +88,10 @@ pub(crate) struct Village {
     /// Orders of a placed camp beyond what the server takes at once.
     pub unsent_camp: std::collections::VecDeque<construction::compound::Unsent>,
     pub repeat_placement: bool,
+    /// Shift is held, as the last key or pointer event told.
+    pub shift: bool,
+    /// Farms ordered since this placement began; the server may not show them yet.
+    pub fields_ordered: Vec<aoe_core::TileCoord>,
     pub far_placement: bool,
     pub wall_start: Option<aoe_core::TileCoord>,
     /// Last known state and the ticks from destruction to expiry (exclusive).

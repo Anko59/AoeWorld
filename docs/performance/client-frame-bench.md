@@ -97,6 +97,7 @@ artifact and is not a claim about the frequency of uploads in a real match.
 | terrain.projected_tiles | Terrain inputs to a new client prepared scene |
 | terrain.scene_builds | Client prepared-scene constructions |
 | sprites.inputs | Resource and unit inputs to the shared sprite emitter |
+| nature.art_entries | Recipes read to find the art of trees, plants, rocks and cliffs, one for each one found |
 | webgl.error_checks | getError calls during the counted callback |
 | webgl.texture_uploads / texture_bytes | RGBA8 subimage calls and bytes submitted during that callback |
 | webgl.buffer_upload_bytes / buffer_allocated_bytes | Actual instance-buffer uploads and bufferData allocation bytes |

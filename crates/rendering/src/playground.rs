@@ -1,9 +1,7 @@
 //! Local AoE II atlas rendering through the shared WebGPU sprite pipeline.
 use crate::{Counters, Renderer, web::Sprite};
 
-#[path = "playground/atlas.rs"]
 mod atlas;
-#[path = "playground/pick_alpha.rs"]
 pub(crate) mod pick_alpha;
 pub use atlas::{
     AtlasAddress, GAME_ATLAS_BYTES, GAME_ATLAS_PAGE_BYTES, GAME_ATLAS_PAGES, GAME_ATLAS_SIDE,
@@ -37,24 +35,12 @@ pub struct GameFrame {
     pub anchor: [f32; 2],
 }
 
-/// Optional nonblocking scenery; an empty group means the pack has no such art.
-#[derive(Default)]
-pub struct SceneryArt {
-    /// Native bare furrows under a Farm that is still being seeded.
-    pub farm_seedbed: (Vec<GameFrame>, Option<TerrainTopology>),
-    /// Native DAT gather-point flag (ten cells).
-    pub rally_flags: Vec<GameFrame>,
-    /// Raw 25-slot cliff-face group; only the reviewed slots are drawn.
-    pub cliff_faces: Vec<GameFrame>,
-    /// Grey rock piles drawn as loose rocks.
-    pub rocks: Vec<GameFrame>,
-    /// Native scrub prefix; only the three low succulent forms are selected.
-    pub shrubs: Vec<GameFrame>,
-    pub snags: Vec<GameFrame>,
-    pub stumps: Vec<GameFrame>,
-    /// Fallen mossy wood.
-    pub logs: Vec<GameFrame>,
-}
+#[path = "playground/scenery_art.rs"]
+mod scenery_art;
+pub use scenery_art::SceneryArt;
+
+/// The art of trees, plants, rocks and cliffs.
+pub type NatureArt = crate::nature_art::ByUnitId<BuildingArt>;
 
 pub struct GameArt {
     /// Native geometry remains immutable while these physical addresses change.
@@ -76,7 +62,7 @@ pub struct GameArt {
     pub village: [Vec<GameFrame>; 9],
     pub compositions: Vec<BuildingArt>,
     /// DAT resource and scenery recipes use the same part and lifecycle format.
-    pub environment: Vec<BuildingArt>,
+    pub environment: NatureArt,
     /// Additional DAT foundation sheet, resolved from its terrain directory.
     pub foundation: (Vec<GameFrame>, Option<TerrainTopology>),
     pub walking: Vec<GameFrame>,

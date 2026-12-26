@@ -7,9 +7,11 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 
 mod cliffs;
+mod peaks;
 mod review;
 mod rocks;
 mod snow;
+mod world;
 
 pub(super) const SIDE: i32 = 768;
 const SAMPLES: u16 = 16;

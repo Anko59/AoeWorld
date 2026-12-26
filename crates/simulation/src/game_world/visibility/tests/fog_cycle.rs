@@ -8,6 +8,23 @@ use aoe_core::{EntityId, PlayerId, TileCoord};
 use scene::{at, house, observers, sheep, watchers, world};
 use std::collections::{BTreeMap, BTreeSet};
 
+#[test]
+fn overview_lists_only_touched_pixels_in_order_even_after_a_reset() {
+    let mut view = super::super::state::Overview::default();
+    let pixels = [0, 63, 64, 128, 191, 255, 256, 511, 4096, u16::MAX];
+    for &pixel in pixels.iter().rev() {
+        assert!(view.touch(pixel, true));
+    }
+    assert!(!view.touch(64, true));
+    assert!(!view.touch(64, false));
+    assert!(view.touch(128, false));
+    let reported = view.states();
+    assert_eq!(reported, pixels.map(|p| (p, if p == 128 { 1 } else { 2 })));
+    assert_eq!(reported.capacity(), pixels.len());
+    view.clear_counts();
+    assert_eq!(view.states(), pixels.map(|p| (p, 1)));
+}
+
 /// Times `step` asked one player whether it sees one building.
 fn questions(w: &mut GameWorld, step: impl FnOnce(&mut GameWorld)) -> u64 {
     let before = w.vision.asked;

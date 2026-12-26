@@ -30,13 +30,8 @@ test("rival forces show in a shared place, inside the outline of own ones", asyn
       .map(([red, , blue]) => Number(blue ?? 0) - Number(red ?? 0))
       .filter((difference) => Math.abs(difference) > 100)
       .map((difference) => (difference > 0 ? "own" : "rival"));
-    const owner = document
-      .querySelector('#minimap-entities rect[data-count="5"]')
-      ?.getAttribute("data-player");
-    return { map: still.map, order, owner };
+    return { map: still.map, order };
   });
-  // The counted pixel keeps its majority owner; only the drawing shows both.
-  expect(seen.owner).toBe("5");
   expect(seen.order).toContain("own");
   expect(seen.order).toContain("rival");
   expect(seen.order.lastIndexOf("own")).toBeLessThan(

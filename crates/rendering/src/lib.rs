@@ -10,6 +10,10 @@ mod player;
 pub use player::{PLAYER_COLOURS, SceneUnitVisual, player_colour};
 
 #[cfg(any(target_arch = "wasm32", test))]
+#[path = "playground/nature_art.rs"]
+mod nature_art;
+
+#[cfg(any(target_arch = "wasm32", test))]
 #[path = "game_renderer/village/extents.rs"]
 mod sprite_extents;
 
@@ -25,8 +29,8 @@ mod playground;
 pub use playground::{
     AtlasAddress, BuildingArt, BuildingDamage, BuildingPart, GAME_ATLAS_BYTES,
     GAME_ATLAS_PAGE_BYTES, GAME_ATLAS_PAGES, GAME_ATLAS_SIDE, GameArt, GameFrame,
-    MAX_GAME_ATLAS_PAGES, PickMasks, SceneryArt, TerrainTopology, atlas_mask_page, atlas_pages,
-    resource_frame_index,
+    MAX_GAME_ATLAS_PAGES, NatureArt, PickMasks, SceneryArt, TerrainTopology, atlas_mask_page,
+    atlas_pages, resource_frame_index,
 };
 
 #[cfg(target_arch = "wasm32")]

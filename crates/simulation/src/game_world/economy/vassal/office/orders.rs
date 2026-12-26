@@ -103,12 +103,9 @@ impl GameWorld {
         player: PlayerId,
         rect: TileRect,
     ) -> Option<EntityId> {
-        self.economy
-            .vassals
-            .domains
-            .iter()
-            .filter(|(_, domain)| domain.player == player && domain.status.settings.speed > 0)
-            .filter_map(|(&holder, _)| {
+        self.vassals_of(player)
+            .filter(|(_, domain)| domain.status.settings.speed > 0)
+            .filter_map(|(holder, _)| {
                 let office = self.office_held_by(OfficeRank::Castellan, holder)?;
                 let territory = office.territory;
                 (self.castellan_covers(territory, rect.min)

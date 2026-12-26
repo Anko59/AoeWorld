@@ -127,6 +127,7 @@ impl GameWorld {
             trades: self.trade_records(),
             vassal_released: self.vassal_releases(),
             labour: self.saved_labour(),
+            transport_trips: self.saved_journeys(),
             graze_steps: self.wildlife_graze_steps(),
             relics: self.relics.clone(),
             herd_recovery: self.herd_records(),

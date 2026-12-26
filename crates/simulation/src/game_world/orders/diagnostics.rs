@@ -3,7 +3,7 @@ use super::*;
 use crate::game_world::IdMap;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-#[repr(usize)]
+#[repr(u8)]
 pub enum OrderIssuer {
     Player,
     PythonAi,
@@ -59,6 +59,13 @@ pub const ISSUER_SPANS: [&str; 7] = [
 ];
 
 type Site = (&'static str, u32);
+type Caller = &'static std::panic::Location<'static>;
+
+// A unit keeps just a reference to its last caller. Keep the aggregate
+// grouping by file and line even if two calls differ in column.
+fn site(caller: Caller) -> Site {
+    (caller.file(), caller.line())
+}
 type Source = (usize, Option<Site>, Site, usize);
 
 #[derive(Debug, Default)]
@@ -71,8 +78,14 @@ pub(crate) struct OrderDiagnostics {
     /// Route-planner work (issue, fair pass, planning ahead) by the issuer of
     /// the unit's latest accepted order; the last row has no known issuer.
     route_work: [[u64; 3]; 8],
-    last: IdMap<(u64, OrderIssuer, Site)>,
+    last: IdMap<(u64, OrderIssuer, Caller)>,
     sources: BTreeMap<Source, OrderRedundancy>,
+}
+
+impl OrderDiagnostics {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        self.last.storage_bytes() + crate::game_world::changes::memory::tree(&self.sources)
+    }
 }
 
 impl GameWorld {
@@ -221,7 +234,7 @@ impl GameWorld {
         if near {
             let caller = std::panic::Location::caller();
             let issuer = self.order_diagnostics.issuer as usize;
-            let previous = self.order_diagnostics.last.get(&id).map(|p| p.2);
+            let previous = self.order_diagnostics.last.get(&id).map(|p| site(p.2));
             self.order_diagnostics
                 .sources
                 .entry((issuer, previous, (caller.file(), caller.line()), issuer))
@@ -240,7 +253,7 @@ impl GameWorld {
             row.superseded_10s +=
                 u64::from(self.tick.0.saturating_sub(tick) < 10 * u64::from(self.config.tick_hz));
             if self.tick.0.saturating_sub(tick) < 10 * u64::from(self.config.tick_hz) {
-                self.record_superseded_source(issuer, previous);
+                self.record_superseded_source(issuer, site(previous));
             }
         }
     }
@@ -257,10 +270,10 @@ impl GameWorld {
         self.record_march(id, destination, unfinished);
         let issuer = self.order_diagnostics.issuer;
         let caller = std::panic::Location::caller();
-        if let Some((tick, previous, site)) = self
+        if let Some((tick, previous, prior)) = self
             .order_diagnostics
             .last
-            .insert(id, (self.tick.0, issuer, (caller.file(), caller.line())))
+            .insert(id, (self.tick.0, issuer, caller))
         {
             if self.tick.0.saturating_sub(tick) < 10 * u64::from(self.config.tick_hz) {
                 self.order_diagnostics.demand[issuer as usize].reassigned_10s += 1;
@@ -272,7 +285,7 @@ impl GameWorld {
                     self.tick.0.saturating_sub(tick) < 10 * u64::from(self.config.tick_hz),
                 );
                 if self.tick.0.saturating_sub(tick) < 10 * u64::from(self.config.tick_hz) {
-                    self.record_superseded_source(previous, site);
+                    self.record_superseded_source(previous, site(prior));
                 }
             }
         }

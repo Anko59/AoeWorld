@@ -6,6 +6,7 @@ use costs::{NEIGHBOURS, step_mask};
 mod crowd;
 use crate::{GameUnit, GameWorld, GameWorldError};
 use aoe_core::{EntityId, TileCoord, TileRect, WorldPosition};
+use aoe_map::RegionReachability;
 pub(crate) use crowd::Crowd;
 pub(crate) use refused::Refused;
 pub(crate) use sealed::{GroundChanges, Sealed};
@@ -382,8 +383,8 @@ impl GameWorld {
 
     /// Firing tile for a target: the nearest eligible tile
     /// to the goal that is in range, canonical order (distance, y, x). Within
-    /// `REGION_PROOF_TILES` the attacker's region layer (its gates included)
-    /// also proves that it can reach the tile; farther away the walk itself plans legs
+    /// `REGION_PROOF_TILES` a short search of the attacker's region layer (its
+    /// gates included) also looks for a way to the tile; farther away the walk itself plans legs
     /// as it goes, like any far move order, and a hopeless chase ends at the
     /// next repath. Work per call is bounded by the candidate window and the
     /// abstract-node cap, never by the distance.
@@ -417,15 +418,24 @@ impl GameWorld {
                     near
                 })
         });
-        let reachable = |tile| {
-            bucket.is_none_or(|bucket| {
-                !matches!(
-                    self.land_reachable(unit.player, bucket, origin, tile),
-                    Ok(false)
-                )
-            })
+        // The search is a short one: a whole land read at once took 0.9 s of
+        // one step (#2434). An attacker under orders sets out on an open
+        // answer when no firing tile has a proved way, and its route is proved
+        // in slices like any other; a soldier at rest leaves a foe alone who
+        // is only near over a long way round.
+        let way = |tile| {
+            let answer = bucket.and_then(|bucket| {
+                self.land_reachable_bounded(unit.player, bucket, origin, tile)
+                    .ok()
+            });
+            match answer {
+                Some(RegionReachability::Unknown) if acquiring => RegionReachability::Unreachable,
+                Some(answer) => answer,
+                None => RegionReachability::Connected,
+            }
         };
-        if acquiring && self.area_refused(unit, goal, (min, range), reachable) {
+        let walkable = |tile| way(tile).is_reachable();
+        if acquiring && self.area_refused(unit, goal, (min, range), walkable) {
             return Ok(None);
         }
         let mut candidates = Vec::new();
@@ -459,7 +469,7 @@ impl GameWorld {
                     && self.unit_step_clear(kind, to, from).unwrap_or(false))
             },
             |at| !acquiring || self.interaction_point_free(unit.id, at),
-            reachable,
+            way,
             &mut refused,
         )?;
         if acquiring && !refused.is_empty() {

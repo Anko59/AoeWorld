@@ -169,7 +169,7 @@ def test_only_a_version_that_was_checked_is_sent(kit, monkeypatch):
     assert "./tool check" in kit.submit() and not sent
     store.write(serve.WORK / "checked.json", {"digest": build.digest(serve.MINE / "src"), "ready": True})
     (serve.MINE / "notes.txt").write_text("private")
-    assert "has not beaten today's AI" in kit.submit() and not sent
+    assert "has not beaten the old AI" in kit.submit() and not sent
     assert kit.submit("anyway").startswith("Sent: Lance") and sent == ["submit"]
     store.write(serve.WORK / "better.json", {"digest": build.digest(serve.MINE / "src")})
     assert kit.submit().startswith("Sent: Lance") and len(sent) == 2
@@ -302,6 +302,28 @@ def test_a_trial_of_the_kit_leaves_the_guests_branch_alone(tmp_path, monkeypatch
     (tmp_path / "README.md").write_text("fine")
     kit_maker.publish(tmp_path, "trial-1")
     assert asked[-1] == ("POST", "git/refs") and not any(method == "PATCH" for method, _ in asked)
+
+
+def test_a_long_list_of_files_goes_up_in_parts_and_starts_from_nothing(tmp_path, monkeypatch):
+    trees, commits = [], []
+
+    def api(method, path, body=None):
+        if path == "git/trees":
+            trees.append(body)
+            return {"sha": f"t{len(trees)}"}
+        if path == "git/commits":
+            commits.append(body)
+        return {"object": {"sha": "p"}, "tree": [], "sha": "c"}
+
+    monkeypatch.setattr(kit_maker, "api", api)
+    monkeypatch.setattr(kit_maker, "TREE_PART", 2)
+    monkeypatch.setattr(kit_maker.subprocess, "run", lambda *_, **__: type("R", (), {"stdout": '{"login": "a", "id": 1}'})())
+    for name in "abcde":
+        (tmp_path / name).write_text(name)
+    kit_maker.publish(tmp_path)
+    assert [[entry["path"] for entry in body["tree"]] for body in trees] == [["a", "b"], ["c", "d"], ["e"]]
+    assert [body.get("base_tree") for body in trees] == [None, "t1", "t2"], "a file of the last time does not stay"
+    assert commits[0]["tree"] == "t3"
 
 
 def test_the_tool_leaves_a_request_and_says_when_nobody_answers(tmp_path):

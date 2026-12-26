@@ -67,7 +67,8 @@ impl IdleFinder {
             )
             && !unit.moving
             && !unit.planning
-            && !unit.auto_scout
+            // A scout exploring by itself is idle only when it has nowhere left to go.
+            && (!unit.auto_scout || unit.task == UnitTask::Idle)
             && unit.attack_target.is_none()
             && unit.hunt_target.is_none()
             && unit.gathering.is_none()

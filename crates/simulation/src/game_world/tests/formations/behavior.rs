@@ -324,3 +324,25 @@ fn a_man_shuffling_to_and_fro_on_a_march_does_not_wait_for_ever() {
     assert!(still > 0);
     assert_eq!(shuffling, still);
 }
+
+#[test]
+fn memory_report_counts_body_cells_and_group_members_without_changing_orders() {
+    let mut w = wide_world();
+    let bare = w.retained_memory_bytes();
+    let ids = army(&mut w, 20);
+    let loose = w.retained_memory_bytes();
+    assert!(loose["wildlife"] > bare["wildlife"]);
+    w.issue_formation_move(
+        PlayerId(0),
+        &ids,
+        Formation::Line,
+        center(90, 50),
+        false,
+        false,
+    )
+    .unwrap();
+    let before = w.canonical_hash();
+    let marching = w.retained_memory_bytes();
+    assert!(marching["formations"] > loose["formations"]);
+    assert_eq!(w.canonical_hash(), before);
+}

@@ -1,97 +1,81 @@
-//! Server-owned cavalry and ship exploration through known, reachable frontiers.
-use crate::{EconomyError, GameWorld, TileVisibility, UnitKind, UnitTask};
+//! Server-owned exploration by cavalry and ships. A scout rides from goal to
+//! goal on the border of the known land (`goal.rs`) and looks for the next one
+//! before it arrives, so it does not stop. What ends a ride before its goal is
+//! left alone for a while, not for good. It stands only when no dark ground is
+//! left that it can reach, and asks again now and then.
+use crate::{EconomyError, GameWorld, UnitKind, UnitTask};
 use aoe_core::{EntityId, PlayerId, TileCoord, WorldPosition};
-use std::{
-    cmp::Reverse,
-    collections::{BTreeMap, BTreeSet, BinaryHeap},
-    ops::Bound::{Excluded, Unbounded},
-};
 
+mod goal;
+mod goals;
 #[cfg(test)]
 mod tests;
+mod view;
+use goal::{DANGER_ROUND, Found, Search};
+use goals::Goals;
 
-const SEARCH_WORK: usize = 128;
-const ACTIVE_SEARCHES: usize = 16;
-const JOBS_PER_TICK: usize = 8;
-const NEIGHBOURS: [(i32, i32); 8] = [
-    (0, -1),
-    (-1, 0),
-    (1, 0),
-    (0, 1),
-    (-1, -1),
-    (1, -1),
-    (-1, 1),
-    (1, 1),
-];
+/// Regions a search reads before it goes on with the next tick. A choice beside
+/// the dark reads about five; each scout searches on its own time.
+const REGIONS_PER_TURN: u32 = 32;
+/// The next goal is chosen this near to the last. Goals lie three or four tiles
+/// apart: at two tiles a scout searched after almost every tile it rode.
+const ARRIVED_TILES: i32 = 1;
+/// Goals this near to one that failed are left alone too.
+const REFUSED_TILES: i32 = 2;
+/// Farther off than this a scout does not see its goal itself: when it is no
+/// longer beside the dark, somebody else was there.
+const OWN_SIGHT_TILES: i32 = 16;
+
+// Times in ticks of the reference rate, 20 a second.
+const LOOK_TICKS: u64 = 10;
+const STUCK_TICKS: u64 = 10 * 20;
+const REFUSED_TICKS: u64 = 60 * 20;
+const DANGER_TICKS: u64 = 90 * 20;
+/// Between two looks round with nothing left to explore, doubled twice.
+const REST_TICKS: u64 = 20 * 20;
 
 #[derive(Debug, Default)]
 pub(crate) struct AutoScout {
     search: Option<Search>,
     goal: Option<TileCoord>,
-    refused: BTreeSet<TileCoord>,
-    sleep_revision: Option<u64>,
+    /// Which way it rode last.
+    heading: Option<(i32, i32)>,
+    /// Where it was last seen getting on, and when.
+    progress: Option<(TileCoord, u64)>,
+    /// Goals it did not reach and enemies that hit it, each until a tick.
+    refused: Vec<(TileCoord, u64)>,
+    dangers: Vec<(TileCoord, u64)>,
+    /// Nothing left to explore: it looks again at this tick.
+    rest_until: Option<u64>,
+    rests: u32,
 }
-#[derive(Debug)]
-struct Search {
-    origin: TileCoord,
-    salt: u64,
-    /// The nearest unexplored border off a Ranger's scout's own side.
-    aside: Option<(u64, TileCoord)>,
-    open: BinaryHeap<Reverse<(u64, u64, TileCoord)>>,
-    // Distances exist only for the pending frontier. Settled tiles need one
-    // bit each, rather than a permanent distance-map entry and a tile cap.
-    costs: BTreeMap<TileCoord, u64>,
-    settled: BTreeMap<(i32, i32), [u64; 16]>,
+
+/// What a look at a scout says is to be done.
+enum Due {
+    Gone,
+    /// Its ride ended, at the goal or before.
+    Ended,
+    /// It rides and gets on, or does not.
+    Rides,
+    Search,
 }
-impl Search {
-    fn new(origin: TileCoord, salt: u64) -> Self {
-        Self {
-            origin,
-            salt,
-            open: BinaryHeap::from([Reverse((0, 0, origin))]),
-            costs: BTreeMap::from([(origin, 0)]),
-            settled: BTreeMap::new(),
-            aside: None,
-        }
-    }
 
-    // A coordinate permutation resolves equal travel costs with no preferred
-    // direction. The salt changes with the scout, seed and next search origin.
-    fn tie(&self, tile: TileCoord) -> u64 {
-        let coords = u64::from(tile.x as u32) << 32 | u64::from(tile.y as u32);
-        let mut value = coords ^ self.salt;
-        value = (value ^ (value >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        value = (value ^ (value >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        value ^ (value >> 31)
-    }
-
-    fn bit(tile: TileCoord) -> ((i32, i32), usize, u64) {
-        let side = aoe_map::CHUNK_TILES;
-        let at = (tile.y.rem_euclid(side) * side + tile.x.rem_euclid(side)) as usize;
-        (
-            (tile.x.div_euclid(side), tile.y.div_euclid(side)),
-            at / 64,
-            1 << (at % 64),
-        )
-    }
-
-    fn is_settled(&self, tile: TileCoord) -> bool {
-        let (key, word, mask) = Self::bit(tile);
-        self.settled
-            .get(&key)
-            .is_some_and(|bits| bits[word] & mask != 0)
-    }
-
-    fn settle(&mut self, tile: TileCoord) {
-        let (key, word, mask) = Self::bit(tile);
-        self.costs.remove(&tile);
-        self.settled.entry(key).or_insert([0; 16])[word] |= mask;
-    }
+pub(super) fn near(a: TileCoord, b: TileCoord) -> i32 {
+    (a.x - b.x).abs().max((a.y - b.y).abs())
 }
-enum Poll {
-    Pending,
-    Frontier(TileCoord),
-    Exhausted,
+
+/// A coordinate permutation breaks equal ways with no preferred direction.
+pub(super) fn tie(salt: u64, tile: TileCoord) -> u64 {
+    let coords = u64::from(tile.x as u32) << 32 | u64::from(tile.y as u32);
+    let mut value = coords ^ salt;
+    value = (value ^ (value >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    value = (value ^ (value >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    value ^ (value >> 31)
+}
+
+pub(super) fn hash_tile(hash: &mut blake3::Hasher, tile: TileCoord) {
+    hash.update(&tile.x.to_le_bytes());
+    hash.update(&tile.y.to_le_bytes());
 }
 
 impl UnitKind {
@@ -173,233 +157,283 @@ impl GameWorld {
         self.cancel_trade(id);
         self.economy.scouts.remove(&id);
         self.economy.scout_searches.remove(&id);
-        if self.economy.scouts.is_empty() {
-            self.economy.scout_cursor = None;
-        }
         if let Some(&index) = self.lookup.get(&id) {
             if self.units[index].state.auto_scout {
                 self.combat.quiet.wake(id);
+                // One that was looking for a goal stands there without an order.
+                if self.units[index].order.is_none()
+                    && self.units[index].state.task == UnitTask::Moving
+                {
+                    self.units[index].state.task = UnitTask::Idle;
+                }
             }
             self.units[index].state.auto_scout = false;
         }
     }
 
     pub(super) fn advance_auto_scout(&mut self, changed: &mut Vec<EntityId>) {
-        let jobs = self.config.scaled_budget(JOBS_PER_TICK as u32) as usize;
-        let ids: Vec<_> = if let Some(cursor) = self.economy.scout_cursor {
-            self.economy
-                .scouts
-                .range((Excluded(cursor), Unbounded))
-                .chain(self.economy.scouts.range(..=cursor))
-                .take(jobs)
-                .map(|(&id, _)| id)
-                .collect()
-        } else {
-            self.economy.scouts.keys().take(jobs).copied().collect()
-        };
-        // A retained cursor provides fair O(log n + 8) admission over active
-        // jobs, with at most 1024 frontier heap pops per world tick.
-        for id in ids {
-            self.economy.scout_cursor = Some(id);
-            let Some(unit) = self.unit(id) else {
-                self.economy.scouts.remove(&id);
-                self.economy.scout_searches.remove(&id);
-                continue;
-            };
-            let index = self.lookup[&id];
-            if self.units[index].order.is_some() || unit.planning {
-                continue;
-            }
-            let Some(mut job) = self.economy.scouts.remove(&id) else {
-                continue;
-            };
-            if let Some(goal) = job.goal.take() {
-                if self.units[index].last_movement_error.is_some() {
-                    if job.refused.len() == 64 {
-                        job.refused.pop_first();
-                    }
-                    job.refused.insert(goal);
-                }
-                job.search = None;
-            }
-            let revision = self.player_vision_revision(unit.player);
-            if job.sleep_revision == Some(revision) {
-                self.economy.scouts.insert(id, job);
-                continue;
-            }
-            job.sleep_revision = None;
-            let from = unit.position.tile_floor();
-            if job.search.as_ref().is_none_or(|s| s.origin != from) {
-                if job.search.is_none() && self.economy.scout_searches.len() == ACTIVE_SEARCHES {
-                    self.economy.scouts.insert(id, job);
-                    continue;
-                }
-                self.economy.scout_searches.insert(id);
-                let salt = self.config.seed.0
-                    ^ u64::from(id.0).wrapping_mul(0x9e37_79b9_7f4a_7c15)
-                    ^ u64::from(from.x as u32).rotate_left(17)
-                    ^ u64::from(from.y as u32).rotate_left(41);
-                job.search = Some(Search::new(from, salt));
-            }
-            let outcome = match job.search.as_mut() {
-                Some(search) if !self.fog_disabled() => {
-                    let side = self.ranger_side(id);
-                    self.poll_frontier(unit.player, unit.kind, search, &job.refused, side)
-                }
-                _ => Poll::Exhausted,
-            };
-            match outcome {
-                Poll::Pending => {}
-                Poll::Exhausted => {
-                    self.economy.scout_searches.remove(&id);
-                    job.search = None;
-                    job.sleep_revision = Some(revision);
-                }
-                Poll::Frontier(tile) => {
-                    self.economy.scout_searches.remove(&id);
-                    job.search = None;
-                    let issued = WorldPosition::from_tile_center(tile).ok().is_some_and(|p| {
-                        self.record_order_decisions(1);
-                        self.issue_task_move(id, p).is_ok()
-                    });
-                    if issued {
-                        job.goal = Some(tile);
-                        self.units[index].state.task = UnitTask::Moving;
-                        changed.push(id);
-                    } else {
-                        if job.refused.len() == 64 {
-                            job.refused.pop_first();
-                        }
-                        job.refused.insert(tile);
-                    }
-                }
-            }
-            self.economy.scouts.insert(id, job);
+        if self.economy.scouts.is_empty() {
+            return;
+        }
+        let due: Vec<_> = self
+            .economy
+            .scouts
+            .iter()
+            .filter_map(|(&id, job)| Some((id, self.scout_due(id, job)?)))
+            .collect();
+        for (id, due) in due {
+            self.settle_scout(id, due, changed);
+        }
+        let searching: Vec<_> = self.economy.scout_searches.iter().copied().collect();
+        if searching.is_empty() {
+            return;
+        }
+        let mut goals = Goals::of(self);
+        for id in searching {
+            self.search_scout(id, &mut goals, changed);
         }
     }
 
-    fn poll_frontier(
-        &self,
-        player: PlayerId,
-        kind: UnitKind,
-        search: &mut Search,
-        refused: &BTreeSet<TileCoord>,
-        side: Option<(TileCoord, (i32, i32))>,
-    ) -> Poll {
-        for _ in 0..SEARCH_WORK {
-            let Some(Reverse((cost, _, tile))) = search.open.pop() else {
-                // Nothing left on its side: the nearest of the others.
-                return search
-                    .aside
-                    .map_or(Poll::Exhausted, |(_, tile)| Poll::Frontier(tile));
-            };
-            let TileCoord { x, y } = tile;
-            if search.costs.get(&tile) != Some(&cost) {
-                continue;
+    fn scout_due(&self, id: EntityId, job: &AutoScout) -> Option<Due> {
+        let Some(&index) = self.lookup.get(&id) else {
+            return Some(Due::Gone);
+        };
+        let unit = &self.units[index];
+        let now = self.tick.0;
+        let waits = self.economy.scout_searches.contains(&id)
+            || job.rest_until.is_some_and(|until| until > now);
+        if unit.order.is_none() && !unit.state.planning {
+            if job.goal.is_some() {
+                return Some(Due::Ended);
             }
-            search.settle(tile);
-            let valid = |t: TileCoord| {
-                t.x >= 0
-                    && t.y >= 0
-                    && t.x < self.config.width_tiles
-                    && t.y < self.config.height_tiles
-            };
-            if tile != search.origin
-                && !refused.contains(&tile)
-                && NEIGHBOURS[..4].iter().any(|(dx, dy)| {
-                    let next = TileCoord::new(x + dx, y + dy);
-                    valid(next) && self.visibility(player, next) == TileVisibility::Unexplored
-                })
-            {
-                let on_side =
-                    side.is_none_or(|(from, (sx, sy))| (x - from.x) * sx + (y - from.y) * sy > 0);
-                if on_side {
-                    return Poll::Frontier(tile);
-                }
-                search.aside.get_or_insert((cost, tile));
-            }
-            // Its own side is not worth a walk twice as long as the nearest way on.
-            if let Some((near, tile)) = search.aside
-                && cost > 2 * near + 32 * 1024
-            {
-                return Poll::Frontier(tile);
-            }
-            for (dx, dy) in NEIGHBOURS {
-                let next = TileCoord::new(x + dx, y + dy);
-                // Never query hidden ground to choose an exploration route.
-                if dx != 0
-                    && dy != 0
-                    && [TileCoord::new(x + dx, y), TileCoord::new(x, y + dy)]
-                        .iter()
-                        .any(|&t| self.visibility(player, t) == TileVisibility::Unexplored)
-                {
-                    continue;
-                }
-                if !valid(next)
-                    || search.is_settled(next)
-                    || self.visibility(player, next) == TileVisibility::Unexplored
-                    || !self.building_step_clear(tile, next)
-                    || !self.unit_step_clear(kind, tile, next).unwrap_or(false)
-                {
-                    continue;
-                }
-                let next_cost = cost + if dx == 0 || dy == 0 { 1024 } else { 1448 };
-                let previous = search.costs.get(&next);
-                if previous.is_some_and(|c| *c <= next_cost) {
-                    continue;
-                }
-                search.costs.insert(next, next_cost);
-                search
-                    .open
-                    .push(Reverse((next_cost, search.tie(next), next)));
-            }
+            return (!waits).then_some(Due::Search);
         }
-        Poll::Pending
+        let every = self.config.ticks(LOOK_TICKS);
+        if !(now + u64::from(id.0)).is_multiple_of(every) {
+            return None;
+        }
+        let goal = job.goal?;
+        let left = near(unit.state.position.tile_floor(), goal);
+        let over = left <= ARRIVED_TILES
+            || (left > OWN_SIGHT_TILES && !self.beside_dark(unit.state.player, goal));
+        if over && !waits {
+            Some(Due::Search)
+        } else {
+            Some(Due::Rides)
+        }
+    }
+
+    fn settle_scout(&mut self, id: EntityId, due: Due, changed: &mut Vec<EntityId>) {
+        let now = self.tick.0;
+        let Some(&index) = self.lookup.get(&id) else {
+            self.economy.scouts.remove(&id);
+            self.economy.scout_searches.remove(&id);
+            return;
+        };
+        let unit = self.units[index].state;
+        let at = unit.position.tile_floor();
+        // A long way may wait its turn to be planned.
+        let patience = if unit.planning { 3 } else { 1 };
+        let stuck = self.config.ticks(STUCK_TICKS * patience);
+        let refuse_until = now + self.config.ticks(REFUSED_TICKS);
+        let Some(goal) = self.economy.scouts.get(&id).map(|job| job.goal) else {
+            return;
+        };
+        // Standing at it and still beside the dark: there is no seeing in.
+        let missed =
+            goal.is_some_and(|goal| near(at, goal) > 1 || self.beside_dark(unit.player, goal));
+        let Some(job) = self.economy.scouts.get_mut(&id) else {
+            return;
+        };
+        match due {
+            Due::Gone => return,
+            Due::Ended => {
+                if missed && let Some(goal) = goal {
+                    job.refused.push((goal, refuse_until));
+                    self.route_metrics.scout_failures += 1;
+                }
+                job.goal = None;
+                job.progress = None;
+            }
+            Due::Rides => match job.progress {
+                Some((last, since)) if last == at => {
+                    if now - since < stuck {
+                        return;
+                    }
+                    job.refused.extend(goal.map(|goal| (goal, refuse_until)));
+                    job.goal = None;
+                    job.progress = None;
+                    self.route_metrics.scout_failures += 1;
+                }
+                _ => {
+                    job.progress = Some((at, now));
+                    return;
+                }
+            },
+            Due::Search => {}
+        }
+        let first = job.rests == 0;
+        self.economy.scout_searches.insert(id);
+        // It goes on in a moment. Only one with nothing left to do is idle.
+        let unit = &mut self.units[index];
+        if first && unit.order.is_none() && unit.state.task == UnitTask::Idle {
+            unit.state.task = UnitTask::Moving;
+            changed.push(id);
+        }
+    }
+
+    /// One turn of a scout that looks for a goal.
+    fn search_scout(&mut self, id: EntityId, goals: &mut Goals, changed: &mut Vec<EntityId>) {
+        let (Some(unit), Some(mut job)) = (self.unit(id), self.economy.scouts.remove(&id)) else {
+            self.economy.scout_searches.remove(&id);
+            return;
+        };
+        let now = self.tick.0;
+        job.refused.retain(|&(_, until)| until > now);
+        job.dangers.retain(|&(_, until)| until > now);
+        let mut search = job.search.take().unwrap_or_else(|| {
+            let from = self.route_origin(unit.kind, unit.position).tile_floor();
+            let salt = self.config.seed.0
+                ^ u64::from(id.0).wrapping_mul(0x9e37_79b9_7f4a_7c15)
+                ^ u64::from(from.x as u32).rotate_left(17)
+                ^ u64::from(from.y as u32).rotate_left(41);
+            Search::new(unit.kind, unit.player, from, salt)
+        });
+        let (found, read) = if self.fog_disabled() {
+            (Found::Nothing, 0)
+        } else {
+            let mind = self.scout_mind((unit.player, id), &job, goals);
+            self.scout_search(unit.kind, &job, &mind, &mut search, REGIONS_PER_TURN)
+        };
+        self.route_metrics.scout_regions += u64::from(read);
+        match found {
+            Found::Pending => job.search = Some(search),
+            Found::Goal(tile) => {
+                let before = job.goal;
+                self.ride_scout(id, tile, &mut job, changed);
+                if job.goal != before {
+                    if let Some(before) = before {
+                        goals.remove(unit.player, id, before);
+                    }
+                    if let Some(goal) = job.goal {
+                        goals.add(unit.player, id, goal);
+                    }
+                }
+            }
+            Found::Nothing => self.rest_scout(id, &mut job, changed),
+        }
+        self.economy.scouts.insert(id, job);
+    }
+
+    fn ride_scout(
+        &mut self,
+        id: EntityId,
+        tile: TileCoord,
+        job: &mut AutoScout,
+        changed: &mut Vec<EntityId>,
+    ) {
+        let index = self.lookup[&id];
+        let from = self.units[index].state.position.tile_floor();
+        self.record_order_decisions(1);
+        let rides = WorldPosition::from_tile_center(tile)
+            .is_ok_and(|at| matches!(self.issue_task_move(id, at), Ok(true)));
+        if !rides {
+            // It keeps its turn and looks for another one.
+            let until = self.tick.0 + self.config.ticks(REFUSED_TICKS);
+            job.refused.push((tile, until));
+            self.route_metrics.scout_failures += 1;
+            return;
+        }
+        self.economy.scout_searches.remove(&id);
+        self.route_metrics.scout_rides += 1;
+        job.goal = Some(tile);
+        job.heading = Some((tile.x - from.x, tile.y - from.y));
+        job.progress = None;
+        job.rest_until = None;
+        job.rests = 0;
+        self.units[index].state.task = UnitTask::Moving;
+        changed.push(id);
+    }
+
+    /// No dark ground left that it may ride to: it waits, longer each time, for
+    /// a gate, a bridge or the end of a danger.
+    fn rest_scout(&mut self, id: EntityId, job: &mut AutoScout, changed: &mut Vec<EntityId>) {
+        self.economy.scout_searches.remove(&id);
+        let now = self.tick.0;
+        let rest = now + (self.config.ticks(REST_TICKS) << job.rests.min(2));
+        let avoided = job.refused.iter().chain(&job.dangers);
+        let again = avoided.map(|&(_, until)| until).min();
+        job.rest_until = Some(again.map_or(rest, |again| again.min(rest)));
+        job.rests += 1;
+        let unit = &mut self.units[self.lookup[&id]];
+        if unit.order.is_none() && unit.state.task == UnitTask::Moving {
+            unit.state.task = UnitTask::Idle;
+            changed.push(id);
+        }
+    }
+
+    /// Something at `danger` hit a scout: it chooses another way at once and
+    /// keeps off that place for a while. False when it stands without a ride.
+    pub(crate) fn scout_hit(&mut self, id: EntityId, danger: TileCoord) -> bool {
+        let until = self.tick.0 + self.config.ticks(DANGER_TICKS);
+        let rides = self
+            .lookup
+            .get(&id)
+            .is_some_and(|&index| self.units[index].order.is_some());
+        let Some(job) = self.economy.scouts.get_mut(&id) else {
+            return rides;
+        };
+        if let Some(known) = job
+            .dangers
+            .iter_mut()
+            .find(|(at, _)| near(*at, danger) <= DANGER_ROUND / 2)
+        {
+            known.1 = until;
+            return rides;
+        }
+        job.dangers.push((danger, until));
+        job.goal = None;
+        job.search = None;
+        job.rest_until = None;
+        job.rests = 0;
+        self.route_metrics.scout_escapes += 1;
+        self.economy.scout_searches.insert(id);
+        rides
     }
 }
 
 impl AutoScout {
-    pub(super) fn update_hash(&self, hash: &mut blake3::Hasher) {
-        let tile = |hash: &mut blake3::Hasher, t: TileCoord| {
-            hash.update(&t.x.to_le_bytes());
-            hash.update(&t.y.to_le_bytes());
+    fn avoids(&self, tile: TileCoord, now: u64) -> bool {
+        let within = |list: &[(TileCoord, u64)], round| {
+            list.iter()
+                .any(|&(at, until)| until > now && near(at, tile) <= round)
         };
-        hash.update(&self.sleep_revision.unwrap_or(u64::MAX).to_le_bytes());
-        hash.update(&[u8::from(self.goal.is_some())]);
-        if let Some(goal) = self.goal {
-            tile(hash, goal);
+        within(&self.refused, REFUSED_TILES) || within(&self.dangers, DANGER_ROUND)
+    }
+
+    pub(super) fn update_hash(&self, hash: &mut blake3::Hasher) {
+        for at in [self.goal, self.progress.map(|(at, _)| at)] {
+            hash.update(&[u8::from(at.is_some())]);
+            if let Some(at) = at {
+                hash_tile(hash, at);
+            }
         }
-        hash.update(&(self.refused.len() as u64).to_le_bytes());
-        for &t in &self.refused {
-            tile(hash, t);
+        let since = self.progress.map_or(0, |(_, since)| since);
+        let (x, y) = self.heading.unwrap_or_default();
+        hash_tile(hash, TileCoord::new(x, y));
+        for tick in [since, self.rest_until.unwrap_or(0), u64::from(self.rests)] {
+            hash.update(&tick.to_le_bytes());
+        }
+        for list in [&self.refused, &self.dangers] {
+            hash.update(&(list.len() as u64).to_le_bytes());
+            for &(tile, until) in list {
+                hash_tile(hash, tile);
+                hash.update(&until.to_le_bytes());
+            }
         }
         hash.update(&[u8::from(self.search.is_some())]);
         if let Some(search) = &self.search {
-            tile(hash, search.origin);
-            if let Some((cost, point)) = search.aside {
-                hash.update(&cost.to_le_bytes());
-                tile(hash, point);
-            }
-            hash.update(&search.salt.to_le_bytes());
-            hash.update(&(search.costs.len() as u64).to_le_bytes());
-            for (&t, cost) in &search.costs {
-                tile(hash, t);
-                hash.update(&cost.to_le_bytes());
-            }
-            hash.update(&(search.settled.len() as u64).to_le_bytes());
-            for (&(x, y), bits) in &search.settled {
-                tile(hash, TileCoord::new(x, y));
-                for word in bits {
-                    hash.update(&word.to_le_bytes());
-                }
-            }
-            let open = search.open.clone().into_sorted_vec();
-            hash.update(&(open.len() as u64).to_le_bytes());
-            for Reverse((cost, tie, point)) in open {
-                hash.update(&cost.to_le_bytes());
-                hash.update(&tie.to_le_bytes());
-                tile(hash, point);
-            }
+            search.update_hash(hash);
         }
     }
 }

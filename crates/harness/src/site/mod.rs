@@ -47,6 +47,8 @@ pub(crate) struct Site {
     pub(crate) notes: Vec<Row>,
     pub(crate) stills: std::collections::BTreeSet<String>,
     pub(crate) unseen: Vec<Row>,
+    /// The replays of the frozen late games, a row for each every night.
+    pub(crate) nights: Vec<Row>,
     /// The newest film of the nightly game: its place and its line.
     pub(crate) night: Option<(String, String)>,
 }
@@ -150,6 +152,7 @@ pub(crate) fn load(root: &Path, data: &Path, now: String) -> Result<Site> {
         notes: read(data, "notes")?,
         stills: changes::stored(data),
         unseen: read(data, "unseen")?,
+        nights: read(data, "nights")?,
         night: night::stored(data),
     })
 }

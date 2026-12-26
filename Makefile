@@ -196,7 +196,7 @@ browser-check: browser-deps
 	@$(BROWSER_RUN) npm run typecheck
 	@$(BROWSER_RUN) npm run lint
 	@$(BROWSER_RUN) npm run format-check
-	@$(BROWSER_RUN) node --test night/story_tests.mjs
+	@$(BROWSER_RUN) node --test night/story_tests.mjs night/game/game_tests.mjs
 
 bootstrap: orchestrator-tools browser-deps
 	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- hooks-install

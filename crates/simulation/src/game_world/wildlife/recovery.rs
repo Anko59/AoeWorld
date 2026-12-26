@@ -261,3 +261,17 @@ impl GameWorld {
         true
     }
 }
+
+impl HerdRecovery {
+    pub(super) fn storage_bytes(&self) -> usize {
+        use crate::game_world::changes::memory::set;
+        self.herds.storage_bytes()
+            + self
+                .herds
+                .values()
+                .map(|herd| herd.members.storage_bytes())
+                .sum::<usize>()
+            + self.membership.storage_bytes()
+            + set(&self.due)
+    }
+}

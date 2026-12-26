@@ -115,6 +115,9 @@ impl GameWorld {
         if complete {
             self.housing_changed(building.player, building.kind, false);
         }
+        if !complete {
+            self.stop_clearing(building.kind, building.footprint);
+        }
         self.update_observer(id, None);
         self.remember_changed_buildings();
     }

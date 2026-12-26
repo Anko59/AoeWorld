@@ -1,5 +1,6 @@
 //! Lookup-only answers kept for the life of one road plan.
 use crate::game_world::visibility::TileHasher;
+use aoe_core::TileCoord;
 use std::{
     cell::RefCell,
     collections::HashMap,
@@ -7,19 +8,62 @@ use std::{
 };
 
 pub(super) type Lookup<K, V> = HashMap<K, V, BuildHasherDefault<TileHasher>>;
+const STEP_ANSWERS: usize = 65_536;
 
-// Store only the answers a plan has discovered. A 16-bit slot addresses
-// the same 65,536 values that the fixed arena held.
+/// Road surveys step in the four cardinal directions. A flood always
+/// asks all four questions from one tile. Keep one row per origin, but
+/// remember answers separately, in the order the plan first asked.
+#[derive(Default)]
+pub(super) struct Steps {
+    rows: Lookup<TileCoord, [Option<bool>; 4]>,
+    answers: usize,
+}
+
+impl Steps {
+    pub(super) fn get<const N: usize>(
+        &mut self,
+        from: TileCoord,
+        next: [TileCoord; N],
+        read: impl Fn(TileCoord) -> bool,
+    ) -> [bool; N] {
+        let row = if self.answers < STEP_ANSWERS {
+            self.rows.entry(from).or_default()
+        } else if let Some(row) = self.rows.get_mut(&from) {
+            row
+        } else {
+            return next.map(read);
+        };
+        next.map(|to| {
+            let slot = match (to.x - from.x, to.y - from.y) {
+                (0, -1) => 0,
+                (-1, 0) => 1,
+                (1, 0) => 2,
+                (0, 1) => 3,
+                _ => return read(to),
+            };
+            if let Some(answer) = row[slot] {
+                return answer;
+            }
+            let answer = read(to);
+            if self.answers < STEP_ANSWERS {
+                row[slot] = Some(answer);
+                self.answers += 1;
+            }
+            answer
+        })
+    }
+}
+
+// Each question keeps the first 65,536 answers of the plan. Later
+// misses read the live world again. Keep the answer in the table itself.
 pub(super) struct Store<K> {
-    indices: Lookup<K, u16>,
-    values: Vec<bool>,
+    values: Lookup<K, bool>,
 }
 
 impl<K> Default for Store<K> {
     fn default() -> Self {
         Self {
-            indices: Lookup::default(),
-            values: Vec::new(),
+            values: Lookup::default(),
         }
     }
 }
@@ -44,24 +88,11 @@ impl<K> Memo<K> {
 
 impl<K: Copy + Eq + Hash> Memo<K> {
     pub(super) fn get(&self, key: K, read: impl FnOnce() -> bool) -> bool {
-        let known = {
-            let store = self.0.borrow();
-            store
-                .indices
-                .get(&key)
-                .map(|&at| store.values[usize::from(at)])
-        };
-        if let Some(known) = known {
-            return known;
-        }
-        let value = read();
         let mut store = self.0.borrow_mut();
-        // A miss still returns the live answer if no slot can represent it.
-        if let Ok(at) = u16::try_from(store.values.len()) {
-            store.values.push(value);
-            store.indices.insert(key, at);
+        if store.values.len() == 65_536 {
+            return store.values.get(&key).copied().unwrap_or_else(read);
         }
-        value
+        *store.values.entry(key).or_insert_with(read)
     }
 }
 

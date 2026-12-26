@@ -179,6 +179,12 @@ test("a large resource chart is counted in small steps, and shows only when it i
         return real.apply(this, values);
       } satisfies Call);
     }
+    // The tables made of arrays mix a key with it at every use.
+    const mix = Math.imul;
+    Math.imul = (a, b) => {
+      uses++;
+      return mix(a, b);
+    };
     const clock = performance.now.bind(performance);
     performance.now = () => {
       pause();

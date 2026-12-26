@@ -341,6 +341,7 @@ export function initNavigation() {
     actors: view.actors,
     wantsBuildings: view.wantsBuildings,
     minimap: view.minimap,
+    minimapShown: view.shown,
     resources: strategic.resources,
     strategic,
     fallen: strategic.fallen,

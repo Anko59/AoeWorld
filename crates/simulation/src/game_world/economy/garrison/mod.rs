@@ -242,6 +242,14 @@ impl GameWorld {
         Err(error)
     }
 
+    /// The shelter will not take this unit: it stays where it is, free.
+    fn drop_garrison_order(&mut self, id: EntityId, changed: &mut Vec<EntityId>) {
+        self.cancel_garrison_order(id);
+        if self.rest_if_order_gone(id) {
+            changed.push(id);
+        }
+    }
+
     pub(crate) fn advance_garrisons(&mut self, changed: &mut Vec<EntityId>) {
         let _span = self.part_span("combat_garrisons");
         let orders: Vec<_> = self
@@ -259,14 +267,14 @@ impl GameWorld {
                 .building(building)
                 .filter(|b| b.hp > 0 && b.is_complete() && b.player == unit.player)
             else {
-                self.cancel_garrison_order(id);
+                self.drop_garrison_order(id, changed);
                 continue;
             };
             if !adjacent(shelter.footprint, unit.position.tile_floor())
                 && !shelter.footprint.contains(unit.position.tile_floor())
             {
                 if !unit.moving && !unit.planning {
-                    self.cancel_garrison_order(id);
+                    self.drop_garrison_order(id, changed);
                 }
                 continue;
             }
@@ -279,7 +287,7 @@ impl GameWorld {
                     .and_then(|province| self.province_governor(unit.player, province))
                     .is_some_and(|sitting| sitting != id)
             {
-                self.cancel_garrison_order(id);
+                self.drop_garrison_order(id, changed);
                 continue;
             }
             let dropoff = shelter.kind;
