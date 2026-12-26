@@ -140,7 +140,12 @@ fn walk(civ: &Civilisation, rules: &CivilisationRules) {
     }
     let mut kills = SelectedCombatRecord::new(UnitKind::Militia.actor_key());
     let mut expected = BTreeSet::new();
-    for node in civ.tree.iter().filter(|n| n.available) {
+    // Antiquity's service ships are not offered until they have their service.
+    let offered = civ
+        .tree
+        .iter()
+        .filter(|n| n.available && !(n.kind == TreeKind::Unit && matches!(n.id, 2148 | 2149)));
+    for node in offered {
         let id = node.id;
         let label = format!("{} {} ({id})", civ.name, node.name);
         match node.kind {
