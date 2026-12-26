@@ -21,12 +21,13 @@
 use crate::GameWorld;
 use crate::game_world::IdMap;
 use crate::game_world::combat::tick::Goal;
-use aoe_core::{EntityId, TileCoord, TileRect, WorldPosition};
+use aoe_core::{EntityId, TileCoord, TileRect};
 use std::collections::BTreeMap;
 
 mod clash;
 mod field;
 mod members;
+mod memory;
 mod muster;
 mod places;
 mod round;
@@ -82,19 +83,6 @@ pub(crate) struct Held {
 }
 
 impl Held {
-    pub(crate) fn storage_bytes(&self) -> usize {
-        use crate::game_world::changes::memory::{tree, vector};
-        self.members.storage_bytes()
-            + self.no_clash.storage_bytes()
-            + tree(&self.places)
-            + tree(&self.battles)
-            + self
-                .battles
-                .values()
-                .map(|b| tree(&b.members) + vector(&b.places))
-                .sum::<usize>()
-    }
-
     pub(crate) fn holds(&self, id: EntityId) -> bool {
         !self.members.is_empty() && self.members.contains_key(&id)
     }
