@@ -296,39 +296,42 @@ test("a mountain on snow shows a bright and a dark side from afar", async ({
     route.fulfill({ contentType: "text/html", body: "<body></body>" }),
   );
   await page.goto("/ground-test");
-  const [snow, bright, dark, bare, ...flat] = await page.evaluate(async (stride) => {
-    // @ts-expect-error Served browser module.
-    const g = await import("/navigation/landscape/ground/paint.js");
-    const none = new Uint16Array(stride * stride);
-    // Three by three samples of rock, on snow (class six) and on grass.
-    const paint = (cell: number, everywhere = false) => {
-      const land = g.openLand({
-        samples: 4,
-        cells: new Uint8Array(16).fill(cell),
-      });
-      const data = new Uint8Array(stride * stride * 3);
-      for (let y = 60; y < 63; y++)
-        data.fill(
-          255,
-          stride * stride * 2 + y * stride + 60,
-          stride * stride * 2 + y * stride + 63,
-        );
-      if (everywhere) data.fill(255, stride * stride * 2);
-      const canvas = g.paintSquare(
-        { level: 2, x: 0, y: 0, tiles: false, sides: [512, 512], data },
-        land,
-        none,
-        none,
-      ) as HTMLCanvasElement;
-      const context = canvas.getContext("2d");
-      if (!context) throw new Error("no context");
-      return (at: number) => context.getImageData(at, at, 1, 1).data[0] ?? 0;
-    };
-    const onSnow = paint(0x86);
-    const rock = paint(0x80, true);
-    const edges = [1, 2, 64, stride - 3, stride - 2].map(rock);
-    return [onSnow(40), onSnow(60), onSnow(62), paint(0x80)(61), ...edges];
-  }, STRIDE);
+  const [snow, bright, dark, bare, ...flat] = await page.evaluate(
+    async (stride) => {
+      // @ts-expect-error Served browser module.
+      const g = await import("/navigation/landscape/ground/paint.js");
+      const none = new Uint16Array(stride * stride);
+      // Three by three samples of rock, on snow (class six) and on grass.
+      const paint = (cell: number, everywhere = false) => {
+        const land = g.openLand({
+          samples: 4,
+          cells: new Uint8Array(16).fill(cell),
+        });
+        const data = new Uint8Array(stride * stride * 3);
+        for (let y = 60; y < 63; y++)
+          data.fill(
+            255,
+            stride * stride * 2 + y * stride + 60,
+            stride * stride * 2 + y * stride + 63,
+          );
+        if (everywhere) data.fill(255, stride * stride * 2);
+        const canvas = g.paintSquare(
+          { level: 2, x: 0, y: 0, tiles: false, sides: [512, 512], data },
+          land,
+          none,
+          none,
+        ) as HTMLCanvasElement;
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("no context");
+        return (at: number) => context.getImageData(at, at, 1, 1).data[0] ?? 0;
+      };
+      const onSnow = paint(0x86);
+      const rock = paint(0x80, true);
+      const edges = [1, 2, 64, stride - 3, stride - 2].map(rock);
+      return [onSnow(40), onSnow(60), onSnow(62), paint(0x80)(61), ...edges];
+    },
+    STRIDE,
+  );
   expect(bright).toBeGreaterThan((dark ?? 0) + 30);
   expect(snow, "the dark side stands out from the snow").toBeGreaterThan(
     (dark ?? 0) + 30,
