@@ -87,15 +87,18 @@ function rockHeights(data, reach) {
       for (let sx = Math.max(0, x - reach); sx <= Math.min(STRIDE - 1, x + reach); sx++) heights[sy * STRIDE + sx] += share / 255;
     }
   }
-  const all = (2 * reach + 1) ** 2;
-  return heights.map(sum => sum / all);
+  // At the edge of a square only the samples it holds count, so that flat rock
+  // is lit alike in all squares.
+  const held = i => Math.min(STRIDE - 1, i + reach) - Math.max(0, i - reach) + 1;
+  return heights.map((sum, at) => sum / (held(at % STRIDE) * held(Math.floor(at / STRIDE))));
 }
 
 // The colour of rock on this land, lit from the north-west like the relief.
 // Among snow, snow lies on it.
 const face = [0, 0, 0];
 function rockFace(heights, at, land) {
-  const rise = heights[at + 1] + heights[at + STRIDE] - heights[at - 1] - heights[at - STRIDE] || 0;
+  const x = at % STRIDE, right = x + 1 < STRIDE ? at + 1 : at, left = x ? at - 1 : at;
+  const rise = heights[right] + (heights[at + STRIDE] ?? heights[at]) - heights[left] - (heights[at - STRIDE] ?? heights[at]);
   const snow = within((Math.min(land[0], land[1], land[2]) - 160) / 40), light = 1 + Math.max(-.45, Math.min(.35, rise * .55));
   for (let c = 0; c < 3; c++) face[c] = (palette[ROCK][c] + (palette[SNOW][c] - palette[ROCK][c]) * snow * .6) * light;
   return face;
