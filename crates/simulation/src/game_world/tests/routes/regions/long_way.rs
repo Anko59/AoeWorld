@@ -87,12 +87,12 @@ fn a_tree_over_a_long_way_round_is_no_choice_but_still_a_valid_order() {
 fn far_site(kind: ResourceKind, neighbours: i32) -> (GameWorld, Vec<ResourceNode>) {
     let mut world = crate::game_world::tests::far_orders::wide_world();
     world.set_fog_disabled(true);
-    for y in 0..3_000 {
-        block(&mut world, 80, y);
-    }
     let Terrain::Map { generator, overlay } = &mut world.terrain else {
         unreachable!()
     };
+    overlay
+        .add_footprint(TileRect::from_xywh(80, 0, 1, 3_000))
+        .unwrap();
     let nodes = (0..=neighbours)
         .map(|n| ResourceNode::starting(TileCoord::new(100 + 2 * n, 10), kind).unwrap())
         .inspect(|&node| overlay.insert_starting_resource(generator, node).unwrap())

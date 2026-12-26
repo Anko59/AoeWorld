@@ -131,11 +131,13 @@ fn a_far_attack_on_a_target_at_the_west_or_north_edge_is_accepted() {
 #[test]
 fn a_far_attack_from_a_sealed_pocket_is_rejected_not_walked() {
     let mut world = walled_world();
+    // The lands of a prepared map say so without a walk round the pocket.
+    world.prepare_navigation(&|| false).unwrap();
     let attacker = militia(&mut world, 0, 2_144, 2_144);
     let victim = militia(&mut world, 1, 2_500, 2_144);
     let error = world
         .issue_attack(PlayerId(0), attacker, victim)
-        .expect_err("the portal graph proves the pocket sealed off");
+        .expect_err("the pocket is a land of its own");
     assert_eq!(error, EconomyError::NoAttackPosition);
     assert!(world.movement_order(attacker).is_none());
     // A target inside the same pocket is reachable and accepted.
