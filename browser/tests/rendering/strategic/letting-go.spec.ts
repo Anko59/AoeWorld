@@ -26,9 +26,16 @@ test("a layer that is switched off gives its pictures back, and shows the same w
       { records: () => [], revision: () => 0 },
     );
     // The camera moves a little and back: each place is a redraw, and what is
-    // kept is painted from the second redraw of a zoom on.
+    // kept is painted from the second redraw of a zoom on. A new score draws
+    // the last place twice, so what lies under the men is kept in every sample.
+    let score = 0;
     const frames = async () => {
-      for (const x of [501, 502, 501, 500]) {
+      for (const x of [501, 502, 501, 500, 500]) {
+        window.dispatchEvent(
+          new CustomEvent("aoe-scores", {
+            detail: [0, 0, 1, 0, ++score, 0, 0, 0],
+          }),
+        );
         strategic.frame([1024, 1024, x, 500, 1280, 720, 0.05, 1, 1]);
         await new Promise((resolve) => setTimeout(resolve, 50));
       }

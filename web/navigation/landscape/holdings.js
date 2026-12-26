@@ -77,6 +77,8 @@ export function initHoldings() {
         { zoom, scale, continent: level === 2 && zoom < CONTINENT_ZOOM });
       return count;
     },
+    // Prepares the land just outside the view that `draw` last showed.
+    ahead: squares.ahead,
     // Each realm in view is named on its land, the strongest first so they win
     // the space and are set larger. A name needs land to stand on: it appears
     // once the realm's visible area can hold it, so zooming out names the

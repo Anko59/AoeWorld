@@ -24,7 +24,8 @@ it plays. It holds no original art, so nobody has to give a key for it.
 
 The land shows water, coasts and heights and nothing that grows: forests, fields
 and ground come from the CC BY-SA layer of the maps, which is never published
-([licences](../geodata/licences.md)). The page credits the other sources.
+([licences](../geodata/licences.md)). So all land has one dry, neutral tone, in
+a desert as in a meadow. The page credits the other sources.
 
 The notes stay in the Actions cache, like the stage lists; only `film.mp4`,
 `still.jpg` and `film.json` (place, day and one line) leave the run. The
