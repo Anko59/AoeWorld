@@ -63,12 +63,12 @@ impl CollisionIndex {
     /// The owner of `id`, who stands on `tile` or comes to it next.
     pub(crate) fn observe_owner(&mut self, id: EntityId, player: PlayerId, tile: TileCoord) {
         let at = id.0 as usize;
+        let stands = self.sampling_slot(id) != u64::MAX;
         let owners = &mut self.owners;
         if at >= owners.of.len() {
             owners.of.resize(at + 1, None);
         }
         let before = owners.of[at].replace(player);
-        let stands = self.slots.get(at).is_some_and(|&slot| slot != usize::MAX);
         if stands && let Some(crowd) = owners.crowds.get_mut(&key(tile)) {
             Owners::take(crowd, before);
             Owners::add(crowd, Some(player));
