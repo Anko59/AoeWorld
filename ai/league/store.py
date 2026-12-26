@@ -3,6 +3,7 @@
 import datetime
 import json
 import os
+import re
 from pathlib import Path
 
 ROOT = Path(os.environ.get("AOE_LEAGUE_ROOT", Path.home() / "Work/evidence/ai-tournament"))
@@ -19,6 +20,11 @@ RUN = ROOT / "run"
 
 def now():
     return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def slug(title):
+    """A title as a part of an id."""
+    return re.sub(r"[^a-z0-9]+", "_", title.lower()).strip("_")[:28].strip("_")
 
 
 def read(path, default=None):
