@@ -379,6 +379,7 @@ class League:
             if model := next((m for m in free if m["name"] == job["model"]["name"]), None):
                 made["again"].remove(job)
                 job["model"] = model  # as the roster has it now: the owner may have lowered its limit
+                job["plays"] = min(job["plays"], settings["plays"])
                 job.pop("queued", None)  # handed out by hand, not put off
                 store.write(store.ROOT / "jobs.json", made)
                 return job, [self.cards[p] for p in job["parents"] if p not in BUILT_IN]
@@ -421,7 +422,7 @@ class League:
             "id": ident, "kind": kind, "title": title, "brief": text,
             "family": parents[0]["family"] if parents and parents[0]["id"] != "reference" else title, "model": model,
             "parents": [p["id"] for p in parents], "round": round_, "trial": trial,
-            "plays": TRIAL_PLAYS if trial else settings["plays"],
+            "plays": min(TRIAL_PLAYS, settings["plays"]) if trial else settings["plays"],
             "minutes": min(TRIAL_MINUTES, settings["minutes"]) if trial else settings["minutes"],
         }
         return job, [p for p in parents if p["id"] not in BUILT_IN]
