@@ -246,35 +246,75 @@ fn a_miner_does_not_walk_off_to_another_field() {
     assert!(!world.resume_resource(worker, &mut task));
 }
 
-/// Work kept from an emptied tree shortens an unseen trip. In view a cutter
-/// with ten pieces of it took one a tick.
-#[test]
-fn kept_work_is_no_burst_of_wood_when_somebody_looks() {
+/// A villager sent to the one tree of the map, with `pieces` of work kept
+/// from an emptied one, and a Lumber Camp beside it. The camera of its owner
+/// stands on the tree or nowhere.
+fn cutter_with_kept_work(pieces: u64, watched: bool) -> (GameWorld, EntityId) {
     let (mut w, node) = resource_mainland();
-    let at = TileCoord::new(node.tile.x - 4, node.tile.y);
-    let id = w
-        .spawn_villager(PlayerId(0), position(at).unwrap())
+    let player = PlayerId(0);
+    let camp = TileRect::from_xywh(node.tile.x + 3, node.tile.y, 2, 2);
+    w.insert_building(player, crate::BuildingKind::LumberCamp, camp, true)
         .unwrap();
-    w.issue_gather(PlayerId(0), id, node.id).unwrap();
-    let works = |w: &GameWorld| {
-        let task = w.economy.gatherers.get(&id);
-        task.is_some_and(|task| task.phase == GatherPhase::Gathering)
-    };
-    for _ in 0..60 * w.config.tick_hz {
-        w.advance();
-        if works(&w) {
-            break;
-        }
+    w.set_unwatched_trips(true);
+    w.set_human_seats(&[player]);
+    if watched {
+        w.set_human_views(&[crate::HumanView {
+            player,
+            region: TileRect::from_xywh(node.tile.x - 16, node.tile.y - 16, 32, 32),
+            unit_zoom: true,
+        }]);
     }
-    assert!(works(&w), "the villager never began");
-    let in_hand = |w: &GameWorld| w.unit(id).unwrap().carried.map_or(0, |load| load.amount);
-    let before = in_hand(&w);
-    let kept = 8 * u64::from(w.config.tick_hz) * 1_000_000;
+    let at = position(TileCoord::new(node.tile.x - 6, node.tile.y)).unwrap();
+    let id = w.spawn_villager(player, at).unwrap();
+    w.issue_gather(player, id, node.id).unwrap();
+    w.advance();
+    let task = w.economy.gatherers.get(&id).unwrap();
+    assert_eq!(task.phase, GatherPhase::Approaching, "it has yet to walk");
+    let kept = pieces * u64::from(w.config.tick_hz) * 1_000_000;
     let gatherers = &mut w.economy.gatherers;
     gatherers.update_progress(&id, |task| task.credits = kept);
+    (w, id)
+}
+
+/// In view a cutter with ten pieces of kept work took one a tick.
+#[test]
+fn kept_work_is_no_burst_of_wood_when_somebody_looks() {
+    let (mut w, id) = cutter_with_kept_work(8, true);
+    let in_hand = |w: &GameWorld| w.unit(id).unwrap().carried.map_or(0, |load| load.amount);
+    let ticks = 60 * w.config.tick_hz;
+    let first = (0..ticks).find(|_| {
+        w.advance();
+        in_hand(&w) > 0
+    });
+    assert!(first.is_some(), "the villager never began");
     for _ in 0..5 * w.config.tick_hz {
         w.advance();
     }
-    let cut = in_hand(&w) - before;
-    assert!(cut <= 3, "{cut} pieces in five seconds");
+    let cut = in_hand(&w);
+    assert!(cut <= 4, "{cut} pieces in five seconds");
+}
+
+/// A person's own cutter walks to the next tree while the camera is elsewhere:
+/// what it had cut before counts there.
+#[test]
+fn kept_work_brings_the_wood_of_a_cutter_nobody_sees_home_sooner() {
+    let home_after = |pieces: u64| {
+        let (mut w, id) = cutter_with_kept_work(pieces, false);
+        let task = w.economy.gatherers.get(&id).unwrap();
+        let rate = w.gather_tick_rate(w.lookup[&id], task);
+        let piece = u64::from(w.config.tick_hz) * 1_000_000 / rate;
+        let wood = |w: &GameWorld| w.player_economy(PlayerId(0)).unwrap().stockpile.wood;
+        let before = wood(&w);
+        let ticks = 180 * u64::from(w.config.tick_hz);
+        let home = (1..=ticks).find(|_| {
+            w.advance();
+            wood(&w) > before
+        });
+        (home.expect("no wood came home"), piece)
+    };
+    let ((plain, piece), (kept, _)) = (home_after(0), home_after(8));
+    assert!(
+        kept + 7 * piece <= plain,
+        "{kept} ticks with eight pieces kept, {plain} without, {piece} a piece"
+    );
 }
