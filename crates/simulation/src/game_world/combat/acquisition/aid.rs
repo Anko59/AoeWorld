@@ -40,6 +40,7 @@ impl GameWorld {
         &mut self,
         changed: &mut Vec<EntityId>,
     ) {
+        let _span = self.part_span("combat_aid");
         let mut alerts = std::mem::take(&mut self.combat.ally_attacks);
         // Splash can hit several allies on one tile. All see the same local
         // response, and the query need only run once.

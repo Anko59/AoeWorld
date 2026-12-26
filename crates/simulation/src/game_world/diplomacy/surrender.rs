@@ -86,6 +86,7 @@ impl GameWorld {
     }
 
     pub(crate) fn advance_surrender(&mut self, changed: &mut Vec<EntityId>) {
+        let _span = self.part_span("combat_surrender");
         if !self.has_pending_conquest() {
             return;
         }

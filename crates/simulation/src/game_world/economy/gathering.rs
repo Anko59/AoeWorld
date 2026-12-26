@@ -237,6 +237,7 @@ impl GameWorld {
     }
 
     fn failed_gather_approach(&mut self, index: usize, task: &mut GatherTask) -> bool {
+        let _span = self.part_span("gather_failed");
         let unit = self.units[index].state;
         if task.fish.is_some()
             && unit.kind == UnitKind::FishingShip
@@ -301,6 +302,7 @@ impl GameWorld {
         task: &mut GatherTask,
         sink: &mut impl FnMut(&PreparedResourceDepletion<'_>) -> bool,
     ) -> bool {
+        let _span = self.part_span("gather_step");
         let Some(&index) = self.lookup.get(&id) else {
             return false;
         };

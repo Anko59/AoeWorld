@@ -149,6 +149,7 @@
   {"path": "counters.job_misses", "label": "Full job searches that found no work", "kind": "effect", "better": "neither"},
   {"path": "counters.stray_searches", "label": "Searches of a town for a villager idle outside every one", "kind": "effect", "better": "neither"},
   {"path": "counters.stray_misses", "label": "Searches of a town for such a villager that found none", "kind": "effect", "better": "neither"},
+  {"path": "counters.stray_tiles", "label": "Tiles tried by the searches of a town for such a villager", "kind": "effect", "better": "neither"},
   {"path": "counters.town_maps", "label": "Maps of all towns built to tell which villagers stand outside", "kind": "effect", "better": "neither"},
   {"path": "counters.steward_sent_gather", "label": "Steward orders to gather", "kind": "effect", "better": "neither"},
   {"path": "counters.steward_refused_gather", "label": "Steward orders to gather: refused", "kind": "effect", "better": "neither"},
