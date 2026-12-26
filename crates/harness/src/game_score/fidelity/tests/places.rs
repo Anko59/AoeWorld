@@ -7,6 +7,7 @@ use crate::game_score::fidelity::passage::narrowest;
 use crate::game_score::fidelity::scene::{dead, ordered, villagers};
 use crate::game_score::fidelity::whole::{self, Watch, agree};
 use aoe_core::TileRect;
+use aoe_map::ResourceKind;
 use aoe_simulation::{BuildingKind, StageBuilding};
 
 /// A village on open ground with 16 villagers or so and its Steward, led by the computer.
@@ -137,7 +138,18 @@ fn an_attack_on_a_fortified_town_is_found_and_played_both_ways() {
         }
     }
     let Some(Cast::Siege(realm, [attack, _])) = found.first().map(|found| &found.cast) else {
-        panic!("no siege");
+        let seen = game(&world, content).world;
+        let alive: Vec<_> = seen.units.iter().filter(|u| u.unit.hp > 0).collect();
+        let theirs: Vec<_> = alive.iter().filter(|u| u.unit.player == enemy).collect();
+        let strike = theirs.iter().filter(|u| u.unit.attack_target.is_some());
+        let stewards = alive.iter().filter(|u| u.unit.kind == UnitKind::Steward);
+        let buildings: Vec<_> = seen.buildings.iter().map(|b| (b.kind, b.state)).collect();
+        panic!(
+            "no siege: {} enemies, {} of them strike, {} Stewards, {buildings:?}",
+            theirs.len(),
+            strike.count(),
+            stewards.count()
+        );
     };
     assert_eq!(*realm, PlayerId(0));
     assert!(attack.iter().all(|id| men.contains(id)));
@@ -246,17 +258,19 @@ fn a_whole_game_misses_no_delivery_and_no_death() {
     let dir = tempfile::tempdir().unwrap();
     let (mut world, _, at) = village(dir.path());
     world.seat_start_stewards();
+    // The village's own soldiers stand around one enemy: nobody hunts its villagers.
     let near = TileCoord::new(at.x, at.y + 21);
     stand(&mut world, PlayerId(1), near, 1);
-    stand(
-        &mut world,
-        PlayerId(2),
-        TileCoord::new(near.x, near.y + 1),
-        40,
-    );
+    let guards = TileCoord::new(near.x, near.y + 1);
+    stand(&mut world, PlayerId(0), guards, 40);
+    let tree = world.nearest_resource(at, ResourceKind::Wood, 150, None);
+    let tree = tree.expect("a tree").id;
+    for man in villagers(&world, PlayerId(0)) {
+        world.issue_gather(PlayerId(0), man, tree).unwrap();
+    }
     world.start_match_statistics(None);
     let mut watch = Watch::new(&world);
-    while !(world.tick().0 + 1).is_multiple_of(3 * games::MINUTE) {
+    while !(world.tick().0 + 1).is_multiple_of(5 * games::MINUTE) {
         world.advance();
         watch.book(&world);
     }
@@ -289,7 +303,9 @@ fn a_whole_game_is_played_both_ways_from_a_stage_list() {
         "place": "nowhere", "package_hash": hash, "commit": "0", "stage": "early", "tick": 600,
         "list": world.stage_list(),
     });
-    let path = dir.path().join("early.json");
+    // Not among the maps, where every file is read as one.
+    let lists = tempfile::tempdir().unwrap();
+    let path = lists.path().join("early.json");
     std::fs::write(&path, stage.to_string()).unwrap();
     let (runs, told) = {
         let saved = std::cell::RefCell::new(Vec::new());
