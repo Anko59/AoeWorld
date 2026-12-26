@@ -133,8 +133,9 @@ pub(super) fn unit_state(world: &GameWorld, unit: &GameUnit) -> GameplayUnitStat
         state.native_action = Some(aoe_protocol::NativeAction::TrebuchetTransform(until));
         state.moving = false;
         state.planning = false;
-    } else if unit.task == aoe_simulation::UnitTask::Attacking
-        && world.attack_windup(unit.player, unit.kind).is_some()
+    } else if unit.task == aoe_simulation::UnitTask::Hunting
+        || (unit.task == aoe_simulation::UnitTask::Attacking
+            && world.attack_windup(unit.player, unit.kind).is_some())
     {
         state.native_action = world
             .native_attack_started(unit.id)

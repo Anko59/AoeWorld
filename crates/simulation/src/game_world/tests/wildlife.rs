@@ -1,3 +1,5 @@
+mod arrows;
+mod carcass;
 mod continuation;
 mod flee;
 mod predators;

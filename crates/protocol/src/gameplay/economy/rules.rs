@@ -321,7 +321,7 @@ pub(crate) fn unit_rule(unit: &UnitState) -> Option<&'static str> {
                 || until.0 == 0
         }
         super::super::NativeAction::AttackStarted(start) => {
-            !alive || unit.task != UnitTask::Attacking || start.0 == 0
+            !alive || !matches!(unit.task, UnitTask::Attacking | UnitTask::Hunting) || start.0 == 0
         }
     }) {
         return Some("unit.native_action");

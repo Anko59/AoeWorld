@@ -355,6 +355,21 @@ fn native_scorpion_windup_reaches_its_release_cell_on_the_server_tick() {
 }
 
 #[wasm_bindgen_test]
+fn a_hunters_bow_is_loosed_on_the_tick_its_arrow_leaves() {
+    use super::{Pose, native_swing_clock, packed_frame, sprites};
+    let pose = Pose::HunterAttack;
+    let release = aoe_assets::catalog::units::release_frame(pose).unwrap();
+    let millis = f64::from(release) * sprites()[pose as usize].frame_millis();
+    assert_eq!(millis.round() as u64, aoe_simulation::HUNTER_WINDUP_MILLIS);
+    let frame = |elapsed| {
+        let clock = native_swing_clock(pose, elapsed, 10.0);
+        packed_frame(pose, 0, clock, None, elapsed, 10) >> 4
+    };
+    assert_eq!(frame(0.0), 0);
+    assert_eq!(u64::from(frame(5.0)), u64::from(release));
+}
+
+#[wasm_bindgen_test]
 fn a_resource_hull_excludes_the_corners_of_its_sprite_rectangle() {
     use super::{resource_hidden, resource_hull_hit};
     let tree = [0.0, 0.0, 100.0, 200.0];
