@@ -382,7 +382,7 @@ class Service:
         return used < (self.workers and self.workers + (check or kind == "build")) and free_memory() > need
 
     def start(self, spec, after=None, extra=None):
-        self.games.append((games.Game(spec, {**self.league.cards, **(extra or {})}), after))
+        self.games.append((games.Game({**spec, "pacts": bool(store.control()["pacts"])}, {**self.league.cards, **(extra or {})}), after))
 
     def launch(self, settings):
         if shutil.disk_usage(store.ROOT).free < MIN_DISK_MB << 20:

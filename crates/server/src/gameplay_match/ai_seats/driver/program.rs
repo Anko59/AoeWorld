@@ -23,6 +23,8 @@ pub struct SeatProgram {
     pub command: Vec<String>,
     /// Longest wall time for one answer.
     pub answer_limit: Duration,
+    /// Whether it may make pacts with other realms. Else no stance or message of its reaches another realm.
+    pub pacts: bool,
 }
 
 /// What one seat program did.
@@ -43,6 +45,7 @@ pub(in crate::gameplay_match::ai_seats) struct Running {
     input: ChildStdin,
     output: ChildStdout,
     limit: Duration,
+    pacts: bool,
     report: SeatReport,
 }
 
@@ -50,6 +53,18 @@ impl Drop for Running {
     fn drop(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
+    }
+}
+
+/// Takes every pact out of an order. A stance becomes the hostile one all realms start with, so its
+/// verdict still tells whether that realm plays; a message goes to the seat itself, which the game refuses.
+pub(super) fn refuse_pact(message: &mut GameplayClientMessage, own: aoe_core::PlayerId) {
+    match message {
+        GameplayClientMessage::DiplomacyOrder { stance, .. } => {
+            *stance = aoe_core::DiplomaticStance::Enemy;
+        }
+        GameplayClientMessage::DiplomacyMessageOrder { player, .. } => *player = own,
+        _ => {}
     }
 }
 
@@ -112,6 +127,7 @@ impl Running {
             input,
             output,
             limit: program.answer_limit,
+            pacts: program.pacts,
             report: SeatReport {
                 player,
                 ..SeatReport::default()
@@ -190,6 +206,7 @@ impl Seat {
         while let Ok(message) = self.receiver.try_recv() {
             messages.push(message);
         }
+        let player = self.player;
         let Some(program) = self.program.as_mut().filter(|p| p.report.forfeit.is_none()) else {
             return round;
         };
@@ -211,6 +228,12 @@ impl Seat {
                     .filter(|m| !matches!(m, GameplayClientMessage::Subscribe { .. }))
                     .count() as u64;
                 round.messages = answer.messages;
+                if !program.pacts {
+                    round
+                        .messages
+                        .iter_mut()
+                        .for_each(|m| refuse_pact(m, player));
+                }
                 let free = super::CHUNKS_PER_SEAT.saturating_sub(self.chunks.len());
                 let wanted: Vec<([u8; 32], Chunk)> = answer.wanted;
                 round.wanted = wanted.into_iter().take(free).map(chunk_key).collect();

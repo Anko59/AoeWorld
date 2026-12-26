@@ -111,7 +111,7 @@ class League:
             return False
         self.dirty = False
         practice.sift(self)
-        ranked = [g for g in self.games if g["stage"] == RANKED]
+        ranked = [g for g in rating.alone(self.games) if g["stage"] == RANKED]
         self.starts = rating.starts(ranked)
         self.ahead = rating.versus(ranked)
         seen, counts, styles = {}, {}, {}
@@ -123,8 +123,9 @@ class League:
             if not card:
                 continue
             ranked = [(g, i) for g, i in rows if g["stage"] in pick.GAMES_PER_MAP]
-            wins = sum(g["places"][i] == 1 and g["ended"] == "won" for g, i in ranked)
-            counts[name] = {"games": len({g["id"] for g, _ in ranked}), "wins": wins}
+            alone = [(g, i) for g, i in ranked if name not in g.get("pacts", [])]
+            wins = sum(g["places"][i] == 1 and g["ended"] == "won" for g, i in alone)
+            counts[name] = {"games": len({g["id"] for g, _ in alone}), "wins": wins}
             self.seen[name] = len({g["id"] for g, _ in rows})
             styles[name] = [g["styles"][i] for g, i in rows if not g.get("from_minute")] or [rows[0][0]["styles"][rows[0][1]]]
             card["style"], card["style_games"] = {k: v for k, v in style.mean(styles[name]).items() if not k.startswith("fine_")}, self.seen[name]
@@ -195,7 +196,7 @@ class League:
 
     def weigh(self):
         """What the games say about the strength of every AI, all sizes together, and who may still be the best."""
-        ranked = [g for g in [*self.games, *practice.others(self)] if g["stage"] in pick.STAGES and "example" not in g["seats"]]
+        ranked = [g for g in rating.alone([*self.games, *practice.others(self)]) if g["stage"] in pick.STAGES and "example" not in g["seats"]]
         self.basis = pick.counted(getattr(self, "basis", dict.fromkeys(pick.SETTINGS, {})), ranked)
         had = {kind: row["with_the_biggest"] // (1 if kind == pick.BIGGEST else pick.KNOWN) for kind, row in self.basis.items()}
         if getattr(self, "learned_at", None) != had:  # after every biggest game, and every fourth that can be compared with them

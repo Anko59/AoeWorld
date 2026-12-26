@@ -136,6 +136,8 @@ class Game:
         # Generous, because the machine is shared: only a program that hangs takes this long. An AI in
         # a league game has shown before that it answers, and its game may be frozen for hours.
         command += ["--answer-seconds", "36000" if spec["purpose"] == "league" else "30", "--programs", str(self.dir / "seats.json"), "--out", str(self.dir / "game.json")]
+        if not spec.get("pacts", True):
+            command += ["--no-pacts"]
         if CIVILISATIONS.exists() and not start:  # a realm that goes on has its own already
             command += ["--civilisations", str(CIVILISATIONS)]
         store.EVENTS.mkdir(parents=True, exist_ok=True)

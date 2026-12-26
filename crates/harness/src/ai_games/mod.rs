@@ -50,6 +50,9 @@ pub struct Options {
     /// Longest wall time of one answer of a seat program, in seconds.
     #[arg(long, default_value_t = 5.0, requires = "programs")]
     answer_seconds: f64,
+    /// No alliance, stance or message of a seat program reaches another realm: all stay enemies.
+    #[arg(long, requires = "programs")]
+    no_pacts: bool,
     /// Imported civilisation catalogue (private game data): each seat plays one drawn from the seed.
     #[arg(long, requires = "programs")]
     civilisations: Option<PathBuf>,
@@ -241,7 +244,7 @@ async fn play_all(options: &Options) -> Result<Vec<String>, BoxError> {
     let programs = options
         .programs
         .as_deref()
-        .map(|path| programs::Seats::read(path, options.answer_seconds))
+        .map(|path| programs::Seats::read(path, options.answer_seconds, !options.no_pacts))
         .transpose()?;
     let batches: Vec<Vec<Config>> = match (&options.corpus, &options.candidates) {
         _ if let Some(seats) = &programs => vec![seats.configs.clone()],
