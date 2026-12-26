@@ -35,7 +35,7 @@ pub(crate) use settling::Obstruction;
 mod yielding;
 pub(crate) use yielding::Yields;
 #[cfg(test)]
-pub(crate) use yielding::yield_candidate;
+pub(crate) use yielding::{yield_candidate, yield_spot_for};
 
 /// A proposed tick of one mover.
 #[derive(Debug)]
