@@ -13,7 +13,7 @@ use std::collections::HashMap;
 const STRAY_IDLE_SECONDS: u64 = 60;
 
 /// The domains that may reach each 64-tile cell of the map.
-pub(in crate::game_world::economy::steward) type DomainCells = HashMap<(i32, i32), Vec<EntityId>>;
+type DomainCells = HashMap<(i32, i32), Vec<EntityId>>;
 
 /// The 64-tile cell of the map a tile lies in.
 fn cell(tile: TileCoord) -> (i32, i32) {
@@ -126,7 +126,7 @@ impl GameWorld {
         {
             return false;
         }
-        let Some((dest, to)) = self.nearest_steward_with_room(player, at) else {
+        let Some((dest, to)) = self.nearest_steward_with_room(player, at, &mut 0) else {
             return false;
         };
         if !self.walk_to_steward_domain(worker, to) {
@@ -241,14 +241,16 @@ impl GameWorld {
             .filter(|player| !self.vision.human_seats.contains(player))
             .copied()
             .collect();
+        let mut domains = None;
         for player in looking {
-            self.realm_takes_in_strays(player, work, changed);
+            self.realm_takes_in_strays(player, &mut domains, work, changed);
         }
     }
 
     fn realm_takes_in_strays(
         &mut self,
         player: PlayerId,
+        domains: &mut Option<DomainCells>,
         work: &mut StewardWork,
         changed: &mut Vec<EntityId>,
     ) {
@@ -261,6 +263,7 @@ impl GameWorld {
             .filter(|&(_, &(since, _))| now >= since + due)
             .map(|(&(_, worker), &(_, at))| (worker, at))
             .collect();
+        let mut builds = 0;
         for (worker, at) in waiting {
             let stray = self.unit(worker).filter(|unit| self.is_stray_idle(unit));
             let Some(unit) = stray else {
@@ -271,7 +274,13 @@ impl GameWorld {
                 || self.economy.stewards.controlled.contains_key(&worker)
                 || self.economy.stewards.manual.contains(&worker)
                 || self.economy.stewards.transfers.contains_key(&worker)
-                || self.in_a_mapped_domain(unit.position)
+                || domains
+                    .get_or_insert_with(|| {
+                        builds += 1;
+                        self.domains_by_cell()
+                    })
+                    .get(&cell(unit.position.tile_floor()))
+                    .is_some_and(|near| near.iter().any(|h| self.domain_holds(*h, unit.position)))
             {
                 continue;
             }
@@ -283,7 +292,12 @@ impl GameWorld {
                 continue;
             }
             self.route_metrics.stray_searches += 1;
-            let Some((steward, to)) = self.nearest_steward_with_room(player, unit.position) else {
+            let mut tried = 0;
+            let span = self.steward_span("steward_stray_search");
+            let found = self.nearest_steward_with_room(player, unit.position, &mut tried);
+            drop(span);
+            self.route_metrics.stray_tiles += tried;
+            let Some((steward, to)) = found else {
                 self.route_metrics.stray_misses += 1;
                 continue;
             };
@@ -296,25 +310,7 @@ impl GameWorld {
             self.route_metrics.steward_strays_adopted += 1;
             changed.push(worker);
         }
-    }
-
-    /// `inside_any_domain`, read from the map of the towns.
-    fn in_a_mapped_domain(&mut self, at: WorldPosition) -> bool {
-        if self.economy.stewards.town_cells.is_none() {
-            self.economy.stewards.town_cells = Some(self.domains_by_cell());
-            self.route_metrics.town_maps += 1;
-        }
-        let near = self.economy.stewards.town_cells.as_ref();
-        let inside = near
-            .and_then(|towns| towns.get(&cell(at.tile_floor())))
-            .is_some_and(|near| near.iter().any(|h| self.domain_holds(*h, at)));
-        #[cfg(test)]
-        assert_eq!(
-            inside,
-            self.inside_any_domain(at),
-            "the map of the towns is stale"
-        );
-        inside
+        self.route_metrics.town_maps += builds;
     }
 
     /// Every domain, of any player, by the cells of the map it may reach.
@@ -356,10 +352,12 @@ impl GameWorld {
         &self,
         player: PlayerId,
         at: WorldPosition,
+        tried: &mut u64,
     ) -> Option<(EntityId, WorldPosition)> {
         let towns = self.economy.stewards.by_player.get(&player)?;
         let towns = towns.iter().map(|(&id, &center)| (id, center));
-        self.nearest_walkable_steward(player, at, towns, |id| self.steward_has_room(id))
+        let room = |id| self.steward_has_room(id);
+        self.nearest_walkable_steward_counted(player, at, towns, room, tried)
     }
 
     /// The idle clocks as saved records.

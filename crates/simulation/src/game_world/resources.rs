@@ -225,6 +225,7 @@ impl GameWorld {
         if areas.is_empty() {
             return;
         }
+        let _span = self.part_span("gather_opened");
         self.navigation_cache.invalidate_all(&areas);
         self.economy.work_positions.invalidate_all(&areas);
         self.finish_opened(&areas);

@@ -367,18 +367,23 @@ impl crate::PlanningProbe for Named {
 
 #[test]
 fn every_office_is_timed_and_the_timed_game_is_the_same_game() {
-    let realm = || {
-        let (mut w, _, _, _) = super::kingdom::wood_realm(4);
-        w.set_human_seats(&[PlayerId(1)]);
-        w
-    };
-    let (mut plain, mut timed) = (realm(), realm());
     let probe = std::sync::Arc::new(Named::default());
-    timed.set_planning_probe(probe.clone());
-    for _ in 0..4 * STEWARD_RULES_PERIOD {
-        assert_eq!(plain.advance(), timed.advance());
+    // Unwatched villagers make remote trips; watched ones take every step.
+    for unwatched in [true, false] {
+        let realm = || {
+            let (mut w, _, _, _) = super::kingdom::wood_realm(4);
+            if unwatched {
+                w.set_human_seats(&[PlayerId(1)]);
+            }
+            w
+        };
+        let (mut plain, mut timed) = (realm(), realm());
+        timed.set_planning_probe(probe.clone());
+        for _ in 0..4 * STEWARD_RULES_PERIOD {
+            assert_eq!(plain.advance(), timed.advance());
+        }
+        assert_eq!(plain.canonical_hash(), timed.canonical_hash());
     }
-    assert_eq!(plain.canonical_hash(), timed.canonical_hash());
     let names = probe.0.lock().unwrap();
     for part in [
         "generals_look",
@@ -399,7 +404,19 @@ fn every_office_is_timed_and_the_timed_game_is_the_same_game() {
         assert!(names.contains(part), "{part} is not timed");
         assert!(crate::STEWARD_SPANS.contains(&part), "{part} is not listed");
     }
-    for part in crate::COLUMN_SPANS {
+    // These need a full load, a failed approach, a new pick or opened ground.
+    let rare = [
+        "gather_return",
+        "gather_failed",
+        "gather_refine",
+        "gather_opened",
+    ];
+    let gathering = crate::GATHER_SPANS.into_iter();
+    for part in crate::COLUMN_SPANS
+        .into_iter()
+        .chain(crate::COMBAT_SPANS)
+        .chain(gathering.filter(|part| !rare.contains(part)))
+    {
         assert!(names.contains(part), "{part} is not timed");
     }
 }
