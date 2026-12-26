@@ -68,11 +68,11 @@ plus queued training fills the player's space, including when its workers are
 already busy.
 
 **Towns nobody watches.** With no player looking, an AI town's full visit comes
-every 25 to 35 seconds instead of every three. It comes after three seconds when
-the last one laid a foundation or gave its two orders and left work waiting, and at
-once when a house or a drop-off is finished, because the next one waited for it. When
-the game refused every order of a visit, it does not come back early: the game would
-refuse them again.
+every 25 to 35 seconds instead of every three. What the town waits for brings the
+next one forward: a finished house or drop-off, a villager without work, or enough
+wood in store for a building it wanted and could not pay. It also comes after three
+seconds when the last one gave its two orders and left more work waiting, but not when
+the game refused every one of them: it would refuse them again.
 
 **Containment.** A Steward only gives a villager a job (resource, Farm, foundation,
 new building site, replacement target) when a walk exists that stays inside its

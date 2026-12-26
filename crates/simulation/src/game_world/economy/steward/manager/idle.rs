@@ -43,8 +43,9 @@ impl GameWorld {
     }
 
     /// When an unseen AI town meets again: housekeeping (the watchdog, construction and new
-    /// resource discovery) is spread over 25 to 35 seconds. A town that is still building comes
-    /// back as soon as a watched one does, or it would lay one foundation in half a minute.
+    /// resource discovery) is spread over 25 to 35 seconds. A visit that left work for want of
+    /// orders goes on as soon as in a watched town. What waits for something else is brought
+    /// forward by it: a finished house or camp, a free villager, the wood in store.
     pub(super) fn next_audit(&self, id: EntityId, unfinished: bool) -> u64 {
         let pause = if unfinished {
             self.config.ticks(STEWARD_RULES.full_visit_ticks)
@@ -56,14 +57,13 @@ impl GameWorld {
 
     /// The work board closes between worker events in an unseen AI town, until `audit` at the
     /// latest. Keep promised job retries.
-    pub(super) fn adjourn_town(&mut self, id: EntityId, audit: u64) {
-        let home = &self.economy.steward_homes[&id];
+    pub(super) fn adjourn_town(&mut self, id: EntityId, audit: u64, wood_for: Option<u32>) {
         let seats = &self.vision.human_seats;
-        if home.unemployed.is_empty()
-            && home.labour.is_some()
-            && let Some(home) = self.economy.steward_homes.get_mut(&id)
-        {
-            home.labour = None;
+        if let Some(home) = self.economy.steward_homes.get_mut(&id) {
+            home.wood_for = None;
+            if home.unemployed.is_empty() {
+                home.labour = None;
+            }
         }
         let home = &self.economy.steward_homes[&id];
         if seats.is_empty()
@@ -89,6 +89,7 @@ impl GameWorld {
         if let Some(h) = self.economy.steward_homes.get_mut(&id) {
             h.visit_by = deadline;
             h.council_at = audit;
+            h.wood_for = wood_for;
         }
     }
 
@@ -232,7 +233,12 @@ impl GameWorld {
         {
             return false;
         }
-        if now >= home.visit_by || home.walk_recheck || !home.census_done || self.market_due(home) {
+        if now >= home.visit_by
+            || home.walk_recheck
+            || !home.census_done
+            || self.market_due(home)
+            || self.wood_has_come(home)
+        {
             return true;
         }
         // The owner changed the domain's settings: they apply on this turn.

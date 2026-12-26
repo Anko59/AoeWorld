@@ -1,6 +1,6 @@
 use super::{Errand, STEWARD_RULES, StewardWork, rules::Budget, snapshot::Snapshot};
-use crate::{BuildingKind, GameWorld};
-use aoe_core::{EntityId, TileCoord, TileRect};
+use crate::{BuildingKind, EconomyError, GameWorld};
+use aoe_core::{EntityId, PlayerId, TileCoord, TileRect};
 use aoe_map::LandBucket;
 
 pub(super) use aoe_core::FIELD_DELIVERY_SQUARED as FARM_DROPOFF_DISTANCE_SQUARED;
@@ -188,7 +188,8 @@ impl GameWorld {
             return false;
         }
         // The order asks both itself, and refuses every place for them.
-        if self.check_buildable(s.player, kind, 1).is_err()
+        let refusal = self.check_buildable(s.player, kind, 1).err();
+        if refusal.is_some_and(|refusal| refusal != EconomyError::InsufficientResources)
             || self.steward_protects_builder_load(worker, kind)
         {
             return false;
@@ -208,6 +209,9 @@ impl GameWorld {
                             && self.steward_depot_reachable(worker, b.footprint, s)))
             })
         {
+            return false;
+        }
+        if !self.steward_has_wood(s.player, kind, budget) {
             return false;
         }
         let start = match cursor {
@@ -256,6 +260,29 @@ impl GameWorld {
             }
         }
         false
+    }
+
+    /// Whether the store pays for a building the town wants now. If not, the
+    /// wood brings the next visit when it comes.
+    pub(super) fn steward_has_wood(
+        &self,
+        player: PlayerId,
+        kind: BuildingKind,
+        budget: &mut Budget,
+    ) -> bool {
+        let cost = self.building_cost(player, kind).wood;
+        let stored = self.player_economy(player).map(|p| p.stockpile.wood);
+        if stored.is_some_and(|wood| wood < cost) {
+            budget.lacks_wood(cost);
+        }
+        stored.is_some_and(|wood| wood >= cost)
+    }
+
+    /// The wood a building of this unseen town waited for is in store.
+    pub(super) fn wood_has_come(&self, home: &super::Home) -> bool {
+        let stored = self.player_economy(home.player).map(|p| p.stockpile.wood);
+        home.wood_for
+            .is_some_and(|cost| stored.is_some_and(|wood| wood >= cost))
     }
 
     fn steward_depot_reachable(&self, worker: EntityId, depot: TileRect, s: &Snapshot) -> bool {

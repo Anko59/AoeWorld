@@ -86,7 +86,7 @@ impl GameWorld {
         if let Some(home) = self.economy.steward_homes.get_mut(&s.steward) {
             home.repair_sites.retain(|farm, _| retained.contains(farm));
         }
-        let idle_builders: Vec<_> = if targets.is_empty() {
+        let mut idle_builders: Vec<_> = if targets.is_empty() {
             Vec::new()
         } else {
             s.units
@@ -122,7 +122,7 @@ impl GameWorld {
             if self.steward_mill_for_farm(builder, FarmRepairSite { farm, near }, s, budget, work) {
                 self.claim_steward_worker(s.steward, builder, ResourceKind::Food);
                 changed.push(builder);
-                break;
+                idle_builders.retain(|&(id, _)| id != builder);
             }
         }
     }

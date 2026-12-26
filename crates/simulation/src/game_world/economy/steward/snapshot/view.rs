@@ -41,6 +41,7 @@ impl Home {
             rebalance_after: self.rebalance_after,
             visit_by: self.visit_by,
             council_at: self.council_at,
+            wood_for: self.wood_for,
             labour: self.labour,
             rebalance_cursor: self.rebalance_cursor,
             assigned_at: Default::default(),

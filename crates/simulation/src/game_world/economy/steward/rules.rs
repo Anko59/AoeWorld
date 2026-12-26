@@ -131,8 +131,10 @@ pub(super) struct Budget {
     pub searches: usize,
     pub sites: usize,
     node_credits: usize,
-    /// Building work this visit did not get to, or a foundation it laid.
+    /// Work this visit knew of and had no order left for.
     pub unfinished: bool,
+    /// The wood the cheapest building costs that it wanted and could not pay.
+    pub wood_for: Option<u32>,
 }
 impl Budget {
     /// `StewardWork::order`, within a visit. A visit issues one per event it
@@ -141,7 +143,6 @@ impl Budget {
     pub fn order(&mut self, work: &mut StewardWork, errand: Errand, accepted: bool) -> bool {
         self.orders += 1;
         self.accepted += usize::from(accepted);
-        self.unfinished |= accepted && matches!(errand, Errand::Build);
         work.order(errand, accepted)
     }
     pub fn search(&mut self, work: &mut StewardWork) {
@@ -153,6 +154,10 @@ impl Budget {
     /// Failed productive probes are bounded too, even with no admitted order.
     pub fn support_available(&self) -> bool {
         self.orders < 2
+    }
+    /// A building waits for wood alone: the store calls the town back for it.
+    pub fn lacks_wood(&mut self, cost: u32) {
+        self.wood_for = Some(self.wood_for.map_or(cost, |least| least.min(cost)));
     }
     /// The same for work that is known to wait. It is left for a next visit
     /// soon when this one has given its orders and the game carried one out.

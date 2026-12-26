@@ -216,7 +216,7 @@
   {"path": "counters.ai_road_sites", "label": "Road and bridge sites in finished AI surveys", "kind": "effect", "better": "neither"},
   {"path": "counters.main_road_tiles", "label": "road tiles placed between the towns of one player", "kind": "effect", "better": "neither"},
   {"path": "counters.restored_trips", "label": "AI gathering trips scheduled directly from a saved assignment", "kind": "effect", "better": "neither"},
-  {"path": "counters.town_recalls", "label": "AI towns recalled by a change in the workforce or a finished house or camp", "kind": "effect", "better": "neither"},
+  {"path": "counters.town_recalls", "label": "AI towns recalled by a free villager, a finished house or camp, or the wood for a building", "kind": "effect", "better": "neither"},
   {"path": "counters.field_rallies", "label": "Remote pursuits using the target ring without a second path search", "kind": "effect", "better": "neither"},
   {"path": "counters.commute_starts", "label": "Distant villager trips timed to an assigned site", "kind": "effect", "better": "neither"},
   {"path": "counters.commute_arrivals", "label": "Distant villagers arriving on their scheduled turn", "kind": "effect", "better": "neither"},

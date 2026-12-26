@@ -34,6 +34,17 @@ fn a_visit_whose_orders_were_all_refused_waits_for_its_turn() {
 fn a_visit_with_an_order_to_spare_leaves_nothing() {
     assert!(!comes_back(&[]));
     assert!(!comes_back(&[(Errand::Construct, true)]));
-    // The next foundation waits for the one it laid.
-    assert!(comes_back(&[(Errand::Build, true)]));
+    // The next foundation waits for the one it laid, not for the clock.
+    assert!(!comes_back(&[(Errand::Build, true)]));
+}
+
+/// The first of them that can be paid is reason enough to come.
+#[test]
+fn a_visit_remembers_the_cheapest_building_it_could_not_pay() {
+    let mut budget = Budget::default();
+    assert_eq!(budget.wood_for, None);
+    budget.lacks_wood(100);
+    budget.lacks_wood(25);
+    budget.lacks_wood(60);
+    assert_eq!(budget.wood_for, Some(25));
 }
