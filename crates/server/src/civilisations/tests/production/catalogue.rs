@@ -262,6 +262,7 @@ fn walk(civ: &Civilisation, rules: &CivilisationRules) {
                         })
                         .unwrap_or_else(|| panic!("no research for {label}"));
                     assert_eq!(row.required, Some(trigger), "{label}");
+                    check_rank_card(&bot, trigger, code, profile.line, &label);
                     let mask = trigger.bit();
                     for site in row.sites {
                         let gate = site.required.map_or(0, |tech| tech.bit());

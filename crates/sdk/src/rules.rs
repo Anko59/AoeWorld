@@ -22,15 +22,15 @@ fn stock(cost: sim::Stockpile) -> Stockpile {
 }
 
 pub(crate) fn native_building(kind: BuildingKind) -> sim::BuildingKind {
-    sim::BuildingKind::from_code(kind as u8).unwrap_or(sim::BuildingKind::TownCenter)
+    sim::BuildingKind::CODES[kind as usize]
 }
 
 fn native_unit(kind: UnitKind) -> sim::UnitKind {
-    sim::UnitKind::from_code(kind as u16).unwrap_or(sim::UnitKind::Villager)
+    sim::UnitKind::CODES[kind as usize]
 }
 
 fn public_unit(kind: sim::UnitKind) -> UnitKind {
-    UnitKind::from_code(kind as u16).unwrap_or(UnitKind::Villager)
+    UnitKind::CODES[kind as usize]
 }
 
 fn native_tech(tech: Tech) -> sim::Tech {
@@ -159,7 +159,7 @@ pub struct Technology {
     pub upgrades: Vec<UnitKind>,
     /// Unit identities requiring this technology to train.
     pub unlocks: Vec<UnitKind>,
-    /// Units directly affected by a scoped speed or hit-point bonus.
+    /// Units with a stat or price change from this technology.
     pub improves: Vec<UnitKind>,
     /// Improves resource collection, farms or villager carrying capacity.
     pub economic: bool,

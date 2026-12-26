@@ -209,3 +209,30 @@ fn the_same_command_code_can_have_a_different_research_in_another_era() {
     .unwrap();
     catalogue::walk_eras(&catalog);
 }
+
+fn check_rank_card(
+    bot: &aoe_sdk::rules::Civilisation,
+    trigger: Tech,
+    code: aoe_sdk::UnitKind,
+    line: aoe_sdk::UnitKind,
+    label: &str,
+) {
+    let card = bot
+        .technologies()
+        .iter()
+        .find(|card| card.tech as u8 == trigger as u8)
+        .unwrap_or_else(|| panic!("no SDK research for {label}"));
+    assert!(
+        card.unlocks.contains(&code),
+        "SDK unlock missing for {label}"
+    );
+    assert!(
+        card.upgrades.contains(&line),
+        "SDK upgrade missing for {label}"
+    );
+    assert_eq!(
+        card.upgrades.iter().filter(|&&kind| kind == line).count(),
+        1,
+        "duplicate SDK line for {label}"
+    );
+}

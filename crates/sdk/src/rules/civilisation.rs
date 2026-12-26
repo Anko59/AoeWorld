@@ -47,40 +47,6 @@ impl Civilisation {
         technologies.extend(rules.imported_technologies().filter_map(|(tech, row)| {
             let tech = Tech::from_code(tech as u8)?;
             let building = BuildingKind::from_code(row.site as u8)?;
-            let upgrades = row
-                .upgrades
-                .iter()
-                .map(|upgrade| {
-                    let unit = public_unit(upgrade.from);
-                    units.get(&unit).map_or(unit, |(profile, _)| profile.line)
-                })
-                .collect();
-            let unlocks = catalogue
-                .units()
-                .filter(|unit| {
-                    unit.required == Some(native_tech(tech))
-                        || unit
-                            .sites
-                            .iter()
-                            .any(|site| site.required == Some(native_tech(tech)))
-                })
-                .map(|unit| public_unit(unit.combat.kind))
-                .collect();
-            let mut improves: Vec<_> = catalogue
-                .units()
-                .filter(|unit| unit.effects.iter().any(|e| e.tech == native_tech(tech)))
-                .map(|unit| public_unit(unit.kind))
-                .collect();
-            let mut economic = false;
-            for target in rules.prices().targets_for(native_tech(tech)) {
-                match target {
-                    PriceTarget::Unit(kind) if !improves.contains(&public_unit(kind)) => {
-                        improves.push(public_unit(kind));
-                    }
-                    PriceTarget::Building(_) => economic = true,
-                    _ => {}
-                }
-            }
             Some(Technology {
                 tech,
                 building,
@@ -88,12 +54,13 @@ impl Civilisation {
                 prerequisite: None,
                 building_count: 0,
                 building_kinds: Vec::new(),
-                upgrades,
-                unlocks,
-                improves,
-                economic,
+                upgrades: Vec::new(),
+                unlocks: Vec::new(),
+                improves: Vec::new(),
+                economic: false,
             })
         }));
+        bind_technology_units(&rules, &units, &mut technologies);
         Self {
             rules,
             training,
@@ -269,6 +236,54 @@ fn native_stock(pile: Stockpile) -> sim::Stockpile {
         wood: pile.wood,
         gold: pile.gold,
         stone: pile.stone,
+    }
+}
+
+/// Fill all research cards from the playable roster. A card shared by
+/// several civilisations need not unlock the same ranks in each of them.
+fn bind_technology_units(
+    rules: &CivilisationRules,
+    units: &BTreeMap<UnitKind, (UnitProfile, [f64; 4])>,
+    cards: &mut [Technology],
+) {
+    let roster: Vec<_> = Catalogue(Some(rules)).units().collect();
+    let triggers = rules
+        .replacements()
+        .fold(0, |mask, step| mask | step.requirement.technologies);
+    for card in cards {
+        let tech = native_tech(card.tech);
+        let upgrades = !card.upgrades.is_empty() || triggers & tech.bit() != 0;
+        card.upgrades.clear();
+        card.unlocks.clear();
+        card.improves.retain(|kind| units.contains_key(kind));
+        for row in &roster {
+            let kind = public_unit(row.kind);
+            if upgrades && rules.upgrade_unit(row.kind, tech.bit()) != row.kind {
+                let line = units[&kind].0.line;
+                if !card.upgrades.contains(&line) {
+                    card.upgrades.push(line);
+                }
+            }
+            if row.required == Some(tech)
+                || row.sites.iter().any(|site| site.required == Some(tech))
+            {
+                card.unlocks.push(kind);
+            }
+            if row.effects.iter().any(|e| e.tech == tech) && !card.improves.contains(&kind) {
+                card.improves.push(kind);
+            }
+        }
+        for target in rules.prices().targets_for(tech) {
+            match target {
+                PriceTarget::Unit(kind) => {
+                    let unit = public_unit(kind);
+                    if units.contains_key(&unit) && !card.improves.contains(&unit) {
+                        card.improves.push(unit);
+                    }
+                }
+                PriceTarget::Building(_) => card.economic = true,
+            }
+        }
     }
 }
 
