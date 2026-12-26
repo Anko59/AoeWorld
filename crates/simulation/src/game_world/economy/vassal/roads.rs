@@ -3,11 +3,11 @@
 //! site laid on a tile that was built on since is refused at placement, and
 //! the next replan reads the world afresh.
 use super::plan::Site;
-use super::road_cache::{Memo, Store};
+use super::road_cache::{Memo, Steps, Store};
 use super::road_job::Network;
 use super::*;
 use aoe_core::BridgeSpan;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::ops::{Deref, DerefMut};
 pub(super) const TIER_GATE_ROAD: u8 = 5;
 const BRIDGE_SPACING: i32 = 30;
@@ -70,7 +70,7 @@ pub(super) struct Reads {
     passability: Store<TileCoord>,
     free_tiles: Store<TileCoord>,
     existing_tiles: Store<TileCoord>,
-    edges: Store<(TileCoord, TileCoord)>,
+    edges: Steps,
     bridge_ok: BTreeMap<(TileCoord, TileCoord), bool>,
 }
 
@@ -81,7 +81,7 @@ pub(super) struct View<'a> {
     passability: Memo<TileCoord>,
     free_tiles: Memo<TileCoord>,
     existing_tiles: Memo<TileCoord>,
-    edges: Memo<(TileCoord, TileCoord)>,
+    edges: RefCell<Steps>,
     bridge_ok: BTreeMap<(TileCoord, TileCoord), bool>,
 }
 impl Deref for View<'_> {
@@ -106,7 +106,7 @@ impl<'a> View<'a> {
             passability: Memo::lend(reads.passability),
             free_tiles: Memo::lend(reads.free_tiles),
             existing_tiles: Memo::lend(reads.existing_tiles),
-            edges: Memo::lend(reads.edges),
+            edges: RefCell::new(reads.edges),
             bridge_ok: reads.bridge_ok,
         }
     }
@@ -117,7 +117,7 @@ impl<'a> View<'a> {
             passability: self.passability.keep(),
             free_tiles: self.free_tiles.keep(),
             existing_tiles: self.existing_tiles.keep(),
-            edges: self.edges.keep(),
+            edges: self.edges.into_inner(),
             bridge_ok: self.bridge_ok,
         }
     }
@@ -131,7 +131,8 @@ impl<'a> View<'a> {
 
     pub(super) fn crossable(&self, from: TileCoord, to: TileCoord) -> bool {
         self.edges
-            .get((from, to), || self.w.road_ground_step(from, to))
+            .borrow_mut()
+            .get(from, [to], |t| self.w.road_ground_step(from, t))[0]
     }
 
     /// A blocked step can ask about the same building three times in a
@@ -197,10 +198,16 @@ impl<'a> View<'a> {
         let mut network: BTreeSet<TileCoord> = stack.iter().copied().collect();
         while let Some(tile) = stack.pop() {
             let span = self.fixed.get(&tile).map(|&(bank, _)| bank);
-            for next in [(0, -1), (-1, 0), (1, 0), (0, 1)]
+            let neighbours = [(0, -1), (-1, 0), (1, 0), (0, 1)]
+                .map(|(dx, dy)| TileCoord::new(tile.x + dx, tile.y + dy));
+            let open = self
+                .edges
+                .get_mut()
+                .get(tile, neighbours, |t| self.w.road_ground_step(tile, t));
+            for next in neighbours
                 .into_iter()
-                .map(|(dx, dy)| TileCoord::new(tile.x + dx, tile.y + dy))
-                .filter(|&next| self.crossable(tile, next))
+                .zip(open)
+                .filter_map(|(next, open)| open.then_some(next))
                 .chain(span)
             {
                 if !network.contains(&next) && joined(self, next) {
