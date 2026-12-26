@@ -228,6 +228,8 @@ pub(crate) struct Offices {
     /// Town Centers and Outposts funded, Vassals garrisoned and Steward training switched on by Governors.
     governor_acts: [u64; 5],
     alerts: Alerts,
+    /// What each Governor's work waits for. Told to the owner and read by nothing else.
+    waits: BTreeMap<OfficeId, governor::Waits>,
 }
 
 impl Offices {

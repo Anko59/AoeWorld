@@ -1,6 +1,6 @@
 use super::*;
 use crate::gameplay::{GovernorCommand, GovernorIntent, GovernorReport};
-use aoe_core::TileCoord;
+use aoe_core::{GovernorStop, ResourceKind, TileCoord};
 
 fn order(command: GovernorCommand) -> ClientMessage {
     ClientMessage::GovernorOrder {
@@ -59,6 +59,12 @@ fn a_governor_report_belongs_to_a_governor_and_stays_within_its_capacity() {
         ],
         castle: Some(EntityId(2)),
         income: [120, 80, 0, 10],
+        stops: [
+            Some(GovernorStop::QueueFull),
+            Some(GovernorStop::Kept(ResourceKind::Stone)),
+            None,
+            None,
+        ],
     };
     let mut b = GameplayBuildingState {
         id: EntityId(2),

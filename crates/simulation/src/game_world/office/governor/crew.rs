@@ -5,6 +5,8 @@ use aoe_core::TileRect;
 
 pub(super) struct Crew {
     workers: Vec<(bool, TileCoord, EntityId)>,
+    /// Ground around sites that none of them could reach.
+    cut_off: BTreeSet<(u32, u16)>,
 }
 
 impl GameWorld {
@@ -24,14 +26,17 @@ impl GameWorld {
             return;
         };
         let area = b.footprint;
-        if !self.office_danger_at(player, area.min)
-            && !self.foundation_has_blocker(id)
-            && let Some(builder) = self
-                .governor_crew(player, sites, area.min, &mut plan.work)
+        let resumed = if self.office_danger_at(player, area.min) {
+            Err(GovernorStop::Danger)
+        } else if self.foundation_has_blocker(id) {
+            Err(GovernorStop::Obstructed)
+        } else {
+            self.governor_crew(player, sites, area.min, &mut plan.work)
                 .builder(self, player, area, &mut plan.work)
-        {
-            plan.actions.push(Action::Resume(id, builder));
-        }
+                .map(|builder| Action::Resume(id, builder))
+                .ok_or(GovernorStop::NoBuilder)
+        };
+        plan.attempt(funds::site_of(b.kind), resumed);
     }
 
     pub(super) fn governor_turn(&self) -> usize {
@@ -74,7 +79,10 @@ impl GameWorld {
                 }
             }
         }
-        Crew { workers }
+        Crew {
+            workers,
+            cut_off: BTreeSet::new(),
+        }
     }
 }
 
@@ -92,6 +100,21 @@ impl Crew {
         work: &mut u64,
     ) -> Option<EntityId> {
         let bucket = aoe_map::LandBucket::for_radius(UnitKind::Villager.collision_radius())?;
+        // A site on ground already found out of reach is not asked about
+        // again. The next one can lie on the other side of the wall.
+        let (min, max) = (area.min, area.max);
+        let around: BTreeSet<_> = [
+            (min.x - 1, min.y - 1),
+            (max.x, min.y - 1),
+            (min.x - 1, max.y),
+            (max.x, max.y),
+        ]
+        .into_iter()
+        .filter_map(|(x, y)| world.land_ground(bucket, TileCoord::new(x, y)))
+        .collect();
+        if !around.is_empty() && around.is_subset(&self.cut_off) {
+            return None;
+        }
         // In open terrain the first candidate suffices. Group by land
         // component only after a failed route, and try the other shores.
         let key =
@@ -110,10 +133,14 @@ impl Crew {
         let mut blocked: BTreeSet<_> = ground(first).into_iter().collect();
         self.workers.sort_unstable_by_key(key);
         self.workers.dedup_by_key(|w| w.2);
-        self.workers.iter().find_map(|&(_, _, id)| {
+        let found = self.workers.iter().find_map(|&(_, _, id)| {
             *work += 1;
             (id != first && ground(id).is_none_or(|g| blocked.insert(g)) && reaches(id))
                 .then_some(id)
-        })
+        });
+        if found.is_none() {
+            self.cut_off.extend(around);
+        }
+        found
     }
 }

@@ -357,6 +357,7 @@ const kinds = [
   ["ProvinceUngoverned", "Important", "Governor", "No Governor holds it"],
   ["OrderDone", "Report", "General", "The army arrived"],
   ["OrderRefused", "Report", "General", "No path to the place"],
+  ["ManagerWaits", "Report", "Governor", "Not enough stone"],
 ] as const;
 
 async function feedFixture(page: Page) {

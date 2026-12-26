@@ -42,6 +42,8 @@ pub struct GovernorReport {
     pub castle: Option<EntityId>,
     /// Resources delivered inside the province in the last minute (food, wood, gold, stone).
     pub income: [u32; 4],
+    /// What the Governor's work waits for, one entry for each `GovernorWork`.
+    pub stops: aoe_core::GovernorStops,
 }
 
 /// Most towns of one province a Governor's card names.

@@ -26,21 +26,25 @@ impl GameWorld {
         office: &Office,
         province: u64,
         work: &mut u64,
-    ) -> Vec<(Watch, TileCoord)> {
+    ) -> (Vec<(Watch, TileCoord)>, bool) {
         let player = office.player;
         let atlas = &self.economy.provinces;
         let Some(land) = atlas.settlement(province) else {
-            return Vec::new();
+            return (Vec::new(), false);
         };
         let turn = self.governor_turn();
         let mut targets = Vec::new();
+        let mut unseen = false;
         let mut consider = |priority, at: TileCoord| {
             *work += 1;
             let unknown = match self.visibility(player, at) {
                 TileVisibility::Visible => return,
                 TileVisibility::Explored => false,
                 TileVisibility::Unexplored if self.explored_chunk_at(player, at) => true,
-                TileVisibility::Unexplored => return,
+                TileVisibility::Unexplored => {
+                    unseen = true;
+                    return;
+                }
             };
             targets.push((
                 unknown,
@@ -105,12 +109,13 @@ impl GameWorld {
         // Always try the highest priority target. If a river or an
         // occupation blocks it, rotate the remaining detailed probes.
         let (first, rest) = targets.split_at(targets.len().min(1));
-        first
+        let targets = first
             .iter()
             .chain(sample(rest, turn))
             .copied()
             .map(|(_, kind, _, y, x)| (kind, TileCoord::new(x, y)))
-            .collect()
+            .collect();
+        (targets, unseen)
     }
 
     pub(super) fn watch_province(
@@ -138,15 +143,20 @@ impl GameWorld {
                 return;
             }
         }
-        if !self.can_found(player, POST) {
-            return;
-        }
-        let targets = self.dark_ground(office, province, &mut plan.work);
+        let (targets, unseen) = self.dark_ground(office, province, &mut plan.work);
         let Some(&(_, first)) = targets.first() else {
+            if unseen {
+                plan.stop(GovernorWork::Outpost, GovernorStop::Unexplored);
+            }
             return;
         };
+        if let Err(stop) = self.can_found(player, POST) {
+            plan.stop(GovernorWork::Outpost, stop);
+            return;
+        }
         let mut crew = self.governor_crew(player, sites, first, &mut plan.work);
         if crew.is_empty() {
+            plan.stop(GovernorWork::Outpost, GovernorStop::NoBuilder);
             return;
         }
         let Some(state) = self.player_economy(player) else {
@@ -155,6 +165,7 @@ impl GameWorld {
         let (_, base) = self.building_age_stats(player, POST, state.age);
         let sight = i32::from(self.team_building_sight(player, POST, base));
         let turn = self.governor_turn();
+        let mut stop = GovernorStop::NoGround;
         for (priority, at) in targets {
             // Search beside a road or pass too. On the frontier the
             // Outpost must stand on known ground and see the dark tile.
@@ -164,20 +175,19 @@ impl GameWorld {
                 .chain(adjacent)
                 .chain(site::around(at, turn).skip(1))
                 .filter(|&tile| priority != Watch::Approach || distance(tile, at) >= 4 * 4);
-            let Some(area) = spot
-                .filter(|&tile| distance(tile, at) <= sight * sight)
-                .find_map(|tile| {
-                    plan.work += 1;
-                    self.governor_site(player, province, POST, tile)
-                })
-            else {
-                continue;
-            };
-            if let Some(id) = crew.builder(self, player, area, &mut plan.work) {
-                plan.actions
-                    .push(Action::Build(POST, area.min, Some(id), false));
-                return;
+            for tile in spot.filter(|&tile| distance(tile, at) <= sight * sight) {
+                plan.work += 1;
+                let Some(area) = self.governor_site(player, province, POST, tile) else {
+                    continue;
+                };
+                if let Some(id) = crew.builder(self, player, area, &mut plan.work) {
+                    plan.actions
+                        .push(Action::Build(POST, area.min, Some(id), false));
+                    return;
+                }
+                stop = GovernorStop::NoBuilder;
             }
         }
+        plan.stop(GovernorWork::Outpost, stop);
     }
 }

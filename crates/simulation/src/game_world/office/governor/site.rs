@@ -67,22 +67,34 @@ impl GameWorld {
         province: u64,
         towns: &[TileCoord],
         work: &mut u64,
-    ) -> (Vec<TileCoord>, usize) {
+    ) -> Result<(Vec<TileCoord>, usize), GovernorStop> {
         let Some(land) = self.economy.provinces.settlement(province) else {
-            return (Vec::new(), 0);
+            return Err(GovernorStop::NoGround);
         };
         let radius = crate::STEWARD_RULES.radius_tiles;
         let mut holes = Vec::new();
         let mut known = Vec::new();
+        let mut unseen = false;
         for &at in &land.centres {
             *work += 1;
             let gap = separation(at, towns);
             if gap >= radius * radius {
                 holes.push(at);
             }
-            if gap >= (SPACING - CHUNK_TILES).pow(2) && self.explored_chunk_at(player, at) {
-                known.push((at, gap));
+            if gap >= (SPACING - CHUNK_TILES).pow(2) {
+                if self.explored_chunk_at(player, at) {
+                    known.push((at, gap));
+                } else {
+                    unseen = true;
+                }
             }
+        }
+        if known.is_empty() && !towns.is_empty() {
+            return Err(if unseen {
+                GovernorStop::Unexplored
+            } else {
+                GovernorStop::NoGround
+            });
         }
         // Spread the detailed survey over visits for large or blocked
         // provinces. No part of the province falls out of the rotation.
@@ -102,7 +114,7 @@ impl GameWorld {
             .into_iter()
             .map(|(_, _, y, x)| TileCoord::new(x, y))
             .collect();
-        (anchors, turn / waves)
+        Ok((anchors, turn / waves))
     }
 
     pub(super) fn town_site(
@@ -112,13 +124,13 @@ impl GameWorld {
         sites: &Sites,
         order: Option<TileCoord>,
         work: &mut u64,
-    ) -> Option<Action> {
+    ) -> Result<Action, GovernorStop> {
         let player = office.player;
         let kind = BuildingKind::TownCenter;
         let towns: Vec<_> = sites.towns.iter().map(|t| t.at).collect();
         let (mut anchors, sweep) = match order {
             Some(at) => (vec![at], self.governor_turn()),
-            None => self.town_anchors(player, province, &towns, work),
+            None => self.town_anchors(player, province, &towns, work)?,
         };
         if towns.is_empty() && order.is_none() {
             anchors.insert(
@@ -129,28 +141,29 @@ impl GameWorld {
                     .unwrap_or(office.territory.seat),
             );
         }
-        let mut crew = self.governor_crew(player, sites, *anchors.first()?, work);
+        let first = *anchors.first().ok_or(GovernorStop::NoGround)?;
+        let mut crew = self.governor_crew(player, sites, first, work);
         if crew.is_empty() && order.is_none() {
-            return None;
+            return Err(GovernorStop::NoBuilder);
         }
-        for near in anchors {
-            let Some(area) = around(near, sweep).find_map(|at| {
-                *work += 1;
-                if order.is_none() && separation(at, &towns) < SPACING * SPACING {
-                    return None;
-                }
-                self.governor_site(player, province, kind, at)
-            }) else {
+        let mut stop = GovernorStop::NoGround;
+        for at in anchors.into_iter().flat_map(|near| around(near, sweep)) {
+            *work += 1;
+            if order.is_none() && separation(at, &towns) < SPACING * SPACING {
+                continue;
+            }
+            let Some(area) = self.governor_site(player, province, kind, at) else {
                 continue;
             };
             // Only a direct order may fall back on ordinary local dispatch.
             if crew.is_empty() {
-                return Some(Action::Build(kind, area.min, None, true));
+                return Ok(Action::Build(kind, area.min, None, true));
             }
             if let Some(id) = crew.builder(self, player, area, work) {
-                return Some(Action::Build(kind, area.min, Some(id), order.is_some()));
+                return Ok(Action::Build(kind, area.min, Some(id), order.is_some()));
             }
+            stop = GovernorStop::NoBuilder;
         }
-        None
+        Err(stop)
     }
 }

@@ -10,6 +10,7 @@ const ROLES = ['Infantry', 'Archers', 'Cavalry', 'Siege', 'Scouts'];
 const waits = ['Training villagers', 'Census busy', 'At capacity', 'No Town Center', 'Food shortage', 'Housing shortage'];
 
 export function governorManager(data, label = '') {
+  const report = data.waits?.join(' · ') || label;
   const seated = data.towns.filter(town => town.seated);
   const villagers = seated.reduce((sum, town) => sum + (town.managed ?? 0), 0);
   const first = data.towns[0];
@@ -24,7 +25,7 @@ export function governorManager(data, label = '') {
     headcount: plural(villagers, 'villager') + (partial ? ' shown' : ''),
     limit: `${plural(data.stewards, 'Steward')} · ${plural(data.vassals, 'Vassal')} · ${plural(data.capacity, 'district')}`,
     order: { text: data.order || 'own judgement', held: data.held, source: data.held || !data.order || data.order === 'own judgement' ? '' : 'from the King' },
-    report: label ? { text: label } : null,
+    report: report ? { text: report } : null,
     under, go: first ? { building: first.id } : undefined,
   };
 }

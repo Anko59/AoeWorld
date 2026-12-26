@@ -13,6 +13,7 @@ pub struct GovernorStatus {
     pub towns: [Option<EntityId>; GOVERNOR_TOWNS],
     pub castle: Option<EntityId>,
     pub income: [u32; 4],
+    pub stops: GovernorStops,
 }
 
 impl GameWorld {
@@ -66,6 +67,7 @@ impl GameWorld {
             intent: office.intent(now),
             held_by_king: office.direct_intent(now).is_some(),
             report: office.last_report.clone(),
+            stops: self.economy.offices.governor_stops(office.id),
         })
     }
 
@@ -83,6 +85,7 @@ impl GameWorld {
             towns: card.towns,
             castle: card.castle,
             income: card.income,
+            stops: card.stops,
             intent: card.intent.and_then(|intent| match intent.goal {
                 Goal::Governor(goal) => Some((goal, intent.at)),
                 _ => None,

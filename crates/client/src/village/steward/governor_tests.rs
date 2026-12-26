@@ -13,6 +13,7 @@ fn report(stewards: u8) -> GovernorReport {
         towns: [None; aoe_protocol::GOVERNOR_TOWNS],
         castle: None,
         income: [0; 4],
+        stops: Default::default(),
     }
 }
 

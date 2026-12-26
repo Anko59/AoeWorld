@@ -2,6 +2,7 @@
 //! Ordinary queues and placed foundations have already been paid for.
 use super::*;
 use crate::Stockpile;
+use aoe_core::ResourceKind;
 
 impl Office {
     fn bill(&self) -> Option<Intent> {
@@ -111,28 +112,129 @@ impl GameWorld {
         free
     }
 
+    /// What `cost` lacks: money the realm has not got, or money kept for earlier bills.
+    fn purse_stop(&self, player: PlayerId, cost: Stockpile) -> Result<(), GovernorStop> {
+        let have = self
+            .player_economy(player)
+            .map(|p| p.stockpile)
+            .unwrap_or_default();
+        if let Some(kind) = lacks(have, cost) {
+            return Err(GovernorStop::Short(kind));
+        }
+        lacks(self.governor_funds(player), cost)
+            .map_or(Ok(()), |kind| Err(GovernorStop::Kept(kind)))
+    }
+
+    fn appointment(&self, player: PlayerId, kind: UnitKind) -> Result<Stockpile, GovernorStop> {
+        self.player_unit_training(player, kind)
+            .map(|training| training.cost.into())
+            .ok_or(GovernorStop::Locked)
+    }
+
     /// Recheck live funds in office order. The stockpile the worker saw
     /// can already have paid another province's bill on this same tick.
-    pub(super) fn governor_can_pay(&self, player: PlayerId, action: &Action) -> bool {
-        let training = |kind| self.player_unit_training(player, kind).map(|t| t.cost);
+    pub(super) fn governor_can_pay(
+        &self,
+        player: PlayerId,
+        action: &Action,
+    ) -> Result<(), (GovernorWork, GovernorStop)> {
         match *action {
-            Action::Train(_, kind, false) => training(kind).is_some_and(|cost| {
-                Self::pay_production_cost(&mut self.governor_funds(player), cost).is_ok()
-            }),
-            Action::Build(kind, _, _, false) => self.can_found(player, kind),
-            _ => true,
+            Action::Train(_, kind, false) => self
+                .appointment(player, kind)
+                .and_then(|cost| self.purse_stop(player, cost))
+                .map_err(|stop| (work_of(kind), stop)),
+            Action::Build(kind, _, _, false) => self
+                .can_found(player, kind)
+                .map_err(|stop| (site_of(kind), stop)),
+            _ => Ok(()),
         }
     }
 
-    pub(super) fn can_found(&self, player: PlayerId, kind: BuildingKind) -> bool {
-        let Ok(cost) = self.check_buildable(player, kind, 1) else {
-            return false;
-        };
-        let mut free = self.governor_funds(player);
-        Self::pay_production_cost(&mut free, cost.into()).is_ok()
-            && (kind != BuildingKind::TownCenter
-                || self
-                    .player_unit_training(player, UnitKind::Steward)
-                    .is_some_and(|s| Self::pay_production_cost(&mut free, s.cost).is_ok()))
+    pub(super) fn can_found(
+        &self,
+        player: PlayerId,
+        kind: BuildingKind,
+    ) -> Result<(), GovernorStop> {
+        let mut cost = self
+            .check_buildable(player, kind, 1)
+            .map_err(|_| GovernorStop::Locked)?;
+        if kind == BuildingKind::TownCenter {
+            let steward = self.appointment(player, UnitKind::Steward)?;
+            cost = Stockpile {
+                food: cost.food.saturating_add(steward.food),
+                wood: cost.wood.saturating_add(steward.wood),
+                gold: cost.gold.saturating_add(steward.gold),
+                stone: cost.stone.saturating_add(steward.stone),
+            };
+        }
+        self.purse_stop(player, cost)
     }
+
+    pub(super) fn training_stop(
+        &self,
+        player: PlayerId,
+        kind: UnitKind,
+        error: EconomyError,
+    ) -> (GovernorWork, GovernorStop) {
+        let short = || {
+            let paid = self.appointment(player, kind);
+            paid.and_then(|cost| self.purse_stop(player, cost)).err()
+        };
+        let stop = match error {
+            EconomyError::TrainingQueueFull | EconomyError::GarrisonFull => GovernorStop::QueueFull,
+            EconomyError::PopulationCap => GovernorStop::Population,
+            // Food also runs short while the realm cannot feed the people it has.
+            EconomyError::InsufficientFood => {
+                short().unwrap_or(GovernorStop::Short(ResourceKind::Food))
+            }
+            EconomyError::InsufficientResources => short().unwrap_or(GovernorStop::Locked),
+            _ => GovernorStop::Locked,
+        };
+        (work_of(kind), stop)
+    }
+
+    pub(super) fn building_stop(
+        &self,
+        player: PlayerId,
+        kind: BuildingKind,
+        error: EconomyError,
+    ) -> (GovernorWork, GovernorStop) {
+        let cost = self.check_buildable(player, kind, 1);
+        let stop = match (error, cost) {
+            (_, Err(_)) => GovernorStop::Locked,
+            (EconomyError::InsufficientFood | EconomyError::InsufficientResources, Ok(cost)) => {
+                let paid = self.purse_stop(player, cost);
+                paid.err().unwrap_or(GovernorStop::NoGround)
+            }
+            _ => GovernorStop::NoGround,
+        };
+        (site_of(kind), stop)
+    }
+}
+
+fn work_of(kind: UnitKind) -> GovernorWork {
+    if kind == UnitKind::Vassal {
+        GovernorWork::Vassal
+    } else {
+        GovernorWork::Steward
+    }
+}
+
+pub(super) fn site_of(kind: BuildingKind) -> GovernorWork {
+    if kind == BuildingKind::Outpost {
+        GovernorWork::Outpost
+    } else {
+        GovernorWork::TownCenter
+    }
+}
+
+fn lacks(have: Stockpile, cost: Stockpile) -> Option<ResourceKind> {
+    [
+        (have.food, cost.food, ResourceKind::Food),
+        (have.wood, cost.wood, ResourceKind::Wood),
+        (have.gold, cost.gold, ResourceKind::Gold),
+        (have.stone, cost.stone, ResourceKind::Stone),
+    ]
+    .into_iter()
+    .find_map(|(have, cost, kind)| (have < cost).then_some(kind))
 }

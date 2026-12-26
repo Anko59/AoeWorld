@@ -80,7 +80,8 @@ export function provinceMarkup(data) {
   const chips = `<span class="chip ord">${order}${data.held ? ' · held by the King' : ''}</span>`
     + others(unlisted, 'Steward') + others(data.vassals - (data.vassal?.seated || data.vassal?.training ? 1 : 0), 'Vassal')
     + (needs ? `<span class="chip warn" id="province-needs">${needs} ungoverned ${needs === 1 ? 'need' : 'needs'}</span>` : '')
-    + `<span class="chip">${income(data.income)} / min</span>`;
+    + `<span class="chip">${income(data.income)} / min</span>`
+    + (data.waits ?? []).map(line => `<span class="chip warn wait">${escapeMarkup(line)}</span>`).join('');
   // A Castle outside the current view can be absent while the province
   // reports its Vassals. Avoid a contradictory vacancy in either tab.
   const showCastle = data.vassal || !data.vassals;

@@ -21,6 +21,7 @@ fn occupant(id: u32, kind: UnitKind) -> GarrisonUnitState {
             towns: [None; GOVERNOR_TOWNS],
             castle: None,
             income: [90, 80, 70, 60],
+            stops: Default::default(),
         }),
     }
 }

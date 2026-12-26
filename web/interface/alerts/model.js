@@ -8,6 +8,7 @@ export const FADE_MS = 20_000;  // a slip that is not urgent goes after this
 const TOPICS = {
   ManagerAttacked: 'army', ManagerKilled: 'army', TownLost: 'towns',
   ProvinceUngoverned: 'towns', OrderDone: 'system', OrderRefused: 'system',
+  ManagerWaits: 'towns',
 };
 const SEATS = ['Chancellor', 'Marshal', 'Admiral', 'Spymaster', 'HighChaplain', 'MasterOfCoin'];
 
@@ -18,6 +19,7 @@ export function title(alert, roleName = alert.role ?? 'Army') {
     ManagerAttacked: `${roleName} attacked`, ManagerKilled: `${roleName} killed`,
     TownLost: 'Town Center lost', ProvinceUngoverned: 'Province ungoverned',
     OrderDone: 'Order done', OrderRefused: 'Order refused',
+    ManagerWaits: `${roleName} waits`,
   }[alert.kind] ?? alert.kind;
 }
 

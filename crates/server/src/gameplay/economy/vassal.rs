@@ -103,6 +103,7 @@ pub(super) fn wire_governor(g: aoe_simulation::GovernorStatus) -> aoe_protocol::
         towns: g.towns,
         castle: g.castle,
         income: g.income,
+        stops: g.stops,
         intent: g.intent.map(|(goal, at)| match goal {
             G::Focus(weights) => I::Focus(weights),
             G::FoundTown => I::FoundTown(at),

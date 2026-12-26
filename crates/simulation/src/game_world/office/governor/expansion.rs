@@ -88,6 +88,9 @@ impl GameWorld {
                     )
                 })
             else {
+                if missing == 0 {
+                    plan.stop(GovernorWork::Steward, GovernorStop::NoTownCenter);
+                }
                 break;
             };
             if gap >= SPACING * SPACING {
@@ -97,20 +100,27 @@ impl GameWorld {
             if town.complete && town.can_train {
                 plan.actions
                     .push(Action::Train(town.id, UnitKind::Steward, false));
+            } else if town.complete {
+                plan.stop(GovernorWork::Steward, GovernorStop::QueueFull);
             }
         }
         plan.report.needs = staff.saturating_sub(plan.report.working as usize) as u32;
         if let Some(town) = sites.towns.iter().find(|t| !t.complete) {
             self.resume_provincial_work(office.player, sites, town.id, plan);
-        } else if missing > 0
-            && self.can_found(office.player, BuildingKind::TownCenter)
-            && let Some(action) = self.town_site(office, province, sites, None, &mut plan.work)
-        {
-            plan.actions.push(action);
+        } else if missing > 0 {
+            let site = self
+                .can_found(office.player, BuildingKind::TownCenter)
+                .and_then(|()| self.town_site(office, province, sites, None, &mut plan.work));
+            plan.attempt(GovernorWork::TownCenter, site);
         }
         // A pair of districts supports a Vassal. Fill the Castle furthest
         // from existing works first, including those already on their way.
-        if usize::from(sites.vassals) < target / 2 && sites.towns.iter().any(|t| t.complete) {
+        if usize::from(sites.vassals) >= target / 2 {
+            return;
+        }
+        if !sites.towns.iter().any(|t| t.complete) {
+            plan.stop(GovernorWork::Vassal, GovernorStop::NoTownCenter);
+        } else {
             let staffed: Vec<_> = sites
                 .castles
                 .iter()
@@ -130,6 +140,10 @@ impl GameWorld {
                         .actions
                         .push(Action::Train(castle.id, UnitKind::Vassal, false)),
                 }
+            } else if sites.castles.iter().any(|c| !c.reserved) {
+                plan.stop(GovernorWork::Vassal, GovernorStop::QueueFull);
+            } else {
+                plan.stop(GovernorWork::Vassal, GovernorStop::NoCastle);
             }
         }
     }

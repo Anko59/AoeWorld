@@ -115,6 +115,11 @@ borders and then interior gaps. A site must be explored, even when its sight wil
 The Governor sends a new worker if an unfinished Outpost loses its builder. Ordinary vision decides when the
 ground needs watching again. Roads, chunks and the pool of available workers are sampled in rotation.
 
+**A Governor never stops in silence.** Each visit notes why a Steward, a Town Center, a Vassal or an Outpost could
+not be ordered: a resource short or kept for an earlier bill, an age, houses, a full queue, no Castle or Town Center,
+unexplored, blocked or dangerous ground, no villager in reach. The board lists every reason. The messages tell of the
+Governor's own work after a minute of waiting, at most once in ten minutes, and of a royal order at once.
+
 **Succession.** None automatic. A manager's death leaves its office vacant; its crew or subordinates keep their last
 orders, which makes killing commanders matter. The player trains a new holder, which takes the vacant office.
 

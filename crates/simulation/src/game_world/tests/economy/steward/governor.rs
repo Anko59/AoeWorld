@@ -312,6 +312,7 @@ mod acts;
 mod alerts;
 mod coverage;
 mod settlement;
+mod stops;
 mod watch;
 
 #[test]

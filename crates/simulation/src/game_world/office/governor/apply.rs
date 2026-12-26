@@ -6,6 +6,7 @@ impl GameWorld {
     /// and nobody else would turn it on again.
     pub(super) fn governor_lost(&mut self, id: OfficeId) {
         self.notify_holder_lost(id);
+        self.economy.offices.forget_waits(id);
         let Some((player, Some(province))) =
             self.office(id).map(|o| (o.player, o.territory.province))
         else {
@@ -31,26 +32,28 @@ impl GameWorld {
         }
     }
 
-    pub(super) fn apply_governor_action(&mut self, id: OfficeId, player: PlayerId, action: Action) {
-        if !self.governor_can_pay(player, &action) {
-            return;
-        }
+    /// `Err` names the work that waits and what for.
+    pub(super) fn apply_governor_action(
+        &mut self,
+        id: OfficeId,
+        player: PlayerId,
+        action: Action,
+    ) -> Result<(), (GovernorWork, GovernorStop)> {
+        self.governor_can_pay(player, &action)?;
         match action {
-            Action::Train(site, kind, order) => match self.issue_train(player, site, kind) {
-                Ok(_) if order => {
-                    self.alert_governor_order(id, None);
+            Action::Train(site, kind, order) => {
+                self.issue_train(player, site, kind)
+                    .map_err(|error| self.training_stop(player, kind, error))?;
+                if order {
+                    self.alert_governor_done(id);
                     self.economy.offices.clear_intent(id);
                 }
-                Err(error) if order => self.alert_governor_order(id, Some(error)),
-                _ => {}
-            },
+            }
             Action::Build(kind, at, builder, order) => {
                 // Two Governors can choose the same worker on a shared phase.
-                if builder.is_none_or(|id| !self.economy.builders.contains_key(&id))
-                    && self
-                        .issue_build(player, builder.as_slice(), kind, at, false)
-                        .is_ok()
-                {
+                if builder.is_none_or(|id| !self.economy.builders.contains_key(&id)) {
+                    self.issue_build(player, builder.as_slice(), kind, at, false)
+                        .map_err(|error| self.building_stop(player, kind, error))?;
                     self.economy
                         .offices
                         .governor_acted(if kind == BuildingKind::Outpost {
@@ -61,7 +64,7 @@ impl GameWorld {
                     // The site may lie too far from the owner's click to be found again: the
                     // order is done with the foundation, or the next visit would lay another.
                     if order {
-                        self.alert_governor_order(id, None);
+                        self.alert_governor_done(id);
                         self.economy.offices.clear_intent(id);
                     }
                 }
@@ -104,9 +107,10 @@ impl GameWorld {
                 self.set_steward_weights(player, steward, weights);
             }
             Action::Finish => {
-                self.alert_governor_order(id, None);
+                self.alert_governor_done(id);
                 self.economy.offices.clear_intent(id);
             }
         }
+        Ok(())
     }
 }

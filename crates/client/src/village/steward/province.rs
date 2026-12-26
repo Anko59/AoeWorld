@@ -103,8 +103,11 @@ pub(super) fn describe(
         .and_then(find)
         .filter(|b| b.kind == BuildingKind::Castle)
         .map_or_else(|| "null".into(), vassal);
+    let waits: Vec<_> = aoe_core::governor_waits(&report.stops)
+        .map(|line| quote(&line))
+        .collect();
     format!(
-        "{{\"province\":{},\"order\":{},\"held\":{},\"capacity\":{},\"stewards\":{},\"vassals\":{},\"income\":{:?},\"towns\":[{}],\"vassal\":{castle}}}",
+        "{{\"province\":{},\"order\":{},\"held\":{},\"capacity\":{},\"stewards\":{},\"vassals\":{},\"income\":{:?},\"waits\":[{}],\"towns\":[{}],\"vassal\":{castle}}}",
         report.province,
         quote(order),
         report.held_by_king,
@@ -112,6 +115,7 @@ pub(super) fn describe(
         report.stewards,
         report.vassals,
         report.income,
+        waits.join(","),
         towns.join(","),
     )
 }

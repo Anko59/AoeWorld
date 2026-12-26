@@ -323,6 +323,21 @@ test("a Governor with 4 Stewards shows 4 filled seats and 2 vacant ones", async 
   ]);
 });
 
+test("a Governor whose work waits says for what on its board", async ({
+  page,
+}) => {
+  const card = JSON.parse(province([town(1)])) as Record<string, unknown>;
+  card.waits = [
+    "Cannot build a Town Center: not enough stone",
+    "Cannot train a Vassal: no finished Castle is free for one",
+  ];
+  await show(page, JSON.stringify(card));
+  await page.locator("#tab-overview").click();
+  await expect(page.locator("#province-head .wait")).toHaveText(
+    card.waits as string[],
+  );
+});
+
 test("managers beyond the named towns count toward the Governor’s target", async ({
   page,
 }) => {
