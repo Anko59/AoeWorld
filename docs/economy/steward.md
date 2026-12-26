@@ -68,15 +68,21 @@ plus queued training fills the player's space, including when its workers are
 already busy.
 
 **Towns nobody watches.** With no player looking, an AI town's full visit comes
-every 25 to 35 seconds instead of every three. It comes after three seconds when
-the last one laid a foundation or ran out of orders for work that waits, and at
-once when a house or a drop-off is finished, because the next one waited for it.
+every 25 to 35 seconds instead of every three. What the town waits for brings the
+next one forward: a finished house or drop-off, a villager without work, or enough
+wood in store for a building it wanted and could not pay. It also comes after three
+seconds when the last one gave its two orders and left more work waiting, but not when
+the game refused every one of them: it would refuse them again.
 
 **Containment.** A Steward only gives a villager a job (resource, Farm, foundation,
 new building site, replacement target) when a walk exists that stays inside its
 own territory. Static ground (water, cliffs, bridges) of the territory is labelled
 into components once per territory or bridge change; each check is a few array
 reads, never a route search. A villager with no reachable work stays Idle.
+Towns nobody watches keep no such labels. There a visit asks the land itself, once for
+each two pieces of ground, before it orders a building or a field; it used to send
+the order and have it refused at every place it tried. When the population limit asks
+for a house, a villager who can walk to the Town Center builds it, not one shut in.
 Ships are not restricted.
 
 **Stalls.** An active Steward samples managed villagers and ships once per

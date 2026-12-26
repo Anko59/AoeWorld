@@ -158,11 +158,11 @@ impl GameWorld {
             }) {
                 continue;
             }
-            if !budget.support_wanted()
-                || self.steward_build_near(worker, BuildingKind::LumberCamp, tile, s, budget, work)
-            {
+            // The next cutters without a camp may stand elsewhere.
+            if !budget.support_wanted() {
                 break;
             }
+            self.steward_build_near(worker, BuildingKind::LumberCamp, tile, s, budget, work);
         }
     }
 }

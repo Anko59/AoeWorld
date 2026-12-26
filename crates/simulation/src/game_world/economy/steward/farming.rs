@@ -86,7 +86,7 @@ impl GameWorld {
         if let Some(home) = self.economy.steward_homes.get_mut(&s.steward) {
             home.repair_sites.retain(|farm, _| retained.contains(farm));
         }
-        let idle_builders: Vec<_> = if targets.is_empty() {
+        let mut idle_builders: Vec<_> = if targets.is_empty() {
             Vec::new()
         } else {
             s.units
@@ -122,7 +122,7 @@ impl GameWorld {
             if self.steward_mill_for_farm(builder, FarmRepairSite { farm, near }, s, budget, work) {
                 self.claim_steward_worker(s.steward, builder, ResourceKind::Food);
                 changed.push(builder);
-                break;
+                idle_builders.retain(|&(id, _)| id != builder);
             }
         }
     }
@@ -167,25 +167,23 @@ impl GameWorld {
                     && !self.farm_kept(b.id, worker)
                     && s.avoid
                         .is_none_or(|a| !a.avoid_tile.is_some_and(|t| b.footprint.contains(t)))
-                    && s.home.connects(from, b.footprint)
             })
             .map(|b| {
                 (
                     super::super::dropoff::ring_distance(b.footprint, from),
                     b.id,
-                    b.footprint.min,
+                    b.footprint,
                 )
             })
             .collect();
-        farms.sort_unstable_by_key(|b| (b.0, b.1));
-        farms.truncate(8);
-        farms.sort_by_key(|b| (self.steward_crosses_water(from, b.2), b.0, b.1));
-        for (_, farm, _) in farms {
-            if budget.order(
-                work,
-                Errand::Farm,
-                self.issue_farm(s.player, worker, farm).is_ok(),
-            ) {
+        farms.sort_by_cached_key(|b| (self.steward_crosses_water(from, b.2.min), b.0, b.1));
+        for (_, farm, rect) in farms {
+            if !self.steward_can_walk(worker, rect, &s.home, &mut s.no_way) {
+                continue;
+            }
+            let sent = self.issue_farm(s.player, worker, farm);
+            work.farmed(&sent);
+            if budget.order(work, Errand::Farm, sent.is_ok()) {
                 return true;
             }
         }
