@@ -152,18 +152,18 @@ class Service:
 
     def halt(self, keep=False):
         """Give the processors back at once. In a pause, `keep`, league games freeze and go on after it; the cheapest to
-        play again is given up while others have less than 5 GB of memory. All else is played again later; mutators keep
-        thinking but get no games, and their clock stops."""
-        kept = [entry for entry in self.games if keep and entry[0].spec["purpose"] == "league"]
-        if kept and free_memory() < MIN_FREE_MB["extra"]:
-            self.give_up(kept, "memory is short in the pause")
-        for entry in self.games + self.builds:
-            if entry not in kept:
-                self.drop(entry[0])
+        play again is given up while others have less than 5 GB of memory, one of 50 realms only under 3 GB: it holds half a
+        GB. All else is played again later; mutators keep thinking but get no games, and their clock stops."""
+        kept, free = [entry for entry in self.games if keep and entry[0].spec["purpose"] == "league"], free_memory()
+        spare = [entry for entry in kept if free < MIN_FREE_MB["frozen"] or entry[0].spec["stage"] != "ffa50"]
+        if spare and free < MIN_FREE_MB["extra"]:
+            self.give_up(spare, "memory is short in the pause")
+        kept = [entry for entry in kept if entry in self.games]
+        for entry in [entry for entry in self.games + self.builds if entry not in kept]:
+            self.drop(entry[0])
         self.games, self.builds = kept, []
-        for game, _ in kept:
-            if not game.frozen:
-                game.freeze()
+        for game in [game for game, _ in kept if not game.frozen]:
+            game.freeze()
         for mutator in self.mutators:
             mutator.waited += 1
 

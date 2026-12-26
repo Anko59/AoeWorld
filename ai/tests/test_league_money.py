@@ -154,8 +154,15 @@ def test_a_pause_freezes_league_games_and_gives_them_up_only_for_memory(monkeypa
     clock[0] += 60
     room.halt(keep=True)
     assert dropped[3:] == [one] and [game for game, _ in room.games] == [big], "one of fifty realms last, however young"
+    clock[0] += 60
+    room.halt(keep=True)
+    assert [game for game, _ in room.games] == [big], "it waits: thrown away in every pause, it would never end"
+    free[0] = 2900
+    room.halt(keep=True)
+    assert dropped[4:] == [big] and not room.games
+    room.games = [(big, None)]
     room.halt()
-    assert not room.games and dropped[4:] == [big], "a stop ends all"
+    assert not room.games and dropped[5:] == [big], "a stop ends all"
 
 
 def test_no_game_of_fifty_starts_while_it_would_not_reach_its_end(monkeypatch):

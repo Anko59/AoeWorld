@@ -21,7 +21,7 @@ background service uses:
 | `start` | runs it in the background, also after a crash or the next login |
 | `status`, `table` | every mutator, candidate, game and cost now; all rated AIs, best first, with their best, typical and worst start |
 | `final N` | the N best AIs and today's play every second ranked game, until it is clear who is the strongest |
-| `pause`, `resume` | freezes the league games at once, ends all else and starts nothing; goes on. While less than 5 GB of memory is free in a pause, the frozen games are given up one by one: the ones that ran shortest first, one of 50 realms last |
+| `pause`, `resume` | freezes the league games at once, ends all else and starts nothing; goes on. While less than 5 GB of memory is free in a pause, the frozen games are given up one by one: the ones that ran shortest first, one of 50 realms only when less than 3 GB is free |
 | `stop` | ends it for good |
 | `set leave=7500` | somebody needs that many MB: all games and builds are given up as soon as less is free, and nothing starts until `leave=0` |
 | `set workers=6 beside=2 mutators=3 minutes=60 plays=12` | games at once, games at once while a game server runs on the machine, mutators at once, their time and practice games |
