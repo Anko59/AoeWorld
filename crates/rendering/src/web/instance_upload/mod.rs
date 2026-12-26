@@ -4,6 +4,18 @@ use std::ops::Range;
 
 const STRIDE: usize = std::mem::size_of::<Sprite>();
 
+const _: () = assert!(STRIDE.is_multiple_of(size_of::<u64>()));
+
+/// Whether two packets are equal, eight bytes at a time: every packet in view
+/// is compared in every frame.
+fn same(new: &[u8], old: &[u8]) -> bool {
+    let (new, old) = (new.as_chunks::<8>().0, old.as_chunks::<8>().0);
+    let differ = |all, (new, old): (&[u8; 8], &[u8; 8])| {
+        all | (u64::from_ne_bytes(*new) ^ u64::from_ne_bytes(*old))
+    };
+    new.iter().zip(old).fold(0, differ) == 0
+}
+
 /// Callers enforce their existing 64 MiB packet bound before visiting this cache.
 /// Keep bytes, rather than float equality or a collision-prone content hash.
 #[derive(Default)]
@@ -17,7 +29,7 @@ impl InstanceUpload {
         let start = bytes
             .chunks_exact(STRIDE)
             .zip(self.previous.chunks_exact(STRIDE))
-            .position(|(new, old)| new != old)
+            .position(|(new, old)| !same(new, old))
             .map_or(bytes.len().min(self.previous.len()), |i| i * STRIDE);
         if start == bytes.len() {
             return 0..0;
@@ -26,7 +38,9 @@ impl InstanceUpload {
             .chunks_exact(STRIDE)
             .enumerate()
             .rposition(|(i, packet)| {
-                self.previous.get(i * STRIDE..(i + 1) * STRIDE) != Some(packet)
+                self.previous
+                    .get(i * STRIDE..(i + 1) * STRIDE)
+                    .is_none_or(|old| !same(packet, old))
             })
             .map_or(start, |i| (i + 1) * STRIDE);
         start..end
