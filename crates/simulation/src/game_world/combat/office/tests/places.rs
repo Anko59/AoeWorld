@@ -1,8 +1,10 @@
 //! A hand weapon needs ground beside its enemy, in a held battle too.
 use super::{alive, armies, at, look};
 use crate::game_world::combat::tick::Goal;
-use crate::{GameWorld, UnitKind};
-use aoe_core::{EntityId, Formation, PlayerId, Seed, WorldConfig, WorldPosition};
+use crate::{BuildingKind, DiplomaticStance, GameWorld, UnitKind};
+use aoe_core::{
+    EntityId, Formation, PlayerId, Seed, TileCoord, TileRect, WorldConfig, WorldPosition,
+};
 
 /// What two armies that march at each other lose, and the ticks from the first
 /// wound until one of them is gone or a minute of the game has passed.
@@ -67,18 +69,38 @@ fn large_armies_fight_along_their_front() {
     }
 }
 
-/// `men` of player 1 at `spots`, held in one battle with `against` militia
-/// of player 0 on one place; how many of those find ground beside the first.
-fn beside(spots: &[(i32, i32)], against: usize) -> usize {
+fn unwatched() -> GameWorld {
     let mut world = GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
     world.set_fog_disabled(true);
     look(&mut world, false);
+    world
+}
+
+/// A man of player 1 at the first of `spots` and men of `comrades` at the
+/// others, held in one battle with `against` militia of player 0 on one place;
+/// how many of those find ground beside the first.
+fn beside(spots: &[(i32, i32)], comrades: PlayerId, against: usize) -> usize {
+    let mut world = unwatched();
+    if comrades != PlayerId(1) {
+        for (x, player) in [(20, PlayerId(1)), (200, comrades)] {
+            world
+                .place_town_center(player, TileCoord::new(x, 20))
+                .unwrap();
+        }
+        for (from, to) in [(PlayerId(1), comrades), (comrades, PlayerId(1))] {
+            world
+                .set_diplomatic_stance(from, to, DiplomaticStance::Ally)
+                .unwrap();
+        }
+    }
     let centre = at(100, 100);
     let men: Vec<_> = spots
         .iter()
-        .map(|&(x, y)| {
+        .enumerate()
+        .map(|(n, &(x, y))| {
             let to = WorldPosition::new(centre.x + x, centre.y + y);
-            world.spawn_militia(PlayerId(1), to).unwrap()
+            let player = if n == 0 { PlayerId(1) } else { comrades };
+            world.spawn_militia(player, to).unwrap()
         })
         .collect();
     let theirs: Vec<_> = (0..against)
@@ -111,8 +133,12 @@ fn beside(spots: &[(i32, i32)], against: usize) -> usize {
 
 #[test]
 fn six_of_its_size_stand_round_a_man_and_fewer_where_his_comrades_stand() {
-    assert_eq!(beside(&[(0, 0)], 9), 6);
-    assert_eq!(beside(&[(0, 0), (450, 0), (-450, 0)], 9), 3);
+    let own = PlayerId(1);
+    assert_eq!(beside(&[(0, 0)], own, 9), 6);
+    // An ally takes as much of the ground as a man of his own.
+    for comrades in [own, PlayerId(2)] {
+        assert_eq!(beside(&[(0, 0), (450, 0), (-450, 0)], comrades, 9), 3);
+    }
     let ring = [
         (0, 0),
         (450, 0),
@@ -122,5 +148,57 @@ fn six_of_its_size_stand_round_a_man_and_fewer_where_his_comrades_stand() {
         (225, -450),
         (-225, -450),
     ];
-    assert_eq!(beside(&ring, 9), 0);
+    assert_eq!(beside(&ring, own, 9), 0);
+}
+
+/// Nine men meet one who stands beside a house: six fight him, the others
+/// go for the house. They used to wait until he had fallen.
+#[test]
+fn who_finds_no_ground_beside_a_man_goes_for_the_house() {
+    let mut world = unwatched();
+    let man = world.spawn_militia(PlayerId(1), at(100, 100)).unwrap();
+    let house = TileRect::from_xywh(100, 102, 2, 2);
+    let house = world
+        .insert_building(PlayerId(1), BuildingKind::House, house, true)
+        .unwrap();
+    let men: Vec<_> = (0..9)
+        .map(|n| {
+            world
+                .spawn_militia(PlayerId(0), at(98 - n / 5, 98 + n % 5))
+                .unwrap()
+        })
+        .collect();
+    assert!(world.hold_clash(&men, &[man, house]));
+    let period = world.config.ticks(super::super::ROUND_TICKS);
+    for tick in 1..=period {
+        world.tick.0 = tick;
+        world.resolve_due_rounds(&mut Vec::new());
+    }
+    let against = |target| {
+        let on = men.iter().filter_map(|&id| world.unit(id)?.attack_target);
+        on.filter(|&on| on == target).count()
+    };
+    assert_eq!((against(man), against(house)), (6, 3));
+}
+
+/// Two men march at each other. One who turns to another enemy has walked
+/// only his own part of the way between them.
+#[test]
+fn a_marcher_who_turns_has_walked_only_his_own_part() {
+    let mut world = unwatched();
+    let a = world.spawn_militia(PlayerId(0), at(100, 100)).unwrap();
+    let b = world.spawn_militia(PlayerId(1), at(108, 100)).unwrap();
+    assert!(world.hold_clash(&[a], &[b]));
+    let (a, b) = (world.unit(a).unwrap(), world.unit(b).unwrap());
+    let (_, range) = world.native_attack_ranges(a.player, &world.unit_state_stats(&a));
+    let whole = i64::from(b.position.x - a.position.x);
+    let walk = world.closing_ticks(&a, b.id, whole, range);
+    assert_eq!(world.come_to(&a, &b, range, walk), a.position);
+    let met = world.come_to(&a, &b, range, 0);
+    let half = (whole - range) / 2;
+    let come = i64::from(met.x - a.position.x);
+    assert!(
+        (come - half).abs() <= 64,
+        "came {come}, half the way is {half}"
+    );
 }
