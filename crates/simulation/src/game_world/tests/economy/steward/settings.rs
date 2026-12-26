@@ -273,7 +273,7 @@ fn transfer_lookup_does_not_flood_regions() {
     }
     let before = w.region_stats();
     let at = WorldPosition::from_tile_center(TileCoord::new(10, 10)).unwrap();
-    let destination = w.steward_with_room(PlayerId(0), a, at, &Default::default(), None);
+    let destination = w.steward_with_room(PlayerId(0), a, at, None);
     assert_eq!(destination.map(|(id, _)| id), Some(b));
     assert_eq!(w.region_stats().searched, before.searched);
     assert_eq!(w.region_stats().proof_floods, before.proof_floods);

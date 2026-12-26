@@ -110,7 +110,6 @@ impl GameWorld {
             self.economy.stewards.transfers.remove(&worker);
         }
         self.steward_arrivals(&visited, changed);
-        let mut incoming = self.economy.stewards.transfers.incoming();
         drop(span);
         let span = self.steward_span("steward_regions");
         self.steward_prepare_regions(&ids);
@@ -213,17 +212,9 @@ impl GameWorld {
                 .skip(cap)
                 .collect();
             let span = self.steward_span("steward_send_away");
-            self.steward_send_away(
-                id,
-                &excess,
-                &mut budget,
-                &mut work,
-                &mut incoming,
-                changed,
-                None,
-            );
+            self.steward_send_away(id, &excess, &mut budget, &mut work, changed, None);
             let owner = snapshot.player;
-            self.steward_place_next_door(id, owner, &mut work, &mut incoming, changed);
+            self.steward_place_next_door(id, owner, &mut work, changed);
             drop(span);
             let span = self.steward_span("steward_adopt");
             self.steward_adopt(&snapshot);
@@ -296,15 +287,15 @@ impl GameWorld {
                 })
                 .collect();
             let vacancies = leaving.first().and_then(|&worker| {
-                let coming = |town| incoming.get(&town).copied().unwrap_or(0);
-                self.steward_vacancies(id, worker, |town| coming(town) + leaving.len())
+                self.steward_vacancies(id, worker, |town| {
+                    self.economy.stewards.transfers.incoming(town) + leaving.len()
+                })
             });
             let sent = self.steward_send_away(
                 id,
                 &leaving,
                 &mut budget,
                 &mut work,
-                &mut incoming,
                 changed,
                 vacancies.as_ref(),
             );
@@ -382,12 +373,17 @@ impl GameWorld {
             return;
         };
         let status = home.status;
+        // This card is telemetry. Publishing it does not change healing,
+        // construction or production and must not wake their timers.
         if let Some(entry) = self
-            .building_mut(town_center)
+            .economy
+            .buildings
+            .get_mut(&town_center)
             .and_then(|b| b.garrison.iter_mut().find(|g| g.unit.id == id))
             && entry.steward != Some(status)
         {
             entry.steward = Some(status);
+            self.mark_building_changed(town_center);
         }
     }
 }

@@ -11,7 +11,6 @@ fn pending_detour_defers_both_transfer_selectors() {
                 PlayerId(0),
                 EntityId(u32::MAX),
                 at,
-                &Default::default(),
                 posted.then_some(&offers),
             )
         };
@@ -29,9 +28,7 @@ fn blocked_corner_does_not_exclude_a_reachable_town() {
     let (mut w, _, steward) = active();
     let player = PlayerId(0);
     let at = WorldPosition::from_tile_center(TileCoord::new(10, 10)).unwrap();
-    let pick = |w: &GameWorld| {
-        w.steward_with_room(player, EntityId(u32::MAX), at, &Default::default(), None)
-    };
+    let pick = |w: &GameWorld| w.steward_with_room(player, EntityId(u32::MAX), at, None);
     let (_, corner) = pick(&w).unwrap();
     let tile = corner.tile_floor();
     w.insert_building(

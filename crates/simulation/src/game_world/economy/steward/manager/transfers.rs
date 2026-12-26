@@ -56,11 +56,8 @@ impl Transfers {
         self.arriving.keys().copied()
     }
 
-    /// Transfers per destination.
-    pub(crate) fn incoming(&self) -> IdMap<usize> {
-        self.arriving
-            .iter()
-            .map(|(&dest, workers)| (dest, workers.len()))
-            .collect()
+    /// Places reserved by workers already on their way.
+    pub(crate) fn incoming(&self, dest: EntityId) -> usize {
+        self.arriving.get(&dest).map_or(0, IdList::len)
     }
 }

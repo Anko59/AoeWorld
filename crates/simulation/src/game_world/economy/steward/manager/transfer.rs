@@ -20,14 +20,12 @@ impl GameWorld {
     /// that has room (including reservations for travelling arrivals). Under an
     /// owner's limit only a neighbour with work is taken. A worker that cannot be
     /// sent stays where it is.
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn steward_send_away(
         &mut self,
         from: EntityId,
         workers: &[EntityId],
         budget: &mut Budget,
         work: &mut StewardWork,
-        incoming: &mut IdMap<usize>,
         changed: &mut Vec<EntityId>,
         openings: Option<&IdMap<usize>>,
     ) -> Vec<EntityId> {
@@ -39,15 +37,14 @@ impl GameWorld {
             let Some(at) = self.unit(worker).map(|u| u.position) else {
                 continue;
             };
-            let Some((dest, center)) = self.steward_with_room(player, from, at, incoming, openings)
-            else {
+            let Some((dest, center)) = self.steward_with_room(player, from, at, openings) else {
                 if openings.is_some() {
                     self.route_metrics.awaiting_post += 1;
                 }
                 // A later worker may be on the other side of a barrier.
                 continue;
             };
-            let left = self.steward_start_transfer(worker, dest, center, incoming, changed);
+            let left = self.steward_start_transfer(worker, dest, center, changed);
             if !budget.order(work, Errand::Transfer, left) {
                 continue;
             }
@@ -65,7 +62,6 @@ impl GameWorld {
         worker: EntityId,
         dest: EntityId,
         center: WorldPosition,
-        incoming: &mut IdMap<usize>,
         changed: &mut Vec<EntityId>,
     ) -> bool {
         if !self.walk_to_steward_domain(worker, center) {
@@ -75,7 +71,6 @@ impl GameWorld {
         // Manual: the source domain must not re-adopt it while it walks there.
         self.economy.stewards.manual.insert(worker);
         self.economy.stewards.transfers.insert(worker, dest);
-        *incoming.entry(dest).or_default() += 1;
         changed.push(worker);
         true
     }
@@ -131,11 +126,10 @@ impl GameWorld {
         player: PlayerId,
         from: EntityId,
         at: WorldPosition,
-        incoming: &IdMap<usize>,
         openings: Option<&IdMap<usize>>,
     ) -> Option<(EntityId, WorldPosition)> {
         let towns = self.economy.stewards.by_player.get(&player)?;
-        let reserved = |id: EntityId| incoming.get(&id).copied().unwrap_or(0);
+        let reserved = |id: EntityId| self.economy.stewards.transfers.incoming(id);
         // An AI realm moves its villagers as it likes; others stay close.
         let home = self.economy.steward_homes.get(&from);
         let local = home.is_some_and(|h| !h.realm_office);
