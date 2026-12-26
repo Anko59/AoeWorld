@@ -21,7 +21,9 @@ The daily full run (04:13 UTC, `schedule` in `ci.yml`) runs everything; a push t
    `game-score` (`aoe-server`: the game played on the owner's map, see [below](#the-game-score-job)). A build follows normal
    and build dependencies only, so a dev-dependency cycle (the SDK's tests use the server) does not make a Rust AI
    change rebuild the Python bindings.
-3. **Paths outside crates have explicit rules.** `browser/**` and `web/**` run `browser` and `e2e`;
+3. **Paths outside crates have explicit rules.** The nightly film scripts in `browser/night/**` run
+   `browser-check`, including both Node test suites. A test guards against importing these scripts
+   in Playwright or the client. Other `browser/**` and `web/**` paths run `browser` and `e2e`;
    `baselines/**` runs `target-performance`; `ai/**` runs the static checks only; `qa/**` and `reports/**` are
    inputs some tests read; instruction files and skills are inputs of the harness tests; `.github/**`, `.config/**` (how nextest runs every test), `make/**`,
    `gates/**` (except `gates/movement-caps.json`, which only the architecture lint and its tests read, so it runs the
@@ -74,6 +76,7 @@ Unit scope is the changed crates plus every crate that depends on them, edges of
 | a bump plus any other file | all | none | whole workspace | checks, unit |
 | `nightly.yml`, `weekly.yml`, `e2e-repeat.yml`, `cache-trim.yml`, `dev-status.yml`, `dev-checks.yml`, `site.yml`, `bumps.yml`, `CODEOWNERS`, the templates | none | all | harness | light, unit |
 | a data file under `docs/` that e2e or harness code reads (`docs/geodata/*.json`) | none | all | the crates whose sources name it | light, unit |
+| `browser/night/**` only | browser (browser-check only) | all others | harness | light, unit |
 | `browser/tests/**` only | browser, e2e | target-performance, fuzz-smoke | harness (its tests read the directory) | light, unit |
 | `deny.toml` | none | all | none | checks |
 
@@ -95,7 +98,7 @@ A track is a change whose every path is of one kind; one other path takes the ch
 
 **What the tracks no longer catch before the merge.** A behaviour change inside a new dependency version (the bump compiles and passes `deny` but no test runs against it); a Markdown file that a test reads (the test fails on the push to `dev` instead). The push to `dev` runs every job but three and the daily full run runs every job, so each of these is caught after the merge, on the next run; when it fails, the tracking issue of CI on `dev` ([issues](issues.md#ci-on-dev-one-tracking-issue)) names the failed job and step and the commits since the last green run.
 
-**Scopes.** The manifest carries what the narrowed jobs run (`scopes`, the `select` output of the same name): `browser` is `check` for the npm bump and for browser jobs triggered solely by `web/**`, `browser/tests/**` and their `gates/e2e-tiers.json` list, provided no game crate names a changed input. These PRs still run browser-check and the selected Playwright tier for web or spec changes. WebAssembly tests use crate-local JavaScript and `browser/webdriver.json`. Changes to those files, shared wire fixtures read by Rust, or other mixed inputs keep the `full` browser scope; `perf` is `size` when `target-performance` runs only because a client crate changed and no simulation, protocol, asset or server crate did (`kernels` of the job in the rules file: the crates whose change runs the pressure step; the instruction kernels it once named were deleted in #1109), `full` otherwise. At `size` the pressure step does not run; `make perf-bundle` (the optimized bundle against its baseline) runs at both scopes. `e2e` is the [tier](#the-e2e-tiers) the `e2e` job runs, its shard count and its spec files (`full` when the job does not run). `required` compares the scopes with the rest of the manifest.
+**Scopes.** The manifest carries what the narrowed jobs run (`scopes`, the `select` output of the same name): `browser` is `check` for the npm bump and for browser jobs triggered solely by `web/**`, `browser/night/**`, `browser/tests/**` and their `gates/e2e-tiers.json` list, provided no game crate names a changed input. These PRs still run browser-check and the selected Playwright tier for web or spec changes. WebAssembly tests use crate-local JavaScript and `browser/webdriver.json`. Changes to those files, shared wire fixtures read by Rust, or other mixed inputs keep the `full` browser scope; `perf` is `size` when `target-performance` runs only because a client crate changed and no simulation, protocol, asset or server crate did (`kernels` of the job in the rules file: the crates whose change runs the pressure step; the instruction kernels it once named were deleted in #1109), `full` otherwise. At `size` the pressure step does not run; `make perf-bundle` (the optimized bundle against its baseline) runs at both scopes. `e2e` is the [tier](#the-e2e-tiers) the `e2e` job runs, its shard count and its spec files (`full` when the job does not run). `required` compares the scopes with the rest of the manifest.
 
 ## The e2e tiers
 

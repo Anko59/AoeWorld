@@ -52,6 +52,43 @@ fn decide_small(items: &[&str]) -> (E2eTier, u32, Vec<String>, String) {
 }
 
 #[test]
+fn the_nightly_film_is_checked_by_node_and_is_no_input_to_playwright() {
+    use super::super::decide::BrowserScope;
+    let film = "browser/night/game/shoot.mjs";
+    let server = "crates/server/src/lib.rs";
+    let decision = pull_request(&[film]);
+    assert!(decision.jobs["browser"] && !decision.jobs["e2e"]);
+    assert_eq!(decision.scopes.browser, BrowserScope::Check);
+    assert_eq!(e2e(&[film, server]), e2e(&[server]));
+    let mixed = pull_request(&[film, "crates/client/src/lib.rs"]);
+    assert!(mixed.jobs["e2e"]);
+    assert_eq!(mixed.scopes.browser, BrowserScope::Full);
+
+    // Revisit this rule if any browser test starts using night/ scripts.
+    let imports = Command::new("git")
+        .current_dir(root())
+        .args([
+            "grep",
+            "-nE",
+            "(^|[^[:alnum:]_])night/",
+            "--",
+            "browser/tests",
+            "browser/*.ts",
+            "web",
+            "crates/client",
+            "crates/rendering",
+        ])
+        .output()
+        .expect("git grep");
+    assert_eq!(
+        imports.status.code(),
+        Some(1),
+        "{}",
+        String::from_utf8_lossy(&imports.stdout)
+    );
+}
+
+#[test]
 fn every_spec_file_on_disk_has_exactly_one_tier_and_every_listed_path_exists() {
     let problems = crate::gates::pins::e2e_tiers(&root()).expect("pin");
     assert!(

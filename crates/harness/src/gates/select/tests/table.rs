@@ -21,7 +21,7 @@ struct Row<'a> {
 fn rows() -> Vec<Row<'static>> {
     let rows: Vec<Row<'_>> =
         serde_json::from_str(include_str!("decisions.json")).expect("CI selection cases");
-    assert_eq!(rows.len(), 50);
+    assert_eq!(rows.len(), 51);
     rows
 }
 

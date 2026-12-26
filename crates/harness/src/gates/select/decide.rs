@@ -436,7 +436,10 @@ pub(crate) fn decide(
         && found.everything.is_none()
         && found.reads.keys().all(|name| name == HARNESS)
         && paths.iter().all(|p| {
-            p.starts_with("web/") || p.starts_with("browser/tests/") || p == "gates/e2e-tiers.json"
+            p.starts_with("web/")
+                || p.starts_with("browser/tests/")
+                || p.starts_with("browser/night/")
+                || p == "gates/e2e-tiers.json"
         }) {
         BrowserScope::Check
     } else {

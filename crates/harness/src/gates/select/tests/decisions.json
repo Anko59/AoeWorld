@@ -27,6 +27,7 @@
   {"change": "make/, gates/ and the Makefile (every job runs them on the push to dev)", "paths": ["make/jobs.mk", "gates/registry.json", "Makefile"], "jobs": [], "unit": ["aoe-harness"], "parts": ["light", "unit"], "perf_smoke": false},
   {"change": "deny.toml", "paths": ["deny.toml"], "jobs": [], "unit": [], "parts": ["checks"], "perf_smoke": false},
   {"change": "browser/tests/** only", "paths": ["browser/tests/village/new.spec.ts"], "jobs": ["browser", "e2e"], "unit": ["aoe-harness"], "parts": ["light", "unit"], "perf_smoke": false},
+  {"change": "nightly film only", "paths": ["browser/night/game/shoot.mjs"], "jobs": ["browser"], "unit": ["aoe-harness"], "parts": ["light", "unit"], "perf_smoke": false},
   {"change": "web/ only", "paths": ["web/zz-probe.js"], "jobs": ["browser", "e2e"], "unit": [], "parts": ["light"], "perf_smoke": false},
   {"change": "instructions only (AGENTS.md)", "paths": ["AGENTS.md", "crates/map/AGENTS.md"], "jobs": [], "unit": ["aoe-harness"], "parts": ["light", "unit"], "perf_smoke": false},
   {"change": "a golden a protocol test reads", "paths": ["browser/tests/wire/villager.hex"], "jobs": ["browser", "e2e"], "unit": ["aoe-protocol", "aoe-rendering", "aoe-client", "aoe-sdk", "aoe-server", "aoe-ai", "aoe-harness"], "parts": ["light", "unit"], "perf_smoke": true},
