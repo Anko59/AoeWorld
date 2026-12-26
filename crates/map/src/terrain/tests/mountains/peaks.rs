@@ -30,11 +30,30 @@ fn mountains_stand_apart_on_the_summits_and_block_their_feet() {
     let generator = range(|_, _| 5_000);
     let found = mountains(&generator);
     assert!(found.len() >= 4, "{} mountains", found.len());
+    let open = |at: TileCoord| {
+        let blocked = |walkable: bool| generator.sample_base_tile(at).passable && !walkable;
+        !generator
+            .tile_at(at)
+            .is_some_and(|tile| blocked(tile.passable))
+    };
     for (i, &(at, piece)) in found.iter().enumerate() {
+        // A line of twenty men passes: no loose rock within nine tiles.
+        for dy in -9..=9_i32 {
+            for dx in -9..=9_i32 {
+                let near = TileCoord::new(at.x + dx, at.y + dy);
+                assert!(
+                    dx.abs().max(dy.abs()) <= 2 || open(near),
+                    "{near:?} by {at:?}"
+                );
+            }
+        }
         assert!(piece < 11);
         for &(other, _) in &found[..i] {
             let apart = (at.x - other.x).abs().max((at.y - other.y).abs());
-            assert!(apart >= 8, "{at:?} and {other:?} leave no way between them");
+            assert!(
+                apart >= 14,
+                "{at:?} and {other:?} leave no way between them"
+            );
         }
         let top = generator.shaped_height(at.x, at.y, &|| false).unwrap();
         for dy in -2..=2 {

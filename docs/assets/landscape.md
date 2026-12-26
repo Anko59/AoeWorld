@@ -150,11 +150,13 @@ them.
 
 ## Mountains and the cliffs of the ground
 
-A summit is the highest shaped corner within six tiles that rises 400 m, or
+A summit is the highest shaped corner within twelve tiles that rises 400 m, or
 2.5 km on the world map, over the lowest one (`terrain/relief/peaks.rs`). A
 mountain stands there and blocks five by five tiles, where all of them are dry,
 open, unreserved ground without a resource or a wood. Two mountains leave at
-least three tiles between them.
+least nine tiles between them, the width of a line of twenty men. A mountain
+gathers the loose rocks of nine tiles around it, which keeps the blocked ground
+and the work of route searches about as they were.
 
 A `Mountain` decoration draws one of the eleven DE mountains (units 310, 311,
 744, 745 and 1041 to 1047; `n_mountain_01` to `11`) with its foot on the

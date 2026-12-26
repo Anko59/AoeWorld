@@ -1,5 +1,6 @@
 //! Terrain, scenery and rock placement share one composition memo.
 use super::*;
+use crate::terrain::relief;
 
 pub(super) struct Composition<'a, const N: usize, const W: usize> {
     pub(super) generator: &'a MapChunkGenerator,
@@ -8,6 +9,8 @@ pub(super) struct Composition<'a, const N: usize, const W: usize> {
     pub(super) reserved_at: &'a dyn Fn(TileCoord) -> Reservations,
     pub(super) cancelled: &'a dyn Fn() -> bool,
     pub(super) memoize_rocks: bool,
+    /// Which corners of the summit lattice carry a mountain, once asked.
+    pub(super) mountains: std::cell::RefCell<std::collections::BTreeMap<(i32, i32), bool>>,
 }
 
 impl<const N: usize, const W: usize> Composition<'_, N, W> {
@@ -75,13 +78,34 @@ impl<const N: usize, const W: usize> Composition<'_, N, W> {
     }
 
     pub(super) fn mountain_anchor(&self, at: TileCoord) -> Result<bool, EnvironmentPageError> {
-        dressing::mountain_anchor(
+        if at.x.rem_euclid(relief::LATTICE) != 0 || at.y.rem_euclid(relief::LATTICE) != 0 {
+            return Ok(false);
+        }
+        if let Some(&known) = self.mountains.borrow().get(&(at.x, at.y)) {
+            return Ok(known);
+        }
+        let found = dressing::mountain_anchor(
             self.generator,
             self.memo,
             at,
             &|at| self.sample(at),
             &|at| self.reservations(at),
-        )
+        )?;
+        self.mountains.borrow_mut().insert((at.x, at.y), found);
+        Ok(found)
+    }
+
+    /// Whether a mountain stands near enough to have gathered this loose rock.
+    fn beside_mountain(&self, at: TileCoord) -> Result<bool, EnvironmentPageError> {
+        let reach = dressing::MOUNTAIN_CLEARING;
+        for y in at.y - reach..=at.y + reach {
+            for x in at.x - reach..=at.x + reach {
+                if self.mountain_anchor(TileCoord::new(x, y))? {
+                    return Ok(true);
+                }
+            }
+        }
+        Ok(false)
     }
 
     /// The summit whose mountain covers a tile.
@@ -98,13 +122,13 @@ impl<const N: usize, const W: usize> Composition<'_, N, W> {
     }
 
     pub(super) fn rock_anchor(&self, at: TileCoord) -> Result<bool, EnvironmentPageError> {
-        dressing::rock_anchor(
+        Ok(dressing::rock_anchor(
             self.generator,
             self.memo,
             at,
             &|at| self.sample(at),
             &|at| self.reservations(at),
-        )
+        )? && !self.beside_mountain(at)?)
     }
 
     /// What stands on the anchor of a pile, and which mountain piece it is. A
@@ -115,10 +139,9 @@ impl<const N: usize, const W: usize> Composition<'_, N, W> {
         terrain: Tile,
         roll: u64,
     ) -> Result<(Option<DecorationFamily>, Option<u8>), EnvironmentPageError> {
-        use crate::terrain::relief::mountain_piece;
         Ok(match self.mountain_over(position)? {
             Some(summit) if summit == position => {
-                let piece = mountain_piece(terrain.material, terrain.biome, roll >> 8);
+                let piece = relief::mountain_piece(terrain.material, terrain.biome, roll >> 8);
                 (Some(DecorationFamily::Mountain), Some(piece))
             }
             Some(_) => (None, None),

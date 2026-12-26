@@ -28,8 +28,8 @@ mod cover;
 pub(crate) use cover::Cover;
 pub(in crate::terrain) use cover::Latitudes;
 mod peaks;
-pub(crate) use peaks::mountain_piece;
 pub(in crate::terrain) use peaks::{ALPINE_CM, FOOTHILLS_CM, ridge, ridge_strength};
+pub(crate) use peaks::{LATTICE, mountain_piece};
 mod rocks;
 pub(crate) use rocks::{MAX_ROCK_PER_THOUSAND, SCREE_REACH};
 

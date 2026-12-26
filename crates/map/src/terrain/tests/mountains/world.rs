@@ -86,6 +86,7 @@ fn crests_and_cliff_faces_leave_the_same_routes_and_town_sites() {
             .collect::<Vec<_>>()
     };
     let (mut routes, mut before, mut after) = (0, 0, 0);
+    let mut searched = [0_u64; 2];
     for (from, to) in ends(34).into_iter().zip(ends(157).into_iter().rev()) {
         let MovementOutcome::Path(open) = find_path(&region, from, to, 40_000) else {
             panic!("{from:?} to {to:?} is closed without mountains");
@@ -96,9 +97,57 @@ fn crests_and_cliff_faces_leave_the_same_routes_and_town_sites() {
         routes += 1;
         before += open.cost;
         after += way.cost;
+        for (work, map) in searched.iter_mut().zip([&region, &world]) {
+            *work += u64::from(search_work(map, from, to));
+        }
     }
     assert!(routes >= 5, "{routes} routes");
     assert!(after * 100 <= before * 101, "{after} for {before}");
+    eprintln!("searched tiles without and with mountains: {searched:?}");
+    assert!(searched[1] * 5 <= searched[0] * 6, "{searched:?}");
+}
+
+/// Tiles a search opens on its way: the least budget that finds it.
+fn search_work(map: &MapChunkGenerator, from: TileCoord, to: TileCoord) -> u32 {
+    let (mut low, mut high) = (0, 40_000);
+    while low + 1 < high {
+        let budget = (low + high) / 2;
+        match find_path(map, from, to, budget) {
+            MovementOutcome::Path(_) => high = budget,
+            _ => low = budget,
+        }
+    }
+    high
+}
+
+#[test]
+fn mountains_take_no_town_site_and_no_province() {
+    let atlas =
+        |map: &MapChunkGenerator| crate::ProvinceAtlas::generate(map, 1, &|| false).unwrap();
+    // Four by four open tiles where a Governor looks for them.
+    let site = |map: &MapChunkGenerator, seat: TileCoord| {
+        let open = |x: i32, y: i32| {
+            (0..16).all(|i| {
+                let at = TileCoord::new(x + i % 4, y + i / 4);
+                map.tile_at(at).is_some_and(|tile| tile.passable)
+            })
+        };
+        [0, 4, 8, 12]
+            .iter()
+            .any(|d| (-1..=1).any(|dy| (-1..=1).any(|dx| open(seat.x + dx * d, seat.y + dy * d))))
+    };
+    let region = high_country().with_latitude(0, 0);
+    let world = high_country().with_world_latitudes();
+    let (before, after) = (atlas(&region), atlas(&world));
+    assert_eq!(before.provinces.len(), after.provinces.len());
+    for (old, new) in before.provinces.iter().zip(&after.provinces) {
+        assert!(site(&world, new.seat), "no town fits at {:?}", new.seat);
+        assert!(
+            !site(&region, old.seat) || site(&world, old.seat),
+            "the town site at {:?} is lost",
+            old.seat
+        );
+    }
 }
 
 #[test]

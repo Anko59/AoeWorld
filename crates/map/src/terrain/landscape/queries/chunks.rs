@@ -97,6 +97,7 @@ impl MapChunkGenerator {
             reserved_at,
             cancelled,
             memoize_rocks: false,
+            mountains: Default::default(),
         };
         let rocks = dressing::ChunkRocks::new(
             origin,
@@ -149,6 +150,7 @@ impl MapChunkGenerator {
             reserved_at,
             cancelled,
             memoize_rocks: false,
+            mountains: Default::default(),
         };
         self.evaluate_landscape_point_with_memo::<false, PHYSICAL, 25, 361>(
             position,
@@ -199,6 +201,7 @@ impl MapChunkGenerator {
                     reserved_at: &reserved_at,
                     cancelled,
                     memoize_rocks,
+                    mountains: Default::default(),
                 };
                 Some(self.evaluate_landscape_point_with_memo::<
                     SURFACE_ONLY,
@@ -219,6 +222,7 @@ impl MapChunkGenerator {
             reserved_at: &reserved_at,
             cancelled,
             memoize_rocks,
+            mountains: Default::default(),
         };
         self.evaluate_landscape_point_with_memo::<SURFACE_ONLY, PHYSICAL, 25, 361>(
             position,

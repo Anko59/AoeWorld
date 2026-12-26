@@ -7,10 +7,11 @@ use crate::{Biome, EnvironmentPageError, GroundMaterial, MapChunkGenerator};
 use aoe_core::TileCoord;
 
 /// Summits stand on every second corner, which leaves no equal neighbours.
-const LATTICE: i32 = 2;
+pub(crate) const LATTICE: i32 = 2;
 /// Tiles around a summit in which nothing is higher. Two pieces, five tiles
-/// wide each, so stand at least eight tiles apart: three stay open between them.
-const DOMAIN: i32 = 6;
+/// wide each, so stand at least fourteen tiles apart: nine stay open between
+/// them, for a line of twenty men.
+const DOMAIN: i32 = 12;
 /// Least height of a summit over the lowest ground of its domain, in
 /// geographic centimetres. A piece stands for a real mountain at every scale;
 /// the folded ridges of the world map ask for two and a half of its levels.
@@ -183,6 +184,14 @@ impl MapChunkGenerator {
         let Some(top) = self.shaped_height(tile.x, tile.y, cancelled)? else {
             return Ok(false);
         };
+        let least = if self.has_ridges() {
+            LEAST_WORLD_RISE
+        } else {
+            LEAST_RISE
+        };
+        if top < least {
+            return Ok(false);
+        }
         let mut lowest = top;
         for ring in 1..=DOMAIN / LATTICE {
             for dy in -ring..=ring {
@@ -202,11 +211,6 @@ impl MapChunkGenerator {
                 }
             }
         }
-        let least = if self.has_ridges() {
-            LEAST_WORLD_RISE
-        } else {
-            LEAST_RISE
-        };
         Ok(top - lowest >= least)
     }
 }

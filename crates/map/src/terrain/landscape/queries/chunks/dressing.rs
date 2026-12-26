@@ -19,6 +19,9 @@ pub(super) fn rock_footprint(center: TileCoord) -> impl Iterator<Item = TileCoor
 /// A DE mountain blocks six by six tiles around a corner; ours stands on a
 /// tile and blocks the five by five that its rock covers.
 pub(super) const MOUNTAIN_REACH: i32 = 2;
+/// A mountain gathers the loose piles this near, so nine tiles around it carry
+/// none: the land is blocked by its rocks or by the mountain, not by both.
+pub(super) const MOUNTAIN_CLEARING: i32 = 10;
 
 pub(super) fn mountain_footprint(center: TileCoord) -> impl Iterator<Item = TileCoord> {
     (-MOUNTAIN_REACH..=MOUNTAIN_REACH).flat_map(move |dy| {
