@@ -83,7 +83,8 @@ fn costs(part: &str) -> Option<Costs> {
     })
 }
 
-/// The hidden mark of a stage that stood outside its range.
+/// The hidden mark of a stage that stood outside its range. It ends its line: a line that begins
+/// with it is raw HTML to GitHub, which then shows the asterisks of the bold text.
 fn mark(stage: &str) -> String {
     format!("<!-- aoe-cost-outside {stage} -->")
 }
@@ -186,14 +187,14 @@ pub(super) fn head(parts: &[(&str, &str)], comments: &[String]) -> String {
         if above || now.branch < low * (1.0 - ASIDE) {
             dearer |= above;
             outside.push(format!(
-                "> - {}**The {stage} stage costs {cost} million instructions per tick, {} its \
+                "> - **The {stage} stage costs {cost} million instructions per tick, {} its \
                  recent range of {range} million** ({} pull requests and their merge bases on map \
-                 {} at this size). {}",
-                mark(stage),
+                 {} at this size). {} {}",
                 if above { "above" } else { "below" },
                 games.len(),
                 now.map,
-                origin(stage, &now)
+                origin(stage, &now),
+                mark(stage)
             ));
         } else {
             others.push(format!("{stage} {cost} million, inside {range}"));

@@ -40,11 +40,11 @@ fn a_stage_dearer_than_every_recent_game_stands_first_with_both_figures_and_the_
     let text = head(&[("late", &late), ("early", &early)], &recent(5));
     assert_eq!(
         text,
-        "> [!WARNING]\n> - <!-- aoe-cost-outside early -->**The early stage costs 25.0 million \
+        "> [!WARNING]\n> - **The early stage costs 25.0 million \
          instructions per tick, above its recent range of 21.3 to 21.5 million** (5 pull requests \
          and their merge bases on map e5207581 at this size). Its merge base costs 21.3 million \
          (+17.1%). Not counted by phase: the line `game-score-count: early` in the description \
-         names the phase.\n\n\
+         names the phase. <!-- aoe-cost-outside early -->\n\n\
          Instructions per tick against recent pull requests: late 331.0 million, inside 330.0 to \
          330.0."
     );
@@ -63,7 +63,7 @@ fn the_phase_that_rose_most_is_named_when_both_sides_were_counted_by_phase() {
     );
     let text = head(&[("early", &now)], &recent(4));
     assert!(
-        text.ends_with("Largest rise by phase: Steward and offices, 0.9 to 3.8 million."),
+        text.contains("Largest rise by phase: Steward and offices, 0.9 to 3.8 million."),
         "{text}"
     );
 }
@@ -118,13 +118,13 @@ fn a_stage_that_moved_with_dev_says_so_and_a_cheaper_one_is_no_warning() {
     let moved = head(&[("early", &early("24,900,000 → 25,000,000"))], &recent(4));
     assert!(moved.contains("above its recent range"), "{moved}");
     assert!(
-        moved.ends_with("Its merge base costs 24.9 million: `dev` had moved before this change."),
+        moved.contains("Its merge base costs 24.9 million: `dev` had moved before this change."),
         "{moved}"
     );
     let cheaper = head(&[("early", &early("21,300,000 → 15,000,000"))], &recent(4));
     assert!(cheaper.starts_with("> [!NOTE]"), "{cheaper}");
     assert!(cheaper.contains("below its recent range"), "{cheaper}");
-    assert!(cheaper.ends_with("(-29.6%)."), "{cheaper}");
+    assert!(cheaper.contains("(-29.6%)."), "{cheaper}");
 }
 
 #[test]
