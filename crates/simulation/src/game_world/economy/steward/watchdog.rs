@@ -178,29 +178,6 @@ impl GameWorld {
         let timeout = STEWARD_STALL_SECONDS * hz;
         let memory = FAILED_JOB_MEMORY_SECONDS * hz;
 
-        // A stale task without an underlying job keeps an unclaimed resident
-        // out of adoption too. Never interrupt an owner's move or garrison.
-        for unit in s.units.iter().chain(&s.boats) {
-            let id = unit.id;
-            // Set lookups first: most residents are managed or have a job,
-            // and the activity projection is the dearest test.
-            if matches!(unit.task, UnitTask::Moving | UnitTask::Gathering)
-                && !unit.planning
-                && !self.economy.stewards.controlled.contains_key(&id)
-                && !self.economy.gatherers.contains_key(&id)
-                && !self.economy.builders.contains_key(&id)
-                && !self.economy.stewards.manual.contains(&id)
-                && !self.economy.garrison_orders.contains_key(&id)
-                && self.movement_order(id).is_none()
-                && self.worker_activity(unit) == UnitTask::Idle
-            {
-                self.record_order_decisions(1);
-                if self.issue_stop(s.player, id).is_ok() {
-                    changed.push(id);
-                }
-            }
-        }
-
         for worker in workers {
             let Some(unit) = self.unit(worker) else {
                 continue;

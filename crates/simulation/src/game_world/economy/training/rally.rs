@@ -145,6 +145,8 @@ impl GameWorld {
             if let Some(&index) = self.lookup.get(&id) {
                 self.units[index].state.task = crate::UnitTask::Moving;
             }
+            // It may stand on the spot already.
+            self.rest_if_order_gone(id);
             return;
         }
         let destination = match rally.target {

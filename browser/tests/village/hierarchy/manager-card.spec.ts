@@ -128,8 +128,8 @@ test("a seated Governor shows the whole card without order buttons", async ({
   await expect(card.locator(".mc-chip")).toHaveText("from the King");
   await expect(card.locator(".mc-report")).toContainText("Report");
   await expect(card.locator(".mc-sub")).toHaveCount(3);
-  // Information only: the portraits of the managers below and one Go.
-  await expect(card.locator("button")).toHaveCount(4);
+  // The portraits of the managers below, one Go and the way into the main order.
+  await expect(card.locator("button")).toHaveCount(5);
   await expect(card.getByRole("button", { name: "Go" })).toHaveCount(1);
   await card.getByRole("button", { name: "Go" }).click();
   await card.locator(".mc-sub").nth(2).click();

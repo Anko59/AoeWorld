@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{SavedFormationRoute, SavedRoute};
 
-pub const WORLD_SNAPSHOT_VERSION: u16 = 93;
+pub const WORLD_SNAPSHOT_VERSION: u16 = 94;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldSnapshot {
@@ -58,6 +58,8 @@ pub struct WorldSnapshot {
     /// Soldiers their owner took from a Vassal, who leaves them alone from then on.
     pub vassal_released: Vec<EntityId>,
     pub(crate) labour: super::orders::SavedLabour,
+    /// Ships on their way to take people aboard or to land them.
+    pub(crate) transport_trips: Vec<(EntityId, crate::game_world::navy::Journey)>,
     pub(crate) graze_steps: u64,
     pub(crate) relics: super::super::relics::Relics,
     pub(crate) herd_recovery: Vec<HerdRecord>,

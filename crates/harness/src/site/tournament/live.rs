@@ -103,6 +103,9 @@ pub(crate) struct Setting {
     learned: bool,
     #[serde(deserialize_with = "yes")]
     from_save: bool,
+    /// Its maps give every realm four times the usual ground.
+    #[serde(deserialize_with = "yes")]
+    wide: bool,
 }
 
 /// What one coding agent has cost; without a limit it runs on a subscription.
