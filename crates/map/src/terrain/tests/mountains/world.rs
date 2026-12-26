@@ -94,30 +94,44 @@ fn crests_leave_the_same_routes_and_town_sites() {
         blocked * 8 < 9 * 32 * 32,
         "{blocked} tiles more are blocked"
     );
-    // Mountains stand in the way of some routes. None is cut off, and all
-    // together cost at most a hundredth more than without them.
+    // Mountains stand in the way of some routes. None is cut off, none is a
+    // quarter longer, and all together cost at most a hundredth more than
+    // without them. The map without mountains alone chooses the ends; where a
+    // mountain covers one, the march starts or ends beside it.
+    let open = |map: &MapChunkGenerator, at| map.tile_at(at).is_some_and(|tile| tile.passable);
     let ends = |x: i32| {
         (40..156)
             .step_by(12)
             .map(move |y| TileCoord::new(x, y))
-            .filter(|&at| {
-                [&region, &world]
-                    .iter()
-                    .all(|map| map.tile_at(at).is_some_and(|tile| tile.passable))
-            })
+            .filter(|&at| open(&region, at))
             .collect::<Vec<_>>()
+    };
+    let beside = |at: TileCoord| {
+        (0..=5_i32)
+            .flat_map(|r| (-r..=r).flat_map(move |dy| (-r..=r).map(move |dx| (r, dx, dy))))
+            .filter(|&(r, dx, dy)| dx.abs().max(dy.abs()) == r)
+            .map(|(_, dx, dy)| TileCoord::new(at.x + dx, at.y + dy))
+            .find(|&near| open(&region, near) && open(&world, near))
+            .unwrap_or_else(|| panic!("no open ground beside {at:?}"))
     };
     let (mut routes, mut before, mut after) = (0, 0, 0);
     let mut searched = [0_u64; 2];
     for (from, to) in ends(34).into_iter().zip(ends(157).into_iter().rev()) {
-        let MovementOutcome::Path(open) = find_path(&region, from, to, 40_000) else {
+        let (from, to) = (beside(from), beside(to));
+        let MovementOutcome::Path(plain) = find_path(&region, from, to, 40_000) else {
             panic!("{from:?} to {to:?} is closed without mountains");
         };
         let MovementOutcome::Path(way) = find_path(&world, from, to, 40_000) else {
             panic!("mountains close the way from {from:?} to {to:?}");
         };
+        assert!(
+            way.cost * 4 <= plain.cost * 5,
+            "{from:?} to {to:?}: {} for {}",
+            way.cost,
+            plain.cost
+        );
         routes += 1;
-        before += open.cost;
+        before += plain.cost;
         after += way.cost;
         for (work, map) in searched.iter_mut().zip([&region, &world]) {
             *work += u64::from(search_work(map, from, to));

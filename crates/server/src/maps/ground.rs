@@ -164,6 +164,30 @@ pub(super) fn square(
     seen.then_some(bytes)
 }
 
+/// Where the open land shown at a tile is read, up to three tiles away. The
+/// parcels of the historical fields are exact squares; this sway, fixed to the
+/// world, gives them the uneven edges of the other patches.
+pub(super) fn swayed(tile: TileCoord) -> TileCoord {
+    const PERIOD: i32 = 7;
+    const REACH: i32 = 3;
+    let lattice = |x: i32, y: i32, salt: u32| {
+        let mut hash = (x as u32).wrapping_mul(0x9e37_79b1)
+            ^ (y as u32).wrapping_mul(0x85eb_ca77)
+            ^ salt.wrapping_mul(0xc2b2_ae3d);
+        hash = (hash ^ (hash >> 15)).wrapping_mul(0x2c1b_3c6d);
+        ((hash ^ (hash >> 12)) % 256) as i32
+    };
+    let (cell_x, cell_y) = (tile.x.div_euclid(PERIOD), tile.y.div_euclid(PERIOD));
+    let (fx, fy) = (tile.x.rem_euclid(PERIOD), tile.y.rem_euclid(PERIOD));
+    let sway = |salt: u32| {
+        let row =
+            |y: i32| lattice(cell_x, y, salt) * (PERIOD - fx) + lattice(cell_x + 1, y, salt) * fx;
+        let value = (row(cell_y) * (PERIOD - fy) + row(cell_y + 1) * fy) / (PERIOD * PERIOD);
+        (value * (2 * REACH + 1) / 256) - REACH
+    };
+    TileCoord::new(tile.x + sway(1), tile.y + sway(2))
+}
+
 /// One byte per two by two samples in row order: the minimap class of the open
 /// land at their centre plus one, or zero under water and trees and beyond the
 /// map. The classes are those of the raster, so both share one set of colours.
@@ -176,11 +200,19 @@ pub(super) fn land(
     cancelled: &dyn Fn() -> bool,
 ) -> Option<Vec<u8>> {
     let centre = |square: i32, at: usize| (square * SIDE as i32 + 2 * at as i32 - 1) << level;
+    let within = 0..generator.width_tiles();
     let mut bytes = Vec::with_capacity(LAND_STRIDE * LAND_STRIDE);
     for cy in 0..LAND_STRIDE {
         for cx in 0..LAND_STRIDE {
             let tile = TileCoord::new(centre(x, cx), centre(y, cy));
-            let surface = generator.raster_surface_with_cancel(tile, cancelled).ok()?;
+            let shown = if within.contains(&tile.x) && within.contains(&tile.y) {
+                swayed(tile)
+            } else {
+                tile
+            };
+            let surface = generator
+                .raster_surface_with_cancel(shown, cancelled)
+                .ok()?;
             let ridge = ridge_shade(generator, tile, 1 << level, millimeters_per_tile, cancelled);
             let kind = match surface.map(classify) {
                 None

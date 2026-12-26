@@ -58,6 +58,9 @@ const MOUNTAIN_SIZES: [f32; 4] = [1.0, 0.78, 0.56, 0.56];
 /// of dry grass, which this turns into snow as well.
 const SNOWY_PIECES: std::ops::RangeInclusive<u8> = 8..=10;
 const SNOW_LIGHT: [f32; 4] = [0.80, 0.89, 1.0, 1.0];
+/// The snow-capped ones stand on grey rock ground; their rim is as yellow.
+const CAPPED_PIECES: std::ops::RangeInclusive<u8> = 5..=7;
+const ROCK_LIGHT: [f32; 4] = [0.82, 0.84, 0.95, 1.0];
 const ROCK_UNIT: i32 = 623;
 /// Rocks with snow on them, for a pile on snowy ground.
 const SNOW_ROCK_UNIT: i32 = 2734;
@@ -243,6 +246,8 @@ pub(super) fn emit(
             }
             if mountain && SNOWY_PIECES.contains(&r.visual_variant) {
                 sprite.color = SNOW_LIGHT;
+            } else if mountain && CAPPED_PIECES.contains(&r.visual_variant) {
+                sprite.color = ROCK_LIGHT;
             }
             if r.kind <= SceneResource::CHOPPED_TREE
                 && !(r.kind == 0 && matches!(r.visual_family, 5 | 6))
