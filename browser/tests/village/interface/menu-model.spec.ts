@@ -221,6 +221,7 @@ test("a trader's button and card say that it needs a friend", async ({
           progress: 1000,
           training: [cart, 1, 0],
           researchAvailability: [],
+          reseed: null,
         },
         {},
         { units: { [cart]: { cost: [0, 100, 50, 0] } } },
