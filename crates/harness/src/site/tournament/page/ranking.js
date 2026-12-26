@@ -218,17 +218,21 @@ const LEVELS = { light: 'Light, up to 0.6 ms', middle: 'Middle, up to 1.2 ms', h
 function levels(best) {
   return h(
     'ul',
-    { class: 'limits' },
+    { class: 'levels' },
     best.map(({ level, ai }) =>
       h(
         'li',
         {},
-        h('b', {}, `${LEVELS[level]}:`),
-        ' ',
+        h('b', {}, LEVELS[level]),
         aiLink(ai),
-        `, ${number(ai.rating)} ± ${number(margin(ai))}`,
-        known(ai.cost_us) && ` at ${micros(ai.cost_us)}`,
-        known(ai.thread_of_199) && `; 199 realms of it think with ${Number(ai.thread_of_199.toPrecision(2))} of one processor thread`,
+        h(
+          'span',
+          { class: 'note' },
+          `Rating ${number(ai.rating)} ± ${number(margin(ai))}`,
+          known(ai.cost_us) && `, ${micros(ai.cost_us)} a decision`,
+          known(ai.thread_of_199) && `. 199 realms of it think with ${Number(ai.thread_of_199.toPrecision(2))} of one processor thread`,
+          '.',
+        ),
       ),
     ),
   );

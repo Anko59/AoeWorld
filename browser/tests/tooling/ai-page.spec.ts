@@ -244,8 +244,8 @@ test("the AI tournament page shows strength against thinking time and the best o
     .filter({ hasText: "Strength against thinking time" });
   await expect(part.locator("line.spread:not(.context)")).toHaveCount(2);
   await expect(part.locator("li")).toHaveText([
-    /^Light, up to 0\.6 ms: .* 1, 1,641 ± 41 at 93 µs; 199 realms of it think with 0\.2 of one processor thread$/,
-    /^Heavy, up to 25 ms: .* 9, 1,569 ± 57 at 197 µs; 199 realms/,
+    /^Light, up to 0\.6 ms.* 1Rating 1,641 ± 41, 93 µs a decision\. 199 realms of it think with 0\.2 of one processor thread\.$/,
+    /^Heavy, up to 25 ms.* 9Rating 1,569 ± 57, 197 µs a decision\. 199 realms/,
   ]);
 
   // Without levels, also in a file from before they existed, the page tells
