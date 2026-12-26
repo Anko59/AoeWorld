@@ -34,7 +34,7 @@ fn a_clear_first_shot_does_not_inspect_the_rest_of_the_window() {
         },
         |_, _| panic!("the first reachable tile needs no flood"),
         |_| true,
-        |_| RegionReachability::Straight,
+        |_| true,
         &mut Vec::new(),
     )
     .unwrap();
@@ -54,7 +54,7 @@ fn a_pocket_whose_tiles_are_all_unreachable_is_still_rejected_cheaply() {
         |_| true,
         |_| {
             proofs.set(proofs.get() + 1);
-            RegionReachability::Unreachable
+            false
         },
         &mut refused,
     )
@@ -62,49 +62,6 @@ fn a_pocket_whose_tiles_are_all_unreachable_is_still_rejected_cheaply() {
     assert!(found.is_none());
     assert_eq!(proofs.get(), 1);
     assert_eq!(refused.len(), 1);
-}
-
-/// The place chosen in a window parted by a closed wall behind its first six
-/// columns, the target's side. `beyond` is the answer for the other side.
-fn place_at_a_wall(beyond: RegionReachability) -> (WorldPosition, u32) {
-    let asked = Cell::new(0);
-    let inside = |tile: TileCoord| tile.x < 106;
-    let found = pick_firing_tile(
-        window(),
-        (true, FiringArea::FarApproach),
-        |_| Ok(true),
-        |a, b| Ok(adjacent(a, b) && inside(a) == inside(b)),
-        |_| true,
-        |tile| {
-            asked.set(asked.get() + 1);
-            if inside(tile) {
-                RegionReachability::Unknown
-            } else {
-                beyond
-            }
-        },
-        &mut Vec::new(),
-    )
-    .expect("search");
-    (found.expect("a place"), asked.get())
-}
-
-/// The short search cannot tell that the inside of a large town is closed, so
-/// an archer was sent in through its wall though it could shoot from outside.
-#[test]
-fn a_place_with_a_proved_way_goes_before_a_nearer_one_with_an_open_answer() {
-    let (place, asked) = place_at_a_wall(RegionReachability::Connected);
-    assert_eq!(place.tile_floor(), TileCoord::new(106, 102));
-    assert_eq!(asked, 2, "one question for each side");
-}
-
-#[test]
-fn without_a_proved_way_the_nearest_open_answer_stands() {
-    for beyond in [RegionReachability::Unknown, RegionReachability::Unreachable] {
-        let (place, asked) = place_at_a_wall(beyond);
-        assert_eq!(place, window()[0].3);
-        assert_eq!(asked, 2);
-    }
 }
 
 #[test]

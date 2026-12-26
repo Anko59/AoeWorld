@@ -6,10 +6,7 @@ use super::*;
 /// by clear steps through the candidate window without another proof, so an
 /// islet with dozens of firing tiles costs one proof, not dozens. Occupied
 /// tiles can connect a region even when they are unavailable as endpoints.
-/// Far approaches may start on incomplete proof and replan as they walk, but
-/// only when no part of the window has a proved way: the tiles nearest to a
-/// target inside closed walls are inside too, and an archer who is ordered to
-/// shoot it can stand outside.
+/// Far approaches may start on incomplete proof and replan as they walk.
 /// When every open tile was condemned, `refused` holds one of each such group.
 pub(super) fn pick_firing_tile(
     candidates: Vec<(i64, i32, i32, WorldPosition)>,
@@ -17,7 +14,7 @@ pub(super) fn pick_firing_tile(
     open: impl Fn(TileCoord) -> Result<bool, GameWorldError>,
     linked: impl Fn(TileCoord, TileCoord) -> Result<bool, GameWorldError>,
     can_stop: impl Fn(WorldPosition) -> bool,
-    way: impl Fn(TileCoord) -> RegionReachability,
+    reachable: impl Fn(TileCoord) -> bool,
     refused: &mut Vec<TileCoord>,
 ) -> Result<Option<WorldPosition>, GameWorldError> {
     // Most candidates succeed on the first terrain proof. The
@@ -25,8 +22,6 @@ pub(super) fn pick_firing_tile(
     let mut usable = None;
     let mut condemned = BTreeSet::new();
     let mut proofs = 0;
-    // The first tile whose way was neither found nor ruled out.
-    let mut unproved = None;
     for &(_, y, x, at) in &candidates {
         let tile = TileCoord::new(x, y);
         let clear = match &usable {
@@ -36,14 +31,9 @@ pub(super) fn pick_firing_tile(
         if !clear || condemned.contains(&tile) || !can_stop(at) {
             continue;
         }
-        if prove {
-            if !mode.needs_proof(proofs) {
-                refused.clear();
-                return Ok(unproved.or(Some(at)));
-            }
+        if prove && mode.needs_proof(proofs) {
             proofs += 1;
-            let answer = way(tile);
-            if !answer.is_reachable() {
+            if !reachable(tile) {
                 let usable = match &mut usable {
                     Some(tiles) => tiles,
                     empty @ None => {
@@ -57,11 +47,7 @@ pub(super) fn pick_firing_tile(
                         empty.insert(tiles)
                     }
                 };
-                if answer == RegionReachability::Unknown {
-                    unproved = unproved.or(Some(at));
-                } else {
-                    refused.push(tile);
-                }
+                refused.push(tile);
                 let mut pending = vec![tile];
                 condemned.insert(tile);
                 while let Some(from) = pending.pop() {
@@ -80,8 +66,8 @@ pub(super) fn pick_firing_tile(
         return Ok(Some(at));
     }
     // An open tile that is only taken may be free at the next look.
-    if unproved.is_some() || usable.is_none_or(|tiles| tiles.len() > condemned.len()) {
+    if usable.is_none_or(|tiles| tiles.len() > condemned.len()) {
         refused.clear();
     }
-    Ok(unproved)
+    Ok(None)
 }

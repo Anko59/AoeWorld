@@ -114,24 +114,3 @@ fn the_same_enclosure_allows_an_archer_to_answer_across_the_wall() {
     assert_eq!(changed, [bow]);
     assert_eq!(world.unit(bow).unwrap().attack_target, Some(near));
 }
-
-/// Whether a way exists was asked of the whole land for an archer, in one step.
-#[test]
-fn an_archer_who_would_help_over_a_long_way_round_does_not_read_the_whole_land() {
-    let (own, enemy) = (PlayerId(0), PlayerId(1));
-    let mut world = GameWorld::new(WorldConfig::new(512, 4_096, Seed(7)).unwrap()).unwrap();
-    world.set_fog_disabled(true);
-    for y in 0..3_000 {
-        world.economy.blocked_tiles.insert(TileCoord::new(80, y));
-    }
-    world.spawn_kind(own, UnitKind::Archer, at(62, 10)).unwrap();
-    let foe = world.spawn_militia(enemy, at(90, 10)).unwrap();
-    let hurt = TileCoord::new(62, 10);
-    world.combat.ally_attacks.push((own, hurt, foe));
-    let before = world.region_stats().searched;
-    let mut changed = Vec::new();
-    world.answer_ally_attacks(&mut changed);
-    let read = world.region_stats().searched - before;
-    assert!(changed.is_empty(), "the foe is far off by any way there is");
-    assert!((1..=128).contains(&read), "two short questions: {read}");
-}

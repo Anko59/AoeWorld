@@ -1,6 +1,6 @@
 //! Far attack orders: edge targets, sealed pockets, and bounded repeat work.
 use super::*;
-use super::{center, wide_world};
+use super::{WIDTH, center, wide_world};
 use crate::UnitKind;
 use aoe_map::{
     ENVIRONMENT_PAGE_SAMPLES, ElevationPage, FieldPyramid, PotentialBiomePage, PreparedEnvironment,
@@ -9,15 +9,11 @@ use aoe_map::{
 };
 
 const AXIS: u16 = 64;
-/// A sixteenth of the other maps: its lands are worked out in a moment.
-const SMALL: i32 = 1_024;
-/// Two samples of water, 32 tiles, along the border of the sample block
-/// `RING` seal a land pocket of 320 x 320 tiles around tile (512, 512). A
-/// short search reads 64 regions of 32 x 32 tiles, so it cannot prove this.
-const RING: std::ops::RangeInclusive<usize> = 20..=43;
+/// The water ring occupies the border of the sample block `RING..=RING + 6`,
+/// sealing a land pocket of about 300 x 300 tiles around tile (2144, 2144).
+const RING: usize = 30;
 
-/// Flat barren ground with a sealed pocket enclosed by water, and its lands
-/// as the server prepares them for every map.
+/// Flat barren ground with a sealed pocket enclosed by water.
 fn walled_world() -> GameWorld {
     let (mut elevations, mut waters, mut biomes) = (Vec::new(), Vec::new(), Vec::new());
     let (mut e_levels, mut w_levels, mut b_levels) = (Vec::new(), Vec::new(), Vec::new());
@@ -35,11 +31,9 @@ fn walled_world() -> GameWorld {
         };
         let mut ocean = vec![0; count];
         if level == 0 {
-            for row in RING {
-                for column in RING {
-                    let edge = [row, column]
-                        .iter()
-                        .any(|&n| n < RING.start() + 2 || n > RING.end() - 2);
+            for row in RING..=RING + 6 {
+                for column in RING..=RING + 6 {
+                    let edge = [row, column].iter().any(|&n| n == RING || n == RING + 6);
                     if edge {
                         ocean[row * usize::from(axis) + column] = 100;
                     }
@@ -95,7 +89,7 @@ fn walled_world() -> GameWorld {
         historical_land_use: None,
         hydrology_evidence: None,
     };
-    let generator = MapChunkGenerator::new([0; 32], 0, SMALL)
+    let generator = MapChunkGenerator::new([0; 32], 0, WIDTH)
         .with_prepared_elevation(
             Ratio::new(1, 1).expect("compression"),
             &environment,
@@ -106,14 +100,7 @@ fn walled_world() -> GameWorld {
         .expect("wall coverage")
         .with_prepared_biomes(&environment, biomes)
         .expect("barren biome");
-    let side = SMALL / aoe_map::CHUNK_TILES;
-    let chunks = (0..side * side)
-        .map(|at| generator.prepare_static_navigation_chunk(at % side, at / side, &|| false))
-        .collect::<Result<_, _>>()
-        .expect("chunks");
-    generator.install_static_navigation(chunks).expect("lands");
-    let config = WorldConfig::new(SMALL, SMALL, Seed(0)).expect("config");
-    let mut world = GameWorld::new(config).expect("world");
+    let mut world = wide_world();
     world.terrain = Terrain::Map {
         generator,
         overlay: ResourceOverlay::default(),
@@ -144,17 +131,17 @@ fn a_far_attack_on_a_target_at_the_west_or_north_edge_is_accepted() {
 #[test]
 fn a_far_attack_from_a_sealed_pocket_is_rejected_not_walked() {
     let mut world = walled_world();
-    let attacker = militia(&mut world, 0, 512, 512);
-    let victim = militia(&mut world, 1, 800, 512);
+    let attacker = militia(&mut world, 0, 2_144, 2_144);
+    let victim = militia(&mut world, 1, 2_500, 2_144);
     let error = world
         .issue_attack(PlayerId(0), attacker, victim)
-        .expect_err("the pocket is a land of its own");
+        .expect_err("the portal graph proves the pocket sealed off");
     assert_eq!(error, EconomyError::NoAttackPosition);
     assert!(world.movement_order(attacker).is_none());
     // A target inside the same pocket is reachable and accepted.
     let mut open = walled_world();
-    let near = militia(&mut open, 0, 512, 512);
-    let friend_foe = militia(&mut open, 1, 512, 400);
+    let near = militia(&mut open, 0, 2_144, 2_144);
+    let friend_foe = militia(&mut open, 1, 2_144, 2_000);
     assert_eq!(open.issue_attack(PlayerId(0), near, friend_foe), Ok(()));
 }
 

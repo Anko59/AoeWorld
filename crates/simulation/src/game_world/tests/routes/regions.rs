@@ -3,7 +3,6 @@ use super::*;
 use crate::MAX_ROUTE_WORK_PER_ORDER;
 
 mod guidance;
-mod long_way;
 
 #[test]
 fn region_gate_queries_visit_only_the_gate_index() {

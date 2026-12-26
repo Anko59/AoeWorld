@@ -110,12 +110,6 @@ impl RegionGround for Ground<'_> {
             .is_some_and(|ground| ground.apart(from, to))
     }
 
-    fn on_deck(&self, tile: TileCoord) -> bool {
-        self.terrain
-            .as_ref()
-            .is_some_and(|ground| ground.on_deck(tile))
-    }
-
     fn gate_owner(&self, gate: u32) -> u32 {
         self.world
             .economy

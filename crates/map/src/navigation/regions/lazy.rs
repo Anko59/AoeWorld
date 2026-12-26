@@ -197,22 +197,12 @@ impl Regions {
         let Some(goal) = self.lazy_node(ground, to) else {
             return Some(false);
         };
-        let query = Query(player, start, goal);
-        // Kept for these two regions by other tiles. A deck in one of them is
-        // an open question to the lands, whatever is kept.
-        if self.proofs.get_steps(query) == Some((false, u32::MAX))
-            && ![from, to].iter().any(|&tile| ground.on_deck(tile))
-        {
-            return Some(false);
-        }
-        // Most ways are short, so the lands are asked only when none was found.
-        self.proved(ground, query, Reuse::Within(limit), |regions| {
-            regions.connected_bounded(ground, player, start, goal, Some(limit), None)
-        })
-        .or_else(|| {
-            self.on_other_land(ground, query, [from, to])
-                .then_some(false)
-        })
+        self.proved(
+            ground,
+            Query(player, start, goal),
+            Reuse::Within(limit),
+            |regions| regions.connected_bounded(ground, player, start, goal, Some(limit), None),
+        )
     }
 
     pub(super) fn lazy_reachable(
@@ -245,31 +235,17 @@ impl Regions {
         let Some(goal) = self.lazy_node(ground, to) else {
             return false;
         };
-        let query = Query(player, start, goal);
-        if self.on_other_land(ground, query, [from, to]) {
+        if start != goal && ground.apart(from, to) {
+            // A flood would read a whole land to say this (#2434). No list of
+            // chunks bears the answer out: any edit may be the bridge.
+            let (query, witness) = (Query(player, start, goal), self.proofs.stamps.whole());
+            self.proofs.insert(query, false, u32::MAX, witness);
             return false;
         }
-        self.proved(ground, query, Reuse::Any, |regions| {
+        self.proved(ground, Query(player, start, goal), Reuse::Any, |regions| {
             regions.connected_bounded(ground, player, start, goal, None, None)
         })
         .unwrap_or(false)
-    }
-
-    /// Whether the two ends lie on lands nothing joins. A flood would read a
-    /// whole land to say this (#2434). The answer is kept with `u32::MAX`
-    /// steps, and no list of chunks bears it out: any edit may be the bridge.
-    pub(super) fn on_other_land(
-        &mut self,
-        ground: &dyn RegionGround,
-        query: Query,
-        [from, to]: [TileCoord; 2],
-    ) -> bool {
-        let apart = query.1 != query.2 && ground.apart(from, to);
-        if apart {
-            let witness = self.proofs.stamps.whole();
-            self.proofs.insert(query, false, u32::MAX, witness);
-        }
-        apart
     }
 
     pub(super) fn lazy_frontier(
