@@ -1,6 +1,8 @@
 //! Every way a scout used to stop or to ride to and fro (#2847).
 use super::super::goals::{APART_TILES, Goals};
-use super::super::{REFUSED_TILES, goal::DANGER_ROUND, near};
+use super::super::{
+    DANGER_TICKS, REFUSED_TICKS, REFUSED_TILES, REST_TICKS, goal::DANGER_ROUND, near,
+};
 use super::{at, world};
 use crate::{GameWorld, TileVisibility, UnitKind, UnitTask};
 use aoe_core::{EntityId, PlayerId, Seed, TileCoord, WorldConfig};
@@ -258,4 +260,96 @@ fn scouts_of_many_players_enabled_together_all_ride_and_divide_the_ground() {
         let goals: std::collections::BTreeSet<_> = realm.iter().map(|&id| goal(&w, id)).collect();
         assert!(goals.len() >= 8, "ten scouts ride to {goals:?}");
     }
+}
+
+/// A small land, all of it known but one tile, and a scout riding there.
+fn last_dark_tile(dark: TileCoord) -> (GameWorld, EntityId) {
+    let mut w = GameWorld::new(WorldConfig::new(64, 64, Seed(7)).unwrap()).unwrap();
+    let id = w.spawn_unit(ME, at(20, 32)).unwrap();
+    reveal(&mut w, 0..64, &[dark]);
+    w.issue_auto_scout(ME, id, true).unwrap();
+    w.advance();
+    assert!(near(goal(&w, id), dark) <= 1);
+    (w, id)
+}
+
+/// It stands without a ride, but is not idle: that means nothing is left.
+fn waits(w: &GameWorld, id: EntityId) -> bool {
+    let unit = w.unit(id).unwrap();
+    unit.auto_scout && unit.task == UnitTask::Moving && w.movement_order(id).is_none()
+}
+
+#[test]
+fn a_scout_hit_before_the_last_dark_ground_leaves_waits_and_comes_back() {
+    let (dark, danger) = (TileCoord::new(48, 32), TileCoord::new(40, 32));
+    let (mut w, id) = last_dark_tile(dark);
+    let place = |w: &GameWorld| w.unit(id).unwrap().position.tile_floor();
+    while near(place(&w), danger) > DANGER_ROUND - 4 {
+        w.advance();
+    }
+    assert!(w.scout_hit(id, danger), "it was riding");
+    let calm = w.config().ticks(DANGER_TICKS);
+    let mut waited = 0;
+    for tick in 1..calm {
+        w.advance();
+        if let Some(order) = w.movement_order(id) {
+            assert!(near(order.target_tile, dark) > 1, "back at tick {tick}");
+        }
+        waited += u32::from(waits(&w, id));
+    }
+    assert!(near(place(&w), danger) > DANGER_ROUND, "{:?}", place(&w));
+    assert!(u64::from(waited) > calm / 2, "waited {waited} of {calm}");
+    for _ in 0..w.config().ticks(REST_TICKS) + 600 {
+        w.advance();
+        if w.visibility(ME, dark) != TileVisibility::Unexplored {
+            return;
+        }
+    }
+    panic!("the dark tile was left alone for good");
+}
+
+#[test]
+fn a_goal_that_failed_is_tried_again_after_its_minute() {
+    let dark = TileCoord::new(48, 32);
+    let (mut w, id) = last_dark_tile(dark);
+    let index = w.lookup[&id];
+    w.stop_movement(index);
+    w.set_movement_error(index, None);
+    let minute = w.config().ticks(REFUSED_TICKS);
+    let mut waited = 0;
+    while waited <= minute + 2 {
+        w.advance();
+        if w.movement_order(id).is_some() {
+            break;
+        }
+        assert!(waits(&w, id), "idle after {waited} ticks");
+        waited += 1;
+    }
+    assert!(
+        (minute - 2..=minute + 2).contains(&waited),
+        "waited {waited} ticks, not {minute}"
+    );
+    assert!(near(goal(&w, id), dark) <= 1);
+}
+
+#[test]
+fn a_scout_pushed_while_it_searches_does_not_start_again() {
+    let mut w = GameWorld::new(WorldConfig::new(512, 512, Seed(7)).unwrap()).unwrap();
+    let id = w.spawn_unit(ME, at(256, 256)).unwrap();
+    reveal(&mut w, 64..448, &[]);
+    w.issue_auto_scout(ME, id, true).unwrap();
+    let index = w.lookup[&id];
+    // Six ticks for the known land of twelve chunks a side, and some to spare.
+    for tick in 0..10 {
+        w.advance();
+        if w.movement_order(id).is_some() {
+            assert!(tick > 1, "the search was over before the push");
+            return;
+        }
+        let left = w.units[index].state.position.tile_floor();
+        w.units[index].state.position = at(256 + tick % 2, 256);
+        let state = w.units[index].state;
+        w.track_unit_step(id, left, &state);
+    }
+    panic!("{} regions and no goal", w.route_metrics.scout_regions);
 }
