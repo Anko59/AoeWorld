@@ -120,18 +120,18 @@ impl GameWorld {
 
     pub(super) fn advance_towers(&mut self, _changed: &mut Vec<EntityId>) {
         // A building shoots the moment it has reloaded, however many others the world holds,
-        // and at once at a target picked by hand. One that saw nobody looks again once a
-        // second, each at its own tick, so that quiet buildings cost little.
+        // and at once at a target picked by hand. One that saw nobody looks again every tick;
+        // in a world of many they take turns, 64 a tick, and wait a second at most.
         let now = self.tick.0;
-        let second = self.config.ticks(20).max(1);
-        let towers: Vec<_> = self
-            .combat
-            .tower_ready
+        let ready = &self.combat.tower_ready;
+        let waiting = ready.values().filter(|&&ready| ready < now).count() as u64;
+        let turns = waiting.div_ceil(64).clamp(1, self.config.ticks(20).max(1));
+        let towers: Vec<_> = ready
             .iter()
             .filter(|&(id, &ready)| {
                 ready == now
                     || ready < now
-                        && ((now + u64::from(id.0)).is_multiple_of(second)
+                        && ((now + u64::from(id.0)).is_multiple_of(turns)
                             || self.combat.tower_targets.contains_key(id))
             })
             .map(|(&id, _)| id)
