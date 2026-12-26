@@ -252,6 +252,33 @@ fn coverage_follows_both_the_applicants_steward_and_the_vacancy() {
     }
 }
 
+#[test]
+fn distant_towns_in_the_same_columns_do_not_change_hiring_order() {
+    let mut w = open_world();
+    let target = TileRect::from_xywh(80, 66, 1, 1);
+    let vacancy = Vacancy {
+        footprint: target,
+        target,
+        reach: 17,
+        works: false,
+        jobless_only: false,
+    };
+    let [a, b, c] = [94, 64, 80].map(|x| w.spawn_villager(OWNER, at(x, 66)).unwrap());
+    let found = |w: &GameWorld| {
+        w.candidates_for(&w.hiring_roster(OWNER), &vacancy)
+            .into_iter()
+            .map(|(_, _, id)| id)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(found(&w), [b, a, c]);
+    for y in (128..240).step_by(16) {
+        for x in [64, 80, 96] {
+            w.spawn_villager(OWNER, at(x, y)).unwrap();
+        }
+    }
+    assert_eq!(found(&w), [b, a, c]);
+}
+
 /// Who steps off another foundation into a site's reach was not on the roster.
 #[test]
 fn a_villager_that_steps_into_reach_joins_the_roster() {

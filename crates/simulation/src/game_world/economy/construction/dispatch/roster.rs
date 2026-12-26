@@ -72,6 +72,22 @@ fn corners(area: TileRect) -> (Square, Square) {
 }
 
 impl Roster {
+    /// Seek once when there are fewer occupied squares than columns to
+    /// search. A large roster can span distant towns on the same column:
+    /// seek to the first relevant row in each column in that case.
+    fn nearby(&self, area: TileRect) -> impl Iterator<Item = &Applicant> {
+        let (low, high) = corners(area);
+        let sparse = self.squares.len() <= (high.0 - low.0 + 1) as usize;
+        let last = if sparse { low.0 } else { high.0 };
+        (low.0..=last)
+            .flat_map(move |x| {
+                let end = if sparse { high.0 } else { x };
+                self.squares.range((x, low.1)..=(end, high.1))
+            })
+            .filter(move |((_, y), _)| (low.1..=high.1).contains(y))
+            .flat_map(|(_, applicants)| applicants)
+    }
+
     fn add(&mut self, applicant: Applicant) {
         let square = square(applicant.tile);
         self.squares.entry(square).or_default().push(applicant);
@@ -246,15 +262,9 @@ impl GameWorld {
     ) -> Vec<(Tier, u64, EntityId)> {
         let (target, reach) = (vacancy.target, vacancy.reach);
         let area = self.reach_area(target, reach);
-        let (low, high) = corners(area);
-        // A works site reaches over 17 by 17 squares. Seek once in the
-        // sparse roster and discard rows outside the square of reach.
         let mut last_home = None;
         roster
-            .squares
-            .range(low..=high)
-            .filter(|((_, y), _)| (low.1..=high.1).contains(y))
-            .flat_map(|(_, applicants)| applicants)
+            .nearby(area)
             .filter(|a| {
                 area.contains(a.tile)
                     && (a.works || !vacancy.works)
