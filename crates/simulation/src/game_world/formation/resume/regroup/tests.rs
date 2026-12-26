@@ -228,3 +228,42 @@ fn men_gathered_on_the_way_back_keep_their_places_and_their_order() {
         assert_eq!(w.movement_waypoints(id)[0], marker);
     }
 }
+
+/// A wall on the way is broken by men who have no place beyond it yet: each
+/// remembers the marker alone. They form up about it, not on one point.
+#[test]
+fn men_who_broke_a_wall_together_do_not_all_go_to_the_marker() {
+    let mut w = world();
+    w.set_human_seats(&[PlayerId(5)]);
+    w.set_column_turn(16);
+    w.prepare_navigation(&|| false).unwrap();
+    let goal = at(150, 48);
+    let places = |w: &GameWorld, men: &[(EntityId, Resume)]| {
+        men.iter()
+            .map(|(id, _)| w.formation_destination_slot(*id).unwrap())
+            .map(|p| (p.x, p.y))
+            .collect::<BTreeSet<_>>()
+    };
+    // Together in one group, and one by one, gathered on the way.
+    for (y, together) in [(48, true), (75, false)] {
+        let marker = w.shared_waypoint(goal, true);
+        let men: Vec<_> = (0..6)
+            .map(|n| w.spawn_militia(PlayerId(0), at(40, y + n)).unwrap())
+            .map(|id| (id, Resume::new(goal, marker)))
+            .collect();
+        if together {
+            w.resume_marches(men.clone(), &mut Vec::new());
+            assert_eq!(places(&w, &men).len(), 6);
+            continue;
+        }
+        for (id, resume) in &men {
+            w.resume_one(*id, *resume);
+        }
+        let before = w.formations.columns[7];
+        for _ in 0..80 {
+            w.advance();
+        }
+        assert_eq!(w.formations.columns[7] - before, 6);
+        assert_eq!(places(&w, &men).len(), 6);
+    }
+}
