@@ -71,3 +71,16 @@ fn the_default_camp_can_be_saved_without_a_stable_in_the_tree() {
             .all(|s| s.kind != BuildingKind::Stable as u8)
     );
 }
+
+#[wasm_bindgen_test]
+fn the_page_is_told_the_free_tiles_and_where_units_pass() {
+    let house = BuildingKind::House as i32;
+    let farm = BuildingKind::Farm as i32;
+    let [side, _] = compound::size(BuildingKind::Barracks);
+    let gaps = |other: [i32; 4]| camp_gaps(&other, &[BARRACKS, 0, 0, 0]);
+    let open = gaps([house, side + 2, 0, 0]);
+    assert_eq!(open.len(), 6);
+    assert_eq!(open[4..], [2, 1]);
+    assert_eq!(gaps([house, side, 0, 0])[4..], [0, 0]);
+    assert_eq!(gaps([farm, side, 0, 0])[4..], [0, 1], "units cross a farm");
+}

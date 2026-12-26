@@ -161,6 +161,25 @@ pub fn camp_edit(sites: &[i32], step: u32, values: &[i32]) -> Vec<i32> {
     answer
 }
 
+/// The free ground around the building `placed` (kind, x, y, turned) among
+/// `sites`: for each gap both its ends in half tiles, its free tiles, and 1
+/// where units can walk through.
+#[wasm_bindgen]
+pub fn camp_gaps(sites: &[i32], placed: &[i32]) -> Vec<i32> {
+    let Some(&placed) = read(placed).first() else {
+        return Vec::new();
+    };
+    let solid = |code: u8, rect: TileRect| {
+        aoe_simulation::BuildingKind::from_code(code)?.collision_rect(rect, true)
+    };
+    let gaps = aoe_core::camp_gaps(&read(sites), placed, shape, solid);
+    let numbers = gaps.into_iter().flat_map(|gap| {
+        let ([x0, y0], [x1, y1]) = (gap.from, gap.to);
+        [x0, y0, x1, y1, gap.tiles, i32::from(gap.passes)]
+    });
+    numbers.collect()
+}
+
 fn edit(camp: &mut Camp, step: u32, values: &[i32]) -> Result<(), CampRefusal> {
     let kind = |code: i32| u8::try_from(code).map_err(|_| CampRefusal::Kind);
     match (step, values) {

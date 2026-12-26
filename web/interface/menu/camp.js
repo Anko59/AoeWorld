@@ -35,7 +35,7 @@ export function campPrice(id, rules, build) {
 
 // The same for a camp the player laid out: rows of kind, x, y and turned.
 export const siteKinds = sites => Array.from({ length: sites.length / 4 }, (_, at) => sites[at * 4]);
-export const sitesCost = (rules, sites) => costOf(rules, siteKinds(sites));
+export const kindsCost = costOf;
 export function ownPrice(index, rules, build) {
   const open = siteKinds(camp.own[index]?.sites ?? []).filter(code => build[code] === 1);
   return rules && open.length ? price(costOf(rules, open)) : '';
