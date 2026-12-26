@@ -1,9 +1,9 @@
 // The far view's ground gains detail as the camera comes closer: squares of the
 // map from sixteen tiles per sample down to single trees, each step faded in
 // over the one before. A square is asked for once, when it is first in view.
-import { createFelled } from '/navigation/landscape/ground/felled.js';
 import { mapRequest } from '/interface/spectate/request.js';
-import { SIDE, STRIDE, TEXELS, openLand, paintSquare } from '/navigation/landscape/ground/paint.js';
+import { SIDE, STRIDE, TEXELS, bytesOf, openLand, paintSquare } from '/navigation/landscape/ground/paint.js';
+import { createTiles } from '/navigation/landscape/ground/tiles.js';
 
 // Coarse to fine: a sample is `2 ** level` tiles, `tiles` draws every tree.
 export const STEPS = [
@@ -44,7 +44,7 @@ export function inView([worldWidth, worldHeight, cx, cy, width, height, zoom], {
 }
 
 export function initGround() {
-  const squares = new Map(), felled = createFelled();
+  const squares = new Map(), felled = createTiles(), planted = createTiles();
   let hash = null, land = null, sides = [0, 0], loading = 0, quiet = 0, revision = 0, published = 0, unpublished = false, turn = 0;
   const wait = ({ level, changed }) => REPAINT_MS * Math.max(1, Math.min(2 ** level, 4 ** level / Math.max(1, changed)));
   const weight = square => (square.canvas ? square.canvas.width ** 2 * 4 : 0) + (square.data?.length ?? 0);
@@ -57,14 +57,14 @@ export function initGround() {
       const response = await fetch(`/maps/${asked}/ground/${square.level}/${square.x}/${square.y}`, mapRequest());
       const data = response.ok ? new Uint8Array(await response.arrayBuffer()) : null;
       if (asked !== hash) return;
-      if (data?.length === STRIDE * STRIDE * 3) square.data = data;
+      if (data?.length === bytesOf(square.level)) square.data = data;
       else if (response.status === 404) square.empty = true;
       else quiet = performance.now() + RETRY_MS;
     } catch { quiet = performance.now() + RETRY_MS; } finally { loading--; square.asked = false; }
   }
   function paint(square, now) {
     square.sides = sides;
-    square.canvas = paintSquare(square, land, felled.counts(square));
+    square.canvas = paintSquare(square, land, felled.counts(square), planted.counts(square));
     square.due = false; square.painted = now; square.changed = 0;
     unpublished = true;
   }
@@ -77,8 +77,9 @@ export function initGround() {
       for (const square of squares.values()) { square.due = true; square.painted = -Infinity; }
       revision++;
     },
-    felled(gone, standing) {
-      const changed = felled.change(gone, standing);
+    // `trees` are those the match placed, which the prepared map does not hold.
+    felled(gone, standing, trees = [], removed = []) {
+      const changed = [...felled.change(gone, standing), ...planted.change(trees, removed)];
       if (!changed.length) return;
       for (const square of squares.values()) {
         const size = 2 ** square.level;
