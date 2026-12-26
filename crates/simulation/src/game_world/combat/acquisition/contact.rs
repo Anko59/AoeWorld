@@ -15,7 +15,7 @@ pub(in crate::game_world::combat) struct ContactLook {
 impl GameWorld {
     /// Where a fighter out of reach of its target looks for one within reach
     /// this tick, if it does.
-    fn contact_area(
+    fn reach_of_contact(
         &self,
         index: usize,
         attacker: &Attacker,
@@ -67,7 +67,7 @@ impl GameWorld {
         let unit = self.units[index].state;
         let autonomous = attacker.origin.is_some() || attacker.resume.is_some();
         let goal = self.attack_order_goal(attacker.target, unit.player, autonomous);
-        let area = self.contact_area(index, attacker, goal, &self.unit_state_stats(&unit))?;
+        let area = self.reach_of_contact(index, attacker, goal, &self.unit_state_stats(&unit))?;
         Some(self.contact_target(&area))
     }
 
@@ -82,7 +82,7 @@ impl GameWorld {
         looked: Option<ContactLook>,
         changed: &mut Vec<EntityId>,
     ) -> Attacker {
-        let Some(area) = self.contact_area(index, &attacker, goal, stats) else {
+        let Some(area) = self.reach_of_contact(index, &attacker, goal, stats) else {
             return attacker;
         };
         let id = area.actor;
