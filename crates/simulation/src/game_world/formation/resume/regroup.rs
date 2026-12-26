@@ -34,8 +34,7 @@ impl GameWorld {
         if !selection::takes_a_slot(unit.kind) {
             return None;
         }
-        // Keep close final approaches and far-flung outliers on their own
-        // slots. A common march lays out fresh slots about the shared marker.
+        // Close final approaches and far-flung outliers go one by one.
         let at = unit.position.tile_floor();
         let goal = marker.position.tile_floor();
         let slot = resume.slot.tile_floor();
@@ -45,8 +44,7 @@ impl GameWorld {
             && !self.watched_tile(at)
             && !self.watched_tile(goal);
         // Soldiers whose own order still marches rejoin its slots, never a
-        // second group laid out about the same marker.
-        // Regrouped marches carry order 0, which never names a live march.
+        // second group about the same marker.
         let live = marker.order_id != 0 && marching.contains(&marker.order_id);
         if live || (!distant && (marker.order_id == 0 || reach(at) < 16 || reach(slot) > 16)) {
             return None;
@@ -133,6 +131,7 @@ impl GameWorld {
             )
             .is_ok();
         if formed {
+            self.keep_places(leader, batch);
             self.set_formation_marker(leader, resume.marker);
             if resume.after_building {
                 self.continue_formation_after_building(leader);
@@ -147,6 +146,38 @@ impl GameWorld {
             self.move_queues.insert(id, queue);
         }
         formed
+    }
+
+    /// Everyone goes back to the place he had, as he does alone
+    /// (`resume_one`). An army that comes back in two parts would otherwise
+    /// lay out both about its marker, the second on top of the first.
+    fn keep_places(&mut self, leader: EntityId, batch: &[(EntityId, Resume)]) {
+        let marker = batch[0].1.marker;
+        // Places of two orders may lie on the same ground.
+        if marker.order_id == 0 || batch.iter().any(|(_, r)| r.marker != marker) {
+            return;
+        }
+        // On the way to a wall it has to break, it forms up before the wall.
+        let whole_way = |group: &Group| group.destination == marker.position;
+        if !self.formations.get(&leader).is_some_and(whole_way) {
+            return;
+        }
+        let Some(mut group) = self.formations.remove(&leader) else {
+            return;
+        };
+        for (id, resume) in batch {
+            let kind = self.units[self.lookup[id]].state.kind;
+            if let Some(at) = group.member_index(*id)
+                && self.body_position_clear(kind, resume.slot)
+            {
+                let about = slots::start_offset(group.heading, group.destination, resume.slot);
+                group.members[at].goal = resume.slot;
+                group.members[at].offset = about;
+            }
+        }
+        group.laid_out();
+        group.direct = self.direct_order(group.anchor, group.destination, &group);
+        self.formations.insert(leader, group);
     }
 }
 
