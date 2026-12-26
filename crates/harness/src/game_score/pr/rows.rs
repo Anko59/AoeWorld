@@ -13,6 +13,12 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(super) const TIMINGS: &str =
     "Runner timings: wall time and memory on shared CI runners, not comparable between runs";
 
+/// The row whose total does not tell a change's cost once the game differs, and what the table says
+/// under it then (#2911: one change moved the late total by +6.7%, then by -8.6% one base later).
+const TOTAL: &str = "cost.counted.per_tick";
+pub(super) const OTHER_GAME: &str = "This change plays another game than the merge base: the total \
+     of one game does not show what the change costs";
+
 /// Where the rows come from and how to add one, for the section's last line.
 pub(super) const RECIPE: &str =
     "https://github.com/Anko59/AoeWorld/blob/dev/docs/scale/benchmark-rows.md";
@@ -100,6 +106,12 @@ pub(super) fn table(diff: &ScenarioDiff, verdicts: &Verdicts, wall: bool) -> Str
             known.label.replace('|', "\\|"),
             cells.join(" | ")
         ));
+        if path == TOTAL && compared && verdicts.compared && !verdicts.same_game {
+            out.push_str(&format!(
+                "| *{OTHER_GAME}* |{}\n",
+                " |".repeat(diff.windows.len())
+            ));
+        }
     }
     out
 }
