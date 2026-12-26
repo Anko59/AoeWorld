@@ -61,14 +61,16 @@
   position: relative; grid-template: "sheet" minmax(0, 1fr) / minmax(0, 1fr);
 
   & > #selection-content { grid-area: sheet; position: relative; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); column-gap: 12px; box-sizing: border-box; height: 100%; padding-left: calc(var(--identity) + 20px); zoom: 1; }
-  /* Steward controls keep their own row; the Governor's switch stays under it. */
-  & > #selection-content:has(> #steward-controls:not([hidden])) { grid-template-rows: auto minmax(0, 1fr); }
-  & > #selection-content > #steward-controls:not([hidden]) { grid-area: 1 / 1; }
-  & > #selection-content:has(> #steward-controls:not([hidden])) > :is(#province-view, #governor-panel) { grid-row: 2; grid-column: 1; }
   & > #selection-content > #province-view:not([hidden]) { grid-area: 1 / 1; height: calc(100% - 10px); align-content: stretch; }
   /* The Governor's switch sits on the board's head row. */
   & > #selection-content > #governor-panel { position: absolute; z-index: 1; top: 0; right: 160px; width: auto; max-height: 30px; padding: 0; border: 0; background: none; box-shadow: none; }
   & #governor-status { display: none; }
+  /* With Steward controls, they take a side column with the Governor's switch below them,
+     and the province keeps the full height. */
+  & > #selection-content:has(> #steward-controls:not([hidden])) { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) minmax(150px, 200px); }
+  & > #selection-content:has(> #steward-controls:not([hidden])) > #province-view { grid-area: 1 / 1 / 3 / 2; }
+  & > #selection-content > #steward-controls:not([hidden]) { grid-area: 1 / 2; min-height: 0; overflow: auto; margin-top: 30px; }
+  & > #selection-content:has(> #steward-controls:not([hidden])) > #governor-panel { position: static; grid-area: 2 / 2; }
   & #governor-card-switch, & #governor-switch, & .mc-up button, & #province-view .plank { border: 1px solid #2a1c0e; background: var(--ui-plank-normal, #5a3f22) center / 100% 100% no-repeat; color: var(--cream, #f4e6c4); text-shadow: var(--carved, 0 1px 1px #000); }
   & .seat.vassal { border-color: var(--board-colour); }
   & #province-head .ord { box-shadow: inset 0 -2px var(--board-colour); }
