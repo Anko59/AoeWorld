@@ -73,17 +73,29 @@ enum Command {
         #[arg(long, default_value = ".cache/benchmark/stages")]
         directory: std::path::PathBuf,
     },
-    /// Fetch the frozen benchmark from its draft pool, or pin the restored source cache.
+    /// Fetch a frozen late game from the draft pool, or pin the restored source cache.
     BenchmarkReferenceData {
+        /// The place of the frozen game (`gates/benchmark/reference.json`).
+        #[arg(long, default_value = "england")]
+        place: String,
         #[arg(long)]
         freeze: bool,
     },
-    /// Replay the pinned England benchmark and summarize its measured rows.
+    /// Replay a frozen late game and summarize its measured rows.
     BenchmarkReference(game_score::stages::reference::Options),
     /// Download the original art with the owner's key, NIGHT_ART_TOKEN (docs/scale/nightly-film.md).
     NightArt {
         #[arg(long, default_value = "local-assets/night")]
         out: PathBuf,
+    },
+    /// Make the saved moments of the nightly game ready to be watched, for its film.
+    NightMoments {
+        /// The stage directory of the nightly game, which holds `moments`.
+        #[arg(long, default_value = ".cache/benchmark/stages")]
+        directory: PathBuf,
+        /// The folder with the game's map.
+        #[arg(long, default_value = ".cache/benchmark/map")]
+        packages: PathBuf,
     },
     /// Post this nightly run's reference result on the scale issue.
     BenchmarkReferencePost,

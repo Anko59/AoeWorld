@@ -357,6 +357,7 @@ pub(crate) fn today(site: &Site, sheet: &mut Sheet) -> (String, String) {
         vec![("passed".into(), share)],
     ));
     html.push_str("</section>");
+    super::nights::section(&mut html, sheet, site);
 
     let mut found: Vec<(String, String, f64, String)> = Vec::new();
     let mut look = |what: &str, runs: &[Run], values: &[Option<f64>], least: f64| {
