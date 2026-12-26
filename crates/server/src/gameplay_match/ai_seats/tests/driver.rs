@@ -438,3 +438,28 @@ async fn stepped_seats_keep_distinct_cadences_after_reordering() {
 }
 
 mod fog;
+
+#[tokio::test]
+async fn the_merged_winner_plays_its_seat_and_todays_ai_the_other() {
+    use aoe_ai::levels::{LEVELS, Level};
+
+    let state = ai_test_state(7).await;
+    let game = state.gameplay.read().await.clone();
+    let winner = LEVELS.iter().find(|entry| entry.level == Level::Middle);
+    assert!(winner.is_some());
+    game.choose_ai(&[winner, None]);
+    assert_eq!(game.seat_ai(&state).await, 2);
+    let played = |player| {
+        let log = game.ai_order_log();
+        log.iter()
+            .any(|order| order.player == player && order.result == CommandResult::Accepted)
+    };
+    tokio::time::timeout(Duration::from_secs(60), async {
+        while !played(PlayerId(1)) || !played(PlayerId(2)) {
+            game.tick().await;
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("both realms give orders the game accepts");
+}
