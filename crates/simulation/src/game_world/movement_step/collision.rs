@@ -20,7 +20,7 @@ const HARD_OTHER: i64 = 100;
 
 #[derive(Clone, Copy)]
 struct SweepPolicy {
-    file: Option<aoe_core::EntityId>,
+    file: bool,
     soft: bool,
     work_squeeze: bool,
     /// A work approach whose granted squeeze still did not move it.
@@ -281,7 +281,7 @@ impl GameWorld {
                     narrow_water,
                     blocked,
                 } = *policy.get_or_insert_with(|| self.sweep_policy(index, from, unit));
-                if file.is_some() && other.player == unit.player {
+                if file && other.player == unit.player {
                     return false;
                 }
                 // Members of one formation stand a slot apart by construction
@@ -431,8 +431,15 @@ impl GameWorld {
                     || (blocked >= 64 && self.static_clearance(unit.kind, from.tile_floor()) <= 1)
             });
         let stalled_work = soft && attack.is_none() && self.stalled_work_approach(index);
+        // Those who walk alone form no file, and a crowd of them locks the
+        // mouth and the bends of a passage just the same.
+        let alone = blocked >= 64
+            && unit.task == UnitTask::Moving
+            && !unit.kind.is_naval()
+            && self.units[index].formation.is_none()
+            && self.static_clearance(unit.kind, from.tile_floor()) <= 2;
         SweepPolicy {
-            file,
+            file: file.is_some() || alone,
             soft,
             work_squeeze,
             stalled_work,
