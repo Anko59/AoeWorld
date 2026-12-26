@@ -32,13 +32,13 @@ test("the main menu watches the running game", async ({ page }) => {
 test("the main menu offers no game that may not be watched", async ({
   page,
 }) => {
-  await page.route("**/spectate", (route) =>
-    route.fulfill({ status: 403, body: "the admin secret is required" }),
+  await page.route("**/admin/session", (route) =>
+    route.fulfill({ json: { configured: true, access: false, watch: false } }),
   );
   await page.goto("/?skipIntro=1");
   await expect(page.locator("#main-menu")).toBeVisible();
   // The button starts disabled: ask once more, so the menu has had its answer.
-  await page.evaluate(() => fetch("/spectate").then(() => undefined));
+  await page.evaluate(() => fetch("/admin/session").then(() => undefined));
   await expect(page.getByRole("button", { name: "Watch Game" })).toBeDisabled();
 });
 

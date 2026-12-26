@@ -60,12 +60,16 @@ pub(crate) fn presents_secret(state: &AppState, headers: &HeaderMap) -> bool {
 
 type Error = (StatusCode, &'static str);
 
-/// `GET /admin/session`: whether this server has an administration, and whether
-/// the asker holds it. Every game page asks, so having none is no error.
+/// `GET /admin/session`: whether this server has an administration, whether the
+/// asker holds it, and whether they may watch the match. Every game page asks,
+/// so a no is no error.
 async fn check(State(state): State<AppState>, headers: HeaderMap) -> Json<Value> {
+    let access = presents_secret(&state, &headers);
+    let open = state.gameplay.read().await.open_to_all();
     Json(json!({
         "configured": state.match_admin_token.is_some(),
-        "access": presents_secret(&state, &headers),
+        "access": access,
+        "watch": access || open,
     }))
 }
 

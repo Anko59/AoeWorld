@@ -31,7 +31,7 @@ The page asks for the secret once. `POST /admin/session` with `{"secret": …}`
 answers with a cookie that no script can read (`HttpOnly`, `SameSite=Strict`, 90
 days); its value is derived from the secret, which cannot be had from it. A new
 secret on the server ends every cookie. A wrong secret takes a second, one try at
-a time. `GET /admin/session` says `{"configured", "access"}`, `DELETE` forgets the
+a time. `GET /admin/session` says `{"configured", "access", "watch"}`, `DELETE` forgets the
 access of this browser. The cookie also opens the map without fog
 ([watching](spectator.md)), the clock (`/match/pause`, `/match/speed`) and every
 endpoint here.

@@ -46,7 +46,8 @@ async fn the_secret_is_exchanged_once_for_a_cookie_that_opens_every_route() {
         assert_eq!(ask(&server, "GET", path, "", "").await.0, 403, "{path}");
     }
     let session = ask(&server, "GET", "/admin/session", "", "").await.2;
-    assert_eq!(session, json!({"configured": true, "access": false}));
+    let closed = json!({"configured": true, "access": false, "watch": false});
+    assert_eq!(session, closed);
 
     let wrong = json!({"secret": "not the secret"}).to_string();
     let (status, set, _) = ask(&server, "POST", "/admin/session", "", &wrong).await;
@@ -65,6 +66,7 @@ async fn the_secret_is_exchanged_once_for_a_cookie_that_opens_every_route() {
     }
     let session = ask(&server, "GET", "/admin/session", cookie, "").await.2;
     assert_eq!(session["access"], true);
+    assert_eq!(session["watch"], true);
 
     // The secret itself is no cookie, and leaving empties it.
     let secret = format!("aoeworld-admin={SECRET}");
@@ -80,7 +82,8 @@ async fn the_secret_is_exchanged_once_for_a_cookie_that_opens_every_route() {
 async fn a_server_without_a_secret_has_no_administration() {
     let server = server(villages(), false).await;
     let session = ask(&server, "GET", "/admin/session", "", "").await.2;
-    assert_eq!(session, json!({"configured": false, "access": false}));
+    let none = json!({"configured": false, "access": false, "watch": false});
+    assert_eq!(session, none);
     let any = json!({"secret": ""}).to_string();
     let (status, set, _) = ask(&server, "POST", "/admin/session", "", &any).await;
     assert_eq!((status, set), (403, None));

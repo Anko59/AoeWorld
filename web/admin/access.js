@@ -2,12 +2,14 @@
 // once and sent in a request's body; the browser then holds a cookie that no
 // script can read. Nothing here keeps, shows or logs the secret.
 
-/** `{ configured, access }`: whether the server has a secret, and whether this browser may administer it. */
+const NOTHING = { configured: false, access: false, watch: false };
+
+/** `{ configured, access, watch }`: whether the server has a secret, whether this browser may administer it, and whether it may watch the match. */
 export async function access() {
   try {
     const response = await fetch('/admin/session');
-    return response.ok ? await response.json() : { configured: false, access: false };
-  } catch (error) { return { configured: false, access: false }; }
+    return response.ok ? await response.json() : NOTHING;
+  } catch (error) { return NOTHING; }
 }
 
 /** Shows a button only where there is an admin panel to open. */
