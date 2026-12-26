@@ -247,9 +247,13 @@ impl GameWorld {
         let (target, reach) = (vacancy.target, vacancy.reach);
         let area = self.reach_area(target, reach);
         let (low, high) = corners(area);
-        // A works site reaches over 17 by 17 squares, nearly all of them empty.
-        (low.0..=high.0)
-            .flat_map(|x| roster.squares.range((x, low.1)..=(x, high.1)))
+        // A works site reaches over 17 by 17 squares. Seek once in the
+        // sparse roster and discard rows outside the square of reach.
+        let mut last_home = None;
+        roster
+            .squares
+            .range(low..=high)
+            .filter(|((_, y), _)| (low.1..=high.1).contains(y))
             .flat_map(|(_, applicants)| applicants)
             .filter(|a| {
                 area.contains(a.tile)
@@ -263,14 +267,23 @@ impl GameWorld {
                 } else {
                     reach
                 };
-                let covered = a.steward.is_none_or(|steward| {
-                    self.economy.steward_homes[&steward].covers(vacancy.footprint, 1)
-                });
                 // An earlier site of this pass may have hired it.
-                (distance <= (reach as u64).pow(2)
-                    && covered
-                    && !self.economy.builders.contains_key(&a.id))
-                .then_some((a.tier, distance, a.id))
+                if distance > (reach as u64).pow(2) || self.economy.builders.contains_key(&a.id) {
+                    return None;
+                }
+                // Neighbours often answer to the same Steward. Coverage
+                // depends only on its domain and this one vacancy.
+                let covered = a.steward.is_none_or(|steward| {
+                    if let Some((id, covers)) = last_home
+                        && id == steward
+                    {
+                        return covers;
+                    }
+                    let covers = self.economy.steward_homes[&steward].covers(vacancy.footprint, 1);
+                    last_home = Some((steward, covers));
+                    covers
+                });
+                covered.then_some((a.tier, distance, a.id))
             })
             .collect()
     }

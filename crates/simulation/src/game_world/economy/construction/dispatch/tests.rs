@@ -203,6 +203,55 @@ fn a_roster_names_whom_the_sites_of_its_pass_could_take() {
     assert!(hired(&world, &nobody, away, false).is_empty());
 }
 
+#[test]
+fn coverage_follows_both_the_applicants_steward_and_the_vacancy() {
+    let mut world = open_world();
+    let seats = [60, 174].map(|x| {
+        let town = world
+            .insert_building(
+                OWNER,
+                BuildingKind::TownCenter,
+                TileRect::from_xywh(x, 60, 4, 4),
+                true,
+            )
+            .unwrap();
+        let steward = world
+            .spawn_kind(OWNER, UnitKind::Steward, at(x - 1, 61))
+            .unwrap();
+        world.issue_garrison(OWNER, steward, town).unwrap();
+        (steward, x)
+    });
+    for _ in 0..40 {
+        world.advance();
+    }
+    let crews = seats.map(|(steward, x)| {
+        [x + 6, x + 7].map(|x| {
+            let id = world.spawn_villager(OWNER, at(x, 60)).unwrap();
+            world.claim_steward_worker(steward, id, aoe_map::ResourceKind::Food);
+            assert_eq!(world.steward_controller(id), Some(steward));
+            world.steward_note_search_in_vain(steward, id);
+            id
+        })
+    });
+    let roster = world.hiring_roster(OWNER);
+    for ((_, x), crew) in seats.into_iter().zip(crews) {
+        let footprint = TileRect::from_xywh(x + 10, 60, 1, 1);
+        let vacancy = Vacancy {
+            footprint,
+            target: footprint,
+            reach: WORKS_REACH,
+            works: true,
+            jobless_only: true,
+        };
+        let found: Vec<_> = world
+            .candidates_for(&roster, &vacancy)
+            .into_iter()
+            .map(|(_, _, id)| id)
+            .collect();
+        assert_eq!(found, crew);
+    }
+}
+
 /// Who steps off another foundation into a site's reach was not on the roster.
 #[test]
 fn a_villager_that_steps_into_reach_joins_the_roster() {
