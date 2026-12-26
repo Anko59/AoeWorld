@@ -232,11 +232,7 @@ impl GameWorld {
     }
 
     fn finish_opened(&mut self, areas: &[aoe_core::TileRect]) {
-        let mut visited = self.clear_planners_where(|planner| {
-            areas
-                .iter()
-                .any(|&area| planner.opening_invalidates_proof(area))
-        });
+        let mut visited = self.clear_affected_planners(areas, true);
         visited += self.clear_movement_errors();
         // Opened ground can make a refused target reachable.
         let memos = std::mem::take(&mut self.collision_subscribers.memos);
@@ -287,8 +283,7 @@ impl GameWorld {
     }
 
     fn finish_closed(&mut self, areas: &[aoe_core::TileRect]) {
-        let touched = |planner: &aoe_map::RoutePlanner| areas.iter().any(|&a| planner.touches(a));
-        let visited = self.clear_planners_where(touched) + self.clear_movement_errors();
+        let visited = self.clear_affected_planners(areas, false) + self.clear_movement_errors();
         self.passes
             .record(crate::game_world::Pass::CollisionClosed, visited);
         #[cfg(test)]
@@ -317,34 +312,45 @@ impl GameWorld {
         self.clearance.invalidate(area);
     }
 
-    /// Clears the planners `invalid` selects, in unit order as the full
-    /// scan did, visiting only the units that hold one. Returns the visits.
-    fn clear_planners_where(
-        &mut self,
-        invalid: impl Fn(&aoe_map::RoutePlanner) -> bool + Sync,
-    ) -> usize {
-        let holders: Vec<_> = self
-            .collision_subscribers
-            .planners
-            .iter()
-            .copied()
-            .collect();
+    /// Check the compact subscription before reading a unit or walking a
+    /// route. Proofs and searches have no such shortcut. Clear in unit
+    /// order, as in the full scan, and count every subscription visited.
+    fn clear_affected_planners(&mut self, areas: &[aoe_core::TileRect], opened: bool) -> usize {
+        let holders = &self.collision_subscribers.planners;
         let visited = holders.len();
-        // The planners are only read here, so the workers read them.
-        let world = &*self;
-        let found = crate::game_world::office::worker::map_due(&holders, |id| {
-            let index = world.lookup.get(id).copied();
-            let cleared =
-                index.filter(|&at| world.units[at].planner.as_deref().is_some_and(&invalid));
-            (cleared, index.is_none())
+        let found = holders.par_filter_map(|id, bounds| {
+            if let Some(b) = bounds
+                && (opened
+                    || !areas.iter().any(|a| {
+                        a.min.x < b.max.x
+                            && a.max.x > b.min.x
+                            && a.min.y < b.max.y
+                            && a.max.y > b.min.y
+                    }))
+            {
+                return None;
+            }
+            let Some(&index) = self.lookup.get(&id) else {
+                return Some(Err(id));
+            };
+            let planner = self.units[index].planner.as_deref()?;
+            let invalid = areas.iter().any(|&area| {
+                if opened {
+                    planner.opening_invalidates_proof(area)
+                } else {
+                    planner.touches(area)
+                }
+            });
+            invalid.then_some(Ok(index))
         });
-        let (mut cleared, mut gone) = (Vec::new(), Vec::new());
-        for (id, (index, left)) in holders.into_iter().zip(found) {
-            cleared.extend(index);
-            gone.extend(left.then_some(id));
-        }
-        for id in gone {
-            self.collision_subscribers.planners.remove(&id);
+        let mut cleared = Vec::new();
+        for result in found {
+            match result {
+                Ok(index) => cleared.push(index),
+                Err(id) => {
+                    self.collision_subscribers.planners.remove(&id);
+                }
+            }
         }
         cleared.sort_unstable();
         for index in cleared {
@@ -403,7 +409,7 @@ impl GameWorld {
             );
             assert_eq!(
                 unit.planner.is_some(),
-                self.collision_subscribers.planners.contains(&id),
+                self.collision_subscribers.planners.contains_key(&id),
                 "{id:?} planner subscription"
             );
         }
@@ -420,7 +426,9 @@ pub(crate) struct CollisionSubscribers {
     closing: Option<Vec<aoe_core::TileRect>>,
     /// Ground opened so far, while `opening_together` runs.
     opening: Option<Vec<aoe_core::TileRect>>,
-    pub(crate) planners: crate::game_world::IdTree,
+    /// Only closures inside the stored rectangle can affect a paid
+    /// route. A planner with a proof or a frontier stores no rectangle.
+    pub(crate) planners: crate::game_world::IdMap<Option<aoe_core::TileRect>>,
     pub(crate) errors: crate::game_world::IdTree,
     pub(crate) memos: crate::game_world::IdTree,
 }

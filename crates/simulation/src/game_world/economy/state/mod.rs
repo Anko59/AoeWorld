@@ -73,9 +73,8 @@ pub(crate) struct Economy {
     pub(crate) spies: super::spies::Manager,
     pub(crate) stewards: steward::Manager,
     pub(crate) steward_homes: IdMap<steward::Home>,
-    /// Villagers seen idle: the tick their idle clock started and where they stood.
-    pub(crate) steward_idle_since:
-        BTreeMap<(aoe_core::PlayerId, EntityId), (u64, aoe_core::WorldPosition)>,
+    /// Villagers seen idle: since when and where.
+    pub(crate) steward_idle_since: BTreeMap<(PlayerId, EntityId), steward::IdleClock>,
     #[cfg(test)]
     pub(crate) tick_work: TickWork,
     pub(crate) garrison_orders: IdMap<EntityId>,

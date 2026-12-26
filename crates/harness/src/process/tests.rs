@@ -2,6 +2,7 @@ use super::*;
 mod capture;
 mod cargo_cache;
 mod excerpt;
+mod failed_tests;
 
 #[test]
 fn bounded_log_keeps_tail() {

@@ -214,7 +214,7 @@ def test_two_ai_players_grow_through_the_callback_loop(server, secret):
 
     def play(slot):
         waypoints = []
-        state = {"next": 0, "first": None, "trained": set(), "log": []}
+        state = {"next": 0, "first": None, "trained": set(), "log": [], "taken": False, "sent": None}
 
         def on_tick(client, decision):
             world = decision.world
@@ -242,10 +242,27 @@ def test_two_ai_players_grow_through_the_callback_loop(server, secret):
                 if state["next"] < len(waypoints):
                     client.move(scout.id, *waypoints[state["next"]])
                     state["next"] += 1
-            for villager in world.idle_units(UnitKind.VILLAGER):
+            # The seat starts with five of five people, and its Steward sends the villagers to lay a House. An order
+            # that reaches them after that takes them off the Steward's work, so take them all then, every time:
+            # whether it happened used to depend on the speed of the machine (#2774).
+            hands = world.idle_units(UnitKind.VILLAGER)
+            if not state["taken"]:
+                if not world.my_buildings(BuildingKind.HOUSE):
+                    assert world.tick < 1000, "the Steward laid no House"
+                    return
+                state["taken"] = True
+                hands = world.my_units(UnitKind.VILLAGER)
+            for villager in hands:
                 node = world.nearest_resource(ResourceKind.WOOD, *villager.tile)
                 if node is not None:
                     client.gather(villager.id, node.id)
+            # No room, no training: whoever takes the villagers finishes the House with one of them, asked again
+            # every 300 ticks in case he was killed or the order was refused.
+            house = next((b for b in world.my_buildings(BuildingKind.HOUSE) if not b.complete), None)
+            if house and alive and economy.free_population == 0 and (state["sent"] is None or world.tick >= state["sent"] + 300):
+                state["sent"] = world.tick
+                builder = min(alive)
+                state["log"].append(f"{world.tick}: construct {client.construct([builder], house.id)}, villager {builder}")
             if center.queue_length == 0 and economy.food >= 50:
                 sequence = client.train(center.id, UnitKind.VILLAGER)
                 state["log"].append(f"{world.tick}: train {sequence}, {economy.food} food, {len(alive)} villagers")

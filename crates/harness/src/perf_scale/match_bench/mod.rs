@@ -15,6 +15,9 @@ mod counted;
 mod index_timing;
 mod run;
 #[cfg(test)]
+#[path = "tests/split.rs"]
+mod split;
+#[cfg(test)]
 mod tests;
 
 use super::world::BoxError;
