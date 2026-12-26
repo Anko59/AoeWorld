@@ -181,6 +181,7 @@ fn projectile_facing_follows_the_cardinal_screen_directions() {
 fn every_shooting_attack_releases_inside_its_animation() {
     use crate::catalog::units::release_frame;
     for (pose, expected) in [
+        (Pose::HunterAttack, 10),
         (Pose::ArcherAttack, 15),
         (Pose::SkirmisherAttack, 19),
         (Pose::CrossbowmanAttack, 15),

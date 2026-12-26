@@ -50,7 +50,8 @@ pub use conversion::{conversion_chance, convertible_building, convertible_unit};
 pub(crate) use hash::hash_hit;
 pub use military::{apply_research_stats, class_bonus, researched_stats};
 pub use projectiles::{DatProjectile, Projectile, ProjectileKind, dat_projectile};
-pub use siege::native_attack_windup_millis;
+pub(crate) use siege::swing;
+pub use siege::{HUNTER_WINDUP_MILLIS, native_attack_windup_millis};
 pub use table::{
     BUILDING_COMBAT, BuildingAttack, BuildingCombat, DamageKind, FISHING_SHIP_SPEED_HUNDREDTHS,
     UNIT_COMBAT, UnitCombat, UnitCost, UnitTraining, building_combat, damage_dealt, unit_combat,

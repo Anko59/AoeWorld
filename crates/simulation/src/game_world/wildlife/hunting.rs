@@ -1,6 +1,9 @@
 use super::{AnimalKind, AnimalTask, HuntJob, HuntStage, distance, radius};
 use crate::game_world::IdList;
-use crate::{EconomyError, GameWorld, GameWorldError, UnitKind, UnitTask, unit_combat};
+use crate::game_world::combat::{HUNTER_WINDUP_MILLIS, swing};
+use crate::{
+    EconomyError, GameWorld, GameWorldError, ProjectileKind, UnitKind, UnitTask, unit_combat,
+};
 use aoe_core::{EntityId, PlayerId};
 
 #[cfg(test)]
@@ -93,6 +96,7 @@ impl GameWorld {
                     } else {
                         HuntStage::Kill
                     },
+                    swing_started: 0,
                 },
             );
         }
@@ -112,6 +116,7 @@ impl GameWorld {
             let Some(before) = self.unit(id).filter(|u| u.hp > 0) else {
                 continue;
             };
+            let swing = job.swing_started;
             let keep = self.hunter_step(id, &mut job);
             if keep {
                 hunted.insert(job.animal);
@@ -128,7 +133,7 @@ impl GameWorld {
                 };
             }
             if let Some(after) = self.unit(id)
-                && after != before
+                && (after != before || job.swing_started != swing)
             {
                 changed.push(after.id);
             }
@@ -182,7 +187,11 @@ impl GameWorld {
         }
         let index = self.lookup[&id];
         let reach = hunt_reach(a.kind);
-        if distance(u.position, a.position) > radius(reach) {
+        let bow = matches!(a.kind, AnimalKind::Deer | AnimalKind::Boar);
+        if distance(u.position, a.position) > radius(reach)
+            || (bow && !self.target_visible_to(u.player, job.animal))
+        {
+            job.swing_started = 0;
             // Walking into reach is a walk, never the attack pose.
             self.units[index].state.task = if a.kind == AnimalKind::Wolf {
                 UnitTask::Attacking
@@ -205,27 +214,43 @@ impl GameWorld {
         } else {
             UnitTask::Hunting
         };
-        if self.tick.0 < self.units[index].next_hit_tick {
+        let ready = self.units[index].next_hit_tick;
+        let attack = unit_combat(u.kind).attack;
+        let period = self.attack_period_ticks(self.unit_state_stats(&u).attack_period_centiseconds);
+        let next = self.tick.0.saturating_add(u64::from(period));
+        if bow {
+            // The arrow leaves when the drawn bow is loosed and hurts when it lands, as an archer's.
+            let delay = (HUNTER_WINDUP_MILLIS * u64::from(self.config.tick_hz)).div_ceil(1_000);
+            if swing(&mut job.swing_started, self.tick.0, delay, ready) {
+                self.units[index].next_hit_tick = next;
+                self.launch_projectile(id, job.animal, (attack, 0), ProjectileKind::Arrow, false);
+            }
+            return true;
+        }
+        if self.tick.0 < ready {
             return true;
         }
         let Some(target) = self.wildlife.animals.get_mut(&job.animal) else {
             return false;
         };
-        target.state.hp = target.state.hp.saturating_sub(unit_combat(u.kind).attack);
-        if a.kind == AnimalKind::Boar {
-            target.state.target = Some(id);
-            self.wildlife.engaged.insert(job.animal);
-        }
-        let killed = target.state.hp == 0;
-        if a.kind == AnimalKind::Deer {
-            self.frighten_deer(job.animal, u.position);
-        }
-        if killed {
+        target.state.hp = target.state.hp.saturating_sub(attack);
+        if target.state.hp == 0 {
             self.kill_animal(job.animal);
         }
-        let period = self.attack_period_ticks(self.unit_state_stats(&u).attack_period_centiseconds);
-        self.units[index].next_hit_tick = self.tick.0.saturating_add(u64::from(period));
+        self.units[index].next_hit_tick = next;
         true
+    }
+
+    /// When the hunter `id` drew its bow for the coming shot.
+    pub(crate) fn hunting_swing(&self, id: EntityId) -> Option<u64> {
+        self.wildlife.hunts.get(&id).map(|job| job.swing_started)
+    }
+
+    /// Puts back a saved hunter's drawn bow.
+    pub(crate) fn restore_hunting_swing(&mut self, id: EntityId, started: Option<u64>) {
+        if let Some(job) = self.wildlife.hunts.get_mut(&id) {
+            job.swing_started = started.unwrap_or(0).min(self.tick.0);
+        }
     }
 
     /// Walks toward `to`, repathing at the shared interval; a failed route ends the job.

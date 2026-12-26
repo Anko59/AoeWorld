@@ -210,6 +210,7 @@ impl GameWorld {
             swing_started: if self
                 .attack_windup(stored.state.player, stored.state.kind)
                 .is_some()
+                || self.hunting_swing(stored.state.id).is_some()
             {
                 self.native_attack_started(stored.state.id).map(|t| t.0)
             } else {
