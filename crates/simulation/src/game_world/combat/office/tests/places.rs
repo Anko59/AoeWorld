@@ -298,14 +298,46 @@ fn who_has_come_forward_takes_the_next_enemy_beside_him() {
         world.join_battle(battle, id, &Default::default());
     }
     world.tick.0 = world.combat.held.battles[&battle].members[&man].from;
-    let index = world.lookup[&first];
+    falls(&mut world, first);
+    rounds(&mut world, 1);
+    assert_eq!(world.unit(man).unwrap().attack_target, Some(beside));
+}
+
+fn falls(world: &mut GameWorld, id: EntityId) {
+    let index = world.lookup[&id];
     world.units[index].state.hp = 0;
     world.units[index].state.death_tick = Some(world.tick);
-    for _ in 0..world.config.ticks(super::super::ROUND_TICKS) {
+}
+
+fn rounds(world: &mut GameWorld, count: u64) {
+    for _ in 0..count * world.config.ticks(super::super::ROUND_TICKS) {
         world.tick.0 += 1;
         world.resolve_due_rounds(&mut Vec::new());
     }
-    assert_eq!(world.unit(man).unwrap().attack_target, Some(beside));
+}
+
+/// The next enemy stands beside him, but came in fourteen tiles from where he
+/// did himself: he left the battle and stood again where he had entered it.
+#[test]
+fn an_enemy_who_came_in_far_away_is_fought_where_he_stands() {
+    let (us, them) = (PlayerId(0), PlayerId(1));
+    let mut world = unwatched();
+    let man = world.spawn_militia(us, at(100, 100)).unwrap();
+    let first = world.spawn_militia(them, at(108, 100)).unwrap();
+    let far = world.spawn_militia(them, at(114, 100)).unwrap();
+    world.issue_attack(us, man, first).unwrap();
+    assert!(world.hold_clash(&[man], &[first]));
+    let battle = world.combat.held.members[&man];
+    world.join_battle(battle, far, &Default::default());
+    let entry = world.combat.held.battles.get_mut(&battle).unwrap();
+    entry.members.get_mut(&far).unwrap().way.stands = at(106, 100);
+    world.tick.0 = entry.members[&man].from;
+    falls(&mut world, first);
+    rounds(&mut world, 1);
+    assert_eq!(world.unit(man).unwrap().attack_target, Some(far));
+    // He stays with him in the rounds that follow.
+    rounds(&mut world, 2);
+    assert_eq!(world.combat.held.members.get(&man), Some(&battle));
 }
 
 /// The walk of a man who joins later used to end where his enemy was when the
