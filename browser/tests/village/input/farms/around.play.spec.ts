@@ -43,6 +43,18 @@ test("Shift over a Mill lays farms around it, one beside the other, until no roo
   await expect(scene).toHaveAttribute("data-placement-valid", "false");
   await page.keyboard.down("Shift");
   await expect(scene).toHaveAttribute("data-placement-valid", "true");
+  const hint = page.locator("#command-hint");
+  const lays = /Click to lay the farm here/;
+  await expect(hint).toHaveText(lays);
+  // Over open ground nothing is asked for: the farm is under the pointer.
+  const grass = screen(8186.5, 8186.5);
+  await page.mouse.move(grass.x, grass.y);
+  await expect(hint).toHaveText(/Left-click a green footprint/);
+  // The Mill's roof stands before the ground behind it, and asks as well.
+  await page.mouse.move(mill.x, mill.y - 50);
+  await expect(hint).toHaveText(lays);
+  await page.mouse.move(mill.x, mill.y);
+  await expect(hint).toHaveText(lays);
 
   await page.mouse.click(mill.x, mill.y);
   await expect.poll(() => farms().length).toBe(1);

@@ -103,7 +103,7 @@ fn reason(
     kind: BuildingKind,
     tiles: &[TileCoord],
     span: &Span,
-    beside: Option<bool>,
+    beside: Option<fields::Beside>,
 ) -> u8 {
     let wet = |tile: Option<&TileCoord>| {
         tile.and_then(|t| map::terrain_tile(client, t.x, t.y))
@@ -111,8 +111,10 @@ fn reason(
     };
     if kind == BuildingKind::Farm {
         match beside {
-            Some(false) => 8,
-            Some(true) => 9,
+            Some(fields::Beside::Full) => 8,
+            Some(fields::Beside::Unknown) => 11,
+            _ if !enabled(client, kind, 1) => 12,
+            Some(fields::Beside::Free) => 9,
             None => 10,
         }
     } else if kind.is_wall() && span.valid() && span.laid() < tiles.len() {

@@ -180,6 +180,15 @@ pub(super) fn building_target(client: &Client, point: ScreenPoint) -> Option<(f6
     Hover::new(client, point).building()
 }
 
+/// The building painted under the pointer. For what is drawn with the scene
+/// itself: this never gathers a scene, which would ask the same again.
+pub(super) fn painted_building(client: &Client, point: ScreenPoint) -> Option<EntityId> {
+    if !client.rendered_frame.has_frame() {
+        return None;
+    }
+    Hover::cursor(client, point).building().map(|(_, id)| id)
+}
+
 fn building_at(hover: &Hover<'_>) -> Option<(f64, EntityId)> {
     let (client, point) = (hover.client, hover.point);
     if crate::playground::game::strategic::active(client) {

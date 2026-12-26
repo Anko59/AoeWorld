@@ -215,7 +215,9 @@ export function initBuildings() {
         'Bridge tiles must be clear and cross water', 'Red pieces do not fit and are skipped',
         'No room is left for a farm around this building'];
       farm = { 9: 'Click to lay the farm here · the next one follows while Shift is held',
-        10: 'Left-click a green footprint · hold Shift over a Town Center or Mill to lay farms around it' }[values[3]] ?? '';
+        10: 'Left-click a green footprint · hold Shift over a Town Center or Mill to lay farms around it',
+        11: 'The ground around this building is not loaded or not explored yet',
+        12: 'Insufficient resources, age or required buildings' }[values[3]] ?? '';
       set(scene, 'title', reasons[values[3] ?? 0] ?? '');
       if (camp !== plan) { plan = camp; if (plan) text('command-hint', plan); else render(); }
       if (!plan && page !== 'closed' && scene.dataset.orderMode === 'build') text('command-hint', scene.title || farm ||

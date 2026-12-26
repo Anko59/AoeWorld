@@ -75,8 +75,10 @@ pub(crate) fn preview(client: &Client) {
     let span = Span::new(client, kind, &tiles);
     let valid = span.valid();
     let skipping = valid && span.laid() < tiles.len();
-    let reason = if beside == Some(false) {
+    let reason = if beside == Some(fields::Beside::Full) {
         "No room is left for a farm around this building"
+    } else if beside == Some(fields::Beside::Unknown) {
+        "The ground around this building is not loaded or not explored yet"
     } else if beside.is_some() && valid {
         "Click to lay the farm here · the next one follows while Shift is held"
     } else if kind == BuildingKind::Farm && valid {

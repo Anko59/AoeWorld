@@ -21,7 +21,7 @@ fn depot(client: &Client, point: ScreenPoint) -> Option<TileRect> {
     });
     // Its walls and roof stand before the ground behind it.
     let found = on_ground.or_else(|| {
-        let (_, id) = super::super::picking::building_target(client, point)?;
+        let id = super::super::picking::painted_building(client, point)?;
         buildings.iter().filter(own).find(|b| b.id == id)
     });
     found.map(|b| b.footprint)
@@ -56,11 +56,29 @@ fn free(client: &Client, depot: TileRect) -> Option<TileCoord> {
         })
 }
 
+/// What a farm beside a depot finds there.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Beside {
+    Free,
+    Full,
+    /// Nothing free, but part of the ground is not loaded or not explored.
+    Unknown,
+}
+
+fn unknown(client: &Client, depot: TileRect) -> bool {
+    let ground = reach(depot);
+    client.map_content_hash.is_some()
+        && (ground.min.y.max(0)..ground.max.y.min(client.config.height_tiles)).any(|y| {
+            (ground.min.x.max(0)..ground.max.x.min(client.config.width_tiles))
+                .any(|x| map::terrain_tile(client, x, y).is_none())
+        })
+}
+
 /// Where the armed building goes for one pointer.
 pub(super) struct Aim {
     pub at: TileCoord,
-    /// Set when it asks for a farm beside a depot: whether one still fits.
-    pub beside: Option<bool>,
+    /// Set when it asks for a farm beside a depot.
+    pub beside: Option<Beside>,
 }
 
 /// Under the pointer, or beside the depot it asks for. Without a free place the
@@ -70,7 +88,11 @@ pub(super) fn aim(client: &Client, point: ScreenPoint) -> Option<Aim> {
         let place = free(client, depot);
         return Some(Aim {
             at: place.unwrap_or(depot.min),
-            beside: Some(place.is_some()),
+            beside: Some(match place {
+                Some(_) => Beside::Free,
+                None if unknown(client, depot) => Beside::Unknown,
+                None => Beside::Full,
+            }),
         });
     }
     let at = origin(client, point)?;
