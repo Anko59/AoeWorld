@@ -27,7 +27,9 @@ impl GameWorld {
             .filter(|u| u.player == d.player)
             .filter_map(|u| u.last_hit)
             .chain(structures.filter_map(|id| {
-                self.building(id)
+                self.economy
+                    .buildings
+                    .get(&id)
                     .filter(|b| b.player == d.player)
                     .and_then(|b| b.last_hit)
             }));

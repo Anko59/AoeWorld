@@ -80,7 +80,7 @@ impl GameWorld {
                 d.hot = Some(tile);
             }
         }
-        let wolves = if soldiers.is_empty() {
+        let wolves = if soldiers.is_empty() || threat.is_some() {
             Vec::new()
         } else {
             let victims = units
@@ -91,7 +91,7 @@ impl GameWorld {
             self.wolves_hunting(&victims)
         };
         for soldier in soldiers {
-            if let Some((wolf, _)) = wolves.first().filter(|_| threat.is_none()) {
+            if let Some((wolf, _)) = wolves.first() {
                 self.record_vassal_decision();
                 let _ = self.issue_attack_in_combat_phase(player, soldier, *wolf);
                 changed.push(soldier);
