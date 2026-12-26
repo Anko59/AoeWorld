@@ -78,7 +78,7 @@ pub(crate) struct Domain {
     refused: BTreeMap<TileCoord, u64>,
     /// Last foundation probed and the exclusive building-ID limit of this sweep.
     reach_scan: Option<(EntityId, u64)>,
-    progress: IdMap<FoundationProgress>,
+    progress: BTreeMap<EntityId, FoundationProgress>,
     status: VassalStatus,
     /// Cached plan (see `plan::REPLAN_TICKS`), its age and the tick it was made.
     plan: Vec<plan::Site>,
@@ -170,7 +170,7 @@ impl GameWorld {
                 cursor: 0,
                 refused: BTreeMap::new(),
                 reach_scan: None,
-                progress: IdMap::new(),
+                progress: BTreeMap::new(),
                 plan: Vec::new(),
                 paid: Vec::new(),
                 plan_age: crate::Age::Dark,
@@ -287,6 +287,7 @@ impl GameWorld {
         id: EntityId,
         changed: &mut Vec<EntityId>,
         march_goals: Option<&BTreeSet<TileCoord>>,
+        wolves: &[(EntityId, EntityId)],
     ) {
         {
             let d = &self.economy.vassals.domains[&id];
@@ -318,48 +319,38 @@ impl GameWorld {
             )
             .clamp(self.config.width_tiles, self.config.height_tiles);
             let mut units = Vec::new();
-            if self.on_demand_garrison(id) {
-                // A castle takes roll from the same spatial buckets used by
-                // movement. Only a visit needs the list, sorted for recruitment.
+            if !census {
+                // A new census and an on-demand roll need the very same
+                // living visitors. One read supplies membership and the
+                // visit itself, sorted in recruitment order.
                 self.visit_units_in_rect(rect, |u| {
                     if u.hp > 0 && owns(walking.as_deref(), id, center, u.position) {
                         units.push(*u);
                     }
                 });
                 units.sort_unstable_by_key(|u| u.id);
+            }
+            if self.on_demand_garrison(id) {
                 self.route_metrics.castle_rolls += 1;
                 if let Some(domain) = self.economy.vassals.domains.get_mut(&id) {
                     let seconds = 6 + u64::from(id.0 % 5);
                     domain.inspection = self.tick.0 + seconds * u64::from(self.config.tick_hz);
                 }
-            } else {
-                // The domain's own units and visitors: its member list, swept from
-                // the box only after activation or a zone change.
-                if !census {
-                    let found = self
-                        .query(rect)
-                        .0
-                        .into_iter()
-                        .filter(|u| u.hp > 0 && owns(walking.as_deref(), id, center, u.position))
-                        .map(|u| u.id)
-                        .collect::<BTreeSet<_>>();
-                    let old: Vec<_> = self.economy.vassals.domains[&id]
-                        .members
-                        .iter()
-                        .copied()
-                        .collect();
-                    for unit in old.into_iter().filter(|u| !found.contains(u)) {
+            } else if !census {
+                let old = self.economy.vassals.domains[&id].members.clone();
+                for &unit in &old {
+                    if units.binary_search_by_key(&unit, |u| u.id).is_err() {
                         self.vassal_set_member(unit, id, false);
                     }
-                    for unit in found {
-                        self.vassal_set_member(unit, id, true);
-                    }
-                    if let Some(d) = self.economy.vassals.domains.get_mut(&id) {
-                        d.census = true;
-                        self.economy.vassals.cells = None;
-                    }
                 }
-
+                for u in &units {
+                    self.vassal_set_member(u.id, id, true);
+                }
+                if let Some(d) = self.economy.vassals.domains.get_mut(&id) {
+                    d.census = true;
+                    self.economy.vassals.cells = None;
+                }
+            } else {
                 let mut gone = Vec::new();
                 for &unit in &self.economy.vassals.domains[&id].members {
                     match self.unit(unit) {
@@ -372,19 +363,19 @@ impl GameWorld {
                 }
             }
             for u in units.iter().filter(|u| u.player == player) {
-                if self.vassal_controller(u.id).is_some()
-                    || self.general_controller(u.id).is_some()
-                    || self.ranger_of(u.id).is_some()
-                    || self.economy.vassals.manual.contains(&u.id)
-                    || self.embarked(u.id)
+                // Both the roll and the member list already excluded
+                // passengers. Ask the other offices only about idle troops.
+                if u.kind == UnitKind::Villager
                     || u.moving
                     || u.planning
                     || u.task != UnitTask::Idle
+                    || self.soldier_role(u.player, u.kind).is_none()
+                    || self.vassal_controller(u.id).is_some()
+                    || self.general_controller(u.id).is_some()
+                    || self.ranger_of(u.id).is_some()
+                    || self.economy.vassals.manual.contains(&u.id)
                     || self.economy.garrison_orders.contains_key(&u.id)
                 {
-                    continue;
-                }
-                if u.kind == UnitKind::Villager || super::general::role(u.kind).is_none() {
                     continue;
                 }
                 let Some(d) = self.economy.vassals.domains.get_mut(&id) else {
@@ -396,7 +387,7 @@ impl GameWorld {
                 d.soldiers.insert(u.id);
                 self.economy.vassals.controlled.insert(u.id, id);
             }
-            self.vassal_defend(id, &units, changed);
+            self.vassal_defend(id, &units, wolves, changed);
             self.vassal_develop(id, march_goals);
             let squads = self.vassal_squads(id);
             let Some(d) = self.economy.vassals.domains.get_mut(&id) else {

@@ -178,12 +178,13 @@ for (const delay of ["slow callback", "late browser dispatch"] as const) {
               resolve(ran);
             } else if (delay === "late browser dispatch" && !delayRequested) {
               delayRequested = true;
+              // Late enough for a pause, which starts at 100 ms.
               window.setTimeout(() => {
                 requestFrame.call(window, (time) => {
                   delayedFrame = true;
                   callback(time);
                 });
-              }, 80);
+              }, 120);
               return 0;
             }
             return requestFrame.call(window, callback);

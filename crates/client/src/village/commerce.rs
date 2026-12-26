@@ -2,7 +2,7 @@
 //! of the building selection.
 use super::{Client, construction, owner, production};
 use crate::building_ui::{self, availability};
-use aoe_core::PlayerId;
+use aoe_core::{EntityId, PlayerId, TileCoord};
 use aoe_protocol::{
     BuildingKind, ConstructionState, GameplayBuildingState, GameplayPlayerState, Tech, UnitKind,
 };
@@ -126,6 +126,34 @@ pub(in super::super) fn commerce(client: &Client) -> Vec<f64> {
 /// (an allied one: between it and the nearest own one). An allied building is
 /// known by position only, so it is named by its tile.
 pub(super) fn trade_interact(client: &mut Client, point: aoe_core::ScreenPoint) -> bool {
+    let Some((building_id, tile, ids)) = trade_target(client, point) else {
+        return false;
+    };
+    for &entity_id in &ids {
+        let sequence = client.next_sequence;
+        let message = match (building_id, tile) {
+            (Some(building_id), _) => aoe_protocol::GameplayClientMessage::TradeOrder {
+                sequence,
+                entity_id,
+                building_id,
+            },
+            (None, Some(tile)) => aoe_protocol::GameplayClientMessage::AlliedTradeOrder {
+                sequence,
+                entity_id,
+                tile,
+            },
+            (None, None) => continue,
+        };
+        super::orders::send(client, message);
+    }
+    true
+}
+
+/// An own building by id or an allied one by tile, and the selected traders.
+type TradeTarget = (Option<EntityId>, Option<TileCoord>, Vec<EntityId>);
+
+/// The trade a right-click at `point` would order; none without traders for it.
+pub(super) fn trade_target(client: &Client, point: aoe_core::ScreenPoint) -> Option<TradeTarget> {
     let own = construction::target(client, point).map(|b| {
         (
             b.kind,
@@ -135,22 +163,17 @@ pub(super) fn trade_interact(client: &mut Client, point: aoe_core::ScreenPoint) 
     });
     let (kind, building_id, tile) = match own {
         Some((kind, id, true)) => (kind, Some(id), None),
-        Some(_) => return false,
+        Some(_) => return None,
         None => {
-            let Some(at) = construction::origin(client, point) else {
-                return false;
-            };
-            let found = [BuildingKind::Market, BuildingKind::Dock]
+            let at = construction::origin(client, point)?;
+            let (kind, tile) = [BuildingKind::Market, BuildingKind::Dock]
                 .into_iter()
-                .find_map(|k| super::diplomacy::trade_site(client, k, at).map(|t| (k, t)));
-            let Some((kind, tile)) = found else {
-                return false;
-            };
+                .find_map(|k| super::diplomacy::trade_site(client, k, at).map(|t| (k, t)))?;
             (kind, None, Some(tile))
         }
     };
     if !matches!(kind, BuildingKind::Market | BuildingKind::Dock) {
-        return false;
+        return None;
     }
     let ids: Vec<_> = client
         .selected
@@ -169,22 +192,5 @@ pub(super) fn trade_interact(client: &mut Client, point: aoe_core::ScreenPoint) 
             })
         })
         .collect();
-    for &entity_id in &ids {
-        let sequence = client.next_sequence;
-        let message = match (building_id, tile) {
-            (Some(building_id), _) => aoe_protocol::GameplayClientMessage::TradeOrder {
-                sequence,
-                entity_id,
-                building_id,
-            },
-            (None, Some(tile)) => aoe_protocol::GameplayClientMessage::AlliedTradeOrder {
-                sequence,
-                entity_id,
-                tile,
-            },
-            (None, None) => continue,
-        };
-        super::orders::send(client, message);
-    }
-    !ids.is_empty()
+    (!ids.is_empty()).then_some((building_id, tile, ids))
 }

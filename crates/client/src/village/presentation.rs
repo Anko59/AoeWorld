@@ -5,6 +5,9 @@ use crate::resource_state::ResourceStateCache;
 use aoe_core::{ScreenPoint, TileCoord};
 use aoe_protocol::UnitKind;
 
+#[path = "presentation/cursor.rs"]
+mod cursor;
+pub(in super::super) use cursor::gather_cursor;
 #[path = "presentation/forces.rs"]
 mod forces;
 pub(in super::super) use forces::*;
@@ -13,8 +16,12 @@ pub(in super::super) fn values(client: &Client, scale: f64) -> Vec<f64> {
     super::rally::present(client);
     let owner = owner(client);
     let mut palette = [None; 256];
-    let mut values =
-        Vec::with_capacity(9 + 5 * (client.units.len() + client.village.buildings.len()));
+    let buildings = if minimap_wants_buildings() {
+        client.village.buildings.as_slice()
+    } else {
+        &[]
+    };
+    let mut values = Vec::with_capacity(9 + 5 * (client.units.len() + buildings.len()));
     values.resize(9, 0.0);
     values[0] = f64::from(u8::from(
         client
@@ -22,8 +29,8 @@ pub(in super::super) fn values(client: &Client, scale: f64) -> Vec<f64> {
             .as_ref()
             .is_some_and(|s| s.ready_state() == web_sys::WebSocket::OPEN),
     ));
-    // Header: connection, selected kind/remaining, cursor (6-9: gather fish,
-    // forage, chop, mine), highlight center,
+    // Header: connection, selected kind/remaining, cursor (see `cursor`),
+    // highlight center,
     // actor count, resource count, highlight width. Actor records append owner and RGB to world triples.
     values[1] = -1.0;
     for u in client.units.values() {
@@ -73,11 +80,6 @@ pub(in super::super) fn values(client: &Client, scale: f64) -> Vec<f64> {
             );
         }
     }
-    let buildings = if minimap_wants_buildings() {
-        client.village.buildings.as_slice()
-    } else {
-        &[]
-    };
     for b in buildings {
         values[6] += 1.0;
         // The building bit, with the same local ownership bit as a unit's.
@@ -95,6 +97,7 @@ pub(in super::super) fn values(client: &Client, scale: f64) -> Vec<f64> {
 
     // Strategic actors update at HUD cadence. Never build a detailed picking
     // scene for a distant overview.
+    let charted = resources_charted();
     if crate::playground::game::strategic::active(client) {
         // The overview draws live resource markers from the same bounded set
         // of resident chunks as the detailed view. Starting nodes go first,
@@ -105,7 +108,8 @@ pub(in super::super) fn values(client: &Client, scale: f64) -> Vec<f64> {
             .values()
             .flat_map(|chunk| chunk.resources().map(|(node, _)| *node));
         for node in client.resources.starting_nodes().chain(natural) {
-            if client.fog.state([node.tile.x, node.tile.y]) == 0
+            if !needs_marker(&node, charted)
+                || client.fog.state([node.tile.x, node.tile.y]) == 0
                 || !client.resources.visible(node.id)
                 || !sent.insert(node.id)
             {
@@ -143,59 +147,7 @@ pub(in super::super) fn values(client: &Client, scale: f64) -> Vec<f64> {
         (client.camera.center[0] as i32).div_euclid(aoe_map::CHUNK_TILES),
         (client.camera.center[1] as i32).div_euclid(aoe_map::CHUNK_TILES),
     ];
-    let owned_selection = super::selection::owned_units(client).next().is_some();
-    values[3] = if owned_selection {
-        if hover.is_some() {
-            1.0
-        } else if client.pointer.is_some_and(|p| passable(client, p)) {
-            2.0
-        } else {
-            3.0
-        }
-    } else {
-        0.0
-    };
-    if !client.village.move_cursor
-        && client.village.placement.is_none()
-        && client.drag.is_none()
-        && owned_selection
-        && let Some(point) = client.pointer
-        && let Some(cursor) = &pointer
-    {
-        let actor = cursor.actor();
-        if client.village.garrison_cursor {
-            values[3] = super::garrison::target(client, point)
-                .map_or(3.0, |building| super::garrison::hover(client, building));
-        } else if let Some(cursor) = super::navy::hover(client, actor) {
-            values[3] = cursor;
-        } else if actor.is_some_and(|(id, _, _)| super::relics::pickup_monk(client, id).is_some()) {
-            values[3] = 13.0;
-        } else if actor.is_some_and(|a| a.1) {
-            values[3] = if !super::construction::villagers(client).is_empty() {
-                5.0
-            } else {
-                4.0
-            };
-        } else if actor.is_some_and(|a| a.2)
-            || (actor.is_none() && hover.is_none() && cursor.enemy_building().is_some())
-        {
-            values[3] = 4.0;
-        } else if actor.is_none()
-            && hover.is_none()
-            && let Some(building) = super::garrison::target(client, point)
-        {
-            values[3] = super::garrison::hover(client, building);
-        } else if actor.is_none()
-            && hover.is_none()
-            && !super::construction::builders(client).is_empty()
-            && super::construction::target(client, point).is_some_and(|b| {
-                b.construction == aoe_protocol::ConstructionState::UnderConstruction
-                    || b.hp < b.max_hp
-            })
-        {
-            values[3] = 10.0;
-        }
-    }
+    values[3] = cursor::contextual(client, pointer.as_ref(), hover.is_some());
     // Starting-kit nodes live in the resource overlay, not in terrain chunks.
     let starting: Vec<_> = client.resources.starting_nodes().collect();
     // A pan can leave hundreds of decoded forest chunks far from the
@@ -281,7 +233,7 @@ pub(in super::super) fn values(client: &Client, scale: f64) -> Vec<f64> {
             values[5] = p.y * scale;
             values[8] = (aoe_core::ISO_TILE_WIDTH * client.camera.zoom * scale).max(10.0);
         }
-        if visible {
+        if visible && needs_marker(node, charted) {
             values[7] += 1.0;
             resource_marker(&mut values, *node);
         }
@@ -294,25 +246,10 @@ pub(in super::super) fn values(client: &Client, scale: f64) -> Vec<f64> {
     }
     client.village.hovered_resource.set(
         hover
-            .filter(|_| (6.0..=9.0).contains(&values[3]))
+            .filter(|_| cursor::gathers(values[3]))
             .map(|(id, _)| id),
     );
     values
-}
-
-/// The gather cursor names the work, as AoE2's do: a fishing hook over fish
-/// (never a builder's hammer), a basket over berries, an axe over trees and a
-/// pick over gold and stone.
-pub(in super::super) fn gather_cursor(
-    object: aoe_map::ObjectKind,
-    kind: aoe_map::ResourceKind,
-) -> f64 {
-    match (object, kind) {
-        (aoe_map::ObjectKind::ShoreFish | aoe_map::ObjectKind::DeepFish, _) => 6.0,
-        (_, aoe_map::ResourceKind::Food) => 7.0,
-        (_, aoe_map::ResourceKind::Wood) => 8.0,
-        _ => 9.0,
-    }
 }
 
 /// HUD tags distinguish food objects without changing their stockpile kind.
@@ -392,6 +329,13 @@ fn marker(values: &mut Vec<f64>, kind: f64, position: [f64; 2]) {
     values.extend_from_slice(&[kind, position[0], position[1]]);
 }
 
+/// The minimap draws every kind except wood. Once the map chart supplies
+/// natural trees, only match-placed trees still need a discovery record.
+/// Depletion travels separately, including for trees on the chart.
+pub(super) fn needs_marker(node: &aoe_map::ResourceNode, charted: bool) -> bool {
+    !charted || node.kind != aoe_map::ResourceKind::Wood || node.id & (1 << 37) != 0
+}
+
 pub(super) fn resource_marker(values: &mut Vec<f64>, node: aoe_map::ResourceNode) {
     marker(
         values,
@@ -427,10 +371,12 @@ fn actor_marker(
 }
 
 #[wasm_bindgen::prelude::wasm_bindgen(
-    inline_js = "export function minimap_update(values) { window.aoeNavigation?.minimap?.(values); }
+    inline_js = "export function resources_charted() { return window.aoeNavigation?.strategic?.charted?.() ?? false; }
+export function minimap_update(values) { window.aoeNavigation?.minimap?.(values); }
 export function minimap_wants_buildings() { return window.aoeNavigation?.wantsBuildings?.() ?? true; }"
 )]
 extern "C" {
+    fn resources_charted() -> bool;
     /// Whether the minimap is zoomed in far enough to mark each building from
     /// the actor stream. Nothing else reads them there.
     fn minimap_wants_buildings() -> bool;

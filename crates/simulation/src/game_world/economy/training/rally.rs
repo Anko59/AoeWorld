@@ -153,6 +153,8 @@ impl GameWorld {
             if let Some(&index) = self.lookup.get(&id) {
                 self.units[index].state.task = crate::UnitTask::Moving;
             }
+            // It may stand on the spot already.
+            self.rest_if_order_gone(id);
             return;
         }
         let destination = match rally.target {
@@ -223,11 +225,12 @@ impl GameWorld {
             self.nearest_resource_matching(old.tile, old.kind, radius, Some(old.id), |node| {
                 node.object == old.object
                     && !self.tree_is_crowded(node, None)
-                    && self.walking_resource_reachable(id, node.tile)
+                    && self.walking_resource_in_place_of(id, old.tile, node.tile)
             })
             .or_else(|| {
                 self.nearest_resource_matching(old.tile, old.kind, radius, Some(old.id), |node| {
-                    node.object == old.object && self.walking_resource_reachable(id, node.tile)
+                    node.object == old.object
+                        && self.walking_resource_in_place_of(id, old.tile, node.tile)
                 })
             })
         };

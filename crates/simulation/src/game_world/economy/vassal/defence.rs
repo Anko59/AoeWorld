@@ -15,7 +15,7 @@ impl GameWorld {
             .iter()
             .filter_map(|&soldier| self.unit(soldier))
         {
-            let Some(role) = super::super::general::role(unit.kind) else {
+            let Some(role) = self.soldier_role(unit.player, unit.kind) else {
                 continue;
             };
             let squad = &mut squads[role];
@@ -44,6 +44,7 @@ impl GameWorld {
         &mut self,
         id: EntityId,
         units: &[GameUnit],
+        wolves: &[(EntityId, EntityId)],
         changed: &mut Vec<EntityId>,
     ) {
         let Some(d) = self.economy.vassals.domains.get(&id) else {
@@ -80,20 +81,19 @@ impl GameWorld {
                 d.hot = Some(tile);
             }
         }
-        let wolves = if soldiers.is_empty() {
-            Vec::new()
-        } else {
-            let victims = units
-                .iter()
-                .filter(|u| u.player == player)
-                .map(|u| u.id)
-                .collect();
-            self.wolves_hunting(&victims)
-        };
+        // The first wolf after one of the player's units on this ground.
+        let wolf = wolves
+            .iter()
+            .filter(|_| threat.is_none() && !soldiers.is_empty())
+            .find(|(_, victim)| {
+                self.unit(*victim).is_some_and(|u| u.player == player)
+                    && units.iter().any(|u| u.id == *victim)
+            })
+            .map(|&(wolf, _)| wolf);
         for soldier in soldiers {
-            if let Some((wolf, _)) = wolves.first().filter(|_| threat.is_none()) {
+            if let Some(wolf) = wolf {
                 self.record_vassal_decision();
-                let _ = self.issue_attack_in_combat_phase(player, soldier, *wolf);
+                let _ = self.issue_attack_in_combat_phase(player, soldier, wolf);
                 changed.push(soldier);
                 continue;
             }

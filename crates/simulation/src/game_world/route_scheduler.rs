@@ -95,9 +95,11 @@ impl GameWorld {
         if self.units[index].planner.is_some() {
             self.invalidate_route_planner(index);
         }
-        if planner.is_some() {
+        if let Some(held) = &planner {
             let id = self.units[index].state.id;
-            self.collision_subscribers.planners.insert(id);
+            self.collision_subscribers
+                .planners
+                .insert(id, held.planned_steps_area());
         }
         self.units[index].planner = planner.map(Box::new);
     }
@@ -327,6 +329,25 @@ impl GameWorld {
         self.combat.healing.wake(id);
         self.refresh_spacing_order(id);
         self.rest_without_job(index);
+    }
+
+    /// An order was dropped. A unit it left "Moving" with no walk to end has
+    /// nothing else to tell it that it is free. Returns whether it rests now.
+    pub(in crate::game_world) fn rest_if_order_gone(&mut self, id: EntityId) -> bool {
+        let Some(&index) = self.lookup.get(&id) else {
+            return false;
+        };
+        let unit = &self.units[index];
+        if unit.state.task != crate::UnitTask::Moving
+            || unit.state.planning
+            || unit.order.is_some()
+            || unit.formation.is_some()
+        {
+            return false;
+        }
+        self.stop_movement(index);
+        self.rest_without_job(index);
+        true
     }
 
     /// Gives a unit whose walk is over and that has no job the task of one

@@ -62,7 +62,8 @@ the realms' techs and their stores stay whole.
 
 It writes `fidelity.json` (what the site shows, [the site](../site.md)), `table.md`, which names the game, the
 minute and the place of every moment, and `runs.json` (every run by itself, to fit a formula on) to
-`.cache/fidelity`.
+`.cache/fidelity`: after every finished moment, and after the whole games of `w1`, which come last. Whoever
+stops it keeps what was played.
 
 ## Every night
 
@@ -79,4 +80,5 @@ machines give no instruction counter, so the price in instructions is measured o
   at the nearest shore to the goal on the water it floats on.
 - The minutes before a stage list's moments are cut are played by the engine of that night, so even the frozen
   game's moments may shift when the rules change.
+- A soldier who is inside a building when a battle (`f1`, `t1-battle`) ends counts as lost there.
 - Nothing here is a limit yet: the table reports.

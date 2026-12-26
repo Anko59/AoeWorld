@@ -84,6 +84,15 @@ impl Land {
 }
 
 impl GameWorld {
+    /// Doors and road surveys ask the same question as `tile_passable`
+    /// repeatedly. Read the walker's land sample and check live buildings.
+    pub(in crate::game_world) fn cached_tile_passable(&self, tile: TileCoord) -> bool {
+        !self.economy.blocked_tiles.contains(&tile)
+            && self
+                .unit_tile_passable(crate::UnitKind::Villager, tile, &|| false)
+                .unwrap_or(false)
+    }
+
     #[inline]
     pub(in crate::game_world::economy) fn land_sample(
         &self,
@@ -169,5 +178,13 @@ impl GameWorld {
             && (from.x == to.x
                 || from.y == to.y
                 || (corner(to.x, from.y)? && corner(from.x, to.y)?)))
+    }
+}
+
+impl Land {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        self.slots
+            .get()
+            .map_or(0, |slots| std::mem::size_of_val(&**slots))
     }
 }

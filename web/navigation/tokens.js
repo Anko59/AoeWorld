@@ -47,7 +47,7 @@ export function initTokens() {
   initManagerHover(layer);
   const nodes = new Map();
   let armies = [], economy = [], seats = [], afoot = [], version = 0, bridges = [], portraits = new Map(), hits = [];
-  let crossings = new Float64Array(0), roster = '';
+  let crossings = new Float64Array(0), roster = '', laid = 0;
   const roads = createRoads();
   // Roads change independently of moving armies. Keep our own copy of
   // the borrowed WASM view and compare its numbers without serializing.
@@ -66,7 +66,7 @@ export function initTokens() {
       if ((kind & 255) === 23) tiles[(kind >> 8) & 1].push(x0, y0, x1, y1);
       else bridges.push([x0, y0, x1, y1]);
     }
-    roads.set(tiles);
+    roads.set(tiles); laid++;
     return true;
   }
   function button(key, className) {
@@ -235,6 +235,8 @@ export function initTokens() {
       version++;
     },
     get version() { return version; },
+    // Changes whenever a road, wall or bridge does.
+    get roads() { return laid; },
     // Your managers as items of the grouping rule.
     managers(options) {
       const item = (role, id, x, y, selected, row, seat = -1) => ({ role, id, x, y, selected: !!selected, row, seat, side: OWN, weight: 1 });

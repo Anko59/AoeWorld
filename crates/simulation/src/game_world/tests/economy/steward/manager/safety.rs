@@ -13,6 +13,10 @@ fn at(x: i32, y: i32) -> WorldPosition {
 /// An enemy soldier that stands where it is put and never attacks, so the
 /// tests see the office's reaction to the threat and not a fight.
 pub(super) fn raider(w: &mut GameWorld, x: i32, y: i32) -> EntityId {
+    raider_of(w, UnitKind::Militia, x, y)
+}
+
+fn raider_of(w: &mut GameWorld, kind: UnitKind, x: i32, y: i32) -> EntityId {
     if w.player_economy(PlayerId(1)).is_none() {
         w.insert_building(
             PlayerId(1),
@@ -22,9 +26,7 @@ pub(super) fn raider(w: &mut GameWorld, x: i32, y: i32) -> EntityId {
         )
         .unwrap();
     }
-    let id = w
-        .spawn_kind(PlayerId(1), UnitKind::Militia, at(x, y))
-        .unwrap();
+    let id = w.spawn_kind(PlayerId(1), kind, at(x, y)).unwrap();
     w.issue_stance(PlayerId(1), &[id], CombatStance::NoAttack)
         .unwrap();
     id
@@ -54,6 +56,29 @@ pub(super) fn sheltered(w: &GameWorld, town_center: EntityId) -> usize {
 
 pub(super) fn seconds(w: &GameWorld, n: u32) -> u32 {
     n * w.config().tick_hz
+}
+
+#[test]
+fn danger_refreshes_only_on_the_owners_turn() {
+    let (mut w, _, _) = active();
+    w.set_fog_disabled(true);
+    let p = PlayerId(0);
+    let spot = TileCoord::new(120, 110);
+    let enemy = raider(&mut w, spot.x, spot.y);
+    let hz = u64::from(w.config().tick_hz);
+    w.tick.0 = w.tick.0.next_multiple_of(hz) + 1;
+    w.advance_office_safety();
+    assert!(!w.office_danger_at(p, spot));
+    w.tick.0 = w.tick.0.next_multiple_of(hz);
+    w.advance_office_safety();
+    assert!(w.office_danger_at(p, spot));
+    kill(&mut w, enemy);
+    w.tick.0 += 1;
+    w.advance_office_safety();
+    assert!(w.office_danger_at(p, spot));
+    w.tick.0 = w.tick.0.next_multiple_of(hz);
+    w.advance_office_safety();
+    assert!(!w.office_danger_at(p, spot));
 }
 
 #[test]
@@ -382,4 +407,18 @@ fn beside_footprint(rect: TileRect, tile: TileCoord) -> bool {
         && tile.x <= rect.max.x + 2
         && tile.y >= rect.min.y - 2
         && tile.y <= rect.max.y + 2
+}
+
+#[test]
+fn villagers_shelter_from_a_unique_unit_as_from_any_soldier() {
+    let (mut w, town_center, steward) = active();
+    let [kind] = fixture::unique_units(&mut w, PlayerId(1), [(UnitKind::Champion, 6)]);
+    let ticks = seconds(&w, 20);
+    advance(&mut w, ticks);
+    let spot = w.unit(working(&w, steward)[0]).unwrap().position;
+    let spot = spot.tile_floor();
+    raider_of(&mut w, kind, spot.x + 5, spot.y);
+    let ticks = seconds(&w, 60);
+    advance(&mut w, ticks);
+    assert!(sheltered(&w, town_center) >= 1);
 }

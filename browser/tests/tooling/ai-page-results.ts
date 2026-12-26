@@ -34,6 +34,7 @@ const ai = (i: number) => {
     cost_us: 80 + i * 13,
     server_load: null as number | null,
     server_load_per_unit: null as number | null,
+    thread_of_199: i % 2 ? 0.2 : null,
     originality: 0.4,
     rating: rated ? rating : null,
     error: rated ? 20 + i : null,
@@ -50,6 +51,7 @@ const ai = (i: number) => {
       { kind: "land-20", starts: 443, times: 1.33 },
       { kind: "water-50", starts: 4, times: 0.66 },
       { kind: "land-save", starts: 1, times: 20 },
+      { kind: "water-wide", starts: 6, times: 0.9 },
       { kind: "islands-of-a-kind-nobody-knows", starts: 60, times: 1 },
     ],
     curve: rated
@@ -93,6 +95,7 @@ const kind = (
   games,
   learned: false,
   from_save: false,
+  wide: false,
 });
 
 const film = (n: number, game: string) => ({
@@ -163,9 +166,14 @@ export const awkwardResults = () => {
         kind(20, 150, 1260, 139),
         kind(50, 150, 7000, 0),
         { ...kind(50, 60, 4000, 3), from_save: true },
+        { ...kind(20, 90, 1500, 0), wide: true },
       ],
     },
     ais,
+    best_of_level: [
+      ["light", id(1)],
+      ["heavy", id(9)],
+    ],
     families: families.map((name, n) => ({
       name,
       first_seen: iso(n),

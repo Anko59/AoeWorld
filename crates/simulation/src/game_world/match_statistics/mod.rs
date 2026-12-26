@@ -332,3 +332,13 @@ impl GameWorld {
         }
     }
 }
+
+impl Collector {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        use crate::game_world::changes::memory::{hash, vector};
+        size_of::<Self>()
+            + vector(&self.counters.realms)
+            + vector(&self.counters.pairs)
+            + hash(&self.pair_indexes)
+    }
+}

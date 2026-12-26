@@ -1,6 +1,7 @@
 import { entityIcon, portraitArt, squadIcon } from '/interface/ui-art.js';
 import { ownTitle } from './civ-titles.js';
 import { portrait } from './portrait.js';
+import { medallion, roleKey, ROLES as MEDALS } from './medallion.js';
 
 // One information card for a manager (#2023). It renders a plain `manager` object and has no
 // order buttons: role orders stay in the command grid. Fields (all optional but role):
@@ -36,8 +37,58 @@ export const titleOf = manager => {
   return manager.place ? `${role} of ${manager.place}` : role;
 };
 
+// How full the office is, as a bar in the player colour.
+function countBar({ n, max, what }) {
+  const row = element('div', 'mc-count');
+  const bar = element('span', 'mc-bar');
+  const full = element('i');
+  full.style.width = `${Math.min(100, max ? n * 100 / max : 0)}%`;
+  bar.append(full);
+  row.append(element('b', '', String(n)), element('span', '', `/ ${max} ${what}`), bar);
+  return row;
+}
+
+// The roles whose card is the whole bottom menu (card.css); the others keep the strip.
+export const MENUS = new Set(['General']);
+
+// The role's main order, the same button as in the command grid.
+function giveButton(command) {
+  const give = element('button', 'mc-give', 'Give order on map');
+  give.type = 'button';
+  give.addEventListener('click', () => {
+    const find = () => document.getElementById(command);
+    // The command grid may be on its Focus page, which has no order buttons.
+    if (!find()) document.getElementById('focus-back')?.click();
+    find()?.click();
+  });
+  return give;
+}
+
+// The superior at the foot of the identity column: the link above this manager in the
+// command line, with a jump to them.
+function superior(manager, onGo) {
+  const above = manager.chain?.findIndex(entry => entry.current);
+  const link = manager.superior ?? manager.chain?.[above - 1];
+  if (!link) return null;
+  const row = element('div', 'mc-up');
+  row.append('↑');
+  if (MEDALS.includes(roleKey(link.role))) row.append(medallion(link.role, 32));
+  row.append(element('b', '', ownTitle(link.name)), element('small', '', link.sub));
+  if (manager.giveAtFoot) row.append(giveButton(manager.give));
+  // Go shows the superior, or the manager when the King is above.
+  const target = link.go ?? manager.go;
+  if (target) {
+    const go = element('button', 'mc-up-go', 'Go');
+    go.type = 'button';
+    go.title = `Show the ${link.go ? link.name : manager.role}`;
+    go.addEventListener('click', () => onGo(target));
+    row.append(go);
+  }
+  return row;
+}
+
 // The command line: King › seat › this manager › its force.
-function commandLine(chain, onGo) {
+function commandLine(chain, onGo, menu) {
   const line = element('ol', 'mc-chain');
   line.setAttribute('aria-label', 'Command line');
   for (const link of chain) {
@@ -47,7 +98,8 @@ function commandLine(chain, onGo) {
       node.addEventListener('click', () => onGo(link.go));
     }
     if (link.current) node.dataset.current = 'true';
-    if (link.role) node.insertAdjacentHTML('afterbegin', entityIcon(link.role));
+    if (link.role && menu && MEDALS.includes(roleKey(link.role))) node.append(medallion(link.role, 32));
+    else if (link.role) node.insertAdjacentHTML('afterbegin', entityIcon(link.role));
     const words = element('span', 'mc-words');
     words.append(element('b', '', link.role && !link.current ? link.name : ownTitle(link.name)));
     words.append(element('small', '', link.sub));
@@ -84,10 +136,11 @@ export function managerCard(manager, { size = 'full', onGo = send } = {}) {
   const card = element('section', 'manager-card');
   card.dataset.size = size;
   card.dataset.role = manager.role;
+  const menu = size === 'full' && MENUS.has(manager.role);
   const board = size === 'full' && Boolean(manager.chain);
   if (board) card.dataset.layout = 'board';
   card.setAttribute('aria-label', `${manager.role} card`);
-  const face = portrait({ role: manager.role, image: portraitArt(manager.role), state: manager.state, badge: board });
+  const face = portrait({ role: manager.role, image: portraitArt(manager.role), state: manager.state, badge: board || menu || (size === 'full' && Boolean(manager.superior)) });
   face.classList.add('mc-portrait');
   const heading = element('div', 'mc-heading');
   heading.append(element('h3', 'mc-title', titleOf(manager)));
@@ -100,6 +153,9 @@ export function managerCard(manager, { size = 'full', onGo = send } = {}) {
   const counts = [manager.area, manager.headcount, manager.limit].filter(Boolean);
   if (counts.length) card.append(element('p', 'mc-area', counts.join(' · ')));
   card.append(element('hr', 'mc-rule'));
+  if (size === 'full' && manager.count) card.append(countBar(manager.count));
+  const up = size === 'full' && (manager.superior || menu) ? superior(manager, onGo) : null;
+  if (up) card.append(up);
 
   const order = manager.order;
   const line = element('p', 'mc-order');
@@ -114,8 +170,9 @@ export function managerCard(manager, { size = 'full', onGo = send } = {}) {
     line.append(chip);
   }
   for (const text of manager.chips ?? []) line.append(element('span', 'mc-chip', text));
+  if (menu && manager.give && !manager.giveAtFoot) line.append(giveButton(manager.give));
   card.append(line);
-  if (board) card.append(commandLine(manager.chain, onGo));
+  if (board) card.append(commandLine(manager.chain, onGo, menu));
 
   const report = element('p', 'mc-report');
   report.append(element('span', 'mc-label', 'Last report'));
@@ -141,7 +198,7 @@ export function managerCard(manager, { size = 'full', onGo = send } = {}) {
     }
     card.append(row);
   }
-  if (size === 'full' && manager.go) {
+  if (size === 'full' && manager.go && !up?.querySelector('.mc-up-go')) {
     const go = element('button', 'mc-go', 'Go');
     go.type = 'button';
     go.title = `Show the ${manager.role}`;

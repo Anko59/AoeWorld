@@ -117,9 +117,13 @@ export async function inputFixture(
       page_width: 2048,
       page_height: 2048,
     };
+    const pointer = { ...art, hot: [0, 0] };
     await page.route("**/asset-pack/interface.json", (route) =>
       route.fulfill({
-        json: { commands: { attack: art, "build-cursor": art, garrison: art } },
+        json: {
+          commands: { attack: art, garrison: art },
+          cursors: { "attack-32": pointer, "garrison-32": pointer },
+        },
       }),
     );
   }

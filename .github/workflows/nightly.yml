@@ -108,8 +108,11 @@ jobs:
           restore-keys: benchmark-stages-
           fail-on-cache-miss: true
       - run: cp -rn .cache/benchmark/reference/map/. .cache/benchmark/map/
-      - run: make fidelity FIDELITY_ARGS="--stage .cache/benchmark/reference/stages/late.json --stage .cache/benchmark/stages/middle.json --stage .cache/benchmark/stages/late.json --whole .cache/benchmark/stages/early.json --package-directory .cache/benchmark/map"
+      - timeout-minutes: 200
+        run: make fidelity FIDELITY_ARGS="--stage .cache/benchmark/reference/stages/late.json --stage .cache/benchmark/stages/middle.json --stage .cache/benchmark/stages/late.json --whole .cache/benchmark/stages/early.json --package-directory .cache/benchmark/map"
+      # Also when the time ran out: every finished moment is in the file.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: ${{ !cancelled() }}
         with:
           name: fidelity
           path: .cache/fidelity/fidelity.json

@@ -16,6 +16,7 @@ mod land;
 mod pockets;
 #[path = "steward.rs"]
 mod steward;
+mod storage;
 mod unit_damage;
 
 const ME: PlayerId = PlayerId(3);

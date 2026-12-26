@@ -119,6 +119,7 @@ impl GameWorld {
         counters.insert("commute_fallbacks".to_owned(), routes.commute_fallbacks);
         counters.insert("strategic_legs".to_owned(), routes.strategic_legs);
         counters.insert("sites_cut_off".to_owned(), routes.sites_cut_off);
+        counters.insert("sites_occupied".to_owned(), routes.sites_occupied);
         counters.insert("crew_searches".to_owned(), routes.crew_searches);
         counters.insert(
             "buildings_pulled_down".to_owned(),
@@ -194,6 +195,10 @@ impl GameWorld {
         counters.insert("stray_searches".to_owned(), routes.stray_searches);
         counters.insert("stray_misses".to_owned(), routes.stray_misses);
         counters.insert("stray_tiles".to_owned(), routes.stray_tiles);
+        counters.insert("stray_no_way".to_owned(), routes.stray_no_way);
+        counters.insert("stray_no_room".to_owned(), routes.stray_no_room);
+        counters.insert("stray_unknown".to_owned(), routes.stray_unknown);
+        counters.insert("stray_repeats".to_owned(), routes.stray_repeats);
         counters.insert("town_maps".to_owned(), routes.town_maps);
         counters.insert("tree_hires".to_owned(), routes.tree_hires);
         counters.insert("wood_surveys".to_owned(), routes.wood_surveys);

@@ -70,6 +70,19 @@ fn a_figure_one_run_lacks_is_compared_over_the_others() {
     assert!(compare(&LOST, &none).is_none());
 }
 
+/// What is written on the way holds no moment of which a run is still to come.
+#[test]
+fn half_a_moment_is_not_written() {
+    let runs = [
+        run(0, false, 1.0),
+        run(1, false, 2.0),
+        run(1, true, 3.0),
+        run(2, true, 4.0),
+    ];
+    assert_eq!(super::finished(&runs, 2), runs[1..3]);
+    assert!(super::finished(&runs[..2], 2).is_empty());
+}
+
 #[test]
 fn every_id_is_its_own() {
     let own = |ids: Vec<&str>| {

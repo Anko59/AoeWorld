@@ -19,6 +19,7 @@ mod snapshot;
 mod status;
 mod territory;
 mod watchdog;
+pub(crate) use manager::IdleClock;
 pub(crate) use rules::ERRANDS;
 use rules::Errand;
 pub use rules::{STEWARD_RULES, STEWARD_SPANS, StewardRules, StewardSettings, StewardWork};
@@ -81,6 +82,14 @@ pub(crate) struct Home {
     pub(crate) realm_office: bool,
 }
 impl Home {
+    pub(super) fn holds_job(&self, worker: EntityId) -> bool {
+        self.held_jobs.contains_key(&worker)
+    }
+
+    pub(super) fn has_no_work_for(&self, worker: EntityId) -> bool {
+        self.unemployed.contains_key(&worker)
+    }
+
     /// The owner's villager cap for this Steward, never above the storage bound; an AI realm's
     /// office has none.
     pub(crate) fn cap(&self) -> usize {
@@ -116,7 +125,7 @@ impl Home {
 pub(crate) struct Manager {
     pub(crate) active: IdTree,
     /// Active domains per player with their centres; derived from `active`.
-    pub(super) by_player: BTreeMap<PlayerId, IdMap<WorldPosition>>,
+    pub(super) by_player: BTreeMap<PlayerId, BTreeMap<EntityId, WorldPosition>>,
     /// Every home per player, seated or not; derived from `steward_homes`.
     pub(super) homes: BTreeMap<PlayerId, IdList>,
     pub(crate) controlled: crate::game_world::changes::Reports<(EntityId, ResourceKind)>,
@@ -388,7 +397,7 @@ impl GameWorld {
     pub(crate) fn steward_found_no_work(&self, worker: EntityId) -> bool {
         self.steward_controller(worker)
             .and_then(|id| self.economy.steward_homes.get(&id))
-            .is_some_and(|home| home.unemployed.contains_key(&worker))
+            .is_some_and(|home| home.has_no_work_for(worker))
     }
     /// Whether no Steward has this villager, or its own has no work for it.
     /// A cheap first question: it is true of everybody `steward_claims` leaves
@@ -399,11 +408,44 @@ impl GameWorld {
             self.economy
                 .steward_homes
                 .get(steward)
-                .is_some_and(|home| home.unemployed.contains_key(&worker))
+                .is_some_and(|home| home.has_no_work_for(worker))
         })
     }
 
     pub fn steward_work(&self) -> StewardWork {
         self.economy.stewards.work
+    }
+}
+
+impl Home {
+    /// Walking fields are shared with the zone cache, which counts them once.
+    pub(crate) fn storage_bytes(&self) -> usize {
+        use crate::game_world::changes::memory::{tree, vector};
+        vector(&self.rivals)
+            + (self.workers.len() + self.members.len()) * size_of::<EntityId>()
+            + tree(&self.unemployed)
+            + tree(&self.assigned_at)
+            + tree(&self.repair_sites)
+            + tree(&self.held_jobs)
+            + tree(&self.stalls)
+            + self.resources.storage_bytes()
+            + self.regions.as_ref().map_or(0, |r| r.storage_bytes())
+            + self.owned.storage_bytes()
+    }
+}
+
+impl Manager {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        use crate::game_world::changes::memory::tree;
+        self.active.storage_bytes()
+            + tree(&self.by_player)
+            + self.by_player.values().map(tree).sum::<usize>()
+            + self.controlled.storage_bytes()
+            + self.refusal_owners.storage_bytes()
+            + self.manual.storage_bytes()
+            + self.office_transfers.storage_bytes()
+            + self.relocated.storage_bytes()
+            + self.member_of.storage_bytes()
+            + self.sites.storage_bytes()
     }
 }

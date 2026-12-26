@@ -30,14 +30,14 @@ SCRATCH = [
 ]
 
 REFERENCE = [
-    ("today's AI, new army command", "Build on today's AI (crate `aoe-ai`, class `aoe_ai::Brain` with `aoe_ai::program::BrainPlayer`) and replace how it commits and marches its army by your own implementation of `aoe_ai::Candidate`. The economy stays. Your army must actually fight and finish realms."),
-    ("today's AI, poor starts", "Build on today's AI (crate `aoe-ai`, `aoe_ai::program::BrainPlayer`) and make it live on a terrible start: little wood, no gold near, steep ground, an enemy next door. See early what is missing, move or found a second town where it is, trade at the Market, take shelter and come out again. It must lose nothing on a good start."),
-    ("today's AI, a bigger economy", "Build on today's AI (crate `aoe-ai`, `aoe_ai::program::BrainPlayer`) and own its economy: no idle Villagers, no stock lying unspent, new towns and Stewards in time, the next age as soon as it pays. Its soldiers stay today's, but there are twice as many of them by minute 30."),
-    ("today's AI, finishing realms", "Build on today's AI (crate `aoe-ai`, `aoe_ai::program::BrainPlayer`) and make it finish what it starts: pick the weakest neighbour, keep reinforcing one attack, find and destroy the last building, take the land, go for the next one. In a game of 20 realms the winner is who grows by it."),
-    ("today's AI, war council", "Wrap today's AI (`aoe_ai::program::BrainPlayer`) in your own player that owns all soldiers: filter or replace its military orders and command the army yourself with a clearly different idea of war, while it runs the economy."),
+    ("the old AI, new army command", "Build on the old AI (crate `aoe-ai`, class `aoe_ai::Brain` with `aoe_ai::program::BrainPlayer`) and replace how it commits and marches its army by your own implementation of `aoe_ai::Candidate`. The economy stays. Your army must actually fight and finish realms."),
+    ("the old AI, poor starts", "Build on the old AI (crate `aoe-ai`, `aoe_ai::program::BrainPlayer`) and make it live on a terrible start: little wood, no gold near, steep ground, an enemy next door. See early what is missing, move or found a second town where it is, trade at the Market, take shelter and come out again. It must lose nothing on a good start."),
+    ("the old AI, a bigger economy", "Build on the old AI (crate `aoe-ai`, `aoe_ai::program::BrainPlayer`) and own its economy: no idle Villagers, no stock lying unspent, new towns and Stewards in time, the next age as soon as it pays. Its soldiers stay the old AI's, but there are twice as many of them by minute 30."),
+    ("the old AI, finishing realms", "Build on the old AI (crate `aoe-ai`, `aoe_ai::program::BrainPlayer`) and make it finish what it starts: pick the weakest neighbour, keep reinforcing one attack, find and destroy the last building, take the land, go for the next one. In a game of 20 realms the winner is who grows by it."),
+    ("the old AI, war council", "Wrap the old AI (`aoe_ai::program::BrainPlayer`) in your own player that owns all soldiers: filter or replace its military orders and command the army yourself with a clearly different idea of war, while it runs the economy."),
 ]
 
-TRIAL = """This is a short first job. Build on today's AI (crate `aoe-ai`, `aoe_ai::program::BrainPlayer`): wrap it in your
+TRIAL = """This is a short first job. Build on the old AI (crate `aoe-ai`, `aoe_ai::program::BrainPlayer`): wrap it in your
 own player in `src/ai.rs` and improve one thing you can see it do badly in a game. Get it to say READY with
 `tool check` early; a small change that works is what counts."""
 
@@ -50,7 +50,7 @@ def lighter(card):
 
 
 HEAVY = """
-This one may think: up to 12 ms a decision at two decisions a second, thirty times as long as today's AI. Such an AI is for
+This one may think: up to 12 ms a decision at two decisions a second, thirty times as long as the old AI. Such an AI is for
 games with few of them, and it only lives if it is clearly stronger than all that think less, so spend the time where it wins:
 try out plans before you choose one, reckon a fight before you go into it, plan the economy minutes ahead, place every group on its own.
 The check says what a decision takes; twice as many units take longer."""
@@ -62,6 +62,19 @@ them: how it decides, what it never does, what it wastes. Keep what wins. Turnin
 COMBINE = """Make one AI out of two. `parent/` (already copied to `src/`) and `second/` each do something well. Find
 out what, from their code and their games (`games.txt` in both), and build one player that does both: for example
 the economy of one with the war of the other. It must be better than either."""
+
+PLAY = """- `{tool} play [opponent] [duel|ffa4|ffa8|ffa20]` compiles and plays one real game and prints its story for you and the best other realm. Best ask without an opponent:
+  the league then sets map and opponents, 8 realms unless you say another size, and **the game counts**: for the AIs you meet, and for yours if the program that
+  played is the one you hand in. So play your last version too. With an opponent, any id from `LESSONS.md`, you study one weakness and
+  it counts for nobody; at most three such games. You have {plays} games, three of them may be large (ffa20, 90 minutes). Look at where it goes wrong, fix that, play again.
+"""
+STOP = "Stop when it clearly does better than the others or when your games are used up."
+
+NO_PLAY = """- There are no practice games. When you hand in a version that `check` calls READY, it goes into the ranked games at once, against
+  the best others on large maps. So find out before you write why AIs win and lose: take the ranked games of the AI you start from
+  and of the best three, those they lost above all, and ask them with `query` and `state`.
+"""
+NO_STOP = "Stop when your plan is complete, `check` says READY and its ten minutes show that it does what you meant."
 
 GUIDE = """# Make a better AI for AoeWorld
 
@@ -97,11 +110,11 @@ carried through to the enemy's last building beats a clever detail.
   differently and why that should win", "decision_hz": 2.0}}` (0.2 to 4 decisions per second of game time).
 - `NOTES.md`, last: at most 15 lines on what you learnt about the game that the next mutator should know.
 
-The only crates are `aoe-sdk` and `aoe-ai` (today's AI) and the standard library. No files, network, clocks, threads, unsafe
+The only crates are `aoe-sdk` and `aoe-ai` (the old AI) and the standard library. No files, network, clocks, threads, unsafe
 or printing to standard output; `eprintln!` is shown to you after a game. An AI sees only what its realm
 sees. Decide deterministically. Thinking time counts, taken from large games at two decisions a second
-(half as many may take twice as long): up to 0.6 ms a decision an AI is light, up to 1.2 ms middle, up to 25 ms heavy, over that it is out. An AI is
-judged against those that think no more than it does, so a heavier one must be stronger than the lighter ones; of two that play alike and as well, the lighter one stays. Today's AI takes 0.4 ms. One answer that takes more than 30 seconds, or a panic, loses the game at once. At most 100 orders per second of game time
+(half as many may take twice as long): up to 0.6 ms a decision an AI is light, up to 1.2 ms middle, above that heavy. More than 25 ms for one decision, however few there are, and it is out. An AI is
+judged against those that think no more than it does, so a heavier one must be stronger than the lighter ones; of two that play alike and as well, the lighter one stays. The old AI takes 0.4 ms. One answer that takes more than 30 seconds, or a panic, loses the game at once. At most 100 orders per second of game time
 are accepted, so command groups and prefer standing orders.
 
 ## The interface
@@ -123,11 +136,7 @@ is then refused, which says nothing about the tool; look at files with your read
 
 - `{tool} check` compiles, tries the AI on recorded games and, if this version has not been in a game yet, plays ten minutes of one. It tells at once
   whether the AI compiles, crashes, is too slow or does nothing. As often as you like; run it before you finish.
-- `{tool} play [opponent] [duel|ffa4|ffa8|ffa20]` compiles and plays one real game and prints its story for you and the best other realm. Best ask without an opponent:
-  the league then sets map and opponents, 8 realms unless you say another size, and **the game counts**: for the AIs you meet, and for yours if the program that
-  played is the one you hand in. So play your last version too. With an opponent, any id from `LESSONS.md`, you study one weakness and
-  it counts for nobody; at most three such games. You have {plays} games, three of them may be large (ffa20, 90 minutes). Look at where it goes wrong, fix that, play again.
-- `{tool} games [id]` lists the games you can ask, of one AI or of all, your own practice games too.
+{play}- `{tool} games [id]` lists the games you can ask, of one AI or of all, your own too.
 - `{tool} query <game> "SELECT ..."` asks one of them anything (SQLite, read only, 200 rows an answer). This is how you find out *why*:
   do it after every game. A tick is a tenth of a second, a minute 600 ticks; `player` is the realm's number; x and y are tiles. Tables:
   `realm_of` (player, ai, place, fitness); `orders` (tick, player, name, result, units, unit, target, x, y, body): every order, for how many
@@ -144,6 +153,6 @@ is then refused, which says nothing about the tool; look at files with your read
 - `{tool} wait` when a tool says that it is still waiting; again until it answers. Never finish while a request still runs:
   an AI whose check you did not see say READY may not even compile, and is thrown out then.
 
-Keep what you build or lay aside in `tmp/` of your directory, never in /tmp: that is memory here. You have about {minutes} minutes. Get a simple version of your whole plan playing early, then improve it. Stop
-when it clearly does better than the others or when your games are used up. Leave the last version compiling.
+Keep what you build or lay aside in `tmp/` of your directory, never in /tmp: that is memory here. You have about {minutes} minutes. Get a simple version of your whole plan through `check` early, then improve it.
+{stop} Leave the last version compiling.
 {extra}"""

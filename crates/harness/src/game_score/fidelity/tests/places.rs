@@ -1,10 +1,11 @@
 //! Towns, raids, sieges and passages: found in a made-up game, cut out and played.
 use super::*;
+use crate::game_score::fidelity::games;
 use crate::game_score::fidelity::landing::beaches;
 use crate::game_score::fidelity::moments::Moment;
 use crate::game_score::fidelity::passage::narrowest;
 use crate::game_score::fidelity::scene::{dead, ordered, villagers};
-use crate::game_score::fidelity::whole::{self, agree};
+use crate::game_score::fidelity::whole::{self, Watch, agree};
 use aoe_core::TileRect;
 use aoe_simulation::{BuildingKind, StageBuilding};
 
@@ -217,6 +218,40 @@ fn two_games_are_alike_when_the_same_realms_are_the_larger_ones() {
     let gone = agree(&one, &people(&[(0, 5), (2, 6)])).unwrap();
     assert!((gone - 100.0 / 3.0).abs() < 1e-9, "{gone}");
     assert_eq!(agree(&people(&[(0, 5)]), &people(&[(0, 6)])), None);
+}
+
+/// What is brought home agrees with the world's own books to the last unit, and who dies before
+/// the first look is counted.
+#[test]
+fn a_whole_game_misses_no_delivery_and_no_death() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut world, _, at) = village(dir.path());
+    world.seat_start_stewards();
+    let near = TileCoord::new(at.x, at.y + 21);
+    stand(&mut world, PlayerId(1), near, 1);
+    stand(
+        &mut world,
+        PlayerId(2),
+        TileCoord::new(near.x, near.y + 1),
+        40,
+    );
+    world.start_match_statistics(None);
+    let mut watch = Watch::new(&world);
+    while !(world.tick().0 + 1).is_multiple_of(3 * games::MINUTE) {
+        world.advance();
+        watch.book(&world);
+    }
+    watch.look(&world);
+    let mut brought = [0; 4];
+    for realm in world.take_match_statistics().realms {
+        for (sum, more) in brought.iter_mut().zip(realm.deliveries) {
+            *sum += more;
+        }
+    }
+    assert!(brought.iter().sum::<u64>() > 0);
+    assert_eq!(watch.brought, brought);
+    let lost = watch.figures()["lost"];
+    assert!(lost >= 1.0, "{lost}");
 }
 
 /// Two villages of computer players, a minute of the game each way.

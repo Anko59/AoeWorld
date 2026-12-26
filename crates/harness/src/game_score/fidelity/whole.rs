@@ -15,12 +15,26 @@ use std::path::Path;
 /// How many people each realm has.
 type People = BTreeMap<PlayerId, u64>;
 
-/// What is looked at once a minute.
-#[derive(Default)]
-struct Watch {
-    /// Food, wood, gold and stone brought home by all realms.
-    brought: [u64; 4],
+/// Ticks of a second.
+const SECOND: u64 = MINUTE / 60;
+
+fn soldiers(world: &GameWorld) -> BTreeSet<EntityId> {
+    let all = everybody(world).into_iter();
+    all.filter(|unit| army_class(unit.kind).is_some())
+        .map(|unit| unit.id)
+        .collect()
+}
+
+/// What is noted while a whole game is played.
+pub(super) struct Watch {
+    /// Every realm there was at the start: one that falls has brought something home too.
+    seats: BTreeSet<PlayerId>,
+    /// Food, wood, gold and stone brought home by all of them.
+    pub brought: [u64; 4],
+    /// The tick `brought` reaches to.
+    booked: u64,
     villager_minutes: u64,
+    /// Those alive at the last count.
     soldiers: BTreeSet<EntityId>,
     lost: usize,
     people: People,
@@ -29,22 +43,47 @@ struct Watch {
 }
 
 impl Watch {
-    fn look(&mut self, world: &GameWorld) {
-        self.people.clear();
-        let mut soldiers = BTreeSet::new();
-        for unit in everybody(world) {
-            *self.people.entry(unit.player).or_default() += 1;
-            self.villager_minutes += u64::from(unit.kind == UnitKind::Villager);
-            if army_class(unit.kind).is_some() {
-                soldiers.insert(unit.id);
-            }
+    pub fn new(world: &GameWorld) -> Self {
+        Self {
+            seats: everybody(world).iter().map(|unit| unit.player).collect(),
+            brought: [0; 4],
+            booked: world.tick().0,
+            villager_minutes: 0,
+            soldiers: soldiers(world),
+            lost: 0,
+            people: People::new(),
+            realms: 0,
+            buildings: 0,
         }
-        self.lost += self.soldiers.difference(&soldiers).count();
-        self.soldiers = soldiers;
-        for &player in self.people.keys() {
+    }
+
+    /// After every tick. Who fell is counted every second: hardly anybody is born and killed
+    /// within one. The world tells what the last twelve spans of five seconds brought: read in the
+    /// last tick of a minute they are whole, and nothing is missed or counted twice.
+    pub fn book(&mut self, world: &GameWorld) {
+        let tick = world.tick().0;
+        if tick.is_multiple_of(SECOND) {
+            let now = soldiers(world);
+            self.lost += self.soldiers.difference(&now).count();
+            self.soldiers = now;
+        }
+        if !(tick + 1).is_multiple_of(MINUTE) || tick <= self.booked {
+            return;
+        }
+        self.booked = tick;
+        for &player in &self.seats {
             for (sum, more) in self.brought.iter_mut().zip(world.recent_deliveries(player)) {
                 *sum += more;
             }
+        }
+    }
+
+    /// Once a minute.
+    pub fn look(&mut self, world: &GameWorld) {
+        self.people.clear();
+        for unit in everybody(world) {
+            *self.people.entry(unit.player).or_default() += 1;
+            self.villager_minutes += u64::from(unit.kind == UnitKind::Villager);
         }
         let mut centers = BTreeSet::new();
         self.buildings = 0;
@@ -57,7 +96,7 @@ impl Watch {
         self.realms = centers.len();
     }
 
-    fn figures(&self) -> BTreeMap<String, f64> {
+    pub fn figures(&self) -> BTreeMap<String, f64> {
         let minutes = self.villager_minutes.max(1) as f64;
         let brought = ["food", "wood", "gold", "stone"].into_iter();
         let brought = brought.zip(self.brought.map(|sum| sum as f64 / minutes));
@@ -94,7 +133,7 @@ async fn play(
     if !run.watched {
         game.gameplay().play_unwatched().await;
     }
-    let mut watch = Watch::default();
+    let mut watch = game.gameplay().inspect_scale_world(Watch::new).await;
     for minute in 0..minutes {
         let units = |world: &GameWorld| world.units().count() as u64;
         let units = game.gameplay().inspect_scale_world(units).await;
@@ -104,6 +143,8 @@ async fn play(
         let from = cpu()?;
         for _ in 0..MINUTE {
             game.tick().await?;
+            let book = |world: &GameWorld| watch.book(world);
+            game.gameplay().inspect_scale_world(book).await;
         }
         run.cpu_ns += cpu()? - from;
         run.ticks += MINUTE;

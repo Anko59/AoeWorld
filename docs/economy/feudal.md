@@ -120,8 +120,9 @@ carrying; oversized food and non-food loads still fail encode and decode.
 Farmers (DAT 259/214) work at 0.53 food/s; FARM (50) produces food at 0.40/s
 and has a 15-food storage capacity.
 The simulation accrues that production lazily in integer credits, including
-untended time and return trips, bounded by 15 and the farm's remaining food. A ready
-farmer waits for production and retains at most one ready work cycle. Rebuilding
+untended time and return trips, bounded by 15 and the farm's remaining food. A farmer
+nobody watches takes his load in one visit: it draws on a store as large as that load,
+as picking piece by piece does. A ready farmer waits for production and retains at most one ready work cycle. Rebuilding
 starts a new production clock; harvesting an older farm can use its stored food
 at the farmer's full work rate. Production state participates in replay hashes
 and is removed with its farm. Transport time still changes delivered income.

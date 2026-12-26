@@ -48,3 +48,14 @@ fn slow_frames_never_starve_the_map() {
         }
     }
 }
+
+#[wasm_bindgen_test]
+fn only_long_work_or_a_long_wait_pauses_the_drawing() {
+    // One and two missed beats of a 40 Hz screen, with an ordinary callback.
+    assert_eq!(yield_after(15., 50.), 0);
+    assert_eq!(yield_after(15., 75.1), 0);
+    assert_eq!(yield_after(15., 100.), 16);
+    assert_eq!(yield_after(15., 400.), 50);
+    assert_eq!(yield_after(50., 50.), 16);
+    assert_eq!(yield_after(2_000., 25.), 100);
+}

@@ -155,3 +155,27 @@ fn a_site_nobody_is_near_is_built_by_the_vassal_of_its_land() {
             .all(|&site| w.building(site).unwrap().is_complete())
     );
 }
+
+#[test]
+fn a_vassal_recruits_and_counts_the_unique_units_on_his_land() {
+    let (mut w, v, _) = setup();
+    let kinds = fixture::unique_units(
+        &mut w,
+        PlayerId(1),
+        [(UnitKind::Champion, 6), (UnitKind::Arbalester, 0)],
+    );
+    let ids = kinds.map(|kind| {
+        let at = TileCoord::new(100 + kind as i32 % 2, 92);
+        w.spawn_kind(
+            PlayerId(0),
+            kind,
+            WorldPosition::from_tile_center(at).unwrap(),
+        )
+        .unwrap()
+    });
+    advance(&mut w, 40);
+    assert_eq!(ids.map(|id| w.vassal_controller(id)), [Some(v); 2]);
+    let squads = w.vassal_status(v).unwrap().squads;
+    let [foot, ranged] = [squads[0], squads[1]].map(|s| s.holding + s.moving + s.attacking);
+    assert_eq!([foot, ranged], [1, 1]);
+}

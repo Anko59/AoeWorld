@@ -99,7 +99,8 @@ fn find(options: &Options, directory: &std::path::Path) -> Result<Vec<Vec<Moment
         .collect())
 }
 
-/// Every run, those with the most units first: they decide how long the whole takes.
+/// Every run: the first moment of each scenario before any second one, so that a night cut short
+/// lacks no scenario, and of those the ones with the most units first.
 fn jobs(moments: &[Vec<Moment>], nudges: u64) -> Vec<Job> {
     let mut jobs = Vec::new();
     for (scenario, found) in moments.iter().enumerate() {
@@ -115,7 +116,7 @@ fn jobs(moments: &[Vec<Moment>], nudges: u64) -> Vec<Job> {
         }
     }
     let units = |job: &Job| moments[job.scenario][job.moment].start.units.len();
-    jobs.sort_by_key(|job| std::cmp::Reverse(units(job)));
+    jobs.sort_by_key(|job| (job.moment, std::cmp::Reverse(units(job))));
     jobs
 }
 
@@ -140,25 +141,44 @@ pub fn run(options: Options) -> Result<(), BoxError> {
         return Ok(());
     }
     let mut runs = play_all(&options, &directory, &moments)?;
+    println!("{}", write(&options, &runs, &moments, None)?);
     // Alone, after all others: each takes the whole machine.
     let whole = SCENARIOS.iter().find(|s| s.kind == Kind::Whole);
     let whole = whole.filter(|scenario| scenario.is(&options.scenario));
-    let mut told = Vec::new();
-    if whole.is_some() {
+    if let Some(whole) = whole.filter(|_| !options.whole.is_empty()) {
         let (stages, minutes) = (&options.whole, options.whole_minutes);
         let games = whole::play_all(stages, &directory, minutes, options.nudges, options.seed)?;
         runs.extend(games.0);
-        told = games.1;
+        let table = write(&options, &runs, &moments, Some((whole.id, games.1)))?;
+        println!("{table}");
     }
-    let mut rows = report::rows(&runs, &moments);
-    if let Some(row) = rows
-        .iter_mut()
-        .find(|row| whole.is_some_and(|scenario| scenario.id == row.id))
+    println!("written to {}", options.out.display());
+    Ok(())
+}
+
+/// The runs of the moments played to the end, `each` runs a moment: the watched and the unwatched
+/// ones are compared in pairs, so half a moment would be compared with another one.
+fn finished(runs: &[Run], each: usize) -> Vec<Run> {
+    let of = |run: &Run| (run.scenario, run.moment);
+    let whole = |run: &&Run| runs.iter().filter(|other| of(other) == of(run)).count() == each;
+    runs.iter().filter(whole).cloned().collect()
+}
+
+/// Writes the files of `runs` and gives the table back; `whole` tells of the whole games, which
+/// have no moments.
+fn write(
+    options: &Options,
+    runs: &[Run],
+    moments: &[Vec<Moment>],
+    whole: Option<(&str, Vec<String>)>,
+) -> Result<String, BoxError> {
+    let mut rows = report::rows(runs, moments);
+    if let Some((id, told)) = whole
+        && let Some(row) = rows.iter_mut().find(|row| row.id == id)
     {
         row.moments = told;
     }
     let table = report::table(&rows);
-    println!("{table}");
     fs::create_dir_all(&options.out)?;
     let file = serde_json::json!({
         "schema": 1,
@@ -167,13 +187,14 @@ pub fn run(options: Options) -> Result<(), BoxError> {
         "tick_hz": aoe_server::Config::DEFAULT_SIM_HZ,
         "scenarios": rows,
     });
-    let path = options.out.join("fidelity.json");
-    fs::write(&path, serde_json::to_string(&file)? + "\n")?;
-    fs::write(options.out.join("table.md"), table)?;
+    // Under another name first: whoever stops the runner meanwhile finds a whole file.
+    let part = options.out.join("fidelity.part");
+    fs::write(&part, serde_json::to_string(&file)? + "\n")?;
+    fs::rename(&part, options.out.join("fidelity.json"))?;
+    fs::write(options.out.join("table.md"), &table)?;
     // Every run by itself, to fit a formula on (never published).
-    fs::write(options.out.join("runs.json"), serde_json::to_string(&runs)?)?;
-    println!("written to {}", path.display());
-    Ok(())
+    fs::write(options.out.join("runs.json"), serde_json::to_string(runs)?)?;
+    Ok(table)
 }
 
 fn play_all(
@@ -210,7 +231,14 @@ fn play_all(
                 run.shortcuts,
                 run.figures
             );
-            done.lock().map_err(|_| "a run panicked")?.push(run);
+            let mut done = done.lock().map_err(|_| "a run panicked")?;
+            done.push(run);
+            // After every finished moment: whoever stops the runner keeps what was played.
+            let each = 2 * options.nudges as usize;
+            let of = |run: &&Run| (run.scenario, run.moment) == (job.scenario, job.moment);
+            if done.iter().filter(of).count() == each {
+                write(options, &finished(&done, each), moments, None).map_err(told)?;
+            }
         }
         Ok(())
     };
