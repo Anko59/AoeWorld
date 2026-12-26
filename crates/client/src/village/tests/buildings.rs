@@ -144,7 +144,7 @@ fn rich_player(researched: u128) -> aoe_protocol::GameplayPlayerState {
         population_used: 5,
         population_cap: 100,
         recent_deliveries: [0; 4],
-        unit_counts: [0; aoe_protocol::UnitKind::ALL.len()],
+        unit_counts: [0; aoe_protocol::UnitKind::COUNT],
         held_tiles: 0,
         held_share_ppm: 0,
         food_upkeep_per_minute: 0,

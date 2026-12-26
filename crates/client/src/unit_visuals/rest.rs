@@ -1,5 +1,5 @@
 //! Which pose a unit that was flagged as walking shows once it stands still.
-use super::{Pose, military_poses, native_walk_speed};
+use super::{Pose, native_walk_speed};
 use aoe_protocol::UnitKind;
 
 /// The ticks over which a unit's travel is judged for a stall at `hz`: about
@@ -31,7 +31,7 @@ pub(crate) fn rest_pose(pose: Pose) -> Pose {
 fn military_poses_of(pose: Pose) -> Option<Pose> {
     UnitKind::ALL
         .into_iter()
-        .filter_map(military_poses)
+        .filter_map(super::roster::public_poses)
         .find(|poses| poses[1] == pose)
         .map(|poses| poses[0])
 }

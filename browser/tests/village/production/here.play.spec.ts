@@ -34,7 +34,7 @@ fallbackTest(
     // The last match ended with Men-at-Arms; this one trains Militia again.
     await page.addInitScript(
       (kept) => localStorage.setItem("aoeworld.army", kept),
-      JSON.stringify({ men: 7, mix: [[MAN_AT_ARMS, 1]] }),
+      JSON.stringify({ men: 7, mix: [[MAN_AT_ARMS, 1, "Man-at-Arms"]] }),
     );
     await page.goto("/?play=1#x=128&y=128&zoom=.04");
     await expect(page.locator("#playground")).toHaveAttribute(

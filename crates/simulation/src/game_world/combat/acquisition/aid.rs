@@ -1,5 +1,5 @@
 //! Idle nearby soldiers answer a visible attack on one of their allies.
-use super::{Goal, autonomous_kind};
+use super::Goal;
 use aoe_core::{FIXED_SUBUNITS_PER_TILE, TileCoord, WorldPosition};
 #[cfg(test)]
 mod tests;
@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 const SUPPORT_TILES: i32 = 4;
 type IdleByTile = BTreeMap<(i32, i32), Vec<EntityId>>;
 
-fn available(u: &GameUnit) -> bool {
+fn available(world: &GameWorld, u: &GameUnit) -> bool {
     u.hp > 0
         && u.task == UnitTask::Idle
         && u.attack_target.is_none()
@@ -19,7 +19,7 @@ fn available(u: &GameUnit) -> bool {
         && !u.moving
         && !u.planning
         && !u.auto_scout
-        && autonomous_kind(u.kind)
+        && world.autonomous_kind(u.player, u.kind)
 }
 
 // An idle soldier has no reservations of its own. Among such soldiers
@@ -67,7 +67,7 @@ impl GameWorld {
                             soldiers.retain(|&id| {
                                 // An earlier response may have handed this soldier the
                                 // formation's route. Use its current orders.
-                                if let Some(u) = self.unit(id).filter(available)
+                                if let Some(u) = self.unit(id).filter(|u| available(self, u))
                                     && self.help_against(&u, victim, attacker, &mut responses)
                                 {
                                     self.begin_autonomous_attack(id, attacker, u.position);
@@ -92,7 +92,7 @@ impl GameWorld {
         let mut tiles = IdleByTile::new();
         for &id in self.chunks.get(&chunk).into_iter().flatten() {
             let unit = &self.units[self.lookup[&id]].state;
-            if available(unit) && !self.embarked(id) {
+            if available(self, unit) && !self.embarked(id) {
                 let at = unit.position.tile_floor();
                 tiles.entry((at.y, at.x)).or_default().push(id);
             }

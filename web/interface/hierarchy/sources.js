@@ -91,7 +91,7 @@ export function stewardManager(label, settings = [], crews = []) {
   // Villagers outside the client's view are not counted: then only the shares are shown.
   const complete = counts.reduce((sum, n) => sum + n, 0) === Number(parts[1]);
   const tiles = CREWS.map((name, i) => ({ name, count: complete ? counts[i] : null, note: `${weights[i]}% wanted` }));
-  if (complete && counts[4]) tiles.push({ name: 'Other', count: counts[4], note: 'building or idle' });
+  if (complete && counts[4]) tiles.push({ name: 'Idle', count: counts[4], note: 'or building' });
   return {
     ...manager,
     order: { text: CREWS.map((name, i) => `${name.toLowerCase()} ${weights[i]}`).join(' · '),

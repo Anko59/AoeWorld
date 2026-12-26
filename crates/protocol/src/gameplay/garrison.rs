@@ -127,53 +127,6 @@ pub enum StewardWait {
     Paused,
 }
 
-impl BuildingKind {
-    pub const fn garrison_capacity(self) -> u8 {
-        match self {
-            kind if kind.is_imported() => 20,
-            Self::TownCenter => 15,
-            Self::Castle => 20,
-            Self::Wonder => 6,
-            Self::WatchTower | Self::GuardTower | Self::Keep => 5,
-            _ => 0,
-        }
-    }
-    pub const fn admits(self, kind: UnitKind) -> bool {
-        // Council seats sit in the Palace (the Wonder) and nowhere else; it holds nothing else.
-        if matches!(self, Self::Wonder) || kind.is_councillor() {
-            return matches!(self, Self::Wonder) && kind.is_councillor();
-        }
-        (!matches!(kind, UnitKind::Steward) || matches!(self, Self::TownCenter))
-            && (!matches!(kind, UnitKind::Governor)
-                || matches!(self, Self::TownCenter | Self::Castle))
-            && !kind.is_naval()
-            && !kind.is_trader()
-            && self.garrison_capacity() > 0
-            && (matches!(self, Self::Castle)
-                || self.is_imported()
-                || matches!(
-                    kind,
-                    UnitKind::Villager
-                        | UnitKind::Engineer
-                        | UnitKind::Steward
-                        | UnitKind::Governor
-                        | UnitKind::Militia
-                        | UnitKind::ManAtArms
-                        | UnitKind::Spearman
-                        | UnitKind::Archer
-                        | UnitKind::Skirmisher
-                        | UnitKind::LongSwordsman
-                        | UnitKind::Pikeman
-                        | UnitKind::Crossbowman
-                        | UnitKind::EliteSkirmisher
-                        | UnitKind::TwoHandedSwordsman
-                        | UnitKind::Champion
-                        | UnitKind::Halberdier
-                        | UnitKind::Arbalester
-                ))
-    }
-}
-
 pub(super) fn bounded_garrison<'de, D: Deserializer<'de>>(
     d: D,
 ) -> Result<Vec<GarrisonUnitState>, D::Error> {

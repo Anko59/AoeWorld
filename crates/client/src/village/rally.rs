@@ -14,11 +14,7 @@ pub(super) fn rally_buildings(
     selected
         .buildings_in(buildings)
         .filter(|b| b.player == player)
-        .filter(|b| {
-            aoe_protocol::UnitKind::ALL
-                .iter()
-                .any(|kind| crate::building_ui::rules(b.kind).trains(*kind as u16))
-        })
+        .filter(|b| crate::building_ui::rules(b.kind).has_training())
         .map(|b| b.id)
         .collect()
 }

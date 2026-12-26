@@ -1,6 +1,6 @@
 // Building footprints in squares of the map, so a redraw only submits the
 // geometry near the camera. A square is made again when a building in it changed.
-import { buildingKinds, nativeEntry } from '/interface/menu/catalog.js';
+import { knownBuilding } from '/interface/menu/catalog.js';
 import { ROW, createCells, rowOf } from '/navigation/landscape/places/rows.js';
 
 const SIDE = 128, STRIDE = 65536;
@@ -12,7 +12,7 @@ const rankOf = row => (RANK[row[5]] ?? 1) * 2 + row[7];
 function squareOf(rows, at) {
   for (let i = 0; i < ROW; i++) if (!Number.isFinite(rows[at + i])) return undefined;
   const kind = rows[at + 5], owned = rows[at + 7];
-  if ((owned !== 0 && owned !== 1) || !(buildingKinds[kind] || nativeEntry(1, kind))
+  if ((owned !== 0 && owned !== 1) || !knownBuilding(kind)
     || rows[at + 3] <= rows[at + 1] || rows[at + 4] <= rows[at + 2]) return undefined;
   return Math.floor(rows[at + 1] / SIDE) * STRIDE + Math.floor(rows[at + 2] / SIDE);
 }
