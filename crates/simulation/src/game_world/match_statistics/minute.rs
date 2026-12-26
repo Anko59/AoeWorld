@@ -49,9 +49,11 @@ impl GameWorld {
     /// Closes the minute; nothing without `start_match_statistics`.
     pub fn take_minute_statistics(&mut self) -> Option<MinuteStatistics> {
         let tick = self.statistics_tick();
-        self.statistics.as_ref()?;
+        let collector = self.statistics.as_ref()?;
         let census = self.unit_census();
         let mut players: BTreeSet<PlayerId> = self.economy.players.keys().copied().collect();
+        // Whoever lost the last man in this minute lost him in this minute's row.
+        players.extend(collector.told.keys().copied());
         players.extend(census.keys().copied());
         let scores = self.player_scores(players.iter().copied());
         let mut work = self.work_by_realm();
@@ -154,6 +156,10 @@ impl GameWorld {
             .units()
             .filter(|unit| unit.kind == UnitKind::Villager && unit.hp > 0)
         {
+            // A gatherer who waits a moment for a free place still gathers.
+            if self.economy.gatherers.contains_key(&unit.id) {
+                continue;
+            }
             let kind = match unit.task {
                 UnitTask::Building => BUILD,
                 UnitTask::Idle if !unit.moving && !unit.planning => IDLE,

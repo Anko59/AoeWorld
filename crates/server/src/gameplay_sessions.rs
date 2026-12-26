@@ -71,8 +71,9 @@ impl GameplayService {
         }
     }
 
-    /// Lifts the fog for a session, or lays it again.
-    pub(crate) async fn set_sight(&self, session_id: u64, everything: bool) {
+    /// Lifts the fog for a session, or lays it again. For the program that runs
+    /// the match: no message of a seat leads here (`see_everything` refuses it).
+    pub async fn set_sight(&self, session_id: u64, everything: bool) {
         let mut sessions = self.sessions.lock().await;
         if let Some(session) = sessions.get_mut(&session_id) {
             session.see_everything(everything);

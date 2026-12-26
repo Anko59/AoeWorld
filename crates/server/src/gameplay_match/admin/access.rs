@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use std::time::Duration;
 use tokio::sync::Mutex;
 
-const TOKEN_HEADER: &str = "x-aoeworld-admin-token";
+const ADMIN_TOKEN_HEADER: &str = "x-aoeworld-admin-token";
 const COOKIE: &str = "aoeworld-admin";
 const DAYS: u32 = 90;
 
@@ -47,14 +47,14 @@ pub(crate) fn presents_secret(state: &AppState, headers: &HeaderMap) -> bool {
     let Some(secret) = state.match_admin_token.as_deref() else {
         return false;
     };
-    let same = |a: &str, b: &str| same_secret(a.as_bytes(), b.as_bytes());
-    let sent = headers.get(TOKEN_HEADER).and_then(|v| v.to_str().ok());
-    sent.is_some_and(|sent| same(secret, sent)) || {
-        let mut kept = cookie(headers).peekable();
-        kept.peek().is_some() && {
-            let pass = pass(secret);
-            kept.any(|kept| same(&pass, kept))
-        }
+    let sent = headers.get(ADMIN_TOKEN_HEADER);
+    if sent.is_some_and(|sent| same_secret(secret.as_bytes(), sent.as_bytes())) {
+        return true;
+    }
+    let mut kept = cookie(headers).peekable();
+    kept.peek().is_some() && {
+        let pass = pass(secret);
+        kept.any(|kept| same_secret(pass.as_bytes(), kept.as_bytes()))
     }
 }
 

@@ -131,13 +131,16 @@ async fn the_simulation_is_told_whether_the_camera_sees_through_the_fog() {
 }
 
 #[tokio::test]
-async fn only_the_one_person_of_a_match_may_see_everything() {
-    let shared = start_with(true).await;
-    shared.service.set_sight(shared.ids[0], true).await;
-    assert!(!shared.service.sessions.lock().await[&shared.ids[0]].everything);
-    let alone = start_with(false).await;
-    alone.service.set_sight(alone.ids[1], true).await;
-    assert!(!alone.service.sessions.lock().await[&alone.ids[1]].everything);
+async fn no_seat_of_a_match_may_see_everything() {
+    // Neither a person among others, nor the one person of a match, nor an AI.
+    for shared in [true, false] {
+        let fixture = start_with(shared).await;
+        for id in &fixture.ids[..2] {
+            fixture.service.see_everything(*id, true).await;
+            let sessions = fixture.service.sessions.lock().await;
+            assert!(!sessions[id].everything, "shared {shared}, session {id}");
+        }
+    }
 }
 
 #[tokio::test]
