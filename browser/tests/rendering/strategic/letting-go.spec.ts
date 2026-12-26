@@ -157,7 +157,16 @@ test("the town view keeps walls and counts, and releases individual plots", asyn
     const { initSettlements } = await import(module);
     const places = initSettlements(() => null);
     const row = (id: number, x: number, kind: number) => [
-      id, x, 20, x + 1, 21, kind, 0xff0000, 0, -1, 2,
+      id,
+      x,
+      20,
+      x + 1,
+      21,
+      kind,
+      0xff0000,
+      0,
+      -1,
+      2,
     ];
     places.update([...row(1, 10, 1), ...row(2, 20, 5), ...row(3, 30, 7)]);
     const context = document.createElement("canvas").getContext("2d");
@@ -221,7 +230,10 @@ test("returning to a small settlement list releases the large backing store", as
     }
     places.update(rows);
     rows.fill(0);
-    places.patch([], Array.from({ length: 1023 }, (_, i) => i));
+    places.patch(
+      [],
+      Array.from({ length: 1023 }, (_, i) => i),
+    );
     const kept = places.rows();
     const bytes = kept.buffer.byteLength;
     const id = kept[0];
