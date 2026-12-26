@@ -174,10 +174,12 @@ minutes old.
 - Ratings are the tournament's own; nothing is rated twice. The range shown is 1.96 standard deviations.
 - An AI counts for its family and its author from its fifth game: before that its rating is the default.
 - A game with `purpose` `trial` is listed but counts in no figure worked out here, such as the results against others;
-  the tournament's own rating weighs the duel of a new AI a little.
+  the tournament's own rating weighs the duel of a new AI a little. `practice` games count like those of the league.
+- `regraded` in `status.json` is the time from which all ratings follow the rule that also counts what a fallen realm did
+  before: with it the page explains that rule and marks the moment in the ratings over time.
 - `by_kind` in a row of `ratings.json` (`{"land-20": [starts, mean fitness, times]}`, also `water-…` and `…-save`) shows
   how an AI does on land and across water. `times` is its fitness over the mean of all realms of the same game, not a
-  multiple of strength: fitness is the root of the share of strength. A kind that does not parse is counted and left out alone.
+  multiple of strength: fitness rests on the root of the share of strength. A kind that does not parse is counted and left out alone.
 - `map.water` and `from_minute` of a game (the minute of the save it started from) stand in its row; without them nothing does.
 - `settings` in `status.json` are the kinds of games: `realms`, `minutes`, `games`, `from_save`, `core_seconds` (the computing
   time of one, measured from the fourth game on) and `learned`, true once games show how well a kind foretells the
@@ -198,7 +200,8 @@ minutes old.
 - A video is a link to a GitHub attachment (`gh issue comment <issue> --attach <file>`); others are left out. One with
   a `game` also stands in that game's own row, where it loads when it is opened.
   The two newest stand on top of the ranking. A film with a `picture` (its still, also an attachment) loads nothing until
-  it is played; one without loads its first picture. Films are never on GitHub Pages, whose size and traffic are limited.
+  it is played; one without loads its first picture. These films are never on GitHub Pages, whose size and traffic are limited;
+  only the one [film of the nightly game](scale/nightly-film.md) is, about 3 MB.
 
 `browser/tests/tooling/ai-page.spec.ts` opens every view of the page at 375, 768 and 1440 px with long names and
 a deep descent, and fails when two texts overlap or one is cut off. It runs on
@@ -210,13 +213,20 @@ The `pages` job of `site.yml` runs after every `collect` job, even one where a
 source failed: `make site-pages` checks out `site-data` as it is on `origin`,
 builds the pages into `reports/site` (the guard runs there) and the pinned
 `actions/upload-pages-artifact` and `actions/deploy-pages` publish them to
-the `github-pages` environment. Its token reads contents and may write Pages
-only. Pages must be turned on for the repository, with GitHub Actions as its
+the `github-pages` environment. Its token reads contents and artifacts (the
+[film of the nightly game](scale/nightly-film.md)) and may write Pages only. Pages must be turned on for the repository, with GitHub Actions as its
 source; that is a repository setting only the owner changes.
+
+## On a phone
+
+The `pictures` job of `site.yml` runs once a day and when the workflow is started by hand. `make site-pictures`
+(`browser/site/phone.mjs`) opens the published pages 390 px wide and keeps pictures and `report.md` for a week as the
+artifact `site-pictures`: small text, weak contrast, small buttons, sideways scrolling, text cut off or past the edge.
+It fails when a page does not open or its script fails; a finding is for a reader to judge.
 
 ## What may be published
 
-The build writes only the pages, the files of the tournament page and of what changed, its still pictures and the history files above, then reads every
+The build writes only the pages, the files of the tournament page and of what changed, its still pictures, the film of the nightly game and the history files above, then reads every
 file it wrote and fails, with nothing to deploy, on any other file, a link, or
 content shaped like a stage list (the fields of `StageList`) or a map package
 (`package_hash`, `pages/`). Map hashes appear only as their first 8 digits,

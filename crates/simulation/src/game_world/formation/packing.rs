@@ -47,11 +47,14 @@ impl GameWorld {
             }
         }
         member.following_corridor |= motion.obstructed;
-        member.blocked = if motion.obstructed && !forward && from != motion.target {
-            member.blocked.saturating_add(step)
-        } else {
-            0
-        };
+        // Only progress ends the wait for an own way: a man between two walls
+        // takes a clear step back or aside now and then and is held all the same.
+        // Behind an anchor that has arrived, progress is the way to his place.
+        if forward || arrived || from == motion.target || (progress && !motion.navigating) {
+            member.blocked = 0;
+        } else if motion.obstructed {
+            member.blocked = member.blocked.saturating_add(step);
+        }
         if arrived {
             self.units[index].obstruction = None;
         }

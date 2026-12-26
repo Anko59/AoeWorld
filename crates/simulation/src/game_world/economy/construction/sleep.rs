@@ -295,7 +295,12 @@ impl GameWorld {
             .filter(|id| !self.economy.builders.walking.contains(id))
             .copied()
             .collect::<Vec<_>>();
-        if workers.len() as u64 != count {
+        let hands: u64 = workers
+            .iter()
+            .filter_map(|&id| self.unit(id))
+            .map(|unit| unit.kind.building_hands())
+            .sum();
+        if hands != count {
             return;
         }
         let rate = count + 2;

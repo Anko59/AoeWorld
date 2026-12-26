@@ -5,7 +5,65 @@ use super::{
 use aoe_core::{PlayerId, Seed, TileCoord, TileRect, WorldConfig, WorldPosition};
 use aoe_simulation::{
     Age, GameWorld, STAGE_VERSION, StageBuilding, StageList, StagePlayer, StageUnit, UnitKind,
+    civilisation::CivilisationRules, research_cells, research_shares_line,
 };
+
+/// Every technology the civilisation can research is in the one list with its
+/// site, has a place on that card and, when imported, a name and art. Two that
+/// can be offered together never share a site and a cell.
+fn assert_every_technology_has_a_card(civ: &Civilisation, rules: &CivilisationRules) {
+    let content = BrowserContent::decode(&browser_content_for(Some(rules))).unwrap();
+    let buttons = super::super::routes::research_buttons(civ, rules);
+    let cells = research_cells(&content.techs, |code| {
+        buttons
+            .iter()
+            .find(|(tech, _)| *tech as u8 == code)
+            .map_or(0, |row| row.1)
+    });
+    let offered: Vec<_> = content.techs.iter().filter(|row| row.available).collect();
+    for tech in Tech::ALL.into_iter().filter(|&t| rules.tech_available(t)) {
+        assert!(offered.iter().any(|row| row.tech == tech as u8), "{tech:?}");
+    }
+    for (tech, imported) in rules.imported_technologies() {
+        assert!(
+            offered
+                .iter()
+                .any(|row| row.tech == tech as u8 && row.building == imported.site as u8),
+            "{}: {}",
+            civ.name,
+            imported.name
+        );
+        assert!(!imported.name.is_empty() && imported.native_id != 0);
+    }
+    for a in &offered {
+        for b in offered.iter().filter(|b| b.tech > a.tech) {
+            assert!(
+                a.building != b.building
+                    || cells[usize::from(a.tech)] != cells[usize::from(b.tech)]
+                    || research_shares_line(&content.techs, a.tech, b.tech),
+                "{}: technologies {} and {} share a cell",
+                civ.name,
+                a.tech,
+                b.tech
+            );
+        }
+    }
+}
+
+/// Skipped without the local catalogue, as in CI.
+#[test]
+fn every_real_technology_has_its_own_card_place() {
+    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../local-assets/civilisations.json");
+    if !path.is_file() {
+        eprintln!("local civilisation catalogue not present: skipped");
+        return;
+    }
+    let catalogue = Catalog::load(&path).unwrap();
+    for (civ, rules) in catalogue.civs.values() {
+        assert_every_technology_has_a_card(civ, rules);
+    }
+}
 
 #[test]
 fn stock_unit_effects_unlock_native_research_and_apply_after_completion() {
@@ -64,6 +122,12 @@ fn stock_unit_effects_unlock_native_research_and_apply_after_completion() {
         .imported_technologies()
         .find(|(_, row)| row.native_id == id)
         .unwrap();
+    let (compiled, _) = &catalog.civs[&1];
+    assert_every_technology_has_a_card(compiled, rules);
+    assert!(
+        super::super::routes::research_buttons(compiled, rules).contains(&(tech, 6)),
+        "the DAT button reaches the card"
+    );
     let player = PlayerId(0);
     let kind = UnitKind::Archer;
     let config = WorldConfig::new(64, 64, Seed(19)).unwrap();

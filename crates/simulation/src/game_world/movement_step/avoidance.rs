@@ -1,7 +1,11 @@
 //! Short-range unit obstruction complements the shared static route planner.
 //! Fine collision cells bound every probe; full refinements share a tick budget.
+use super::collision::{Around, Neighborhood, SweepContext};
+use super::fast_paths::Stopper;
 use crate::{GameWorld, MovementOrder, UnitTask};
 use aoe_core::WorldPosition;
+
+mod arrival;
 
 fn delta(a: WorldPosition, b: WorldPosition) -> (i64, i64) {
     (
@@ -18,20 +22,25 @@ impl GameWorld {
             .is_multiple_of(self.config.ticks(8))
     }
 
+    /// `told` is who stopped this step when a worker proposed it, if a body did.
     pub(crate) fn refine_occupied_step(
         &mut self,
         index: usize,
         order: &mut MovementOrder,
         proposed: WorldPosition,
         step: u32,
+        told: Option<aoe_core::EntityId>,
     ) -> (WorldPosition, bool) {
         let unit = self.units[index].state;
-        if self.local_unit_step_clear(index, unit.position, proposed) {
+        let stopper = Stopper::new(told.or(self.last_stopper(index)));
+        if self.straight_step_clear(index, proposed, &stopper) {
             return (proposed, false);
         }
         // A foundation can invalidate the next static waypoint while the body
         // still lies in the preceding tile. Return that route to the fair
-        // scheduler instead of mistaking the new wall for temporary traffic.
+        // scheduler instead of mistaking the new wall for temporary traffic. So
+        // does a crowd that pushed the body off its line at a bend: its straight
+        // way now leads into the wall, and waiting does not open it.
         if self.local_retry(unit.id)
             && (self
                 .economy
@@ -39,7 +48,8 @@ impl GameWorld {
                 .contains(&order.waypoint.tile_floor())
                 || !self
                     .unit_tile_passable(unit.kind, order.waypoint.tile_floor(), &|| false)
-                    .unwrap_or(false))
+                    .unwrap_or(false)
+                || self.pressed_off_its_line(index, order.waypoint))
         {
             self.clear_planner(index);
             self.units[index].route.clear();
@@ -52,6 +62,9 @@ impl GameWorld {
             return (unit.position, true);
         }
         self.record_unit_obstruction(index);
+        if let Some(obstruction) = &mut self.units.unreported(index).obstruction {
+            obstruction.stopper = stopper.get();
+        }
         let retry = self.take_local_retry(index);
         let blocked = self.units[index].obstruction.map_or(0, |o| o.blocked);
         let arrival_first = blocked >= 48;
@@ -87,7 +100,7 @@ impl GameWorld {
         if order.waypoint != order.destination
             && dx * dx + dy * dy <= 1536 * 1536
             && self.local_position_occupied(index, order.waypoint)
-            && self.skip_keeps_deck_route(index, order.waypoint)
+            && self.skip_keeps_route(index, order.waypoint)
         {
             // Refine past an occupied intermediate tile, retaining the static
             // route's next waypoint and certified planner continuation.
@@ -111,17 +124,37 @@ impl GameWorld {
         (position, false)
     }
 
+    /// Whether a land unit alone and long blocked has a wall on its straight way.
+    fn pressed_off_its_line(&self, index: usize, waypoint: WorldPosition) -> bool {
+        let stored = &self.units[index];
+        let unit = stored.state;
+        stored.formation.is_none()
+            && !unit.kind.is_naval()
+            && stored
+                .obstruction
+                .is_some_and(|o| o.blocked >= 2 * super::settling::PASS_AFTER_TICKS)
+            && !self.near_deck(unit.position)
+            && !self.near_deck(waypoint)
+            && !self.ride_segment_clear(unit.kind, unit.position, waypoint)
+    }
+
+    /// Past an occupied waypoint the unit walks straight to the next. At a bend
+    /// between walls that line leads into the wall: a crowd that skips the bend
+    /// presses into its corner until all give up, and then stands in the way.
     /// Around a deck the waypoints are its only way on: the step past an occupied
     /// one must be an edge of the route's tile graph. Skipping a deck's mouth from
     /// beside it leaves a straight step off the deck's side, refused for ever.
-    fn skip_keeps_deck_route(&self, index: usize, waypoint: WorldPosition) -> bool {
+    fn skip_keeps_route(&self, index: usize, waypoint: WorldPosition) -> bool {
         let unit = self.units[index].state;
         let Some(&next) = self.units[index].route.front() else {
             return true;
         };
         let on_deck = [unit.position, waypoint, next].map(|at| self.near_deck(at));
-        // Off the deck altogether, or along it: the straight step stays on the way.
-        if on_deck == [false; 3] || on_deck == [true; 3] {
+        if on_deck == [false; 3] {
+            return unit.kind.is_naval() || self.ride_segment_clear(unit.kind, unit.position, next);
+        }
+        // Along the deck the straight step stays on the way.
+        if on_deck == [true; 3] {
             return true;
         }
         let (from, to) = (unit.position.tile_floor(), next.tile_floor());
@@ -238,7 +271,7 @@ impl GameWorld {
         from: WorldPosition,
         to: WorldPosition,
         repairing_spawn: bool,
-        neighbors: &super::collision::Neighborhood<'_>,
+        neighbors: &Neighborhood<'_>,
     ) -> bool {
         let _span = self.fine_span("body_sweep");
         let clear = self.collision_sweep_impl::<true>(
@@ -247,9 +280,9 @@ impl GameWorld {
             to,
             false,
             repairing_spawn,
-            super::collision::SweepContext {
-                bounds: None,
+            SweepContext {
                 neighbors: Some(neighbors),
+                ..SweepContext::default()
             },
         );
         #[cfg(test)]
@@ -262,17 +295,27 @@ impl GameWorld {
         clear
     }
 
+    /// `around` are the bodies the steps of one decision may run into, looked up
+    /// once. A step they refuse is refused by its own sweep too; one they let
+    /// pass is swept, which also judges the bodies the unit already overlaps.
     fn neighborhood_step_clear(
         &self,
         index: usize,
         from: WorldPosition,
         to: WorldPosition,
-        neighbors: &super::collision::Neighborhood<'_>,
+        neighbors: &Neighborhood<'_>,
+        around: Option<&Around>,
     ) -> bool {
         if from == to {
             return true;
         }
         let _span = self.fine_span("avoidance_query");
+        if around.is_some_and(|around| !self.step_around_clear(index, to, around)) {
+            if let Some(full) = self.sweep_oracle(index, from, to, false, false, None) {
+                assert!(!full, "a step looked up and refused passes its sweep");
+            }
+            return false;
+        }
         self.collision_sweep_neighborhood(index, from, to, false, neighbors)
             && self.body_step_clear(self.units[index].state.kind, from, to)
     }
@@ -289,7 +332,7 @@ impl GameWorld {
         let unit = self.units[index].state;
         let from = unit.position;
         if self.config.valid_ground_position(proposed)
-            && self.local_unit_step_clear(index, from, proposed)
+            && self.straight_step_clear(index, proposed, &Stopper::new(self.last_stopper(index)))
             && self
                 .unit_position_step_clear(unit.kind, from, proposed)
                 .unwrap_or(false)
@@ -316,45 +359,54 @@ impl GameWorld {
         let yield_back = self.units[index]
             .obstruction
             .is_some_and(|o| o.blocked >= 32);
+        // A body blocked this long tries up to eight steps, most of them refused:
+        // it looks up once whom they may run into. Earlier it tries four, often
+        // with the first one free. Plain traffic may pass others by now, which
+        // only a sweep can tell.
+        let around = (yield_back && unit.task != UnitTask::Moving)
+            .then(|| self.bodies_around(index, budget as i32, &neighbors))
+            .flatten();
         // Traffic also needs the wider probes to leave fractional parking
         // wedges. Combat pursuits retain their established sidestep policy;
         // independent traffic still has no corridor-only lateral refinement.
         let wide_escape =
             yield_back && (self.units[index].formation.is_some() || unit.attack_target.is_none());
-        let right = (-dy * side, dx * side);
-        for (x, y) in [
-            (dx + right.0, dy + right.1),
-            right,
-            (dx - right.0, dy - right.1),
-            (-right.0, -right.1),
-            if yield_back {
-                (-dx + right.0, -dy + right.1)
-            } else {
-                (0, 0)
-            },
-            if wide_escape {
-                (-dx + 2 * right.0, -dy + 2 * right.1)
-            } else {
-                (0, 0)
-            },
-            if wide_escape {
-                (-dx - 2 * right.0, -dy - 2 * right.1)
-            } else {
-                (0, 0)
-            },
-            if yield_back { (-dx, -dy) } else { (0, 0) },
+        let (rx, ry) = (-dy * side, dx * side);
+        // A quarter turn keeps the length, so the eight steps have three
+        // lengths between them. Zero marks a step that is not tried.
+        let length = |x, y| i64::from(crate::game_path::segment_length(x, y));
+        let straight = length(dx, dy);
+        let diagonal = length(dx + rx, dy + ry);
+        let wide = if wide_escape {
+            length(2 * rx - dx, 2 * ry - dy)
+        } else {
+            0
+        };
+        let (back, slant) = if yield_back {
+            (straight, diagonal)
+        } else {
+            (0, 0)
+        };
+        for (x, y, length) in [
+            (dx + rx, dy + ry, diagonal),
+            (rx, ry, straight),
+            (dx - rx, dy - ry, diagonal),
+            (-rx, -ry, straight),
+            (rx - dx, ry - dy, slant),
+            (2 * rx - dx, 2 * ry - dy, wide),
+            (-dx - 2 * rx, -dy - 2 * ry, wide),
+            (-dx, -dy, back),
         ] {
-            if x == 0 && y == 0 {
+            if length == 0 || (x == 0 && y == 0) {
                 continue;
             }
-            let length = crate::game_path::segment_length(x, y) as i64;
             let next = WorldPosition::new(
                 from.x + (x * budget / length) as i32,
                 from.y + (y * budget / length) as i32,
             );
             if next != from
                 && self.config.valid_ground_position(next)
-                && self.neighborhood_step_clear(index, from, next, &neighbors)
+                && self.neighborhood_step_clear(index, from, next, &neighbors, around.as_ref())
                 && self
                     .unit_position_step_clear(unit.kind, from, next)
                     .unwrap_or(false)
@@ -375,97 +427,7 @@ impl GameWorld {
         }
         from
     }
-
-    pub(crate) fn arrival_slot_occupied(&self, index: usize) -> bool {
-        self.local_retry(self.units[index].state.id)
-            && self.can_adjust_arrival(index)
-            && self.units[index].order.is_some_and(|order| {
-                let (dx, dy) = delta(self.units[index].state.position, order.destination);
-                dx.abs().max(dy.abs()) <= 8 * 1024
-                    && self
-                        .destination_point_reserved(order.destination, self.units[index].state.id)
-            })
-    }
-
-    pub(super) fn can_adjust_arrival(&self, index: usize) -> bool {
-        let unit = self.units[index].state;
-        if unit.task != UnitTask::Moving
-            || self.economy.gatherers.contains_key(&unit.id)
-            || self.economy.builders.contains_key(&unit.id)
-            || self.economy.garrison_orders.contains_key(&unit.id)
-            || self.combat.attackers.contains_key(&unit.id)
-            || self.hunting_target(unit.id).is_some()
-        {
-            return false;
-        }
-        true
-    }
-
-    fn refine_free_arrival(
-        &mut self,
-        index: usize,
-        order: &mut MovementOrder,
-        boxed: &mut bool,
-    ) -> bool {
-        let unit = self.units[index].state;
-        let (x, y) = delta(unit.position, order.destination);
-        if !self.can_adjust_arrival(index)
-            || x.abs().max(y.abs()) > 2 * 1024
-            || (self.units[index].obstruction.is_none_or(|o| o.blocked < 48)
-                && !self.destination_point_reserved(order.destination, unit.id)
-                && !self.position_occupied(index, order.destination, true))
-        {
-            return false;
-        }
-        let Some(mut path) = self.local_free_arrival_route(index, order.destination, boxed) else {
-            return false;
-        };
-        let Some(destination) = path.back().copied() else {
-            return false;
-        };
-        let Some(waypoint) = path.pop_front() else {
-            return false;
-        };
-        self.clear_planner(index);
-        self.units[index].route = path;
-        order.origin = unit.position;
-        order.waypoint = waypoint;
-        order.destination = destination;
-        order.target_tile = destination.tile_floor();
-        order.travelled = 0;
-        let (x, y) = delta(waypoint, unit.position);
-        order.segment_length = crate::game_path::segment_length(x, y);
-        self.units[index].order = Some(*order);
-        self.index_destination(unit.id);
-        true
-    }
-
-    pub(crate) fn replace_occupied_arrival(&mut self, index: usize) {
-        let _span = self.fine_span("arrival_search");
-        // A detached recovery still belongs to its group. Reissuing an
-        // ordinary move here would leave that group and discard its final slot.
-        // The corridor's rejoin/recovery logic owns its temporary endpoint.
-        if self.units[index].formation.is_some() || !self.arrival_slot_occupied(index) {
-            return;
-        }
-        let id = self.units[index].state.id;
-        let Some(order) = self.units[index].order else {
-            return;
-        };
-        let destination = order.destination;
-        let Ok(free) = self.free_arrival_destination(id, destination) else {
-            return;
-        };
-        if free == destination {
-            return;
-        }
-        // A local replacement must preserve the player's remaining shift queue.
-        let queue = self.move_queues.remove(&id);
-        let obstruction = self.units[index].obstruction;
-        let _ = self.issue_task_move(id, free);
-        self.units[index].obstruction = obstruction;
-        if let Some(queue) = queue {
-            self.move_queues.insert(id, queue);
-        }
-    }
 }
+
+#[cfg(test)]
+mod tests;

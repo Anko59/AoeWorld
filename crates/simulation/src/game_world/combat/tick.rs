@@ -1,15 +1,30 @@
 //! Per-tick attack resolution for units that hold an attack order.
 #[path = "tick/pursuit.rs"]
 mod pursuit;
-use super::{Attacker, unit_combat};
+use super::{Attacker, targeting::BuildingTargets, unit_combat};
 use crate::{GameWorld, UnitTask};
 use aoe_core::{CombatStance, EntityId, FIXED_SUBUNITS_PER_TILE, TileRect, WorldPosition};
 
 #[cfg(test)]
 mod tests;
 
-/// Replay-only spans around the stages of the combat phase, one each per tick.
-pub const COMBAT_SPANS: [&str; 3] = ["combat_acquisition", "combat_prefetch", "combat_attackers"];
+/// Spans around the stages of the combat phase, one each per tick, timed in
+/// replays and headless games and never on a live server.
+pub const COMBAT_SPANS: [&str; 13] = [
+    "combat_garrisons",
+    "combat_projectiles",
+    "combat_held",
+    "combat_acquisition",
+    "combat_pick",
+    "combat_prefetch",
+    "combat_attackers",
+    "combat_towers",
+    "combat_blasts",
+    "combat_aid",
+    "combat_healing",
+    "combat_regeneration",
+    "combat_surrender",
+];
 
 /// What an attacker is walking to and hitting.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -89,6 +104,7 @@ impl GameWorld {
         // Melee retaliation created during this loop acts next tick;
         // projectile reactions and acquisition already join this snapshot.
         // Held fighters strike in their battle's rounds instead (`office`).
+        let span = self.combat_span("combat_pick");
         let world = &*self;
         let fights = world.combat.attackers.par_filter_map(|id, order| {
             (!world.combat.held.holds(id)
@@ -104,6 +120,7 @@ impl GameWorld {
             .iter()
             .filter_map(|&(id, waiting)| waiting.is_none().then_some(id))
             .collect();
+        drop(span);
         let span = self.combat_span("combat_prefetch");
         self.prefetch_attack_searches(&ids, now);
         drop(span);
@@ -134,12 +151,19 @@ impl GameWorld {
         }
         drop(span);
         self.discard_attack_plans();
+        let span = self.combat_span("combat_towers");
         self.advance_towers(changed);
+        drop(span);
         self.run_incendiary_blasts(changed);
         self.answer_ally_attacks(changed);
         self.advance_healing(changed);
         self.advance_regeneration(changed);
         self.combat.contacts.close();
+        // Movement looked at the queues before this step. Waiting for its
+        // next look would let the unit pick another fight first.
+        let mut released = std::mem::take(&mut self.combat.released);
+        self.resume_queued_moves(&mut released);
+        changed.append(&mut released);
     }
 
     /// One span per combat stage and tick: a clock read per unit would
@@ -231,9 +255,10 @@ impl GameWorld {
         };
         let Some(goal) = goal else {
             self.end_attack(id, changed);
-            // An attack-move member keeps its continuation; only a
-            // free-standing fighter picks on through ordinary acquisition.
-            if attacker.resume.is_none() {
+            // An attack-move member keeps its continuation and a queued leg
+            // comes next; only a free-standing fighter picks on through
+            // ordinary acquisition.
+            if attacker.resume.is_none() && !self.move_queues.contains_key(&id) {
                 self.next_target_after_kill(
                     id,
                     attacker.origin.unwrap_or(source.position),
@@ -274,6 +299,20 @@ impl GameWorld {
         if distance < min * min {
             self.stop_movement(index);
             self.reset_native_swing(id, before.kind, changed);
+            // An enemy at its feet does not silence a weapon that chose him itself: it takes
+            // another within reach of the shot. An ordered target stays.
+            if autonomous
+                && (now + u64::from(id.0)).is_multiple_of(self.config.ticks(4).max(1))
+                && let Some(mut area) = self.acquisition_area(&before)
+            {
+                area.min = min;
+                area.max = area.max.min(range);
+                area.sight = area.sight.min(range);
+                if let Some(target) = self.acquire_target(&area, BuildingTargets::Ordinary).target {
+                    let origin = attacker.origin.unwrap_or(before.position);
+                    self.begin_autonomous_attack(id, target, origin);
+                }
+            }
             return;
         }
         // A battery travels as one. In firing range each machine needs
@@ -341,6 +380,11 @@ impl GameWorld {
         };
         if self.units[index].state.hp > 0 {
             self.stop_movement(index);
+            if ended.is_some_and(|a| a.origin.is_none() && a.resume.is_none())
+                && self.move_queues.contains_key(&id)
+            {
+                self.combat.released.push(id);
+            }
             if let Some(mut resume) = ended.and_then(|a| a.resume) {
                 resume.empty = 0;
                 self.combat.resuming.insert(id, resume);

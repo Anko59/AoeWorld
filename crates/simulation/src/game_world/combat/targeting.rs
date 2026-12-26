@@ -150,7 +150,10 @@ impl GameWorld {
                     }
                     let civilian = matches!(
                         u.kind,
-                        UnitKind::Villager | UnitKind::FishingShip | UnitKind::TransportShip
+                        UnitKind::Villager
+                            | UnitKind::Engineer
+                            | UnitKind::FishingShip
+                            | UnitKind::TransportShip
                     );
                     let key = (u8::from(civilian), area.distance(goal), id);
                     best = Some(best.map_or(key, |old| std::cmp::min(old, key)));

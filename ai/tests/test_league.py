@@ -62,7 +62,7 @@ def test_the_better_ai_gets_the_better_rating_and_todays_stays_at_1500(root):
 def line(falls, forfeits=(), winners=(), seats=4, end=900):
     return {
         "seats": seats,
-        "programs": {"seats": [{"forfeit": [dict(forfeits)[i], "ended"]} if i in dict(forfeits) else {} for i in range(seats)]},
+        "programs": {"seats": [{"player": i, **({"forfeit": [dict(forfeits)[i], "ended"]} if i in dict(forfeits) else {})} for i in range(seats)]},
         "result": {
             "elimination_order": [{"player": p, "tick": t} for p, t in falls],
             "winners": list(winners), "ended_at_tick": end,
@@ -76,17 +76,44 @@ def test_places_follow_how_long_a_realm_lasted():
     assert games.places(line([], winners=[3])) == [2, 2, 2, 1], "a relic victory beats the living"
 
 
+def lived(minutes, **more):
+    """The fitness of a game whose realms held (soldiers, Villagers) at each of `minutes`, the last one at tick 900."""
+    out = line(**{"falls": [], **more})
+    row = lambda held: [{"alive": w + v > 0, "features": {"military": w}, "census": {"Villager": v}} for w, v in held]
+    first = 900 - 100 * (len(minutes) - 1)
+    out["result"]["series"] = [{"tick": first + 100 * i, "seats": row(held)} for i, held in enumerate(minutes)]
+    return games.fitness(out)
+
+
+def test_a_realm_that_fell_counts_by_how_strong_it_was_and_how_long():
+    even, none = [(100, 0)] * 4, (0, 0)
+    early = lived([even, [none] + [(100, 0)] * 3, *[[none] + [(100, 0)] * 3] * 8], falls=[(0, 100)])
+    late = lived([*[even] * 9, [none] + [(100, 0)] * 3], falls=[(0, 900)])
+    strong = lived([*[[(900, 0), *[(33, 0)] * 3]] * 9, [none] + [(100, 0)] * 3], falls=[(0, 900)])
+    assert 0 < early[0] < late[0] < strong[0] < strong[1], "longer is better, stronger is better, and they still stand"
+    assert early[0] == pytest.approx(0.5 * 0.5 / 10) and late[0] == pytest.approx(0.5 * 0.5 * 9 / 10)
+    # A rush that holds half of all until the middle and dies, against one that grows and holds that much at the end.
+    rush = lived([*[[(300, 0), *[(100, 0)] * 3]] * 5, *[[none, (300, 0), (100, 0), (100, 0)]] * 5], falls=[(0, 500)])
+    assert rush[0] < rush[2] < rush[1]
+
+
+def test_falling_never_pays_and_the_fallen_of_a_conquest_count_too():
+    beaten = [[(900, 0), *[(33, 0)] * 3]] * 8
+    stands = lived([*beaten, *[[(1, 0), *[(300, 0)] * 3]] * 2])
+    falls = lived([*beaten, *[[(0, 0), *[(300, 0)] * 3]] * 2], falls=[(0, 800)])
+    assert stands[0] >= falls[0] > 0.3, "what it held counts, whether its last Villager lives or not"
+    won = lived([[(100, 0)] * 4, [(300, 0), (100, 0), (0, 0), (0, 0)], [(300, 0)] + [(0, 0)] * 3], falls=[(1, 850), (2, 750), (3, 750)], winners=[0])
+    assert won[0] == 1 and won[1] > won[2] == won[3] > 0
+
+
 def test_fitness_is_the_conquest_or_the_root_of_the_share_of_all_strength():
     def ended(held, **more):
-        out = line(**{"falls": [], **more})
-        seats = [{"alive": w > 0, "features": {"military": w}, "census": {"Villager": v}} for w, v in held]
-        out["result"]["series"] = [{"tick": 900, "seats": seats}]
-        return games.fitness(out)
+        return lived([held], **more)
 
     held = [(900, 0), (0.1, 2), (3000, 0), (0, 0)]
     assert ended([(850, 1), (50, 1), (3000, 0), (0, 0)], falls=[(3, 300)]) == pytest.approx([0.4743, 0.1581, 0.866, 0])
     assert ended(held, falls=[(3, 300)], forfeits=[(2, 800)])[2] == 0, "a realm without its program is worth nothing"
-    assert ended(held, falls=[(3, 300)], winners=[1]) == [0, 1, 0, 0], "who has won has all, however small"
+    assert ended(held, falls=[(3, 300)], winners=[1])[1] == 1, "who has won has all, however small"
     assert ended(held, falls=[(3, 300), (1, 400), (2, 500)]) == [1, 0, 0, 0], "the last one standing too"
 
 

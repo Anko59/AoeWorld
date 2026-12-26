@@ -104,12 +104,13 @@ fn run(case: &str, count: usize, limit: u32) {
             let expected = match case {
                 // Nearest-first slot selection stops probing after a match.
                 // A place is also free of soldiers from other groups.
-                "forest" => (3274, 1027, 1789019),
-                "town" => (3715, 1193, 2122382),
+                "forest" => (3290, 1027, 2197998),
+                "town" => (3721, 1193, 2528651),
                 "crossing" => (3278, 1933, 2842097),
                 "bridge" => (479, 354, 12365),
                 "siege" => (1556, 867, 33972),
-                "gap" => (580, 512, 8908),
+                // Asking the last stopper first saves 51 comparisons (#2434).
+                "gap" => (580, 512, 8857),
                 _ => unreachable!(),
             };
             assert_eq!(

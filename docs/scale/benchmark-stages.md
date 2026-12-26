@@ -61,7 +61,7 @@ game is played again from the start.
 ## Every night
 
 [`benchmark-nightly.yml`](../../.github/workflows/benchmark-nightly.yml) runs
-at 01:30 UTC, and by hand.
+as planned for 15:47 UTC (GitHub starts it hours later), and by hand.
 
 - **The plan job** (`make benchmark-nightly-plan`) names the place of the day,
   its map, the commit of `dev` every leg then plays, and the key of the game
@@ -83,6 +83,8 @@ at 01:30 UTC, and by hand.
   the map, the commit, and each stage's tick, players, buildings and units
   (`make benchmark-nightly-summary`). When the game reached its last stage, it
   stores the lists under the key, where pull requests find them (step 6).
+
+- **The film job** draws the [film of the night](nightly-film.md) from the notes the legs left.
 
 The lists stay in the Actions cache, never in an artifact.
 

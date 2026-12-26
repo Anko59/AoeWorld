@@ -26,6 +26,10 @@ impl GameWorld {
         let Some(player) = self
             .building(farm)
             .filter(|b| b.kind == BuildingKind::Farm)
+            .filter(|_| {
+                self.unit(worker)
+                    .is_none_or(|u| u.kind != UnitKind::Engineer)
+            })
             .map(|b| b.player)
         else {
             return false;
@@ -60,7 +64,9 @@ impl GameWorld {
             // Its walk there may still fail: the farm stays its own meanwhile.
             self.remember_trade(worker, farm, BuildingKind::Farm);
         }
-        if let Err(EconomyError::Movement(_)) = ordered {
+        let scared = matches!(ordered, Err(EconomyError::FarmUnavailable))
+            && self.only_danger_keeps_from(player, worker, farm);
+        if scared || matches!(ordered, Err(EconomyError::Movement(_))) {
             self.stop_stray_clock(worker);
             self.economy.builders.insert(
                 worker,
@@ -72,6 +78,21 @@ impl GameWorld {
                 },
             );
         }
+    }
+
+    /// A full field nobody else works, refused because an enemy is near: it is tried again.
+    fn only_danger_keeps_from(&self, player: PlayerId, worker: EntityId, farm: EntityId) -> bool {
+        let Some(field) = self.building(farm) else {
+            return false;
+        };
+        let center = TileCoord::new(
+            field.footprint.min.x + field.footprint.width() / 2,
+            field.footprint.min.y + field.footprint.height() / 2,
+        );
+        let work = super::super::gathering::WorkTarget::Farm(farm);
+        field.food_remaining.is_some_and(|food| food > 0)
+            && self.economy.gatherers.occupied(work, worker) == 0
+            && self.office_wary(player, center)
     }
 
     /// Complete every site before choosing follow-up jobs. Read the members
@@ -124,6 +145,10 @@ impl GameWorld {
             let (player, kind, footprint) = completed[&building];
             let helpers = remaining.get_mut(&building).unwrap();
             *helpers -= 1;
+            if self.engineer_moves_on(builder, Some(kind), None) {
+                touched.push(builder);
+                continue;
+            }
             let farm = kind == BuildingKind::Farm;
             let own = farm && *helpers > 0 && self.has_own_trade(builder, building);
             // The villager its owner sent to lay this farm works it, not a

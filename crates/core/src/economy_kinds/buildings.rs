@@ -255,7 +255,10 @@ macro_rules! define_technology_kinds {
 
         impl Tech {
             pub const ALL: [Self; 105] = [$(Self::$builtin,)*];
-            const CODES: [Self; 127] = [$(Self::$builtin,)* $(Self::$imported,)*];
+            /// Every technology code, built in or imported; per-code tables hold this many rows.
+            pub const CODE_COUNT: usize = 127;
+            const CODES: [Self; Self::CODE_COUNT] =
+                [$(Self::$builtin,)* $(Self::$imported,)*];
             const IMPORTED_SLOTS: [Self; 22] = [$(Self::$imported,)*];
 
             pub fn from_imported_slot(slot: usize) -> Option<Self> {

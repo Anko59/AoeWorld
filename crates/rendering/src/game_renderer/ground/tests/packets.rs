@@ -1,6 +1,36 @@
 use super::*;
 use crate::surface_mesh::directory::fixture;
 use crate::{AtlasAddress, BuildingArt};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+fn cliff(layer: &WorldLayer) -> bool {
+    matches!(layer, WorldLayer::Surface(face) if face.skirt && face.tint == 13)
+}
+
+/// The full painter sort, with the mixing faces of each stretch between two
+/// cliffs moved behind its other faces.
+fn grouped(layers: &[WorldLayer], packets: Vec<Sprite>) -> Vec<Sprite> {
+    let mut result = Vec::new();
+    let mut start = 0;
+    for end in 0..=layers.len() {
+        if end < layers.len() && !cliff(&layers[end]) {
+            continue;
+        }
+        let stretch = &packets[start..end];
+        result.extend(stretch.iter().filter(|p| !p.mixes_ground()));
+        result.extend(stretch.iter().filter(|p| p.mixes_ground()));
+        result.extend(packets.get(end));
+        start = end + 1;
+    }
+    result
+}
+
+fn program_changes(packets: &[Sprite]) -> usize {
+    packets
+        .windows(2)
+        .filter(|pair| pair[0].mixes_ground() != pair[1].mixes_ground())
+        .count()
+}
 
 fn compare(
     plan: &PreparedTerrain,
@@ -21,7 +51,12 @@ fn compare(
     layers.retain(|layer| matches!(layer, WorldLayer::Surface(_)));
     let mut expected = Vec::new();
     world_layers::pack_world(&mut expected, &layers, camera, origin, false, light);
+    let expected = grouped(&layers, expected);
     let mut actual = Vec::new();
+    // Every call may bring another light, so each has a fog of its own.
+    static FOG: AtomicU64 = AtomicU64::new(1);
+    let version = FOG.fetch_add(1, Ordering::Relaxed);
+    let light = SceneLight { version, at: light };
     plan.append_ground(&mut actual, art, units, camera, origin, light);
     assert!(!actual.is_empty());
     assert_eq!(actual.len(), expected.len());
@@ -61,6 +96,75 @@ fn ground_packets_match_full_sort_through_fog_wear_farm_and_projection_changes()
     assert!(planted != compare(&plan, &art, &farm, camera, 0.0, &|_| 1.0));
     camera.viewport[0] *= 2.0;
     compare(&plan, &art, &farm, camera, 4.0, &|_| 1.0);
+}
+
+#[wasm_bindgen_test]
+fn ground_is_lit_again_only_for_other_fog_or_other_ground() {
+    let mut art = fixture::art();
+    let mut camera = fixture::camera(0);
+    let plan = PreparedTerrain::textured(&art, &fixture::scene(0));
+    art.buildings[5] = vec![art.terrain[0][0]];
+    let farm = [test_unit(SceneUnitKind::Farm)];
+    let asked = std::cell::Cell::new(0);
+    let mut frame = |units: &[SceneUnit], camera, version, level: f32| {
+        let mut packets = Vec::new();
+        asked.set(0);
+        let at = |_: [f64; 2]| {
+            asked.set(asked.get() + 1);
+            level
+        };
+        let light = SceneLight { version, at: &at };
+        plan.append_ground(&mut packets, &art, units, camera, 0.0, light);
+        let bytes: Vec<u8> = bytemuck::cast_slice(&packets).to_vec();
+        (asked.get(), bytes)
+    };
+    let corners = 3 * plan.geometry().len();
+    let (first, dark) = frame(&[], camera, 1, 0.45);
+    assert_eq!(first, corners);
+    let (again, same) = frame(&[], camera, 1, 0.45);
+    assert_eq!(again, 0);
+    assert!(same == dark);
+    let (cleared, clear) = frame(&[], camera, 2, 1.0);
+    assert_eq!(cleared, corners);
+    assert!(clear != dark);
+    // The marks of the last fog are gone, not added to.
+    assert!(frame(&[], camera, 3, 0.45).1 == dark);
+    // A new farm or another view repaints the ground under the same fog.
+    assert_eq!(frame(&farm, camera, 3, 0.45).0, corners);
+    camera.viewport[0] *= 2.0;
+    assert_eq!(frame(&farm, camera, 3, 0.45).0, corners);
+}
+
+#[wasm_bindgen_test]
+fn ground_changes_its_program_once_between_two_cliffs() {
+    use crate::surface_mesh::mix::fixture;
+    let art = fixture::art();
+    let camera = fixture::camera(0);
+    // Plain and mixing ground by turns, as on a real map.
+    let mut faces = fixture::scene(0);
+    let packet =
+        |face: &ProjectedSurfaceTriangle| crate::web::surface_instance(face, camera.viewport, 0.0);
+    let mixing = *faces.iter().find(|f| packet(f).mixes_ground()).unwrap();
+    let plain = *faces.iter().find(|f| !packet(f).mixes_ground()).unwrap();
+    for (index, face) in faces.iter_mut().enumerate() {
+        let points = face.points;
+        *face = if index % 2 == 0 { mixing } else { plain };
+        face.points = points;
+    }
+    let count = faces.len();
+    for cliffs in [0, 1, 2] {
+        for index in 0..cliffs {
+            let face = &mut faces[count * (index + 1) / 3];
+            *face = plain;
+            (face.skirt, face.tint) = (true, 13);
+        }
+        // Resolved faces keep the materials given above.
+        let plan = PreparedTerrain::resolved(faces.clone());
+        let mut packets = Vec::new();
+        plan.append_ground(&mut packets, &art, &[], camera, 0.0, SceneLight::FULL);
+        assert_eq!(packets.len(), count);
+        assert!(program_changes(&packets) <= 2 * cliffs + 1);
+    }
 }
 
 #[wasm_bindgen_test]

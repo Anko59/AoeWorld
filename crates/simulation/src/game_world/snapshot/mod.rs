@@ -4,7 +4,7 @@
 //! jobs and committed routes, army groups and waypoints, queued moves, hunts,
 //! animals, office settings, fog and resource changes. Restoring uses the
 //! ordinary placement and order paths (derived indexes rebuilt, identities
-//! kept); search frontiers, trade runs and carcasses restart (`RestoreReport`).
+//! kept); search frontiers restart (`RestoreReport`).
 mod capture;
 pub use capture::Captured;
 mod civilisation_balances;
@@ -190,6 +190,9 @@ impl GameWorld {
                 report.animals_lost += 1;
             }
         }
+        for record in &snapshot.carcasses {
+            self.restore_carcass(record);
+        }
         if !self.restore_herds(&snapshot.herd_recovery) {
             return Err(SnapshotError::Recovery);
         }
@@ -220,7 +223,9 @@ impl GameWorld {
         self.order_diagnostics.restoring_jobs = false;
         self.resume_engagements(&snapshot.units);
         self.stagger_restored_routes();
-        self.rebind_trade_units();
+        self.restore_trades(&snapshot.trades);
+        self.restore_vassal_releases(&snapshot.vassal_released);
+        self.restore_labour(take(&mut snapshot.labour));
         self.combat
             .records
             .restore(&snapshot.combat_records, &snapshot.projectiles);

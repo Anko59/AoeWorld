@@ -2,6 +2,8 @@
 use super::super::orders;
 use crate::building_ui::{self, availability};
 use aoe_protocol::{ResearchDiscount, Stockpile, UnitKind};
+use js_sys::Array;
+use wasm_bindgen::JsValue;
 
 pub(super) fn refresh(
     researched: &'static std::thread::LocalKey<std::cell::Cell<u128>>,
@@ -15,7 +17,42 @@ fn stock_values(stock: Stockpile) -> [f64; 4] {
     [stock.food, stock.wood, stock.gold, stock.stone].map(f64::from)
 }
 
-pub(super) fn values(researched: u128, discounts: &[ResearchDiscount]) -> Vec<f64> {
+/// The one technology list every menu reads: each technology of the seat, built
+/// in or imported, as `[code, site, card cell, food, wood, gold, stone, name,
+/// art]`. Name and art are null for the built-in ones, which the page names.
+pub(super) fn research(researched: u128, discounts: &[ResearchDiscount]) -> Array {
+    let rules = building_ui::content::menu_rules();
+    let native = building_ui::content::native_roster();
+    let seat = native.as_ref().and_then(|native| native.owner());
+    let cells = aoe_simulation::research_cells(&rules.techs, |code| {
+        native
+            .as_ref()
+            .map_or(0, |native| native.research_button(code))
+    });
+    let rows = Array::new();
+    for tech in &rules.techs {
+        let row = Array::new();
+        let price = stock_values(building_ui::stock(
+            availability::research_price_with_discount(tech, researched, discounts),
+        ));
+        let cell = cells[usize::from(tech.tech)];
+        for value in [tech.tech, tech.building, cell].map(f64::from) {
+            row.push(&JsValue::from_f64(value));
+        }
+        for value in price {
+            row.push(&JsValue::from_f64(value));
+        }
+        let imported = seat.and_then(|seat| seat.technology(tech.tech));
+        row.push(&imported.map_or(JsValue::NULL, |row| JsValue::from_str(&row.name)));
+        row.push(&imported.map_or(JsValue::NULL, |row| {
+            JsValue::from_f64(f64::from(row.native_id))
+        }));
+        rows.push(&row);
+    }
+    rows
+}
+
+pub(super) fn values(researched: u128) -> Vec<f64> {
     let rules = building_ui::content::menu_rules();
     let mut values = Vec::new();
     for (building, rule) in rules.buildings.iter().zip(aoe_simulation::BUILDING_RULES) {
@@ -39,12 +76,6 @@ pub(super) fn values(researched: u128, discounts: &[ResearchDiscount]) -> Vec<f6
         values.extend(attack.map_or([0.0; 3], |stats| {
             [stats.attack, stats.min_range.into(), stats.range.into()].map(f64::from)
         }));
-    }
-    for tech in &rules.techs {
-        values.push(f64::from(tech.building));
-        values.extend(stock_values(building_ui::stock(
-            availability::research_price_with_discount(tech, researched, discounts),
-        )));
     }
     for kind in UnitKind::ALL {
         values.extend([

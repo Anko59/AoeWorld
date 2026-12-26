@@ -19,15 +19,18 @@ extern "C" {
         canvas: &HtmlCanvasElement,
         sources: &JsValue,
         draws: &JsValue,
+        atlas: &JsValue,
     ) -> Result<GlBridge, JsValue>;
     #[wasm_bindgen(method, catch)]
     fn upload(
         this: &GlBridge,
         pixels: &[u8],
         memory: &JsValue,
-        offsets: &[u32],
+        reserve: u32,
         white_until: u32,
     ) -> Result<(), JsValue>;
+    #[wasm_bindgen(method, catch)]
+    fn grow(this: &GlBridge, pages: u32) -> Result<(), JsValue>;
     #[wasm_bindgen(method, catch, js_name = beginPatches)]
     fn begin_patches(this: &GlBridge) -> Result<(), JsValue>;
     #[wasm_bindgen(method, catch, js_name = finishPatches)]
@@ -49,7 +52,6 @@ extern "C" {
         width: u32,
         height: u32,
         pixels: &[u8],
-        source_offset: u32,
     ) -> Result<(), JsValue>;
     #[wasm_bindgen(method, catch)]
     fn resize(this: &GlBridge, width: u32, height: u32) -> Result<(), JsValue>;
@@ -96,12 +98,18 @@ extern "C" {
     fn instance_draws() -> JsValue;
 }
 
+#[wasm_bindgen(module = "/src/game_renderer/webgl/atlas.js")]
+extern "C" {
+    #[wasm_bindgen(js_name = atlasStore)]
+    fn atlas_store(side: u32) -> JsValue;
+}
+
 pub struct WebGlRenderer {
     bridge: GlBridge,
+    /// The startup layers, kept to restore a lost context.
     source_atlas: Vec<u8>,
-    // Empty until patched. Allocated pages never move while JS holds their offsets.
-    streamed: Vec<Vec<u8>>,
-    white_until: u32,
+    /// Layers of streamed cells. Only the card holds their pixels.
+    streamed: u32,
     stats: ContourStats,
     upload: InstanceUpload,
     pub(super) staging: Vec<Sprite>,
@@ -151,32 +159,17 @@ impl WebGlRenderer {
     }
 
     pub(super) fn atlas_pages(&self) -> u32 {
-        (self.source_atlas.len() / crate::GAME_ATLAS_PAGE_BYTES + self.streamed.len()) as u32
+        (self.source_atlas.len() / crate::GAME_ATLAS_PAGE_BYTES) as u32 + self.streamed
+    }
+
+    pub(super) fn restored_count(&self) -> u32 {
+        self.bridge.context_restored_count()
     }
 
     pub(super) fn grow(&mut self, pages: u32) -> Result<(), String> {
-        let extra = (pages - self.atlas_pages()) as usize;
-        let mut offsets: Vec<u32> = self
-            .streamed
-            .iter()
-            .map(|pixels| {
-                if pixels.is_empty() {
-                    0
-                } else {
-                    pixels.as_ptr() as u32
-                }
-            })
-            .collect();
-        offsets.resize(offsets.len() + extra, 0);
-        self.bridge
-            .upload(
-                &self.source_atlas,
-                &wasm_bindgen::memory(),
-                &offsets,
-                self.white_until,
-            )
-            .map_err(error)?;
-        self.streamed.resize_with(offsets.len(), Vec::new);
+        let extra = pages - self.atlas_pages();
+        self.bridge.grow(pages).map_err(error)?;
+        self.streamed += extra;
         Ok(())
     }
 
@@ -189,25 +182,16 @@ impl WebGlRenderer {
     ) -> Result<(), String> {
         use super::atlas_upload::patch;
         let base = self.source_atlas.len() / crate::GAME_ATLAS_PAGE_BYTES;
-        let offset = if (page as usize) < base {
+        if (page as usize) < base {
             patch::copy(&mut self.source_atlas, page, origin, size, pixels)?;
-            0
         } else {
             patch::validate(page, origin, size, pixels, self.atlas_pages())?;
-            let layer = &mut self.streamed[page as usize - base];
-            if layer.is_empty() {
-                layer.resize(crate::GAME_ATLAS_PAGE_BYTES, 0);
-                if page < self.white_until && page.is_multiple_of(2) {
-                    layer[..4].fill(255);
-                }
-            }
-            patch::copy_rows(layer, origin, size, pixels);
-            layer.as_ptr() as u32
-        };
+        }
         self.bridge
-            .patch(page, origin[0], origin[1], size[0], size[1], pixels, offset)
+            .patch(page, origin[0], origin[1], size[0], size[1], pixels)
             .map_err(error)
     }
+
     pub(super) fn buffer_bytes(&self) -> usize {
         self.bridge.buffer_bytes()
     }
@@ -218,8 +202,6 @@ impl WebGlRenderer {
 
     pub(super) fn source_bytes(&self) -> usize {
         self.source_atlas.capacity()
-            + self.streamed.capacity() * std::mem::size_of::<Vec<u8>>()
-            + self.streamed.iter().map(Vec::capacity).sum::<usize>()
     }
 
     pub(super) fn staging_bytes(&self) -> usize {
@@ -244,11 +226,11 @@ impl WebGlRenderer {
                 canvas,
                 &coverage_shaders(&terrain_shaders()),
                 &instance_draws(),
+                &atlas_store(crate::GAME_ATLAS_SIDE),
             )
             .map_err(error)?,
             source_atlas: Vec::new(),
-            streamed: Vec::new(),
-            white_until: 0,
+            streamed: 0,
             stats: ContourStats::default(),
             upload: InstanceUpload::default(),
             staging: Vec::new(),
@@ -271,15 +253,14 @@ impl WebGlRenderer {
         let base = crate::atlas_pages(pixels.len()).ok_or("Invalid WebGL2 game atlas size")?;
         let count = pages
             .checked_sub(base)
-            .ok_or("Invalid WebGL2 atlas reserve")? as usize;
+            .ok_or("Invalid WebGL2 atlas reserve")?;
         // The synchronous import borrows a WASM view. Keep its allocation alive
         // for restoration; JS refreshes the view if linear memory grows.
         self.bridge
-            .upload(&pixels, &wasm_bindgen::memory(), &vec![0; count], pages)
+            .upload(&pixels, &wasm_bindgen::memory(), count, pages)
             .map_err(error)?;
         self.source_atlas = pixels;
-        self.streamed = vec![Vec::new(); count];
-        self.white_until = pages;
+        self.streamed = count;
         Ok(())
     }
 

@@ -91,9 +91,9 @@ function endLabels(lines, x, y, height, room) {
 
 /**
  * Ratings over time. `lines`: `{ name, colour, points: [[epoch, value, error?]], label?, quiet? }`.
- * A quiet line is context in grey; the pointer still names it.
+ * A quiet line is context in grey; the pointer still names it. `mark`: `{ at, text }`, a moment to know about.
  */
-export function timeChart(label, lines, { band = false } = {}) {
+export function timeChart(label, lines, { band = false, mark } = {}) {
   const drawn = lines.filter((line) => line.points.length);
   return figure(label, (width) => {
     const height = width < 520 ? 240 : 320;
@@ -150,6 +150,12 @@ export function timeChart(label, lines, { band = false } = {}) {
       time.at.map((at) =>
         s('text', { class: 'axis', x: x(at), y: height - 6, 'text-anchor': 'middle' }, clock(at, time.step)),
       ),
+      mark &&
+        mark.at > from &&
+        mark.at < to && [
+          s('line', { class: 'grid', 'stroke-dasharray': '4 4', x1: x(mark.at), x2: x(mark.at), y1: PAD.top, y2: height - PAD.bottom }),
+          s('text', { class: 'axis', x: x(mark.at) + (x(mark.at) < width / 2 ? 6 : -6), y: PAD.top + 10, 'text-anchor': x(mark.at) < width / 2 ? 'start' : 'end' }, mark.text),
+        ],
       band &&
         drawn.map((line) => {
           const upper = line.points.map((p) => [p[0], p[1] + 1.96 * p[2]]);

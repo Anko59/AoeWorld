@@ -42,10 +42,21 @@ impl GameWorld {
         }
     }
 
-    /// The work board closes between worker events in an unseen AI town.
-    /// Spread housekeeping over 25 to 35 seconds, including the watchdog,
-    /// construction and new resource discovery. Keep promised job retries.
-    pub(super) fn adjourn_town(&mut self, id: EntityId, meeting: bool) {
+    /// When an unseen AI town meets again: housekeeping (the watchdog, construction and new
+    /// resource discovery) is spread over 25 to 35 seconds. A town that is still building comes
+    /// back as soon as a watched one does, or it would lay one foundation in half a minute.
+    pub(super) fn next_audit(&self, id: EntityId, unfinished: bool) -> u64 {
+        let pause = if unfinished {
+            self.config.ticks(STEWARD_RULES.full_visit_ticks)
+        } else {
+            (25 + u64::from(id.0 % 11)) * u64::from(self.config.tick_hz)
+        };
+        self.tick.0 + pause
+    }
+
+    /// The work board closes between worker events in an unseen AI town, until `audit` at the
+    /// latest. Keep promised job retries.
+    pub(super) fn adjourn_town(&mut self, id: EntityId, audit: u64) {
         let home = &self.economy.steward_homes[&id];
         let seats = &self.vision.human_seats;
         if home.unemployed.is_empty()
@@ -63,12 +74,6 @@ impl GameWorld {
         {
             return;
         }
-        let seconds = 25 + u64::from(id.0 % 11);
-        let audit = if meeting {
-            self.tick.0 + seconds * u64::from(self.config.tick_hz)
-        } else {
-            home.council_at
-        };
         let deadline = home
             .unemployed
             .values()
@@ -103,12 +108,7 @@ impl GameWorld {
         {
             return;
         }
-        let offices = &self.economy.stewards;
-        if let Some(id) = offices
-            .controlled
-            .get(&unit.id)
-            .map(|p| p.0)
-            .or_else(|| offices.member_of.get(&unit.id).and_then(|p| p.0))
+        if let Some(id) = self.town_of(unit.id)
             && let Some(home) = self.economy.steward_homes.get_mut(&id)
             && home.walking.is_none()
             && home.visit_by > self.tick.0
@@ -116,6 +116,40 @@ impl GameWorld {
         {
             self.route_metrics.town_recalls += 1;
             home.visit_by = self.tick.0;
+        }
+    }
+
+    /// The Steward a villager works or lives under.
+    fn town_of(&self, worker: EntityId) -> Option<EntityId> {
+        let offices = &self.economy.stewards;
+        let controlled = offices.controlled.get(&worker).map(|p| p.0);
+        controlled.or_else(|| offices.member_of.get(&worker).and_then(|p| p.0))
+    }
+
+    /// The next house and the next villager wait for a finished house, new woodcutters for a
+    /// finished camp: the builders' town, unseen until then, holds a full meeting now and not at
+    /// its next audit. One meeting for each such building, and none for a field or a wall.
+    pub(in crate::game_world) fn town_building_finished(&mut self, id: EntityId) {
+        let Some(building) = self.economy.buildings.get(&id) else {
+            return;
+        };
+        let (player, kind) = (building.player, building.kind);
+        if self.vision.human_seats.is_empty()
+            || self.vision.human_seats.contains(&player)
+            || (self.housing_support(player, kind) == 0 && !kind.rules().accepts.contains(&true))
+        {
+            return;
+        }
+        let builder = self.economy.builders.first_assigned(id);
+        let now = self.tick.0;
+        if let Some(town) = builder.and_then(|builder| self.town_of(builder))
+            && let Some(home) = self.economy.steward_homes.get_mut(&town)
+            && home.walking.is_none()
+            && home.council_at > now
+        {
+            self.route_metrics.town_recalls += 1;
+            home.council_at = now;
+            home.visit_by = home.visit_by.min(now);
         }
     }
 

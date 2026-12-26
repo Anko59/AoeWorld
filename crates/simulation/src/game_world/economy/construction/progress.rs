@@ -2,8 +2,8 @@
 use super::*;
 
 impl GameWorld {
-    /// `builders + 2` work per tick (one builder adds 3, matching the base
-    /// time). Completion memberships are collected once by the caller.
+    /// `builders + 2` work per tick (one villager adds 3, matching the base
+    /// time; an Engineer counts as three). Completion memberships are collected once by the caller.
     pub(super) fn add_work(
         &mut self,
         id: EntityId,
@@ -94,6 +94,7 @@ impl GameWorld {
             self.combat.tower_ready.insert(id, 0);
         }
         self.housing_changed(player, kind, true);
+        self.town_building_finished(id);
         if let Some(vassal) = self.retire_construction_site(id) {
             self.finish_vassal_job(vassal, id);
         }

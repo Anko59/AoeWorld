@@ -3,6 +3,9 @@ use super::{GameWorld, RestoreReport, UnitRecord, WorldSnapshot};
 use crate::game_world::IdList;
 use aoe_core::EntityId;
 
+mod kept;
+pub(crate) use kept::SavedLabour;
+
 impl GameWorld {
     pub(super) fn snapshot_pending_moves(
         &self,
@@ -22,7 +25,7 @@ impl GameWorld {
     /// paths. Invalid targets can still leave a delivery or march to finish.
     pub(super) fn resume_jobs(&mut self, snapshot: &WorldSnapshot, report: &mut RestoreReport) {
         let mut grouped = std::collections::BTreeSet::new();
-        let mut failed_moves = IdList::new();
+        let mut failed_orders = IdList::new();
         for group in &snapshot.formations {
             if group.pace_limit.is_some_and(|(n, d)| n == 0 || d == 0) {
                 continue;
@@ -95,6 +98,9 @@ impl GameWorld {
                         .insert(id, record.shelter_intent);
                 }
                 result
+            } else if let Some(prey) = record.hunt.filter(|&prey| self.animal(prey).is_some()) {
+                // Before the gather site: one who cuts a carcass has no node there.
+                self.issue_hunt(player, &[id], prey)
             } else if let Some((_, Some(farm))) = record.gather.site() {
                 self.issue_farm(player, id, farm)
             } else if let Some((node, None)) = record.gather.site() {
@@ -120,9 +126,7 @@ impl GameWorld {
                 {
                     task.works_repair = true;
                 }
-                result
-            } else if let Some(animal) = record.hunt {
-                self.issue_hunt(player, &[id], animal)
+                self.restore_build_queue(record, result)
             } else if let Some(target) = record.unit.attack_target {
                 let result = self.issue_attack_in_combat_phase(player, id, target);
                 if result.is_ok() && !grouped.contains(&id) {
@@ -147,6 +151,9 @@ impl GameWorld {
                     // Same hand-off as end_attack. A dead, allied or hidden
                     // target cannot be pursued. The original march survives.
                     self.combat.resuming.insert(id, resume);
+                } else if result.is_err() {
+                    // No attack is left to end, so its queue starts here.
+                    failed_orders.insert(id);
                 }
                 result
             } else if let Some(at) = record.scalar_attack_move {
@@ -169,7 +176,7 @@ impl GameWorld {
                 };
                 let result = moved.map(|_| ()).map_err(crate::EconomyError::Movement);
                 if result.is_err() {
-                    failed_moves.insert(id);
+                    failed_orders.insert(id);
                 }
                 result
             } else {
@@ -197,7 +204,7 @@ impl GameWorld {
                 }
             }
         }
-        self.restore_player_queues(&snapshot.units, &failed_moves);
+        self.restore_player_queues(&snapshot.units, &failed_orders);
         for record in &snapshot.units {
             if let Some(patrol) = record
                 .patrol
@@ -211,6 +218,27 @@ impl GameWorld {
             record.unit.kind == crate::UnitKind::Villager && record.general_order_tick.is_some()
         });
         self.recall_restored_villagers(posted.map(|record| record.unit.id));
+    }
+
+    /// The foundations behind the current one. When that one is refused, the
+    /// first of them that is accepted takes its place.
+    fn restore_build_queue(
+        &mut self,
+        record: &UnitRecord,
+        mut current: Result<(), crate::EconomyError>,
+    ) -> Result<(), crate::EconomyError> {
+        let (id, player) = (record.unit.id, record.unit.player);
+        let mut rest = record.build_queue.as_slice();
+        while current.is_err()
+            && let Some((&next, behind)) = rest.split_first()
+        {
+            current = self.issue_construct(player, &[id], next);
+            rest = behind;
+        }
+        if let Some(task) = self.economy.builders.get_mut(&id) {
+            task.queue.extend_from_slice(rest);
+        }
+        current
     }
 
     /// An accepted attack which was still closing when the game was saved.
@@ -255,7 +283,7 @@ impl GameWorld {
         Some(())
     }
 
-    pub(super) fn restore_player_queues(&mut self, records: &[UnitRecord], failed_moves: &IdList) {
+    pub(super) fn restore_player_queues(&mut self, records: &[UnitRecord], failed_orders: &IdList) {
         // A unit can retain pending player legs behind a formation or combat
         // job. Appending through issue_queued_move could instead start a new
         // leg immediately when it has no current movement route.
@@ -301,10 +329,10 @@ impl GameWorld {
                 );
             self.player_override(id);
             self.move_queues.insert(id, queue);
-            // Only a refused scalar move needs this recovery: successful
+            // Only a refused move or attack needs this recovery: successful
             // attack, gather and other jobs must retain their current intent.
             // Generals retry their manager's current intent through decisions.
-            if failed_moves.contains(&id) && !self.economy.generals.armies.contains_key(&id) {
+            if failed_orders.contains(&id) && !self.economy.generals.armies.contains_key(&id) {
                 self.resume_queued_moves(&mut [id]);
             }
         }

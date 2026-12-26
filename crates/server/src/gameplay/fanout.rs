@@ -344,7 +344,9 @@ mod nearby;
 pub(super) mod observation;
 #[path = "fanout/queues.rs"]
 mod queues;
+#[cfg(test)]
 pub(super) use queues::move_queues;
+pub(super) use queues::whole_units;
 #[path = "fanout/stages.rs"]
 mod stages;
 #[path = "fanout/subscription.rs"]

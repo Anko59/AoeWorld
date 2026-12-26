@@ -28,8 +28,8 @@ CREATE VIEW refused AS SELECT player, name, result, count(*) AS orders, min(tick
 ROWS, CELL, TEXT = 200, 300, 24_000  # of one answer
 SECONDS = 20  # of one question
 NEAR, PAUSE = 20, 300  # tiles and ticks between two losses of one fight
-CIVILIANS = ", ".join(f"'{kind}'" for kind in (  # as the game counts soldiers (`keeps_alive`)
-    "Villager Scout Steward Vassal Governor Abbot Ranger Captain Merchant Pioneer Chancellor Marshal Admiral Spymaster "
+CIVILIANS = ", ".join(f"'{kind}'" for kind in (  # as the game counts soldiers (`is_soldier`)
+    "Villager Engineer Scout Steward Vassal Governor Abbot Ranger Captain Merchant Pioneer Chancellor Marshal Admiral Spymaster "
     "HighChaplain MasterOfCoin Spy FishingShip TransportShip TradeCart TradeCog").split())
 OPEN = 6  # databases that are kept
 MOST_BYTES = 3 << 30  # of all event logs together
@@ -80,7 +80,7 @@ def made(game):
         base.executemany(marks[name], rows)
     base.execute("CREATE TABLE realm_of (player INTEGER, ai TEXT, place INTEGER, fitness REAL)")
     line = games.stored(game)
-    seats = zip(range(line["seats"]), line["spec"]["seats"], games.places(line), games.fitness(line))
+    seats = zip([seat["player"] for seat in line["programs"]["seats"]], line["spec"]["seats"], games.places(line), games.fitness(line))
     base.executemany("INSERT INTO realm_of VALUES (?, ?, ?, ?)", seats)
     base.executescript(MADE)
     fights(base)
@@ -184,8 +184,8 @@ def known(rows, name=None, most=40):
         if (name and name not in game["seats"]) or not log(game["id"]):
             continue
         seats = [(i, ai) for i, ai in enumerate(game["seats"]) if not name or ai == name or len(game["seats"]) <= 4]
-        told = ", ".join(f"{i}: {ai} ({game['places'][i]}, {game['fitness'][i]:.2f})" for i, ai in seats)
-        out.append(f"{game['id']} | {len(game['seats'])} | {game['game_minutes']:.0f} | {game['arena']} | {told}")
+        told = ", ".join(f"{games.realm(game, i)}: {ai} ({game['places'][i]}, {game['fitness'][i]:.2f})" for i, ai in seats)
+        out.append(f"{game['id']} | {len(game['seats'])} | {game['game_minutes']:.0f}{games.begun(game)} | {game['arena']} | {told}")
         if len(out) > most:
             break
     return "\n".join(out) if len(out) > 1 else "No game with events yet."
@@ -198,3 +198,4 @@ def keep():
         total += path.stat().st_size
         if total > MOST_BYTES:
             path.unlink()
+    games.keep_recordings()

@@ -230,6 +230,23 @@ fn a_released_scout_beside_its_ranger_stays_the_players() {
 }
 
 #[test]
+fn after_a_load_a_released_scout_stays_the_players() {
+    let mut w = world();
+    let ranger = w.spawn_kind(P0, UnitKind::Ranger, at(40, 40)).unwrap();
+    let crew = scouts(&mut w, 2, 41, 41);
+    advance(&mut w, 5);
+    w.release_ranger_scouts(P0, &crew[..1]);
+    let snapshot = w.snapshot([0; 32]).unwrap();
+    let mut loaded = world();
+    loaded
+        .restore_snapshot(&snapshot, [0; 32], &|| false)
+        .unwrap();
+    advance(&mut loaded, 10);
+    assert_eq!(loaded.ranger_of(crew[0]), None);
+    assert_eq!(loaded.ranger_of(crew[1]), Some(ranger));
+}
+
+#[test]
 fn the_rangers_death_frees_its_scouts() {
     let mut w = world();
     let ranger = w.spawn_kind(P0, UnitKind::Ranger, at(50, 50)).unwrap();

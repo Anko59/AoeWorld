@@ -51,6 +51,10 @@ cover another moves beside it, and a line ties it to its ground when it moved
 far. Panning only moves the camera over that plane. Menus never move or hide a
 symbol; only names are kept out from under the panels that are really there.
 
+A report outside the screen has a marker on the line from the middle of the screen
+to its place, as far out as the panels leave room. Markers that would cover each
+other are one marker that names all of its reports, and so are pins (`web/navigation/reports/edges.js`).
+
 The far view draws one area per realm (`crates/client/src/strategic/areas.rs`): the
 land held by its buildings and, for the viewer, the walking zones of all Stewards
 and Vassals together. Gaps up to 32 tiles are joined, enclosed holes that
@@ -274,8 +278,8 @@ Trade lists wood, food and stone with their current prices. Quantities are typed
 or taken from chips (1k, 10k, 100k, quarter, half, all of the stock or of the
 gold that can be spent). A bulk order is exactly the same lots as pressing the
 single trade button repeatedly: lots of 100 units, each lot priced at the price
-the previous lot left (buying costs price +30 %, selling pays price -30 %, every
-lot moves the price 3 gold, clamped to 20..9999), stopping at the first lot the
+the previous lot left (buying costs price +30 %, selling pays price -30 %, 15 %
+each with Guilds, every lot moves the price 3 gold, clamped to 20..9999), stopping at the first lot the
 stockpile cannot pay for. One order carries up to 20,000 lots (2,000,000 units).
 A large sale therefore walks the price down to its floor: the panel quotes lots,
 average gold per lot and the final price before sending, using the same rules.

@@ -6,6 +6,8 @@ import math
 import random
 import statistics
 
+from . import rating
+
 ARMY = {
     "infantry": "Militia ManAtArms LongSwordsman TwoHandedSwordsman Champion Spearman Pikeman Halberdier Eagle",
     "archers": "Archer Crossbow Arbalest Skirmisher CavalryArcher HandCannoneer Slinger",
@@ -28,14 +30,14 @@ COUNTED = "Villager Farm TownCenter Castle Market Dock Monastery".split()
 MANAGERS = "Admiral Steward Vassal Governor General Captain Abbot Ranger Marshal Chancellor Merchant".split()
 TRAINERS = "Barracks ArcheryRange Stable SiegeWorkshop Dock Monastery Castle".split()
 WALLS = ("Wall", "Tower", "Gate", "Outpost")
-CIVILIAN = {"Villager", "Scout", "FishingShip", "TransportShip", "TradeCart", "TradeCog", "Pioneer"}
+CIVILIAN = {"Villager", "Engineer", "Scout", "FishingShip", "TransportShip", "TradeCart", "TradeCog", "Pioneer"}
 WINDOW = 45.0  # minutes that count: later ones say who won, not how an AI plays
 SMALL_GAME = 40.0  # minutes after which a late event counts as "not in this game"
 
 
 def whole(game):
     """Whether a game had all the parts in which `apart` compares AIs: large, and as long or won before."""
-    return game["stage"] == "ffa20" and (game["game_minutes"] >= PARTS[-1][1] - 1 or game["ended"] == "won")
+    return game["stage"] == "ffa20" and not game.get("from_minute") and (game["game_minutes"] >= PARTS[-1][1] - 1 or game["ended"] == "won")
 
 
 def branch(kind):
@@ -72,7 +74,7 @@ def fine(series, seat, tick_hz):
 def measure(series, seat, tick_hz):
     """The style of one seat in one game: every number in 0..1, but for the fine ones."""
     minutes = [(row["tick"] / tick_hz / 60, row["seats"][seat]) for row in series]
-    minutes = [entry for entry in minutes if entry[0] <= WINDOW]
+    minutes = [entry for entry in minutes if entry[0] <= WINDOW] or minutes  # one that goes on from a save has only later ones
     first, army = {}, dict.fromkeys(ARMY, 0)
     soldiers = villagers = walls = homes = 0
     managers = dict.fromkeys(MANAGERS, 0)
@@ -200,9 +202,9 @@ SURE = 8  # games before an AI can be called a copy
 def keep(cards, ratings, size, spread=None, told=lambda one, other: False):
     """Which AIs live on: the best of each style, the strongest styles first.
 
-    Returns ({id}, {dropped id: the kept id of its style}). A near-copy of an older AI replaces it
-    only when it is clearly better: by more than the joint uncertainty of both ratings. `told` says of two ids whether
-    their play can be told apart (`apart`): then neither is a copy.
+    Returns ({id}, {dropped id: the kept id of its style}). A near-copy of an older AI replaces it only when it is
+    clearly better, by more than the joint uncertainty of both ratings, or as strong with clearly less thinking. `told` says of two ids whether
+    their play can be told apart (`apart`): then neither is a copy. Nor is one of another level of thinking time.
     """
     kept, dropped = [], {}
     order = sorted(cards, key=lambda c: (c["created"], c["id"]))
@@ -210,14 +212,15 @@ def keep(cards, ratings, size, spread=None, told=lambda one, other: False):
         near = [
             k for k in kept
             if min(k["style_games"], card["style_games"]) >= SURE and between(k, card, spread) < NEAR
-            and not told(k["id"], card["id"])
+            and k.get("weight") == card.get("weight") and not told(k["id"], card["id"])
         ]
         if not near:
             kept.append(card)
             continue
         rival = max(near, key=lambda k: ratings[k["id"]][0])
         mine, theirs = ratings[card["id"]], ratings[rival["id"]]
-        if mine[0] - theirs[0] > (mine[1] ** 2 + theirs[1] ** 2) ** 0.5:
+        better = mine[0] - theirs[0] > (mine[1] ** 2 + theirs[1] ** 2) ** 0.5
+        if better or (mine[0] >= theirs[0] and rating.lighter(card, rival)):
             kept.remove(rival)
             kept.append(card)
             dropped[rival["id"]] = card["id"]

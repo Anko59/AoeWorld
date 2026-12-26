@@ -58,7 +58,7 @@ pub(crate) struct Home {
     /// The tick by which the next full visit is due even without demand.
     pub(crate) visit_by: u64,
     /// Next broad review. A workforce change may call for hiring sooner.
-    council_at: u64,
+    pub(in crate::game_world) council_at: u64,
     /// Next common retry for unemployed villagers, and whether the
     /// treasury could not buy a field when they last tried.
     labour: Option<(u64, bool)>,

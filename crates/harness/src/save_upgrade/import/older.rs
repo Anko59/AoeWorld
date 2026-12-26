@@ -1,5 +1,5 @@
 //! Reads an older snapshot into the current types: fields it lacks take their
-//! empty value.
+//! empty value, and imported unit codes move up past the kinds added since.
 //!
 //! Postcard stores no names, but every type asks its reader for them, so the
 //! reader below knows where in the world it stands.
@@ -8,11 +8,13 @@ use serde::de::{
 };
 use std::{cell::Cell, fmt};
 
+use aoe_simulation::{TradeRecord, WorldSnapshot};
+
 /// `(first version that has it, type, field, its empty value as bytes)`. A
 /// variant with fields goes by the name of its enum.
 type Field = (u16, &'static str, &'static str, &'static [u8]);
 
-pub(super) const NEW_FIELDS: [Field; 6] = [
+pub(super) const NEW_FIELDS: [Field; 11] = [
     (84, "WorldSnapshot", "camps", &[0]),
     // No order given yet, and none open.
     (86, "WorldSnapshot", "army_orders", &[0, 0]),
@@ -23,7 +25,40 @@ pub(super) const NEW_FIELDS: [Field; 6] = [
     (87, "PlayerEconomy", "wood_short_seconds", &[0]),
     // A villager walking unwatched starts its trip again.
     (88, "UnitRecord", "trip", &[0]),
+    // Nothing known of the work behind the current one, nor of meat on the ground.
+    (89, "UnitRecord", "build_queue", &[0]),
+    (89, "WorldSnapshot", "carcasses", &[0]),
+    // Filled by `start_trades`.
+    (89, "WorldSnapshot", "trades", &[0]),
+    (89, "WorldSnapshot", "vassal_released", &[0]),
+    // Nobody known to be taken from an office, lent, hired or on loan.
+    (91, "WorldSnapshot", "labour", &[0, 0, 0, 0, 0]),
 ];
+/// Unit codes written as plain numbers instead of as a unit kind.
+const UNIT_CODES: [(&str, &str); 1] = [("ArmyLine", "kind")];
+/// Tables with one row per built-in unit kind, and their row for a new kind.
+const UNIT_TABLES: [(&str, &str, &[u8]); 1] = [("CivilisationRules", "units", &[0])];
+/// `(version, code)` of each built-in unit kind added: the imported kinds
+/// behind it moved up by one.
+const NEW_UNITS: [(u16, u16); 1] = [(90, 73)];
+
+/// Before 89 a save did not name the trade runs, nor who was stopped: every
+/// trader starts again, from a Market or Dock the game finds for it.
+pub(super) fn start_trades(world: &mut WorldSnapshot, version: u16) {
+    if version >= 89 {
+        return;
+    }
+    let traders = world.units.iter().map(|u| &u.unit);
+    world.trades = traders
+        .filter(|u| u.hp > 0 && u.kind.is_trader())
+        .map(|u| TradeRecord {
+            unit: u.id,
+            from: u.id,
+            visited: false,
+            to: None,
+        })
+        .collect();
+}
 
 /// What has to change in a save of one version, and the bytes that adds.
 pub(super) struct Changes {
@@ -54,6 +89,35 @@ impl Changes {
         self.added.set(self.added.get() + bytes.len());
         bytes
     }
+
+    /// Rows a table of the older save lacks at its end.
+    fn rows(&self, owner: &str, field: &str) -> Option<(usize, &'static [u8])> {
+        let row = UNIT_TABLES
+            .iter()
+            .find(|(o, f, _)| *o == owner && *f == field)?
+            .2;
+        let rows = NEW_UNITS
+            .iter()
+            .filter(|(since, _)| self.version < *since)
+            .count();
+        Some((rows, row))
+    }
+
+    fn unit_code(&self, old: u16) -> u16 {
+        let mut code = old;
+        for (since, new) in NEW_UNITS {
+            if self.version < since && code >= new {
+                code += 1;
+            }
+        }
+        let width = |code: u16| match code {
+            0..0x80 => 1,
+            0x80..0x4000 => 2,
+            _ => 3,
+        };
+        self.added.set(self.added.get() + width(code) - width(old));
+        code
+    }
 }
 
 /// A reader, visitor, seed or access that passes everything on, with the
@@ -62,6 +126,7 @@ pub(super) struct Older<'c, T> {
     inner: T,
     changes: &'c Changes,
     owner: &'static str,
+    rows: Option<(usize, &'static [u8])>,
 }
 
 impl<'c, T> Older<'c, T> {
@@ -70,6 +135,7 @@ impl<'c, T> Older<'c, T> {
             inner,
             changes,
             owner: "",
+            rows: None,
         }
     }
 
@@ -102,7 +168,7 @@ impl<'c, T> Older<'c, T> {
 macro_rules! read {
     ($($name:ident($($arg:ident: $type:ty),*);)*) => { $(
         fn $name<V: Visitor<'de>>(self, $($arg: $type,)* visitor: V) -> Result<V::Value, D::Error> {
-            let visitor = self.wrap(visitor);
+            let visitor = Older { rows: self.rows, ..self.wrap(visitor) };
             self.inner.$name($($arg,)* visitor)
         }
     )* };
@@ -120,9 +186,17 @@ impl<'de, D: Deserializer<'de>> Deserializer<'de> for Older<'_, D> {
         deserialize_option(); deserialize_unit(); deserialize_seq(); deserialize_map();
         deserialize_identifier(); deserialize_ignored_any();
         deserialize_unit_struct(name: &'static str);
-        deserialize_newtype_struct(name: &'static str);
         deserialize_tuple(len: usize);
         deserialize_tuple_struct(name: &'static str, len: usize);
+    }
+
+    fn deserialize_newtype_struct<V: Visitor<'de>>(
+        self,
+        name: &'static str,
+        visitor: V,
+    ) -> Result<V::Value, D::Error> {
+        let visitor = self.of(visitor, name);
+        self.inner.deserialize_newtype_struct(name, visitor)
     }
 
     fn deserialize_struct<V: Visitor<'de>>(
@@ -187,12 +261,23 @@ impl<'de, V: Visitor<'de>> Visitor<'de> for Older<'_, V> {
     }
 
     fn visit_newtype_struct<D: Deserializer<'de>>(self, reader: D) -> Result<V::Value, D::Error> {
+        if self.owner == "UnitKind" {
+            let code = self
+                .changes
+                .unit_code(de::Deserialize::deserialize(reader)?);
+            return self
+                .inner
+                .visit_newtype_struct(de::value::U16Deserializer::new(code));
+        }
         let reader = self.wrap(reader);
         self.inner.visit_newtype_struct(reader)
     }
 
     fn visit_seq<A: SeqAccess<'de>>(self, items: A) -> Result<V::Value, A::Error> {
-        let items = self.wrap(items);
+        let items = Older {
+            rows: self.rows,
+            ..self.wrap(items)
+        };
         self.inner.visit_seq(items)
     }
 
@@ -211,7 +296,10 @@ impl<'de, S: DeserializeSeed<'de>> DeserializeSeed<'de> for Older<'_, S> {
     type Value = S::Value;
 
     fn deserialize<D: Deserializer<'de>>(self, reader: D) -> Result<S::Value, D::Error> {
-        let reader = self.wrap(reader);
+        let reader = Older {
+            rows: self.rows,
+            ..self.wrap(reader)
+        };
         self.inner.deserialize(reader)
     }
 }
@@ -232,12 +320,21 @@ impl<'de, A: SeqAccess<'de>> SeqAccess<'de> for Older<'_, A> {
         &mut self,
         seed: S,
     ) -> Result<Option<S::Value>, A::Error> {
+        // The size of the older table is known, so its end is seen before the
+        // seed is spent on it.
+        if self.inner.size_hint() == Some(0)
+            && let Some((rows @ 1.., row)) = self.rows
+        {
+            self.rows = Some((rows - 1, row));
+            return empty(seed, self.changes.count(row)).map(Some);
+        }
         let seed = self.wrap(seed);
         self.inner.next_element_seed(seed)
     }
 
     fn size_hint(&self) -> Option<usize> {
-        self.inner.size_hint()
+        let more = self.rows.map_or(0, |(rows, _)| rows);
+        self.inner.size_hint().map(|size| size + more)
     }
 }
 
@@ -347,7 +444,17 @@ impl<'de, A: SeqAccess<'de>> SeqAccess<'de> for Fields<'_, A> {
         if let Some(bytes) = self.changes.missing(self.owner, field) {
             return empty(seed, bytes).map(Some);
         }
-        self.inner.next_element_seed(Older::new(seed, self.changes))
+        if UNIT_CODES.contains(&(self.owner, *field)) {
+            let Some(old) = self.inner.next_element()? else {
+                return Ok(None);
+            };
+            let code = de::value::U16Deserializer::new(self.changes.unit_code(old));
+            return seed.deserialize(code).map(Some);
+        }
+        self.inner.next_element_seed(Older {
+            rows: self.changes.rows(self.owner, field),
+            ..Older::new(seed, self.changes)
+        })
     }
 
     fn size_hint(&self) -> Option<usize> {

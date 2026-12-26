@@ -169,12 +169,11 @@ impl GameWorld {
         {
             self.combat.repaths += 1;
         }
-        // A new approach to the same fight must leave the player's march intact.
-        let queue = self
-            .combat
-            .attackers
-            .get_mut(&id)
-            .and_then(|entry| entry.resume.and_then(|_| self.move_queues.remove(&id)));
+        // A new approach to the same fight must leave the player's march and
+        // the legs queued behind an ordered attack intact.
+        let queue = (self.ordered_attack(id) || self.offensive_resume(id).is_some())
+            .then(|| self.move_queues.remove(&id))
+            .flatten();
         let result = self.issue_task_move(id, at);
         if let Some(queue) = queue {
             self.move_queues.insert(id, queue);

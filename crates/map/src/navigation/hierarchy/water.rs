@@ -144,7 +144,7 @@ impl Borders {
     }
 }
 
-/// Water bodies of a whole snapshot: chunk `at`'s local component `label`
+/// Water bodies (or lands) of a whole snapshot: chunk `at`'s component `label`
 /// is body `roots[first[at] + label - 1]`.
 #[derive(Debug, Default)]
 pub(super) struct Bodies {
@@ -152,7 +152,7 @@ pub(super) struct Bodies {
     roots: Vec<u32>,
 }
 
-fn find(parents: &mut [u32], mut at: u32) -> u32 {
+pub(super) fn find(parents: &mut [u32], mut at: u32) -> u32 {
     while parents[at as usize] != at {
         let parent = parents[at as usize];
         parents[at as usize] = parents[parent as usize];
@@ -208,14 +208,18 @@ impl Bodies {
                 west = Some((at, borders.east));
             }
         }
-        for at in 0..total {
-            let root = find(&mut parents, at);
-            parents[at as usize] = root;
+        Ok(Self::joined(first, parents))
+    }
+
+    /// Bodies from each chunk's first component and the joined components.
+    pub(super) fn joined(first: Vec<u32>, mut parents: Vec<u32>) -> Self {
+        for at in 0..parents.len() {
+            parents[at] = find(&mut parents, at as u32);
         }
-        Ok(Self {
+        Self {
             first,
             roots: parents,
-        })
+        }
     }
 
     pub(super) fn body(&self, at: usize, label: u16) -> Option<u32> {

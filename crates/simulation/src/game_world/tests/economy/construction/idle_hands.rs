@@ -301,3 +301,46 @@ fn a_builder_its_owner_stopped_after_the_work_does_not_join() {
     advance(&mut world, 5);
     assert_eq!(job(&world, builder), None);
 }
+
+/// The sites stand too far apart for an idle villager to find the next one.
+#[test]
+fn a_loaded_builder_goes_on_to_the_sites_queued_behind_the_current_one() {
+    let mut saved = seated();
+    let builder = villager_at(&mut saved, 99, 100);
+    let sites = [101, 145, 189].map(|x| house(&mut saved, x));
+    saved
+        .issue_construct(PlayerId(0), &[builder], sites[0])
+        .unwrap();
+    let task = saved.economy.builders.get_mut(&builder).unwrap();
+    task.queue.extend_from_slice(&sites[1..]);
+    advance(&mut saved, 5);
+    let snapshot = saved.snapshot([0; 32]).unwrap();
+    let mut loaded = world();
+    loaded
+        .restore_snapshot(&snapshot, [0; 32], &|| false)
+        .unwrap();
+    assert_eq!(job(&loaded, builder), Some(sites[0]));
+    for site in sites {
+        finish(&mut loaded, site, 6_000);
+    }
+}
+
+/// The first site is gone from a damaged or cut save: the next one is built.
+#[test]
+fn a_loaded_builder_whose_site_is_refused_starts_with_the_next_one() {
+    let mut saved = seated();
+    let builder = villager_at(&mut saved, 99, 100);
+    let sites = [101, 145].map(|x| house(&mut saved, x));
+    saved
+        .issue_construct(PlayerId(0), &[builder], sites[0])
+        .unwrap();
+    let task = saved.economy.builders.get_mut(&builder).unwrap();
+    task.queue.extend_from_slice(&sites[1..]);
+    let mut snapshot = saved.snapshot([0; 32]).unwrap();
+    snapshot.buildings.retain(|b| b.id != sites[0]);
+    let mut loaded = world();
+    loaded
+        .restore_snapshot(&snapshot, [0; 32], &|| false)
+        .unwrap();
+    assert_eq!(job(&loaded, builder), Some(sites[1]));
+}

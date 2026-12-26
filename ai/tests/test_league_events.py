@@ -32,7 +32,7 @@ def told(root, monkeypatch):  # noqa: F811
     seat = {"alive": True, "features": {"military": 100}, "census": {}}
     result = {"winners": [], "elimination_order": [], "ended_at_tick": 1300, "series": [{"tick": 1300, "seats": [seat, seat]}]}
     with gzip.open(store.GAMES / "g1.json.gz", "wt") as out:
-        json.dump({"spec": {"seats": ["mine", "other"]}, "seats": 2, "programs": {"seats": [{}, {}]}, "result": result}, out)
+        json.dump({"spec": {"seats": ["mine", "other"]}, "seats": 2, "programs": {"seats": [{"player": 0}, {"player": 1}]}, "result": result}, out)
     return root
 
 
@@ -44,6 +44,17 @@ def test_an_author_can_ask_a_game_anything(told):
     shown = events.state("g1", "2", "0")
     assert "Feudal" in shown and "Villager | Idle | 1" in shown and "TownCenter" in shown and "1 | Archer | 4" in shown
     assert "whole numbers" in events.state("g1", "2; DROP", "0")
+
+
+def test_a_realm_keeps_its_number_in_a_game_that_goes_on(told):
+    with gzip.open(store.GAMES / "g1.json.gz", "rt") as text:
+        line = json.load(text)
+    line["programs"]["seats"] = [{"player": 3}, {"player": 7}]
+    with gzip.open(store.GAMES / "g1.json.gz", "wt") as out:
+        json.dump(line, out)
+    assert "7 | other" in events.ask("g1", "SELECT player, ai FROM realm_of WHERE player = 7")
+    row = {"id": "g1", "stage": "duel", "arena": "m", "seats": ["mine", "other"], "players": [3, 7], "places": [1, 2], "fitness": [1, 0], "game_minutes": 60, "from_minute": 90}
+    assert "3: mine (1, 1.00), 7: other (2, 0.00)" in events.known([row])
 
 
 @pytest.mark.parametrize("bad", ["DELETE FROM orders", "ATTACH '/etc/passwd' AS x", "PRAGMA writable_schema = 1", "SELECT nothing", "SELECT 1; SELECT 2",
@@ -82,14 +93,6 @@ def test_only_as_many_logs_stay_as_fit(told, monkeypatch):
     monkeypatch.setattr(events, "MOST_BYTES", (store.EVENTS / "g1.tsv.gz").stat().st_size - 1)
     events.keep()
     assert not events.log("g1")
-
-
-def test_rivals_are_the_strongest_and_those_asked_for_come_first(root):  # noqa: F811
-    judge = league.League()
-    judge.cards.update({name: card(name) for name in "abc"})
-    judge.rated = lambda name: ({"a": 1700, "b": 1600, "c": 1650}.get(name, 1500), 10)
-    assert judge.rivals(3) == ["a", "c", "b"] and judge.rivals(1, ["reference"]) == ["reference"]
-    assert judge.rivals(7, ["b"]) == ["b", "a", "c", "b", "a", "c", "b"]
 
 
 def final_of(judge, names):
@@ -211,7 +214,7 @@ def test_a_final_has_half_of_the_ranked_games_also_with_one_place(root):  # noqa
     for _ in range(8):
         spec = judge.next_game([])
         shares.append(spec["series"] in finals.running()["series"])
-        judge.games.append({**game(spec["seats"], [1] * 20, "ffa20"), "purpose": "league", "finished_at": "9", "fitness": [0.2] * 20,
+        judge.games.append({**game(spec["seats"], [1] * 20, "ffa20"), "purpose": "league", "finished_at": "9", "fitness": [0.2] * len(spec["seats"]),
                             "series": spec["series"], "turn": spec["turn"], "arena": spec["arena"]["name"]})
     assert shares == [True, False] * 4 and row["round"] == 1
 

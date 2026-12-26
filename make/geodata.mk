@@ -17,8 +17,9 @@ map-estimate:
 FIXTURES_REPLAY := $(realpath $(ROOT)/.cache/dev-replay)
 .PHONY: check-fixtures check-fixtures-report
 # check-fixtures fails on a fixture that does not load; the ship's report form only warns.
+# The loaders are the game's, so an older judge with the same rules does not do (AOE_JUDGE_GAME).
 check-fixtures check-fixtures-report: $(LIGHT_PREREQ)
-	@$(LIGHT_FIND) $(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) $(if $(FIXTURES_REPLAY),$(call BIND_MOUNT,$(FIXTURES_REPLAY),$(FIXTURES_REPLAY))) -w $(ROOT) $(TOOL_IMAGE) $(RESOURCE_OBSERVER) $(LIGHT_PROGRAM) check-fixtures $(if $(filter check-fixtures-report,$@),--report)
+	@export AOE_JUDGE_GAME=1; $(LIGHT_FIND) $(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) $(if $(FIXTURES_REPLAY),$(call BIND_MOUNT,$(FIXTURES_REPLAY),$(FIXTURES_REPLAY))) -w $(ROOT) $(TOOL_IMAGE) $(RESOURCE_OBSERVER) $(LIGHT_PROGRAM) check-fixtures $(if $(filter check-fixtures-report,$@),--report)
 
 map-generate: orchestrator-tools job-bootstrap
 	@$(JOB_RUN) map-generate -- make --no-print-directory map-generate-steps
@@ -117,6 +118,24 @@ benchmark-reference: orchestrator-tools
 
 benchmark-reference-post: orchestrator-tools
 	@$(BENCHMARK_REFERENCE_RUN) -e GH_TOKEN -e GITHUB_REPOSITORY -e GITHUB_RUN_ID $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness -- benchmark-reference-post
+
+# The film of the nightly game from the notes it left (docs/scale/nightly-film.md): film.mp4, still.jpg and
+# film.json in NIGHT_FILM_OUT. It holds no original art and needs no key.
+.PHONY: nightly-film
+NIGHT_NOTES ?= $(ROOT)/.cache/benchmark/stages/notes.jsonl
+NIGHT_FILM_OUT ?= $(ROOT)/.cache/nightly-film
+nightly-film: browser-deps ship-tools
+	@rm -rf $(call MOUNT_QUOTE,$(abspath $(NIGHT_FILM_OUT))/pictures)
+	@$(BROWSER_RUN) node night/film.mjs $(call MOUNT_QUOTE,$(abspath $(NIGHT_NOTES))) $(call MOUNT_QUOTE,$(abspath $(NIGHT_FILM_OUT))/pictures)
+	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) $(ROOT_MOUNTS) -w $(ROOT) $(SHIP_TOOLS_IMAGE) ffmpeg -v error -y -framerate 25 -i $(call MOUNT_QUOTE,$(abspath $(NIGHT_FILM_OUT))/pictures/%05d.jpg) -c:v libx264 -preset medium -crf 25 -pix_fmt yuv420p -movflags +faststart $(call MOUNT_QUOTE,$(abspath $(NIGHT_FILM_OUT))/film.mp4)
+	@rm -rf $(call MOUNT_QUOTE,$(abspath $(NIGHT_FILM_OUT))/pictures)
+
+# The original art for the close-ups of the nightly film, with the owner's key in NIGHT_ART_TOKEN (night-art.yml).
+.PHONY: night-art night-art-build
+night-art-build: orchestrator-tools
+	@$(BENCHMARK_REFERENCE_RUN) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo build --locked -p aoe-harness
+night-art: orchestrator-tools
+	@$(BENCHMARK_REFERENCE_RUN) -e NIGHT_ART_TOKEN $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness -- night-art
 
 # Says whether gates/benchmark/pool.json still matches the map generator; fails nothing.
 benchmark-pool-check: job-bootstrap

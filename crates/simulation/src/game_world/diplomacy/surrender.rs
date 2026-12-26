@@ -86,6 +86,7 @@ impl GameWorld {
     }
 
     pub(crate) fn advance_surrender(&mut self, changed: &mut Vec<EntityId>) {
+        let _span = self.part_span("combat_surrender");
         if !self.has_pending_conquest() {
             return;
         }
@@ -139,9 +140,19 @@ impl GameWorld {
         self.diplomacy
             .offers
             .retain(|&(to, from)| to != loser && from != loser);
+        let allies: Vec<_> = self
+            .diplomacy
+            .stances
+            .iter()
+            .filter(|&(&(from, _), &stance)| from == loser && stance == DiplomaticStance::Ally)
+            .map(|(&(_, to), _)| to)
+            .collect();
         self.diplomacy
             .stances
             .retain(|&(from, to), _| from != loser && to != loser);
+        for ally in allies {
+            self.refresh_team_bonuses(ally);
+        }
         self.update_relic_victory();
         self.log_diplomacy(loser, winner, DiplomacyMessage::Surrender);
     }

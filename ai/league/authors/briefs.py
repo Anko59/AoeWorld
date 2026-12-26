@@ -1,5 +1,7 @@
 """What each mutator is asked for: to make a better AI out of one that exists, to join two, or to write one from scratch."""
 
+from .. import rating
+
 SCRATCH = [
     ("feudal archers", "Win with ranged units early. Reach the Feudal Age fast, mass Archers behind a thin screen, keep them at range and take away the enemy's Villagers and wood lines before he has an answer. Keep the pressure on until he is dead."),
     ("barracks rush", "Win before the enemy has an army. Train Militia or Spearmen almost at once from two Barracks, attack the enemy Town Center area with your first group, never stop reinforcing, and only then grow your own economy."),
@@ -22,6 +24,8 @@ SCRATCH = [
     ("water first", "Where there is water, take it: fishing for food, warships to own the shore, landings behind the enemy. Where there is none, play a plain fast land game and do not waste a second on ships."),
     ("minimal mind", "The lightest AI that still wins: very few orders, only the ones that matter, almost no computing per decision (well under a millisecond), decisions once every two seconds. Prefer standing instructions to units, rally points and managers."),
     ("planner", "Look ahead. Hold an explicit plan with goals and deadlines (Villagers, ages, buildings, army, attack times), compute what each needs, shift workers so that nothing waits, and change the plan when scouting says so."),
+    ("a town that holds", "Be the neighbour nobody can take in the first two hours, and grow all the while. Soldiers in time, towers where attacks come from, walls that close the gaps between trees, water and cliffs, Villagers and archers who shoot from inside, repair, and a counter-attack on whoever broke his army on you."),
+    ("early conqueror", "One strong mixed army as early as the economy can carry it, about 500 soldiers' worth, kept together, with something that breaks buildings, reinforced without pause. From minute 40 on take one neighbour after the other to the last building, nearest and weakest first, and settle the land."),
     ("fast imperial", "Turtle behind walls and one Castle with the smallest army that survives, reach the Imperial Age far before anyone else, and end the game with its best units and upgrades."),
 ]
 
@@ -37,6 +41,20 @@ TRIAL = """This is a short first job. Build on today's AI (crate `aoe-ai`, `aoe_
 own player in `src/ai.rs` and improve one thing you can see it do badly in a game. Get it to say READY with
 `tool check` early; a small change that works is what counts."""
 
+def lighter(card):
+    """What the brief for an AI adds that is no light one."""
+    if card.get("weight", "light") == "light":
+        return ""
+    return (f"\nIt also thinks long: 199 of it need {rating.share(card):.0%} of a processor thread, a light AI at most a quarter. Give it "
+            "the same play for less: ask the world once per decision and pass the answer on, look at far things seldom, build no table twice.")
+
+
+HEAVY = """
+This one may think: up to 12 ms a decision at two decisions a second, thirty times as long as today's AI. Such an AI is for
+games with few of them, and it only lives if it is clearly stronger than all that think less, so spend the time where it wins:
+try out plans before you choose one, reckon a fight before you go into it, plan the economy minutes ahead, place every group on its own.
+The check says what a decision takes; twice as many units take longer."""
+
 IMPROVE = """Take the AI in `parent/` (already copied to `src/`) and make a clearly better one out of it. First find out
 why it loses: `parent/games.txt` tells its last lost games, `tool losses` more of them. Then change what loses
 them: how it decides, what it never does, what it wastes. Keep what wins. Turning a few numbers is not enough."""
@@ -51,9 +69,14 @@ AoeWorld is a large real-time strategy game in the style of Age of Empires II. Y
 the AI of one realm. It is judged by one thing: how it does against many other AIs at once, all against all, on large
 real landscapes with hills, rivers and forests. Every AI plays every start of a map, the poor ones too, so it
 must get something out of a bad place. A realm is out when it has no
-Villager, no soldier and no building that trains units. Its *fitness* counts: who conquers all the others has 1 and they
-have 0. Most games stop before that, after 90 to 150 minutes; then it is the square root of a realm's share of the strength of
-all realms (soldiers by their cost and health, 50 a Villager), 0 for one that is out. So grow, take from others, and be strong at the end.
+Villager, no soldier and no building that trains units. Its *fitness* counts: who conquers all the others has 1.
+Most games stop before that, after 60 to 150 minutes; then it is the square root of a realm's share of the strength of
+all realms (soldiers by their cost and health, 50 a Villager). A realm that fell, or is nearly beaten, has half of what that root was
+on average over the whole game: long and strong counts, falling never pays. So grow, take from others, and be strong at the end.
+
+The first two hours decide. Half of all realms are out after 90 minutes, and who has the stronger army after 60 mostly wins. People who
+play against these AIs roll up base after base with a few hundred soldiers: no walls, few towers, nobody inside the buildings, too few
+soldiers, stock lying unspent. A good AI has an army in time, a town that defends itself, and makes every attack on it cost the attacker more.
 
 ## Your brief: {title}
 
@@ -76,8 +99,9 @@ carried through to the enemy's last building beats a clever detail.
 
 The only crates are `aoe-sdk` and `aoe-ai` (today's AI) and the standard library. No files, network, clocks, threads, unsafe
 or printing to standard output; `eprintln!` is shown to you after a game. An AI sees only what its realm
-sees. Decide deterministically. Keep a decision under 10 ms on average even with 500 units: over 25 ms the AI
-is dropped, and one answer that takes more than 30 seconds, or a panic, loses the game at once. At most 100 orders per second of game time
+sees. Decide deterministically. Thinking time counts, taken from large games at two decisions a second
+(half as many may take twice as long): up to 0.6 ms a decision an AI is light, up to 1.2 ms middle, up to 25 ms heavy, over that it is out. An AI is
+judged against those that think no more than it does, so a heavier one must be stronger than the lighter ones; of two that play alike and as well, the lighter one stays. Today's AI takes 0.4 ms. One answer that takes more than 30 seconds, or a panic, loses the game at once. At most 100 orders per second of game time
 are accepted, so command groups and prefer standing orders.
 
 ## The interface
@@ -97,11 +121,12 @@ Run these from this directory, exactly as written; each waits for a free machine
 (A shell may be open to you for nothing but this tool: one plain call each time, no pipes or `;`. Any other command
 is then refused, which says nothing about the tool; look at files with your reading tools.)
 
-- `{tool} check` compiles, tries the AI on recorded games and plays ten minutes of a real game. It tells at once
+- `{tool} check` compiles, tries the AI on recorded games and, if this version has not been in a game yet, plays ten minutes of one. It tells at once
   whether the AI compiles, crashes, is too slow or does nothing. As often as you like; run it before you finish.
-- `{tool} play [opponent] [duel|ffa4|ffa8|ffa20]` compiles and plays one real game: without more words one of 8 realms against
-  the strongest AIs of different styles; an opponent is any id from `LESSONS.md`. It prints the story of the game for you and the best
-  other realm. You have {plays} games, three of them may be large (ffa20, 90 minutes; the games that count last 60 to 150). Look at where it goes wrong, fix that, play again.
+- `{tool} play [opponent] [duel|ffa4|ffa8|ffa20]` compiles and plays one real game and prints its story for you and the best other realm. Best ask without an opponent:
+  the league then sets map and opponents, 8 realms unless you say another size, and **the game counts**: for the AIs you meet, and for yours if the program that
+  played is the one you hand in. So play your last version too. With an opponent, any id from `LESSONS.md`, you study one weakness and
+  it counts for nobody; at most three such games. You have {plays} games, three of them may be large (ffa20, 90 minutes). Look at where it goes wrong, fix that, play again.
 - `{tool} games [id]` lists the games you can ask, of one AI or of all, your own practice games too.
 - `{tool} query <game> "SELECT ..."` asks one of them anything (SQLite, read only, 200 rows an answer). This is how you find out *why*:
   do it after every game. A tick is a tenth of a second, a minute 600 ticks; `player` is the realm's number; x and y are tiles. Tables:
@@ -120,5 +145,5 @@ is then refused, which says nothing about the tool; look at files with your read
   an AI whose check you did not see say READY may not even compile, and is thrown out then.
 
 Keep what you build or lay aside in `tmp/` of your directory, never in /tmp: that is memory here. You have about {minutes} minutes. Get a simple version of your whole plan playing early, then improve it. Stop
-when it beats today's AI reliably or when your games are used up. Leave the last version compiling.
+when it clearly does better than the others or when your games are used up. Leave the last version compiling.
 {extra}"""

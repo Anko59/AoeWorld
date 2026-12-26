@@ -1,6 +1,6 @@
 use super::{SaveCard, check_archive, is_source};
-use aoe_core::{PlayerId, Seed, WorldConfig, WorldPosition};
-use aoe_simulation::{GameWorld, WORLD_SNAPSHOT_VERSION, WorldSnapshot};
+use aoe_core::{EntityId, PlayerId, Seed, WorldConfig, WorldPosition};
+use aoe_simulation::{GameWorld, TradeRecord, UnitKind, WORLD_SNAPSHOT_VERSION, WorldSnapshot};
 use ciborium::value::Value;
 use serde::de::{self, Visitor};
 use std::fs;
@@ -9,17 +9,46 @@ fn encode(world: &WorldSnapshot) -> Vec<u8> {
     postcard::to_allocvec(&(62u16, Vec::<u8>::new(), world, None::<u8>)).unwrap()
 }
 
-/// A world of one standing unit as snapshot 87 wrote it: without the `trip` that
-/// follows the unit's `move_to`.
-fn before_trips(world: &WorldSnapshot) -> Vec<u8> {
-    let mut bytes = encode(world);
-    let mut walking = world.clone();
-    walking.units[0].move_to = Some(WorldPosition::new(1, 1));
-    let walking = encode(&walking);
-    let differs = bytes.iter().zip(&walking).position(|(a, b)| a != b);
-    let move_to = differs.unwrap();
-    assert_eq!(bytes[move_to..move_to + 2], [0, 0]);
-    bytes.remove(move_to + 1);
+/// The first byte that `change` alters in the save of `world`.
+fn place(world: &WorldSnapshot, change: impl Fn(&mut WorldSnapshot)) -> usize {
+    let mut other = world.clone();
+    change(&mut other);
+    let (bytes, other) = (encode(world), encode(&other));
+    bytes.iter().zip(&other).position(|(a, b)| a != b).unwrap()
+}
+
+/// A world without players and buildings, and with at most one unit, as its
+/// version (86 or later) wrote it: without the fields that came later.
+fn encode_as_then(world: &WorldSnapshot) -> Vec<u8> {
+    assert!(world.players.is_empty() && world.buildings.is_empty() && world.units.len() < 2);
+    let mut empty = world.clone();
+    if empty.version < 89 {
+        empty.trades.clear();
+    }
+    let mut bytes = encode(&empty);
+    // The dead animals, the traders, the freed soldiers and the five lists of
+    // workers follow each other.
+    let freed = place(&empty, |w| w.vassal_released.push(EntityId(1)));
+    let oldest = if empty.version < 89 {
+        freed - 2
+    } else {
+        freed + 1
+    };
+    let mut later: Vec<_> = (oldest..=freed + 5).rev().collect();
+    if !empty.units.is_empty() && empty.version < 89 {
+        if empty.version < 88 {
+            let move_to = |w: &mut WorldSnapshot| {
+                w.units[0].move_to = Some(WorldPosition::new(1, 1));
+            };
+            later.push(place(&empty, move_to) + 1);
+        }
+        later.push(place(&empty, |w| {
+            w.units[0].build_queue.push(EntityId(1));
+        }));
+    }
+    for at in later {
+        assert_eq!(bytes.remove(at), 0);
+    }
     bytes
 }
 
@@ -49,15 +78,28 @@ fn export_with_history_requires_its_original_statistics_segment() {
 #[test]
 fn an_older_snapshot_is_raised_to_the_current_version() {
     let mut game = GameWorld::new(WorldConfig::new(64, 64, Seed(7)).unwrap()).unwrap();
-    game.spawn_unit(PlayerId(1), WorldPosition::new(1024, 1024))
-        .unwrap();
+    let at = WorldPosition::new(1024, 1024);
+    let cart = game.spawn_kind(PlayerId(1), UnitKind::TradeCart, at);
+    let cart = cart.unwrap();
     let mut world = game.snapshot([0; 32]).unwrap();
-    // Snapshot 87 changed only players and buildings, and this world has none.
-    assert!(world.players.is_empty() && world.buildings.is_empty());
-    world.version = 86;
-    let converted = super::convert(&before_trips(&world)).unwrap();
-    world.version = WORLD_SNAPSHOT_VERSION;
-    assert_eq!(postcard::to_allocvec(&converted).unwrap(), encode(&world));
+    for version in [86, 87, 88, 89, 90] {
+        world.version = version;
+        let converted = super::convert(&encode_as_then(&world)).unwrap();
+        world.version = WORLD_SNAPSHOT_VERSION;
+        // Before 89 a save did not say where the cart traded: it starts again.
+        world.trades = vec![TradeRecord {
+            unit: cart,
+            from: cart,
+            visited: false,
+            to: None,
+        }];
+        assert_eq!(postcard::to_allocvec(&converted).unwrap(), encode(&world));
+        let mut loaded = GameWorld::new(game.config()).unwrap();
+        let report = loaded
+            .restore_snapshot(&converted.world, [0; 32], &|| false)
+            .unwrap();
+        assert_eq!((report.units, report.units_lost), (1, 0));
+    }
     for other in [78, 81, WORLD_SNAPSHOT_VERSION] {
         world.version = other;
         assert!(super::convert(&encode(&world)).is_err());
@@ -136,7 +178,7 @@ fn converted_world_and_statistics_are_only_published_with_matching_counts() {
     let mut world = small_world(3);
     world.tick = 123;
     world.version = 86;
-    let bytes = encode(&world);
+    let bytes = encode_as_then(&world);
     fs::write(&source, &bytes).unwrap();
     let listing = card(bytes.len() as u64);
     let json = serde_json::to_vec(&listing).unwrap();
@@ -184,7 +226,7 @@ fn a_save_with_soldiers_in_files_matches_its_listing() {
     world.units[0].management =
         postcard::from_bytes(&postcard::to_allocvec(&file).unwrap()).unwrap();
     assert_eq!((world.units.len(), world.all_unit_count()), (1, 3));
-    let bytes = before_trips(&world);
+    let bytes = encode_as_then(&world);
     fs::write(&source, &bytes).unwrap();
     // As the server lists it: every soldier counts.
     let mut listing = card(bytes.len() as u64);
@@ -257,6 +299,8 @@ mod shapes {
 
     #[derive(Serialize)]
     pub struct Old {
+        pub kinds: Vec<u16>,
+        pub rules: (u8, Vec<Option<u8>>),
         pub economy: (u64, u32),
         pub building: (u8, Option<u8>),
         pub conquests: u8,
@@ -265,12 +309,19 @@ mod shapes {
     /// Named as in the save: its fields are found by this name.
     #[derive(Debug, Deserialize, PartialEq, Serialize)]
     pub struct WorldSnapshot {
+        pub kinds: Vec<aoe_simulation::UnitKind>,
+        pub rules: CivilisationRules,
         pub economy: PlayerEconomy,
         pub building: BuildingRecord,
         pub conquests: u8,
         pub camps: BTreeMap<u8, u8>,
         pub army_orders: (u32, BTreeMap<u32, u8>),
         pub offers: u16,
+    }
+    #[derive(Debug, Deserialize, PartialEq, Serialize)]
+    pub struct CivilisationRules {
+        pub id: u8,
+        pub units: Vec<Option<u8>>,
     }
     #[derive(Debug, Deserialize, PartialEq, Serialize)]
     pub struct PlayerEconomy {
@@ -288,10 +339,14 @@ mod shapes {
 }
 
 #[test]
-fn an_older_save_gets_the_new_fields_empty() {
+fn an_older_save_gets_the_new_fields_and_its_imported_units_keep_their_kind() {
     use super::older::{Changes, Older};
+    use aoe_simulation::UnitKind;
     use serde::Deserialize;
+    // 72 is the last built-in kind of snapshot 82; imported land units follow.
     let old = postcard::to_allocvec(&shapes::Old {
+        kinds: vec![0, 72, 73, 127, 392],
+        rules: (9, vec![Some(4); 73]),
         economy: (3, 200),
         building: (5, Some(7)),
         conquests: 6,
@@ -302,7 +357,17 @@ fn an_older_save_gets_the_new_fields_empty() {
     let mut reader = postcard::Deserializer::from_bytes(&old);
     let new = shapes::WorldSnapshot::deserialize(Older::new(&mut reader, &changes)).unwrap();
     assert!(reader.finalize().unwrap().is_empty());
+    let mut units = vec![Some(4); 73];
+    units.push(None);
     let expected = shapes::WorldSnapshot {
+        kinds: vec![
+            UnitKind::Villager,
+            UnitKind::MasterOfCoin,
+            UnitKind::from_imported_land(0).unwrap(),
+            UnitKind::from_imported_land(54).unwrap(),
+            UnitKind::from_imported_land(319).unwrap(),
+        ],
+        rules: shapes::CivilisationRules { id: 9, units },
         economy: shapes::PlayerEconomy {
             upkeep_slow_ticks: 3,
             wood_remainder: 0,
@@ -320,9 +385,31 @@ fn an_older_save_gets_the_new_fields_empty() {
         offers: 300,
     };
     assert_eq!(new, expected);
-    // The camps take one byte, the army orders two, the wood bill of a building
-    // one and that of a player two.
+    // 127 needs a second byte as 128; the new row takes one, the camps one, the
+    // army orders two, the wood bill of a building one and that of a player two.
     let current = postcard::to_allocvec(&new).unwrap();
-    assert_eq!(changes.added(), 6);
-    assert_eq!(current.len(), old.len() + 6);
+    assert_eq!(changes.added(), 8);
+    assert_eq!(current.len(), old.len() + 8);
+}
+
+#[test]
+fn an_open_army_order_keeps_its_imported_units() {
+    use super::older::{Changes, Older};
+    use aoe_core::ArmyLine;
+    use aoe_simulation::UnitKind;
+    use serde::Deserialize;
+    let line = |kind| ArmyLine {
+        kind,
+        wanted: 40,
+        trained: 3,
+        queued: 5,
+    };
+    let old = postcard::to_allocvec(&[line(4), line(73), line(127)]).unwrap();
+    let imported = |slot| line(UnitKind::from_imported_land(slot).unwrap() as u16);
+    let changes = Changes::since(87);
+    let mut reader = postcard::Deserializer::from_bytes(&old);
+    let new = <[ArmyLine; 3]>::deserialize(Older::new(&mut reader, &changes)).unwrap();
+    assert_eq!(new, [line(4), imported(0), imported(54)]);
+    // 127 needs a second byte as 128.
+    assert_eq!(changes.added(), 1);
 }

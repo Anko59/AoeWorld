@@ -435,7 +435,10 @@ pub(in super::super) fn render_if_changed(
             animation,
             grid,
             !fog.disabled(),
-            &|point| fog.brightness(point),
+            aoe_rendering::SceneLight {
+                version: fog.version(),
+                at: &|point| fog.brightness(point),
+            },
             &mut picks,
         )
     };

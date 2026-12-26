@@ -91,7 +91,8 @@ impl Game {
             human: true,
         };
         if let (Start::Stage(_), Some(path)) = (scenario.start, &plan.snapshot_in) {
-            let game = HeadlessMatch::from_snapshot(&headless, &fs::read(path)?).await?;
+            let game =
+                HeadlessMatch::from_snapshot(&headless, &fs::read(path)?, None, None).await?;
             eprintln!("game score: restored the snapshot {}", path.display());
             return Ok(Self::Match(Box::new(game)));
         }

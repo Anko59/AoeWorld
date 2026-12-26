@@ -10,7 +10,7 @@ on:
   push:
     branches: [dev]
   workflow_run:
-    workflows: [AoeWorld validation, AoeWorld nightly validation]
+    workflows: [AoeWorld validation, AoeWorld nightly validation, AoeWorld nightly benchmark game]
     types: [completed]
   schedule:
     - cron: '17 5 * * *'
@@ -59,6 +59,8 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
+      # Reads the newest film of the nightly game, an artifact.
+      actions: read
       pages: write
       id-token: write
     environment:
@@ -72,8 +74,33 @@ jobs:
       - uses: ./.github/actions/docker-setup
       - run: make tools
       - run: make site-pages
+        env:
+          GH_TOKEN: ${{ github.token }}
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf
         with:
           path: reports/site
       - id: deploy
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346
+
+  # Once a day and by hand: the published pages as a phone shows them (docs/site.md). Reads the public
+  # site only. It runs the script of the branch it is started on; a schedule starts it on `dev`.
+  pictures:
+    needs: pages
+    if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/docker-setup
+      - run: make site-pictures
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: site-pictures
+          path: reports/site-pictures/
+          retention-days: 7
+          if-no-files-found: error

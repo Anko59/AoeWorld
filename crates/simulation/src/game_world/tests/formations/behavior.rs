@@ -277,3 +277,50 @@ fn only_an_order_taken_changes_the_tick_of_a_soldiers_last_order() {
     assert!(second > first);
     assert_eq!(last(&w), [Some(second); 10]);
 }
+
+/// Plays `ticks` ticks of a marching man whose steps `held` says the ground refuses; his other
+/// steps are clear but bring him nowhere. Tells how long he counts himself held.
+fn held_without_progress(ticks: u64, held: impl Fn(u64) -> bool) -> u16 {
+    let mut w = wide_world();
+    let men = army(&mut w, 10);
+    w.issue_formation_move(
+        PlayerId(0),
+        &men,
+        Formation::Line,
+        center(140, 40),
+        false,
+        false,
+    )
+    .unwrap();
+    for _ in 0..200 {
+        w.advance();
+    }
+    // Not the carrier: his order is the whole army's route.
+    let man = men[5];
+    let index = w.lookup[&man];
+    let at = w.units[index].state.position;
+    let mut motion = w.formation_motion(index).unwrap().at(at);
+    assert!(motion.navigating && !motion.done);
+    // Too far from the road's middle to earn any of it.
+    motion.near_center = false;
+    motion.target = WorldPosition::new(at.x + 1024, at.y);
+    // What he earned before he was held counts once.
+    motion.obstructed = false;
+    w.finish_formation_member(man, motion, at, at);
+    let before = w.formation_member_probe(man).unwrap().3;
+    for tick in 0..ticks {
+        motion.obstructed = held(tick);
+        w.finish_formation_member(man, motion, at, at);
+    }
+    w.formation_member_probe(man).unwrap().3 - before
+}
+
+/// Who shuffles to and fro between two walls is held as much as who stands still: his clear
+/// steps must not start his wait for a way of his own from the beginning.
+#[test]
+fn a_man_shuffling_to_and_fro_on_a_march_does_not_wait_for_ever() {
+    let still = held_without_progress(200, |_| true);
+    let shuffling = held_without_progress(400, |tick| tick % 2 == 0);
+    assert!(still > 0);
+    assert_eq!(shuffling, still);
+}

@@ -196,9 +196,9 @@ impl GameWorld {
             .collect()
     }
 
-    /// The tick of the last movement order the unit took, alone or with its group. A detour, a
-    /// queued leg or another place in the group is no new order. Not saved: a loaded game has
-    /// none until the next order.
+    /// The tick of the last movement order the unit took, alone or with its group. A detour, the
+    /// next leg of its group or another place in the group is no new order; a leg of its own queue
+    /// is one when it starts. Not saved: a loaded game gives its units their orders again.
     pub fn last_order_tick(&self, id: EntityId) -> Option<u64> {
         self.order_diagnostics.last.get(&id).map(|last| last.0)
     }

@@ -127,3 +127,18 @@ impl Domain {
         self.replan_at = Some(self.replan_at.map_or(at, |earlier| earlier.min(at)));
     }
 }
+
+impl GameWorld {
+    /// The soldiers their owner took from a Vassal, for a save.
+    pub(crate) fn vassal_releases(&self) -> Vec<EntityId> {
+        self.economy.vassals.manual.iter().copied().collect()
+    }
+
+    /// After a load. The orders put back before this can have claimed them.
+    pub(crate) fn restore_vassal_releases(&mut self, released: &[EntityId]) {
+        for &id in released {
+            self.release_vassal_unit(id);
+            self.economy.vassals.manual.insert(id);
+        }
+    }
+}

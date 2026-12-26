@@ -3,7 +3,7 @@
 #report-pins[hidden], .report-pin[hidden], .report-edge[hidden], #reports-feed[hidden] { display:none; }
 .report-pin, .report-edge { position:absolute; left:0; top:0; width:0; height:0; }
 .report-pin .pin-body { position:absolute; left:-14px; top:-36px; filter:drop-shadow(0 2px 2px #000a); }
-.report-pin .pin-number { position:absolute; left:4px; top:-40px; min-width:14px; height:14px; padding:0 2px; box-sizing:border-box; border-radius:8px; background:#1b1208; border:1px solid #f3e6bb; color:#fff; font:700 10px/12px var(--font-body); text-align:center; }
+.report-pin .pin-number { position:absolute; left:4px; top:-40px; min-width:14px; height:14px; padding:0 2px; box-sizing:border-box; border-radius:8px; background:#1b1208; border:1px solid #f3e6bb; color:#fff; font:700 10px/12px var(--font-body); text-align:center; white-space:nowrap; }
 .pin-ring { position:absolute; left:-20px; top:-20px; width:40px; height:40px; box-sizing:border-box; border:2px solid var(--c); border-radius:50%; opacity:0; }
 .report-pin.pulse .pin-ring { animation:report-pulse .9s ease-out 3; }
 .report-pin.pulse .pin-ring:nth-child(2) { animation-delay:.1s; }

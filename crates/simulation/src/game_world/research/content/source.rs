@@ -12,7 +12,8 @@ pub fn browser_content_for(profile: Option<&crate::civilisation::CivilisationRul
     let mut data = vec![
         MAGIC,
         crate::BUILDING_RULES.len() as i32,
-        crate::TECH_RULES.len() as i32,
+        (crate::TECH_RULES.len()
+            + profile.map_or(0, |profile| profile.imported_technologies().count())) as i32,
         crate::UNIT_COMBAT.len() as i32,
     ];
     let price = |c: Stockpile| [c.food as i32, c.wood as i32, c.gold as i32, c.stone as i32];
@@ -42,11 +43,29 @@ pub fn browser_content_for(profile: Option<&crate::civilisation::CivilisationRul
             i32::from(r.population_support),
         ]);
     }
-    for r in crate::TECH_RULES {
-        data.extend([r.tech as i32, r.building as i32, r.age as i32]);
-        let baseline = profile.and_then(|profile| profile.tech(r.tech));
-        data.extend(price(baseline.map_or(r.cost, |base| base.cost)));
-        let (tech, kinds, count) = match r.requires {
+    // Built-in and imported technologies share one row format and one loop.
+    let built_in = crate::TECH_RULES.iter().map(|r| {
+        let capacity = match r.effect {
+            TechEffect::VillagerEconomy {
+                capacity_permyriad, ..
+            } => capacity_permyriad,
+            _ => 0,
+        };
+        let base = (r.cost, r.seconds);
+        (r.tech, r.building, r.age, r.requires, base, capacity)
+    });
+    let imported = profile
+        .into_iter()
+        .flat_map(|profile| profile.imported_technologies())
+        .map(|(tech, row)| {
+            let base = (row.baseline.cost, row.baseline.seconds);
+            (tech, row.site, row.age, TechRequirement::None, base, 0)
+        });
+    for (tech, site, age, requires, (cost, seconds), capacity) in built_in.chain(imported) {
+        data.extend([tech as i32, site as i32, age as i32]);
+        let baseline = profile.and_then(|profile| profile.tech(tech));
+        data.extend(price(baseline.map_or(cost, |base| base.cost)));
+        let (required, kinds, count) = match requires {
             TechRequirement::Technology(t) => (t as i32 + 1, 0, 0),
             TechRequirement::BuildingKinds { kinds, count } => (
                 0,
@@ -55,21 +74,15 @@ pub fn browser_content_for(profile: Option<&crate::civilisation::CivilisationRul
             ),
             _ => (0, 0, 0),
         };
-        let capacity = match r.effect {
-            TechEffect::VillagerEconomy {
-                capacity_permyriad, ..
-            } => capacity_permyriad,
-            _ => 0,
-        };
         let requirement = baseline.and_then(|base| base.requirement);
         let mask = requirement.map_or(0, |req| req.technologies);
         data.extend([
-            tech,
+            required,
             kinds,
             count,
-            baseline.map_or(r.seconds, |base| base.seconds) as i32,
+            baseline.map_or(seconds, |base| base.seconds) as i32,
             capacity as i32,
-            i32::from(profile.is_none_or(|profile| profile.tech_available(r.tech))),
+            i32::from(profile.is_none_or(|profile| profile.tech_available(tech))),
             requirement.map_or(0, |req| i32::from(req.required)),
             mask as i32,
             (mask >> 32) as i32,

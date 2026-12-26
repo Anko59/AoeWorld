@@ -1,5 +1,6 @@
-use super::{Civilisation, catalog::MAX_EMBLEM_BYTES};
+use super::{Civilisation, bindings, catalog::MAX_EMBLEM_BYTES};
 use crate::AppState;
+use aoe_simulation::{Tech, civilisation::CivilisationRules};
 use axum::{
     Json, Router,
     body::Bytes,
@@ -145,11 +146,48 @@ async fn native_content(
     };
     let bytes = {
         let world = service.world.read().await;
-        world.native_browser_content(slot.player)
+        world.native_browser_content(slot.player).map(|mut data| {
+            if let Some(rules) = world.civilisation_rules(slot.player)
+                && let Some((civ, _)) = state
+                    .skirmish
+                    .catalog
+                    .as_ref()
+                    .and_then(|catalog| catalog.civs.get(&rules.id()))
+            {
+                data.set_research_buttons(research_buttons(civ, rules));
+            }
+            data
+        })
     }
     .map(|data| data.encode())
     .filter(|bytes| bytes.len() <= aoe_simulation::civilisation::MAX_NATIVE_ROSTER_BYTES);
     bytes.map_or_else(Bytes::new, Bytes::from)
+}
+
+/// The DE button of every technology, built in or imported, at the building
+/// that researches it here.
+pub(super) fn research_buttons(civ: &Civilisation, rules: &CivilisationRules) -> Vec<(Tech, u8)> {
+    let built_in = bindings::TECHS
+        .iter()
+        .map(|&(tech, id)| (tech, id, tech.rules().building));
+    let imported = rules
+        .imported_technologies()
+        .map(|(tech, row)| (tech, row.native_id, row.site));
+    built_in
+        .chain(imported)
+        .filter_map(|(tech, id, site)| {
+            let dat_site = bindings::BUILDINGS
+                .iter()
+                .find_map(|&(kind, id)| (kind == site).then_some(id))
+                .or_else(|| rules.imported_building(site).map(|row| row.native_id));
+            let locations = &civ.research.get(&id)?.locations;
+            let location = locations
+                .iter()
+                .find(|location| u16::try_from(location.building).ok() == dat_site)
+                .or_else(|| locations.iter().find(|location| location.building > 0))?;
+            Some((tech, location.button))
+        })
+        .collect()
 }
 
 async fn emblem(

@@ -78,7 +78,7 @@ pub(crate) struct Game {
     pub(crate) round: Option<u64>,
     pub(crate) finished: String,
     pub(crate) stage: String,
-    /// `league` counts in the ranking; `trial` only sorts out what does not work.
+    /// `league` and `practice` count in the ranking; `trial` only sorts out what does not work.
     pub(crate) purpose: String,
     pub(crate) map: Map,
     pub(crate) seats: Vec<String>,
@@ -95,7 +95,7 @@ pub(crate) struct Game {
 
 impl Game {
     pub(crate) fn ranked(&self) -> bool {
-        !matches!(self.purpose.as_str(), "trial" | "practice")
+        self.purpose != "trial"
     }
 }
 
@@ -168,6 +168,8 @@ pub(crate) struct Past {
 pub(crate) struct Status {
     pub(crate) state: String,
     pub(crate) since: String,
+    /// When every game was graded again by the rule that also counts what a fallen realm did.
+    pub(crate) regraded: String,
     pub(crate) round: Option<u64>,
     pub(crate) now: String,
     pub(crate) games_per_hour: Option<f64>,
@@ -392,6 +394,7 @@ pub(crate) fn read(from: &Path, user: &str) -> std::io::Result<Records> {
         row.time = utc(&row.time);
     }
     let mut status: Status = whole(&from.join("status.json"), &mut skipped);
+    status.regraded = utc(&clean(&status.regraded, user));
     for text in [&mut status.state, &mut status.since, &mut status.now] {
         *text = clean(text, user);
     }

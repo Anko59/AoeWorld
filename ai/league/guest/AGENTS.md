@@ -3,8 +3,9 @@
 AoeWorld is a large real-time strategy game in the style of Age of Empires II. You write the AI of one realm. It plays in a
 league against many other AIs at once, all against all, on large real landscapes with hills, rivers and forests, from every
 start of a map, the poor ones too. A realm is out when it has no Villager, no soldier and no building that trains units.
-What counts is its *fitness*: who conquers all others has 1 and they have 0. Most games stop before that, after 60 to 150
-minutes; then it is the square root of a realm's share of the strength of all (soldiers by cost and health, 50 a Villager).
+What counts is its *fitness*: who conquers all others has 1. Most games stop before that, after 60 to 150 minutes; then it is
+the square root of a realm's share of the strength of all (soldiers by cost and health, 50 a Villager). A realm that fell, or
+is nearly beaten, has half of what that root was on average over the whole game: long and strong counts, falling never pays.
 So grow, take from others, and be strong at the end.
 
 This folder is all you need. It is no checkout of the game: there is nothing to install, no hook, no `make`.
@@ -28,7 +29,8 @@ Do all of this yourself, one step after the other; it takes an hour or two, most
 
 The only crates are `aoe-sdk`, `aoe-ai` (today's AI) and the standard library. No files, network, clocks, threads, unsafe or
 printing to standard output; `eprintln!` is shown to you after a game. An AI sees only what its realm sees. Decide
-deterministically. Keep a decision under 10 ms on average even with 500 units: over 25 ms the AI is dropped, and an answer
+deterministically. At two decisions a second an AI is light up to 0.6 ms a decision in large games, middle up to 1.2 ms and heavy up to 25 ms; more
+is out. It is judged against those that think no more than it does, so a heavier AI must be stronger than the lighter ones. An answer
 that takes more than 30 seconds, or a panic, loses the game at once. At most 100 orders per second of game time are accepted.
 Copies of known AIs and pure number changes are thrown away.
 

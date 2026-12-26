@@ -3,6 +3,25 @@ use crate::game_world::snapshot::AnimalRecord;
 use crate::{EconomyError, GameWorld};
 use aoe_core::{EntityId, TileCoord, WorldPosition};
 
+impl StoredAnimal {
+    pub(super) fn record(&self) -> AnimalRecord {
+        AnimalRecord {
+            id: self.state.id,
+            kind: self.state.kind,
+            owner: self.state.owner,
+            hp: self.state.hp,
+            hp_quarters: self.hp_quarters,
+            position: self.state.position,
+            food_remaining: self.state.food_remaining,
+            facing: self.state.facing,
+            home: self.home,
+            graze: self.graze,
+            returning: self.returning,
+            speed_carry: self.speed_carry,
+        }
+    }
+}
+
 impl GameWorld {
     pub(crate) fn transfer_conquered_herds(
         &mut self,
@@ -20,7 +39,7 @@ impl GameWorld {
         }
     }
 
-    /// Living animals as a save keeps them (carcasses are not kept).
+    /// Living animals as a save keeps them (`carcass_records` has the dead).
     pub(crate) fn animal_records(&self) -> Vec<AnimalRecord> {
         self.animal_records_of(|_| true)
     }
@@ -33,20 +52,7 @@ impl GameWorld {
             .animals
             .values()
             .filter(|a| a.state.hp > 0 && a.state.death_tick.is_none() && include(a.state.kind))
-            .map(|a| AnimalRecord {
-                id: a.state.id,
-                kind: a.state.kind,
-                owner: a.state.owner,
-                hp: a.state.hp,
-                hp_quarters: a.hp_quarters,
-                position: a.state.position,
-                food_remaining: a.state.food_remaining,
-                facing: a.state.facing,
-                home: a.home,
-                graze: a.graze,
-                returning: a.returning,
-                speed_carry: a.speed_carry,
-            })
+            .map(StoredAnimal::record)
             .collect()
     }
 
@@ -72,7 +78,7 @@ impl GameWorld {
         Some(id)
     }
 
-    fn place_saved_animal(
+    pub(super) fn place_saved_animal(
         &mut self,
         record: &AnimalRecord,
         reserved: Option<EntityId>,

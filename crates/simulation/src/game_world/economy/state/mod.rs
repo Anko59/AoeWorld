@@ -146,7 +146,7 @@ pub(crate) struct Economy {
     /// Footprint tiles of every gate in `gates`, complete or not: region
     /// ground reads the gates near a chunk instead of rebuilding them all.
     pub(crate) gate_tiles: BTreeMap<TileCoord, EntityId>,
-    /// Automatic Trade Cart and Cog runs; not saved (see `trade`).
+    /// Automatic Trade Cart and Cog runs (see `trade`).
     pub(crate) trade: IdMap<super::trade::TradeRun>,
     pub(crate) scouts: IdMap<scouting::AutoScout>,
     pub(crate) scout_searches: IdTree,

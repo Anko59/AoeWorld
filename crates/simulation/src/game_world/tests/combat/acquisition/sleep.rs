@@ -113,3 +113,35 @@ fn a_retained_enemy_corpse_does_not_keep_an_idle_fighter_awake() {
         "a corpse kept acquisition awake for {visits} turns"
     );
 }
+
+#[test]
+fn a_loaded_soldier_does_not_sleep_in_the_stance_of_a_new_one() {
+    for fog_off in [false, true] {
+        let mut saved = world();
+        saved.set_fog_disabled(fog_off);
+        let id = saved
+            .spawn_kind(PlayerId(0), crate::UnitKind::Knight, at(40, 40))
+            .unwrap();
+        saved
+            .issue_stance(PlayerId(0), &[id], aoe_core::CombatStance::NoAttack)
+            .unwrap();
+        for _ in 0..20 {
+            saved.advance();
+        }
+        let snapshot = saved.snapshot([0; 32]).unwrap();
+
+        let mut loaded = world();
+        loaded
+            .restore_snapshot(&snapshot, [0; 32], &|| false)
+            .unwrap();
+        assert_eq!(
+            loaded.unit(id).unwrap().stance,
+            aoe_core::CombatStance::NoAttack
+        );
+        assert!(!loaded.combat.quiet.resting(id), "fog off: {fog_off}");
+        // The check of every tick compares each sleeper with the unit it fell asleep as.
+        for _ in 0..40 {
+            loaded.advance();
+        }
+    }
+}

@@ -42,6 +42,8 @@ struct CollisionSnapshot {
     /// The chunks holding a deck tile. Nearly every tile of a map is far
     /// from any bridge; this answers those without a shard lookup.
     bridge_chunks: Arc<BridgeChunks>,
+    /// Identity of the bridges alone, all zero without one.
+    bridge_stamp: [u8; 32],
 }
 
 /// Sorted chunk keys and a 4,096-bit filter of them: a clear bit proves a
@@ -102,6 +104,7 @@ impl Default for CollisionSnapshot {
             stamp: [0; 32],
             bridge_tiles: 0,
             bridge_chunks: Arc::default(),
+            bridge_stamp: [0; 32],
         }
     }
 }
@@ -317,6 +320,9 @@ impl ResourceOverlay {
         let change = hash.finalize();
         let snapshot = &mut self.navigation_state.snapshot;
         if domain == 4 {
+            for (bridges, byte) in snapshot.bridge_stamp.iter_mut().zip(change.as_bytes()) {
+                *bridges ^= byte;
+            }
             if snapshot
                 .chunk(key(tile))
                 .is_some_and(|chunk| chunk.bridges.mask(tile).is_some())

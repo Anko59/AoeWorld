@@ -235,6 +235,13 @@ impl Regions {
         let Some(goal) = self.lazy_node(ground, to) else {
             return false;
         };
+        if start != goal && ground.apart(from, to) {
+            // A flood would read a whole land to say this (#2434). No list of
+            // chunks bears the answer out: any edit may be the bridge.
+            let (query, witness) = (Query(player, start, goal), self.proofs.stamps.whole());
+            self.proofs.insert(query, false, u32::MAX, witness);
+            return false;
+        }
         self.proved(ground, Query(player, start, goal), Reuse::Any, |regions| {
             regions.connected_bounded(ground, player, start, goal, None, None)
         })

@@ -62,7 +62,7 @@ impl GameWorld {
                     self.route_metrics.population_stalls += 1;
                     return StewardWait::Population;
                 }
-                if !budget.support_available() {
+                if !budget.support_wanted() {
                     return wait;
                 }
                 if !s.home.realm_office
@@ -139,9 +139,6 @@ impl GameWorld {
         budget: &mut Budget,
         work: &mut StewardWork,
     ) {
-        if !budget.support_available() {
-            return;
-        }
         let targets: Vec<_> = s
             .units
             .iter()
@@ -154,18 +151,16 @@ impl GameWorld {
             })
             .collect();
         for (worker, tile) in targets {
-            if !s.buildings.iter().any(|b| {
+            if s.buildings.iter().any(|b| {
                 b.kind.accepts(aoe_map::ResourceKind::Wood)
                     && crate::game_world::economy::dropoff::ring_distance(b.footprint, tile)
                         <= super::super::construction::CAMP_DISTANCE_SQUARED
-            }) && self.steward_build_near(
-                worker,
-                BuildingKind::LumberCamp,
-                tile,
-                s,
-                budget,
-                work,
-            ) {
+            }) {
+                continue;
+            }
+            if !budget.support_wanted()
+                || self.steward_build_near(worker, BuildingKind::LumberCamp, tile, s, budget, work)
+            {
                 break;
             }
         }

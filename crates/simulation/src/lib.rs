@@ -14,7 +14,8 @@ pub use game_world::civilisation;
 pub use game_world::parallel::meter as parallel_meter;
 pub use game_world::snapshot::{Captured, RestorePhase};
 pub use game_world::snapshot::{
-    STAGE_VERSION, StageApplied, StageBuilding, StageList, StagePlayer, StageUnit, UnitRecord,
+    STAGE_VERSION, StageApplied, StageBuilding, StageList, StagePlayer, StageUnit, TradeRecord,
+    UnitRecord,
 };
 #[cfg(feature = "bench-fixtures")]
 pub use game_world::terrain_fixtures;
@@ -26,6 +27,7 @@ pub use game_world::{
 pub use game_world::{BrowserBuilding, BrowserContent, BrowserTech, BrowserUnit};
 pub use game_world::{DIFFUSION_NEIGHBOURS, DIFFUSION_PERCENT_PER_NEIGHBOUR, diffused_price};
 pub use game_world::{HoldingSpan, LandControl};
+pub use game_world::{research_cells, research_shares_line};
 
 /// One 32-by-32 walking-zone bitmap, in chunk coordinates and row order.
 pub type OfficeZoneChunk = (aoe_core::TileCoord, [u32; 32]);
@@ -62,9 +64,9 @@ pub use game_world::{
     BuildingRules, COLUMN_SPANS, COMBAT_SPANS, CORPSE_SECONDS, CarriedResource, CombatStats,
     CombatTelemetry, ConstructionState, ConstructionWork, DYING_SECONDS, DamageKind,
     DamageObservation, DatProjectile, EconomyError, FEUDAL_BUILDINGS,
-    FISHING_SHIP_SPEED_HUNDREDTHS, Facing, FormationMoveRequest, GameBuilding, GameUnit, GameWorld,
-    GameWorldError, GarrisonedUnit, GatherWork, GeneralState, GeneralStatus, GeneralWork,
-    GroupProbe, HitRecord, ISSUER_SPANS, LateGameSeat, LateGameSeeded, MARKET_RULES,
+    FISHING_SHIP_SPEED_HUNDREDTHS, Facing, FormationMoveRequest, GATHER_SPANS, GameBuilding,
+    GameUnit, GameWorld, GameWorldError, GarrisonedUnit, GatherWork, GeneralState, GeneralStatus,
+    GeneralWork, GroupProbe, HitRecord, ISSUER_SPANS, LateGameSeat, LateGameSeeded, MARKET_RULES,
     MAX_BUILD_GROUP, MarketPrices, MovementOrder, MovementWaypoint, OrderDemand, OrderIssuer,
     OrderRedundancy, OwnerLoad, PASS_NAMES, PLANNING_SPANS, PassCount, PlanningProbe,
     PlayerEconomy, PreparedFormationMove, PreparedResourceDepletion, ProductionEntry,

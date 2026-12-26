@@ -64,6 +64,27 @@ rules() {
   git -C "$root" ls-tree -r "$1" -- crates/harness gates .agents/hooks make Makefile |
     grep -v 'gates/benchmark/rows\.json$' | git -C "$root" hash-object --stdin
 }
+# The newest judge built from origin/dev that is still kept, or the newest with
+# the rules $1. A link is only a borrowed judge (see below).
+kept_judge() {
+  ls -t "$judges"/*/aoe-harness 2>/dev/null | while IFS= read -r kept; do
+    case ${kept#"$judges"/} in bootstrap-*) continue ;; esac
+    [ -x "$kept" ] && [ ! -L "$kept" ] || continue
+    [ -z "${1:-}" ] || grep -qsx "$1" "${kept%/*}/rules" || continue
+    echo "$kept"
+    break
+  done
+}
+# No moment to compile: the owner plays (the file `quiet` beside the judges says
+# so), less than 5000 MB are free, a build failed in the last half hour, or
+# another call is building, whose judge a ship or a review waits for.
+busy() {
+  grep -qs OWNER-IS-PLAYING "$judges/quiet" && return 0
+  free=$(awk '/^MemAvailable/ { print int($2 / 1024) }' /proc/meminfo 2>/dev/null)
+  [ "${free:-5000}" -lt 5000 ] && return 0
+  [ -n "$(find "$judges/build-failed" -mmin -30 2>/dev/null)" ] && return 0
+  [ "$event" != exec ] && ! flock -n "$judges/build.lock" true
+}
 # Light gates can share dev's judge unless their rules diverged; a branch that is
 # behind runs a kept judge that was built from the same rules.
 if [ "$event" = program ]; then
@@ -72,10 +93,8 @@ if [ "$event" = program ]; then
   if [ -n "${AOE_BRANCH_GATES:-}" ]; then
     echo "$own"; exit 0
   elif [ -z "$base" ] || ! needed=$(rules "$base") || [ "$needed" != "$(rules refs/remotes/origin/dev)" ]; then
-    kept=$(grep -lsx "${needed:-none}" "$judges"/*/rules | head -n 1)
-    binary=${kept%rules}aoe-harness
-    case $binary in *[[:space:]]*) kept= ;; esac
-    [ -n "$kept" ] && [ -x "$binary" ] && { echo "$binary"; exit 0; }
+    kept=$(kept_judge "${needed:-none}")
+    case $kept in ''|*[[:space:]]*) ;; *) echo "$kept"; exit 0 ;; esac
     echo "harness: this checkout is behind origin/dev on the gates and no judge of its rules is kept; running its own build (git rebase origin/dev to use dev's judge)" >&2
     echo "$own"; exit 0
   fi
@@ -97,22 +116,43 @@ else
   key=bootstrap-$(git -C "$root" rev-parse HEAD:crates/harness) || exit 2
   judge="bootstrap from this checkout's HEAD (non-authoritative)"
 fi
-binary="$judges/${platform:+$platform/}$key/aoe-harness"
+binary="$judges/${platform:+$platform/}$key/aoe-harness" kept=
 if [ -n "$platform" ]; then
   [ -x "$binary" ] || "$hooks/mac-judge.sh" build "$root" "$revision" "$judges/$platform" "$key" >&2 || exit 1
   # The VM mounts only the home directory, and judges work trees made here.
   case ${TMPDIR:-} in "$HOME"/*) ;; *) TMPDIR=$HOME/.cache/aoe-ship-tmp && export TMPDIR && mkdir -p "$TMPDIR" || exit 1 ;; esac
-elif [ ! -x "$binary" ] || [ "$event" = build ]; then
+elif [ ! -x "$binary" ] || [ -L "$binary" ] || [ "$event" = build ]; then
   mkdir -p "$judges" || exit 2
-  if ! flock "$judges/build.lock" sh -c '[ -x "$1" ] && [ "$2" != build ] || make -C "$3" --no-print-directory agent-hook-build AGENT_HOOK_REVISION="$4" AGENT_HOOK_OUTPUT="$1"' \
+  # Hooks and light gates need a judge with dev's rules, not one of this very
+  # commit, unless they run the game code in it (AOE_JUDGE_GAME). While it is no
+  # moment to compile, the newest kept judge has to do.
+  case $event:$key in
+    build:*|*:bootstrap-*) ;;
+    *)
+      [ "$event" = exec ] || [ -n "${AOE_JUDGE_GAME:-}" ] || kept=$(kept_judge "$(rules "$revision")")
+      [ -n "$kept" ] || ! busy || kept=$(kept_judge) ;;
+  esac
+  if [ -z "$kept" ] && ! flock "$judges/build.lock" sh -c '[ -x "$1" ] && [ ! -L "$1" ] && [ "$2" != build ] || make -C "$3" --no-print-directory agent-hook-build AGENT_HOOK_REVISION="$4" AGENT_HOOK_OUTPUT="$1"' \
     sh "$binary" "$event" "$root" "$revision" >&2; then
-    echo "AoeWorld harness: the hook judge could not be built. A person must run .agents/hooks/harness.sh build in a terminal (needs Docker)." >&2
-    case $event in pre-tool-use) exit 2 ;; *) exit 1 ;; esac
+    : >"$judges/build-failed"
+    case $event:$key in build:*|*:bootstrap-*) ;; *) kept=$(kept_judge) ;; esac
+    if [ -z "$kept" ]; then
+      echo "AoeWorld harness: the hook judge could not be built. A person must run .agents/hooks/harness.sh build in a terminal (needs Docker)." >&2
+      case $event in pre-tool-use) exit 2 ;; *) exit 1 ;; esac
+    fi
+  fi
+  [ ! -x "$binary" ] || [ -L "$binary" ] || rm -f "$judges/build-failed"
+  if [ -n "$kept" ]; then
+    # The link lets checkouts with an older launcher find the borrowed judge too.
+    mkdir -p "${binary%/*}" && flock -n "$judges/build.lock" sh -c '[ -x "$2" ] || ln -sfn "$1" "$2"' sh "$kept" "$binary" 2>/dev/null
+    binary=$kept
+    judge="$judge, not built yet; a kept judge of origin/dev stands in"
+    [ -z "${AOE_JUDGE_GAME:-}" ] || echo "harness: judge $judge, with the game code of its own commit" >&2
   fi
 fi
 # A judge names its rules, so that a branch that falls behind finds it again.
-case ${platform:-$key} in
-  darwin-*|bootstrap-*) ;;
+case ${platform:-${kept:-$key}} in
+  darwin-*|bootstrap-*|/*) ;;
   *) [ -s "${binary%/*}/rules" ] || rules "$revision" >"${binary%/*}/rules" ;;
 esac
 # agent-hook-build installs and cleans output before the build.lock is released.

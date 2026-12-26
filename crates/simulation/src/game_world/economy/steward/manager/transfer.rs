@@ -171,6 +171,18 @@ impl GameWorld {
         candidates: impl Iterator<Item = (EntityId, WorldPosition)>,
         room: impl Fn(EntityId) -> bool,
     ) -> Option<(EntityId, WorldPosition)> {
+        self.nearest_walkable_steward_counted(player, at, candidates, room, &mut 0)
+    }
+
+    /// `nearest_walkable_steward`, adding the tiles it tried to `tried`.
+    pub(super) fn nearest_walkable_steward_counted(
+        &self,
+        player: PlayerId,
+        at: WorldPosition,
+        candidates: impl Iterator<Item = (EntityId, WorldPosition)>,
+        room: impl Fn(EntityId) -> bool,
+        tried: &mut u64,
+    ) -> Option<(EntityId, WorldPosition)> {
         let mut ranked: Vec<_> = candidates.collect();
         ranked.sort_unstable_by_key(|&(id, center)| (dist2(center, at), id));
         for (id, center) in ranked {
@@ -190,6 +202,7 @@ impl GameWorld {
                 .filter_map(|tile| WorldPosition::from_tile_center(tile).ok())
                 .filter(|&spot| home.owns(spot));
             for to in std::iter::once(preferred).chain(alternatives) {
+                *tried += 1;
                 match self.steward_walk_reachability(player, UnitKind::Villager, at, to) {
                     RegionReachability::Unknown => return None,
                     RegionReachability::Unreachable => continue,

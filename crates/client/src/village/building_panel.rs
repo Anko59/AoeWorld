@@ -23,15 +23,26 @@ thread_local! {
 }
 
 #[wasm_bindgen(
-    inline_js = "export function buildings_update(v, tower) { window.aoeBuildings?.update(v, tower); } export function placement_update(v, plan) { window.aoeBuildings?.preview(v, plan); } export function age_progress_update(age, fraction) { window.aoeBuildings?.ageProgress(age, fraction); } export function buildings_bind(callback, catalog) { window.aoeBuildings.catalog(catalog); window.aoeBuildings.bind(callback); } export function buildings_catalog(catalog) { window.aoeBuildings?.catalog(catalog); }"
+    inline_js = "export function buildings_update(v, tower) { window.aoeBuildings?.update(v, tower); } export function placement_update(v, plan) { window.aoeBuildings?.preview(v, plan); } export function age_progress_update(age, fraction) { window.aoeBuildings?.ageProgress(age, fraction); } export function buildings_bind(callback, catalog, research) { window.aoeBuildings.catalog(catalog, research); window.aoeBuildings.bind(callback); } export function buildings_catalog(catalog, research) { window.aoeBuildings?.catalog(catalog, research); }"
 )]
 extern "C" {
     fn buildings_update(v: &[f64], tower: &[f64]);
     pub(super) fn placement_update(v: &[f64], plan: &str);
     fn age_progress_update(age: f64, fraction: f64);
-    fn buildings_catalog(catalog: &[f64]);
+    fn buildings_catalog(catalog: &[f64], research: &js_sys::Array);
     #[wasm_bindgen(catch)]
-    fn buildings_bind(callback: &js_sys::Function, catalog: &[f64]) -> Result<(), JsValue>;
+    fn buildings_bind(
+        callback: &js_sys::Function,
+        catalog: &[f64],
+        research: &js_sys::Array,
+    ) -> Result<(), JsValue>;
+}
+
+fn publish_catalog(researched: u128, discounts: &[aoe_protocol::ResearchDiscount]) {
+    buildings_catalog(
+        &catalog::values(researched),
+        &catalog::research(researched, discounts),
+    );
 }
 
 /// Target age (1 Feudal, 2 Castle, 3 Imperial) and completed fraction of the
@@ -82,13 +93,13 @@ pub(super) fn update(client: &Client, scale: f64) {
         PRICE_DISCOUNTS.with_borrow_mut(|known| *known = discounts.to_vec());
     }
     if research_changed || discounts_changed {
-        buildings_catalog(&catalog::values(price_research, discounts));
-        imported::update_prices(price_research, discounts);
+        publish_catalog(price_research, discounts);
+        imported::update_prices(price_research);
     }
     let completed = construction::completed(client);
     // Age, selected kind, HP, max HP, construction, farm food,
     // research availability, build availability and viewport foundations.
-    let mut v = vec![0.0; 6 + Tech::ALL.len()];
+    let mut v = vec![0.0; 6 + Tech::CODE_COUNT];
     v[1] = -1.0;
     v[4] = 1000.0;
     v[5] = -1.0;
@@ -109,12 +120,12 @@ pub(super) fn update(client: &Client, scale: f64) {
             .filter(|site| site.player == owner(client))
             .flat_map(|site| site.queued_technologies())
             .fold(0, |mask, tech| mask | tech.bit());
-        for (i, r) in building_ui::content::menu_rules().techs.iter().enumerate() {
+        for r in &building_ui::content::menu_rules().techs {
             if r.building != b.kind as u8 {
                 continue;
             }
-            let duplicate = queued & (1 << i) != 0;
-            v[6 + i] =
+            let duplicate = queued & (1_u128 << r.tech) != 0;
+            v[6 + usize::from(r.tech)] =
                 availability::research(b, player, owner(client), completed, duplicate, r).number();
         }
     }
@@ -218,7 +229,7 @@ fn far_commerce_order(client: &mut Client, action: u32, code: usize, target: u32
     };
     let sequence = client.next_sequence;
     let message = if action == 12 {
-        let Some(&tech) = Tech::ALL.get(code) else {
+        let Some(tech) = tech_at(code) else {
             return;
         };
         if !usable(None) {
@@ -270,15 +281,24 @@ pub(in super::super) fn install(shared: Rc<RefCell<Client>>) -> Result<(), JsVal
             }
         },
     );
-    buildings_bind(callback.as_ref().unchecked_ref(), &catalog::values(0, &[]))?;
+    buildings_bind(
+        callback.as_ref().unchecked_ref(),
+        &catalog::values(0),
+        &catalog::research(0, &[]),
+    )?;
     imported::install_catalog();
     callback.forget();
     Ok(())
 }
 
+/// The technology a menu order names by its code.
+fn tech_at(code: usize) -> Option<Tech> {
+    u8::try_from(code).ok().and_then(Tech::from_code)
+}
+
 fn menu_order(client: &mut Client, action: u32, code: u32, target: u32, lots: u32) {
     let build_count = KINDS.len();
-    let research_end = build_count + Tech::ALL.len();
+    let research_end = build_count + Tech::CODE_COUNT;
     match (action, code) {
         (0, code) if (code as usize) < build_count => {
             construction::arm(client, KINDS[(code as usize + 1) % build_count]);
@@ -290,7 +310,6 @@ fn menu_order(client: &mut Client, action: u32, code: u32, target: u32, lots: u3
                 super::production::train(client, kind, lots == 5);
             }
         }
-        (26, _) if let Ok(code) = u8::try_from(code) => imported::research(client, code),
         (27, _)
             if let Some(kind) = u8::try_from(code).ok().and_then(BuildingKind::from_code)
                 && kind.is_imported() =>
@@ -355,7 +374,7 @@ fn menu_order(client: &mut Client, action: u32, code: u32, target: u32, lots: u3
 
 pub(in super::super) fn refresh_catalog() {
     catalog::refresh(&PRICE_RESEARCH, &PRICE_DISCOUNTS);
-    buildings_catalog(&catalog::values(0, &[]));
+    publish_catalog(0, &[]);
     imported::install_catalog();
 }
 
@@ -379,13 +398,18 @@ fn selected_building_order(client: &mut Client, action: u32, code: usize) {
     };
     let sequence = client.next_sequence;
     let build_count = KINDS.len();
-    let research_end = build_count + Tech::ALL.len();
+    let research_end = build_count + Tech::CODE_COUNT;
     let message = match (action, code) {
-        (0, i) if i < research_end => Message::ResearchOrder {
-            sequence,
-            building_id,
-            tech: Tech::ALL[i - build_count],
-        },
+        (0, i) if i < research_end => {
+            let Some(tech) = i.checked_sub(build_count).and_then(tech_at) else {
+                return;
+            };
+            Message::ResearchOrder {
+                sequence,
+                building_id,
+                tech,
+            }
+        }
         (0, i) if i == research_end => Message::CancelConstructionOrder {
             sequence,
             building_id,

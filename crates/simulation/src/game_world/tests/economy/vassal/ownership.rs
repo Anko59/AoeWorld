@@ -123,3 +123,23 @@ fn a_plain_owner_move_out_of_the_domain_is_not_recalled_by_the_vassal() {
         );
     }
 }
+
+#[test]
+fn a_loaded_vassal_leaves_the_soldier_his_owner_took_from_him() {
+    let (mut saved, v, _, taken) = soldier();
+    saved.issue_stop(PlayerId(0), taken).unwrap();
+    let free = saved
+        .spawn_kind(PlayerId(0), UnitKind::Knight, at(98, 102))
+        .unwrap();
+    saved
+        .issue_stance(PlayerId(0), &[free], CombatStance::NoAttack)
+        .unwrap();
+    let snapshot = saved.snapshot([0; 32]).unwrap();
+    let mut loaded = world();
+    loaded
+        .restore_snapshot(&snapshot, [0; 32], &|| false)
+        .unwrap();
+    advance(&mut loaded, 100);
+    assert_eq!(loaded.vassal_controller(free), Some(v), "he still recruits");
+    assert_eq!(loaded.vassal_controller(taken), None);
+}

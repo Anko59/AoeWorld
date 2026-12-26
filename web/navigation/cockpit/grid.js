@@ -9,7 +9,9 @@ export function iconGrid(label, cells, pick) {
   for (const cell of cells) {
     const button = document.createElement('button');
     button.type = 'button'; button.className = 'far-cell'; button.dataset.id = String(cell.id);
-    button.innerHTML = `${cell.art}<span class="far-cell-name">${cell.label}</span><small class="far-cell-note"></small>`;
+    button.innerHTML = `${cell.art}<span class="far-cell-name"></span><small class="far-cell-note"></small>`;
+    // Imported names come from the installation: text, never markup.
+    button.querySelector('.far-cell-name').textContent = cell.label;
     button.title = cell.label; button.setAttribute('aria-label', cell.label);
     button.addEventListener('click', () => { if (!button.disabled) pick(cell.id, button); });
     buttons.set(cell.id, button); grid.append(button);

@@ -261,6 +261,8 @@ pub(crate) fn run_summary(directory: &Path) -> Result<()> {
         stored.push(serde_json::from_slice(&fs::read(path)?)?);
     }
     stored.sort_by_key(|one| one.tick);
+    // The film job has its own copy of the map notes; every pull request restores what stays here.
+    let _ = fs::remove_file(directory.join(super::notes::FILE));
     let text = summary(&stored);
     print!("{text}");
     if let Some(path) = std::env::var_os("GITHUB_STEP_SUMMARY") {

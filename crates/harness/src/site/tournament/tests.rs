@@ -447,13 +447,14 @@ fn a_game_says_whether_there_was_water_to_cross_and_which_save_it_started_from()
 fn the_kinds_of_games_are_published_and_an_odd_one_costs_only_itself() {
     let dir = tempfile::tempdir().unwrap();
     tournament(dir.path());
-    let status = json!({"state": "running", "settings": [
+    let status = json!({"state": "running", "regraded": "2026-12-25T22:04:00Z", "settings": [
         {"setting": "ffa20-90", "realms": 20, "minutes": 90, "core_seconds": 762, "gain": null, "games": 97, "learned": true},
         {"setting": "duel", "realms": 2, "minutes": null, "core_seconds": 73, "games": 136, "learned": null, "from_save": 60},
         {"setting": "ffa50-90", "realms": "fifty"}, {"setting": "new"}, null]});
     fs::write(dir.path().join("status.json"), status.to_string()).unwrap();
     let published = serde_json::to_value(results(dir.path())).unwrap();
     assert_eq!(published["status"]["state"], "running");
+    assert_eq!(published["status"]["regraded"], "2026-12-25T22:04:00Z");
     let shown = json!([
         {"realms": 20, "minutes": 90.0, "core_seconds": 762.0, "games": 97, "learned": true, "from_save": false},
         {"realms": 2, "minutes": null, "core_seconds": 73.0, "games": 136, "learned": false, "from_save": true}]);
@@ -461,18 +462,21 @@ fn the_kinds_of_games_are_published_and_an_odd_one_costs_only_itself() {
 }
 
 #[test]
-fn a_trial_duel_is_listed_but_counts_for_nothing() {
+fn a_trial_duel_is_listed_but_counts_for_nothing_and_a_practice_game_counts() {
     let dir = tempfile::tempdir().unwrap();
     tournament(dir.path());
     let mut trial = game("g1", &["strong", "child"], &[1, 2]);
     trial["purpose"] = json!("trial");
     let mut ranked = game("g2", &["strong", "child"], &[2, 1]);
     ranked["purpose"] = json!("league");
-    lines(dir.path(), "games.jsonl", &[trial, ranked]);
+    let mut practice = game("g3", &["strong", "old"], &[1, 2]);
+    practice["purpose"] = json!("practice");
+    lines(dir.path(), "games.jsonl", &[trial, ranked, practice]);
     let all = results(dir.path());
-    assert_eq!((all.games_played, all.ranked_games), (2, 1));
+    assert_eq!((all.games_played, all.ranked_games), (3, 2));
     let strong = all.ais.iter().find(|ai| ai.id == "strong").unwrap();
-    assert_eq!((strong.against[0].games, strong.against[0].ahead), (1, 0));
+    let child = strong.against.iter().find(|row| row.id == "child").unwrap();
+    assert_eq!((child.games, child.ahead), (1, 0));
     let shown = all.games.iter().find(|g| g.id == "g1").unwrap();
     assert_eq!(shown.notable, None);
 }
