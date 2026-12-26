@@ -1,5 +1,6 @@
 //! Sparse mutation journals. Immutable access never marks a unit; mutable
 //! access conservatively marks it, including orders between simulation ticks.
+pub(crate) mod memory;
 use super::{GameWorld, IdMap, IdTree, StoredUnit};
 use aoe_core::{EntityId, PlayerId};
 use std::collections::BTreeMap;

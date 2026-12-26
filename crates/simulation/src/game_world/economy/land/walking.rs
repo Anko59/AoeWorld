@@ -57,7 +57,7 @@ impl GameWorld {
         let blocked = &self.economy.blocked_tiles;
         let buildings = field::tiles(bounds).filter(|tile| blocked.contains(tile));
         let terrain = field::TerrainKey::new(self, player, origin, bounds).with_barriers(buildings);
-        Field::new(self, terrain).map(RouteGuide)
+        Field::new(self, terrain).map(Field::into_guide)
     }
 }
 
@@ -440,3 +440,24 @@ impl GameWorld {
 
 #[cfg(test)]
 mod tests;
+
+impl ZoneCache {
+    pub(crate) fn storage_bytes(&self, out: &mut BTreeMap<&'static str, usize>) {
+        let (stewards, first) = self.stewards.storage_bytes();
+        let (vassals, second) = self.vassals.storage_bytes();
+        out.insert("steward_fields", stewards);
+        out.insert("vassal_fields", vassals);
+        out.insert("office_claims", first + second);
+        let ground = self
+            .ground
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .storage_bytes();
+        let patches = self
+            .patches
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .storage_bytes();
+        out.insert("office_terrain", ground + patches);
+    }
+}

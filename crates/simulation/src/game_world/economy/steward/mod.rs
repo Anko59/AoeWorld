@@ -408,3 +408,20 @@ impl GameWorld {
         self.economy.stewards.work
     }
 }
+
+impl Home {
+    /// Walking fields are shared with the zone cache, which counts them once.
+    pub(crate) fn storage_bytes(&self) -> usize {
+        use crate::game_world::changes::memory::{tree, vector};
+        vector(&self.rivals)
+            + (self.workers.len() + self.members.len()) * size_of::<EntityId>()
+            + tree(&self.unemployed)
+            + tree(&self.assigned_at)
+            + tree(&self.repair_sites)
+            + tree(&self.held_jobs)
+            + tree(&self.stalls)
+            + self.resources.storage_bytes()
+            + self.regions.as_ref().map_or(0, |r| r.storage_bytes())
+            + self.owned.storage_bytes()
+    }
+}

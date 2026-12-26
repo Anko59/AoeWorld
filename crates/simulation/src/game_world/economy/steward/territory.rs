@@ -403,3 +403,16 @@ impl GameWorld {
         true
     }
 }
+
+impl Regions {
+    pub(super) fn storage_bytes(&self) -> usize {
+        self.labels.storage_bytes()
+    }
+}
+
+impl Owned {
+    pub(super) fn storage_bytes(&self) -> usize {
+        let map = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        crate::game_world::changes::memory::hash(&map)
+    }
+}

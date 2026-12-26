@@ -322,3 +322,52 @@ impl PlayerVision {
         }
     }
 }
+
+impl super::Vision {
+    pub(crate) fn storage_bytes(&self, out: &mut BTreeMap<&'static str, usize>) {
+        use crate::game_world::changes::memory::{deque, hash, tree, vector};
+        let mut visible = 0;
+        let mut explored = 0;
+        let mut remembered = 0;
+        let mut resources = 0;
+        let mut overview = 0;
+        for player in self.players.values() {
+            visible += hash(&player.visible) + player.scouts.storage_bytes();
+            for chunk in player.visible.values() {
+                visible += std::mem::size_of_val(chunk.counts.as_ref())
+                    + chunk.excess.as_deref().map_or(0, std::mem::size_of_val);
+            }
+            explored +=
+                hash(&player.explored) + hash(&player.fog_stamps) + hash(&player.explored_stamps);
+            let rows = &player.overview.rows;
+            overview += vector(rows)
+                + rows
+                    .iter()
+                    .flatten()
+                    .map(|r| std::mem::size_of_val(r.counts.as_ref()))
+                    .sum::<usize>();
+            resources += tree(&player.resources);
+            remembered += tree(&player.remembered)
+                + player.remembered.len() * size_of::<crate::GameBuilding>()
+                + tree(&player.ghost_sites)
+                + hash(&player.ghost_tiles)
+                + player.ghost_tiles.values().map(vector).sum::<usize>()
+                + deque(&player.ghost_order);
+        }
+        out.insert("vision_visible", visible);
+        out.insert("vision_explored", explored);
+        out.insert("vision_overview", overview);
+        out.insert("remembered_buildings", remembered);
+        out.insert("remembered_resources", resources);
+        out.insert(
+            "vision_index",
+            self.observers.storage_bytes()
+                + tree(&self.players)
+                + hash(&self.building_at_tile)
+                + self.building_watchers.storage_bytes()
+                + self.building_cells.storage_bytes()
+                + self.building_chunks.storage_bytes()
+                + tree(&self.private_foundations),
+        );
+    }
+}

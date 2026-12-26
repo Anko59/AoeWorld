@@ -8,6 +8,7 @@ use grid::Grid;
 use std::hash::Hasher;
 
 mod grid;
+mod memory;
 mod neighborhood;
 mod stamps;
 pub(crate) use neighborhood::Neighborhood;

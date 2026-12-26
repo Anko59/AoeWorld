@@ -71,3 +71,11 @@ impl Labels {
 
 #[cfg(test)]
 mod tests;
+
+impl Labels {
+    pub(super) fn storage_bytes(&self) -> usize {
+        std::mem::size_of_val(&*self.codes)
+            + std::mem::size_of_val(&*self.masks)
+            + std::mem::size_of_val(&*self.mixed)
+    }
+}

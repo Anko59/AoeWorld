@@ -4,6 +4,8 @@ use crate::{GameWorld, Terrain};
 use aoe_core::{PlayerId, TileCoord, TileRect};
 use aoe_map::{CHUNK_TILES, MapRegionGround};
 
+mod masks;
+use masks::Masks;
 #[path = "repair.rs"]
 mod repair;
 
@@ -136,7 +138,7 @@ pub(super) struct Field {
     pub(super) terrain: TerrainKey,
     center: TileCoord,
     // Uniform terrain without barriers needs neither raster.
-    ground: Option<Vec<Option<u8>>>,
+    ground: Option<Masks>,
     costs: Option<Vec<u16>>,
 }
 
@@ -154,6 +156,14 @@ impl Field {
 
     pub(super) fn new(world: &GameWorld, terrain: TerrainKey) -> Option<Self> {
         Self::build(world, terrain, None)
+    }
+
+    /// A finished guide only answers cost queries. It never needs the
+    /// movement masks or barriers used for a later office repair.
+    pub(super) fn into_guide(mut self) -> super::RouteGuide {
+        self.ground = None;
+        self.terrain.barriers = Box::default();
+        super::RouteGuide(self)
     }
 
     /// The field for `terrain`, repaired from `old` over the same box where
@@ -217,6 +227,7 @@ impl Field {
             }
         };
         field.clip(&mut ground, overlay);
+        let ground = Masks::pack(ground);
         let previous = old.filter(|old| {
             old.terrain.origin == field.terrain.origin && old.terrain.bounds == bounds
         });
@@ -264,13 +275,13 @@ impl Field {
         }
     }
 
-    fn walk_costs(&self, ground: &[Option<u8>]) -> Vec<u16> {
-        let mut costs = vec![u16::MAX; ground.len()];
+    fn walk_costs(&self, ground: &Masks) -> Vec<u16> {
+        let mut costs = vec![u16::MAX; ground.steps.len()];
         let mut wave = vec![Vec::new(); usize::from(REACH) + 1];
         let bounds = self.terrain.bounds;
         let origin = self.terrain.origin;
         for seed in super::super::super::placement::perimeter(origin) {
-            if bounds.contains(seed) && ground[self.index(seed)].is_some() {
+            if bounds.contains(seed) && ground.get(self.index(seed)).is_some() {
                 let cost = self.straight_cost(seed);
                 let slot = self.index(seed);
                 costs[slot] = cost;
@@ -299,14 +310,14 @@ impl Field {
     }
 
     /// Spreads the costs queued in `wave` (one list per cost) over `ground`.
-    fn relax(&self, ground: &[Option<u8>], costs: &mut [u16], mut wave: Vec<Vec<usize>>) {
+    fn relax(&self, ground: &Masks, costs: &mut [u16], mut wave: Vec<Vec<usize>>) {
         let steps = self.steps();
         for distance in 0..=REACH {
             for from in std::mem::take(&mut wave[usize::from(distance)]) {
                 if costs[from] != distance {
                     continue;
                 }
-                let mut mask = ground[from].unwrap_or(0);
+                let mut mask = ground.steps[from];
                 while mask != 0 {
                     let bit = mask.trailing_zeros() as usize;
                     mask &= mask - 1;
@@ -382,7 +393,7 @@ impl Field {
             );
             (cost <= REACH).then_some(cost)
         };
-        let step = |field: &Self, slot: usize| field.ground.as_ref().map(|ground| ground[slot]);
+        let step = |field: &Self, slot: usize| field.ground.as_ref().map(|ground| ground.get(slot));
         let width = self.terrain.bounds.width() as usize;
         let slots = width * self.terrain.bounds.height() as usize;
         let mut span: Option<(usize, usize, usize, usize)> = None;
@@ -404,11 +415,10 @@ impl Field {
     }
 
     /// Heap bytes of the ground and cost grids this field holds.
-    #[cfg(test)]
     pub(super) fn grid_bytes(&self) -> usize {
-        self.ground
-            .as_ref()
-            .map_or(0, |g| g.len() * size_of::<Option<u8>>())
+        let barriers = std::mem::size_of_val(&*self.terrain.barriers);
+        barriers
+            + self.ground.as_ref().map_or(0, Masks::storage_bytes)
             + self
                 .costs
                 .as_ref()
@@ -423,10 +433,10 @@ impl Field {
     /// Region labels of the tiles `owned` (row by row over the box).
     pub(super) fn regions(&self, owned: impl FnOnce() -> Vec<bool>) -> Option<Vec<u32>> {
         let ground = self.ground.as_ref()?;
-        let steps = ground
-            .iter()
-            .zip(owned())
-            .map(|(&mask, mine)| mask.filter(|_| mine))
+        let steps = owned()
+            .into_iter()
+            .enumerate()
+            .map(|(slot, mine)| if mine { ground.get(slot) } else { None })
             .collect::<Vec<_>>();
         Some(aoe_map::clipped_region_labels(
             self.terrain.bounds.width() as usize,

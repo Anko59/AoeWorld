@@ -73,3 +73,43 @@ fn a_field_patched_as_ground_is_explored_matches_a_whole_build() {
         field = patched;
     }
 }
+
+#[test]
+fn a_finished_guide_keeps_only_costs_even_with_barriers() {
+    let world = GameWorld::new(WorldConfig::new(128, 128, Seed(7)).unwrap()).unwrap();
+    let bounds = TileRect::from_xywh(9, 17, 72, 81);
+    let origin = TileRect::from_xywh(48, 48, 3, 3);
+    let wall = TileCoord::new(44, 44);
+    let key = TerrainKey::new(&world, PlayerId(0), origin, bounds).with_barriers([wall]);
+    let field = Field::new(&world, key).unwrap();
+    let before: Vec<_> = tiles(bounds).map(|t| field.cost(t)).collect();
+    let guide = field.into_guide();
+    assert!(guide.0.ground.is_none());
+    assert!(guide.0.terrain.barriers.is_empty());
+    assert!(guide.0.costs.is_some());
+    assert!(tiles(bounds).map(|t| guide.cost(t)).eq(before));
+}
+
+#[test]
+fn office_ground_round_trips_every_step_mask_including_isolated_seeds() {
+    let cells: Vec<_> = (0..=u8::MAX)
+        .map(Some)
+        .chain([None, Some(0), None])
+        .collect();
+    let mut masks = Masks::pack(cells.clone());
+    assert!((0..cells.len()).map(|slot| masks.get(slot)).eq(cells));
+    assert_eq!(masks.storage_bytes(), 259 + 5 * size_of::<u64>());
+    let before = masks.clone();
+    for (slot, cell) in [
+        (0, None),
+        (64, Some(0)),
+        (256, Some(0)),
+        (257, Some(1)),
+        (258, Some(255)),
+    ] {
+        masks.set(slot, cell);
+        assert_eq!(masks.get(slot), cell);
+    }
+    assert!(masks.changes(&before).eq([0, 64, 256, 257, 258]));
+    assert!(before.changes(&before).next().is_none());
+}

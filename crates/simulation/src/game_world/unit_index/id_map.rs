@@ -382,3 +382,25 @@ impl<V> IdMap<V> {
         self.extend(std::mem::take(other));
     }
 }
+
+impl<V> IdMap<V> {
+    /// Empty pages can still have spare item capacity after removals.
+    pub(crate) fn storage_bytes(&self) -> usize {
+        use crate::game_world::changes::memory::{tree, vector};
+        vector(&self.blocks)
+            + tree(&self.high)
+            + self
+                .blocks
+                .iter()
+                .flatten()
+                .map(|block| {
+                    size_of::<Block<V>>()
+                        + block
+                            .pages
+                            .iter()
+                            .map(|page| vector(&page.items))
+                            .sum::<usize>()
+                })
+                .sum::<usize>()
+    }
+}

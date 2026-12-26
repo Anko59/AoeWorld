@@ -1,0 +1,144 @@
+//! On-demand storage census for a running match. Capacities count backing
+//! storage, including empty slots. For trees count live keys and values only.
+//! Excludes allocator overhead, temporary work, and shared map caches the
+//! host reports separately. No gameplay or publication pass calls this.
+use super::{BTreeMap, GameWorld, StoredUnit};
+use std::collections::{HashMap, VecDeque};
+
+pub(crate) fn vector<T>(items: &Vec<T>) -> usize {
+    items.capacity() * size_of::<T>()
+}
+
+pub(crate) fn deque<T>(items: &VecDeque<T>) -> usize {
+    items.capacity() * size_of::<T>()
+}
+
+pub(crate) fn hash<K, V, S>(items: &HashMap<K, V, S>) -> usize {
+    items.capacity() * size_of::<(K, V)>()
+}
+
+pub(crate) fn tree<K, V>(items: &BTreeMap<K, V>) -> usize {
+    items.len() * (size_of::<K>() + size_of::<V>())
+}
+
+impl GameWorld {
+    /// Estimated retained bytes by owner. An explicit admin sample walks
+    /// the world once to count variable-length routes and building queues.
+    pub fn retained_memory_bytes(&self) -> BTreeMap<&'static str, usize> {
+        let mut bytes = BTreeMap::new();
+        let units = &self.units;
+        let dirty = &units.dirty;
+        bytes.insert(
+            "unit_slots",
+            units.values.capacity() * size_of::<StoredUnit>(),
+        );
+        bytes.insert(
+            "unit_owners",
+            tree(&units.owned) + units.owned.values().map(tree).sum::<usize>(),
+        );
+        bytes.insert(
+            "unit_changes",
+            vector(&self.unit_changes)
+                + vector(&dirty.ids)
+                + vector(&dirty.words)
+                + vector(&dirty.touched_words),
+        );
+        bytes.insert(
+            "unit_index",
+            self.lookup.storage_bytes() + self.chunks.storage_bytes(),
+        );
+        bytes.insert("collisions", self.collisions.storage_bytes());
+        let scratch = &self.movement_scratch;
+        bytes.insert(
+            "movement_scratch",
+            vector(&scratch.movers)
+                + vector(&scratch.still_moving)
+                + vector(&scratch.proposals)
+                + vector(&scratch.paces),
+        );
+        bytes.insert("clearance", self.clearance.storage_bytes());
+        bytes.insert("land_samples", self.economy.land_samples.storage_bytes());
+
+        let mut waypoints = 0;
+        let mut planners = 0;
+        for unit in units.values.iter() {
+            waypoints += deque(&unit.route);
+            // The boxes themselves. Search frontiers inside them vary over
+            // a tick and are deliberately outside this lower bound.
+            if let Some(plan) = unit.planner.as_deref() {
+                planners += std::mem::size_of_val(plan);
+            }
+            if let Some(work) = unit.lookahead_work.as_deref() {
+                planners += std::mem::size_of_val(work);
+            }
+        }
+        bytes.insert("unit_waypoints", waypoints);
+        bytes.insert("planner_boxes", planners);
+        bytes.insert(
+            "route_orders",
+            self.restored_routes.storage_bytes() + self.move_queues.storage_bytes(),
+        );
+
+        let e = &self.economy;
+        bytes.insert("buildings", e.buildings.storage_bytes());
+        bytes.insert(
+            "building_contents",
+            e.buildings
+                .values()
+                .map(|b| deque(&b.production_queue) + vector(&b.garrison))
+                .sum(),
+        );
+        bytes.insert(
+            "building_index",
+            e.blocked_tiles.storage_bytes()
+                + tree(&e.dropoffs)
+                + e.dropoffs.values().map(vector).sum::<usize>()
+                + tree(&e.gate_tiles),
+        );
+        bytes.insert(
+            "economy_orders",
+            e.farm_production.storage_bytes()
+                + e.garrison_orders.storage_bytes()
+                + e.garrison_stewards.storage_bytes()
+                + e.garrison_reservations.storage_bytes()
+                + e.shelter_intents.storage_bytes()
+                + e.ejections.storage_bytes()
+                + e.transport_journeys.storage_bytes()
+                + e.embarked.storage_bytes()
+                + e.scouts.storage_bytes()
+                + e.trade.storage_bytes(),
+        );
+
+        let c = &self.combat;
+        bytes.insert(
+            "combat_orders",
+            vector(&c.hp_quarters)
+                + c.tower_targets.storage_bytes()
+                + c.target_rounds.storage_bytes()
+                + c.tower_ready.storage_bytes()
+                + c.trebuchets_transforming.storage_bytes()
+                + c.patrols.storage_bytes()
+                + c.resuming.storage_bytes()
+                + c.prefetched.storage_bytes()
+                + c.crowds.storage_bytes()
+                + c.sealed.storage_bytes()
+                + tree(&c.projectiles),
+        );
+        bytes.insert("combat_records", c.records.storage_bytes());
+        bytes.insert(
+            "statistics",
+            self.statistics.as_ref().map_or(0, |s| s.storage_bytes()),
+        );
+        self.vision.storage_bytes(&mut bytes);
+        e.walking.storage_bytes(&mut bytes);
+        bytes.insert(
+            "steward_homes",
+            e.steward_homes.storage_bytes()
+                + e.steward_homes
+                    .values()
+                    .map(|h| h.storage_bytes())
+                    .sum::<usize>(),
+        );
+        bytes
+    }
+}

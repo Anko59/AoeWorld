@@ -475,3 +475,12 @@ fn block_offset(index: usize) -> (i32, i32) {
         _ => (-r, r - at),
     }
 }
+
+impl Search {
+    pub(super) fn storage_bytes(&self) -> usize {
+        use crate::game_world::changes::memory::{tree, vector};
+        vector(&self.local_trees)
+            + self.candidates.iter().map(vector).sum::<usize>()
+            + tree(&self.refused)
+    }
+}

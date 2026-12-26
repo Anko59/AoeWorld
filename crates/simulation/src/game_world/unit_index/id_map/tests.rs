@@ -123,3 +123,16 @@ fn parallel_filter_preserves_id_order_across_empty_pages_and_herd_animals() {
         .collect::<Vec<_>>();
     assert_eq!(map.par_filter_map(keep), expected);
 }
+
+#[test]
+fn the_storage_census_includes_empty_allocated_pages_and_sparse_high_ids() {
+    let mut ids = IdMap::new();
+    assert_eq!(ids.storage_bytes(), 0);
+    ids.insert(EntityId(83), [0u64; 16]);
+    let allocated = ids.storage_bytes();
+    assert!(allocated >= size_of::<super::Block<[u64; 16]>>() + 128);
+    ids.remove(&EntityId(83));
+    assert_eq!(ids.storage_bytes(), allocated);
+    ids.insert(EntityId(HIGH), [0u64; 16]);
+    assert!(ids.storage_bytes() >= allocated + 128);
+}

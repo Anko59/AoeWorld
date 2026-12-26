@@ -79,3 +79,10 @@ impl Index<&EntityId> for UnitIndex {
         &self.slots[id.0 as usize]
     }
 }
+
+impl UnitIndex {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        use super::changes::memory::vector;
+        vector(&self.slots) + vector(&self.owners)
+    }
+}
