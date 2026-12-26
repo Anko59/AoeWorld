@@ -181,3 +181,20 @@ fn border_tiles(province: &aoe_map::Province, across: i32) -> Vec<TileCoord> {
     }
     tiles
 }
+
+impl Provinces {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        use crate::game_world::changes::memory::{tree, vector};
+        tree(&self.chunks)
+            + self.chunks.values().map(vector).sum::<usize>()
+            + tree(&self.seats)
+            + tree(&self.settlements)
+            + self
+                .settlements
+                .values()
+                .map(|s| vector(&s.centres) + vector(&s.borders))
+                .sum::<usize>()
+            + tree(&self.crossings)
+            + self.crossings.values().map(vector).sum::<usize>()
+    }
+}

@@ -110,6 +110,12 @@ impl RegionGround for Ground<'_> {
             .is_some_and(|ground| ground.apart(from, to))
     }
 
+    fn on_deck(&self, tile: TileCoord) -> bool {
+        self.terrain
+            .as_ref()
+            .is_some_and(|ground| ground.on_deck(tile))
+    }
+
     fn gate_owner(&self, gate: u32) -> u32 {
         self.world
             .economy
@@ -335,6 +341,9 @@ impl GameWorld {
     ) -> aoe_map::RegionReachability {
         self.with_regions(bucket, |regions, ground| {
             let player = u32::from(player.0);
+            if regions.walk_refused(player, from, to, self.tick.0) {
+                return aoe_map::RegionReachability::Unreachable;
+            }
             if regions.short_walk_witness(ground, player, from, to) {
                 return aoe_map::RegionReachability::Connected;
             }

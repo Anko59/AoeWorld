@@ -7,6 +7,7 @@ use crate::game_world::{IdList, IdMap, IdTree};
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect};
 use std::collections::{BTreeMap, BTreeSet};
 mod blocked;
+mod buildings;
 mod census;
 mod income;
 mod land;
@@ -127,7 +128,7 @@ pub(crate) struct Economy {
     /// events that change them. Not hashed and not snapshotted.
     pub(crate) diffusion: crate::game_world::research::DiffusionCache,
     pub(crate) income: BTreeMap<PlayerId, income::Income>,
-    pub(crate) buildings: IdMap<GameBuilding>,
+    pub(crate) buildings: buildings::Buildings,
     pub(crate) farm_production: IdMap<farm::FarmProduction>,
     // Derived ordered worksets; building queues remain the canonical state.
     pub(crate) queues: super::training::timers::QueueTimers,

@@ -3,11 +3,14 @@ import { test } from "../../../server.js";
 
 const TILES = 512;
 const STRIDE = 130;
+const LAND = 66;
 
-// A map of open grass: a wood west of tile 300, a lake south of tile 300, and
-// the same counted per sample as the server does.
+// A map of open grass: a wood west of tile 300, a lake south of tile 300, bare
+// soil east of tile 320, and the same counted per sample as the server does.
+// Squares of up to four tiles a sample tell the kind of open land.
 function counted(level: number, x: number, y: number): Buffer {
-  const bytes = Buffer.alloc(STRIDE * STRIDE * 3);
+  const land = level <= 2 ? LAND * LAND : 0;
+  const bytes = Buffer.alloc(STRIDE * STRIDE * 3 + land);
   const size = 2 ** level;
   for (let at = 0; at < STRIDE * STRIDE; at++) {
     const tx = (x * 128 - 1 + (at % STRIDE)) * size;
@@ -15,6 +18,13 @@ function counted(level: number, x: number, y: number): Buffer {
     if (tx < 0 || ty < 0 || tx >= TILES || ty >= TILES) bytes[at] = 255;
     else if (ty >= 300) bytes[STRIDE * STRIDE + at] = (1 << 6) | 63;
     else if (tx < 300) bytes[at] = 254;
+  }
+  for (let at = 0; at < land; at++) {
+    const tx = (x * 128 + 2 * (at % LAND) - 1) * size;
+    const ty = (y * 128 + 2 * Math.floor(at / LAND) - 1) * size;
+    const open = tx >= 300 && ty >= 0 && ty < 300 && tx < TILES;
+    // The raster's grass and soil, each plus one.
+    if (open) bytes[STRIDE * STRIDE * 3 + at] = tx >= 320 ? 4 : 1;
   }
   return bytes;
 }
@@ -107,20 +117,45 @@ test("the far view's ground gains detail step by step, and a felled wood shows a
       const colours = {
         wood: near.colour(292, 285),
         grass: near.colour(308, 285),
+        soil: near.colour(330, 285),
         lake: near.colour(300, 306),
       };
       const felled: number[] = [];
       for (let y = 270; y < 300; y++)
         for (let x = 280; x < 300; x++) felled.push(x, y);
-      ground.felled(new Int32Array(felled), new Int32Array());
+      const none = new Int32Array();
+      ground.felled(new Int32Array(felled), none);
       const cleared = (await look(0.12, [300, 290], 2600)).colour(292, 285);
-      const far = await look(0.02, [256, 256], 1200);
+      const afar = await look(0.02, [256, 256], 1200);
+      // Read now: the next look draws over this picture.
+      const far = {
+        wood: afar.colour(200, 200),
+        cleared: afar.colour(290, 284),
+      };
+      const wide = await look(0.005, [256, 256], 1200);
+      const wideSoil = wide.colour(420, 150);
+      // Trees the match placed on the soil, then one half of them felled.
+      const planted: number[] = [];
+      for (let y = 276; y < 296; y++)
+        for (let x = 324; x < 348; x++) planted.push(x, y);
+      ground.felled(none, none, new Int32Array(planted), none);
+      const placed = (await look(0.12, [300, 290], 2600)).colour(330, 285);
+      const half = planted.filter((_, i) => (planted[i - (i % 2)] ?? 0) < 336);
+      ground.felled(new Int32Array(half), none, none, none);
+      const chopped = await look(0.12, [300, 290], 2600);
+      const trees = {
+        placed,
+        felled: chopped.colour(330, 285),
+        standing: chopped.colour(342, 285),
+      };
       return {
         steps,
         whole,
         colours,
         cleared,
-        far: { wood: far.colour(200, 200), cleared: far.colour(290, 284) },
+        far,
+        wideSoil,
+        trees,
         drawn: near.drawn,
         based: near.based,
       };
@@ -143,13 +178,25 @@ test("the far view's ground gains detail step by step, and a felled wood shows a
   expect(seen.steps.at(-1)).toEqual({ step: 5, share: 1 });
   expect(seen.drawn).toBeGreaterThan(0);
   expect(seen.based, "painted squares replace the coarse raster").toBe(0);
-  const { wood, grass, lake } = seen.colours;
+  const { wood, grass, lake, soil } = seen.colours;
   expect(wood.g, "a wood is darker than grass").toBeLessThan(grass.g - 30);
   expect(lake.b, "a lake is blue").toBeGreaterThan(lake.r + 40);
-  // Felled: brighter and redder than the wood, redder than grass.
-  expect(seen.cleared.r).toBeGreaterThan(wood.r + 50);
-  expect(seen.cleared.r).toBeGreaterThan(grass.r + 10);
-  expect(seen.far.cleared.r).toBeGreaterThan(seen.far.wood.r + 50);
+  // The raster knows one kind of land for a quarter of this map.
+  expect(soil.r, "a patch of bare soil shows").toBeGreaterThan(grass.r + 15);
+  // The raster's grass has a red of 124.
+  expect(seen.wideSoil.r, "from farther away too").toBeGreaterThan(139);
+  const { placed, felled, standing } = seen.trees;
+  expect(placed.r, "a placed wood stands on it").toBeLessThan(soil.r - 50);
+  expect(felled.r, "and shows once felled").toBeGreaterThan(placed.r + 40);
+  expect(standing.r).toBeLessThan(soil.r - 50);
+  // Felled: brown forest floor, where wood and grass are green, and darker
+  // than bare soil.
+  const brown = ({ r, g }: { r: number; g: number }) => r - g;
+  expect(brown(seen.cleared)).toBeGreaterThan(brown(wood) + 30);
+  expect(brown(seen.cleared)).toBeGreaterThan(brown(grass) + 30);
+  expect(seen.cleared.g).toBeLessThan(grass.g - 30);
+  expect(seen.cleared.r).toBeLessThan(soil.r - 15);
+  expect(brown(seen.far.cleared)).toBeGreaterThan(brown(seen.far.wood) + 30);
   expect(new Set(asked).size, "each square is asked for once").toBe(
     asked.length,
   );
@@ -182,7 +229,12 @@ test("the ground of a map that is not square takes its colours from its own rows
         data: new Uint8Array(stride * stride * 3),
       };
       const none = new Uint16Array(stride * stride);
-      const canvas = g.paintSquare(square, land, none) as HTMLCanvasElement;
+      const canvas = g.paintSquare(
+        square,
+        land,
+        none,
+        none,
+      ) as HTMLCanvasElement;
       const context = canvas.getContext("2d");
       if (!context) throw new Error("no context");
       const pixel = context.getImageData(26, Math.floor(tile / 4) + 1, 1, 1);
@@ -198,4 +250,96 @@ test("the ground of a map that is not square takes its colours from its own rows
   expect(colours.grass).not.toEqual(colours.sand);
   expect(colours.north).toEqual(colours.grass);
   expect(colours.south).toEqual(colours.sand);
+});
+
+test("a pan over the ground shows the same as arriving there, squares that load meanwhile included", async ({
+  page,
+}) => {
+  await page.route("**/ground-test", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<canvas id="scene" style="width:1280px;height:720px"></canvas>`,
+    }),
+  );
+  await page.route("**/maps/test/ground/**", (route) => {
+    const parts = new URL(route.request().url()).pathname.split("/");
+    const [level = 0, x = 0, y = 0] = parts.slice(-3).map(Number);
+    return route.fulfill({
+      contentType: "application/octet-stream",
+      body: counted(level, x, y),
+    });
+  });
+  await page.goto("/ground-test");
+  const seen = await page.evaluate(async (tiles) => {
+    const land = "/navigation/landscape/ground/index.js";
+    const { initGround } = await import(land);
+    const module = "/navigation/landscape/layout/picture.js";
+    const { createPicture } = await import(module);
+    const [width, height, zoom] = [640, 360, 0.12];
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    if (!context) throw new Error("no context");
+    const ground = initGround();
+    ground.reset("test");
+    ground.raster({ samples: 4, cells: new Uint8Array(16).fill(0x80) });
+    const picture = createPicture(128);
+    let area = 0;
+    const paint = (
+      to: CanvasRenderingContext2D,
+      matrix: DOMMatrix,
+      [x0 = 0, y0 = 0, x1 = 0, y1 = 0]: number[],
+    ) => {
+      area += (x1 - x0) * (y1 - y0);
+      to.save();
+      to.setTransform(matrix);
+      const across = ((x0 + x1) / 2 - matrix.e) / (64 * zoom);
+      const down = ((y0 + y1) / 2 - matrix.f) / (32 * zoom);
+      const at = [(down + across) / 2, (down - across) / 2];
+      ground.draw(to, [tiles, tiles, ...at, x1 - x0, y1 - y0, zoom, 1], () => {
+        to.fillStyle = "#383e3c";
+        to.fillRect(0, 0, tiles, tiles);
+      });
+      to.restore();
+    };
+    const show = (kept: typeof picture, x: number, y: number) => {
+      ground.prepare(
+        [tiles, tiles, x, y, width, height, zoom, 1],
+        performance.now(),
+      );
+      const [a, b] = [64 * zoom, 32 * zoom];
+      const e = Math.round(width / 2 - (x - y) * a);
+      const f = Math.round(height / 2 - (x + y) * b);
+      kept.spoil(ground.changes());
+      context.clearRect(0, 0, width, height);
+      kept.draw(context, new DOMMatrix([a, b, -a, b, e, f]), 1, paint);
+    };
+    const wait = (ms: number) =>
+      new Promise((resolve) => setTimeout(resolve, ms));
+    // From one corner of the map to the wood and the lake, loading on the way.
+    for (let at = 0; at <= 100; at++) {
+      show(picture, 200 + at, 200 + at);
+      await wait(10);
+    }
+    let quiet = 0;
+    for (let i = 0; i < 500 && quiet < 20; i++) {
+      area = 0;
+      show(picture, 300, 300);
+      quiet = area ? 0 : quiet + 1;
+      await wait(20);
+    }
+    const read = () => context.getImageData(0, 0, width, height).data;
+    const kept = read();
+    show(createPicture(128), 300, 300);
+    const fresh = read();
+    let wrong = 0;
+    for (let i = 0; i < kept.length; i++)
+      if (Math.abs((kept[i] ?? 0) - (fresh[i] ?? 0)) > 8) wrong++;
+    const colours = new Set(new Uint32Array(kept.buffer)).size;
+    return { quiet, wrong, colours };
+  }, TILES);
+  expect(seen.quiet, "a still view paints nothing").toBe(20);
+  expect(seen.wrong).toBe(0);
+  expect(seen.colours, "wood, grass and lake show").toBeGreaterThan(20);
 });

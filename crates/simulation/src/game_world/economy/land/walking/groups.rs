@@ -1,13 +1,12 @@
 //! Source membership and refresh phases for one branch of management.
 use super::Walking;
-use crate::game_world::IdMap;
 use crate::{GameWorld, OfficeZone, OfficeZoneChunk};
 use aoe_core::{EntityId, PlayerId, REFERENCE_HZ, TileCoord, TileRect};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
 type Key = (u32, PlayerId);
-type Shapes = IdMap<Arc<[OfficeZoneChunk]>>;
+type Shapes = BTreeMap<EntityId, Arc<[OfficeZoneChunk]>>;
 
 /// Game seconds between two looks at one player's zones. Any felled tree on
 /// the map makes every zone stale, so on the owner's Anatolia 4 (99 AIs) each
@@ -30,7 +29,7 @@ pub(crate) struct Groups(BTreeMap<Key, Group>);
 
 #[derive(Debug, Default)]
 struct Group {
-    sources: IdMap<TileRect>,
+    sources: BTreeMap<EntityId, TileRect>,
     walking: Option<Arc<Walking>>,
     /// Only groups rendered by a browser allocate a shape cache.
     shapes: OnceLock<Box<Mutex<Shapes>>>,
@@ -110,7 +109,7 @@ impl Groups {
             let lock = || held.lock().unwrap_or_else(|error| error.into_inner());
             let missing: Vec<(EntityId, usize)> = {
                 let shapes = lock();
-                let new = group.sources.keys().filter(|id| !shapes.contains_key(id));
+                let new = group.sources.keys().filter(|&id| !shapes.contains_key(id));
                 new.filter_map(|&id| Some((id, walking.index(id)?)))
                     .collect()
             };
@@ -257,5 +256,44 @@ impl Groups {
             group.walking = Some(walking);
             group.membership_changed = false;
         }
+    }
+}
+
+impl Groups {
+    pub(super) fn storage_bytes(
+        &self,
+        geography: &mut super::patches::memory::Geography,
+    ) -> (usize, usize) {
+        use crate::game_world::changes::memory::{tree, vector};
+        let mut grids = 0;
+        let mut index = tree(&self.0);
+        for group in self.0.values() {
+            index += tree(&group.sources);
+            if let Some(shapes) = group.shapes.get() {
+                let shapes = shapes.lock().unwrap_or_else(|e| e.into_inner());
+                index += tree(&shapes)
+                    + shapes
+                        .values()
+                        .map(|shape| std::mem::size_of_val(&**shape))
+                        .sum::<usize>();
+            }
+            let Some(walk) = group.walking.as_deref() else {
+                continue;
+            };
+            index += vector(&walk.fields)
+                + vector(&walk.sources)
+                + tree(&walk.nearby)
+                + walk.nearby.values().map(vector).sum::<usize>()
+                + walk.patch_owners.storage_bytes(geography);
+            for office in &walk.fields {
+                geography.claims(&office.active.claims);
+                grids += office.active.field.grid_bytes();
+                index += std::mem::size_of_val(&*office.active.claims);
+            }
+            if let Some(clearings) = walk.clearings.as_deref() {
+                index += tree(clearings);
+            }
+        }
+        (grids, index)
     }
 }

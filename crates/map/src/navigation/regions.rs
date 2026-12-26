@@ -90,6 +90,10 @@ pub trait RegionGround {
     fn apart(&self, _from: TileCoord, _to: TileCoord) -> bool {
         false
     }
+    /// A bridge deck joins lands and has none of its own.
+    fn on_deck(&self, _tile: TileCoord) -> bool {
+        false
+    }
     /// The owner may pass an unlocked gate even while it is closed.
     fn gate_owner(&self, gate: u32) -> u32;
     /// An unlocked open gate admits every player. Invalidate its tiles when this changes.

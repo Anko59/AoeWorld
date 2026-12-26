@@ -250,3 +250,16 @@ impl<'de> serde::Deserialize<'de> for IdTree {
         Vec::<EntityId>::deserialize(deserializer).map(|ids| ids.into_iter().collect())
     }
 }
+
+impl IdTree {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        self.0.storage_bytes()
+    }
+}
+
+impl IdList {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        use crate::game_world::changes::memory::vector;
+        vector(&self.0)
+    }
+}

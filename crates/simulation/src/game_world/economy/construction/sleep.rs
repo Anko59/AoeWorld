@@ -398,3 +398,17 @@ impl GameWorld {
         }
     }
 }
+
+impl ConstructionTimers {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        use crate::game_world::changes::memory::{hash, set};
+        self.clocks.storage_bytes()
+            + set(&self.due)
+            + hash(&self.tiles)
+            + self
+                .tiles
+                .values()
+                .map(IdList::storage_bytes)
+                .sum::<usize>()
+    }
+}

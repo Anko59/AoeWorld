@@ -1,8 +1,10 @@
 //! Steward land ownership follows walking costs. Water work keeps its own
 //! shoreline service area so a land barrier does not strand fishing boats.
+mod labels;
 use super::{Home, STEWARD_RULES};
 use crate::{GameWorld, UnitKind};
 use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, PlayerId, TileCoord, TileRect, WorldPosition};
+use labels::Labels;
 use std::sync::Arc;
 
 fn d2(a: WorldPosition, b: WorldPosition) -> i64 {
@@ -253,16 +255,23 @@ impl GameWorld {
 pub(super) struct Regions {
     bounds: TileRect,
     // Zero means closed or outside the walking zone.
-    labels: Vec<u32>,
+    labels: Labels,
 }
 
 impl Regions {
+    fn new((bounds, cells): (TileRect, Vec<u32>)) -> Self {
+        Self {
+            bounds,
+            labels: Labels::pack(&cells),
+        }
+    }
+
     fn label(&self, tile: TileCoord) -> u32 {
         if !self.bounds.contains(tile) {
             return 0;
         }
         let (x, y) = (tile.x - self.bounds.min.x, tile.y - self.bounds.min.y);
-        self.labels[(y * self.bounds.width() + x) as usize]
+        self.labels.get((y * self.bounds.width() + x) as usize)
     }
 
     fn label_near(&self, tile: TileCoord) -> u32 {
@@ -335,13 +344,11 @@ impl GameWorld {
             })
             .collect();
         crate::game_world::parallel::par_each_mut(&mut stale, |(id, zone, labels)| {
-            *labels = zone.regions(*id);
+            *labels = zone.regions(*id).map(Regions::new);
         });
         for (id, _, labels) in stale {
-            if let (Some(home), Some((bounds, labels))) =
-                (self.economy.steward_homes.get_mut(&id), labels)
-            {
-                home.regions = Some(Arc::new(Regions { bounds, labels }));
+            if let (Some(home), Some(regions)) = (self.economy.steward_homes.get_mut(&id), labels) {
+                home.regions = Some(Arc::new(regions));
             }
         }
     }
@@ -351,9 +358,9 @@ impl GameWorld {
             return;
         };
         if home.regions.is_none()
-            && let Some((bounds, labels)) = home.walking.as_ref().and_then(|zone| zone.regions(id))
+            && let Some(region) = home.walking.as_ref().and_then(|zone| zone.regions(id))
         {
-            home.regions = Some(Arc::new(Regions { bounds, labels }));
+            home.regions = Some(Arc::new(Regions::new(region)));
         }
     }
 }
@@ -374,7 +381,8 @@ impl GameWorld {
         let Some(old) = home.regions.as_ref() else {
             return false;
         };
-        let mut labels = old.labels.clone();
+        let area = (old.bounds.width() * old.bounds.height()) as usize;
+        let mut labels: Vec<_> = (0..area).map(|at| old.labels.get(at)).collect();
         let width = old.bounds.width();
         for y in 0..old.bounds.height() {
             for x in 0..width {
@@ -384,14 +392,27 @@ impl GameWorld {
                     && ty >= rect.min.y - 6
                     && ty <= rect.max.y + 6;
                 if near && labels[(y * width + x) as usize] != 0 {
-                    labels[(y * width + x) as usize] = u32::MAX;
+                    labels[(y * width + x) as usize] = area as u32 + 1;
                 }
             }
         }
         home.regions = Some(Arc::new(Regions {
             bounds: old.bounds,
-            labels,
+            labels: Labels::pack(&labels),
         }));
         true
+    }
+}
+
+impl Regions {
+    pub(super) fn storage_bytes(&self) -> usize {
+        self.labels.storage_bytes()
+    }
+}
+
+impl Owned {
+    pub(super) fn storage_bytes(&self) -> usize {
+        let map = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        crate::game_world::changes::memory::hash(&map)
     }
 }

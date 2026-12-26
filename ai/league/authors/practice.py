@@ -7,6 +7,8 @@ import random
 from .. import games, pick, store
 
 LARGE = "ffa20"
+USED = "You have used all your games. Finish card.json and NOTES.md."
+NONE = "There are no practice games. Ask recorded ranked games with `tool query`, run `tool check`, and hand in: your AI then plays ranked games."
 LARGE_PLAYS, NAMED_PLAYS = 3, 3  # games of one job with 20 realms, and against rivals its author named
 
 
