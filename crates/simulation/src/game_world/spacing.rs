@@ -3,6 +3,8 @@ use super::{GameWorld, GameWorldError};
 use aoe_core::{ChunkCoord, EntityId, TileCoord, WorldPosition};
 
 mod cells;
+mod scoring;
+use scoring::{Lower, separation_step};
 mod selection;
 pub use selection::SelectionSlots;
 mod destinations;
@@ -135,20 +137,15 @@ impl GameWorld {
         // Idle bodies come from the exact, uncapped idle index. Only a
         // gatherer also yields to walking friends, found in the crowd mirror.
         // Every use below is a sum or a set, so their order does not matter.
-        let (neighbours, complete): (Vec<EntityId>, bool) = if working {
-            (self.spacing_neighbours(unit.position, salt).collect(), true)
-        } else {
-            self.idle_spacing.nearby(unit.position.tile_floor(), salt)
-        };
         let (mut px, mut py) = (0_i64, 0_i64);
         // The bodies this one gives way to: (x, y, reach) of each.
-        let mut lowers: Vec<(i64, i64, i64)> = Vec::with_capacity(neighbours.len());
-        for id in neighbours {
+        let mut lowers = Vec::new();
+        let visit = |id: EntityId| {
             if id == unit.id || (!working && id > unit.id) {
-                continue;
+                return;
             }
             let Some(&other_index) = self.lookup.get(&id) else {
-                continue;
+                return;
             };
             let other = &self.units[other_index];
             let yield_to_mover = other.order.is_some()
@@ -157,10 +154,10 @@ impl GameWorld {
                 && !unit.kind.is_naval()
                 && working;
             if other.state.hp == 0 || (other.order.is_some() && !yield_to_mover) {
-                continue;
+                return;
             }
             if unit.kind.is_naval() != other.state.kind.is_naval() {
-                continue;
+                return;
             }
             let (ox, oy) = (
                 i64::from(other.state.position.x),
@@ -179,9 +176,13 @@ impl GameWorld {
                 if (ox - i64::from(unit.position.x)).abs() < reach + 4 * PUSH
                     && (oy - i64::from(unit.position.y)).abs() < reach + 4 * PUSH
                 {
-                    lowers.push((ox, oy, reach));
+                    lowers.push(Lower::new(
+                        other.state.position.x - unit.position.x,
+                        other.state.position.y - unit.position.y,
+                        reach as i32,
+                    ));
                 }
-                continue;
+                return;
             }
             let preferred = clearance + if yield_to_mover { 96 } else { 0 };
             let (mut dx, mut dy) = (
@@ -189,7 +190,7 @@ impl GameWorld {
                 i64::from(unit.position.y) - oy,
             );
             if dx * dx + dy * dy >= preferred * preferred {
-                continue;
+                return;
             }
             if dx == 0 && dy == 0 {
                 // Antisymmetric integer directions break perfect overlaps.
@@ -203,11 +204,19 @@ impl GameWorld {
             let scale = dx.abs().max(dy.abs());
             px += dx * 32 / scale;
             py += dy * 32 / scale;
-        }
+        };
+        let complete = if working {
+            self.spacing_neighbours(unit.position, salt).for_each(visit);
+            true
+        } else {
+            self.idle_spacing
+                .visit_nearby(unit.position.tile_floor(), salt, visit)
+        };
         // Every step is judged among the same bodies: read their cells once.
         let cells = std::cell::OnceCell::new();
         let around = std::cell::OnceCell::new();
-        let clear = |dx, dy, squeeze: bool| {
+        let mut tiles = StepTiles::default();
+        let mut clear = |dx, dy, squeeze: bool| {
             let at = WorldPosition::new(unit.position.x + dx, unit.position.y + dy);
             let cells = cells.get_or_init(|| {
                 self.collisions
@@ -217,7 +226,7 @@ impl GameWorld {
             let around = (!squeeze && !working)
                 .then(|| around.get_or_init(|| self.bodies_around(index, 4 * PUSH as i32, cells)))
                 .and_then(Option::as_ref);
-            self.separation_clear(index, at, squeeze, cells, around)
+            self.separation_clear(index, at, squeeze, cells, around, &mut tiles)
         };
         let decision = if working {
             let (x, y) = (px.clamp(-32, 32) as i32, py.clamp(-32, 32) as i32);
@@ -226,7 +235,7 @@ impl GameWorld {
                 .find(|&(dx, dy)| (dx, dy) != (0, 0) && clear(dx, dy, false))
                 .map_or(Separation::Still, |(x, y)| Separation::Step(x, y))
         } else {
-            separation_step(unit.position, &lowers, clear)
+            separation_step(&mut lowers, clear)
         };
         Some((decision, complete))
     }
@@ -248,32 +257,50 @@ impl GameWorld {
         squeeze: bool,
         cells: &super::movement_step::Neighborhood<'_>,
         around: Option<&super::movement_step::Around>,
+        tiles: &mut StepTiles,
     ) -> bool {
         let unit = self.units[index].state;
         let tile = at.tile_floor();
-        if self.economy.gatherers.get(&unit.id).is_some_and(|task| {
-            unit.task == crate::UnitTask::Gathering
-                && task
-                    .work_position
-                    .is_some_and(|spot| super::movement_step::slots::squared(at, spot) > 153 * 153)
-        }) {
-            return false;
-        }
-        if around.is_some_and(|around| !self.step_around_clear(index, at, around))
-            || !self.body_position_clear(unit.kind, at)
-            || !(squeeze
-                || around.is_some()
-                || self.collision_sweep_neighborhood(index, unit.position, at, true, cells))
-            || !self.building_step_clear(unit.position.tile_floor(), tile)
-            || !self
-                .unit_step_clear(unit.kind, unit.position.tile_floor(), tile)
-                .unwrap_or(false)
+        if unit.task == crate::UnitTask::Gathering
+            && self
+                .economy
+                .gatherers
+                .get(&unit.id)
+                .and_then(|task| task.work_position)
+                .is_some_and(|spot| super::movement_step::slots::squared(at, spot) > 153 * 153)
         {
             return false;
         }
-        // A working villager must remain adjacent to its resource; packed
-        // footprints can limit the achievable spacing without cancelling work.
-        self.work_separation_clear(unit.id, tile) && self.work_position_preserved(unit.id, at)
+        let from = unit.position.tile_floor();
+        if around.is_some_and(|around| !self.step_around_clear(index, at, around))
+            || !tiles.allows(from, tile, || {
+                self.building_step_clear(from, tile)
+                    && self.unit_step_clear(unit.kind, from, tile).unwrap_or(false)
+                    && self.work_separation_clear(unit.id, tile)
+            })
+        {
+            return false;
+        }
+        // Hulls, sweeps and the exact distance to a workplace still depend on
+        // the point within the tile, including on the squeeze pass.
+        self.body_position_clear(unit.kind, at)
+            && (squeeze
+                || around.is_some()
+                || self.collision_sweep_neighborhood(index, unit.position, at, true, cells))
+            && self.work_position_preserved(unit.id, at)
+    }
+}
+
+/// No step reaches beyond the adjacent tiles. Every heading starts from
+/// the same position, and nothing changes during this one body's decision.
+#[derive(Default)]
+struct StepTiles([Option<bool>; 9]);
+
+impl StepTiles {
+    fn allows(&mut self, from: TileCoord, to: TileCoord, check: impl FnOnce() -> bool) -> bool {
+        let (x, y) = (to.x - from.x + 1, to.y - from.y + 1);
+        debug_assert!((0..3).contains(&x) && (0..3).contains(&y));
+        *self.0[(3 * y + x) as usize].get_or_insert_with(check)
     }
 }
 
@@ -283,97 +310,6 @@ enum Separation {
     Blocked,
     /// By this much.
     Step(i32, i32),
-}
-
-/// Where an idle unit may step to be less deep inside the bodies it gives way
-/// to, best first. Every step tried buries it strictly less than it is
-/// now, so a unit only ever improves against bodies that stay put, and the
-/// lowest-numbered body of a pack never moves: a crowd converges instead of
-/// passing its overlaps around.
-fn separation_step(
-    position: WorldPosition,
-    lowers: &[(i64, i64, i64)],
-    mut clear: impl FnMut(i32, i32, bool) -> bool,
-) -> Separation {
-    const DIRECTIONS: [(i64, i64); 16] = [
-        (256, 0),
-        (181, 181),
-        (0, 256),
-        (-181, 181),
-        (-256, 0),
-        (-181, -181),
-        (0, -256),
-        (181, -181),
-        (236, 98),
-        (98, 236),
-        (-98, 236),
-        (-236, 98),
-        (-236, -98),
-        (-98, -236),
-        (98, -236),
-        (236, -98),
-    ];
-    // Every body only adds to the sum, so a point as deep as `limit` needs no
-    // more of them: it is neither an exit nor an improvement.
-    let burial = |x: i64, y: i64, limit: i64| -> i64 {
-        let mut total = 0;
-        for &(ox, oy, reach) in lowers {
-            let (dx, dy) = (x - ox, y - oy);
-            let squared = dx * dx + dy * dy;
-            if squared < reach * reach {
-                total += reach - squared.isqrt();
-                if total >= limit {
-                    break;
-                }
-            }
-        }
-        total
-    };
-    let (x, y) = (i64::from(position.x), i64::from(position.y));
-    let here = burial(x, y, i64::MAX);
-    if here == 0 {
-        return Separation::Still;
-    }
-    // Exact exits precede every partial improvement. Try them directly
-    // in rank order and keep blocked exits for the squeeze pass.
-    let mut exits = Vec::new();
-    let mut ranked = Vec::new();
-    for (shell, length) in [PUSH / 8, PUSH / 4, PUSH / 2, PUSH, 2 * PUSH, 4 * PUSH]
-        .into_iter()
-        .enumerate()
-    {
-        for (heading, (ux, uy)) in DIRECTIONS.into_iter().enumerate() {
-            let (dx, dy) = (ux * length / 256, uy * length / 256);
-            let depth = burial(x + dx, y + dy, here);
-            let (dx, dy) = (dx as i32, dy as i32);
-            if depth == 0 {
-                if clear(dx, dy, false) {
-                    return Separation::Step(dx, dy);
-                }
-                exits.push((dx, dy));
-            } else if depth < here {
-                ranked.push((depth, shell, heading, dx, dy));
-            }
-        }
-    }
-    if ranked.is_empty() && exits.is_empty() {
-        return Separation::Still;
-    }
-    ranked.sort_unstable();
-    for &(_, _, _, dx, dy) in &ranked {
-        if clear(dx, dy, false) {
-            return Separation::Step(dx, dy);
-        }
-    }
-    for (dx, dy) in exits
-        .into_iter()
-        .chain(ranked.into_iter().map(|(_, _, _, dx, dy)| (dx, dy)))
-    {
-        if clear(dx, dy, true) {
-            return Separation::Step(dx, dy);
-        }
-    }
-    Separation::Blocked
 }
 
 #[cfg(test)]
