@@ -14,7 +14,6 @@ use std::collections::BTreeMap;
 const TILE: u64 = ORTHOGONAL_COST as u64;
 /// A crumb of dark is worth a full dark border this much farther on.
 const CRUMB_TILES: u64 = 32;
-/// Turning right back counts as this much farther, half of it to ride aside.
 const TURN_TILES: u64 = 12;
 /// A Ranger's scout leaves its own side for ground this much nearer.
 const SIDE_TILES: u64 = 32;
@@ -100,17 +99,6 @@ fn way_to(from: TileCoord, visit: &RegionVisit, tile: TileCoord) -> u64 {
     } else {
         way
     }
-}
-
-/// What it counts for to ride along `leg` after `heading`: nothing straight
-/// ahead, more the farther it turns, `TURN_TILES` for right back.
-pub(super) fn turn(heading: (i32, i32), leg: (i32, i32)) -> u64 {
-    let square = |v: i32| u64::from(v.unsigned_abs()).pow(2);
-    let long = |(x, y): (i32, i32)| square(x) + square(y);
-    let both = long(leg).saturating_mul(long(heading)).isqrt().max(1);
-    let along = i64::from(leg.0) * i64::from(heading.0) + i64::from(leg.1) * i64::from(heading.1);
-    let off = (both as i64 - along).max(0) as u64;
-    off * TURN_TILES * TILE / (2 * both)
 }
 
 /// Which of the four sides of `from` a tile lies on.
@@ -216,7 +204,9 @@ impl Mind<'_> {
         let towards =
             |(x, y): (i32, i32)| i64::from(leg.0) * i64::from(x) + i64::from(leg.1) * i64::from(y);
         let mut weight = way + crumb;
-        weight += self.heading.map_or(0, |heading| turn(heading, leg));
+        if self.heading.is_some_and(|heading| towards(heading) < 0) {
+            weight += TURN_TILES * TILE;
+        }
         let close = self.goals.close(self.who.0, self.who.1, tile);
         weight += close.map_or(0, |close| (APART_TILES - close) as u64 * TILE);
         if let Some((ranger, (x, y))) = self.side

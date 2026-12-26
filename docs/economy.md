@@ -278,7 +278,7 @@ flag, and the client button and the order check both use it.
 A scout rides from goal to goal on the border of the known land and chooses the next one a tile before it
 arrives, so it does not stop. It reads map regions (connected ground of a 32×32 chunk) in the order a walk
 reaches them and weighs the way, how much is dark round the goal (a crumb counts as 32 tiles farther), 48 tiles
-of distance to the goals of the player's other scouts, and up to 12 tiles for turning, by its angle. Tiles it cannot see are never
+of distance to the goals of the player's other scouts, and 12 tiles for turning back. Tiles it cannot see are never
 goals; whether a half-known chunk is connected is read from the map, as every move order does. Every
 scout searches on its own, 32 regions a tick; a longer search goes on next tick. A ride that ended early, or did
 not get on for ten seconds, is not tried again for a minute. A hit scout neither fights nor stops: it rides on

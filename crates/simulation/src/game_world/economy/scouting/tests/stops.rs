@@ -1,9 +1,8 @@
 //! Every way a scout used to stop or to ride to and fro (#2847).
-use super::super::goal::{DANGER_ROUND, turn};
 use super::super::goals::{APART_TILES, Goals};
-use super::super::{REFUSED_TILES, near};
+use super::super::{REFUSED_TILES, goal::DANGER_ROUND, near};
 use super::{at, world};
-use crate::{GameWorld, UnitKind, UnitTask};
+use crate::{GameWorld, TileVisibility, UnitKind, UnitTask};
 use aoe_core::{EntityId, PlayerId, Seed, TileCoord, WorldConfig};
 use std::ops::Range;
 
@@ -145,17 +144,37 @@ fn a_wide_border_comes_before_a_crumb_left_behind() {
     assert!(near(goal, HOME) >= 23, "{goal:?}");
 }
 
+/// Total ground alone favours a scout that rides one narrow strip far away and
+/// leaves the land round its own town dark. In a model of open ground that one
+/// uncovers 900 of these tiles, one that winds near its start about 4,000.
 #[test]
-fn a_goal_counts_for_more_the_farther_a_scout_must_turn() {
-    let east = (10, 0);
-    let back = turn(east, (-7, 0));
-    assert_eq!(turn(east, (3, 0)), 0);
-    assert_eq!(turn(east, (0, 5)) * 2, back);
-    assert_eq!(turn(east, (0, -5)), turn(east, (0, 5)));
-    assert!(turn(east, (4, 4)) < turn(east, (0, 5)));
-    assert!(turn(east, (-4, 4)) > turn(east, (0, 5)));
-    // How far off the goal is does not matter, only the way it lies.
-    assert_eq!(turn(east, (-9_000, 0)), back);
+fn scouts_uncover_the_land_near_their_start_first() {
+    const NEAR: i32 = 100;
+    let mut w = GameWorld::new(WorldConfig::new(1536, 1536, Seed(7)).unwrap()).unwrap();
+    let mut starts = Vec::new();
+    for place in 0..16 {
+        // Each has its own player, so none leaves ground to another.
+        let start = TileCoord::new(240 + place % 4 * 350, 240 + place / 4 * 350);
+        let player = PlayerId(place as u16);
+        let id = w.spawn_unit(player, at(start.x, start.y)).unwrap();
+        w.issue_auto_scout(player, id, true).unwrap();
+        starts.push((player, start));
+    }
+    for _ in 0..w.config().tick_hz * 60 * 10 {
+        w.advance();
+    }
+    let mut uncovered = 0;
+    for &(player, start) in &starts {
+        for (x, y) in (-NEAR..=NEAR).flat_map(|y| (-NEAR..=NEAR).map(move |x| (x, y))) {
+            let tile = TileCoord::new(start.x + x, start.y + y);
+            uncovered += u32::from(
+                x * x + y * y <= NEAR * NEAR
+                    && w.visibility(player, tile) != TileVisibility::Unexplored,
+            );
+        }
+    }
+    let each = uncovered / starts.len() as u32;
+    assert!(each >= 2_500, "{each} tiles within {NEAR} of the start");
 }
 
 #[test]

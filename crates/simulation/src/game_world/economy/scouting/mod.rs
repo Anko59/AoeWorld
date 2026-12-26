@@ -17,8 +17,8 @@ use goals::Goals;
 /// Regions a search reads before it goes on with the next tick. A choice beside
 /// the dark reads about five; each scout searches on its own time.
 const REGIONS_PER_TURN: u32 = 32;
-/// The next goal is chosen this near to the last: later than that a scout
-/// would stand, earlier it chooses anew after every tile.
+/// The next goal is chosen this near to the last. Goals lie three or four tiles
+/// apart: at two tiles a scout searched after almost every tile it rode.
 const ARRIVED_TILES: i32 = 1;
 /// Goals this near to one that failed are left alone too.
 const REFUSED_TILES: i32 = 2;
