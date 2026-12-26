@@ -51,9 +51,10 @@ AoeWorld is a large real-time strategy game in the style of Age of Empires II. Y
 the AI of one realm. It is judged by one thing: how it does against many other AIs at once, all against all, on large
 real landscapes with hills, rivers and forests. Every AI plays every start of a map, the poor ones too, so it
 must get something out of a bad place. A realm is out when it has no
-Villager, no soldier and no building that trains units. Its *fitness* counts: who conquers all the others has 1 and they
-have 0. Most games stop before that, after 90 to 150 minutes; then it is the square root of a realm's share of the strength of
-all realms (soldiers by their cost and health, 50 a Villager), 0 for one that is out. So grow, take from others, and be strong at the end.
+Villager, no soldier and no building that trains units. Its *fitness* counts: who conquers all the others has 1.
+Most games stop before that, after 60 to 150 minutes; then it is the square root of a realm's share of the strength of
+all realms (soldiers by their cost and health, 50 a Villager). A realm that fell, or is nearly beaten, has half of what that root was
+on average over the whole game: long and strong counts, falling never pays. So grow, take from others, and be strong at the end.
 
 ## Your brief: {title}
 
@@ -97,11 +98,12 @@ Run these from this directory, exactly as written; each waits for a free machine
 (A shell may be open to you for nothing but this tool: one plain call each time, no pipes or `;`. Any other command
 is then refused, which says nothing about the tool; look at files with your reading tools.)
 
-- `{tool} check` compiles, tries the AI on recorded games and plays ten minutes of a real game. It tells at once
+- `{tool} check` compiles, tries the AI on recorded games and, if this version has not been in a game yet, plays ten minutes of one. It tells at once
   whether the AI compiles, crashes, is too slow or does nothing. As often as you like; run it before you finish.
-- `{tool} play [opponent] [duel|ffa4|ffa8|ffa20]` compiles and plays one real game: without more words one of 8 realms against
-  the strongest AIs of different styles; an opponent is any id from `LESSONS.md`. It prints the story of the game for you and the best
-  other realm. You have {plays} games, three of them may be large (ffa20, 90 minutes; the games that count last 60 to 150). Look at where it goes wrong, fix that, play again.
+- `{tool} play [opponent] [duel|ffa4|ffa8|ffa20]` compiles and plays one real game and prints its story for you and the best other realm. Best ask without an opponent:
+  the league then sets map and opponents, 8 realms unless you say another size, and **the game counts**: for the AIs you meet, and for yours if the program that
+  played is the one you hand in. So play your last version too. With an opponent, any id from `LESSONS.md`, you study one weakness and
+  it counts for nobody; at most three such games. You have {plays} games, three of them may be large (ffa20, 90 minutes). Look at where it goes wrong, fix that, play again.
 - `{tool} games [id]` lists the games you can ask, of one AI or of all, your own practice games too.
 - `{tool} query <game> "SELECT ..."` asks one of them anything (SQLite, read only, 200 rows an answer). This is how you find out *why*:
   do it after every game. A tick is a tenth of a second, a minute 600 ticks; `player` is the realm's number; x and y are tiles. Tables:
@@ -120,5 +122,5 @@ is then refused, which says nothing about the tool; look at files with your read
   an AI whose check you did not see say READY may not even compile, and is thrown out then.
 
 Keep what you build or lay aside in `tmp/` of your directory, never in /tmp: that is memory here. You have about {minutes} minutes. Get a simple version of your whole plan playing early, then improve it. Stop
-when it beats today's AI reliably or when your games are used up. Leave the last version compiling.
+when it clearly does better than the others or when your games are used up. Leave the last version compiling.
 {extra}"""
