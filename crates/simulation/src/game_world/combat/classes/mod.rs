@@ -68,19 +68,26 @@ const fn bonus_tables(secondary: bool) -> [[[u16; KINDS]; KINDS]; 2] {
     tables
 }
 
-pub(super) const fn unit_bonus(attacker: UnitKind, victim: UnitKind) -> u16 {
-    if attacker.is_imported() || victim.is_imported() {
-        return 0;
-    }
-    BONUSES[0][attacker as usize][victim as usize]
+// Entries not present in the compiled base damage table have their
+// damage components in the seat profile. Never alias a building column.
+fn unit_column(kind: UnitKind) -> Option<usize> {
+    ((kind as usize) < UNITS).then_some(kind as usize)
 }
 
-/// Base damage bonuses against a building, before player-specific Masonry.
-pub const fn unit_building_bonus(attacker: UnitKind, target: BuildingKind) -> u16 {
-    if attacker.is_imported() || target.is_imported() {
-        return 0;
-    }
-    BONUSES[0][attacker as usize][UNITS + target as usize]
+fn building_column(kind: BuildingKind) -> Option<usize> {
+    (UNITS + (kind as usize) < KINDS).then_some(UNITS + kind as usize)
+}
+
+pub(super) fn unit_bonus(attacker: UnitKind, victim: UnitKind) -> u16 {
+    unit_column(attacker)
+        .zip(unit_column(victim))
+        .map_or(0, |(a, b)| BONUSES[0][a][b])
+}
+
+pub fn unit_building_bonus(attacker: UnitKind, target: BuildingKind) -> u16 {
+    unit_column(attacker)
+        .zip(building_column(target))
+        .map_or(0, |(a, b)| BONUSES[0][a][b])
 }
 
 pub(super) const fn masonry_kind(kind: BuildingKind) -> bool {
@@ -89,20 +96,17 @@ pub(super) const fn masonry_kind(kind: BuildingKind) -> bool {
 
 impl GameWorld {
     pub(in crate::game_world) fn unit_damage_bonus(&self, kind: UnitKind, target: EntityId) -> u16 {
-        if kind.is_imported() {
+        let Some(column) = unit_column(kind) else {
             return 0;
-        }
+        };
         self.unit(target).map_or_else(
-            || self.building_class_bonus(kind as usize, target),
+            || self.building_class_bonus(column, target),
             |v| super::military::class_bonus(kind, v.kind),
         )
     }
 
     pub(super) fn building_damage_bonus(&self, kind: BuildingKind, target: EntityId) -> u16 {
-        if kind.is_imported() {
-            return 0;
-        }
-        self.class_damage_bonus(UNITS + kind as usize, target)
+        building_column(kind).map_or(0, |column| self.class_damage_bonus(column, target))
     }
 
     pub(super) fn secondary_damage_bonus(&self, kind: BuildingKind, target: EntityId) -> u16 {
@@ -112,36 +116,30 @@ impl GameWorld {
             _ => return self.building_damage_bonus(kind, target),
         };
         if let Some(v) = self.unit(target) {
-            if v.kind.is_imported() {
-                return 0;
-            }
-            return SECONDARY_BONUSES[0][index][v.kind as usize];
+            return unit_column(v.kind).map_or(0, |c| SECONDARY_BONUSES[0][index][c]);
         }
         self.building(target)
-            .filter(|v| !v.kind.is_imported())
-            .map_or(0, |v| {
-                SECONDARY_BONUSES[usize::from(self.building_has_masonry(&v))][index]
-                    [UNITS + v.kind as usize]
+            .and_then(|v| {
+                let column = building_column(v.kind)?;
+                Some(SECONDARY_BONUSES[usize::from(self.building_has_masonry(&v))][index][column])
             })
+            .unwrap_or(0)
     }
 
     fn class_damage_bonus(&self, attacker: usize, target: EntityId) -> u16 {
         if let Some(v) = self.unit(target) {
-            if v.kind.is_imported() {
-                return 0;
-            }
-            return BONUSES[0][attacker][v.kind as usize];
+            return unit_column(v.kind).map_or(0, |c| BONUSES[0][attacker][c]);
         }
         self.building_class_bonus(attacker, target)
     }
 
     fn building_class_bonus(&self, attacker: usize, target: EntityId) -> u16 {
         self.building(target)
-            .filter(|v| !v.kind.is_imported())
-            .map_or(0, |v| {
-                BONUSES[usize::from(self.building_has_masonry(&v))][attacker]
-                    [UNITS + v.kind as usize]
+            .and_then(|v| {
+                let column = building_column(v.kind)?;
+                Some(BONUSES[usize::from(self.building_has_masonry(&v))][attacker][column])
             })
+            .unwrap_or(0)
     }
 
     pub(super) fn building_has_masonry(&self, b: &crate::GameBuilding) -> bool {

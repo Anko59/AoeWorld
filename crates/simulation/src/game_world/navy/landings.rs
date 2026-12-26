@@ -14,14 +14,21 @@ pub(in crate::game_world) struct Crossings {
 }
 
 impl Crossings {
-    pub(super) fn land(&mut self, id: EntityId, kind: UnitKind, from: TileCoord, to: TileCoord) {
+    pub(super) fn land(
+        &mut self,
+        id: EntityId,
+        kind: UnitKind,
+        soldier: bool,
+        from: TileCoord,
+        to: TileCoord,
+    ) {
         self.landed += 1;
         if kind == UnitKind::Villager {
             self.villagers += 1;
             if from != to {
                 self.settlers.insert(id, from);
             }
-        } else if crate::unit_combat(kind).attack > 0 {
+        } else if soldier {
             self.soldiers += 1;
         }
     }

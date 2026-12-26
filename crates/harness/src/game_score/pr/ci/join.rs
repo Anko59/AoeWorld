@@ -118,7 +118,16 @@ pub fn run(options: Options) -> Result<(), BoxError> {
         .collect();
     let mut faults = faults(&outcomes);
     let context = super::Context::from_environment();
-    if context.pull_request.is_some() {
+    if let Some(number) = context.pull_request {
+        // From the stages alone, before the messages below join them; it stands above them all.
+        let stages: Vec<(&str, &str)> = outcomes
+            .iter()
+            .zip(&parts)
+            .map(|((stage, _), part)| (stage.as_str(), part.as_str()))
+            .collect();
+        let repository = super::variable("GITHUB_REPOSITORY");
+        let head =
+            super::cost_range::of_pull_request(&root, repository.as_deref(), number, &stages);
         match explanations(&outcomes, || {
             let repo = super::variable("GITHUB_REPOSITORY").ok_or("missing GITHUB_REPOSITORY")?;
             super::pull_request_text(&root, &repo, &context)
@@ -140,6 +149,7 @@ pub fn run(options: Options) -> Result<(), BoxError> {
             }
             Ok(_) => {}
         }
+        parts.insert(0, head);
     }
     let section = section(&parts);
     fs::create_dir_all(&options.out)?;

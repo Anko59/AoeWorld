@@ -350,7 +350,7 @@ make game-score-pr          # by hand: the same table, played on this machine (n
    says so and the job passes.
 8. **Where it shows.** The performance comment of the pull request
    (`<!-- aoe-perf-comment -->`, one per pull request, edited in place) starts with the game
-   section: the verdict, the numbers beyond their usual spread, the full table folded, and what the
+   section: the [cost against recent pull requests](benchmark-stages.md#the-cost-against-recent-pull-requests), the verdict, the numbers beyond their usual spread, the full table folded, and what the
    run cost. The `target-performance` job writes the rest of the comment. Each of the two jobs
    writes its own part when it ends and keeps the other's part as it finds it, when that part
    is of the same run (`crates/harness/src/perf_comment/blocks.rs`): a part the other job has not

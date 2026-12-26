@@ -31,6 +31,7 @@ pub use diplomacy::{
     DiplomacyEntry, DiplomacyLog, DiplomacyMessage, DiplomacyNotice, MAX_DIPLOMACY_LOG,
     ResourceKind,
 };
+pub use economy_kinds::UnitClass;
 mod coordinates;
 mod tile_line;
 pub use combat::{CombatStance, DiplomaticStance};

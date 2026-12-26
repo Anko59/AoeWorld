@@ -38,7 +38,7 @@ impl EventLog {
             write(
                 &mut self.out,
                 format_args!(
-                    "units\t{minute}\t{}\t{}\t{:?}\t{:?}\t{}\t{}\t{}\t{}\t{}\t{}",
+                    "units\t{minute}\t{}\t{}\t{}\t{:?}\t{}\t{}\t{}\t{}\t{}\t{}",
                     unit.player.0,
                     unit.id.0,
                     unit.kind,
@@ -61,7 +61,7 @@ impl EventLog {
             }
             let queue: Vec<_> = building
                 .queued_units()
-                .map(|kind| format!("{kind:?}"))
+                .map(UnitKind::actor_key)
                 .chain(
                     building
                         .queued_technologies()
@@ -71,7 +71,7 @@ impl EventLog {
             write(
                 &mut self.out,
                 format_args!(
-                    "buildings\t{minute}\t{}\t{}\t{:?}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+                    "buildings\t{minute}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
                     building.player.0,
                     building.id.0,
                     building.kind,

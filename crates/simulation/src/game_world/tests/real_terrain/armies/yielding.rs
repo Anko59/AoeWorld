@@ -1,7 +1,7 @@
 //! Idle friends step aside for a blocked formation: a crowd is not a wall, and
 //! nobody who has something to do is disturbed.
 use super::*;
-use crate::game_world::movement_step::yield_candidate;
+use crate::game_world::movement_step::{yield_candidate, yield_spot_for};
 use crate::game_world::terrain_fixtures::{Fixture, build};
 use aoe_core::Formation;
 
@@ -117,4 +117,32 @@ fn only_an_idle_orderless_friend_may_be_asked() {
     let index = world.lookup[&working];
     world.units[index].state.task = crate::UnitTask::Gathering;
     assert!(!yield_candidate(world, working), "work");
+}
+
+/// A crowd 192 subunits apart with one hole a Champion fits into, 96 subunits
+/// beside the nearest of the wide steps: every wide step ends in somebody.
+#[test]
+fn a_friend_finds_the_small_hole_that_the_wide_steps_miss() {
+    let mut fixture = build("army-forest");
+    let world = &mut fixture.world;
+    let ram_at = tile(CENTRE.0, CENTRE.1);
+    let near = |x: i32, y: i32| WorldPosition::new(ram_at.x + x, ram_at.y + y);
+    let mut spawn = |kind, at| world.spawn_kind(PlayerId(0), kind, at).unwrap();
+    let ram = spawn(UnitKind::SiegeRam, ram_at);
+    let friend = spawn(UnitKind::Champion, near(666, 8));
+    let hole = near(666 + 96, 8 + 690);
+    let apart = |a: WorldPosition, b: WorldPosition, least: i64| {
+        let (x, y) = (i64::from(a.x - b.x), i64::from(a.y - b.y));
+        x * x + y * y >= least * least
+    };
+    for x in -2..=9 {
+        for y in 2..=11 {
+            let at = near(x * 192, y * 192);
+            if apart(at, hole, 410) && apart(at, near(666, 8), 410) && apart(at, ram_at, 666) {
+                spawn(UnitKind::Champion, at);
+            }
+        }
+    }
+    let world = &fixture.world;
+    assert_eq!(yield_spot_for(world, friend, ram, (4096, 0)), Some(hole));
 }

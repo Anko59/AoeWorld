@@ -29,18 +29,15 @@ impl GameWorld {
             return;
         }
         let weights = a.mix;
-        let mut cursors = a.production_scan;
         let mut counts = self.reinforcement_counts(id, player, a);
-        if ![
-            UnitKind::Militia,
-            UnitKind::Archer,
-            UnitKind::Knight,
-            UnitKind::BatteringRam,
-            UnitKind::Scout,
-        ]
-        .into_iter()
-        .enumerate()
-        .any(|(r, kind)| weights[r] > 0 && self.army_has_room(a, player, kind))
+        use aoe_core::UnitClass::*;
+        if ![Infantry, Ranged, Cavalry, Siege, Scout]
+            .into_iter()
+            .any(|class| {
+                class
+                    .soldier_role()
+                    .is_some_and(|r| weights[r] > 0 && self.army_has_class_room(a, player, class))
+            })
         {
             // Full: stay idle until the player presses Train again.
             if let Some(a) = self.economy.generals.armies.get_mut(&id) {
@@ -55,19 +52,15 @@ impl GameWorld {
         let Some(centre) = self.unit(id).map(|u| u.position) else {
             return;
         };
+        let Some(army) = self.economy.generals.armies.get_mut(&id) else {
+            return;
+        };
+        let mut cursors = std::mem::take(&mut army.production_scan);
+        cursors.resize(self.military_sites(player).len(), 0);
         let mut buildings = Vec::new();
         // Rotate bounded slices of each index. Out-of-sphere buildings must
         // not keep a later, eligible building hidden forever.
-        for (slot, kind) in [
-            crate::BuildingKind::Barracks,
-            crate::BuildingKind::ArcheryRange,
-            crate::BuildingKind::Stable,
-            crate::BuildingKind::SiegeWorkshop,
-            crate::BuildingKind::Castle,
-        ]
-        .into_iter()
-        .enumerate()
-        {
+        for (slot, &kind) in self.military_sites(player).iter().enumerate() {
             let Some(ids) = self
                 .economy
                 .dropoffs
@@ -97,6 +90,8 @@ impl GameWorld {
             a.production_scan = cursors;
         }
         let researched = self.player_economy(player).map_or(0, |p| p.researched);
+        // The preferred workshop line is the same at every producer.
+        let ram = self.upgrade_unit_kind(player, UnitKind::BatteringRam, researched);
         for (building, kind) in buildings {
             if self.economy.generals.recruits.contains_key(&building) {
                 continue;
@@ -106,19 +101,18 @@ impl GameWorld {
                     .cmp(&((counts[b] + 1) * usize::from(weights[a])))
                     .then(a.cmp(&b))
             });
-            let roster = crate::trainable_units(kind);
-            // Keep a ram as the workshop's first reinforcement candidate.
-            let ram = UnitKind::BatteringRam.upgraded(researched);
-            let preferred = roster.contains(&ram).then_some(ram);
+            // Retain only indices across issue_train, which needs the world
+            // mutably. The seat queue itself is immutable throughout play.
+            let roster = self.training_queue(player, kind);
+            let preferred = roster.iter().position(|&unit| unit == ram);
+            let order = preferred
+                .into_iter()
+                .chain((0..roster.len()).filter(|&i| Some(i) != preferred));
             'roles: for &r in &roles {
-                for unit in preferred.into_iter().chain(
-                    roster
-                        .iter()
-                        .copied()
-                        .filter(|&unit| Some(unit) != preferred),
-                ) {
+                for index in order.clone() {
+                    let unit = self.training_queue(player, kind)[index];
                     if self.soldier_role(player, unit) == Some(r)
-                        && unit.upgraded(researched) == unit
+                        && self.upgrade_unit_kind(player, unit, researched) == unit
                         && self.army_has_room(&self.economy.generals.armies[&id], player, unit)
                         && self.issue_train(player, building, unit).is_ok()
                     {
@@ -132,10 +126,7 @@ impl GameWorld {
                             return;
                         };
                         a.pending.insert(building, actual);
-                        self.economy
-                            .generals
-                            .recruits
-                            .insert(building, (id, actual));
+                        self.economy.generals.recruits.insert(building, id);
                         work.orders += 1;
                         counts[r] += 1;
                         break 'roles;
@@ -144,18 +135,15 @@ impl GameWorld {
             }
         }
     }
-    pub(crate) fn cancel_general_recruit(
-        &mut self,
-        building: EntityId,
-    ) -> Option<(EntityId, UnitKind)> {
+    pub(crate) fn cancel_general_recruit(&mut self, building: EntityId) -> Option<EntityId> {
         let recruit = self.economy.generals.recruits.remove(&building)?;
-        if let Some(a) = self.economy.generals.armies.get_mut(&recruit.0) {
+        if let Some(a) = self.economy.generals.armies.get_mut(&recruit) {
             a.pending.remove(&building);
         }
         Some(recruit)
     }
     pub(crate) fn finish_general_recruit(&mut self, building: EntityId, unit: EntityId) {
-        let Some((g, _)) = self.cancel_general_recruit(building) else {
+        let Some(g) = self.cancel_general_recruit(building) else {
             return;
         };
         let Some(u) = self.unit(unit) else { return };

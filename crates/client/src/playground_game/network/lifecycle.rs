@@ -13,7 +13,9 @@ pub(super) fn set_controller_ready(client: &Client, ready: bool) {
 
 /// Forgets the resume token: the next connection is a new controller.
 pub(super) fn forget_session(client: &mut Client) {
-    crate::building_ui::content::clear_civilisation_world();
+    crate::building_ui::content::clear_civilisation_world(
+        super::super::village::building_panel::refresh_catalog,
+    );
     client.token = None;
     // A spectator beside the player's own window shares its stored token.
     if !client.watching.spectator {

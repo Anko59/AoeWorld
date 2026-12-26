@@ -21,13 +21,7 @@ impl GameWorld {
             (min, range.min(sight))
         } else {
             // Ordinary looks use sight and the profile's unmodified minimum range.
-            let min = if u.kind.is_imported()
-                && let Some(native) = self.imported_unit_stats(u.player, u.kind)
-            {
-                i64::from(native.range_hundredths[0]) * MELEE_RANGE_SUBUNITS / 100
-            } else {
-                i64::from(self.base_unit_stats(u.player, u.kind).min_range) * MELEE_RANGE_SUBUNITS
-            };
+            let min = self.base_minimum_range(u.player, u.kind);
             (min, sight)
         };
         Some((

@@ -12,13 +12,7 @@ use roster::{decay_pair, military_poses};
 
 pub(crate) fn unit_pose(u: &GameplayUnitState, animal: Option<&AnimalState>) -> Pose {
     use Pose::*;
-    let kind = if u.kind.is_imported_naval() {
-        UnitKind::Galley
-    } else if u.kind.is_imported() {
-        UnitKind::Archer
-    } else {
-        u.kind
-    };
+    let kind = u.kind;
     if let Some(poses) = military_poses(kind) {
         return if u.hp == 0 {
             poses[3]
@@ -461,17 +455,7 @@ pub(crate) use hit::{actor_hit_projected, resource_hidden, resource_hull_hit};
 mod tests;
 
 fn animation_combat(kind: UnitKind) -> aoe_simulation::UnitCombat {
-    let rules = crate::building_ui::content::rules();
-    let fallback = if kind.is_imported_naval() {
-        UnitKind::Galley
-    } else {
-        UnitKind::Archer
-    };
-    rules
-        .units
-        .get(kind as usize)
-        .unwrap_or(&rules.units[fallback as usize])
-        .combat
+    crate::building_ui::content::combat(kind)
 }
 
 pub(crate) fn display_combat(
@@ -479,8 +463,7 @@ pub(crate) fn display_combat(
     kind: UnitKind,
     researched: u128,
 ) -> aoe_simulation::UnitCombat {
-    if kind.is_imported()
-        && let Some(catalogue) = crate::building_ui::content::native_roster()
+    if let Some(catalogue) = crate::building_ui::content::native_roster()
         && let Some(kind) = aoe_simulation::UnitKind::from_code(kind as u16)
         && let Some(stats) = catalogue.unit_combat(player, kind, researched)
     {

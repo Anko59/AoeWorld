@@ -46,6 +46,15 @@ pub struct UnitCombat {
     pub training: Option<UnitTraining>,
 }
 
+impl UnitCombat {
+    /// General's strength estimate at the unit's remaining hit points.
+    /// Two seconds of attacks at its own rate, scaled by durability.
+    pub fn strength_at(&self, hp: u16) -> u64 {
+        u64::from(hp) * u64::from(self.attack.max(1)) * 200
+            / u64::from(self.attack_period_centiseconds.max(1))
+    }
+}
+
 #[path = "table/units.rs"]
 mod units;
 pub use units::UNIT_COMBAT;
@@ -173,14 +182,24 @@ pub(crate) fn age_armour(kind: BuildingKind, age: crate::Age) -> BuildingCombat 
 }
 
 pub const fn unit_combat(kind: UnitKind) -> &'static UnitCombat {
-    &UNIT_COMBAT[kind.combat_base() as usize]
+    static ROWS: [UnitCombat; UnitKind::COUNT] = units::public_units();
+    &ROWS[kind as usize]
 }
-pub const fn building_combat(kind: BuildingKind) -> &'static BuildingCombat {
-    if kind.is_imported() {
-        &BUILDING_COMBAT[BuildingKind::House as usize]
-    } else {
-        &BUILDING_COMBAT[kind as usize]
-    }
+pub fn building_combat(kind: BuildingKind) -> &'static BuildingCombat {
+    static ROWS: [BuildingCombat; BuildingKind::CODES.len()] = {
+        let mut rows = [armour(BuildingKind::TownCenter, 0, 0); BuildingKind::CODES.len()];
+        let mut code = 0;
+        while code < rows.len() {
+            rows[code] = if code < BUILDING_COMBAT.len() {
+                BUILDING_COMBAT[code]
+            } else {
+                armour(BuildingKind::CODES[code], 0, 0)
+            };
+            code += 1;
+        }
+        rows
+    };
+    &ROWS[kind as usize]
 }
 
 /// Age of Empires II damage: the attack minus the matching armour, at least 1.
