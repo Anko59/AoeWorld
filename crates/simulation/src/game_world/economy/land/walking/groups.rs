@@ -41,6 +41,11 @@ struct Group {
 }
 
 impl Groups {
+    /// One entry per player with a seat, in walking refresh order.
+    pub(in super::super::super) fn players(&self) -> impl Iterator<Item = PlayerId> + '_ {
+        self.0.keys().map(|&(_, player)| player)
+    }
+
     /// Membership changes immediately at seating and removal, even
     /// while a group's walking field is still waiting for its refresh.
     pub(in super::super::super) fn holders(

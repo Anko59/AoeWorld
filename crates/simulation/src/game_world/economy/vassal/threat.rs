@@ -4,13 +4,23 @@ use super::super::garrison::office::Seat;
 use super::*;
 use crate::GameUnit;
 impl GameWorld {
-    /// The seats of the active Vassals, where their domains' villagers shelter.
-    pub(crate) fn vassal_seats(&self) -> impl Iterator<Item = Seat> + '_ {
-        self.economy.vassals.domains.values().map(|d| Seat {
-            player: d.player,
-            at: d.center,
-            shelter: d.castle,
-        })
+    /// Only read the domains of players due for a safety check. Within
+    /// each player the seats come in holder order, even before a first walk.
+    pub(in super::super) fn vassal_seats(
+        &self,
+        due: impl Fn(PlayerId) -> bool,
+    ) -> impl Iterator<Item = Seat> {
+        self.economy
+            .walking
+            .vassals
+            .players()
+            .filter(move |&player| due(player))
+            .flat_map(move |player| self.vassals_of(player))
+            .map(|(_, d)| Seat {
+                player: d.player,
+                at: d.center,
+                shelter: d.castle,
+            })
     }
 
     pub(super) fn vassal_recent_attacker(

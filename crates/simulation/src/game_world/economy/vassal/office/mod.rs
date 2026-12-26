@@ -17,7 +17,10 @@ pub(super) fn castellan(castle: EntityId) -> OfficeId {
 
 impl GameWorld {
     /// Active castles of one player, in holder ID order.
-    fn vassals_of(&self, player: PlayerId) -> impl Iterator<Item = (EntityId, &Domain)> + '_ {
+    pub(super) fn vassals_of(
+        &self,
+        player: PlayerId,
+    ) -> impl Iterator<Item = (EntityId, &Domain)> + '_ {
         self.economy
             .walking
             .vassals

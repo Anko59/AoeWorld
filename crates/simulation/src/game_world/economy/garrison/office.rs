@@ -216,13 +216,12 @@ impl GameWorld {
                 });
             }
         }
-        for seat in self.vassal_seats() {
-            if self.safety_turn(seat.player)
-                && self
-                    .economy
-                    .buildings
-                    .get(&seat.shelter)
-                    .is_some_and(|b| b.hp > 0 && b.is_complete())
+        for seat in self.vassal_seats(|player| self.safety_turn(player)) {
+            if self
+                .economy
+                .buildings
+                .get(&seat.shelter)
+                .is_some_and(|b| b.hp > 0 && b.is_complete())
             {
                 realms.entry(seat.player).or_default().push(seat);
             }
