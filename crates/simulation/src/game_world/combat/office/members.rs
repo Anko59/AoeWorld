@@ -141,6 +141,40 @@ impl GameWorld {
         false
     }
 
+    /// `goal` where `id` meets `enemy`. A held man stays on the map where he
+    /// entered the battle: who strikes him goes to where he stands once he
+    /// has arrived, and whom he strikes himself to where he is by now.
+    pub(super) fn met(&self, id: EntityId, enemy: EntityId, goal: Goal) -> Goal {
+        let held = &self.combat.held;
+        let battle = held.members.get(&enemy).and_then(|b| held.battles.get(b));
+        let member = battle.and_then(|b| b.members.get(&enemy));
+        let (Goal::Unit(_, radius), Some(member), Some(unit)) = (goal, member, self.unit(enemy))
+        else {
+            return goal;
+        };
+        let attacker = self.combat.attackers.get(&enemy);
+        let left = if attacker.is_some_and(|a| a.target == id) {
+            member.from.saturating_sub(self.tick.0)
+        } else {
+            0
+        };
+        Goal::Unit(self.come_to(&unit, member.stands, left), radius)
+    }
+
+    /// Where `unit` is on its way to the place where it `stands` in the end,
+    /// with `left` ticks still to walk.
+    pub(super) fn come_to(
+        &self,
+        unit: &crate::GameUnit,
+        stands: WorldPosition,
+        left: u64,
+    ) -> WorldPosition {
+        let way = Goal::Unit(stands, 0)
+            .distance_squared(unit.position)
+            .isqrt();
+        towards(stands, unit.position, self.walked(unit, left).min(way))
+    }
+
     /// How much nearer to each other `unit` and `target` have marched than
     /// their positions show, along the line between them: each his own part.
     pub(super) fn marched_closer(
@@ -291,6 +325,13 @@ impl GameWorld {
             })
             .map(|(id, _)| id)
     }
+}
+
+/// The point `far` away from `from` on the line to `to`.
+pub(super) fn towards(from: WorldPosition, to: WorldPosition, far: i64) -> WorldPosition {
+    let length = Goal::Unit(to, 0).distance_squared(from).isqrt().max(1);
+    let along = |a: i32, b: i32| a + (i64::from(b - a) * far / length) as i32;
+    WorldPosition::new(along(from.x, to.x), along(from.y, to.y))
 }
 
 /// Units whose blow is one ordinary hit: no conversion, explosion, splash,

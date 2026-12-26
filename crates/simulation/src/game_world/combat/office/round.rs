@@ -1,10 +1,11 @@
 //! One round of a held battle: members that left go back to detail, each
 //! fighter turns its banked weapon time into blows on its target, and a
 //! battle with nobody left to strike ends.
+use super::members::towards;
 use super::{Member, ROUND_TICKS};
+use crate::GameWorld;
 use crate::game_world::combat::tick::Goal;
-use crate::{GameUnit, GameWorld};
-use aoe_core::{EntityId, WorldPosition};
+use aoe_core::EntityId;
 
 /// Whom a fighter strikes, and the goal of its walk when that enemy is new.
 pub(super) type Pick = (EntityId, Option<Goal>);
@@ -165,7 +166,7 @@ impl GameWorld {
                     };
                     strength = placed;
                     self.replace_target(battle, id, next, goal, &mut ready);
-                    member.way = ready.way;
+                    member.stands = ready.stands;
                     if ready.from > now {
                         break;
                     }
@@ -281,25 +282,17 @@ impl GameWorld {
         let (_, range) = self.native_attack_ranges(unit.player, &stats);
         let last = self.combat.attackers.get(&id).copied();
         let former = last.and_then(|a| self.unit(a.target));
-        // A held fighter stays on the map where it entered the battle.
-        // Count the approach it has already paid to its old opponent. A
-        // nearby replacement at that contact costs no second march.
+        // Both stay on the map where they entered the battle: the way is
+        // from where he is by now to where his next enemy is met. One who
+        // stands beside him already costs no second march.
         let now = self.tick.0;
         let walking = member.from > now;
-        let whole = goal.distance_squared(unit.position).isqrt();
-        let mut distance = whole;
-        let old = former.map(|u| u.position);
-        let old = old.or_else(|| WorldPosition::from_tile_center(last?.goal_tile?).ok());
-        if distance > range
-            && let Some(old) = old
-        {
-            let left = member.from.saturating_sub(now);
-            let at = self.come_to(&unit, old, member.way, left);
-            distance = goal.distance_squared(at).isqrt();
-        }
+        let at = self.come_to(&unit, member.stands, member.from.saturating_sub(now));
+        let met = self.met(id, next, goal);
+        let distance = met.distance_squared(at).isqrt();
         let walk = self.closing_ticks(&unit, next, distance, range);
-        // On the line to the next enemy he is as far from him as he stands.
-        member.way = whole - distance + self.own_way(&unit, next, distance, range);
+        let own = self.own_way(&unit, next, distance, range);
+        member.stands = towards(at, met.centre(), own);
         if walk > 0 || walking {
             // He turns when his enemy falls. One who leaves a living enemy or
             // a house that stands turns as he arrives, or now if he has been
@@ -341,23 +334,10 @@ impl GameWorld {
                 if member.from > self.tick.0 {
                     entry.members.insert(id, *member);
                 } else if let Some(kept) = entry.members.get_mut(&id) {
-                    kept.way = member.way;
+                    kept.stands = member.stands;
                 }
             }
         }
-    }
-
-    /// Where `unit` stands on its straight way to an enemy at `to`, with
-    /// `left` ticks still to walk of a `way` that ends in reach of him.
-    fn come_to(&self, unit: &GameUnit, to: WorldPosition, way: i64, left: u64) -> WorldPosition {
-        let from = unit.position;
-        let length = Goal::Unit(to, 0).distance_squared(from).isqrt();
-        if length == 0 {
-            return from;
-        }
-        let come = way - self.walked(unit, left).min(length + way.abs());
-        let along = |a: i32, b: i32| a + (i64::from(b - a) * come / length) as i32;
-        WorldPosition::new(along(from.x, to.x), along(from.y, to.y))
     }
 }
 
