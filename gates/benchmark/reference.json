@@ -1,8 +1,20 @@
-{
-  "run": 46920042827,
-  "place": "england",
-  "package_hash": "12d6a125be461ce72a75cd599ef8a39b9984f92e5c06d7247a574c2364528925",
-  "commit": "ab7a1af338791e56b86646c27713bd17cfab535d",
-  "tick": 216000,
-  "units": 67658
-}
+[
+  {
+    "place": "england",
+    "nightly_rows": 2,
+    "run": 46920042827,
+    "package_hash": "12d6a125be461ce72a75cd599ef8a39b9984f92e5c06d7247a574c2364528925",
+    "commit": "ab7a1af338791e56b86646c27713bd17cfab535d",
+    "tick": 216000,
+    "units": 67658
+  },
+  {
+    "place": "pannonia",
+    "nightly_rows": 1,
+    "run": 51277381301,
+    "package_hash": "4fe626119c788a986f897b62e6995d069032db541654d04743ec846586c63767",
+    "commit": "4c196eb3363189e149e64837818640ccc132327d",
+    "tick": 216000,
+    "units": 179432
+  }
+]

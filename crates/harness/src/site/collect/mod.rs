@@ -8,6 +8,7 @@
 //! stored time) onwards, so a run after one push makes a handful of calls.
 pub(crate) mod branch;
 mod comments;
+mod nights;
 mod pulls;
 mod runs;
 mod stages;
@@ -185,6 +186,10 @@ pub(crate) fn run(root: &Path, data: &Path, reader: &Reader) -> Result<()> {
     save(
         store::UNSEEN,
         unseen::rows(reader, &store::read(data, store::UNSEEN)?, &commits),
+    );
+    save(
+        store::NIGHTS,
+        nights::rows(reader, &store::read(data, store::NIGHTS)?),
     );
     if let Err(error) = stills::make(&store::read(data, store::NOTES)?, data) {
         eprintln!("site collect: stills: {error}");
