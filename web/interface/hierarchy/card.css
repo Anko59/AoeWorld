@@ -264,7 +264,7 @@ button.mc-link { cursor: pointer; }
   #manager-card[data-menu] .mc-words small { display: none; }
   #manager-card[data-menu] .mc-chain { padding: 1px 3px; }
   #manager-card[data-menu] .mc-chain li + li::before { margin: 0 3px; }
-  #manager-card[data-menu] .mc-link { gap: 3px; padding: 0 3px; }
+  #manager-card[data-menu] .mc-link { gap: 3px; min-height: 0; height: 22px; padding: 0 3px; }
   #manager-card[data-menu] .mc-link svg { width: 16px; height: 16px; }
   /* A warning takes the line the hidden command line leaves free. */
   #manager-card[data-menu][data-role=General] .mc-chip:not([data-held]) { display: block; position: absolute; top: 34px; left: calc(var(--identity, 258px) + 20px); }
