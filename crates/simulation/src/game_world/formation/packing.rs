@@ -73,7 +73,8 @@ impl GameWorld {
         group.column_back = 0;
         let count = group.members.len();
         // Up to two cohorts of sixteen still use ordinary compact steering. A
-        // larger army forms its files over a stretch of road. Preserve the decision across later clearance changes.
+        // larger army forms its files over a stretch of road, and keeps to that
+        // across later clearance changes.
         group.long_files |= count > 32 && count.div_ceil(files.max(1)) > 1;
         let (x, y) = (i64::from(heading.x), i64::from(heading.y));
         let mut positions = Vec::with_capacity(count);
@@ -155,7 +156,9 @@ impl GameWorld {
             group
                 .members
                 .iter()
-                .map(|m| path::distance(m.start_offset, group.file_slot(m.rank)) * 2)
+                .map(|m| {
+                    path::distance(m.start_offset, group.file_slot(m.rank)) * slots::FILES_FORM
+                })
                 .max()
                 .unwrap_or(0)
                 .min(path::distance(group.anchor, group.destination) / 2)

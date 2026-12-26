@@ -243,7 +243,6 @@ impl GameWorld {
             && remaining <= i64::from(group.half_width) + 8 * 1024;
         let count = group.members.len();
         let packed = group.packing_files < count;
-        let forming = (group.progress - group.form_start).clamp(0, group.form_distance);
         let mut trailing = Vec::with_capacity(count);
         for member in &group.members {
             self.group_work.members(1);
@@ -252,11 +251,8 @@ impl GameWorld {
             }
             let along = if packed {
                 i64::from(group.file_slot(member.rank).y)
-            } else if group.form_distance == 0 {
-                i64::from(member.offset.y)
             } else {
-                let (start, end) = (i64::from(member.start_offset.y), i64::from(member.offset.y));
-                start + (end - start) * forming / group.form_distance
+                i64::from(group.slot_offset(member).y)
             };
             let mut behind = group.progress + along - member.progress;
             if arriving {
