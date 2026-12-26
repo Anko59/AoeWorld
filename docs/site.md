@@ -176,12 +176,12 @@ minutes old.
 - A game with `purpose` `trial` is listed but counts in no figure worked out here, such as the results against others;
   the tournament's own rating weighs the duel of a new AI a little. `practice` games count like those of the league.
 - `regraded` in `status.json` is the time from which all ratings follow the rule that also counts what a fallen realm did
-  before: with it the page explains that rule and marks the moment in the ratings over time.
-- `by_kind` in a row of `ratings.json` (`{"land-20": [starts, mean fitness, times]}`, also `water-…` and `…-save`) shows
+  before (26 December 2026): the page says that older ratings do not compare, and marks the moment in the ratings over time.
+- `by_kind` in a row of `ratings.json` (`{"land-20": [starts, mean fitness, times]}`, also `water-…`, `…-save` and `…-wide`) shows
   how an AI does on land and across water. `times` is its fitness over the mean of all realms of the same game, not a
   multiple of strength: fitness rests on the root of the share of strength. A kind that does not parse is counted and left out alone.
 - `map.water` and `from_minute` of a game (the minute of the save it started from) stand in its row; without them nothing does.
-- `settings` in `status.json` are the kinds of games: `realms`, `minutes`, `games`, `from_save`, `core_seconds` (the computing
+- `settings` in `status.json` are the kinds of games: `realms`, `minutes`, `games`, `from_save`, `wide` (four times the ground for each realm), `core_seconds` (the computing
   time of one, measured from the fourth game on) and `learned`, true once games show how well a kind foretells the
   largest one, by which the others are judged. `gain`, `shows` and `lasting_error` are not published.
 - `status.json` also carries who is at work, games under way, waiting and postponed jobs, spending and `limits`
@@ -190,7 +190,7 @@ minutes old.
   leader of the live rating, and an AI of a final is never shown as out, also when the league keeps another one that plays alike.
 - `final` in `status.json` (`round`, `ais`, `games`, `of_games`) announces a final being played; its result replaces it.
 - The live rating is ordered by the lower end of each range, so one lucky game never leads.
-- `cost.server_load` and `cost.server_load_per_unit` compare with the game's own AI, which is 1; an AI without them shows "not measured yet".
+- `cost.server_load` and `cost.server_load_per_unit` compare with `reference`, which is 1: the game's old AI, which the league keeps as its yardstick since the game itself plays a league AI; an AI without them shows "not measured yet".
 - `best_of_level` in `ratings.json` names the strongest AI of the levels of thinking time `light`, `middle` and `heavy`; the page then
   shows every living AI's rating, with its range, against its cost. `cost.thread_of_199` is the part of one processor thread
   that 199 realms of an AI think with. Without levels the page marks the AIs that nothing beats in both strength and cost.

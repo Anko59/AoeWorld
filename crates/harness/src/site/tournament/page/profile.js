@@ -1,6 +1,6 @@
 // One AI: its idea, where it comes from, how it does and whom it beats.
 import { timeChart } from './charts.js';
-import { anyone, compact, dollars, empty, fitness, h, isGameAi, known, load, margin, micros, number, plural, seconds, section, share, signed, table, times, when } from './dom.js';
+import { FITNESS, OLD_AI, anyone, compact, dollars, empty, h, isGameAi, known, load, margin, micros, number, plural, seconds, section, share, signed, table, times, when } from './dom.js';
 import { filmOf, gameTable, newestFilms, videoCards } from './games.js';
 import { ranked, regraded, stateName } from './ranking.js';
 import { aiLink, colour, shield } from './shields.js';
@@ -48,16 +48,18 @@ function places({ starts }, data) {
   ];
   return section(
     'From good and bad starts',
-    `Its fitness over ${plural(starts.starts, 'starting place')}. ${fitness(data)} The last figure compares it with the other AIs that had the same places.`,
+    `Its fitness over ${plural(starts.starts, 'starting place')}. ${FITNESS} The last figure compares it with the other AIs that had the same places.`,
     h('dl', { class: 'tiles' }, rows.map(([label, value, map]) => h('div', {}, h('dt', {}, label), h('dd', {}, value), map && h('small', {}, map)))),
   );
 }
 
+const SIZES = { save: 'from a save', wide: 'on a wide map' };
+
 /** `land-20` in words; a kind this page does not know keeps its own name. */
 function kindName(kind) {
-  const [, ground, size] = /^(land|water)-(\d+|save)$/.exec(kind) ?? [];
+  const [, ground, size] = /^(land|water)-(\d+|save|wide)$/.exec(kind) ?? [];
   if (!ground) return kind;
-  return `${ground === 'land' ? 'On land' : 'Across water'}, ${size === 'save' ? 'from a save' : `${size} realms`}`;
+  return `${ground === 'land' ? 'On land' : 'Across water'}, ${SIZES[size] ?? `${size} realms`}`;
 }
 
 /** How it does in each kind of game, next to the average realm there. */
@@ -106,7 +108,7 @@ export function profileView(data) {
   const videos = data.videos.filter((video) => video.ais.includes(ai.id) || games.some((game) => game.id === video.game));
   // The latest games, and every filmed one whatever its age.
   const listed = games.filter((game, i) => i < 15 || filmOf(game, data));
-  const made = [ai.family, isGameAi(ai) ? 'the game’s own AI, the yardstick' : KINDS[ai.kind], ai.agent && `by ${ai.by ? `${ai.by} with ` : ''}${ai.agent}${ai.effort ? `, ${ai.effort} effort` : ''}`, ai.created && when(seconds(ai.created))];
+  const made = [ai.family, isGameAi(ai) ? `${OLD_AI}, the yardstick` : KINDS[ai.kind], ai.agent && `by ${ai.by ? `${ai.by} with ` : ''}${ai.agent}${ai.effort ? `, ${ai.effort} effort` : ''}`, ai.created && when(seconds(ai.created))];
   return {
     title: ai.name,
     nodes: [
