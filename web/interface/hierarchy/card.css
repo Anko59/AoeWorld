@@ -85,6 +85,9 @@ button.mc-link { cursor: pointer; }
     & .manager-card { grid-template: "head" auto "count" auto "." minmax(0, 1fr) "up" auto / minmax(0, 1fr); background: none; }
     & :is(.mc-order, .mc-chain, .mc-report, .mc-under) { display: none; }
   }
+  /* A province board takes the width, the Governor's panel a narrow column at its side. A Town
+     Center's building columns stay on its panel although its contents are hidden here. */
+  & > #selection-content:has(> #province-view:not([hidden])) { grid-template-columns: minmax(0, 1fr) minmax(150px, 200px); grid-template-areas: none; }
 }
 @media (min-width: 1600px) {
   #bottom-panel #selection[data-board][data-view]:not([data-minimized], #_) > #selection-top { top: 36px; }
