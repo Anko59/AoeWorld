@@ -26,15 +26,15 @@ fn encode_as_then(world: &WorldSnapshot) -> Vec<u8> {
         empty.trades.clear();
     }
     let mut bytes = encode(&empty);
-    // The dead animals, the traders, the freed soldiers and the five lists of
-    // workers follow each other.
+    // The dead animals, the traders, the freed soldiers, the five lists of
+    // workers and the trips of transports follow each other.
     let freed = place(&empty, |w| w.vassal_released.push(EntityId(1)));
-    let oldest = if empty.version < 89 {
-        freed - 2
-    } else {
-        freed + 1
+    let oldest = match empty.version {
+        ..89 => freed - 2,
+        89 | 90 => freed + 1,
+        _ => freed + 6,
     };
-    let mut later: Vec<_> = (oldest..=freed + 5).rev().collect();
+    let mut later: Vec<_> = (oldest..=freed + 6).rev().collect();
     if !empty.units.is_empty() && empty.version < 89 {
         if empty.version < 88 {
             let move_to = |w: &mut WorldSnapshot| {
@@ -82,7 +82,7 @@ fn an_older_snapshot_is_raised_to_the_current_version() {
     let cart = game.spawn_kind(PlayerId(1), UnitKind::TradeCart, at);
     let cart = cart.unwrap();
     let mut world = game.snapshot([0; 32]).unwrap();
-    for version in [86, 87, 88, 89, 90] {
+    for version in [86, 87, 88, 89, 90, 91] {
         world.version = version;
         let converted = super::convert(&encode_as_then(&world)).unwrap();
         world.version = WORLD_SNAPSHOT_VERSION;

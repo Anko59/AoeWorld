@@ -6,6 +6,12 @@
 //! sends one to found a town.
 use super::super::placement::distance_squared;
 use super::*;
+use std::cmp::Reverse;
+use std::collections::BinaryHeap;
+
+#[cfg(test)]
+#[path = "../../tests/economy/main_roads/crew.rs"]
+mod tests;
 
 /// One villager in this many may lay roads; a smaller realm has none to spare.
 const VILLAGERS_PER_HAND: usize = 20;
@@ -14,6 +20,23 @@ const VILLAGERS_PER_HAND: usize = 20;
 const SITES_PER_HAND: usize = 8;
 /// Reference ticks before a crew is looked for again when nobody was free.
 const RETRY: u64 = 200;
+
+/// An idle villager is worth twice the walk of a gatherer. Price each
+/// walk once and take candidates in order only until one can reach.
+fn by_walk(
+    free: &[(bool, TileCoord, EntityId)],
+    first: TileCoord,
+) -> impl Iterator<Item = (usize, EntityId)> + use<> {
+    let mut ranked: BinaryHeap<_> = free
+        .iter()
+        .enumerate()
+        .map(|(index, &(gathering, at, id))| {
+            let walk = distance_squared(at, first);
+            Reverse((if gathering { walk } else { walk / 4 }, id, index))
+        })
+        .collect();
+    std::iter::from_fn(move || ranked.pop().map(|Reverse((_, id, index))| (index, id)))
+}
 
 impl GameWorld {
     /// A Steward sits in one of the player's towns and manages villagers.
@@ -42,20 +65,33 @@ impl GameWorld {
     /// where it stands. Those under an order of their owner, at a building
     /// site, on a transfer or carrying a load are left alone.
     pub(in crate::game_world) fn available_hand(&self, id: EntityId) -> Option<(bool, TileCoord)> {
+        let (gathering, at, _) = self.hand_status(id)?;
+        Some((gathering, at))
+    }
+
+    fn hand_status(&self, id: EntityId) -> Option<(bool, TileCoord, Option<EntityId>)> {
         let u = self.unit(id)?;
         let gathering =
             self.economy.gatherers.contains_key(&id) || u.task == crate::UnitTask::Farming;
-        (u.hp > 0
-            && !self.embarked(id)
-            && !self.excluded_from_hiring(id)
-            && !self.economy.builders.contains_key(&id)
-            && !self.steward_has_held_job(id)
-            && !self.economy.stewards.transfers.contains_key(&id)
-            && !self.economy.garrison_orders.contains_key(&id)
-            && u.carried.is_none()
-            && u.attack_target.is_none()
-            && (gathering || (u.task == crate::UnitTask::Idle && !u.moving && !u.planning)))
-            .then(|| (gathering, u.position.tile_floor()))
+        if u.hp == 0
+            || u.carried.is_some()
+            || u.attack_target.is_some()
+            || (!gathering && (u.task != crate::UnitTask::Idle || u.moving || u.planning))
+            || self.embarked(id)
+            || self.excluded_from_hiring(id)
+            || self.economy.builders.contains_key(&id)
+            || self.economy.stewards.transfers.contains_key(&id)
+            || self.economy.garrison_orders.contains_key(&id)
+        {
+            return None;
+        }
+        // The same domain and seat check identifies the held job and
+        // tells the road crew whether this is an owner's own gatherer.
+        let steward = self.steward_controller(id);
+        if steward.is_some_and(|s| self.economy.steward_homes[&s].holds_job(id)) {
+            return None;
+        }
+        Some((gathering, u.position.tile_floor(), steward))
     }
 
     /// Sends villagers to the foundations once nobody works on any of them.
@@ -94,28 +130,21 @@ impl GameWorld {
             .into_iter()
             .flatten()
             .filter_map(|&id| {
-                let (gathering, at) = self.available_hand(id)?;
+                let (gathering, at, steward) = self.hand_status(id)?;
                 // A gatherer of the owner's own stays at its job.
-                ((!gathering || self.steward_controller(id).is_some())
-                    && !self.office_danger_at(player, at))
-                .then_some((gathering, at, id))
+                ((!gathering || steward.is_some()) && !self.office_danger_at(player, at))
+                    .then_some((gathering, at, id))
             })
             .collect();
         let mut sent = false;
         for part in sites.chunks(sites.len().div_ceil(crew)) {
             let (_, first) = part[0];
-            // An idle villager is worth twice the walk of a gatherer.
-            free.sort_unstable_by_key(|&(gathering, at, id)| {
-                let walk = distance_squared(at, first.min);
-                (if gathering { walk } else { walk / 4 }, id)
-            });
-            let Some(place) = free
-                .iter()
-                .position(|&(_, _, id)| self.validate_builders_reach(player, &[id], first).is_ok())
+            let Some((place, worker)) = by_walk(&free, first.min)
+                .find(|&(_, id)| self.validate_builders_reach(player, &[id], first).is_ok())
             else {
                 break;
             };
-            let (_, _, worker) = free.remove(place);
+            free.swap_remove(place);
             let targets: Vec<EntityId> = part.iter().map(|&(id, _)| id).collect();
             self.record_order_decisions(1);
             if self.assign_build_orders(&[worker], &targets, false) {

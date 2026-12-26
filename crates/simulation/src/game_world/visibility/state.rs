@@ -2,7 +2,7 @@
 //! the strategic overview. No allocation or iteration depends on map area.
 use super::TileVisibility;
 use crate::game_world::{IdList, IdMap};
-use aoe_core::{EntityId, TileCoord, TileRect};
+use aoe_core::{ChunkCoord, EntityId, PlayerId, TileCoord, TileRect};
 use std::collections::{BTreeMap, HashMap, VecDeque};
 
 type Tiles = std::hash::BuildHasherDefault<super::TileHasher>;
@@ -140,6 +140,19 @@ pub(super) fn address(tile: TileCoord) -> ((i32, i32), usize, u64) {
 pub(super) fn counter_index(tile: TileCoord) -> ((i32, i32), usize) {
     let index = (tile.y.rem_euclid(32) * 32 + tile.x.rem_euclid(32)) as usize;
     ((tile.x.div_euclid(32), tile.y.div_euclid(32)), index)
+}
+
+impl super::Vision {
+    /// A counter chunk exists exactly while at least one tile is visible.
+    /// A foreign unit in any other chunk cannot be seen, even on explored land.
+    pub(crate) fn sees_chunk(&self, player: PlayerId, chunk: ChunkCoord) -> bool {
+        const { assert!(aoe_core::SPATIAL_CHUNK_TILES == 32) };
+        self.disabled
+            || self
+                .players
+                .get(&player)
+                .is_some_and(|v| v.visible.contains_key(&(chunk.x, chunk.y)))
+    }
 }
 
 /// Every strategic pixel intersecting the tile, including tiles wider than a

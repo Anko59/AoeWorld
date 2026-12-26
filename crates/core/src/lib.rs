@@ -14,8 +14,8 @@ mod army;
 pub use army::{ArmyLine, ArmyMix, ArmyReport, ArmyReports, ArmyWait, MAX_ARMY_KINDS};
 mod camp;
 pub use camp::{
-    CAMP_REACH, Camp, CampOrder, CampPiece, CampRefusal, CampShape, CampSite, Camps,
-    MAX_CAMP_NAME_BYTES, MAX_CAMP_SITES, MAX_CAMPS, camp_orders,
+    CAMP_REACH, Camp, CampGap, CampOrder, CampPiece, CampRefusal, CampShape, CampSite, Camps,
+    MAX_CAMP_NAME_BYTES, MAX_CAMP_SITES, MAX_CAMPS, camp_gaps, camp_orders,
 };
 mod bridge;
 pub use bridge::{BridgeSpan, raster_bridge_line, snap_bridge_start};

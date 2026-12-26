@@ -293,3 +293,76 @@ fn roster_links_every_queue_to_the_combat_row_for_its_wire_code() {
         }
     }
 }
+
+#[test]
+fn queued_population_counts_units_behind_research_until_cancelled_or_lost() {
+    let (mut world, _, center) = village();
+    let owner = PlayerId(0);
+    super::buildings::set_stock(&mut world, 1000, 1000, 1000, 1000);
+    world
+        .issue_research(owner, center, crate::Tech::Loom)
+        .unwrap();
+    assert!(world.economy.queued_units.is_empty());
+    for n in 1..=7 {
+        world
+            .issue_train(owner, center, UnitKind::Villager)
+            .unwrap();
+        assert_eq!(world.economy.queued_units[&owner], n);
+        world.assert_queued_population();
+    }
+    let queue = world
+        .building(center)
+        .unwrap()
+        .into_owned()
+        .production_queue;
+    world
+        .issue_cancel_production(owner, center, queue[1].id, true)
+        .unwrap();
+    assert_eq!(world.economy.queued_units[&owner], 2);
+    world.assert_queued_population();
+    world
+        .issue_cancel_production(owner, center, queue[0].id, false)
+        .unwrap();
+    assert_eq!(world.economy.queued_units[&owner], 2);
+    world.assert_queued_population();
+    world.remove_building(center);
+    assert!(world.economy.queued_units.is_empty());
+    world.assert_queued_population();
+}
+
+impl GameWorld {
+    pub(in crate::game_world::tests) fn assert_queued_population(&self) {
+        let mut counted = std::collections::BTreeMap::new();
+        for building in self.economy.buildings.values() {
+            let units = building.queued_units().count();
+            if units > 0 {
+                *counted.entry(building.player).or_insert(0_usize) += units;
+            }
+        }
+        assert_eq!(self.economy.queued_units, counted);
+    }
+}
+
+#[test]
+fn conquest_cancels_the_losing_queue_and_preserves_the_winners() {
+    let (mut world, _, center) = village();
+    let (loser, winner) = (PlayerId(0), PlayerId(1));
+    world
+        .initialize_village(winner, TileCoord::new(192, 192))
+        .unwrap();
+    let other = world
+        .player_buildings_of(winner, BuildingKind::TownCenter)
+        .next()
+        .unwrap()
+        .id;
+    for (owner, site) in [(loser, center), (winner, other)] {
+        world.issue_train(owner, site, UnitKind::Villager).unwrap();
+    }
+    world.assert_queued_population();
+    world.transfer_conquered_buildings(loser, winner);
+    world.assert_queued_population();
+    assert_eq!(world.building(center).unwrap().player, winner);
+    assert!(world.building(center).unwrap().production_queue.is_empty());
+    assert_eq!(world.economy.queued_units[&winner], 1);
+    assert!(!world.economy.queued_units.contains_key(&loser));
+}

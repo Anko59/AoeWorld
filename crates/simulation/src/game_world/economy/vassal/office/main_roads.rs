@@ -16,10 +16,7 @@ impl GameWorld {
         let mut seated = false;
         let mut wanted = false;
         let mut nearest: Option<((u64, EntityId), VassalSettings)> = None;
-        for (&id, d) in &self.economy.vassals.domains {
-            if d.player != player {
-                continue;
-            }
+        for (id, d) in self.vassals_of(player) {
             seated = true;
             let settings = d.status.settings;
             if settings.roads == 0 {
@@ -46,15 +43,15 @@ impl GameWorld {
         })
     }
 
-    /// Whether a Vassal at work holds both places and still has road of his
-    /// own to survey or lay: his streets may join them.
+    /// Whether one working Vassal holds this town and another, and still
+    /// has roads to survey or lay. Inspect his plan once for all such pairs.
     pub(in super::super::super) fn vassal_paves(
         &self,
         player: PlayerId,
         a: TileCoord,
-        b: TileCoord,
+        others: &[TileRect],
     ) -> bool {
-        self.economy.vassals.domains.values().any(|d| {
+        self.vassals_of(player).any(|(_, d)| {
             let settings = d.status.settings;
             let province = self.economy.provinces.at(d.center);
             let holds = |tile: TileCoord| {
@@ -62,11 +59,10 @@ impl GameWorld {
                     && tile.y.abs_diff(d.center.y) <= VASSAL_RADIUS.unsigned_abs()
                     && self.economy.provinces.contains(province, tile)
             };
-            d.player == player
-                && settings.roads > 0
+            settings.roads > 0
                 && settings.speed > 0
                 && holds(a)
-                && holds(b)
+                && others.iter().any(|b| holds(b.min))
                 && (d.pending.is_some()
                     || d.plan.iter().any(|site| {
                         site.kind == BuildingKind::Road
@@ -76,3 +72,7 @@ impl GameWorld {
         })
     }
 }
+
+#[cfg(test)]
+#[path = "../../../tests/economy/main_roads/holders.rs"]
+mod tests;

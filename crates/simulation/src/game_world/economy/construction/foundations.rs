@@ -70,6 +70,20 @@ impl Foundations {
             .filter_map(move |(&(_, id), &building)| (building == kind).then_some(id))
     }
 
+    /// Each unfinished site is held once, at the smallest cell that
+    /// contains it. All cells start on the map and have positive size.
+    /// Callers that need ID order sort the matches, not the whole index.
+    pub(in super::super) fn owned(&self, player: PlayerId) -> impl Iterator<Item = EntityId> + '_ {
+        let first = Cell {
+            origin: TileCoord::new(0, 0),
+            side: 0,
+        };
+        self.nodes
+            .range((player, first)..)
+            .take_while(move |((owner, _), _)| *owner == player)
+            .flat_map(|(_, node)| node.sites.keys().copied())
+    }
+
     fn insert(
         &mut self,
         config: aoe_core::WorldConfig,
