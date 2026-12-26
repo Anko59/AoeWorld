@@ -203,6 +203,7 @@ mod jobs;
 mod office_mode;
 mod office_walk;
 mod replay;
+mod sheltered;
 mod unwatched;
 
 fn place_at_work(world: &mut GameWorld, id: EntityId) {

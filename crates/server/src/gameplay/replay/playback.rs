@@ -1,6 +1,9 @@
 //! Recording a game into a folder and playing it again as an ordinary match
 //! without AIs: watchers connect to it like to any other game (#2433).
-use super::game::{GameHeader, GameReader, GameRecorder, PlayedTick, Progress, RecordTo};
+use super::game::{
+    GameHeader, GameReader, GameRecorder, PlayedTick, Progress, RecordTo, save_before,
+};
+use super::notes::Note;
 use super::{RecordedCommand, Result};
 use crate::GameplayService;
 use crate::gameplay::commands::queue::QueuedCommand;
@@ -21,6 +24,8 @@ pub(crate) struct Playback {
     ended: bool,
     /// The first tick whose world was not the recorded one.
     differs_at: Option<u64>,
+    /// It went on from a save in its middle that is not the recorded world.
+    from_save: bool,
 }
 
 /// Where a played recording is, for its watchers.
@@ -30,6 +35,7 @@ pub(crate) struct PlaybackState {
     pub(crate) ended: bool,
     pub(crate) seeking: bool,
     pub(crate) differs_at: Option<u64>,
+    pub(crate) from_save: bool,
 }
 
 /// What the clock does with a match now.
@@ -47,6 +53,8 @@ pub(crate) enum Clock {
 pub(crate) struct Tape {
     recorder: Mutex<Option<GameRecorder>>,
     playback: Mutex<Option<Playback>>,
+    /// What the watchers are shown in place of the game that stands still.
+    noted: Mutex<Option<Arc<Note>>>,
     /// Held while the game is put back to its start: a second whole world
     /// beside this one is enough.
     restarting: Arc<tokio::sync::Mutex<()>>,
@@ -57,6 +65,15 @@ fn held<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Tape {
+    pub(in crate::gameplay) fn noted(&self) -> Option<Arc<Note>> {
+        held(&self.noted).clone()
+    }
+
+    /// Shows `note` instead of the game, or the game again; returns what was shown before.
+    pub(super) fn show(&self, note: Option<Arc<Note>>) -> Option<Arc<Note>> {
+        std::mem::replace(&mut *held(&self.noted), note)
+    }
+
     pub(super) fn records(&self) -> bool {
         held(&self.recorder).is_some()
     }
@@ -146,24 +163,72 @@ impl GameplayService {
         let header = reader.header.clone();
         let service =
             Self::restored(folder, &header.save, packages, header.tick_hz, header.cut).await?;
-        let world = service.world.read().await;
-        if world.tick().0 != header.start_tick || world.canonical_hash() != header.initial_hash {
-            let revision = header.revision;
-            return Err(format!(
-                "this server restores another world than the one recorded by revision {revision}"
-            )
-            .into());
+        {
+            let world = service.world.read().await;
+            if world.tick().0 != header.start_tick || world.canonical_hash() != header.initial_hash
+            {
+                let revision = header.revision;
+                return Err(format!(
+                    "this server restores another world than the one recorded by revision {revision}"
+                )
+                .into());
+            }
         }
-        drop(world);
-        *held(&service.tape.playback) = Some(Playback {
+        service.plays(folder, reader, None);
+        Ok(service)
+    }
+
+    /// The recorded game of `folder` from the last save before `tick` that was taken while it played.
+    /// The orders are the recorded ones, the world is only nearly so: a save lets every unit go on
+    /// with its job, but not from the middle of its step. So it says from the start that it differs,
+    /// unless the recording holds the world of that tick and it is the same.
+    pub async fn from_save_of_recorded_game(
+        folder: &Path,
+        packages: &Path,
+        tick: u64,
+    ) -> Result<Self> {
+        let mut reader = GameReader::open(folder)?;
+        let (at, save) = save_before(folder, reader.header.start_tick, tick)
+            .ok_or("no save was taken before then while the game played")?;
+        let reached = reader
+            .skip_to(at)?
+            .ok_or("the recording does not reach its save")?;
+        let (hz, cut) = (reader.header.tick_hz, reader.header.cut);
+        let service = Self::restored(folder, &save, packages, hz, cut).await?;
+        let same = {
+            let world = service.world.read().await;
+            if world.tick().0 != at {
+                return Err(format!("the save {save} is not of tick {at}").into());
+            }
+            let hash = reached.hash;
+            hash.is_some_and(|hash| world.canonical_hash() == hash)
+        };
+        service.plays(folder, reader, (!same).then_some(at));
+        if let Some(views) = reached.views {
+            service.show_recorded_views(views);
+        }
+        Ok(service)
+    }
+
+    /// Lets `reader` give this match its orders from now on.
+    fn plays(&self, folder: &Path, reader: GameReader, differs_at: Option<u64>) {
+        *held(&self.tape.playback) = Some(Playback {
             reader,
             folder: folder.to_owned(),
             ready: None,
             target: 0,
             ended: false,
-            differs_at: None,
+            differs_at,
+            from_save: differs_at.is_some(),
         });
-        Ok(service)
+    }
+
+    fn show_recorded_views(&self, views: Vec<aoe_simulation::HumanView>) {
+        let mut shown = held(&self.human_views);
+        shown.clear();
+        // Keys no session has, in the recorded order.
+        let first = u64::MAX - views.len() as u64;
+        shown.extend((first..u64::MAX).zip(views));
     }
 
     /// The orders of the step the clock announced, when this match is played
@@ -174,11 +239,7 @@ impl GameplayService {
         let step = playback.as_mut()?.ready.as_mut()?;
         let commands = std::mem::take(&mut step.commands);
         if let Some(views) = step.views.take() {
-            let mut shown = held(&self.human_views);
-            shown.clear();
-            // Keys no session has, in the recorded order.
-            let first = u64::MAX - views.len() as u64;
-            shown.extend((first..u64::MAX).zip(views));
+            self.show_recorded_views(views);
         }
         let person = |player| self.slots.iter().any(|s| s.human && s.player == player);
         let order = |command: RecordedCommand| IntakeOrder {
@@ -202,6 +263,7 @@ impl GameplayService {
                 ended: playback.ended,
                 seeking: playback.target > 0,
                 differs_at: playback.differs_at,
+                from_save: playback.from_save,
             })
     }
 
@@ -244,6 +306,7 @@ impl GameplayService {
         if held(&self.tape.playback).is_none() {
             return Clock::Match;
         }
+        self.end_note().await;
         let tick = self.world.read().await.tick().0;
         let mut guard = held(&self.tape.playback);
         let Some(playback) = guard.as_mut() else {

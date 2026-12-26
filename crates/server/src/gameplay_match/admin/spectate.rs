@@ -50,11 +50,16 @@ pub(super) async fn report(State(state): State<AppState>) -> Result<Json<Value>,
 #[serde(deny_unknown_fields)]
 pub(super) struct Seek {
     tick: u64,
+    /// Shows the note of the map taken by then, and leaves the game where it stands.
+    #[serde(default)]
+    noted: bool,
+    /// Goes on from the last save before that tick: soon there, but only nearly the recorded game.
+    #[serde(default)]
+    saved: bool,
 }
 
 /// `POST /spectate/seek`: shows a recorded game at another tick. Forward, the
-/// clock runs there, also while paused; back, the game starts again from its
-/// save, once at a time.
+/// clock runs there, also while paused; back, it starts again, once at a time.
 pub(super) async fn seek(
     State(state): State<AppState>,
     Json(request): Json<Seek>,
@@ -64,8 +69,31 @@ pub(super) async fn seek(
         let message = "only a recorded game can be moved through".to_owned();
         return Err((StatusCode::CONFLICT, message));
     };
+    if request.noted {
+        if !service.stands() {
+            let message = "a noted map is shown only while the game is paused".to_owned();
+            return Err((StatusCode::CONFLICT, message));
+        }
+        let read = move || {
+            crate::replay::notes::note_at(&folder, request.tick).map_err(|error| error.to_string())
+        };
+        let note = tokio::task::spawn_blocking(read)
+            .await
+            .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?
+            .map_err(|error| (StatusCode::NOT_FOUND, error))?
+            .ok_or((StatusCode::NOT_FOUND, "no note by then".to_owned()))?;
+        service.show_note(note).await;
+        return Ok(StatusCode::NO_CONTENT);
+    }
     let now = service.world.read().await.tick().0;
-    if request.tick >= now {
+    let ahead = request.tick >= now;
+    let on = if request.saved {
+        ahead && crate::replay::save_before(&folder, now, request.tick).is_none()
+    } else {
+        // What went on from a save is never the recorded game again.
+        ahead && !service.playback().is_some_and(|played| played.from_save)
+    };
+    if on {
         service.play_to(request.tick);
     } else {
         let Some(alone) = service.restart() else {
@@ -75,7 +103,8 @@ pub(super) async fn seek(
         // A task of its own: a page that leaves does not end it half-way.
         tokio::spawn(async move {
             let _alone = alone;
-            state.play_recorded_game(&folder, request.tick).await
+            let (tick, saved) = (request.tick, request.saved);
+            state.play_recorded_game(&folder, tick, saved).await
         })
         .await
         .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?
