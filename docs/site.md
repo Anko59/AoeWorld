@@ -212,7 +212,7 @@ minutes old.
   a `game` also stands in that game's own row, where it loads when it is opened.
   The two newest stand on top of the ranking. A film with a `picture` (its still, also an attachment) loads nothing until
   it is played; one without loads its first picture. These films are never on GitHub Pages, whose size and traffic are limited;
-  only the one [film of the nightly game](scale/nightly-film.md) is, about 3 MB.
+  only the one [film of the nightly game](scale/nightly-film.md) is, at most 12 MB.
   Under the films stand the makers of the ground they show ([licences](geodata/licences.md)).
 
 `browser/tests/tooling/ai-page.spec.ts` opens every view of the page at 375, 768 and 1440 px with long names and
