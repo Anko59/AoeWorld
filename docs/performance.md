@@ -406,6 +406,11 @@ For large pages the kernel must offer them:
 A value set by the operator is kept; to compare without large pages, start the
 server with `GLIBC_TUNABLES=glibc.malloc.hugetlb=0`.
 
+A running game writes its statistics beside the saves, in `saves/.running-*` of
+the map packages (`history/home.rs`), not in the system's temporary folder:
+where `/tmp` is a tmpfs, that history is memory. Each server locks its folder.
+A starting one removes the folders nobody holds, which a hard stop leaves.
+
 ## Live game measurements
 
 The [owner-save client investigation](performance/owner-save-client.md) records
