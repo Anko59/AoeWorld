@@ -41,8 +41,8 @@ button.mc-link { cursor: pointer; }
 .mc-words b { font: var(--heading-weight) 12px/1.15 var(--font-heading); }
 .mc-words small { font-size: 10px; color: var(--ink-soft); }
 /* The board already says the command line and the General's state. */
-#selection[data-board][data-view=overview] :is(#general-chain, #steward-status) { display: none; }
-#selection[data-view=overview] [data-carded=true] { display: none; }
+#selection[data-board][data-view=overview]:not([data-minimized]) :is(#general-chain, #steward-status) { display: none; }
+#selection[data-view=overview]:not([data-minimized]) [data-carded=true] { display: none; }
 
 /* The hover card of the far view. */
 #manager-hover { position: fixed; z-index: 30; pointer-events: none; }
@@ -67,16 +67,16 @@ button.mc-link { cursor: pointer; }
   /* The tabs keep their place at the top right; the card says the orders. */
   & > #selection-top { position: absolute; z-index: 1; top: 25px; right: 64px; height: 28px; }
   & > #selection-top #selection-chips { display: none; }
-  & > #selection-heading { display: none; }
   & #manager-card { position: absolute; inset: 0; width: auto; max-height: none; grid-column: auto; grid-row: auto; overflow: hidden; display: block; }
-  /* A General's record stays under the identity column, below his superior. */
-  &:has(#manager-card[data-role=General]) > #selection-heading { display: block; position: absolute; z-index: 1; left: 22px; bottom: 14px; width: var(--identity); border: 0; padding: 0; }
-  &:has(#manager-card[data-role=General]) #selection-identity { display: none; }
-  &:has(#manager-card[data-role=General]) #selection-record { display: grid; margin: 0; border: 0; padding: 0; }
-  &:has(#manager-card[data-role=General]) .manager-card { padding-bottom: 18px; }
+  /* Health and record stay at the foot of the identity column; the card names the manager. */
+  & > #selection-heading { display: block; position: absolute; z-index: 1; left: 22px; bottom: 14px; width: var(--identity); border: 0; padding: 0; }
+  & #selection-identity { display: block; }
+  & #selection-identity :is(#selection-portrait, #selection-text > :not(#unit-hp)) { display: none; }
+  & #selection-record { display: grid; margin: 0; border: 0; padding: 0; }
+  & .manager-card { padding-bottom: 46px; }
 
   /* The command line stands for the old panels in Overview. */
-  &[data-view=overview] #selection-content:has(> #manager-card[data-chain=true]) > :not(#manager-card) { display: none; }
+  &[data-view=overview] #selection-content:has(> #manager-card[data-chain=true]):not(:has(> :is(#province-view, #vassal-panel):not([hidden]))) > :not(#manager-card) { display: none; }
 
   /* Beside Details, a province or a Vassal's works, only the identity column stays. */
   &[data-view=details] #manager-card,
@@ -104,7 +104,10 @@ button.mc-link { cursor: pointer; }
   /* The rule between the identity column and the content. */
   background: linear-gradient(#8c735066, #8c735066) calc(var(--identity, 258px) + 9px) 0 / 1px 100% no-repeat;
 }
-#manager-card .manager-card[data-layout=board] > :is(.mc-area, .mc-rule, .mc-go) { display: none; }
+#manager-card .manager-card[data-layout=board] > :is(.mc-area, .mc-rule) { display: none; }
+/* Without a superior to show, the manager's own Go takes that place; else the command line has it. */
+#manager-card .manager-card[data-layout=board] > .mc-go { grid-area: up; justify-self: start; align-self: end; }
+#manager-card .manager-card[data-layout=board]:has(> .mc-up) > .mc-go { display: none; }
 #manager-card [data-layout=board] .mc-header { grid-area: head; align-items: flex-start; gap: 12px; min-height: 0; }
 #manager-card [data-layout=board] .mc-heading { display: flex; flex-direction: column; }
 #manager-card [data-layout=board] .mc-role { order: -1; font-size: 12px; }
