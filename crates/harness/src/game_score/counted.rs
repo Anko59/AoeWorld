@@ -141,7 +141,7 @@ pub(super) struct Slice {
     pub main: u64,
     /// Units alive when the slice began.
     pub units: u64,
-    /// Folded instructions by phase and by function across every thread.
+    /// Own instructions by phase and by function across every thread.
     pub profile: Option<Profile>,
 }
 
