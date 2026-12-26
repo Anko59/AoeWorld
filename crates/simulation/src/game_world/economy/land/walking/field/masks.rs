@@ -55,7 +55,7 @@ impl Masks {
             .filter(move |(i, (a, b))| a != b || self.isolated[*i] != old.isolated[*i])
             .flat_map(move |(i, (a, _))| {
                 let start = i * 64;
-                (start..start + a.len()).filter(|&slot| self.get(slot) != old.get(slot))
+                (start..start + a.len()).filter(move |&slot| self.get(slot) != old.get(slot))
             })
     }
 }

@@ -87,6 +87,7 @@ impl GameWorld {
                 planners += std::mem::size_of_val(work);
             }
         }
+        bytes.insert("order_diagnostics", self.order_diagnostics.storage_bytes());
         bytes.insert("unit_waypoints", waypoints);
         bytes.insert("planner_boxes", planners);
         bytes.insert(
