@@ -13,7 +13,7 @@ RUN mkdir -p src && cp /src/ai/league/template/src/*.rs src/ \
  && sed 's|@ENGINE@|/league/engine/src|' /src/ai/league/template/Cargo.toml.in > Cargo.toml \
  && mkdir -p /league/engine/src/web/interface \
  && cp -r /src/crates /src/Cargo.toml /src/Cargo.lock /league/engine/src/ \
- && (cd /src && cp --parents web/interface/menu/units.js web/interface/hierarchy/titles.js /league/engine/src/) \
+ && (cd /src && cp --parents web/interface/menu/units.js web/interface/menu/buildings.js web/interface/hierarchy/titles.js /league/engine/src/) \
  && cp /src/Cargo.lock /league/engine/bot.lock && cp /src/Cargo.lock Cargo.lock \
  && CARGO_HOME=/league/engine/cargo CARGO_TARGET_DIR=/league/engine/target-0 cargo build --release \
  && rm -rf /league/run/first && chmod -R a+rwX /league
