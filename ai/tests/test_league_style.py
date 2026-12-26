@@ -69,3 +69,9 @@ def test_a_game_stored_with_other_numbers_is_measured_again(tmp_path, monkeypatc
         json.dump({"result": {"series": series}}, out)
     old = {"id": "old", "seats": ["a"], "styles": [{"uses_Nobody": 1.0}]}
     assert games.measured(old)["styles"] == [style.measure(series, 0, 10)]
+
+
+def test_civilisation_units_count_in_both_army_measures():
+    measured = style.measure([minute(5, NativeUnit393=5, Militia=5, NativeBuilding41=3)], 0, 10)
+    assert measured["army_unique"] == measured["fine_0_own"] == 0.5
+    assert measured["soldiers"] == 0.2

@@ -1,12 +1,12 @@
 use super::{GameWorld, RealmStatistics, UnitKind};
 
 pub(super) fn value(world: &GameWorld, counts: &[u32], row: &mut RealmStatistics) {
-    for kind in UnitKind::ALL {
+    for kind in UnitKind::CODES {
         let n = counts[kind as usize];
         if n == 0 {
             continue;
         }
-        if let Some(class) = class(kind) {
+        if let Some(class) = world.army_class(row.player, kind) {
             row.composition[class] += n;
             if let Some(price) = world.player_unit_training(row.player, kind) {
                 let c = price.cost;
@@ -22,20 +22,25 @@ pub(super) fn value(world: &GameWorld, counts: &[u32], row: &mut RealmStatistics
     }
 }
 
-/// Foot, archers, horse, siege or others; none for those who do not fight.
-pub fn class(kind: UnitKind) -> Option<usize> {
+/// Foot, archers, horse, siege or support. The economy types never fight in
+/// this report. Converted soldiers use their own class.
+fn composition(kind: UnitKind, class: aoe_core::UnitClass) -> Option<usize> {
     use UnitKind::*;
-    Some(match kind {
-        Villager | Engineer | FishingShip | TradeCart | TradeCog | Steward | Vassal
-        | TransportShip => return None,
-        Militia | ManAtArms | Spearman | LongSwordsman | Pikeman | TwoHandedSwordsman
-        | Champion | Halberdier => 0,
-        Archer | Skirmisher | Crossbowman | EliteSkirmisher | Arbalester | CavalryArcher
-        | HeavyCavalryArcher | HandCannoneer => 1,
-        Scout | Knight | LightCavalry | Cavalier | Paladin | Hussar | CamelRider
-        | HeavyCamelRider => 2,
-        Mangonel | BatteringRam | CappedRam | SiegeRam | Onager | SiegeOnager | Scorpion
-        | HeavyScorpion | BombardCannon | Trebuchet | TrebuchetUnpacked | Petard => 3,
-        _ => 4,
-    })
+    if matches!(
+        kind,
+        Villager | Engineer | FishingShip | TradeCart | TradeCog | Steward | Vassal | TransportShip
+    ) {
+        return None;
+    }
+    Some(class.squad().unwrap_or(4))
+}
+
+pub fn class(kind: UnitKind) -> Option<usize> {
+    composition(kind, kind.class(kind.default_class()))
+}
+
+impl GameWorld {
+    pub fn army_class(&self, player: aoe_core::PlayerId, kind: UnitKind) -> Option<usize> {
+        composition(kind, self.unit_class(player, kind))
+    }
 }

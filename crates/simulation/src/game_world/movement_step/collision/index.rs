@@ -134,8 +134,8 @@ pub(crate) struct CollisionIndex {
     maximum_radii: [i32; 2],
     /// Land bodies per 2×2-tile cell.
     land_counts: LandCounts,
-    /// The tiles each layer wrote bodies to since this tick's movement
-    /// proposals (see `quiet_since_proposals`).
+    /// The bodies each layer wrote since this tick's movement proposals (see
+    /// `written_blocks`).
     stamps: [Stamps; 2],
     /// Proposals were made at least once, so `stamps` is being kept.
     proposing: bool,
@@ -203,7 +203,7 @@ impl CollisionIndex {
             self.indices.resize(at + 1, u32::MAX);
         }
         self.indices[at] = index as u32;
-        self.stamp(tile, naval);
+        self.stamp(tile, naval, id);
         let cell = self.cells[usize::from(naval)].entry(tile);
         self.slots[at] = cell.len() as u32;
         cell.push(CellBody { id, at: position });
@@ -237,9 +237,6 @@ impl CollisionIndex {
         };
         if cell.get(slot as usize).is_none_or(|body| body.id != id) {
             return;
-        }
-        if self.proposing {
-            self.stamps[usize::from(naval)].0.insert(key(tile));
         }
         if !naval {
             self.owners.left(tile, id);
@@ -278,10 +275,13 @@ impl CollisionIndex {
             self.insert(id, position, naval, index);
         } else if let Some(&slot) = self.slots.get(id.0 as usize)
             && let Some(cell) = self.cells[usize::from(naval)].get_mut(to)
-            && let Some(body) = cell.get_mut(slot as usize).filter(|body| body.id == id)
+            // One that stayed where it was changes nobody's sweep: no note.
+            && let Some(body) = cell
+                .get_mut(slot as usize)
+                .filter(|body| body.id == id && body.at != position)
         {
             body.at = position;
-            self.stamp(to, naval);
+            self.stamp(to, naval, id);
         }
     }
 

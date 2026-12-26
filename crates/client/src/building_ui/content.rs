@@ -1,9 +1,6 @@
 //! Startup rules load from JSON; actor rows must match the compiled DAT catalog.
 use aoe_assets::catalog::units::ActorSource;
-use aoe_simulation::{
-    BrowserContent,
-    civilisation::{MAX_NATIVE_ROSTER_BYTES, NativeBrowserContent},
-};
+use aoe_simulation::{BrowserContent, civilisation::NativeBrowserContent};
 use js_sys::{Array, Int32Array, Uint32Array};
 use std::{
     cell::{Cell, RefCell},
@@ -49,6 +46,69 @@ pub(crate) fn menu_rules() -> Arc<BrowserContent> {
     SEAT.with_borrow(|seat| seat.as_ref().unwrap_or(&get().rules).clone())
 }
 
+use aoe_protocol::UnitKind;
+
+pub(crate) fn training_kinds() -> Vec<UnitKind> {
+    menu_rules()
+        .training_kinds()
+        .filter_map(|kind| UnitKind::from_code(kind as u16))
+        .collect()
+}
+
+/// Animation, targeting and orders use the same weapon and speed. A unit
+/// can belong to another seat or arrive before its catalogue has loaded.
+pub(crate) fn combat(kind: UnitKind) -> aoe_simulation::UnitCombat {
+    let code = aoe_simulation::UnitKind::CODES[kind as usize];
+    SEAT.with_borrow(|seat| {
+        seat.as_deref()
+            .unwrap_or_else(|| rules())
+            .unit(code)
+            .map(|row| row.combat)
+    })
+    .or_else(|| {
+        NATIVE.with_borrow(|catalogue| {
+            catalogue
+                .as_ref()?
+                .civilisations()
+                .find_map(|seat| seat.unit(code).map(|row| row.combat))
+        })
+    })
+    .unwrap_or_else(|| aoe_simulation::UnitCombat::unbound(code))
+}
+
+pub(crate) fn attack(kind: UnitKind) -> u16 {
+    combat(kind).attack
+}
+
+pub(crate) fn unit_class(kind: UnitKind) -> aoe_core::UnitClass {
+    let code = aoe_simulation::UnitKind::CODES[kind as usize];
+    let rules = menu_rules();
+    if let Some(row) = rules.unit(code) {
+        return row.class;
+    }
+    let dat = native_roster()
+        .as_ref()
+        .and_then(|native| native.any_class(code));
+    code.class(dat)
+}
+
+pub(crate) fn current(kind: UnitKind, researched: u128) -> UnitKind {
+    let code = aoe_simulation::UnitKind::CODES[kind as usize];
+    UnitKind::CODES[menu_rules().current(code, researched) as usize]
+}
+
+pub(crate) fn line(kind: UnitKind) -> UnitKind {
+    let code = aoe_simulation::UnitKind::CODES[kind as usize];
+    UnitKind::CODES[menu_rules().line(code) as usize]
+}
+
+pub(super) fn observed_building(
+    menu: &BrowserContent,
+    code: aoe_simulation::BuildingKind,
+) -> aoe_simulation::BrowserBuilding {
+    NATIVE.with_borrow(|roster| menu.observed_building(code, roster.as_deref()))
+}
+
 pub(crate) fn native_roster() -> Option<Arc<NativeBrowserContent>> {
     NATIVE.with_borrow(Clone::clone)
 }
@@ -71,10 +131,7 @@ pub(crate) fn load_seat(world: u64, primary: u32, refresh: fn()) {
     if EXPECTED_SEAT.replace(key) == key {
         return;
     }
-    let cleared = NATIVE.take().is_some();
-    if SEAT.take().is_some() || cleared {
-        refresh();
-    }
+    clear_seat(refresh);
     wasm_bindgen_futures::spawn_local(async move {
         let path = format!("/civilisations/match/rules/{world}/{primary}");
         let result = crate::game_assets::fetch(&path).await;
@@ -85,32 +142,43 @@ pub(crate) fn load_seat(world: u64, primary: u32, refresh: fn()) {
             EXPECTED_SEAT.set(None);
             return;
         };
-        if bytes.is_empty() || bytes.len() > 32_768 {
+        if bytes.is_empty() {
             return;
         }
-        let (words, trailer) = bytes.as_chunks::<4>();
-        if !trailer.is_empty() {
-            return;
-        }
-        let words: Vec<_> = words.iter().copied().map(i32::from_le_bytes).collect();
-        if let Ok(content) = BrowserContent::decode(&words) {
-            SEAT.replace(Some(Arc::new(content)));
-            refresh();
-            let path = format!("/civilisations/match/native/{world}/{primary}");
-            if let Ok(bytes) = crate::game_assets::fetch(&path).await
-                && bytes.len() <= MAX_NATIVE_ROSTER_BYTES
-                && EXPECTED_SEAT.get() == key
-                && let Ok(native) = NativeBrowserContent::decode(&bytes)
-            {
-                NATIVE.replace(Some(Arc::new(native)));
-                refresh();
-            }
-        }
+        let path = format!("/civilisations/match/native/{world}/{primary}");
+        let roster = crate::game_assets::fetch(&path).await;
+        install_seat((world, primary), &bytes, roster.as_deref().ok(), refresh);
     });
 }
 
-pub(crate) fn clear_civilisation_world() {
+fn install_seat(key: (u64, u32), rules: &[u8], roster: Option<&[u8]>, refresh: fn()) {
+    // The player can enter another world during the second fetch.
+    if EXPECTED_SEAT.get() != Some(key) {
+        return;
+    }
+    let Some((menu, native)) = roster
+        .filter(|bytes| bytes.len() <= aoe_simulation::civilisation::MAX_NATIVE_ROSTER_BYTES)
+        .and_then(|bytes| BrowserContent::decode_seat(rules, bytes).ok())
+    else {
+        EXPECTED_SEAT.set(None);
+        return;
+    };
+    NATIVE.replace(Some(Arc::new(native)));
+    SEAT.replace(Some(Arc::new(menu)));
+    refresh();
+}
+
+fn clear_seat(refresh: fn()) {
+    let cleared = NATIVE.take().is_some();
+    if SEAT.take().is_some() || cleared {
+        refresh();
+    }
+}
+
+pub(crate) fn clear_civilisation_world(refresh: fn()) {
+    EXPECTED_SEAT.set(None);
     install_civilisation_world(None);
+    clear_seat(refresh);
 }
 pub(crate) fn sprites() -> &'static [ActorSource] {
     get().actors

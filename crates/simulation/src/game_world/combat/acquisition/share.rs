@@ -1,6 +1,5 @@
 //! An idle group shares what one member sees.
 use super::super::{targeting::BuildingTargets, tick::Goal};
-use super::autonomous_kind;
 use crate::{GameWorld, UnitTask};
 use aoe_core::{CombatStance, EntityId, WorldPosition};
 
@@ -22,7 +21,7 @@ impl GameWorld {
                     && matches!(u.task, UnitTask::Idle)
                     && !u.moving
                     && !u.planning
-                    && autonomous_kind(u.kind)
+                    && self.autonomous_kind(u.player, u.kind)
                     && !self.embarked(u.id)
             }) else {
                 continue;

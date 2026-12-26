@@ -96,7 +96,7 @@ impl GameWorld {
                 || self.combat.attackers.contains_key(&unit.id)
                 || self.offensive_continuation(unit.id).is_some();
             census.units += 1;
-            if unit.kind.is_imported() && self.civilisation_castle_unique(unit.player, unit.kind) {
+            if self.civilisation_castle_unique(unit.player, unit.kind) {
                 census.castle_unique_units += 1;
             }
             census.movers += u64::from(stored.order.is_some());
@@ -113,7 +113,7 @@ impl GameWorld {
                         && !self.economy.builders.contains_key(&unit.id)
                         && !self.economy.garrison_orders.contains_key(&unit.id),
                 );
-            } else if crate::game_world::combat::unit_combat(unit.kind).attack > 0 {
+            } else if self.base_unit_stats(unit.player, unit.kind).attack > 0 {
                 census.fighters += 1;
             }
             if self.waiting_for_route(index) {

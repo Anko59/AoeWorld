@@ -82,14 +82,18 @@ fn unsigned(value: i64) -> u16 {
     value.clamp(0, i64::from(u16::MAX)) as u16
 }
 
-pub(super) fn display_slot(stat: NativeUnitStat, attack_kind: DamageKind) -> Option<usize> {
+pub(super) fn display_slot(
+    stat: NativeUnitStat,
+    attack_kind: DamageKind,
+    range_stat: NativeUnitStat,
+) -> Option<usize> {
     use NativeUnitStat::*;
     match stat {
         Attack(3) if attack_kind == DamageKind::Pierce => Some(0),
         Attack(4) if attack_kind == DamageKind::Melee => Some(0),
         Armour(4) => Some(1),
         Armour(3) => Some(2),
-        DisplayedRange => Some(3),
+        _ if stat == range_stat => Some(3),
         _ => None,
     }
 }
@@ -128,7 +132,7 @@ pub(in crate::game_world::civilisation) fn project_stock(
     project_combat(combat, effects, researched, NativeUnitStat::Range)
 }
 
-fn project_combat(
+pub(super) fn project_combat(
     combat: UnitCombat,
     effects: &[NativeUnitEffect],
     researched: u128,
@@ -143,14 +147,7 @@ fn project_combat(
         .iter()
         .filter(|effect| researched & effect.tech.bit() != 0)
     {
-        let slot = if effect.stat == range_stat {
-            Some(3)
-        } else if effect.stat == DisplayedRange {
-            None
-        } else {
-            display_slot(effect.stat, combat.attack_kind)
-        };
-        if let Some(slot) = slot {
+        if let Some(slot) = display_slot(effect.stat, combat.attack_kind, range_stat) {
             values[slot] = effect.change.apply(values[slot]);
         }
     }
@@ -216,81 +213,71 @@ impl GameWorld {
         hit_points(base, effects, researched())
     }
 
-    pub(crate) fn refresh_imported_research(
+    /// Refresh the affected codes with one visit to the player's units. The
+    /// owner supplies ordinary upgrades. Foreign lines keep shared effects.
+    pub(crate) fn refresh_unit_effects(
         &mut self,
         player: PlayerId,
         tech: Tech,
-        researched: u128,
         changed: &mut Vec<EntityId>,
     ) {
         let own = self.civilisation_rules(player);
-        let profiles = own.into_iter().chain(
-            self.economy
-                .civilisations
-                .iter()
-                .flatten()
-                .filter(|_| !tech.is_imported())
-                .map(|seat| &seat.rules),
-        );
-        let mut seen = [false; UnitKind::COUNT];
+        let mut affected = [false; UnitKind::COUNT];
         let mut hp = [0; UnitKind::COUNT];
         let mut sight = [false; UnitKind::COUNT];
-        for row in profiles.flat_map(super::super::CivilisationRules::imported_units) {
-            let index = row.combat.kind as usize;
-            if std::mem::replace(&mut seen[index], true) {
-                continue;
+        let mut seen = [false; UnitKind::COUNT];
+        let mut collect = |kind: UnitKind, effects: &[NativeUnitEffect]| {
+            let code = kind as usize;
+            if std::mem::replace(&mut seen[code], true) {
+                return;
             }
-            for effect in row.stat_effects.iter().filter(|effect| effect.tech == tech) {
+            for effect in effects.iter().filter(|effect| effect.tech == tech) {
+                affected[code] = true;
                 match effect.stat {
-                    NativeUnitStat::HitPoints => {
-                        let mask = if own
-                            .is_some_and(|rules| rules.imported_unit(row.combat.kind).is_some())
-                        {
-                            researched
-                        } else {
-                            researched & super::BUILT_IN_TECHS
-                        };
-                        hp[index] = hit_points(row.combat.hp, &row.stat_effects, mask)
-                    }
-                    NativeUnitStat::LineOfSight => sight[index] = true,
+                    NativeUnitStat::HitPoints => hp[code] = self.unit_max_hit_points(player, kind),
+                    NativeUnitStat::LineOfSight => sight[code] = true,
                     _ => {}
                 }
             }
+        };
+        if let Some(rules) = own {
+            for (&kind, effects) in &rules.bonuses.stock_unit_effects {
+                collect(kind, effects);
+            }
+            for row in rules.imported_units() {
+                collect(row.combat.kind, &row.stat_effects);
+            }
         }
-        if hp.iter().all(|&hp| hp == 0) && !sight.contains(&true) {
+        if !tech.is_imported() {
+            for seat in self.economy.civilisations.iter().flatten() {
+                for row in seat.rules.imported_units() {
+                    collect(row.combat.kind, &row.stat_effects);
+                }
+            }
+        }
+        if !affected.contains(&true) {
             return;
         }
         let update_hp = |unit: &mut GameUnit| {
             let maximum = hp[unit.kind as usize];
             if maximum > 0 && unit.hp > 0 && unit.max_hp != maximum {
                 set_unit_max_hp(unit, maximum);
-                true
-            } else {
-                false
             }
         };
         let mut vision = Vec::new();
         let touched = self
             .units
-            .matching(player, |unit| unit.hp > 0 && unit.kind.is_imported());
+            .matching(player, |unit| unit.hp > 0 && affected[unit.kind as usize]);
         for at in touched {
-            // Only a unit whose health changes is reported.
-            let unit = &mut self.units.unreported(at).state;
-            let (health, id, kind) = (update_hp(unit), unit.id, unit.kind);
-            if health {
-                changed.push(id);
-                self.units.report(id);
+            let unit = &mut self.units[at].state;
+            update_hp(unit);
+            if sight[unit.kind as usize] {
+                vision.push(unit.id);
             }
-            if sight[kind as usize] {
-                vision.push(id);
-            }
+            changed.push(unit.id);
         }
-        if hp.iter().any(|&hp| hp > 0) {
-            self.refresh_sheltered_units(player, |unit| {
-                if unit.kind.is_imported() {
-                    update_hp(unit);
-                }
-            });
+        if hp.iter().any(|&value| value > 0) {
+            self.refresh_sheltered_units(player, update_hp);
         }
         for id in vision {
             self.update_unit_vision(id);
