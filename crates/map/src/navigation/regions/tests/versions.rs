@@ -146,6 +146,39 @@ fn a_large_witness_keeps_its_super_chunks() {
     assert!(!stamps.current(&mut wide));
 }
 
+/// 199 realms on a map of 12,500 tiles used to hold 1.2 MB of stamps each.
+#[test]
+fn a_large_map_keeps_stamps_only_where_it_was_edited() {
+    let (across, down) = (391, 391);
+    let mut stamps = Stamps::new(across, down);
+    assert_eq!(stamps.paged(), 0);
+    let at = |x: i32, y: i32| (y * across + x) as u32;
+    let mut beside = stamps.witness(vec![at(17, 8), at(390, 390)]);
+    stamps.edit([at(16, 8), at(23, 15)]);
+    assert_eq!(stamps.paged(), 1, "one corner of one super-chunk");
+    assert!(stamps.current(&mut beside), "same super-chunk, other chunk");
+    // The last chunk lies in a super-chunk that the map's edge cuts.
+    stamps.edit([at(390, 390)]);
+    assert_eq!(stamps.paged(), 2);
+    assert!(!stamps.current(&mut beside));
+    stamps.edit([at(390, 390) + 1]);
+    assert_eq!(stamps.paged(), 2, "no such chunk");
+}
+
+/// Every chunk by itself, on a map whose edges cut super-chunks.
+#[test]
+fn each_chunk_answers_for_its_own_edits() {
+    let count = 19 * 11;
+    for edited in 0..count {
+        let mut stamps = Stamps::new(19, 11);
+        let mut kept: Vec<_> = (0..count).map(|c| stamps.witness(vec![c])).collect();
+        stamps.edit([edited]);
+        for (chunk, witness) in kept.iter_mut().enumerate() {
+            assert_eq!(stamps.current(witness), chunk as u32 != edited);
+        }
+    }
+}
+
 #[test]
 fn dilation_stays_on_the_map() {
     let stamps = Stamps::new(3, 2);

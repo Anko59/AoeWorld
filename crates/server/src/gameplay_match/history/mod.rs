@@ -17,12 +17,14 @@ use tempfile::TempDir;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, oneshot, watch};
 
 mod archive;
+mod home;
 mod index;
 mod routes;
 mod seal;
 #[cfg(test)]
 mod tests;
 mod window;
+pub(crate) use home::settle;
 pub(super) use routes::routes;
 
 const STEP: u64 = 5 * REFERENCE_HZ as u64;
@@ -52,12 +54,7 @@ impl SavedHistory {
         let Some(parent) = directory.parent().filter(|_| directory.is_dir()) else {
             return Ok(None);
         };
-        let make = || {
-            tempfile::Builder::new()
-                .prefix(".loaded-history-")
-                .tempdir_in(parent)
-        };
-        let pinned = make().or_else(|_| tempfile::tempdir())?;
+        let pinned = home::folder(".loaded-history-", Some(parent))?;
         copy_segments(directory, pinned.path(), &self.segments, false)?;
         Ok(Some(Arc::new(pinned)))
     }
@@ -303,11 +300,7 @@ impl History {
 
 impl Journal {
     fn open(imported: Option<Imported>) -> io::Result<Self> {
-        let root = Arc::new(
-            tempfile::Builder::new()
-                .prefix("aoe-statistics-")
-                .tempdir()?,
-        );
+        let root = Arc::new(home::folder("aoe-statistics-", None)?);
         let recent = Arc::new(Mutex::new(Published {
             tail: VecDeque::with_capacity(RECENT),
         }));
