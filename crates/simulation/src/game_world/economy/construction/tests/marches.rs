@@ -71,6 +71,35 @@ fn clearing_a_waiting_rank_keeps_the_carrier_and_the_other_mans_place() {
 }
 
 #[test]
+fn men_whose_army_has_arrived_walk_off_a_new_site() {
+    let mut w = GameWorld::new(WorldConfig::new(96, 96, Seed(7)).unwrap()).unwrap();
+    let men = [20, 21].map(|y| w.spawn_militia(OWNER, at(21, y)).unwrap());
+    w.issue_formation_move(OWNER, &men, Formation::Line, at(21, 20), false, false)
+        .unwrap();
+    for _ in 0..60 * w.config().tick_hz {
+        w.advance();
+        if men.iter().all(|&id| !w.in_marching_group(id)) {
+            break;
+        }
+    }
+    assert!(men.iter().all(|&id| !w.in_marching_group(id)));
+    assert!(w.units[w.lookup[&men[0]]].formation.is_some());
+    let site = house(&mut w);
+    assert!(w.foundation_has_blocker(site));
+    assert!(men.iter().all(|&id| !w.unit(id).unwrap().moving));
+    // The first step does not leave the site: they are seen walking.
+    assert!(w.clear_foundation(site, &mut Vec::new()).is_some());
+    assert!(men.iter().any(|&id| w.unit(id).unwrap().moving));
+    for _ in 0..64 {
+        if w.clear_foundation(site, &mut Vec::new()).is_none() {
+            break;
+        }
+    }
+    assert!(!w.foundation_has_blocker(site));
+    assert!(men.iter().all(|&id| !w.unit(id).unwrap().moving));
+}
+
+#[test]
 fn the_last_step_off_a_plan_gives_the_crew_the_site_before_the_next_march_step() {
     let mut w = GameWorld::new(WorldConfig::new(96, 96, Seed(7)).unwrap()).unwrap();
     let builder = w.spawn_villager(OWNER, at(22, 21)).unwrap();
