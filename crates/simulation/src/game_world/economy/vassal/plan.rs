@@ -12,6 +12,9 @@ mod replan_tests;
 #[cfg(test)]
 #[path = "../../tests/economy/vassal/planning/towers.rs"]
 mod tower_tests;
+#[cfg(test)]
+#[path = "../../tests/economy/vassal/planning/towns.rs"]
+mod town_tests;
 
 /// A planned building. Lower `tier`s are built first.
 #[derive(Clone, Copy, Debug)]
@@ -230,22 +233,29 @@ pub(super) fn threat_vector(
     hot: Option<TileCoord>,
 ) -> (i32, i32) {
     let target = hot.unwrap_or_else(|| {
-        w.players()
-            .filter(|p| p.player != player)
-            .flat_map(|p| w.player_buildings_of(p.player, BuildingKind::TownCenter))
-            .filter(|b| b.hp > 0)
-            .map(|b| center_of(b.footprint))
-            .min_by_key(|c| {
-                (
-                    super::super::placement::distance_squared(*c, center),
-                    c.y,
-                    c.x,
-                )
-            })
-            .unwrap_or(TileCoord::new(
-                w.config.width_tiles / 2,
-                w.config.height_tiles / 2,
-            ))
+        let mut best = (u64::MAX, i32::MAX, i32::MAX);
+        let mut target = TileCoord::new(w.config.width_tiles / 2, w.config.height_tiles / 2);
+        for (c, owner, id) in w.economy.stewards.sites.towns_from(center.x) {
+            // Equality can still win on y or x. Check current health only
+            // for a candidate that can improve the answer.
+            if u64::from(c.x.abs_diff(center.x)).pow(2) > best.0 {
+                break;
+            }
+            let rank = (
+                super::super::placement::distance_squared(c, center),
+                c.y,
+                c.x,
+            );
+            if owner != player
+                && rank < best
+                && w.economy.players.contains_key(&owner)
+                && w.building(id).is_some_and(|b| b.hp > 0)
+            {
+                best = rank;
+                target = c;
+            }
+        }
+        target
     });
     match (target.x - center.x, target.y - center.y) {
         (0, 0) => (0, 1),
