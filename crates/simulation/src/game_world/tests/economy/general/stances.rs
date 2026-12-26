@@ -196,3 +196,15 @@ fn a_general_fights_back_when_only_the_other_side_declared_war() {
     decide(&mut w);
     assert_ne!(w.general_status(g).unwrap().state, GeneralState::Idle);
 }
+
+/// A soldier saved during a retreat used to keep the retreat's stance for good.
+#[test]
+fn after_a_load_soldiers_of_a_retreat_have_their_own_stance() {
+    let (mut w, g, members) = army();
+    retreat(&mut w, g);
+    let changed = |&&(id, own): &&(EntityId, CombatStance)| w.unit(id).unwrap().stance != own;
+    assert!(members.iter().filter(changed).count() > 6);
+    let (loaded, report) = crate::game_world::tests::snapshot_roundtrip::roundtrip(&w, world());
+    assert_eq!(report.units_lost, 0, "{report:?}");
+    restored(&loaded, &members);
+}

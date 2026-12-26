@@ -195,10 +195,15 @@ Each AI opponent of a new game can be light, middle or heavy (#2440). The level 
 decision, not strength. `LEVELS` in `crates/ai/src/levels.rs` lists the AIs this build has: level, the
 tournament's id, rating, uncertainty and how it plays. A level is offered only when its rating is further
 from every lighter offered one than both uncertainties together. With one level the screen says nothing.
-Today there is only today's AI (light, 1500 by definition): no winner is merged.
+There are two: today's AI (light, 1500 by definition) and Harvest Ledger (middle), the winner of the second
+final, in `crates/ai/src/levels/harvest_ledger/`. A seat nobody chose a level for plays the strongest that is not
+heavy: Harvest Ledger. The league knows no alliances, so today's AI speaks for such a realm (`Diplomat`). That final was
+played by 20 realms on maps of 480 tiles, not by the owner's 200 on a world. At 2 decisions a second of 0.79 ms, 199 realms of
+Harvest Ledger take 31 % of one processor core at real speed, those of today's AI (0.38 ms) 15 %; big realms cost more.
+The limits were 3 and 10 ms until every one of 40 AIs turned out to need less than 1.1.
 
 `POST /skirmish` takes `levels`, one `"light"`, `"middle"`, `"heavy"` or null per opponent; null plays
-the lightest AI listed. Other names and levels not offered are refused. Levels need the server's own AI runtime. A
+the `usual_level` that `GET /skirmish` names. Other names and levels not offered are refused. Levels need the server's own AI runtime. A
 saved game's card keeps each seat's AI id; should the server no longer have it, today's AI plays that
 seat and the log says so. `GET /admin/match` shows each seat's `level` and `ai`.
 
@@ -209,7 +214,7 @@ To add a merged winner:
 2. Add its row to `LEVELS`: the level of its `weight`, its id, rating and error from the league's results,
    and `Play::Player { decision_hz, make }` with the `decision_hz` of its `candidate.json`. A winner that is
    only tunables of today's AI uses `Play::Brain`. A better light AI replaces today's row.
-3. Update the test `this_build_has_todays_ai_alone_and_unique_ids`.
+3. Update the test `this_build_has_todays_ai_and_the_winner_and_unique_ids`.
 
 A winner playing in process has none of the league's sandbox or query limit: review its code as any other.
 

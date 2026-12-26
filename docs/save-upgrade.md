@@ -20,7 +20,7 @@ Use **Load Game** to start the match.
 
 The conversion reads the world type by type. It gives each field added since
 its empty value (war camps, orders to raise an army, the wood bill of a
-building and of a player) and moves the codes of imported units up when built-in
+building and of a player, who works for whom) and moves the codes of imported units up when built-in
 kinds were added before them (the Engineer, snapshot 89). `NEW_FIELDS` and `NEW_UNITS` in
 `save_upgrade/import/older.rs` list these changes: a new snapshot version with
 such a change adds its line there. Snapshot 83 only added cases after what 82

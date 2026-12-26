@@ -2,8 +2,6 @@ use super::super::*;
 use super::{active, pass};
 use crate::UnitTask;
 
-mod together;
-
 /// A villager spawned at a tile, idle.
 fn villager_at(w: &mut GameWorld, x: i32, y: i32) -> EntityId {
     w.spawn_villager(
@@ -411,7 +409,9 @@ fn detour_world() -> (GameWorld, EntityId, EntityId) {
 }
 
 mod loaned;
+mod misses;
 mod selection;
+mod together;
 
 fn long_detour(office: bool) -> (GameWorld, EntityId) {
     let (mut w, steward, _) = detour_world();

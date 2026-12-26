@@ -64,12 +64,14 @@ fn a_level_is_offered_once() {
 }
 
 #[test]
-fn an_unchosen_seat_plays_the_lightest_ai() {
+fn an_unchosen_seat_plays_the_strongest_ai_that_is_not_heavy() {
     let better = entry(Level::Light, "better", 1700.0, 20.0);
+    let weaker = entry(Level::Middle, "weaker", 1600.0, 20.0);
     let heavy = entry(Level::Heavy, "heavy", 1900.0, 20.0);
     let played = |list: &[Entry]| usual(list).map(|entry| entry.id);
-    assert_eq!(played(LEVELS), None, "today's AI needs no entry");
-    assert_eq!(played(&[heavy, better]), Some("better"));
+    assert_eq!(played(LEVELS), Some("r2_024_a_better_harvest_guard_bad_s"));
+    assert_eq!(played(&[heavy, better, weaker]), Some("better"));
+    assert_eq!(played(&[heavy]), Some("heavy"));
     // Alone in the list there is nothing to choose, and it still plays.
     assert_eq!(played(&[better]), Some("better"));
 }
@@ -94,8 +96,8 @@ fn a_request_resolves_only_offered_levels_and_says_why_not() {
 }
 
 #[test]
-fn this_build_has_todays_ai_alone_and_unique_ids() {
-    assert_eq!(ids(LEVELS), [TODAY]);
+fn this_build_has_todays_ai_and_the_winner_and_unique_ids() {
+    assert_eq!(ids(LEVELS), [TODAY, "r2_024_a_better_harvest_guard_bad_s"]);
     let mut all: Vec<_> = LEVELS.iter().map(|entry| entry.id).collect();
     all.sort_unstable();
     all.dedup();

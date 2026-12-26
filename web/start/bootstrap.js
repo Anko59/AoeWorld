@@ -38,7 +38,7 @@ initSaves({ readJson, tokenHeaders, sequence, skirmish });
 // A reload during a running skirmish resumes it (web/start/README.md).
 skirmish.status().then(value => {
   sequence.aiAvailable(value.ai_available, value.max_opponents);
-  levels.available(value.levels);
+  levels.available(value.levels, value.usual_level);
   sequence.resume(value);
 })
   .catch(() => { sequence.aiAvailable(false); sequence.resume(null); });
