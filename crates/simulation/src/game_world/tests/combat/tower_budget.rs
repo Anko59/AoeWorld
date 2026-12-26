@@ -98,3 +98,32 @@ fn a_hundred_garrisoned_town_centers_fire_beside_a_busy_army() {
     }
     assert_eq!(fired.len(), tcs.len(), "every Town Center fired within 5 s");
 }
+
+#[test]
+fn a_tower_keeps_its_reload_among_thousands_of_quiet_towers() {
+    let mut world = busy_world(0);
+    let tower = |world: &mut GameWorld, x: i32, y: i32| {
+        world
+            .insert_building(
+                PlayerId(0),
+                BuildingKind::WatchTower,
+                TileRect::from_xywh(x, y, 1, 1),
+                true,
+            )
+            .unwrap()
+    };
+    let firing = tower(&mut world, 20, 20);
+    for n in 0..4_000 {
+        tower(&mut world, 20 + n % 100 * 2, 100 + n / 100 * 2);
+    }
+    // A ram takes one point an arrow, so it outlives the whole test.
+    let ram = world
+        .spawn_kind(PlayerId(1), UnitKind::BatteringRam, at(24, 20))
+        .unwrap();
+    let index = world.lookup[&ram];
+    world.units[index].state.stance = aoe_core::CombatStance::NoAttack;
+    // 400 ticks at 20 Hz are ten reloads of two seconds.
+    let (shots, _) = volleys(&mut world, firing, 400);
+    assert!(shots >= 9, "{shots} volleys in ten reloads");
+    assert!(world.counters()["building_volleys"] >= 9);
+}

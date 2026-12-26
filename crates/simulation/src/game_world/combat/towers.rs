@@ -5,7 +5,6 @@ use super::{
 };
 use crate::{BuildingKind, EconomyError, GameWorld};
 use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, PlayerId};
-use std::ops::Bound::{Excluded, Unbounded};
 mod volley;
 
 impl GameWorld {
@@ -120,27 +119,29 @@ impl GameWorld {
     }
 
     pub(super) fn advance_towers(&mut self, _changed: &mut Vec<EntityId>) {
-        // A fair bounded rotation, including empty/idle buildings. One dense
-        // enemy crowd cannot make every tower scan the same world-wide list.
-        let cursor = self.combat.tower_cursor;
-        let towers: Vec<_> = self
-            .combat
-            .tower_ready
-            .range((Excluded(cursor), Unbounded))
-            .chain(self.combat.tower_ready.range(..=cursor))
+        // A building shoots the moment it has reloaded, however many others the world holds,
+        // and at once at a target picked by hand. One that saw nobody looks again every tick;
+        // in a world of many they take turns, 64 a tick, and wait a second at most.
+        let now = self.tick.0;
+        let ready = &self.combat.tower_ready;
+        let waiting = ready.values().filter(|&&ready| ready < now).count() as u64;
+        let turns = waiting.div_ceil(64).clamp(1, self.config.ticks(20).max(1));
+        let towers: Vec<_> = ready
+            .iter()
+            .filter(|&(id, &ready)| {
+                ready == now
+                    || ready < now
+                        && ((now + u64::from(id.0)).is_multiple_of(turns)
+                            || self.combat.tower_targets.contains_key(id))
+            })
             .map(|(&id, _)| id)
-            .take(64)
             .collect();
         for id in towers {
-            self.combat.tower_cursor = id;
             let Some(tower) = self.building(id).filter(|b| b.is_complete() && b.hp > 0) else {
                 self.combat.tower_ready.remove(&id);
                 self.combat.tower_targets.remove(&id);
                 continue;
             };
-            if self.combat.tower_ready[&id] > self.tick.0 {
-                continue;
-            }
             let arrows = self.building_arrow_count(id);
             if arrows == 0 {
                 continue;
@@ -168,6 +169,7 @@ impl GameWorld {
             let target =
                 manual.or_else(|| self.acquire_target(&area, BuildingTargets::Ordinary).target);
             if let Some(target) = target {
+                self.route_metrics.building_volleys += 1;
                 self.combat.tower_ready.insert(
                     id,
                     self.tick.0

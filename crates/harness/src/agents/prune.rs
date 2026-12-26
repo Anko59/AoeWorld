@@ -25,7 +25,7 @@ fn judges_home(home: &Path) -> bool {
 
 /// Keep the freshly installed judge and the newest other judge of each set of
 /// rules (`harness.sh` writes them beside it), for the newest sets.
-/// An invalid home/keep, a symlink or an unrelated entry is never removed.
+/// An invalid home/keep, a symlinked directory or an unrelated entry is never removed.
 pub(crate) fn built(home: &Path, keep: &str) -> io::Result<usize> {
     if !judges_home(home)
         || !judge_name(keep)
@@ -34,6 +34,7 @@ pub(crate) fn built(home: &Path, keep: &str) -> io::Result<usize> {
     {
         return Ok(0);
     }
+    let mut removed = 0;
     let mut others: Vec<(SystemTime, std::path::PathBuf)> = Vec::new();
     for entry in fs::read_dir(home)? {
         let entry = entry?;
@@ -45,13 +46,17 @@ pub(crate) fn built(home: &Path, keep: &str) -> io::Result<usize> {
             continue;
         }
         let dir = home.join(name);
-        if let Ok(metadata) = fs::metadata(dir.join(BINARY)) {
+        let binary = dir.join(BINARY);
+        if binary.is_symlink() {
+            // It only lent an older judge to a commit that has none.
+            fs::remove_dir_all(dir)?;
+            removed += 1;
+        } else if let Ok(metadata) = fs::metadata(binary) {
             others.push((metadata.modified()?, dir));
         }
     }
     others.sort_by(|a, b| b.cmp(a));
     let mut kept = Vec::new();
-    let mut removed = 0;
     for (_, dir) in others {
         // Judges without rules are one set: only the newest of them stays.
         let rules = fs::read_to_string(dir.join("rules")).unwrap_or_default();
