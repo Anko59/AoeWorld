@@ -9,6 +9,7 @@ use std::hash::Hasher;
 
 mod grid;
 mod neighborhood;
+mod owners;
 mod stamps;
 pub(crate) use neighborhood::Neighborhood;
 use stamps::Stamps;
@@ -126,6 +127,7 @@ pub(crate) struct CollisionIndex {
     /// Where cells overflow: a stack of bodies says nothing about sweeps on
     /// the other side of the map.
     overfull: stamps::Overfull,
+    owners: owners::Owners,
     maximum_radii: [i32; 2],
     /// Land bodies per 2×2-tile cell.
     land_counts: LandCounts,
@@ -202,8 +204,14 @@ impl CollisionIndex {
         let cell = self.cells[usize::from(naval)].entry(tile);
         self.slots[at] = cell.len();
         cell.push(CellBody { id, at: position });
+        if !naval {
+            self.owners.entered(tile, id);
+        }
         if cell.len() == CELL_LIMIT + 1 {
             self.overfull.filled(tile);
+            if !naval {
+                self.owners.filled(tile, cell);
+            }
         }
         if !naval {
             let (x, y) = coarse(tile);
@@ -231,12 +239,16 @@ impl CollisionIndex {
             self.stamps[usize::from(naval)].0.insert(key(tile));
         }
         if !naval {
+            self.owners.left(tile, id);
             let (x, y) = coarse(tile);
             let count = self.land_counts.0.get(x, y);
             self.land_counts.0.set(x, y, count.saturating_sub(1));
         }
         if cell.len() == CELL_LIMIT + 1 {
             self.overfull.eased(tile, self.proposing);
+            if !naval {
+                self.owners.eased(tile);
+            }
         }
         cell.swap_remove(slot);
         self.slots[id.0 as usize] = usize::MAX;
