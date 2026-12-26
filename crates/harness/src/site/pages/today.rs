@@ -326,7 +326,7 @@ pub(crate) fn today(site: &Site, sheet: &mut Sheet) -> (String, String) {
         lines: vec![(name.to_owned(), values)],
         ..Graph::default()
     };
-    html.push_str(&sheet.figure(hero(
+    let mut speed = hero(
         "speed",
         "Speed: server work for one unit",
         "late game, as measured; the line breaks where the place, the size of the game or the way of counting changes",
@@ -334,7 +334,9 @@ pub(crate) fn today(site: &Site, sheet: &mut Sheet) -> (String, String) {
         Some("lower"),
         "late",
         work.clone(),
-    )));
+    );
+    speed.counted = true;
+    html.push_str(&sheet.figure(speed));
     html.push_str(&sheet.figure(hero(
         "client",
         "Browser: what a player downloads",

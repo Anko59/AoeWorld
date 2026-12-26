@@ -70,7 +70,11 @@ function moved(graph) {
   const place = data.places[run[1]];
   const list = all.filter((point) => point.visit === visit);
   if (graph.q) return null;
-  if (place && list.length < FEW && list.length < all.length) return { place, since: date(list[0].run.time) };
+  if (place && list.length < FEW && list.length < all.length) {
+    const before = all[all.indexOf(list[0]) - 1]?.run;
+    const anew = graph.c && before?.[5] === run[5];
+    return { why: anew ? 'counted anew' : place, since: date(list[0].run.time) };
+  }
   if (list.length < 2) return null;
   // Percents of a zero or of a handful say nothing (as `telling` in scale.rs).
   const counts = list.map((point) => point.value);
@@ -116,7 +120,7 @@ function draw(figure) {
     const amount = size === '0' ? 'no change' : `${change?.amount > 0 ? '+' : '−'}${size}${change?.unit}`;
     const where = change?.place ? ` on ${change.place}` : '';
     if (change?.unit) words.textContent = `${amount}${where} since ${change.since}${side ? `, ${side === 'good' ? 'better' : 'worse'}` : ''}`;
-    else words.textContent = change ? `${change.place} since ${change.since}: too new to compare` : '';
+    else words.textContent = change ? `${change.why} since ${change.since}: too new to compare` : '';
   }
   const placed = all.some((point) => point.run[1] !== null);
   const remarks = [];

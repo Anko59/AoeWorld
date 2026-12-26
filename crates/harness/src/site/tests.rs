@@ -257,6 +257,11 @@ fn the_build_writes_every_page_and_the_history_and_passes_its_own_guard() {
     let index = fs::read_to_string(out.join("index.html")).unwrap();
     assert!(index.contains("<b>4,000</b> units at its end"), "{index}");
     assert!(index.contains("pannonia, 179k units"), "{index}");
+    // A line of instructions breaks where the way of counting changes, any other goes on.
+    let block = index.split(r#"id="points">"#).nth(1).unwrap();
+    let block: Value = serde_json::from_str(block.split("</script>").next().unwrap()).unwrap();
+    assert_eq!(block["graphs"]["speed"]["c"], json!(true));
+    assert_eq!(block["graphs"]["size"]["c"], json!(false));
     // Counted another way than the newest night.
     assert!(!index.contains("england, 66"), "{index}");
     assert!(out.join("data/stage_rows.jsonl").is_file());
