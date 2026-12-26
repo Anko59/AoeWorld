@@ -7,6 +7,7 @@ use super::road_cache::{Memo, Store};
 use super::road_job::Network;
 use super::*;
 use aoe_core::BridgeSpan;
+use std::cell::Cell;
 use std::ops::{Deref, DerefMut};
 pub(super) const TIER_GATE_ROAD: u8 = 5;
 const BRIDGE_SPACING: i32 = 30;
@@ -77,6 +78,7 @@ pub(super) struct Reads {
 pub(super) struct View<'a> {
     pub(super) w: &'a GameWorld,
     net: &'a mut Network,
+    last_building: Cell<Option<(TileCoord, Option<EntityId>)>>,
     passability: Memo<TileCoord>,
     free_tiles: Memo<TileCoord>,
     existing_tiles: Memo<TileCoord>,
@@ -101,6 +103,7 @@ impl<'a> View<'a> {
         Self {
             w,
             net,
+            last_building: Cell::new(None),
             passability: Memo::lend(reads.passability),
             free_tiles: Memo::lend(reads.free_tiles),
             existing_tiles: Memo::lend(reads.existing_tiles),
@@ -131,13 +134,29 @@ impl<'a> View<'a> {
         self.edges
             .get((from, to), || self.w.road_ground_step(from, to))
     }
+
+    /// A blocked step can ask about the same building three times in a
+    /// row (free ground, existing road, water). Only reuse that lookup
+    /// within this immutable poll. A bridge probe in the next poll must
+    /// see any new foundation, even when the plan remembers old ground.
+    pub(super) fn building_at(&self, tile: TileCoord) -> Option<EntityId> {
+        if let Some((at, id)) = self.last_building.get()
+            && at == tile
+        {
+            return id;
+        }
+        let id = self.w.building_at_for(self.player, tile);
+        self.last_building.set(Some((tile, id)));
+        id
+    }
+
     /// Free open ground a road tile may be laid on.
     pub(super) fn free(&self, tile: TileCoord) -> bool {
         self.free_tiles.get(tile, || {
             !self.avoid.contains(&tile)
                 && !self.gate_tiles.contains(&tile)
                 && self.w.economy.provinces.contains(self.province, tile)
-                && self.w.building_at_for(self.player, tile).is_none()
+                && self.building_at(tile).is_none()
                 && self.passable(tile)
         })
     }
@@ -148,8 +167,7 @@ impl<'a> View<'a> {
         self.existing_tiles.get(tile, || {
             self.w.economy.provinces.contains(self.province, tile)
                 && self
-                    .w
-                    .building_at_for(self.player, tile)
+                    .building_at(tile)
                     .and_then(|id| self.w.building(id))
                     .is_some_and(|b| {
                         b.player == self.player
@@ -208,8 +226,7 @@ impl<'a> View<'a> {
             self.goals.insert(tile);
             // An unfinished road stays a deficit until it is complete.
             let unfinished = self
-                .w
-                .building_at_for(self.player, tile)
+                .building_at(tile)
                 .and_then(|id| self.w.building(id))
                 .is_some_and(|b| b.kind == BuildingKind::Road && !b.is_complete());
             if unfinished && self.roads.insert(tile) {

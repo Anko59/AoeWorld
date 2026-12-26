@@ -340,7 +340,7 @@ impl Search {
                 (next, 1, false)
             } else if matches!(view.w.terrain(), crate::Terrain::Map { .. })
                 && !view.avoid.contains(&next)
-                && view.w.building_at_for(view.player, next).is_none()
+                && view.building_at(next).is_none()
                 && !view.passable(next)
             {
                 // Water (or other barrier) ahead: look for the far bank.
@@ -351,9 +351,7 @@ impl Search {
                     .find_map(|(k, m)| {
                         if view.free(m) {
                             Some((k, m))
-                        } else if view.passable(m)
-                            || view.w.building_at_for(view.player, m).is_some()
-                        {
+                        } else if view.passable(m) || view.building_at(m).is_some() {
                             Some((0, m))
                         } else {
                             None

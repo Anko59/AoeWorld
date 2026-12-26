@@ -32,6 +32,29 @@ fn pocket(bridge: bool) -> Network {
 }
 
 #[test]
+fn a_live_bridge_probe_sees_a_new_foundation_on_remembered_ground() {
+    let mut w = GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
+    let mut net = pocket(false);
+    let tile = TileCoord::new(105, 106);
+    let view = View::new(&w, &mut net, Default::default());
+    assert!(view.free(tile));
+    assert_eq!(view.building_at(tile), None);
+    let reads = view.keep();
+    let house = w
+        .insert_building(
+            net.player,
+            BuildingKind::House,
+            TileRect::from_xywh(tile.x, tile.y, 2, 2),
+            false,
+        )
+        .unwrap();
+    let view = View::new(&w, &mut net, reads);
+    assert!(view.free(tile));
+    assert_eq!(view.building_at(tile), Some(house));
+    assert!(!view.existing(tile));
+}
+
+#[test]
 fn reusing_tile_expansions_preserves_every_offer_pop_and_traceback() {
     let w = GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
     for bridge in [false, true] {
