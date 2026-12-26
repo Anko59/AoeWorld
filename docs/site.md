@@ -191,6 +191,9 @@ minutes old.
 - `final` in `status.json` (`round`, `ais`, `games`, `of_games`) announces a final being played; its result replaces it.
 - The live rating is ordered by the lower end of each range, so one lucky game never leads.
 - `cost.server_load` and `cost.server_load_per_unit` compare with the game's own AI, which is 1; an AI without them shows "not measured yet".
+- `best_of_level` in `ratings.json` names the strongest AI of the levels of thinking time `light`, `middle` and `heavy`; the page then
+  shows every living AI's rating, with its range, against its cost. `cost.thread_of_199` is the part of one processor thread
+  that 199 realms of an AI think with. Without levels the page marks the AIs that nothing beats in both strength and cost.
 - A figure that no AI has (server load before it is measured, games won outright) is not shown at all.
 - Tokens leave out cached ones, which only repeat what the agent had already read.
 - Coding agents are ordered by the median rating of their AIs; the gain is the median difference to the
