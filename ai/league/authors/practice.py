@@ -59,7 +59,7 @@ def spec(league, mutator, stage, asked, minutes=None):
         return {**league.spec(stage, [me, *asked, opponent(league)][: games.STAGES[stage]["seats"]], number, "practice", minutes), "id": f"{me}-check"}
     chance = random.Random(f"{me}-{number}-{len(league.games)}-{len(league.practice)}")
     free = games.STAGES[stage]["seats"] - 1 - len(asked)
-    names = pick.seats(league.estimate, league.living(), league.draws, chance, free, always=["reference"] * (stage == LARGE)) if free > 0 else []
+    names = pick.seats(league.estimate, league.living(), league.draws, chance, free, always=["reference"] * (stage == LARGE), pools=league.pools) if free > 0 else []
     out = {**league.spec(stage, [me, *asked, *names][: free + len(asked) + 1], number, "practice"), "id": f"{me}-{number}"}
     if asked:
         return out
