@@ -78,7 +78,7 @@ fn tile(unit: &GameUnit) -> TileCoord {
 }
 
 fn is_soldier(kind: UnitKind) -> bool {
-    kind != UnitKind::Villager && crate::gameplay_match::result::keeps_alive(kind)
+    !kind.builds() && crate::gameplay_match::result::keeps_alive(kind)
 }
 
 /// Every living or fallen unit, those in shelter included, each with the building it is in.

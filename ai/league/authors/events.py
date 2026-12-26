@@ -28,8 +28,8 @@ CREATE VIEW refused AS SELECT player, name, result, count(*) AS orders, min(tick
 ROWS, CELL, TEXT = 200, 300, 24_000  # of one answer
 SECONDS = 20  # of one question
 NEAR, PAUSE = 20, 300  # tiles and ticks between two losses of one fight
-CIVILIANS = ", ".join(f"'{kind}'" for kind in (  # as the game counts soldiers (`keeps_alive`)
-    "Villager Scout Steward Vassal Governor Abbot Ranger Captain Merchant Pioneer Chancellor Marshal Admiral Spymaster "
+CIVILIANS = ", ".join(f"'{kind}'" for kind in (  # as the game counts soldiers (`is_soldier`)
+    "Villager Engineer Scout Steward Vassal Governor Abbot Ranger Captain Merchant Pioneer Chancellor Marshal Admiral Spymaster "
     "HighChaplain MasterOfCoin Spy FishingShip TransportShip TradeCart TradeCog").split())
 OPEN = 6  # databases that are kept
 MOST_BYTES = 3 << 30  # of all event logs together

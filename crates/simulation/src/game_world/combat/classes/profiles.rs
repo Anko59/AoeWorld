@@ -47,6 +47,7 @@ pub(in crate::game_world::combat) const fn unit_armour(kind: UnitKind) -> Classe
         | UnitKind::Spymaster
         | UnitKind::HighChaplain
         | UnitKind::MasterOfCoin
+        | UnitKind::Engineer
         | UnitKind::TradeCart => &[],
         // The mounted General takes cavalry bonuses, so spears and pikes counter it.
         UnitKind::Scout

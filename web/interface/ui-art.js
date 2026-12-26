@@ -1,7 +1,7 @@
 import { initThemeArt, isThemeRole } from '/interface/theme/art.js';
 import { frame, FRAME_SPECS, setFrameMode } from '/interface/panel-frame.js';
 import { installCursors } from '/interface/controls/cursors.js';
-import { portraitIds, trainingKinds, buildingKinds, techIds, isUnit } from '/interface/menu/catalog.js';
+import { portraitIds, trainingKinds, buildingKinds, techIds, techKinds, isUnit } from '/interface/menu/catalog.js';
 export { trainingKinds, techIds };
 let catalog = null;
 const pageImages = new Map(), sprites = new Map();
@@ -100,6 +100,8 @@ export function entityIcon(kind, tint) {
   if (!kind) return icon('units', -1, 'soldier');
   if (kind==='Bridge') return icon('commands','build','towncenter');
   if (kind === 'Road') return icon('commands', 'repair', 'build');
+  // The Engineer shares the villager's portrait; his trade tells them apart.
+  if (kind === 'Engineer') return icon('technologies', techIds[techKinds.indexOf('SiegeEngineers')], 'build');
   const symbol = kind === 'Villager' ? 'villager' : kind.includes('Ship') || kind.includes('Galley') ? 'ship'
     : isUnit(kind) ? 'soldier' : ['Sheep', 'Deer', 'Boar', 'Wolf'].includes(kind) ? 'animal' : 'towncenter';
   return icon('units', portraitIds[kind] ?? -1, symbol, -1, isUnit(kind) ? (tint ?? playerTint()) : '');

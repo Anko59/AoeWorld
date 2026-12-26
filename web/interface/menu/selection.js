@@ -8,6 +8,7 @@ const resources = [
 ];
 const orderHints = {
   Villager: 'Right-click: work or move · Ctrl+right-click: queue move',
+  Engineer: 'Right-click: build, repair or move · builds like three villagers',
   FishingShip: 'Right-click: fish or move',
   TransportShip: 'Load at the bank · sail · unload passengers',
   General: 'Right-click: march · Alt+right-click: solo',
@@ -78,7 +79,7 @@ export function describeSelection(selected, resource, unitRules = {}) {
     ? firstName + ' x' + count : count + ' ' + groupKind + ' selected';
   return {
     type, commands, count, owned, kind: first.kind, first, building: buildings === count,
-    villagers: selected.some(a => available(a) && a.kind === 'Villager'),
+    villagers: selected.some(a => available(a) && ['Villager', 'Engineer'].includes(a.kind)),
     ships: selected.some(a => available(a) && a.kind === 'FishingShip'),
     name: group ? groupName : firstName,
     owner: first.player < 0 ? 'Wildlife' : owned ? 'Your village' : window.aoeDiplomacy?.name(first.player) ?? 'Unknown realm',

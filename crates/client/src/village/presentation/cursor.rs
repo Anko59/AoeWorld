@@ -59,7 +59,7 @@ pub(super) fn contextual(client: &Client, pointer: Option<&Hover<'_>>, resource:
     } else if actor.is_some_and(|(id, _, _)| relics::pickup_monk(client, id).is_some()) {
         RELIC_PICKUP
     } else if let Some((id, true, _)) = actor {
-        if construction::builders(client).is_empty() {
+        if construction::villagers(client).is_empty() {
             ATTACK
         } else if meat(client, id) {
             MEAT
@@ -115,11 +115,11 @@ fn meat(client: &Client, id: aoe_core::EntityId) -> bool {
 
 /// The work the selected workers would do on an own building.
 fn work(client: &Client, b: &GameplayBuildingState) -> Option<f64> {
-    let villagers = !construction::builders(client).is_empty();
+    let builds = !construction::builders(client).is_empty();
     let worker = if b.kind == BuildingKind::FishTrap {
-        !villagers && !construction::ship_builders(client).is_empty()
+        !builds && !construction::ship_builders(client).is_empty()
     } else {
-        villagers
+        builds
     };
     if !worker {
         None
@@ -129,7 +129,8 @@ fn work(client: &Client, b: &GameplayBuildingState) -> Option<f64> {
         Some(REPAIR)
     } else {
         match b.kind {
-            BuildingKind::Farm => Some(FORAGE),
+            // An Engineer builds and repairs but gathers nothing.
+            BuildingKind::Farm if !construction::villagers(client).is_empty() => Some(FORAGE),
             BuildingKind::FishTrap => Some(FISH),
             _ => None,
         }

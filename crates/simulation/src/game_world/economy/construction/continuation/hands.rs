@@ -199,11 +199,13 @@ impl GameWorld {
             && self
                 .building(site)
                 .is_some_and(|b| b.kind == BuildingKind::Farm && !b.is_complete())
-            && let Some(&first) = builders.iter().find(|id| {
-                self.economy
-                    .builders
-                    .get(id)
-                    .is_some_and(|task| task.building == site || task.queue.contains(&site))
+            && let Some(&first) = builders.iter().find(|&&id| {
+                self.unit(id).is_some_and(|u| u.kind != UnitKind::Engineer)
+                    && self
+                        .economy
+                        .builders
+                        .get(&id)
+                        .is_some_and(|task| task.building == site || task.queue.contains(&site))
             })
             && !self.has_own_trade(first, site)
         {

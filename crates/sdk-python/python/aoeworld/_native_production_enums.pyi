@@ -74,6 +74,7 @@ class UnitKind:
     SPYMASTER: UnitKind
     HIGH_CHAPLAIN: UnitKind
     MASTER_OF_COIN: UnitKind
+    ENGINEER: UnitKind
     IMPORTED_LAND000: UnitKind
     IMPORTED_LAND001: UnitKind
     IMPORTED_LAND002: UnitKind
