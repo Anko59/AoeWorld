@@ -6,6 +6,8 @@ import math
 import random
 import statistics
 
+from . import rating
+
 ARMY = {
     "infantry": "Militia ManAtArms LongSwordsman TwoHandedSwordsman Champion Spearman Pikeman Halberdier Eagle",
     "archers": "Archer Crossbow Arbalest Skirmisher CavalryArcher HandCannoneer Slinger",
@@ -200,9 +202,9 @@ SURE = 8  # games before an AI can be called a copy
 def keep(cards, ratings, size, spread=None, told=lambda one, other: False):
     """Which AIs live on: the best of each style, the strongest styles first.
 
-    Returns ({id}, {dropped id: the kept id of its style}). A near-copy of an older AI replaces it
-    only when it is clearly better: by more than the joint uncertainty of both ratings. `told` says of two ids whether
-    their play can be told apart (`apart`): then neither is a copy.
+    Returns ({id}, {dropped id: the kept id of its style}). A near-copy of an older AI replaces it only when it is
+    clearly better, by more than the joint uncertainty of both ratings, or as strong with clearly less thinking. `told` says of two ids whether
+    their play can be told apart (`apart`): then neither is a copy. Nor is one of another level of thinking time.
     """
     kept, dropped = [], {}
     order = sorted(cards, key=lambda c: (c["created"], c["id"]))
@@ -210,14 +212,15 @@ def keep(cards, ratings, size, spread=None, told=lambda one, other: False):
         near = [
             k for k in kept
             if min(k["style_games"], card["style_games"]) >= SURE and between(k, card, spread) < NEAR
-            and not told(k["id"], card["id"])
+            and k.get("weight") == card.get("weight") and not told(k["id"], card["id"])
         ]
         if not near:
             kept.append(card)
             continue
         rival = max(near, key=lambda k: ratings[k["id"]][0])
         mine, theirs = ratings[card["id"]], ratings[rival["id"]]
-        if mine[0] - theirs[0] > (mine[1] ** 2 + theirs[1] ** 2) ** 0.5:
+        better = mine[0] - theirs[0] > (mine[1] ** 2 + theirs[1] ** 2) ** 0.5
+        if better or (mine[0] >= theirs[0] and rating.lighter(card, rival)):
             kept.remove(rival)
             kept.append(card)
             dropped[rival["id"]] = card["id"]

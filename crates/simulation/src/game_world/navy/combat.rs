@@ -79,6 +79,7 @@ impl GameWorld {
     /// see docs/navy.md. The blast may sink further Fire Ships, which blast in
     /// turn on the next pass; every ship blasts at most once.
     pub(crate) fn run_incendiary_blasts(&mut self, changed: &mut Vec<EntityId>) {
+        let _span = self.part_span("combat_blasts");
         while !self.combat.blasts.is_empty() {
             let blasts = std::mem::take(&mut self.combat.blasts);
             for (ship, player, center) in blasts {
