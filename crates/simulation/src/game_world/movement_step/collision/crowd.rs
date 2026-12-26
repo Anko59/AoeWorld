@@ -22,10 +22,7 @@ impl GameWorld {
         let player = self.units[index].state.player;
         self.march_end(index)
             .is_some_and(|end| end.tile_floor() != tile)
-            && self
-                .collisions
-                .crowd(tile, false)
-                .all(|id| self.units[self.collisions.unit_index(id)].state.player == player)
+            && self.collisions.crowd_of(tile, player)
     }
 
     /// Whether `other`, whom the marching unit at `index` already overlaps, is
