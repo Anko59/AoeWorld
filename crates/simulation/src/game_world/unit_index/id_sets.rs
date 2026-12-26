@@ -181,13 +181,6 @@ impl IdTree {
             _ => a.next(),
         })
     }
-    /// `f` of every id in ascending order, asked side by side in a large set.
-    pub(crate) fn par_filter_map<R: Send>(
-        &self,
-        f: impl Fn(EntityId) -> Option<R> + Sync + Send,
-    ) -> Vec<R> {
-        self.0.par_filter_map(|id, ()| f(id))
-    }
     pub(crate) fn append(&mut self, other: &mut Self) {
         self.0.append(&mut other.0);
     }
