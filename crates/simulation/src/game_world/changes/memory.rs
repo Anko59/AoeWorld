@@ -56,6 +56,21 @@ impl GameWorld {
                 + vector(&scratch.proposals)
                 + vector(&scratch.paces),
         );
+        let subscribers = &self.collision_subscribers;
+        bytes.insert(
+            "movement_wakes",
+            self.agenda.storage_bytes()
+                + self.active_movers.storage_bytes()
+                + scratch.changed.storage_bytes()
+                + subscribers.planners.storage_bytes()
+                + subscribers.errors.storage_bytes()
+                + subscribers.memos.storage_bytes()
+                + self.route_sleepers.len() * size_of::<aoe_core::EntityId>(),
+        );
+        bytes.insert(
+            "spacing",
+            self.idle_spacing.storage_bytes() + self.destinations.storage_bytes(),
+        );
         bytes.insert("clearance", self.clearance.storage_bytes());
         bytes.insert("land_samples", self.economy.land_samples.storage_bytes());
 
@@ -76,8 +91,21 @@ impl GameWorld {
         bytes.insert("planner_boxes", planners);
         bytes.insert(
             "route_orders",
-            self.restored_routes.storage_bytes() + self.move_queues.storage_bytes(),
+            self.restored_routes.storage_bytes()
+                + self.move_queues.storage_bytes()
+                + self
+                    .move_queues
+                    .values()
+                    .map(|q| deque(&q.pending))
+                    .sum::<usize>(),
         );
+
+        if let crate::Terrain::Map { overlay, .. } = self.terrain() {
+            bytes.insert(
+                "resource_amounts",
+                overlay.changed_count() * (size_of::<u64>() + size_of::<u16>()),
+            );
+        }
 
         let e = &self.economy;
         bytes.insert("buildings", e.buildings.storage_bytes());
