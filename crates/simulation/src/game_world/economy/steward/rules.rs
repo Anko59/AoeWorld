@@ -9,6 +9,9 @@
 //! per visit, and runs only after activation or a zone change.
 use crate::EconomyError;
 
+#[cfg(test)]
+mod tests;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct StewardRules {
     pub radius_tiles: i32,
@@ -152,11 +155,11 @@ impl Budget {
         self.orders < 2
     }
     /// The same for work that is known to wait. It is left for a next visit
-    /// soon when this one did as much as a visit does. When the game refused
-    /// the orders instead, it would refuse them again seconds later: the town
-    /// then waits for a worker's event or its next audit.
+    /// soon when this one has given its orders and the game carried one out.
+    /// When it refused them all, it would refuse them again seconds later: the
+    /// town then waits for a worker's event or its next audit.
     pub fn support_wanted(&mut self) -> bool {
-        self.unfinished |= self.accepted >= 2;
+        self.unfinished |= !self.support_available() && self.accepted > 0;
         self.support_available()
     }
     /// Reuse unused finder allowance without granting another map query.
