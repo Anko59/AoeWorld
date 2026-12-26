@@ -9,6 +9,42 @@ use aoe_map::RegionReachability;
 use std::collections::BTreeMap;
 
 impl GameWorld {
+    /// A timed approach has already reached the resource, but another body
+    /// took its point. Accept the nearest free contact on this side of the
+    /// same node, as a walker would. No route search or new job.
+    pub(in crate::game_world) fn other_gather_contact(
+        &self,
+        index: usize,
+        to: aoe_core::WorldPosition,
+    ) -> Option<aoe_core::WorldPosition> {
+        let unit = self.units[index].state;
+        let task = self.economy.gatherers.get(&unit.id)?;
+        if task.phase != GatherPhase::Approaching
+            || task.work_position != Some(to)
+            || task.farm.is_some()
+            || task.animal.is_some()
+            || !self.task_remaining(task).is_some_and(|left| left > 0)
+        {
+            return None;
+        }
+        let points = self.static_work_positions(unit.kind, task.tile);
+        points
+            .inner
+            .iter()
+            .chain(&points.outer)
+            .copied()
+            .filter(|&at| {
+                at != to
+                    && within_work_reach(unit.kind, at, task.tile)
+                    && !self.watched_tile(at.tile_floor())
+                    && !self.destination_point_reserved(at, unit.id)
+                    && !self.position_occupied(index, at, false)
+                    && self.work_point_clear(index, at)
+                    && self.interaction_line_clear(unit.kind, to, at)
+            })
+            .min_by_key(|&at| squared(to, at))
+    }
+
     pub(crate) fn crowded_resource_approach(&self, id: EntityId) -> bool {
         self.economy.gatherers.get(&id).is_some_and(|task| {
             task.farm.is_none()

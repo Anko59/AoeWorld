@@ -80,3 +80,95 @@ fn row_three_a_keeps_unwatched_soldiers_still_and_villagers_walking() {
     assert_eq!(soldier_walked(UnwatchedProbe::StillArmies), 0);
     assert!(walked(UnwatchedProbe::StillArmies, false) > 0);
 }
+
+#[test]
+fn watching_a_commuter_starts_a_walk_that_reaches_the_goal_without_a_steward() {
+    let mut w = world();
+    let at = |x| WorldPosition::from_tile_center(TileCoord::new(x, 100)).unwrap();
+    w.set_human_seats(&[PlayerId(1)]);
+    let id = w.spawn_villager(PlayerId(0), at(80)).unwrap();
+    w.issue_trip_move(id, at(100)).unwrap();
+    let (due, end) = w.economy.commuting[&id];
+    advance(&mut w, 2);
+    w.set_human_views(&[HumanView {
+        player: PlayerId(1),
+        region: aoe_core::TileRect::from_xywh(75, 95, 32, 10),
+        unit_zoom: true,
+    }]);
+    w.advance();
+    assert_eq!(w.route_metrics.commute_fallbacks, 1);
+    assert!(w.movement_order(id).is_some());
+    let resumed = w.unit(id).unwrap().position;
+    let searches = w.route_metrics.searches_started;
+    advance(&mut w, 2);
+    assert!(w.unit(id).unwrap().position.x > resumed.x);
+    while w.tick.0 <= due && w.movement_order(id).is_some() {
+        w.advance();
+    }
+    assert_eq!(w.unit(id).unwrap().position, end);
+    assert!(w.movement_order(id).is_none());
+    assert_eq!(w.route_metrics.searches_started, searches);
+}
+
+fn commuting_cutter() -> (GameWorld, EntityId, ResourceNode) {
+    use crate::game_world::tests::far_orders::wide_world;
+    let mut w = wide_world();
+    w.set_fog_disabled(true);
+    w.set_human_seats(&[PlayerId(1)]);
+    let player = PlayerId(0);
+    let tree = ResourceNode::starting(TileCoord::new(220, 200), ResourceKind::Wood).unwrap();
+    let Terrain::Map { generator, overlay } = &mut w.terrain else {
+        unreachable!()
+    };
+    overlay.insert_starting_resource(generator, tree).unwrap();
+    w.prepare_navigation(&|| false).unwrap();
+    // No drop-off yet, so the first approach is a journey to the tree.
+    let from = WorldPosition::from_tile_center(TileCoord::new(200, 200)).unwrap();
+    let id = w.spawn_villager(player, from).unwrap();
+    w.issue_gather(player, id, tree.id).unwrap();
+    assert!(w.economy.commuting.contains_key(&id));
+    (w, id, tree)
+}
+
+#[test]
+fn a_paid_trip_to_an_occupied_tree_uses_a_free_contact_without_a_second_walk() {
+    let (mut w, id, tree) = commuting_cutter();
+    let from = w.unit(id).unwrap().position;
+    let (due, end) = w.economy.commuting[&id];
+    while w.tick.0 + 1 < due {
+        w.advance();
+    }
+    let occupant = w.spawn_villager(PlayerId(0), end).unwrap();
+    assert_eq!(w.unit(id).unwrap().position, from);
+    let searches = w.route_metrics.searches_started;
+    w.advance();
+    let contact = w.unit(id).unwrap().position;
+    assert_eq!(w.unit(occupant).unwrap().position, end);
+    assert_ne!(contact, end);
+    assert!(w.at_work_position(id, tree.tile));
+    assert!(w.work_contact_clear(w.lookup[&id]));
+    assert_eq!(w.gather_target(id), Some(tree.id));
+    assert_eq!(w.economy.gatherers[&id].work_position, Some(contact));
+    assert!(w.movement_order(id).is_none());
+    assert_eq!(w.route_metrics.commute_arrivals, 1);
+    assert_eq!(w.route_metrics.searches_started, searches);
+    advance(&mut w, 200);
+    assert!(w.unit(id).unwrap().carried.is_some());
+}
+
+#[test]
+fn a_trip_interrupted_after_the_last_tree_was_cut_needs_no_walk_to_the_stump() {
+    let (mut w, id, tree) = commuting_cutter();
+    advance(&mut w, 2);
+    w.deplete_resource(tree.id, tree.initial_amount).unwrap();
+    w.set_human_views(&[HumanView {
+        player: PlayerId(1),
+        region: aoe_core::TileRect::from_xywh(195, 195, 32, 10),
+        unit_zoom: true,
+    }]);
+    w.advance();
+    assert_eq!(w.route_metrics.commute_fallbacks, 1);
+    assert_eq!(w.gather_target(id), None);
+    assert!(w.movement_order(id).is_none());
+    assert_eq!(w.unit(id).unwrap().task, UnitTask::Idle);
+}
