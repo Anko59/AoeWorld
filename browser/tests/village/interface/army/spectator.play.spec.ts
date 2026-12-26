@@ -92,3 +92,36 @@ test("a followed army or fight is shown through the eyes of a player who sees it
   await expect(reconnect).toHaveAttribute("data-clicks", "1");
   await expect(page.locator("#connection")).toHaveText("connecting");
 });
+
+test("a click finds the unit drawn there, else the army or town of the far view", async ({
+  page,
+}) => {
+  await page.goto("/health");
+  const found = await page.evaluate(async () => {
+    // @ts-expect-error Served browser module.
+    const { thingAt } = await import("/interface/spectate/card.js");
+    const camera = { center: [100, 100], zoom: 0.5, width: 800, height: 600 };
+    const table = {
+      armies: [{ player: 2, size: 40, x: 104, y: 104 }],
+      players: [{ id: 3, town_centers: [{ x: 96, y: 96 }] }],
+    };
+    const militia = { player: 1, kind: "Militia", hp: 40, x: 400, y: 420 };
+    const at = (x: number, y: number, actors: object[] = []) =>
+      thingAt([x, y], actors, table, camera);
+    return [
+      at(402, 425, [militia]),
+      at(402, 425, [{ ...militia, hp: 0 }]),
+      at(400, 428),
+      at(400, 172),
+      at(10, 10),
+    ].map((thing) => thing && [thing.player, thing.kind]);
+  });
+  // The army stands 8 tiles down the screen: 8 * 32 * 0.5 below the middle.
+  expect(found).toEqual([
+    [1, "unit"],
+    [2, "army"],
+    [2, "army"],
+    [3, "town"],
+    undefined,
+  ]);
+});

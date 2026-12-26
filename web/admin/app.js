@@ -18,7 +18,7 @@ const compared = 4;
  * `ground` holds the picture of the ground and the province numbers, `go` shows a
  * place of the live world, and `opened` hears which view is looked at.
  */
-export function start(root, { ground, go, opened = () => {} }) {
+export function start(root, { ground, go, map, opened = () => {} }) {
   const state = { view: 'world', at: 0, lens: 'land', picked: null, measure: 'tiles', running: false, pinned: null };
   /** The page is drawn for 1920 by 1080; a larger screen gets larger text, not emptier panels. */
   const zoom = () => Math.max(1, Math.min(innerWidth / 1920, innerHeight / 1080));
@@ -54,7 +54,7 @@ export function start(root, { ground, go, opened = () => {} }) {
     draw();
   }
 
-  root.replaceChildren(h('div', { class: 'topbar' }, h('h1', {}, 'The Overseer'), told, tabs, h('div', { class: 'ways' }, h('button', { type: 'button', class: 'back', onclick: () => go(...(match?.you.tcs[0] ?? [match.side / 2, match.side / 2])) }, 'Map without fog'), h('button', { type: 'button', class: 'back', onclick: () => go() }, 'Back to my game'))), main, bottom);
+  root.replaceChildren(h('div', { class: 'topbar' }, h('h1', {}, 'The Overseer'), told, tabs, h('div', { class: 'ways' }, h('button', { type: 'button', class: 'back', onclick: () => map(...(match?.you.tcs[0] ?? [match.side / 2, match.side / 2])) }, 'Map without fog'), h('button', { type: 'button', class: 'back', onclick: () => go() }, 'Back to my game'))), main, bottom);
   fit();
   addEventListener('resize', fit);
   const stop = () => { clearTimeout(timer); removeEventListener('resize', fit); };

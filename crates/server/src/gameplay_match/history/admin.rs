@@ -2,7 +2,7 @@
 //! (docs/admin.md). An ordinary seat reads its own kingdom at `/match/history`.
 use super::{PathBuf, REFERENCE_HZ, archive, io, whole, window::Window};
 use crate::{AppState, gameplay_match::authorize};
-use aoe_core::PlayerId;
+use aoe_core::{DiplomaticStance, PlayerId};
 use aoe_simulation::{BuildingKind, Fight, RealmMinute, UnitKind};
 use axum::{
     Json, Router,
@@ -358,7 +358,7 @@ async fn battles(
 }
 
 /// Ages reached and realms that gave up, to the minute.
-fn told_events(minutes: &[(u64, Vec<RealmMinute>)]) -> Vec<Value> {
+fn told_events(minutes: &[(u64, Vec<RealmMinute>)]) -> Vec<(u64, Value)> {
     let mut last = BTreeMap::<PlayerId, (u8, Option<PlayerId>)>::new();
     let mut events = Vec::new();
     for (tick, realms) in minutes {
@@ -367,10 +367,12 @@ fn told_events(minutes: &[(u64, Vec<RealmMinute>)]) -> Vec<Value> {
             let next = (realm.age, realm.surrendered_to);
             let before = last.insert(realm.player, next).unwrap_or_default();
             if next.0 > before.0 {
-                events.push(json!({"tick": tick, "kind": "age", "id": id, "age": next.0}));
+                let event = json!({"tick": tick, "kind": "age", "id": id, "age": next.0});
+                events.push((*tick, event));
             }
             if let (None, Some(by)) = (before.1, next.1) {
-                events.push(json!({"tick": tick, "kind": "defeat", "id": id, "by": by.0}));
+                let event = json!({"tick": tick, "kind": "defeat", "id": id, "by": by.0});
+                events.push((*tick, event));
             }
         }
     }
@@ -384,7 +386,23 @@ async fn events(
 ) -> Result<Response, Error> {
     answer(state, headers, &asked, |reading| {
         let minutes = whole::minutes(&reading.segments, 0, reading.until, usize::MAX)?;
-        Ok(one("events", Value::Array(told_events(&minutes))))
+        let mut events = told_events(&minutes);
+        for (tick, a, b, pact) in whole::pacts(&reading.segments, reading.until)? {
+            let kind = match pact {
+                DiplomaticStance::Enemy => "war",
+                DiplomaticStance::Neutral => "truce",
+                DiplomaticStance::Ally => "alliance",
+            };
+            events.push((
+                tick,
+                json!({"tick": tick, "kind": kind, "id": a.0, "with": b.0}),
+            ));
+        }
+        events.sort_by_key(|(tick, _)| *tick);
+        Ok(one(
+            "events",
+            events.into_iter().map(|(_, event)| event).collect(),
+        ))
     })
     .await
 }

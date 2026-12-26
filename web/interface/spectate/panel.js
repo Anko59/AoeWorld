@@ -5,6 +5,7 @@
 import { set, attribute } from '/interface/dom/update.js';
 import { actorColour } from '/minimap.js';
 import { askAccess, offerPanel } from '/admin/access.js';
+import { initCard } from './card.js';
 import { openPanel } from './entry.js';
 
 const POLL_MS = 2000;
@@ -74,25 +75,31 @@ function initMenu() {
   back.hidden = !spectating() || !localStorage.getItem('aoeworld.resume-token');
 }
 
+/** The admin panel's styles, once. */
+export function styles() {
+  if (!document.querySelector('link[href="/admin/style.css"]')) document.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="/admin/style.css">');
+}
+
 /** The admin panel's displays over the map, loaded when they are first asked for. */
 function initStatistics(button, fly) {
   let panel = null, over = null;
   offerPanel(button);
   const show = async shown => {
     if (shown && !panel) {
-      document.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="/admin/style.css">');
+      styles();
       over = document.createElement('section');
       over.id = 'admin-over-map';
       over.setAttribute('aria-label', 'Statistics');
-      over.innerHTML = '<div></div><button type="button">Back to the map</button>';
-      const root = over.firstChild;
-      over.lastChild.addEventListener('click', () => show(false));
+      over.tabIndex = -1;
+      const root = document.createElement('div');
+      over.append(root);
       // The keys belong to the panel while it covers the map.
       over.addEventListener('keydown', event => {
         event.stopPropagation();
         if (event.key === 'Escape') show(false);
       });
       root.addEventListener('admin-back', () => location.assign('/?play=1'));
+      root.addEventListener('admin-map', () => show(false));
       root.addEventListener('admin-fly', event => { show(false); fly(event.detail.x, event.detail.y); });
       document.getElementById('playground').append(over);
       const { mount } = await import('/admin/panel.js');
@@ -100,7 +107,7 @@ function initStatistics(button, fly) {
     }
     over.hidden = !shown;
     attribute(button, 'aria-pressed', String(shown));
-    if (shown) { panel.show(); over.lastChild.focus(); } else { panel?.hide(); button.focus(); }
+    if (shown) { panel.show(); over.focus(); } else { panel?.hide(); button.focus(); }
   };
   button.addEventListener('click', () => show(true));
 }
@@ -239,6 +246,7 @@ export function initSpectator() {
       draw();
     } catch (error) { /* the next poll tries again */ }
   }
+  initCard(() => state);
   if (part('statistics')) initStatistics(part('statistics'), (x, y) => { stopFollowing(); look(x, y); });
   const change = async (path, body) => { await post(path, body); await refresh(); };
   const speed = step => {

@@ -47,7 +47,7 @@ with the game. Times are reference ticks, `hz` of them a second; `from` and
 | `/admin/land` | Each change of a province's holder as `[tick, province, holder or null]`: the realm whose Governor alone sits there, else the one with the most finished buildings. |
 | `/admin/encounters` | Who killed whom: `[killer, victim, units, of them aboard]`. With `step=12000` each pair ends with `[[step, units], …]`, the kills of each ten minutes, empty ones left out. |
 | `/admin/battles?top=50&least=20` | The costliest fights with place, time and each side's losses, and those `running`. Deaths within the same or a neighbouring square of 48 tiles, with no pause over a minute, are one fight. |
-| `/admin/events` | Ages reached and realms that gave up, to the minute. |
+| `/admin/events` | Ages reached, realms that gave up, and between two realms alliance, truce (both hold back) and declared war, to the minute. |
 | `/admin/machine` | The [telemetry](#match-telemetry) rows of server and page. |
 
 A save holds the minutes finished before it; the deaths of the minute in which
