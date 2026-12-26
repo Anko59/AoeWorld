@@ -175,37 +175,56 @@ fn every_judged_number_of_every_named_window_is_measured_and_the_whole_run_is_no
 }
 
 #[test]
-fn the_wider_of_two_ranges_counts_and_the_usual_spread_stays() {
-    let path = "planning.stuck";
+fn only_a_number_that_one_unit_decides_takes_the_wider_of_two_ranges() {
     let night = Entry {
         median: 100.0,
         mad_percent: 4.0,
         min: 70.0,
         max: 100.0,
     };
-    let games = |counts: [u64; 3]| {
-        counts.map(|stuck| {
+    let games = |path: &str, values: [u64; 3]| {
+        values.map(|value| {
             let mut report = standard();
             set(
                 &mut report,
                 "late",
                 "late",
-                "service.planning.stuck",
-                json!(stuck),
+                &format!("service.{path}"),
+                json!(value),
             );
             report
         })
     };
-    let tolerance = |counts| {
+    let tolerance = |path, values| {
         let wider = only(path, night)
-            .or_wider(&games(counts))
+            .or_wider(&games(path, values))
             .expect("a spread");
         wider.tolerance("late", "late", path)
     };
     let percent = 8.0;
     let min_move = |min_move| Tolerance { percent, min_move };
-    assert_eq!(tolerance([200, 210, 220]), min_move(30.0), "the night's");
-    assert_eq!(tolerance([200, 210, 900]), min_move(700.0), "these games'");
+    let wait = "planning.wait_p95_ticks_peak";
+    assert_eq!(
+        tolerance(wait, [200, 210, 220]),
+        min_move(30.0),
+        "the night's"
+    );
+    assert_eq!(
+        tolerance(wait, [200, 210, 900]),
+        min_move(700.0),
+        "these games'"
+    );
+    let sum = "planning.stuck";
+    assert_eq!(
+        tolerance(sum, [200, 210, 900]),
+        min_move(30.0),
+        "the night's"
+    );
+}
+
+#[test]
+fn a_row_that_one_unit_decides_is_a_judged_row() {
+    assert!(ONE_UNIT.iter().all(|path| judged().any(|row| row == *path)));
 }
 
 #[test]

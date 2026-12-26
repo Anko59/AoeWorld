@@ -105,14 +105,13 @@ fn a_move_that_the_other_seeds_show_too_stays_red_and_says_what_it_was_judged_on
 /// The longest wait for a route follows one unit: on `dev` 7, 1,239, 7, 26 and 7 ticks at seeds 1
 /// to 5, on a branch 166, 1,269, 389, 1 and 320 (2921). The middle values are 7 and 320.
 #[test]
-fn a_number_that_one_seed_of_the_merge_base_throws_further_is_no_regression() {
-    let late = |ticks: u64| {
-        let mut report = standard();
-        let path = "service.planning.wait_p95_ticks_peak";
-        set(&mut report, "late", "late", path, json!(ticks));
-        report
-    };
-    let judge = |base: [u64; 5]| {
+fn the_longest_wait_is_judged_by_how_far_the_merge_base_throws_it_and_a_sum_is_not() {
+    let judge = |path: &str, base: [u64; 5]| {
+        let late = |value: u64| {
+            let mut report = standard();
+            set(&mut report, "late", "late", path, json!(value));
+            report
+        };
         let home = tempfile::tempdir().expect("home");
         let mut run = run_for(home.path());
         run.stage = Some(staged());
@@ -120,7 +119,7 @@ fn a_number_that_one_seed_of_the_merge_base_throws_further_is_no_regression() {
             first: Scripted::new(late(166), late(base[0])),
             others: RefCell::new(Some(Played {
                 branch: [1_269, 389, 1, 320].map(late).into(),
-                base: base[1..].iter().map(|&ticks| late(ticks)).collect(),
+                base: base[1..].iter().map(|&value| late(value)).collect(),
             })),
             asked: RefCell::default(),
         };
@@ -128,10 +127,18 @@ fn a_number_that_one_seed_of_the_merge_base_throws_further_is_no_regression() {
         assert_eq!(runner.asked.into_inner(), SEEDS);
         outcome.regressions
     };
-    assert!(judge([7, 1_239, 7, 26, 7]).is_empty());
-    let steady = judge([7, 9, 7, 26, 7]);
+    let wait = "service.planning.wait_p95_ticks_peak";
+    assert!(judge(wait, [7, 1_239, 7, 26, 7]).is_empty());
+    let steady = judge(wait, [7, 9, 7, 26, 7]);
     assert_eq!(steady.len(), 1, "every game of the merge base is short");
     assert_eq!(steady[0].number, "wait-p95");
+    let sum = judge("service.planning.stuck", [7, 1_239, 7, 26, 7]);
+    assert_eq!(
+        sum.len(),
+        1,
+        "orders without a way are a sum over many units"
+    );
+    assert_eq!(sum[0].number, "stuck");
 }
 
 #[test]

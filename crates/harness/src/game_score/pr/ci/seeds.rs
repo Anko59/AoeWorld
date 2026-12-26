@@ -2,10 +2,10 @@
 //! seed may be the seed: on one code, the share of orders arrived in the late stage went from 41.6%
 //! to 47.4% over four seeds. So both sides are played again at four other seeds, and the middle
 //! value of the five of one side is compared with the middle value of the other's. The tolerance
-//! stays the one of a single seed, and no floor or limit moves; but a number that the merge base's
-//! own five games spread further than the night's did is judged by that wider range. A stage with
-//! no red effect is not played again, and what is stored for other pull requests stays the numbers
-//! of the first seed.
+//! stays the one of a single seed, and no floor or limit moves; but the longest wait or stand still
+//! of one unit (`spread::ONE_UNIT`), when the merge base's own five games spread further
+//! than the night's did, is judged by that wider range. A stage with no red effect is not played
+//! again, and what is stored for other pull requests stays the numbers of the first seed.
 use super::super::{BoxError, Run, Runner, WAIT, base, numbers, spread::Spread, verdict::Verdicts};
 use serde_json::Value;
 
@@ -53,7 +53,7 @@ pub(in crate::game_score::pr) fn note(first: &Verdicts) -> String {
 }
 
 /// The merge base and the branch with the middle value of the five seeds in place of every effect,
-/// and `spread` as those games of the merge base widen it.
+/// and `spread` as those games of the merge base widen it for the numbers one unit decides.
 pub(in crate::game_score::pr) fn replay(
     run: &Run,
     runner: &dyn Runner,

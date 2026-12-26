@@ -342,7 +342,7 @@ make game-score-pr          # by hand: the same table, played on this machine (n
      spread, never under 5 percent, and by more than a minimum absolute move (the range it showed across
      the seeds, and for a small count 10, for a delay 3 ticks). Better moves are held to the same tolerance.
    - **A red stage is played again**: when a key effect of a nightly stage is worse beyond its spread,
-     both sides play seeds 2 to 5 too and the middle values are compared, at the same tolerance (`ci/seeds.rs`), except that the wider of two ranges counts: the measured one, or that of the merge base's own five games. A number that follows one unit, such as the longest wait for a route, is 7 ticks in one game and 1,239 in the next.
+     both sides play seeds 2 to 5 too and the middle values are compared, at the same tolerance (`ci/seeds.rs`). Only the two rows that one unit decides (`ONE_UNIT` in `pr/spread.rs`: the longest wait for a route, the longest stand still in a neck) take the wider of two ranges as their least move: the measured one, or that of the merge base's own five games. Such a wait is 7 ticks in one game and 1,239 in the next. Sums, shares and counts keep the measured range.
    - Determinism (the same at 1 and 4 workers) and crash lines follow either way.
 7. **What fails the job.** A crash, worker disagreement, a breached limit, a missing stage outcome
    or a worse key row beyond its tolerance without a PR explanation. A failed PR read blocks a flagged run.
