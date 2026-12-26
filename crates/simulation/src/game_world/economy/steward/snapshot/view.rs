@@ -8,7 +8,8 @@ pub(in crate::game_world::economy::steward) struct PreparedView {
 
 pub(in crate::game_world::economy::steward) struct ReadView {
     snapshot: Snapshot,
-    scan: BuildingScan,
+    after: Option<(sites::Cell, EntityId)>,
+    swept: bool,
     added: Vec<EntityId>,
     dropped: Vec<EntityId>,
     gone: Vec<EntityId>,
@@ -94,7 +95,7 @@ impl GameWorld {
         self.assert_steward_sites(player);
         let live = &self.economy.steward_homes[&id];
         let home = live.view();
-        let mut scan = live.building_scan.clone();
+        let mut scan = std::borrow::Cow::Borrowed(&live.building_scan);
         let mut added = Vec::new();
         let mut dropped = Vec::new();
         let mut building_visits = 0;
@@ -116,8 +117,9 @@ impl GameWorld {
                 _ => gone.push(member),
             }
         }
-        units.sort_unstable_by_key(|u| u.id);
-        boats.sort_unstable_by_key(|u| u.id);
+        // The member list already visits ids in order.
+        debug_assert!(units.is_sorted_by_key(|u| u.id));
+        debug_assert!(boats.is_sorted_by_key(|u| u.id));
         let covers = |kind: BuildingKind, footprint: aoe_core::TileRect| {
             if coastal(kind) {
                 home.covers_shore(footprint, 0)
@@ -131,6 +133,7 @@ impl GameWorld {
         // does not ask the walking zone again for a building the sweep asked.
         let mut tested = Vec::new();
         if !scan.swept {
+            let scan = scan.to_mut();
             // The cells under the domain's box, row-major from the cursor: a
             // covered footprint has its corner in the box (`covers`).
             let r = STEWARD_RULES.radius_tiles;
@@ -169,8 +172,8 @@ impl GameWorld {
         }
         tested.sort_unstable_by_key(|&(id, _)| id);
         // Read current state, not stale queue/garrison copies from prior slices.
-        // Ownership, place, garrison and queue lengths are read from the
-        // stored building, which is brought up to the phase clock and copied.
+        // Read ownership, place, garrison and queue lengths from the
+        // stored building. Progress within a queue is irrelevant here.
         // Only the kinds a pass reads are known: villagers garrisoned in a
         // tower or castle do not count towards the domain's villagers.
         drop(span);
@@ -185,10 +188,10 @@ impl GameWorld {
             .is_some_and(|(seen, now)| std::sync::Arc::ptr_eq(seen, now));
         // One lookup per known building: keep or drop it, count its
         // garrisoned villagers and copy it brought up to the phase clock.
-        let economy = &self.economy;
         let mut buildings = Vec::with_capacity(scan.known.len());
         let mut garrisoned = 0;
-        scan.known.retain(|id| {
+        let mut queued = 0;
+        for id in &scan.known {
             let Some(b) = stored.get(id).filter(|b| {
                 b.player == player
                     && ((same_zone && !coastal(b.kind))
@@ -197,7 +200,7 @@ impl GameWorld {
                             .map_or_else(|_| covers(b.kind, b.footprint), |at| tested[at].1))
             }) else {
                 dropped.push(*id);
-                return false;
+                continue;
             };
             garrisoned += b
                 .garrison
@@ -205,21 +208,23 @@ impl GameWorld {
                 .filter(|g| g.unit.kind == UnitKind::Villager && g.unit.hp > 0)
                 .count();
             if steward_reads(b.kind) {
-                let projected = economy.construction.project(b);
-                buildings.push(economy.queues.project(projected).into_owned());
+                let local = LocalBuilding::from(b);
+                #[cfg(test)]
+                assert_eq!(
+                    Some(local),
+                    self.building(*id).as_deref().map(LocalBuilding::from)
+                );
+                queued += b
+                    .queued_units()
+                    .filter(|&k| k == UnitKind::Villager)
+                    .count();
+                buildings.push(local);
             }
-            true
-        });
-        scan.zone = home.regions.clone();
+        }
         drop(span);
         let complete_buildings = scan.swept;
-        let queued = buildings
-            .iter()
-            .flat_map(|b| b.queued_units())
-            .filter(|&kind| kind == UnitKind::Villager)
-            .count();
         let villagers = units.len() + garrisoned;
-        buildings.sort_unstable_by_key(|b| b.id);
+        debug_assert!(buildings.is_sorted_by_key(|b| b.id));
         let snapshot = Snapshot {
             steward: id,
             home,
@@ -242,7 +247,8 @@ impl GameWorld {
         };
         ReadView {
             snapshot,
-            scan,
+            after: scan.after,
+            swept: scan.swept,
             added,
             dropped,
             gone,
@@ -257,7 +263,8 @@ impl GameWorld {
     ) -> Option<Snapshot> {
         let ReadView {
             snapshot,
-            scan,
+            after,
+            swept,
             added,
             dropped,
             gone,
@@ -265,13 +272,15 @@ impl GameWorld {
         } = view;
         let live = self.economy.steward_homes.get_mut(&snapshot.steward)?;
         // Earlier visits can have opened sites. Keep their live additions.
-        live.building_scan.known.extend(added);
+        if !added.is_empty() {
+            live.building_scan.known.extend(added);
+        }
         for id in dropped {
             live.building_scan.known.remove(&id);
         }
-        live.building_scan.after = scan.after;
-        live.building_scan.swept = scan.swept;
-        live.building_scan.zone = scan.zone;
+        live.building_scan.after = after;
+        live.building_scan.swept = swept;
+        live.building_scan.zone = snapshot.home.regions.clone();
         work.building_visits += building_visits;
         for id in gone {
             if self

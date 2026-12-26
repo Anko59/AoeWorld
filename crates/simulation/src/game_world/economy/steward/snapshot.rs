@@ -22,13 +22,49 @@ pub(super) struct BuildingScan {
     pub zone: Option<std::sync::Arc<super::territory::Regions>>,
 }
 
+/// The fields a town visit reads. The production and construction clocks
+/// project progress and hit points only. They never change these fields.
+/// Keep the lengths, without cloning queue items or garrisoned units.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct LocalBuilding {
+    pub id: EntityId,
+    pub kind: BuildingKind,
+    pub footprint: aoe_core::TileRect,
+    pub food_remaining: Option<u16>,
+    pub farm_reseeds: u8,
+    pub rally: Option<aoe_core::WorldPosition>,
+    pub queue_len: usize,
+    complete: bool,
+}
+
+impl From<&GameBuilding> for LocalBuilding {
+    fn from(b: &GameBuilding) -> Self {
+        Self {
+            id: b.id,
+            kind: b.kind,
+            footprint: b.footprint,
+            food_remaining: b.food_remaining,
+            farm_reseeds: b.farm_reseeds,
+            rally: b.rally_point.map(|r| r.position),
+            queue_len: b.production_queue.len(),
+            complete: b.is_complete(),
+        }
+    }
+}
+
+impl LocalBuilding {
+    pub(super) fn is_complete(&self) -> bool {
+        self.complete
+    }
+}
+
 pub(super) struct Snapshot {
     pub steward: EntityId,
     pub home: Home,
     pub player: PlayerId,
     pub units: Vec<GameUnit>,
     pub boats: Vec<GameUnit>,
-    pub buildings: Vec<GameBuilding>,
+    pub buildings: Vec<LocalBuilding>,
     pub complete: bool,
     pub villagers: usize,
     pub queued: usize,
@@ -65,6 +101,15 @@ fn coastal(kind: BuildingKind) -> bool {
 }
 
 impl Snapshot {
+    /// This visit's current count, once the builder census has run.
+    pub(super) fn builders_at(&self, site: EntityId) -> usize {
+        self.attendance
+            .as_ref()
+            .and_then(|counts| counts.get(&site))
+            .copied()
+            .unwrap_or_default()
+    }
+
     /// A job was given: builders, idle helpers and housing are read again.
     pub fn forget_jobs(&mut self) {
         (self.attendance, self.helpers, self.starting_village) = (None, None, None);

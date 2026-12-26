@@ -43,7 +43,8 @@ struct Offer {
 
 impl GameWorld {
     fn offers_for(&self, kind: ResourceKind, s: &Snapshot) -> OfferRow {
-        let accepts = |b: &crate::GameBuilding| b.is_complete() && b.kind.accepts(kind);
+        let accepts =
+            |b: &super::super::snapshot::LocalBuilding| b.is_complete() && b.kind.accepts(kind);
         if !s.buildings.iter().any(accepts) {
             return OfferRow {
                 depot: false,

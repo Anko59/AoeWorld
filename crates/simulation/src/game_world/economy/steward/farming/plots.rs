@@ -172,7 +172,7 @@ impl GameWorld {
         budget.order(work, Errand::Build, placed.is_ok());
         if let Ok(id) = placed {
             if let Some(building) = self.building(id) {
-                s.buildings.push(building.into_owned());
+                s.buildings.push(building.as_ref().into());
             }
             return FarmSite::Placed;
         }

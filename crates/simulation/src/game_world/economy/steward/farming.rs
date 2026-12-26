@@ -153,16 +153,15 @@ impl GameWorld {
         let from = unit.position.tile_floor();
         // A completed farm's builder may still be retrying its work spot.
         // Preserve that farmer's claim as well as ordinary gather reservations.
-        let mut attended: BTreeSet<_> = self.steward_attendance(s).into_keys().collect();
-        attended.extend(
-            self.economy.steward_homes[&s.steward]
-                .held_jobs
-                .values()
-                .filter_map(|job| match job.target {
-                    super::super::gathering::WorkTarget::Farm(farm) => Some(farm),
-                    _ => None,
-                }),
-        );
+        self.steward_attendance(s);
+        let held: BTreeSet<_> = self.economy.steward_homes[&s.steward]
+            .held_jobs
+            .values()
+            .filter_map(|job| match job.target {
+                super::super::gathering::WorkTarget::Farm(farm) => Some(farm),
+                _ => None,
+            })
+            .collect();
         let mut farms: Vec<_> = s
             .buildings
             .iter()
@@ -170,7 +169,8 @@ impl GameWorld {
                 b.kind == BuildingKind::Farm
                     && b.is_complete()
                     && b.food_remaining.is_some_and(|n| n > 0)
-                    && !attended.contains(&b.id)
+                    && s.builders_at(b.id) == 0
+                    && !held.contains(&b.id)
                     && self
                         .economy
                         .gatherers

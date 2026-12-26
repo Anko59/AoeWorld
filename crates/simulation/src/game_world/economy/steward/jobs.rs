@@ -10,7 +10,7 @@ use aoe_map::ResourceKind;
 // Reserve large startup teams for simultaneous housing and farming shortages.
 // An established village keeps the small teams that leave idle workers free
 // for other jobs.
-fn builder_limit(building: &crate::GameBuilding, starting_village: bool) -> usize {
+fn builder_limit(building: &super::snapshot::LocalBuilding, starting_village: bool) -> usize {
     match building.kind {
         BuildingKind::Farm => 1,
         BuildingKind::House | BuildingKind::Mill if starting_village => {
@@ -347,9 +347,9 @@ impl GameWorld {
 
     /// Builders per building among the census and the managed workers it
     /// has not seen yet (live tasks: this visit's earlier orders count).
-    pub(super) fn steward_attendance(&self, s: &mut Snapshot) -> IdMap<usize> {
-        if let Some(attended) = &s.attendance {
-            return attended.clone();
+    pub(super) fn steward_attendance(&self, s: &mut Snapshot) {
+        if s.attendance.is_some() {
+            return;
         }
         let mut attended = IdMap::<usize>::new();
         let unseen = self.economy.steward_homes[&s.steward]
@@ -362,8 +362,7 @@ impl GameWorld {
                 *attended.entry(task.building).or_default() += 1;
             }
         }
-        s.attendance = Some(attended.clone());
-        attended
+        s.attendance = Some(attended);
     }
 
     /// The census's idle, unloaded villagers and their tiles, until a job is given.
@@ -409,12 +408,12 @@ impl GameWorld {
         // Read live tasks: earlier assignments in this pass already occupy a
         // place, even though the unit census predates those orders. A partial
         // census must also count managed builders seen in an earlier slice.
-        let attended = self.steward_attendance(s);
+        self.steward_attendance(s);
         let mut unfinished: Vec<_> = s
             .buildings
             .iter()
             .filter(|b| {
-                let crew = attended.get(&b.id).copied().unwrap_or(0);
+                let crew = s.builders_at(b.id);
                 !b.is_complete()
                     && !self.economy.dispatch.sites.contains_key(&b.id)
                     && only.map_or(b.kind != BuildingKind::Farm, |kind| b.kind == kind)
@@ -452,7 +451,7 @@ impl GameWorld {
                 continue;
             }
             let footprint = self.building(building)?.footprint;
-            let used = attended.get(&building).copied().unwrap_or(0);
+            let used = s.builders_at(building);
             let nearer = self
                 .steward_helpers(s)
                 .iter()
