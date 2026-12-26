@@ -86,23 +86,7 @@ impl GameWorld {
         let sites_this_pass = dispatch.sites.len().div_ceil(passes_per_second);
         let (cursor, sites) = dispatch.sites_for_pass(sites_this_pass);
         let census = self.unit_census();
-        let mut builders = BTreeMap::<PlayerId, (usize, usize)>::new();
-        for (&worker, task) in &self.economy.builders {
-            if let Some(building) = self.economy.buildings.get(&task.building)
-                && building.kind != BuildingKind::FishTrap
-            {
-                let (active, borrowed) = builders.entry(building.player).or_default();
-                *borrowed += usize::from(
-                    self.steward_has_held_job(worker) || dispatch.lent.contains_key(&worker),
-                );
-                // A Steward's seeder is starting a food job. Far-view Farms
-                // still use a shared construction slot.
-                let steward_seeding = building.kind == BuildingKind::Farm
-                    && !dispatch.sites.contains_key(&task.building)
-                    && self.steward_controller(worker).is_some();
-                *active += usize::from(!steward_seeding);
-            }
-        }
+        let mut builders = self.crew_load(&sites);
         if !self.economy.dispatch.lent.is_empty() {
             let working = &self.economy.builders;
             self.economy
@@ -155,6 +139,48 @@ impl GameWorld {
             }
         }
         self.economy.stewards.automatic = automatic;
+    }
+
+    /// Only players hiring this pass need counts, but every crew of
+    /// such a player counts, even at sites outside the pass.
+    fn crew_load(&self, sites: &[EntityId]) -> BTreeMap<PlayerId, (usize, usize)> {
+        let mut load = BTreeMap::new();
+        let buildings = &self.economy.buildings;
+        for site in sites {
+            if let Some(b) = buildings.get(site) {
+                load.entry(b.player).or_insert((0, 0));
+            }
+        }
+        let dispatch = &self.economy.dispatch;
+        for (&id, crew) in &self.economy.builders.members {
+            let Some(b) = buildings
+                .get(&id)
+                .filter(|b| b.kind != BuildingKind::FishTrap)
+            else {
+                continue;
+            };
+            let Some((active, borrowed)) = load.get_mut(&b.player) else {
+                continue;
+            };
+            // A Steward's seeder starts a food job. Far-view Farms
+            // still use a shared construction slot.
+            let farm = b.kind == BuildingKind::Farm && !dispatch.sites.contains_key(&id);
+            for &worker in crew {
+                // Only a recorded loan or a seeder needs the full check
+                // of the worker's current position and its Steward's seat.
+                let held = self
+                    .economy
+                    .stewards
+                    .controlled
+                    .get(&worker)
+                    .and_then(|(s, _)| self.economy.steward_homes.get(s))
+                    .is_some_and(|home| home.holds_job(worker));
+                let managed = (farm || held) && self.steward_controller(worker).is_some();
+                *active += usize::from(!(farm && managed));
+                *borrowed += usize::from((held && managed) || dispatch.lent.contains_key(&worker));
+            }
+        }
+        load
     }
 
     /// Builders that physically fit along the footprint's edges.

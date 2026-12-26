@@ -2,6 +2,30 @@
 //! pays for each villager when it orders it.
 use super::*;
 
+#[test]
+fn a_sheltered_villager_counts_for_the_new_owner_of_a_tower() {
+    let (mut w, _, steward) = active();
+    let before = w.steward_places(steward);
+    let tower = w
+        .insert_building(
+            PlayerId(1),
+            BuildingKind::WatchTower,
+            aoe_core::TileRect::from_xywh(96, 90, 1, 1),
+            true,
+        )
+        .unwrap();
+    let worker = w
+        .spawn_villager(
+            PlayerId(1),
+            WorldPosition::from_tile_center(TileCoord::new(97, 90)).unwrap(),
+        )
+        .unwrap();
+    assert!(w.shelter_restored(worker, tower, Default::default()));
+    assert_eq!(w.steward_places(steward), before);
+    w.transfer_conquered_buildings(PlayerId(1), PlayerId(0));
+    assert_eq!(w.steward_places(steward), before + 1);
+}
+
 /// A Town Center keeps two villagers queued, not one at a time.
 #[test]
 fn a_town_center_keeps_two_villagers_queued() {
