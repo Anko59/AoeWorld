@@ -6116,3 +6116,25 @@
 {"id":"ad108cce|texture bytes uploaded over the script","metric":"texture bytes uploaded over the script","sha":"ad108cce","value":0,"when":"2026-12-26T14:09:21Z"}
 {"id":"ad108cce|texture uploads over the script","metric":"texture uploads over the script","sha":"ad108cce","value":0,"when":"2026-12-26T14:09:21Z"}
 {"id":"ad108cce|tiles in the guarded camera request summed over the script","metric":"tiles in the guarded camera request summed over the script","sha":"ad108cce","value":383536,"when":"2026-12-26T14:09:21Z"}
+{"id":"98b6f7fb|Optimized WASM gzip (bytes)","metric":"Optimized WASM gzip (bytes)","sha":"98b6f7fb","value":670323,"when":"2026-12-26T16:08:58Z"}
+{"id":"98b6f7fb|Optimized WASM raw (bytes)","metric":"Optimized WASM raw (bytes)","sha":"98b6f7fb","value":1561225,"when":"2026-12-26T16:08:58Z"}
+{"id":"98b6f7fb|Pressure snapshot latency p50 (µs)","metric":"Pressure snapshot latency p50 (µs)","sha":"98b6f7fb","value":1294,"when":"2026-12-26T16:08:58Z"}
+{"id":"98b6f7fb|Pressure snapshot latency p95 (µs)","metric":"Pressure snapshot latency p95 (µs)","sha":"98b6f7fb","value":5523,"when":"2026-12-26T16:08:58Z"}
+{"id":"98b6f7fb|WebGL draw calls over the script","metric":"WebGL draw calls over the script","sha":"98b6f7fb","value":80,"when":"2026-12-26T16:08:58Z"}
+{"id":"98b6f7fb|WebGL error checks over the script","metric":"WebGL error checks over the script","sha":"98b6f7fb","value":0,"when":"2026-12-26T16:08:58Z"}
+{"id":"98b6f7fb|WebGL instances drawn over the script","metric":"WebGL instances drawn over the script","sha":"98b6f7fb","value":142080,"when":"2026-12-26T16:08:58Z"}
+{"id":"98b6f7fb|atlas upload probe calls (16 one-texel updates a frame)","metric":"atlas upload probe calls (16 one-texel updates a frame)","sha":"98b6f7fb","value":768,"when":"2026-12-26T16:08:58Z"}
+{"id":"98b6f7fb|atlas upload probe: WebGL error checks","metric":"atlas upload probe: WebGL error checks","sha":"98b6f7fb","value":48,"when":"2026-12-26T16:08:58Z"}
+{"id":"98b6f7fb|atlas upload probe: bytes","metric":"atlas upload probe: bytes","sha":"98b6f7fb","value":3072,"when":"2026-12-26T16:08:58Z"}
+{"id":"98b6f7fb|buffer bytes allocated over the script","metric":"buffer bytes allocated over the script","sha":"98b6f7fb","value":0,"when":"2026-12-26T16:08:58Z"}
+{"id":"98b6f7fb|buffer bytes uploaded over the script","metric":"buffer bytes uploaded over the script","sha":"98b6f7fb","value":0,"when":"2026-12-26T16:08:58Z"}
+{"id":"98b6f7fb|cliff faces over the script","metric":"cliff faces over the script","sha":"98b6f7fb","value":0,"when":"2026-12-26T16:08:58Z"}
+{"id":"98b6f7fb|nature art entries read to find trees, plants and rocks over the script","metric":"nature art entries read to find trees, plants and rocks over the script","sha":"98b6f7fb","value":0,"when":"2026-12-26T16:08:58Z"}
+{"id":"98b6f7fb|sprites submitted over the script","metric":"sprites submitted over the script","sha":"98b6f7fb","value":64,"when":"2026-12-26T16:08:58Z"}
+{"id":"98b6f7fb|terrain scene builds over the script","metric":"terrain scene builds over the script","sha":"98b6f7fb","value":6,"when":"2026-12-26T16:08:58Z"}
+{"id":"98b6f7fb|terrain tiles asked for over the script","metric":"terrain tiles asked for over the script","sha":"98b6f7fb","value":0,"when":"2026-12-26T16:08:58Z"}
+{"id":"98b6f7fb|terrain tiles projected over the script","metric":"terrain tiles projected over the script","sha":"98b6f7fb","value":27038,"when":"2026-12-26T16:08:58Z"}
+{"id":"98b6f7fb|terrain triangles textured over the script","metric":"terrain triangles textured over the script","sha":"98b6f7fb","value":17744,"when":"2026-12-26T16:08:58Z"}
+{"id":"98b6f7fb|texture bytes uploaded over the script","metric":"texture bytes uploaded over the script","sha":"98b6f7fb","value":0,"when":"2026-12-26T16:08:58Z"}
+{"id":"98b6f7fb|texture uploads over the script","metric":"texture uploads over the script","sha":"98b6f7fb","value":0,"when":"2026-12-26T16:08:58Z"}
+{"id":"98b6f7fb|tiles in the guarded camera request summed over the script","metric":"tiles in the guarded camera request summed over the script","sha":"98b6f7fb","value":383536,"when":"2026-12-26T16:08:58Z"}
