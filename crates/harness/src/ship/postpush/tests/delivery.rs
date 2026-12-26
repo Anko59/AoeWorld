@@ -417,14 +417,15 @@ fn a_closed_second_issue_blocks_the_draft_and_each_open_one_gets_a_fresh_verdict
     let (world, mut options) = super::ci_alongside::setup();
     let script = super::ci_alongside::GH.replace(
         "case \"$1 $2\" in",
-        r#"case "$1 $2" in
-  'api --hostname')
+        r#"if [ "$1 $4" = 'api graphql' ]; then
     case "$(cat)" in
       *'"number":12'*) cat "$GH_DIR/first" ;;
       *'"number":34'*) cat "$GH_DIR/second" ;;
       *) exit 2 ;;
     esac
-    exit 0 ;;"#,
+    exit 0
+fi
+case "$1 $2" in"#,
     );
     world.script("gh", &script);
     let answer = |file, state: &str, body: &str| {
