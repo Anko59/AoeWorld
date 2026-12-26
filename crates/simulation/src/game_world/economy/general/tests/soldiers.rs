@@ -4,7 +4,7 @@ use UnitKind as U;
 
 #[test]
 fn every_built_in_unit_serves_in_its_arm_and_nobody_else_is_a_soldier() {
-    let w = GameWorld::new(crate::WorldConfig::new(32, 32, aoe_core::Seed(1)).unwrap()).unwrap();
+    let w = GameWorld::new(aoe_core::WorldConfig::new(32, 32, aoe_core::Seed(1)).unwrap()).unwrap();
     let foot = [
         U::Militia,
         U::ManAtArms,
