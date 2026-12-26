@@ -65,7 +65,7 @@ impl GameWorld {
     ) -> bool {
         // A refused click can redirect to a nearby alternative where the
         // worker already stands. A distant, unreachable click leaves its job.
-        let nearby = !self.walking_resource_reachable(id, task.tile);
+        let nearby = self.walking_resource_refused(id, task.tile);
         self.replacement_resource_in(id, task, false, task.tile, nearby)
     }
 

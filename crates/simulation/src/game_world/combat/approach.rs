@@ -382,8 +382,8 @@ impl GameWorld {
 
     /// Firing tile for a target: the nearest eligible tile
     /// to the goal that is in range, canonical order (distance, y, x). Within
-    /// `REGION_PROOF_TILES` the attacker's region layer (its gates included)
-    /// also proves that it can reach the tile; farther away the walk itself plans legs
+    /// `REGION_PROOF_TILES` a short search of the attacker's region layer (its
+    /// gates included) also looks for a way to the tile; farther away the walk itself plans legs
     /// as it goes, like any far move order, and a hopeless chase ends at the
     /// next repath. Work per call is bounded by the candidate window and the
     /// abstract-node cap, never by the distance.
@@ -417,12 +417,17 @@ impl GameWorld {
                     near
                 })
         });
+        // The search is a short one: a whole land read at once took 0.9 s of
+        // one step (#2434). An attacker under orders sets out on an open
+        // answer, and its route is proved in slices like any other; a soldier
+        // at rest leaves a foe alone who is only near over a long way round.
         let reachable = |tile| {
             bucket.is_none_or(|bucket| {
-                !matches!(
-                    self.land_reachable(unit.player, bucket, origin, tile),
-                    Ok(false)
-                )
+                match self.land_reachable_bounded(unit.player, bucket, origin, tile) {
+                    Ok(aoe_map::RegionReachability::Unreachable) => false,
+                    Ok(aoe_map::RegionReachability::Unknown) => !acquiring,
+                    _ => true,
+                }
             })
         };
         if acquiring && self.area_refused(unit, goal, (min, range), reachable) {
