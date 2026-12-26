@@ -2,7 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import { test } from "../../server.js";
 import { gameAssets } from "../game-assets.js";
 import { foodBeforeScoutUpkeep, scoutUpkeep } from "./fixtures/food.js";
-import { centerVillage } from "./fixtures/resources.js";
+import { centerVillage, fitsAt } from "./fixtures/resources.js";
 import { forceWebGl } from "../rendering/backends.js";
 import { openTab } from "../rendering/fixtures/cockpit-tabs.js";
 
@@ -52,36 +52,22 @@ test("sell 100,000 food from the far Trade tab and watch the price recover", asy
   await page.locator("#build-menu").click();
   await expect(page.locator("#build-market")).toBeEnabled();
   await page.keyboard.press("d");
-  // The preview is computed when the client draws a frame, a while after the
-  // pointer moved (two animation frames were too few: 16 of 30 repeats found no
-  // site). So each probe waits, up to a bound, for the attribute to turn true.
-  // A click on a site that is not valid after all (the attribute was a frame
-  // behind) keeps the building armed, and the search goes on. A click that sends
-  // the order disarms it, and no later probe can be valid: the search ends there,
-  // however long the server takes to show the foundation.
   const armed = async () =>
     (await page.locator("#scene").getAttribute("data-order-mode")) === "build";
   await expect.poll(armed).toBe(true);
+  // Ask the client about each spot and wait for its answer, however late the
+  // frame is drawn: a bound of 400 ms a spot found no site in 8 of 30 repeats.
   let placedAt: [number, number] | undefined;
   search: for (const y of [180, 260, 340, 420])
     for (const x of [150, 280, 410, 540, 670, 800, 930, 1060]) {
-      await page.mouse.move(x, y);
-      const valid = await expect
-        .poll(
-          () => page.locator("#scene").getAttribute("data-placement-valid"),
-          { timeout: 400, intervals: [50] },
-        )
-        .toBe("true")
-        .then(
-          () => true,
-          () => false,
-        );
-      if (!valid) continue;
+      if (!(await fitsAt(page, x, y))) continue;
       await page.mouse.click(x, y);
       placedAt = [x, y];
-      if (!(await armed())) break search;
+      break search;
     }
-  expect(await armed(), "no probe found a site for the Market").toBe(false);
+  expect(placedAt, "no probe found a site for the Market").toBeDefined();
+  // The click that sends the order disarms the building.
+  await expect.poll(armed).toBe(false);
   await expect
     .poll(async () => (await actors(page)).some((a) => a.kind === "Market"), {
       timeout: 30_000,

@@ -9,8 +9,8 @@ pub(in crate::playground) mod groups;
 #[path = "playground_controls/navigation.rs"]
 pub(super) mod navigation;
 
-pub(super) fn map_changed(hash: Option<[u8; 32]>) {
-    navigation::map_changed(hash);
+pub(super) fn map_changed(hash: Option<[u8; 32]>, keep_groups: bool) {
+    navigation::map_changed(hash, keep_groups);
 }
 
 // Bound color, depth, browser canvas and temporary presentation storage together.

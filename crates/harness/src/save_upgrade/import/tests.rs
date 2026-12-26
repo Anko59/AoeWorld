@@ -1,6 +1,6 @@
 use super::{SaveCard, check_archive, is_source};
-use aoe_core::{PlayerId, Seed, WorldConfig, WorldPosition};
-use aoe_simulation::{GameWorld, WORLD_SNAPSHOT_VERSION, WorldSnapshot};
+use aoe_core::{EntityId, PlayerId, Seed, WorldConfig, WorldPosition};
+use aoe_simulation::{GameWorld, TradeRecord, UnitKind, WORLD_SNAPSHOT_VERSION, WorldSnapshot};
 use ciborium::value::Value;
 use serde::de::{self, Visitor};
 use std::fs;
@@ -9,17 +9,38 @@ fn encode(world: &WorldSnapshot) -> Vec<u8> {
     postcard::to_allocvec(&(62u16, Vec::<u8>::new(), world, None::<u8>)).unwrap()
 }
 
-/// A world of one standing unit as snapshot 87 wrote it: without the `trip` that
-/// follows the unit's `move_to`.
-fn before_trips(world: &WorldSnapshot) -> Vec<u8> {
-    let mut bytes = encode(world);
-    let mut walking = world.clone();
-    walking.units[0].move_to = Some(WorldPosition::new(1, 1));
-    let walking = encode(&walking);
-    let differs = bytes.iter().zip(&walking).position(|(a, b)| a != b);
-    let move_to = differs.unwrap();
-    assert_eq!(bytes[move_to..move_to + 2], [0, 0]);
-    bytes.remove(move_to + 1);
+/// The first byte that `change` alters in the save of `world`.
+fn place(world: &WorldSnapshot, change: impl Fn(&mut WorldSnapshot)) -> usize {
+    let mut other = world.clone();
+    change(&mut other);
+    let (bytes, other) = (encode(world), encode(&other));
+    bytes.iter().zip(&other).position(|(a, b)| a != b).unwrap()
+}
+
+/// A world without players and buildings, and with at most one unit, as its
+/// version (86 to 88) wrote it: without the fields that came later.
+fn encode_as_then(world: &WorldSnapshot) -> Vec<u8> {
+    assert!(world.players.is_empty() && world.buildings.is_empty() && world.units.len() < 2);
+    let mut empty = world.clone();
+    empty.trades.clear();
+    let mut bytes = encode(&empty);
+    // The dead animals, the traders and the freed soldiers follow each other.
+    let freed = place(&empty, |w| w.vassal_released.push(EntityId(1)));
+    let mut later = vec![freed, freed - 1, freed - 2];
+    if !empty.units.is_empty() {
+        if empty.version < 88 {
+            let move_to = |w: &mut WorldSnapshot| {
+                w.units[0].move_to = Some(WorldPosition::new(1, 1));
+            };
+            later.push(place(&empty, move_to) + 1);
+        }
+        later.push(place(&empty, |w| {
+            w.units[0].build_queue.push(EntityId(1));
+        }));
+    }
+    for at in later {
+        assert_eq!(bytes.remove(at), 0);
+    }
     bytes
 }
 
@@ -49,15 +70,28 @@ fn export_with_history_requires_its_original_statistics_segment() {
 #[test]
 fn an_older_snapshot_is_raised_to_the_current_version() {
     let mut game = GameWorld::new(WorldConfig::new(64, 64, Seed(7)).unwrap()).unwrap();
-    game.spawn_unit(PlayerId(1), WorldPosition::new(1024, 1024))
-        .unwrap();
+    let at = WorldPosition::new(1024, 1024);
+    let cart = game.spawn_kind(PlayerId(1), UnitKind::TradeCart, at);
+    let cart = cart.unwrap();
     let mut world = game.snapshot([0; 32]).unwrap();
-    // Snapshot 87 changed only players and buildings, and this world has none.
-    assert!(world.players.is_empty() && world.buildings.is_empty());
-    world.version = 86;
-    let converted = super::convert(&before_trips(&world)).unwrap();
-    world.version = WORLD_SNAPSHOT_VERSION;
-    assert_eq!(postcard::to_allocvec(&converted).unwrap(), encode(&world));
+    for version in [86, 87, 88] {
+        world.version = version;
+        let converted = super::convert(&encode_as_then(&world)).unwrap();
+        world.version = WORLD_SNAPSHOT_VERSION;
+        // The save did not say where the cart traded: it starts again.
+        world.trades = vec![TradeRecord {
+            unit: cart,
+            from: cart,
+            visited: false,
+            to: None,
+        }];
+        assert_eq!(postcard::to_allocvec(&converted).unwrap(), encode(&world));
+        let mut loaded = GameWorld::new(game.config()).unwrap();
+        let report = loaded
+            .restore_snapshot(&converted.world, [0; 32], &|| false)
+            .unwrap();
+        assert_eq!((report.units, report.units_lost), (1, 0));
+    }
     for other in [78, 81, WORLD_SNAPSHOT_VERSION] {
         world.version = other;
         assert!(super::convert(&encode(&world)).is_err());
@@ -136,7 +170,7 @@ fn converted_world_and_statistics_are_only_published_with_matching_counts() {
     let mut world = small_world(3);
     world.tick = 123;
     world.version = 86;
-    let bytes = encode(&world);
+    let bytes = encode_as_then(&world);
     fs::write(&source, &bytes).unwrap();
     let listing = card(bytes.len() as u64);
     let json = serde_json::to_vec(&listing).unwrap();
@@ -184,7 +218,7 @@ fn a_save_with_soldiers_in_files_matches_its_listing() {
     world.units[0].management =
         postcard::from_bytes(&postcard::to_allocvec(&file).unwrap()).unwrap();
     assert_eq!((world.units.len(), world.all_unit_count()), (1, 3));
-    let bytes = before_trips(&world);
+    let bytes = encode_as_then(&world);
     fs::write(&source, &bytes).unwrap();
     // As the server lists it: every soldier counts.
     let mut listing = card(bytes.len() as u64);

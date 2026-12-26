@@ -1,6 +1,6 @@
 # Upgrade an older save
 
-This offline conversion reads snapshots 82 to 87 in save envelope 62 and writes
+This offline conversion reads snapshots 82 to 88 in save envelope 62 and writes
 the current snapshot.
 The game accepts only its current format.
 

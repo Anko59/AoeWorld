@@ -45,6 +45,16 @@ impl PreparedTerrain {
         }
     }
 
+    #[cfg(test)]
+    pub(crate) fn resolved(surfaces: Vec<ProjectedSurfaceTriangle>) -> Self {
+        Self {
+            surfaces,
+            required: Vec::new(),
+            streamed_cliffs: false,
+            packets: Default::default(),
+        }
+    }
+
     pub fn required(&self) -> &[u32] {
         &self.required
     }

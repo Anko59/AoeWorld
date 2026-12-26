@@ -1,0 +1,211 @@
+//! `night-art`: downloads the original art with the owner's key, for the close-ups of the nightly
+//! film (docs/scale/nightly-film.md). The key must read one private repository and no other. The
+//! log is public, so nothing here prints a name, an address or an answer of GitHub: only counts.
+use super::Result;
+use serde::Deserialize;
+use std::{
+    fs::{self, File},
+    path::Path,
+    process::{Command, Stdio},
+};
+
+const KEY: &str = "NIGHT_ART_TOKEN";
+
+#[derive(Debug, Deserialize, PartialEq)]
+struct Repository {
+    full_name: String,
+    private: bool,
+}
+
+#[derive(Debug, Deserialize)]
+struct Release {
+    assets: Vec<Asset>,
+}
+
+#[derive(Debug, Deserialize)]
+struct Asset {
+    name: String,
+    id: u64,
+    size: u64,
+    digest: Option<String>,
+}
+
+/// The one private repository the key reads. More than one is a key that opens too much.
+fn the_one(repositories: Vec<Repository>) -> std::result::Result<String, String> {
+    let mut private: Vec<_> = repositories.into_iter().filter(|r| r.private).collect();
+    match private.len() {
+        1 => Ok(private.remove(0).full_name),
+        0 => Err("the key reads no private repository: choose the art's when making it".into()),
+        count => Err(format!(
+            "the key reads {count} private repositories: make one for the art's only"
+        )),
+    }
+}
+
+/// `gh api` with the key; what goes wrong is said without GitHub's words, which name things.
+fn ask(key: &str, path: &str, to: Stdio) -> std::result::Result<Vec<u8>, String> {
+    let accept = if path.contains("/releases/assets/") {
+        "Accept: application/octet-stream"
+    } else {
+        "Accept: application/vnd.github+json"
+    };
+    let output = Command::new("gh")
+        .args(["api", path, "-H", accept])
+        .env("GH_TOKEN", key)
+        .env_remove("GH_DEBUG")
+        .stdout(to)
+        .stderr(Stdio::null())
+        .output()
+        .map_err(|_| "gh cannot be started".to_owned())?;
+    if output.status.success() {
+        Ok(output.stdout)
+    } else {
+        Err("GitHub refused a request with this key".into())
+    }
+}
+
+fn parse<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> std::result::Result<T, String> {
+    // The error would quote the answer.
+    serde_json::from_slice(bytes).map_err(|_| "GitHub's answer has another shape".into())
+}
+
+fn whole(file: &Path, asset: &Asset) -> Result<bool> {
+    let said = Command::new("sha256sum")
+        .stdin(File::open(file)?)
+        .output()?
+        .stdout;
+    let said = String::from_utf8_lossy(&said);
+    let sum = said.split_whitespace().next().unwrap_or("");
+    let expected = asset
+        .digest
+        .as_deref()
+        .and_then(|d| d.strip_prefix("sha256:"));
+    Ok(fs::metadata(file)?.len() == asset.size && expected == Some(sum))
+}
+
+/// Downloads every file of the newest release into `out`, a folder Git ignores.
+pub(crate) fn run(out: &Path) -> Result<()> {
+    let key = std::env::var(KEY).unwrap_or_default();
+    if key.is_empty() {
+        return Err(format!("{KEY} is empty: the environment night-art has no such secret").into());
+    }
+    let listed = ask(&key, "user/repos?per_page=100", Stdio::piped())?;
+    let repository = the_one(parse(&listed)?)?;
+    let newest = ask(
+        &key,
+        &format!("repos/{repository}/releases/latest"),
+        Stdio::piped(),
+    )
+    .map_err(|_| "the key does not read the release: give it Contents, read-only")?;
+    let release: Release = parse(&newest)?;
+    if release.assets.is_empty() {
+        return Err("the newest release holds no file".into());
+    }
+    fs::create_dir_all(out)?;
+    for (at, asset) in release.assets.iter().enumerate() {
+        // A name from outside is never a path here.
+        let file = out.join(format!("{at:02}"));
+        ask(
+            &key,
+            &format!("repos/{repository}/releases/assets/{}", asset.id),
+            File::create(&file)?.into(),
+        )?;
+        if !whole(&file, asset)? {
+            return Err(format!("file {at} arrived broken").into());
+        }
+    }
+    fs::write(
+        out.join("names.json"),
+        serde_json::to_vec(&release.assets.iter().map(|a| &a.name).collect::<Vec<_>>())?,
+    )?;
+    let bytes: u64 = release.assets.iter().map(|asset| asset.size).sum();
+    println!(
+        "night-art: the key works. It reads one private repository; {} files, {:.1} GB, arrived whole.",
+        release.assets.len(),
+        bytes as f64 / 1e9
+    );
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn repository(name: &str, private: bool) -> Repository {
+        Repository {
+            full_name: name.into(),
+            private,
+        }
+    }
+
+    fn read(path: &str) -> String {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        fs::read_to_string(root.join(path)).unwrap()
+    }
+
+    #[test]
+    fn a_key_opens_one_private_repository_and_a_refusal_names_none() {
+        let art = || repository("o/art", true);
+        let public = || repository("o/game", false);
+        assert_eq!(the_one(vec![public(), art()]).unwrap(), "o/art");
+        for wrong in [vec![public()], vec![art(), repository("o/other", true)]] {
+            let error = the_one(wrong).unwrap_err();
+            assert!(!error.contains("o/"), "{error}");
+        }
+    }
+
+    #[test]
+    fn a_file_is_whole_only_with_the_size_and_the_sum_github_names() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("00");
+        fs::write(&file, "art").unwrap();
+        let sum = "sha256:3f4a5a3d5e6c";
+        let asset = |size, digest: Option<&str>| Asset {
+            name: "x".into(),
+            id: 1,
+            size,
+            digest: digest.map(str::to_owned),
+        };
+        assert!(!whole(&file, &asset(3, Some(sum))).unwrap());
+        assert!(!whole(&file, &asset(3, None)).unwrap(), "no sum, no trust");
+        let right = "sha256:d3cec99112255db9bf4963f7798562b6a36f1bd0b2016918629e007d474deb70";
+        assert!(whole(&file, &asset(3, Some(right))).unwrap());
+        assert!(!whole(&file, &asset(4, Some(right))).unwrap());
+    }
+
+    /// The rules of #2588 for the job that holds the key.
+    #[test]
+    fn the_key_is_given_to_one_step_on_dev_and_nothing_of_the_art_leaves_the_runner() {
+        let workflow = read(".github/workflows/night-art.yml");
+        let rules: Vec<&str> = workflow
+            .lines()
+            .filter(|line| !line.trim_start().starts_with('#'))
+            .collect();
+        let text = rules.join("\n");
+        // By hand only, on dev only, and skipped before the environment is named until it is set up.
+        assert!(text.contains("\non:\n  workflow_dispatch:\n\npermissions: {}\n"));
+        assert!(text.contains("if: github.ref == 'refs/heads/dev' && vars.NIGHT_ART == 'on'\n"));
+        assert!(text.contains("environment: night-art\n") && text.contains("ref: dev,"));
+        assert_eq!(text.matches("secrets.").count(), 1);
+        assert!(text.trim_end().ends_with(
+            "- run: make night-art\n        env: { NIGHT_ART_TOKEN: \"${{ secrets.NIGHT_ART_TOKEN }}\" }"
+        ));
+        for forbidden in [
+            "pull_request",
+            "artifact",
+            "actions/cache",
+            "write",
+            "inputs.",
+        ] {
+            assert!(!text.contains(forbidden), "{forbidden}");
+        }
+        // No other workflow names the key or its environment.
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.github/workflows");
+        for entry in fs::read_dir(folder).unwrap().flatten() {
+            let other = fs::read_to_string(entry.path()).unwrap();
+            if entry.file_name() != "night-art.yml" {
+                assert!(!other.contains("NIGHT_ART") && !other.contains("environment: night-art"));
+            }
+        }
+    }
+}

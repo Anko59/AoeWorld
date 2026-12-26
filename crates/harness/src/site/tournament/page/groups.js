@@ -2,7 +2,7 @@
 // agents compared.
 import { dotRows, timeChart } from './charts.js';
 import { compact, empty, h, known, number, plural, seconds, section, share, signed, table, when } from './dom.js';
-import { stateName } from './ranking.js';
+import { regraded, stateName } from './ranking.js';
 import { aiLink, colour, legend, shield } from './shields.js';
 
 /** Under this many AIs an agent's figures are mostly luck. */
@@ -65,7 +65,7 @@ export function familiesView(data) {
       section(
         'How strong each family has become',
         `The best rating in each family at each moment. An AI counts from its ${data.settled_games}th game.`,
-        lines.length ? [legend(lines.map((line) => line.name)), timeChart('Best rating of each family over time', lines)] : empty('No family has a settled rating yet.'),
+        lines.length ? [legend(lines.map((line) => line.name)), timeChart('Best rating of each family over time', lines, { mark: regraded(data) })] : empty('No family has a settled rating yet.'),
       ),
       section('Families', 'A family is a style of play; its coat of arms stands beside each of its AIs.', table(columns, ranked)),
       section('Who descends from whom', 'An AI stands under the one it was rewritten from.', lineage(data)),

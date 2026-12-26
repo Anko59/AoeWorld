@@ -67,6 +67,8 @@ pub(crate) struct NativeFrames {
     failed: bool,
     directory: Vec<u8>,
     directory_pending: bool,
+    /// The renderer's `atlas_restorations` when these cells were uploaded.
+    restorations: u32,
 }
 
 fn valid_name(name: &str) -> bool {
@@ -166,6 +168,7 @@ impl NativeFrames {
             failed: false,
             directory: Vec::new(),
             directory_pending: false,
+            restorations: 0,
         })
     }
     pub(crate) fn layer_count(&self) -> u16 {

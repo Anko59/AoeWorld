@@ -90,6 +90,8 @@ export async function inputFixture(
     military?: boolean;
     originalArt?: boolean;
     offscreenUnits?: number;
+    /** Read at every connection: the world it joins, and who died before. */
+    session?: { world: number; dead: number[] };
     ownedUnits?: {
       id: number;
       x: number;
@@ -131,7 +133,7 @@ export async function inputFixture(
           Buffer.from([
             0,
             gameplayVersion,
-            1,
+            options.session?.world ?? 1,
             0,
             0,
             ...uint(32768),
@@ -184,13 +186,16 @@ export async function inputFixture(
           ...revision,
           0,
           ...uint(
-            (navy ? 5 : 4) +
+            (navy ? 5 : 4) -
+              (options.session?.dead.includes(3) ? 1 : 0) +
               (options.offscreenUnits ?? 0) +
               (options.ownedUnits?.length ?? 0),
           ),
           ...unit(0, 8192.5, 8192.5, 1),
           ...unit(2, 8194.5, 8194.5, 0),
-          ...unit(3, 8196.5, 8194.5, options.military ? 2 : 0),
+          ...(options.session?.dead.includes(3)
+            ? []
+            : unit(3, 8196.5, 8194.5, options.military ? 2 : 0)),
           ...unit(
             4,
             8189.5,

@@ -210,6 +210,7 @@ fn the_build_writes_every_page_and_the_history_and_passes_its_own_guard() {
         notes: vec![],
         stills: Default::default(),
         unseen: vec![],
+        night: None,
     };
     super::write(&site, &data, &out).unwrap();
     for (page, _) in super::pages::layout::NAV {

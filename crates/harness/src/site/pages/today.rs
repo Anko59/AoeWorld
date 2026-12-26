@@ -280,7 +280,8 @@ pub(crate) fn today(site: &Site, sheet: &mut Sheet) -> (String, String) {
         verdicts.join(". ")
     };
     let lead = format!(r#"<p class="lede">{lede}.</p>{FACE}"#);
-    let mut html = settings(false);
+    let mut html = crate::site::night::section(site.night.as_ref());
+    html.push_str(&settings(false));
     html.push_str(r#"<section class="heroes" aria-label="The four figures">"#);
     let hero = |id: &str, name, technical, unit, better, runs, values| Graph {
         id: id.to_owned(),

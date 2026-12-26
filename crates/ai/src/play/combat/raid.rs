@@ -270,7 +270,9 @@ pub(super) fn respond(
 ) -> Result<bool, OrderBudgetExhausted> {
     ctx.board.raid_needs_help = false;
     let cfg = ctx.config;
+    shelter::take_over(ctx);
     let Some(at) = ctx.board.raid_tile else {
+        shelter::release(ctx)?;
         return Ok(false);
     };
     let near_raid =

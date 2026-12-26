@@ -90,6 +90,9 @@ impl WorldSnapshot {
         }
 
         self.animals.retain(|animal| inside(animal.position));
+        self.carcasses.retain(|dead| inside(dead.animal.position));
+        self.trades.retain(|run| units.contains(&run.unit));
+        self.vassal_released.retain(|id| units.contains(id));
         let animals: BTreeSet<EntityId> = self.animals.iter().map(|animal| animal.id).collect();
         // A herd that lost members to the cut would breed new ones.
         self.herd_recovery

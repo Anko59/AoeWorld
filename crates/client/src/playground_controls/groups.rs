@@ -17,6 +17,43 @@ fn positions(client: &Client) -> Vec<f64> {
     values
 }
 
+/// The player's living units of the last picture, when this connection is a new
+/// one to the seat the page already plays. The control groups then stay.
+pub(in super::super) fn held(client: &Client, seat: (u64, EntityId)) -> Option<Vec<EntityId>> {
+    if client.village.sightings_owner != Some(seat) {
+        return None;
+    }
+    let owner = crate::playground::game::village::owner(client);
+    let units = client.units.values();
+    Some(
+        units
+            .filter(|u| u.player == owner && u.hp > 0)
+            .map(|u| u.id)
+            .collect(),
+    )
+}
+
+/// Takes out of the groups who died while the connection was away. The first
+/// picture holds every unit the player has on the map, wherever the camera is,
+/// so one that is missing and stands in no building is dead.
+pub(in super::super) fn returned(client: &mut Client) {
+    let Some(held) = client.village.groups_held.take() else {
+        return;
+    };
+    let buildings = &client.village.buildings;
+    let inside = |id| {
+        buildings
+            .iter()
+            .any(|b| b.garrison.iter().any(|g| g.id == id))
+    };
+    let dead: Vec<_> = held
+        .into_iter()
+        .filter(|id| !client.units.contains_key(id) && !inside(*id))
+        .flat_map(|id| [f64::from(id.0), f64::NAN, f64::NAN])
+        .collect();
+    navigation::groups_update(&dead);
+}
+
 pub(in super::super) fn update(client: &Client) {
     if navigation::group_members() != 0 {
         navigation::groups_update(&positions(client));

@@ -115,7 +115,7 @@ impl GameWorld {
         let unit = &self.units[index].state;
         let record = &self.units[self.collisions.unit_index(id)];
         let other = &record.state;
-        let file = policy.file.is_some() && other.player == unit.player;
+        let file = policy.file && other.player == unit.player;
         let together = other.moving
             && record.formation.is_some()
             && record.formation == self.units[index].formation;

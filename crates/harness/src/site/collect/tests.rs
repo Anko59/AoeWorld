@@ -301,8 +301,17 @@ fn the_collector_runs_devs_code_one_run_at_a_time_and_never_for_a_pull_request()
     }
     // Both jobs build dev's code; Pages rights belong to the job that only reads contents.
     assert_eq!(workflow.matches("ref: dev").count(), 2);
-    let pages = workflow.split("\n  pages:").nth(1).unwrap();
+    let (pages, pictures) = workflow
+        .split_once("\n  pages:")
+        .unwrap()
+        .1
+        .split_once("\n  pictures:")
+        .unwrap();
     assert!(pages.contains("pages: write") && pages.contains("contents: read"));
+    // The pictures job looks at the public site: it may read the code and nothing else.
+    assert_eq!(workflow.matches("pages: write").count(), 1);
+    assert!(pictures.contains("permissions:\n      contents: read\n    steps:"));
+    assert!(pictures.contains("persist-credentials: false"));
     assert!(
         !workflow
             .split("\n  pages:")

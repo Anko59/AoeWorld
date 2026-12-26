@@ -228,8 +228,9 @@ impl GameWorld {
 
 impl GameWorld {
     /// Where oncoming friendly bodies blocked for `blocked` ticks may pass
-    /// through each other: on a bridge deck after 48 ticks, and for grouped
-    /// members in a passage at most one tile wide after 16.
+    /// through each other in a passage at most one tile wide: members of a
+    /// group after 16 ticks; anyone on a bridge deck, and those who walk alone
+    /// on land, after 48.
     pub(in crate::game_world::movement_step) fn passing_lane(
         &self,
         index: usize,
@@ -240,7 +241,8 @@ impl GameWorld {
         if self.near_deck(at) {
             return blocked >= 48;
         }
-        unit.formation.is_some() && self.static_clearance(unit.state.kind, at.tile_floor()) <= 2
+        (unit.formation.is_some() || blocked >= 48 && !unit.state.kind.is_naval())
+            && self.static_clearance(unit.state.kind, at.tile_floor()) <= 2
     }
 
     /// Squared distance from `at` to the nearest neighbouring deck link, as

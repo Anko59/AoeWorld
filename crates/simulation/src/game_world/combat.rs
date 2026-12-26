@@ -166,6 +166,9 @@ pub(crate) struct Combat {
     pub(crate) next_projectile: u64,
     pub(crate) tower_ready: IdMap<u64>,
     pub(crate) attackers: attackers::Attackers,
+    /// Units whose ordered attack ended in this combat step with legs queued
+    /// behind it. Emptied at the end of the step, so never saved or hashed.
+    pub(crate) released: Vec<EntityId>,
     /// Hostile hits this combat step, drained before the next tick.
     ally_attacks: Vec<(PlayerId, TileCoord, EntityId)>,
     /// For observers, never hashed or saved: the buildings razed in the last

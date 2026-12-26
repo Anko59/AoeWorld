@@ -27,6 +27,43 @@ fn the_committed_stages_are_early_middle_and_late_in_tick_order() {
     );
 }
 
+/// One job of the nightly game's workflow, up to the next one.
+fn nightly_job(name: &str) -> String {
+    let path = root().join(".github/workflows/benchmark-nightly.yml");
+    let text = fs::read_to_string(path).unwrap();
+    let from = text.split_once(&format!("\n  {name}:\n")).unwrap().1;
+    let lines = from.lines().take_while(|line| {
+        line.is_empty() || line.starts_with("    ") || line.trim_start().starts_with('#')
+    });
+    lines.collect::<Vec<_>>().join("\n")
+}
+
+#[test]
+fn only_the_film_leaves_the_film_job_and_it_gets_no_key() {
+    let film = nightly_job("film");
+    for forbidden in ["secrets", "github.token", "GH_TOKEN", "write", "cache/save"] {
+        assert!(!film.contains(forbidden), "{forbidden}");
+    }
+    let sent: Vec<&str> = film
+        .lines()
+        .map(str::trim)
+        .filter(|line| line.starts_with(".cache/nightly-film"))
+        .collect();
+    assert_eq!(
+        sent,
+        [
+            ".cache/nightly-film/film.mp4",
+            ".cache/nightly-film/still.jpg",
+            ".cache/nightly-film/film.json"
+        ]
+    );
+    // The lists and the notes say where every realm stands on the map: no job uploads them.
+    let path = root().join(".github/workflows/benchmark-nightly.yml");
+    let text = fs::read_to_string(path).unwrap();
+    assert_eq!(text.matches("upload-artifact").count(), 1);
+    assert!(!text.contains("pull_request"));
+}
+
 #[test]
 fn stages_out_of_order_are_refused() {
     let text = r#"{"doc": "", "stages": [{"id": "b", "tick": 2}, {"id": "a", "tick": 1}],

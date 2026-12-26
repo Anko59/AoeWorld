@@ -87,6 +87,12 @@ impl NavigationChunk {
             None => self.water.to_vec(),
         }
     }
+    pub(super) fn walk_runs(&self) -> Vec<WalkRun> {
+        match &self.packed {
+            Some(packed) => packed.view().walk_runs().collect(),
+            None => self.runs.to_vec(),
+        }
+    }
     pub(super) fn water(&self, at: usize) -> Option<super::water::WaterRun> {
         match &self.packed {
             Some(packed) => Some(packed.view().water(at)),

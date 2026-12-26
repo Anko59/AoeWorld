@@ -15,6 +15,8 @@ pub struct NativeBrowserContent {
     owner: u16,
     seats: Vec<(PlayerId, u16)>,
     civilisations: Vec<(u16, NativeBrowserSeat)>,
+    /// The DE card button of the owner's technologies, built in or imported.
+    buttons: Vec<(Tech, u8)>,
 }
 
 pub struct NativeBrowserSeat {
@@ -53,13 +55,11 @@ pub struct NativeBrowserBuilding {
     pub attacks: bool,
 }
 
+/// What an imported technology is called and drawn with. Its site, age, price
+/// and requirement are a row of `BrowserContent::techs`, like any technology's.
 pub struct NativeBrowserResearch {
     pub native_id: u16,
     pub name: String,
-    pub site: BuildingKind,
-    pub age: Age,
-    pub cost: Stockpile,
-    pub requirement: Option<ResearchPrerequisites>,
 }
 
 fn lookup<K: Copy + Ord, V>(entries: &[(K, V)], key: K) -> Option<&V> {
@@ -74,6 +74,22 @@ impl NativeBrowserContent {
 
     pub fn encode(&self) -> Vec<u8> {
         codec::encode(self)
+    }
+
+    /// The world's saved rules hold no card places; the server adds them
+    /// from the installation's catalogue.
+    pub fn set_research_buttons(&mut self, mut buttons: Vec<(Tech, u8)>) {
+        buttons.sort_unstable_by_key(|row| row.0);
+        buttons.dedup_by_key(|row| row.0);
+        self.buttons = buttons;
+    }
+
+    /// The DE button of the technology with this code, or 0.
+    pub fn research_button(&self, code: u8) -> u8 {
+        Tech::from_code(code)
+            .and_then(|tech| lookup(&self.buttons, tech))
+            .copied()
+            .unwrap_or(0)
     }
 
     pub fn owner(&self) -> Option<&NativeBrowserSeat> {
@@ -156,6 +172,11 @@ impl NativeBrowserSeat {
         lookup(&self.buildings, kind)
     }
 
+    /// The imported technology with this code.
+    pub fn technology(&self, code: u8) -> Option<&NativeBrowserResearch> {
+        lookup(&self.research, Tech::from_code(code)?)
+    }
+
     fn project(rules: &CivilisationRules) -> Self {
         let mut successors = [0_u128; UnitKind::COUNT];
         for (tech, research) in rules.imported_technologies() {
@@ -215,10 +236,6 @@ impl NativeBrowserSeat {
                         NativeBrowserResearch {
                             native_id: row.native_id,
                             name: row.name.clone(),
-                            site: row.site,
-                            age: row.age,
-                            cost: row.baseline.cost,
-                            requirement: row.baseline.requirement,
                         },
                     )
                 })
@@ -252,6 +269,7 @@ impl crate::GameWorld {
             owner,
             seats,
             civilisations: civilisations.into_iter().collect(),
+            buttons: Vec::new(),
         })
     }
 }

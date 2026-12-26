@@ -22,6 +22,7 @@ pub(in crate::game_world) mod certificates;
 mod collision;
 mod contact;
 mod fast_paths;
+use fast_paths::{Sight, Stopper};
 mod group;
 mod static_collision;
 pub(in crate::game_world) use collision::Around;
@@ -47,9 +48,13 @@ pub(crate) struct FastStep {
     pops: usize,
     keeps_moving: bool,
     bucket: ChunkCoord,
-    vision_stale: bool,
+    /// What the unit then observes, if that is new.
+    sight: Option<Sight>,
     member: Option<super::formation::Motion>,
 }
+
+/// A mover's step, or else the body that stopped it, if one did.
+pub(crate) type Proposal = Result<FastStep, Option<EntityId>>;
 
 /// Per-tick dense lookups that replace ordered-map reads on the per-mover path.
 #[derive(Debug, Default)]
@@ -100,7 +105,9 @@ pub(crate) struct Scratch {
     pub(crate) still_moving: Vec<EntityId>,
     /// The dirty bits of the tick's changed ids (`collect_changed`).
     pub(crate) changed: crate::game_world::IdSet,
-    pub(crate) proposals: Vec<Option<FastStep>>,
+    pub(crate) proposals: Vec<Proposal>,
+    /// The body that stopped the step `take_step` was last asked for.
+    pub(crate) stopper: Option<EntityId>,
     /// Groups' paces for the movers' loop (`prepare_anchor_paces`).
     pub(crate) paces: Vec<(EntityId, crate::game_world::formation::AnchorPace)>,
     tables: Tables,
@@ -112,11 +119,13 @@ pub(crate) struct Scratch {
 
 impl Scratch {
     pub(crate) fn take_step(&mut self, turn: usize) -> Option<FastStep> {
+        self.stopper = None;
         #[cfg(not(target_arch = "wasm32"))]
         let slot = *self.turns.get(turn)?;
         #[cfg(target_arch = "wasm32")]
         let slot = turn;
-        self.proposals.get_mut(slot)?.take()
+        let step = std::mem::replace(self.proposals.get_mut(slot)?, Err(None));
+        step.inspect_err(|&stopper| self.stopper = stopper).ok()
     }
 }
 
@@ -183,11 +192,7 @@ impl GameWorld {
                 tables.cache_group_cells(self, jobs.iter().copied());
             }
             par_map_into(jobs.len(), proposals, |slot| {
-                let index = jobs[slot];
-                if group_phase {
-                    return self.propose_group_step(index, tables);
-                }
-                self.propose_step(index, tables)
+                self.propose(jobs[slot], tables, group_phase)
             });
         }
         #[cfg(target_arch = "wasm32")]
@@ -203,11 +208,10 @@ impl GameWorld {
                 tables, proposals, ..
             } = scratch;
             par_map_into(count, proposals, |turn| {
-                let index = *self.lookup.get(&movers[(start + turn) % count])?;
-                if group_phase {
-                    return self.propose_group_step(index, tables);
-                }
-                self.propose_step(index, tables)
+                let Some(&index) = self.lookup.get(&movers[(start + turn) % count]) else {
+                    return Err(None);
+                };
+                self.propose(index, tables, group_phase)
             });
         }
     }
@@ -223,7 +227,7 @@ impl GameWorld {
 
     /// The single-position-update cases of the sequential waypoint loop. `None`
     /// hands the unit to the sequential path.
-    fn propose_step(&self, index: usize, tables: &Tables) -> Option<FastStep> {
+    fn propose_step(&self, index: usize, tables: &Tables, stopper: &Stopper) -> Option<FastStep> {
         let stored = &self.units[index];
         if stored.obstruction.is_some_and(|o| o.blocked >= 16) {
             return None;
@@ -259,7 +263,7 @@ impl GameWorld {
             interpolate(order, order.travelled)
         };
         let (previous_tile, tile) = (state.position.tile_floor(), position.tile_floor());
-        if !self.local_unit_step_clear(index, state.position, position) {
+        if !self.straight_step_clear(index, position, stopper) {
             return None;
         }
         if !matches!(
@@ -346,7 +350,7 @@ impl GameWorld {
         }
         Some(FastStep {
             index,
-            vision_stale: self.unit_vision_stale(&state, economy),
+            sight: self.new_sight(&state, economy),
             bucket: ChunkCoord::from_position(position),
             state,
             order: final_order,
@@ -470,8 +474,8 @@ impl GameWorld {
         if position_changed {
             self.track_unit_step(id, previous_tile, &step.state);
         }
-        if step.vision_stale {
-            self.update_unit_vision(id);
+        if let Some(sight) = step.sight {
+            self.see_after_step(id, sight);
         }
         if self.units[index].bucket != step.bucket {
             self.move_bucket(index, step.bucket);

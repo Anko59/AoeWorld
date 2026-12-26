@@ -84,8 +84,9 @@ export const actorKinds = [...trainingKinds, ...buildingKinds, 'Sheep', 'Deer', 
 export const price = amounts => amounts.map((amount, index) =>
   amount ? amount + ' ' + ['food', 'wood', 'gold', 'stone'][index] : '').filter(Boolean).join(' · ');
 
-const native = [new Map(), new Map(), new Map()];
-const nativeKind = (group, code) => ['NativeUnit', 'NativeBuilding', 'NativeTech'][group] + code;
+// Imported units and buildings by code. Technologies are in the one list below.
+const native = [new Map(), new Map()];
+const nativeKind = (group, code) => ['NativeUnit', 'NativeBuilding'][group] + code;
 export const unitKind = code => trainingKinds[code] ?? nativeKind(0, code);
 export const buildingKind = code => buildingKinds[code] ?? nativeKind(1, code);
 export const actorKind = code => code >= 1280 ? buildingKind(code - 1280) :
@@ -96,8 +97,27 @@ export const isUnit = kind => trainingKinds.includes(kind) || kind?.startsWith('
 export const unitCommandRules = (kind, unitRules) => unitRules[kind] ??
   (kind?.startsWith('NativeUnit') ? native[0].get(Number(kind.slice(10))) : undefined);
 export const nativeEntry = (group, code) => native[group].get(code);
-export const techTitle = code => techKinds[code] ? techName(techKinds[code]) : nativeEntry(2, code)?.name ?? 'Civilisation upgrade';
-export const techArt = code => techIds[code] ?? nativeEntry(2, code)?.id ?? -1;
+
+/** Every technology code, built in or imported (Rust: Tech::CODE_COUNT). */
+export const techCodes = 127;
+let listedTechs = new Map();
+export const techTitle = code => listedTechs.get(code)?.name ??
+  (techKinds[code] ? techName(techKinds[code]) : 'Civilisation upgrade');
+export const techArt = code => listedTechs.get(code)?.art ?? techIds[code] ?? -1;
+
+/** The seat's technologies from the rows Rust sends, built in and imported alike:
+ *  code, site, card cell, four costs, then an imported one's name and art. */
+export function listTechs(rows) {
+  const techs = Array.from(rows, ([index, site, cell, food, wood, gold, stone, imported, art]) => {
+    const kind = techKinds[index], name = kind ? techName(kind) : imported ?? 'Civilisation upgrade';
+    const cost = [food, wood, gold, stone];
+    return { index, site, cell, cost, name, art: art ?? techIds[index] ?? -1,
+      id: 'research-' + (kind ? id(kind) : id(name) + '-' + index),
+      label: [name, price(cost)].filter(Boolean).join(' · ') };
+  });
+  listedTechs = new Map(techs.map(tech => [tech.index, tech]));
+  return techs;
+}
 
 const nativeCatalogListeners = new Set();
 export function onNativeCatalog(listener) { nativeCatalogListeners.add(listener); }

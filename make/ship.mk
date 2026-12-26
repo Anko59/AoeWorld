@@ -255,6 +255,11 @@ ai-dashboard: job-bootstrap
 site-pages: job-bootstrap
 	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' site build --checkout
 
+# Pictures of the published site at phone width and what is hard to read there, into reports/site-pictures.
+.PHONY: site-pictures
+site-pictures: browser-deps
+	@$(BROWSER_RUN) node site/phone.mjs
+
 # The revert of merged pull request PR on a revert/N branch; make ship then decides the lane
 # (docs/lanes.md#revert). Main session only: it reads pull requests and the runs of dev through gh.
 .PHONY: revert

@@ -149,7 +149,8 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                 if !client.surface_fixture {
                     client.map_content_hash = map_content_hash;
                 }
-                controls::map_changed(map_content_hash);
+                let held = controls::groups::held(&client, (world_id, primary_unit_id));
+                controls::map_changed(map_content_hash, held.is_some());
                 if map_changed && !client.surface_fixture {
                     client.camera.center =
                         [f64::from(width_tiles) / 2.0, f64::from(height_tiles) / 2.0];
@@ -158,6 +159,7 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                 }
                 let focused = client.village.focused && !map_changed;
                 sightings::welcome(&mut client, (world_id, primary_unit_id));
+                client.village.groups_held = held;
                 controls::navigation::navigation_alerts_world(&format!("{world_id:?}"));
                 crate::building_ui::content::load_seat(
                     world_id,
@@ -265,6 +267,7 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                 }
                 client.village.rubble.retain(|(_, life)| life.end > tick.0);
                 map::scene::replace_buildings(&mut client, buildings);
+                controls::groups::returned(&mut client);
                 client.village.tick = tick.0;
                 client.village.pending_training.observe(tick.0);
                 if !client.village.focused {
@@ -411,7 +414,7 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                 }
                 client.camera.focus_elevation_meters = 0.0;
                 lifecycle::forget_session(&mut client);
-                controls::map_changed(None);
+                controls::map_changed(None, false);
                 client.status = "map changed; reconnecting".to_owned();
             }
             Ok(GameplayServerMessage::CommandAck {

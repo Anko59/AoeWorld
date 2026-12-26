@@ -19,6 +19,7 @@ use std::sync::{Arc, OnceLock};
 mod border;
 mod decoded;
 mod grid;
+mod lands;
 mod snapshot;
 mod static_data;
 mod water;

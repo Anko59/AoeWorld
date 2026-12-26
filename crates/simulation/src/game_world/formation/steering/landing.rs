@@ -51,7 +51,7 @@ impl GameWorld {
     /// step test alone judges neighbouring tiles only: it refused every
     /// landing two tiles or more from a member (`segment`, 160 groups a
     /// tick on the asia14 replay), on open ground as in a wood.
-    pub(super) fn ride_segment_clear(
+    pub(crate) fn ride_segment_clear(
         &self,
         kind: crate::UnitKind,
         from: WorldPosition,

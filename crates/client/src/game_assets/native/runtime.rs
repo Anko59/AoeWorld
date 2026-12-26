@@ -97,12 +97,13 @@ impl NativeFrames {
             .chain(keep)
             .map(|&id| u64::from(id))
             .collect();
+        let mut changed = self.forget_lost_cells(renderer.atlas_restorations(), art);
         self.cache.begin_frame(&keys);
-        let mut changed = false;
         let mut uploads = 0;
         let mut uploaded_bytes = 0;
         if renderer.atlas_updates_ready().map_err(error)? {
-            // Only WebGPU can grow without also retaining a larger CPU atlas.
+            // WebGPU also grows for cells that keep coming back; WebGL2 and
+            // Canvas only when what is in view does not fit.
             let gpu = matches!(renderer, aoe_rendering::GameRenderer::WebGpu(_));
             let now = retry::now();
             for (id, current) in required
@@ -241,6 +242,22 @@ impl NativeFrames {
             })
             .collect();
         Ok((changed, requests))
+    }
+
+    /// A graphics context that was lost comes back with blank streamed layers.
+    /// Nothing kept a second copy of them, so every cell is fetched, or decoded
+    /// from the chunks at hand, once more. Nothing is drawn until those in view are back.
+    fn forget_lost_cells(&mut self, restorations: u32, art: &mut GameArt) -> bool {
+        if self.restorations == restorations {
+            return false;
+        }
+        self.restorations = restorations;
+        self.cache.clear();
+        self.reuse = Default::default();
+        for address in art.resident.iter_mut().filter_map(Option::take) {
+            art.pick_masks.evict(address);
+        }
+        true
     }
 
     pub(crate) fn pin_presented(&mut self, frames: &[u32]) {

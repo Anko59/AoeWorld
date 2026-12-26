@@ -23,6 +23,26 @@ fn growth_for_repeated_visible_cells_preserves_placements_and_respects_the_cap()
 }
 
 #[test]
+fn a_cleared_cache_forgets_pinned_cells_and_keeps_its_layers() {
+    let mut cache = FrameCache::new(8, 1, 12).expect("one pair");
+    let place = |cache: &mut FrameCache, key| {
+        cache
+            .reserve(key, [2044; 2], true, true)
+            .expect("valid cell")
+            .placement
+    };
+    let first = place(&mut cache, 1);
+    assert_eq!(place(&mut cache, 2).expect("grown pair").page, 10);
+    assert_eq!(place(&mut cache, 3), None, "both pairs are pinned");
+    cache.clear();
+    assert!(cache.is_empty());
+    assert_eq!(cache.layer_count(), 12);
+    assert_eq!(cache.lookup(1), None);
+    // Within the same frame, and in the place of a pinned cell.
+    assert_eq!(place(&mut cache, 3), first);
+}
+
+#[test]
 fn native_frame_cache_preserves_pixels_and_aligns_colour_mask_pages() {
     let mut cache = FrameCache::new(8, 1, 10).unwrap();
     let placement = cache

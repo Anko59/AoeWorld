@@ -2,6 +2,7 @@
 //! person watches, idle villagers take the domain's known offers in bulk
 //! after one full search, without a map search each.
 
+mod building;
 mod expedition;
 
 use super::*;

@@ -1,5 +1,5 @@
 // Graphics-only WebGL2 adapter. Rust passes the separately registered shaders
-// and draw helpers directly: no unregistered transitive JS asset imports.
+// and helpers directly: no unregistered transitive JS asset imports.
 const FRAME_PROGRESS_MS = 60_000;
 const SIDE = 2048;
 const MAX_PAGES = 64;
@@ -8,9 +8,10 @@ const MAX_PIXELS = 4194304;
 const COVERAGE_IDLE_FRAMES = 60;
 
 export class AoeWebGl {
-    constructor(canvas, sources, draws) {
+    constructor(canvas, sources, draws, atlas) {
         this.shaderSources = sources;
         this.draws = draws;
+        this.atlas = atlas;
         const gl = canvas.getContext('webgl2', {
             alpha: false, antialias: false, depth: true, stencil: false,
             // The client skips unchanged frames. Retain their pixels after
@@ -41,7 +42,9 @@ export class AoeWebGl {
                     const pixels = this.atlasPixels.buffer === this.atlasMemory.buffer
                         ? this.atlasPixels
                         : new Uint8Array(this.atlasMemory.buffer, this.atlasOffset, this.basePages * SIDE * SIDE * 4);
-                    this.upload(pixels, this.atlasMemory, this.offsets, this.whiteUntil);
+                    // Streamed layers come back blank. The client sees the count
+                    // below change and sends the cells it shows once more.
+                    this.upload(pixels, this.atlasMemory, this.atlasPages - this.basePages, this.whiteUntil);
                 }
                 this.contextRestoredCount++;
                 canvas.dispatchEvent(new Event('aoe-renderer-restored'));
@@ -110,16 +113,9 @@ export class AoeWebGl {
             }
             this.maskScale = gl.getUniformLocation(this.programs[2], 'maskScale');
             this.buffer = gl.createBuffer();
-            this.texture = gl.createTexture();
-            if (!this.buffer || !this.texture) throw new Error('WebGL2 resource allocation failed');
+            if (!this.buffer) throw new Error('WebGL2 resource allocation failed');
             this.vao = this.draws.instanceLayout(gl, this.buffer);
-            gl.activeTexture(gl.TEXTURE0);
-            gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.texture);
-            gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-            gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-            gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-            gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-            gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, SIDE, SIDE, this.atlasPages);
+            this.texture = this.atlas.create(gl, this.atlasPages);
             this.coverage = null;
             this.mask = null;
             this.depth = null;
@@ -273,27 +269,35 @@ export class AoeWebGl {
         this.check();
     }
 
-    upload(pixels, memory, offsets = [], whiteUntil = 0) {
+    // More layers, every pixel kept.
+    grow(pages) {
+        if (!Number.isInteger(pages) || pages <= this.atlasPages || pages > MAX_PAGES || pages % 2)
+            throw new Error('Invalid WebGL2 atlas size');
+        const gl = this.gl, previous = this.texture;
+        try {
+            this.check();
+            this.texture = this.atlas.extend(gl, previous, this.atlasPages, pages, () => this.check());
+            gl.deleteTexture(previous);
+        } catch (error) {
+            // A lost context has nothing to keep: restoration allocates `pages`.
+            if (this.disposed || !gl.isContextLost()) throw error;
+        }
+        this.atlasPages = pages;
+    }
+
+    // `reserve`: blank layers after the ones in `pixels`, for streamed cells.
+    upload(pixels, memory, reserve = 0, whiteUntil = 0) {
         const bytes = SIDE * SIDE * 4, base = pixels.byteLength / bytes;
-        const pages = base + offsets.length;
+        const pages = base + reserve;
         if (!Number.isInteger(pages) || pages < 8 || pages > MAX_PAGES || pages % 2)
             throw new Error('Invalid WebGL2 atlas size');
         try {
             this.check();
-            if (pages !== this.atlasPages || (offsets.length && this.atlasReady)) {
+            if (pages !== this.atlasPages || (reserve && this.atlasReady)) {
                 const gl = this.gl;
-                if (gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS) < pages)
-                    throw new Error('WebGL2 atlas layer budget unavailable');
+                this.atlas.requireLayers(gl, pages);
                 gl.deleteTexture(this.texture);
-                this.texture = gl.createTexture();
-                if (!this.texture) throw new Error('WebGL2 atlas allocation failed');
-                gl.activeTexture(gl.TEXTURE0);
-                gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.texture);
-                gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-                gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-                gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-                gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-                gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, SIDE, SIDE, pages);
+                this.texture = this.atlas.create(gl, pages);
                 this.atlasPages = pages;
             }
             const gl = this.gl;
@@ -305,14 +309,12 @@ export class AoeWebGl {
             // Fresh array storage starts clear. Unwritten colour pages need
             // only the white texel used by the static placement convention.
             for (let layer = 0; layer < pages; layer++) {
-                const offset = offsets[layer - base];
-                if (layer >= base && !offset) {
+                if (layer >= base) {
                     if (layer < whiteUntil && layer % 2 === 0)
                         gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layer, 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4).fill(255));
                     continue;
                 }
-                const source = layer < base ? pixels : new Uint8Array(memory.buffer, offset, bytes);
-                gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layer, SIDE, SIDE, 1, gl.RGBA, gl.UNSIGNED_BYTE, source, layer < base ? layer * bytes : 0);
+                gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layer, SIDE, SIDE, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixels, layer * bytes);
                 gl.finish(); // At most one 16 MiB transfer in flight.
             }
             this.check();
@@ -321,8 +323,6 @@ export class AoeWebGl {
             if (this.disposed || !this.gl.isContextLost()) throw error;
             this.atlasPages = pages;
         }
-        // The offsets slice is temporary. Only the Rust page allocations persist.
-        this.offsets = Array.from(offsets);
         this.basePages = base;
         this.whiteUntil = whiteUntil;
         this.atlasPixels = pixels;
@@ -330,12 +330,11 @@ export class AoeWebGl {
         this.atlasOffset = pixels.byteOffset;
     }
 
-    patch(page, x, y, width, height, pixels, sourceOffset) {
+    patch(page, x, y, width, height, pixels) {
         if ((!this.atlasReady && !this.gl.isContextLost()) || ![page,x,y,width,height].every(Number.isInteger) ||
             page < 0 || page >= this.atlasPages || x < 0 || y < 0 || width <= 0 || height <= 0 ||
             x + width > SIDE || y + height > SIDE || pixels.length !== width * height * 4)
             throw new Error('Invalid WebGL2 atlas patch');
-        if (page >= this.basePages) this.offsets[page - this.basePages] = sourceOffset;
         const gl = this.gl;
         try {
             if (this.disposed) throw new Error('WebGL2 context lost');
@@ -349,8 +348,8 @@ export class AoeWebGl {
             if (this.patching) this.patchesPending = true;
             else this.check();
         } catch (error) {
-            // Rust already copied this plane into the restoration source.
-            // Complete the other plane there, then restore the whole atlas.
+            // Restoration uploads the startup layers from Rust's copy, and
+            // the client sends every streamed cell again.
             if (this.disposed || !gl.isContextLost()) throw error;
         }
     }

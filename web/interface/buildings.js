@@ -3,7 +3,7 @@ import { set, attribute } from '/interface/dom/update.js';
 import { transportLoads } from '/interface/navy/indicators.js';
 import { artReady } from '/interface/ui-art.js';
 import { combatStatistics } from '/interface/combat-statistics.js';
-import { buildableKinds, buildingKinds, installNative, names, price, techIds, techKinds, techName, trainingKinds, updateNativePrices } from './menu/catalog.js';
+import { buildableKinds, buildingKinds, installNative, listTechs, names, techCodes,trainingKinds, updateNativePrices } from './menu/catalog.js';
 import { camp as warCamp, onCamps } from './menu/camp.js';
 import { describeCommands } from './menu/commands.js';
 import { onRoleChange, roleCommands, roleSignature } from './menu/roles.js';
@@ -11,11 +11,11 @@ import { selectionCentre } from './selection/centre.js';
 import { byId, commandGrid, renderFields, show, text } from './menu/render.js';
 import { shelterRows } from './menu/production.js';
 
-const techCount = techKinds.length, buildCount = buildableKinds.length;
-const buildStart = 6 + techCount, foundationCount = buildStart + buildCount;
+const buildCount = buildableKinds.length;
+const buildStart = 6 + techCodes, foundationCount = buildStart + buildCount;
 const ageNames = ['Dark', 'Feudal', 'Castle', 'Imperial'];
 
-function readCatalog(values) {
+function readCatalog(values, research) {
   let at = 0;
   const next = size => {
     const row = Array.from(values.subarray(at, at + size));
@@ -27,15 +27,14 @@ function readCatalog(values) {
     const cost = next(4), [attack, minRange, range] = next(3);
     return { age, buildable: buildable === 1, requires: required < 0 ? undefined : required, population, dropOff, cost, attack, minRange, range };
   });
-  const techs = techKinds.map((kind, index) => {
-    const [site, ...cost] = next(5);
-    return { index, label: [techName(kind), price(cost)].filter(Boolean).join(' · '), site, art: techIds[index], cost };
-  });
   const units = trainingKinds.map(() => {
     const [formation, stance, ...cost] = next(7), eats = cost.pop();
     return { formation: formation === 1, stance: stance === 1, cost, eats };
   });
-  return { buildings, techs, units, unitRules: Object.fromEntries(trainingKinds.map((kind, index) => [kind, units[index]])) };
+  // `techs` is by code, as research availability and queues name them.
+  const list = listTechs(research), techs = [];
+  for (const tech of list) techs[tech.index] = tech;
+  return { buildings, list, techs, units, unitRules: Object.fromEntries(trainingKinds.map((kind, index) => [kind, units[index]])) };
 }
 
 function readBuildingState(v, tower) {
@@ -158,9 +157,9 @@ export function initBuildings() {
     techs: [],
     // Research tooltips arrive with the game content, before or after the catalog.
     setResearchTooltips(list) { tooltips = list; this.techs.forEach(tech => { tech.tooltip = tooltips[tech.index]; }); },
-    catalog(values) {
-      rules = readCatalog(values);
-      this.techs = rules.techs;
+    catalog(values, research = []) {
+      rules = readCatalog(values, research);
+      this.techs = rules.list;
       this.buildings = rules.buildings;
       this.setResearchTooltips(tooltips);
       rendered = '';

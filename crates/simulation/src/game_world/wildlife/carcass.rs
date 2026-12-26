@@ -1,5 +1,6 @@
 use super::{AnimalTask, cell, continuation::PreyPatch};
 use crate::GameWorld;
+use crate::game_world::snapshot::CarcassRecord;
 use aoe_core::EntityId;
 
 impl GameWorld {
@@ -129,6 +130,53 @@ impl GameWorld {
                 self.unindex_animal(id, key);
             }
         }
+    }
+
+    /// Dead animals with meat left, as a save keeps them.
+    pub(crate) fn carcass_records(&self) -> Vec<CarcassRecord> {
+        let dead = self.wildlife.animals.values().filter_map(|a| {
+            let died = a.state.death_tick?.0;
+            (a.state.food_remaining > 0).then(|| CarcassRecord {
+                animal: a.record(),
+                died,
+                decay_carry: a.decay_carry,
+            })
+        });
+        dead.collect()
+    }
+
+    /// Puts the body back where it lay, rotting on the seconds of its death.
+    pub(crate) fn restore_carcass(&mut self, record: &CarcassRecord) {
+        let id = record.animal.id;
+        if id.0 < super::HERD_RECRUIT_ID_START {
+            self.next_entity_id = u64::from(id.0);
+        }
+        if self.place_saved_animal(&record.animal, None, true) != Some(id) {
+            return;
+        }
+        let hz = u64::from(self.config.tick_hz);
+        let died = record.died.min(self.tick.0);
+        let Some(a) = self.wildlife.animals.get_mut(&id) else {
+            return;
+        };
+        a.state.hp = 0;
+        a.state.death_tick = Some(aoe_core::Tick(died));
+        let seconds = (self.tick.0 - died) / hz;
+        a.state.task = if seconds == 0 {
+            AnimalTask::Dead
+        } else {
+            AnimalTask::Carcass
+        };
+        a.decay_carry = record.decay_carry % 100;
+        if let Some(patch) = self
+            .prey_patch(id)
+            .filter(|p| p.kind != super::AnimalKind::Wolf)
+        {
+            self.wildlife.carcass_patches.insert(id, patch);
+        }
+        self.wildlife.forget_animal(id, self.config.tick_hz);
+        self.wildlife.engaged.remove(&id);
+        self.wildlife.due.insert((died + (seconds + 1) * hz, id));
     }
 
     pub(crate) fn deplete_carcass(&mut self, id: EntityId) -> Option<u16> {

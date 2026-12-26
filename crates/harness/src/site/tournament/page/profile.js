@@ -1,8 +1,8 @@
 // One AI: its idea, where it comes from, how it does and whom it beats.
 import { timeChart } from './charts.js';
-import { anyone, compact, dollars, empty, h, isGameAi, known, load, margin, micros, number, plural, seconds, section, share, signed, table, times, when } from './dom.js';
+import { anyone, compact, dollars, empty, fitness, h, isGameAi, known, load, margin, micros, number, plural, seconds, section, share, signed, table, times, when } from './dom.js';
 import { filmOf, gameTable, newestFilms, videoCards } from './games.js';
-import { ranked, stateName } from './ranking.js';
+import { ranked, regraded, stateName } from './ranking.js';
 import { aiLink, colour, shield } from './shields.js';
 
 const KINDS = {
@@ -37,7 +37,7 @@ function facts(ai, place, data) {
 }
 
 /** Good and bad starting places, next to the AIs that had the very same ones. */
-function places({ starts }) {
+function places({ starts }, data) {
   if (!starts?.starts) return null;
   const outlasted = (score) => share(score, 1);
   const rows = [
@@ -48,7 +48,7 @@ function places({ starts }) {
   ];
   return section(
     'From good and bad starts',
-    `Its fitness, the root of its share of all realms’ strength at the end, over ${plural(starts.starts, 'starting place')}. The last figure compares it with the other AIs that had the same places.`,
+    `Its fitness over ${plural(starts.starts, 'starting place')}. ${fitness(data)} The last figure compares it with the other AIs that had the same places.`,
     h('dl', { class: 'tiles' }, rows.map(([label, value, map]) => h('div', {}, h('dt', {}, label), h('dd', {}, value), map && h('small', {}, map)))),
   );
 }
@@ -66,7 +66,7 @@ function grounds({ kinds = [] }) {
   const few = kinds.some((one) => one.starts < FEW);
   return section(
     'On land and across water',
-    `Its fitness, the root of its share of all realms’ strength at the end, next to the average realm of the same games: 1× is as good as the average, 2× twice as good.${few ? ' With few starts the figure is mostly luck.' : ''}`,
+    `Its fitness next to the average realm of the same games: 1× is as good as the average, 2× twice as good.${few ? ' With few starts the figure is mostly luck.' : ''}`,
     h(
       'dl',
       { class: 'tiles' },
@@ -126,10 +126,10 @@ export function profileView(data) {
         ? section(
             'Its rating over time',
             'The shaded band is where the true rating lies nineteen times in twenty.',
-            timeChart(`Rating of ${ai.name} over time`, [{ name: ai.name, colour: colour(ai.family), points: ai.curve }], { band: true }),
+            timeChart(`Rating of ${ai.name} over time`, [{ name: ai.name, colour: colour(ai.family), points: ai.curve }], { band: true, mark: regraded(data) }),
           )
         : null,
-      places(ai),
+      places(ai, data),
       grounds(ai),
       videos.length ? section('Videos', null, videoCards(newestFilms(videos, 4, data), data)) : null,
       section(

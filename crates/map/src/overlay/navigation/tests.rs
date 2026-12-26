@@ -279,7 +279,16 @@ fn bridge_chunk_index_follows_decks_across_chunk_edges() {
     );
     assert!(!overlay.bridge_in_chunk((0, 1)));
     assert_eq!(overlay.bridge_connections(TileCoord::new(30, 6)), None);
+    let steps: Vec<_> = overlay.deck_steps().map(|(a, b)| (a.x, b.x)).collect();
+    let expected: Vec<_> = (29..36).flat_map(|x| [(x, x - 1), (x, x + 1)]).collect();
+    assert_eq!(steps, expected);
+    assert_ne!(overlay.bridge_stamp(), [0; 32]);
+    overlay.add_footprint(span.footprint()).unwrap();
+    let bridges = overlay.bridge_stamp();
+    overlay.remove_footprint(span.footprint());
+    assert_eq!(overlay.bridge_stamp(), bridges, "only bridges name it");
     overlay.remove_bridge(span);
+    assert_eq!(overlay.bridge_stamp(), [0; 32]);
     assert!(
         overlay
             .navigation_state

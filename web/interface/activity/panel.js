@@ -1,6 +1,6 @@
-import { entityIcon, icon, techIds } from '/interface/ui-art.js';
+import { entityIcon, icon } from '/interface/ui-art.js';
 import { set, attribute } from '/interface/dom/update.js';
-import { names, techKinds, techName, unitKind } from '/interface/menu/catalog.js';
+import { names, techArt, techTitle, unitKind } from '/interface/menu/catalog.js';
 
 export function initActivity() {
   const panel = document.createElement('section');
@@ -19,10 +19,10 @@ export function initActivity() {
       let row = rows.get(key);
       // Units use the same code-to-kind mapping as the rest of the HUD, so imported civilisation units are named too.
       const unit = research ? null : unitKind(kind);
-      const name = research ? techName(techKinds[kind]) : names[unit] ?? 'Civilisation unit';
+      const name = research ? techTitle(kind) :names[unit] ?? 'Civilisation unit';
       if (!row) {
         const button = document.createElement('button'); button.type = 'button';
-        button.innerHTML = `${research ? icon('technologies', techIds[kind], 'technology') : entityIcon(unit)}<span><b></b><progress max="1000"></progress></span><strong></strong>`;
+        button.innerHTML = `${research ? icon('technologies', techArt(kind), 'technology') : entityIcon(unit)}<span><b></b><progress max="1000"></progress></span><strong></strong>`;
         row = { button, name: button.querySelector('b'), count: button.querySelector('strong'), progress: button.querySelector('progress'), building };
         button.addEventListener('click', () => { window.aoeBuildings?.command(14, 0, row.building, 0); document.getElementById('scene').focus(); });
         rows.set(key, row);

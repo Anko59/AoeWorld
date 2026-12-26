@@ -37,6 +37,9 @@ impl WorldSnapshot {
         for herd in &mut self.herd_recovery {
             herd.due = herd.due.map(at);
         }
+        for carcass in &mut self.carcasses {
+            carcass.died = at(carcass.died);
+        }
         for record in &mut self.units {
             if let Some(Management::Spy { reveal_left }) = &mut record.management {
                 *reveal_left = at(*reveal_left);

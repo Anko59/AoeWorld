@@ -94,6 +94,8 @@ pub(super) struct Budget {
     pub searches: usize,
     pub sites: usize,
     node_credits: usize,
+    /// Building work this visit did not get to, or a foundation it laid.
+    pub unfinished: bool,
 }
 impl Budget {
     /// `StewardWork::order`, within a visit. A visit issues one per event it
@@ -101,6 +103,7 @@ impl Budget {
     /// count.
     pub fn order(&mut self, work: &mut StewardWork, errand: Errand, accepted: bool) -> bool {
         self.orders += 1;
+        self.unfinished |= accepted && matches!(errand, Errand::Build);
         work.order(errand, accepted)
     }
     pub fn search(&mut self, work: &mut StewardWork) {
@@ -112,6 +115,11 @@ impl Budget {
     /// Failed productive probes are bounded too, even with no admitted order.
     pub fn support_available(&self) -> bool {
         self.orders < 2
+    }
+    /// The same for work that is known to wait: refused, it is left for the next visit.
+    pub fn support_wanted(&mut self) -> bool {
+        self.unfinished |= !self.support_available();
+        self.support_available()
     }
     /// Reuse unused finder allowance without granting another map query.
     pub fn inspect(&mut self, work: &mut StewardWork, count: usize) -> bool {

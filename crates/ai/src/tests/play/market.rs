@@ -141,3 +141,23 @@ fn ai_refuses_to_buy_above_the_maximum_price() {
         }
     }
 }
+
+#[test]
+fn a_food_glut_at_a_dumped_price_does_not_stop_the_sale_of_wood() {
+    let mut economy = with_age(eco(90_000, 20_000, 0, 4, 10), Age::Castle, &[]);
+    economy.food_price = 49;
+    economy.stone = 0;
+    let (_, seat) = play_fresh(&world(economy));
+    let orders = market_orders(&seat);
+    assert!(
+        matches!(
+            orders.as_slice(),
+            [Order::MarketTrade {
+                resource: TradeResource::Wood,
+                buy: false,
+                ..
+            }]
+        ),
+        "wood sells at 100 while food waits at 49, got {orders:?}"
+    );
+}

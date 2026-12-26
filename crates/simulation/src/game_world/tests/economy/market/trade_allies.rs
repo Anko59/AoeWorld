@@ -147,3 +147,32 @@ fn a_move_order_keeps_a_villagers_load() {
         .unwrap();
     assert_eq!(world.unit(unit).unwrap().carried, Some(load));
 }
+
+#[test]
+fn a_loaded_cart_goes_on_trading_with_the_ally() {
+    let (mut world, _, _) = village();
+    world.complete_research(PlayerId(0), crate::Tech::FeudalAge, &mut Vec::new());
+    let mut market = |player, x, y| {
+        let rect = TileRect::from_xywh(x, y, 4, 4);
+        world
+            .insert_building(player, BuildingKind::Market, rect, true)
+            .unwrap()
+    };
+    let own = market(PlayerId(0), 90, 80);
+    let allied = market(ALLY, 130, 80);
+    world
+        .set_diplomatic_stance(PlayerId(0), ALLY, DiplomaticStance::Ally)
+        .unwrap();
+    let cart = train_cart(&mut world, own);
+    world.issue_trade(PlayerId(0), cart, allied).unwrap();
+    advance(&mut world, 100);
+    let snapshot = world.snapshot([0; 32]).unwrap();
+    let mut restored = GameWorld::new(world.config()).unwrap();
+    restored
+        .restore_snapshot(&snapshot, [0; 32], &|| false)
+        .unwrap();
+    assert!(
+        first_payment(&mut restored).0 > 0,
+        "the allied route still pays"
+    );
+}

@@ -196,12 +196,12 @@ impl<'a> Input<'a> {
             NativeBrowserResearch {
                 native_id: self.u16()?,
                 name: self.name()?,
-                site: BuildingKind::from_code(self.u8()?)?,
-                age: self.age()?,
-                cost: self.stock()?,
-                requirement: self.requirement()?,
             },
         ))
+    }
+
+    fn button(&mut self) -> Option<(Tech, u8)> {
+        Some((Tech::from_code(self.u8()?)?, self.u8()?))
     }
 
     fn price_effect(&mut self) -> Option<NativePriceEffect> {
@@ -287,6 +287,7 @@ pub(super) fn decode(bytes: &[u8]) -> Option<NativeBrowserContent> {
         owner: input.u16()?,
         seats: input.keyed(1024, |input| Some((PlayerId(input.u16()?), input.u16()?)))?,
         civilisations: input.keyed(128, Input::civilisation)?,
+        buttons: input.keyed(Tech::CODE_COUNT, Input::button)?,
     };
     (input.0.is_empty() && content.owner().is_some()).then_some(content)
 }
@@ -391,10 +392,6 @@ impl Output {
         self.u8(tech as u8);
         self.u16(row.native_id);
         self.name(&row.name);
-        self.u8(row.site as u8);
-        self.u8(row.age as u8);
-        self.stock(row.cost);
-        self.requirement(row.requirement);
     }
 
     fn civilisation(&mut self, &(id, ref seat): &(u16, NativeBrowserSeat)) {
@@ -449,5 +446,8 @@ pub(super) fn encode(content: &NativeBrowserContent) -> Vec<u8> {
         output.u16(id);
     });
     output.list(&content.civilisations, Output::civilisation);
+    output.list(&content.buttons, |output, &(tech, button)| {
+        output.0.extend([tech as u8, button]);
+    });
     output.0
 }
