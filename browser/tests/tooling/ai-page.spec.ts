@@ -157,6 +157,13 @@ for (const width of [375, 768, 1440])
       await page.evaluate(() => {
         for (const box of document.querySelectorAll("details")) box.open = true;
       });
+      if (view !== "ai/r1_1")
+        await expect(page.locator("#tabs a[aria-current]")).toBeInViewport({
+          ratio: 0.9,
+        });
+      // A phone shows the first rows of the ranking until all are asked for.
+      const all = page.locator("button.all");
+      if (await all.isVisible()) await all.click();
       const wrong = await faults(page);
       if (wrong.length > 0) found[view || "ranking"] = wrong;
     }
@@ -220,11 +227,30 @@ test("the AI tournament page explains the grading that holds and marks when it c
   await expect(view).toContainText("Practice games of the coding agents count");
   await expect(view.locator("svg", { hasText: "graded anew" })).toHaveCount(1);
 
-  results.status.regraded = "";
+  await expect(view).toContainText("do not compare with those after");
+  await expect(view).toContainText("The yardstick, the game’s old AI, stays");
+});
+
+test("the AI tournament page shows strength against thinking time and the best of each level", async ({
+  page,
+}) => {
+  const results = awkwardResults();
+  await open(page, results);
+  const part = page
+    .locator("section")
+    .filter({ hasText: "Strength against thinking time" });
+  await expect(part.locator("line.spread:not(.context)")).toHaveCount(2);
+  await expect(part.locator("li")).toHaveText([
+    /^Light, up to 0\.6 ms.* 1Rating 1,641 ± 41, 93 µs a decision\. 199 realms of it think with 0\.2 of one processor thread\.$/,
+    /^Heavy, up to 25 ms.* 9Rating 1,569 ± 57, 197 µs a decision\. 199 realms/,
+  ]);
+
+  // Without levels, also in a file from before they existed, the page tells
+  // what is both strong and cheap.
+  Reflect.deleteProperty(results, "best_of_level");
   await page.reload();
-  await expect(view).toContainText("Ratings started anew on 24 December 2026");
-  await expect(view).not.toContainText("falling never pays");
-  await expect(view).not.toContainText("graded anew");
+  await expect(page.locator("#view")).toContainText("Strong or cheap");
+  await expect(page.locator("line.spread")).toHaveCount(0);
 });
 
 test("the AI tournament page tells the kinds of games apart", async ({
@@ -253,7 +279,7 @@ test("the AI tournament page tells the kinds of games apart", async ({
   const played = view.locator("section", { hasText: "Kinds of games" });
   const kinds = played.locator("tbody tr");
   // The games of four that nobody has played are left out.
-  await expect(kinds).toHaveCount(5);
+  await expect(kinds).toHaveCount(6);
   await expect(kinds.nth(0)).toContainText("the test of a new AI");
   await expect(kinds.nth(1)).toContainText("13 min");
   await expect(kinds.nth(1)).toContainText("learned from games");
@@ -261,6 +287,7 @@ test("the AI tournament page tells the kinds of games apart", async ({
   await expect(kinds.nth(3)).toContainText("1 h 57 min, a guess");
   await expect(kinds.nth(3)).toContainText("it is the largest");
   await expect(kinds.nth(4)).toContainText("from a saved game");
+  await expect(kinds.nth(5)).toContainText("four times the ground for each");
 
   await page.evaluate(() => {
     location.hash = "#/ai/r1_1";
@@ -269,12 +296,13 @@ test("the AI tournament page tells the kinds of games apart", async ({
     hasText: "On land and across water",
   });
   const tiles = grounds.locator(".tiles > div");
-  await expect(tiles).toHaveCount(4);
+  await expect(tiles).toHaveCount(5);
   await expect(tiles.nth(0)).toHaveText("On land, 20 realms1.33×443 starts");
   await expect(tiles.nth(1)).toHaveText(
     "Across water, 50 realms0.66×only 4 starts",
   );
   await expect(tiles.nth(2)).toContainText("On land, from a save");
+  await expect(tiles.nth(3)).toContainText("Across water, on a wide map");
 
   // Results of a league that recorded none of it.
   for (const one of results.ais) Reflect.deleteProperty(one, "kinds");

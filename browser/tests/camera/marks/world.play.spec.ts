@@ -5,6 +5,12 @@ import { postcardFields } from "../../wire/combat.js";
 import { viewMoved } from "../../wire/handshake.js";
 import { stillMap, type Still } from "../still-map.js";
 
+type Navigation = {
+  minimap(records: Float64Array): void;
+  /** The records the marks are drawn from: units, buildings or cells. */
+  minimapShown(): { records: ArrayLike<number>; stride: number };
+};
+
 test("the starting village stays on the minimap outside the subscription", async ({
   page,
   request,
@@ -51,13 +57,19 @@ test("the starting village stays on the minimap outside the subscription", async
   await expect.poll(() => reports).toBeGreaterThan(0);
   const map = page.locator("#minimap-map");
   const capture = () =>
-    map.evaluate((svg) => ({
-      dots: svg.querySelector("#minimap-entities")?.innerHTML,
-      paths: svg.querySelector("#minimap-marks")?.innerHTML,
-    }));
+    map.evaluate((svg) => {
+      const navigation = Reflect.get(window, "aoeNavigation") as Navigation;
+      const { records, stride } = navigation.minimapShown();
+      const kinds = Array.from(records).filter((_, at) => at % stride === 0);
+      return {
+        units: kinds.filter((kind) => !(kind & 1)).length,
+        buildings: kinds.filter((kind) => kind & 1).length,
+        paths: svg.querySelector("#minimap-marks")?.innerHTML,
+      };
+    });
   const home = await capture();
-  expect(home.dots).toMatch(/data-units="[1-9]/);
-  expect(home.dots).toMatch(/data-buildings="[1-9]/);
+  expect(home.units).toBeGreaterThan(0);
+  expect(home.buildings).toBeGreaterThan(0);
   expect(home.paths).toContain("<path");
   const box = await map.boundingBox();
   if (!box) throw new Error("Missing minimap");
@@ -83,15 +95,21 @@ test("at 4× and above only resident units and buildings appear", async ({
   await stillMap(page, "square");
   const result = await page.evaluate(() => {
     const still = Reflect.get(window, "still") as Still;
-    const nav = Reflect.get(window, "aoeNavigation") as {
-      minimap(records: Float64Array): void;
-    };
+    const nav = Reflect.get(window, "aoeNavigation") as Navigation;
     still.present(1000, 1000);
-    const dots = () =>
-      [...document.querySelectorAll("#minimap-entities rect")].map((dot) => [
-        Number(dot.getAttribute("data-units")),
-        Number(dot.getAttribute("data-buildings")),
-      ]);
+    // Units and buildings of each place that is drawn.
+    const dots = () => {
+      const { records, stride } = nav.minimapShown();
+      const places = new Map<string, [number, number]>();
+      for (let at = 0; at < records.length; at += stride) {
+        const key = `${records[at + 1]},${records[at + 2]}`;
+        const place = places.get(key) ?? [0, 0];
+        place[(records[at] ?? 0) & 1 ? 1 : 0] +=
+          stride === 6 ? (records[at + 5] ?? 0) : 1;
+        places.set(key, place);
+      }
+      return [...places.values()];
+    };
     const keep = () => !!document.querySelector("#minimap-marks [data-town]");
     still.actors([8, 950, 950, 0, 255, 8, 1050, 1050, 0, 255]);
     const pending = dots();

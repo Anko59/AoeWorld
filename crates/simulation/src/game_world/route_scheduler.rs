@@ -95,9 +95,11 @@ impl GameWorld {
         if self.units[index].planner.is_some() {
             self.invalidate_route_planner(index);
         }
-        if planner.is_some() {
+        if let Some(held) = &planner {
             let id = self.units[index].state.id;
-            self.collision_subscribers.planners.insert(id);
+            self.collision_subscribers
+                .planners
+                .insert(id, held.planned_steps_area());
         }
         self.units[index].planner = planner.map(Box::new);
     }

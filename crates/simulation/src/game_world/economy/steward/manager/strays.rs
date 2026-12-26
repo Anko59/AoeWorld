@@ -3,11 +3,15 @@
 //! arrival is claimed and the Steward's job pass gives it work. A person's villager outside every
 //! domain is never taken in: only a domain containing it may adopt it. Idle clocks are stamped
 //! where a changed unit is already reported, so no pass scans every unit.
+use super::transfer::TownSearch;
 use super::*;
 use crate::STEWARD_RULES;
 use aoe_core::{TileCoord, TileRect};
 use aoe_map::RegionReachability;
 use std::collections::HashMap;
+
+mod clock;
+pub(crate) use clock::IdleClock;
 
 /// Game seconds a villager must stay idle outside every domain before it is taken in.
 const STRAY_IDLE_SECONDS: u64 = 60;
@@ -71,9 +75,9 @@ impl GameWorld {
             .economy
             .steward_idle_since
             .entry((unit.player, unit.id))
-            .or_insert((now, unit.position));
-        if clock.1 != unit.position {
-            *clock = (now, unit.position);
+            .or_insert(IdleClock::new(now, unit.position));
+        if clock.at != unit.position {
+            *clock = IdleClock::new(now, unit.position);
         }
     }
 
@@ -126,7 +130,9 @@ impl GameWorld {
         {
             return false;
         }
-        let Some((dest, to)) = self.nearest_steward_with_room(player, at, &mut 0) else {
+        let Some((dest, to)) =
+            self.nearest_steward_with_room(player, at, &mut TownSearch::default())
+        else {
             return false;
         };
         if !self.walk_to_steward_domain(worker, to) {
@@ -260,8 +266,8 @@ impl GameWorld {
             .economy
             .steward_idle_since
             .range((player, EntityId(0))..=(player, EntityId(u32::MAX)))
-            .filter(|&(_, &(since, _))| now >= since + due)
-            .map(|(&(_, worker), &(_, at))| (worker, at))
+            .filter(|(_, clock)| now >= clock.since + due)
+            .map(|(&(_, worker), clock)| (worker, clock.at))
             .collect();
         let mut builds = 0;
         for (worker, at) in waiting {
@@ -288,17 +294,17 @@ impl GameWorld {
                 // It moved since the clock started, so it was not idle all along.
                 self.economy
                     .steward_idle_since
-                    .insert((player, worker), (now, unit.position));
+                    .insert((player, worker), IdleClock::new(now, unit.position));
                 continue;
             }
             self.route_metrics.stray_searches += 1;
-            let mut tried = 0;
+            let mut search = TownSearch::default();
             let span = self.steward_span("steward_stray_search");
-            let found = self.nearest_steward_with_room(player, unit.position, &mut tried);
+            let found = self.nearest_steward_with_room(player, unit.position, &mut search);
             drop(span);
-            self.route_metrics.stray_tiles += tried;
+            self.route_metrics.stray_tiles += search.tiles;
             let Some((steward, to)) = found else {
-                self.route_metrics.stray_misses += 1;
+                self.stray_missed(player, worker, &search);
                 continue;
             };
             if !work.order(Errand::Transfer, self.walk_to_steward_domain(worker, to)) {
@@ -352,32 +358,12 @@ impl GameWorld {
         &self,
         player: PlayerId,
         at: WorldPosition,
-        tried: &mut u64,
+        search: &mut TownSearch,
     ) -> Option<(EntityId, WorldPosition)> {
         let towns = self.economy.stewards.by_player.get(&player)?;
         let towns = towns.iter().map(|(&id, &center)| (id, center));
         let room = |id| self.steward_has_room(id);
-        self.nearest_walkable_steward_counted(player, at, towns, room, tried)
-    }
-
-    /// The idle clocks as saved records.
-    pub(crate) fn idle_clock_records(&self) -> Vec<(PlayerId, EntityId, u64, WorldPosition)> {
-        self.economy
-            .steward_idle_since
-            .iter()
-            .map(|(&(player, id), &(since, at))| (player, id, since, at))
-            .collect()
-    }
-
-    /// Restores the idle clocks from saved records.
-    pub(crate) fn restore_idle_clocks(
-        &mut self,
-        records: &[(PlayerId, EntityId, u64, WorldPosition)],
-    ) {
-        self.economy.steward_idle_since = records
-            .iter()
-            .map(|&(player, id, since, at)| ((player, id), (since, at)))
-            .collect();
+        self.nearest_walkable_steward_counted(player, at, towns, room, search)
     }
 
     /// Villagers taken in as strays, for diagnostics and tests.

@@ -21,7 +21,7 @@ export async function regressFarmCursorProof(page: Page, url: string) {
   await page.mouse.move(farm.x, farm.y);
   await expect(page.locator("#scene")).toHaveAttribute(
     "data-command-cursor",
-    "move",
+    "gather",
   );
   await page.screenshot({
     path: "../.cache/showcase/farm-cursor-original.png",

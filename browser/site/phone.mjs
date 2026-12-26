@@ -1,7 +1,7 @@
 // Pictures of the published site at the width of a phone, and what is hard to read there
 // (docs/site.md). Opens public pages only. Writes PNGs and report.md into reports/site-pictures;
 // fails when a page does not open or its script fails, never for a finding.
-/* global process, console, document, getComputedStyle, URL */
+/* global process, console, document, getComputedStyle, scrollTo, setTimeout, URL */
 import { chromium } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 
@@ -134,7 +134,8 @@ function inspect(wide) {
     const wider = element.scrollWidth > element.clientWidth + 2;
     if (wider && /auto|scroll/.test(style.overflowX))
       add("scrolls sideways", named(element));
-    if (wider && style.overflowX === "hidden") add("cut off", says(element));
+    if (wider && style.overflowX === "hidden" && box.width > 1)
+      add("cut off", says(element));
     // Not innerWidth: a phone's grows with what is too wide.
     if (box.right > wide + 2 && !scrolls(element))
       add("past the edge", says(element));
@@ -164,6 +165,18 @@ async function picture(browser, { name, path, ready, open, shows }) {
     if (ready) await page.locator(ready).first().waitFor({ timeout: 15_000 });
     const link = open && page.locator(open).first();
     if (link && (await link.count())) await link.click();
+    // The runner's default font has no bold type, which every phone's has.
+    await page.addStyleTag({
+      content: 'body { font-family: "Liberation Sans", sans-serif; }',
+    });
+    // Charts are drawn when they come into view.
+    await page.evaluate(async () => {
+      for (let y = 0; y < document.body.scrollHeight; y += 600) {
+        scrollTo(0, y);
+        await new Promise((next) => setTimeout(next, 60));
+      }
+      scrollTo(0, 0);
+    });
     // Pictures and fonts of the page, not a state to wait for.
     await page.waitForTimeout(1_500);
     const seen = await page.evaluate(inspect, WIDTH);

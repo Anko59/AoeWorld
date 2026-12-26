@@ -123,7 +123,7 @@ Hooks and light gates take any kept judge with the rules of `origin/dev`
 the game compiles nothing for them; `exec` commands and `check-fixtures`, whose
 loaders are the game's, want the judge of that very commit. When one has to be built, one crate at a time, the call does so only in
 a calm moment. The newest kept judge stands in while the owner plays (a file
-`quiet` in `aoe-agent-hook/` contains `OWNER-IS-PLAYING`), less than 5000 MB of
+`~/.config/aoeworld/quiet`, or the one `AOE_QUIET_FILE` names, contains `OWNER-IS-PLAYING`), less than 5000 MB of
 memory are free, another call is building, or a build failed within the last 30
 minutes. It is linked under the missing judge's name, where checkouts with an
 older launcher find it. `harness.sh build` always builds.

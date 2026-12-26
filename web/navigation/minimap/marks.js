@@ -3,6 +3,9 @@
 // actors and the occupied cells, never to the world. The cells are anchored to
 // the land, so a pan of the minimap moves the layer by whole px and neither
 // regroups an actor nor splits a town.
+// An actor is five numbers: kind and flags, world x/y, owner, packed RGB; a
+// counted cell adds how many. The low nibble flags buildings (1), economic units
+// (2), ships (4), and local ownership of a unit or a building (8).
 const INK = '#0d0a06', WHITE = [255, 255, 255], BLACK = [0, 0, 0];
 const LARGE = 400;     // the whole-map overview
 const REACH = 2;       // cells between two buildings of one town

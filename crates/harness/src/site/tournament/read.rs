@@ -34,6 +34,8 @@ pub(crate) struct Cost {
     pub(crate) server_load: Option<f64>,
     /// The same for each unit it has: a stronger AI has more of them.
     pub(crate) server_load_per_unit: Option<f64>,
+    /// The part of one processor thread that 199 realms of it think with.
+    pub(crate) thread_of_199: Option<f64>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -151,6 +153,8 @@ pub(crate) struct Ratings {
     pub(crate) updated: String,
     pub(crate) round: Option<u64>,
     pub(crate) rows: Vec<Rating>,
+    /// The strongest AI of each level of thinking time: `light`, `middle`, `heavy`.
+    pub(crate) best_of_level: Value,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]

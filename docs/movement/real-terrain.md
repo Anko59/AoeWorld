@@ -312,9 +312,18 @@ Movement rules, all bounded and integer:
   to the friendly hard distance and pass through each other; the forest-pass
   no-stacking rule stays strict elsewhere.
 - Oncoming same-player movers that stay blocked pass through each other on a
-  deck after 48 ticks, and in a passage at most one tile wide after 16 ticks
-  when they belong to different groups. Workers, enemies and same-direction
-  traffic keep their collision boundaries.
+  deck after 48 ticks, and in a passage one tile wide after 16 ticks when they
+  belong to different groups, after 48 when they walk alone. A tile is such a
+  passage when two solid tiles face each other across it, straight or over a
+  corner (`narrow_passage`); beside a single building or tree nobody passes
+  through a friend (#2834).
+- In such a passage a unit that walks alone and stays blocked for 64 ticks
+  passes through every friend, whichever way they go or stand, so a crowd
+  cannot lock the mouth or a bend (#2768). Workers at their job and enemies
+  keep their collision boundaries.
+- A blocked land unit skips an occupied waypoint only when open ground leads to
+  the next one. One that walks alone, is blocked for 64 ticks and has a wall on
+  its straight way asks for a new route.
 
 Ordinary planning keeps one shared route; no member re-plans a long detour.
 The straightened corridor uses the group's largest body, and a slot cut off

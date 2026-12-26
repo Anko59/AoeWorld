@@ -85,7 +85,8 @@ def settings_told(league):
     found = getattr(league, "gains", {})
     return [{"setting": kind, "realms": games.STAGES[kind.split("-")[0]]["seats"], "minutes": pick.length(kind) if "-" in kind else None, "from_save": pick.saved(kind), "wide": pick.form(kind) == "wide",
              "core_seconds": round(seconds), "shows": round(shown, 2), "lasting_error": round(error, 3), "gain": round(found[kind] * 1e6, 2) if kind in found else None,
-             **league.basis.get(kind, {})} for kind, (shown, _, seconds, error) in league.settings.items()]
+             **league.basis.get(kind, {})} for kind, (shown, _, seconds, error) in league.settings.items()
+            if pick.form(kind) != "wide" or league.arenas.get("ffa20-wide")]
 
 
 def by_kind(league):
