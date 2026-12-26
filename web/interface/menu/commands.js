@@ -22,6 +22,18 @@ const formations = ['Line', 'Box', 'Staggered', 'Flank'];
 const stances = ['Aggressive', 'Defensive', 'Stand Ground', 'No Attack'];
 const ageNames = ['Dark Age', 'Feudal Age', 'Castle Age', 'Imperial Age'];
 
+// A scout stands idle only when no unexplored ground is left that it can reach.
+// Its card says so, for one that waits closed in by trees looks forgotten.
+export const scoutTask = (card, { scoutsDone }) =>
+  card.type === 'unit' && scoutsDone ? 'No way to unexplored ground' : card.task;
+
+const scoutTitle = ({ scouts, scouting, scoutsDone }) => {
+  const title = scouting === scouts ? 'Stop auto-scout' : 'Auto-scout';
+  if (!scoutsDone) return title;
+  const who = scouting === 1 ? 'it can' : `${scoutsDone} of ${scouting} can`;
+  return `${title} · nothing left to explore that ${who} reach`;
+};
+
 export function describeCommands(card, state, shelter, rules, { page, stance, formation }) {
   const buildTabs = [
     command('build-menu', 'Economic buildings', ['build', 'towncenter'], 'economy', 'Q'),
@@ -77,7 +89,7 @@ export function describeCommands(card, state, shelter, rules, { page, stance, fo
     second ? (card.villagers && patrol ? '1W' : '1Q') : 'Q'));
   if (shelter.enter) general.push(command('garrison', 'Garrison · choose a friendly shelter', ['garrison', 'towncenter'], [15, 0], 'T'));
   if (state.scouts) general.push(command('auto-scout',
-    state.scouting === state.scouts ? 'Stop auto-scout' : 'Auto-scout', ['auto-scout', 'scout'],
+    scoutTitle(state), ['auto-scout', 'scout'],
     [0, techCodes + 4], card.villagers ? '1E' : 'E', {
       pressed: state.scouting === 0 ? 'false' : state.scouting === state.scouts ? 'true' : 'mixed',
     }));

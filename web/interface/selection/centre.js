@@ -1,5 +1,6 @@
 import { buildingRule, isBuilding, unitCommandRules } from '../menu/catalog.js';
 import { describeBuilding, describeSelection } from '../menu/selection.js';
+import { scoutTask } from '../menu/commands.js';
 import { byId, selectionCard } from '../menu/render.js';
 import { productionRows } from '../menu/production.js';
 import { renderVillagerJobs, villagerSelection } from './jobs.js';
@@ -190,6 +191,7 @@ export function selectionCentre(send) {
     if (card.building && card.count === 1) {
       card.load = describeBuilding(card, rules.buildings[state.kind], state.tower, snapshot.upkeep);
     }
+    card.task = scoutTask(card, state);
     if (state.cargo !== null) card.load = state.cargo + '/5 passengers';
     identity(card, selected, kind => actorCost(kind, rules)?.reduce((sum, amount) => sum + amount, 0));
     const report = byId('group-report');

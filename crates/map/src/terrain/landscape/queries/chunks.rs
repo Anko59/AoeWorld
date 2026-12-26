@@ -1,5 +1,6 @@
 //! Bounded composed scene generation: the only chunk/point composition path.
 use super::*;
+use crate::terrain::landscape_dispatch::RockQuery;
 #[path = "chunks/surface.rs"]
 mod surface;
 use crate::terrain::{resource_id, resources, unsigned_noise};
@@ -96,6 +97,7 @@ impl MapChunkGenerator {
             reserved_at,
             cancelled,
             memoize_rocks: false,
+            mountains: Default::default(),
         };
         let rocks = dressing::ChunkRocks::new(
             origin,
@@ -103,6 +105,11 @@ impl MapChunkGenerator {
             |at| composition.rock_anchor(at),
             self.loose_rocks,
         )?;
+        let rocks = if self.loose_rocks {
+            rocks.with_mountains(|summit| composition.group(summit))?
+        } else {
+            rocks
+        };
         for ly in 0..CHUNK_TILES {
             for lx in 0..CHUNK_TILES {
                 let position = TileCoord::new(
@@ -113,7 +120,7 @@ impl MapChunkGenerator {
                     .evaluate_landscape_point_with_memo::<false, PHYSICAL, 1296, 2500>(
                         position,
                         &composition,
-                        Some(rocks.at(lx, ly)),
+                        RockQuery::Chunk(rocks.at(lx, ly)),
                     )?
                 {
                     chunk.tiles.push(point.tile);
@@ -145,23 +152,23 @@ impl MapChunkGenerator {
             reserved_at,
             cancelled,
             memoize_rocks: false,
+            mountains: Default::default(),
         };
         self.evaluate_landscape_point_with_memo::<false, PHYSICAL, 25, 361>(
             position,
             &composition,
-            None,
+            RockQuery::Point,
         )
     }
 
-    /// The default-policy point with known loose-rock flags (anchor, covered);
-    /// `None` searches for the rocks that cover the tile.
+    /// The default-policy point, including its mesh unless sampled for the raster.
     pub(in crate::terrain) fn evaluate_point_with_rocks<
         const SURFACE_ONLY: bool,
         const PHYSICAL: bool,
     >(
         &self,
         position: TileCoord,
-        rocks: Option<(bool, bool)>,
+        rocks: RockQuery,
         cancelled: &dyn Fn() -> bool,
     ) -> Result<Option<super::LandscapePoint>, EnvironmentPageError> {
         if let Some(cut) = &self.cut {
@@ -196,6 +203,7 @@ impl MapChunkGenerator {
                     reserved_at: &reserved_at,
                     cancelled,
                     memoize_rocks,
+                    mountains: Default::default(),
                 };
                 Some(self.evaluate_landscape_point_with_memo::<
                     SURFACE_ONLY,
@@ -216,6 +224,7 @@ impl MapChunkGenerator {
             reserved_at: &reserved_at,
             cancelled,
             memoize_rocks,
+            mountains: Default::default(),
         };
         self.evaluate_landscape_point_with_memo::<SURFACE_ONLY, PHYSICAL, 25, 361>(
             position,
@@ -233,7 +242,7 @@ impl MapChunkGenerator {
         &self,
         position: TileCoord,
         composition: &Composition<'_, N, W>,
-        rocks: Option<(bool, bool)>,
+        rocks: RockQuery,
     ) -> Result<Option<super::LandscapePoint>, EnvironmentPageError> {
         let memo = composition.memo;
         let cancelled = composition.cancelled;
@@ -242,7 +251,7 @@ impl MapChunkGenerator {
         };
         let appearance = appearance(base, sample.density);
         let mut terrain = base;
-        let cover = self.ground_cover(position, base.geographic_height_centimeters, base.biome);
+        let cover = memo.cover(position, base)?;
         terrain.material = material(base, appearance.floor_strength, cover);
         // Shore band: appearance on land, a shallow rim in open water. It
         // never changes water kind, passability, heights or the shaped outline.
@@ -279,26 +288,30 @@ impl MapChunkGenerator {
         }
         let rock = if self.loose_rocks && base.passable && base.water == crate::WaterKind::None {
             let (anchor, covered) = match rocks {
-                Some(flags) => flags,
-                None => composition.rock_coverage(position)?,
+                RockQuery::Chunk(flags) => flags,
+                RockQuery::Point => composition.rock_coverage(position)?,
+                RockQuery::Raster => (false, false),
             };
             terrain.passable = !covered;
             anchor
         } else {
             false
         };
-        let tile = LandscapeTile {
-            tile: position,
-            terrain,
-            appearance,
+        if !matches!(rocks, RockQuery::Raster) {
+            terrain.surface = memo.mountain_surface(position, base)?;
+        }
+        let mut point = super::LandscapePoint {
+            tile: LandscapeTile {
+                tile: position,
+                terrain,
+                appearance,
+            },
+            historical_land_use: sample.historical_land_use,
+            resource: None,
+            decoration: None,
         };
         if SURFACE_ONLY {
-            return Ok(Some(super::LandscapePoint {
-                tile,
-                historical_land_use: sample.historical_land_use,
-                resource: None,
-                decoration: None,
-            }));
+            return Ok(Some(point));
         }
         let open = sample.density.opening != crate::landscape_patches::Opening::None;
         let reserved = composition.reservations(position)?;
@@ -311,7 +324,7 @@ impl MapChunkGenerator {
         } else {
             None
         };
-        let resource = if let Some(node) = node {
+        point.resource = if let Some(node) = node {
             Some(LandscapeResource {
                 node,
                 visual_family: match node.object {
@@ -349,26 +362,20 @@ impl MapChunkGenerator {
             None
         };
         if PHYSICAL {
-            return Ok(Some(super::LandscapePoint {
-                tile,
-                historical_land_use: sample.historical_land_use,
-                resource,
-                decoration: None,
-            }));
+            return Ok(Some(point));
         }
-        let mut decoration = None;
         if base.surface.kind == SurfaceKind::CliffLedge
             && let Some(piece) = memo.cliff(position)?
             && piece.anchor
         {
-            decoration = Some(LandscapeDecoration {
+            point.decoration = Some(LandscapeDecoration {
                 tile: position,
                 family: DecorationFamily::Cliff,
                 variant: piece.variant,
                 orientation: piece.facing,
             });
         }
-        if resource.is_none()
+        if point.resource.is_none()
             && (rock || terrain.passable)
             && base.passable
             && base.water == crate::WaterKind::None
@@ -376,26 +383,24 @@ impl MapChunkGenerator {
             && dressing::allows_dressing(reserved)
         {
             let roll = memo.dressing_roll(position);
+            let mut look = ((roll >> 8) as u8, ((roll >> 16) & 7) as u8);
             let family = if rock {
-                Some(DecorationFamily::Stone)
+                let (family, piece) = composition.pile(position, terrain, roll)?;
+                look = piece.unwrap_or(look);
+                family
             } else {
                 dressing::family(self, position, terrain, appearance, roll)
             };
             if let Some(family) = family {
-                decoration = Some(LandscapeDecoration {
+                point.decoration = Some(LandscapeDecoration {
                     tile: position,
                     family,
-                    variant: (roll >> 8) as u8,
-                    orientation: ((roll >> 16) & 7) as u8,
+                    variant: look.0,
+                    orientation: look.1,
                 });
             }
         }
-        Ok(Some(super::LandscapePoint {
-            tile,
-            historical_land_use: sample.historical_land_use,
-            resource,
-            decoration,
-        }))
+        Ok(Some(point))
     }
 
     fn landscape_base_at(

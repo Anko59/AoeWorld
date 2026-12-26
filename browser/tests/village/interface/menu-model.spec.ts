@@ -163,3 +163,25 @@ test("a training button says what the unit and a batch of five eat", async ({
     "Train Militia · 50 food · Q",
   ]);
 });
+
+test("a scout that can reach nothing unexplored says so on its card", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const tasks = await page.evaluate(async () => {
+    const source = "/interface/menu/commands.js";
+    const { scoutTask } = (await import(source)) as {
+      scoutTask: (
+        card: Record<string, unknown>,
+        state: Record<string, unknown>,
+      ) => string;
+    };
+    const card = { type: "unit", task: "Idle" };
+    return [
+      scoutTask(card, { scoutsDone: 1 }),
+      scoutTask(card, { scoutsDone: 0 }),
+      scoutTask({ type: "units", task: "" }, { scoutsDone: 1 }),
+    ];
+  });
+  expect(tasks).toEqual(["No way to unexplored ground", "Idle", ""]);
+});
