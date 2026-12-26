@@ -35,6 +35,49 @@ fn process_sample_reports_rss_components_in_bytes_and_rejects_missing_or_invalid
     assert!(process::parse_status("VmRSS: 0 kB\n").is_none());
 }
 
+/// The bytes of every owner a reading shows, each once.
+fn shown_owners(sample: &serde_json::Value) -> u64 {
+    let of = |value: &serde_json::Value| value.as_u64().unwrap_or(0);
+    let simulation = sample["simulation_bytes"].as_object().unwrap();
+    let delivery = [
+        "sessions_bytes",
+        "baselines_bytes",
+        "move_queues_bytes",
+        "pending_bytes",
+        "shared_frame_bytes",
+    ];
+    let caches = [
+        "walk_cache",
+        "portal_cache",
+        "resource_cache",
+        "route_cache",
+    ];
+    let rest = [
+        "navigation_heap_bytes",
+        "initial_terrain_bytes",
+        "resource_journal_bytes",
+        "history_recent_bytes",
+        "ai_mirror_bytes",
+        "ai_terrain_bytes",
+        "ai_observation_bytes",
+        "terrain_cache_bytes",
+        "static_files_bytes",
+        "tick_history_bytes",
+        "minimap_cache_bytes",
+        "environment_pages_bytes",
+    ];
+    simulation.values().map(of).sum::<u64>()
+        + delivery
+            .map(|key| of(&sample["delivery"][key]))
+            .iter()
+            .sum::<u64>()
+        + caches
+            .map(|key| of(&sample[key]["retained_bytes"]))
+            .iter()
+            .sum::<u64>()
+        + rest.map(|key| of(&sample[key])).iter().sum::<u64>()
+}
+
 #[tokio::test]
 async fn only_admin_counts_backing_storage_and_process_pages() {
     let service = GameplayService::new(Seed(5));
@@ -57,15 +100,11 @@ async fn only_admin_counts_backing_storage_and_process_pages() {
     assert!(admin["delivery"]["sessions_bytes"].as_u64().unwrap() > 0);
     assert!(admin["simulation_bytes"]["unit_slots"].is_number());
     assert!(admin["accounted_heap_bytes"].as_u64().unwrap() > 12345);
-    let unchanged = serde_json::to_value(service.admin_memory(Default::default()).await).unwrap();
-    // Other tests can populate the process-wide snapshot store concurrently.
-    let local = |sample: &serde_json::Value| {
-        sample["accounted_heap_bytes"].as_u64().unwrap()
-            - sample["navigation_heap_bytes"].as_u64().unwrap()
-    };
+    // One reading by itself: caches still fill in the background, so the
+    // next one may differ.
     assert_eq!(
-        local(&admin),
-        local(&unchanged) + 12345 + 88 + 91 + 36 + 203
+        admin["accounted_heap_bytes"].as_u64().unwrap(),
+        shown_owners(&admin)
     );
 }
 
