@@ -100,7 +100,10 @@ fn a_ride_that_does_not_get_on_is_given_up() {
     let held = w.units[index].state.position;
     for _ in 0..300 {
         w.advance();
+        let left = w.units[index].state.position.tile_floor();
         w.units[index].state.position = held;
+        let state = w.units[index].state;
+        w.track_unit_step(id, left, &state);
         if w.movement_order(id).is_some_and(|o| o.target_tile != first) {
             return;
         }

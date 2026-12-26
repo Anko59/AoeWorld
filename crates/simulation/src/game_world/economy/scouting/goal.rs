@@ -21,7 +21,7 @@ const SIDE_TILES: u64 = 32;
 const DANGER_TILES: u64 = 48;
 /// Goals nearer than this to such an enemy are left alone.
 pub(super) const DANGER_ROUND: i32 = 14;
-/// One goal is weighed for each square of this side.
+/// One goal is weighed for each square of this side and each way to ride.
 const SQUARE: i32 = 8;
 
 #[derive(Debug)]
@@ -87,6 +87,16 @@ impl Search {
     }
 }
 
+/// Which of the four sides of `from` a tile lies on.
+fn side(from: TileCoord, tile: TileCoord) -> u8 {
+    let (x, y) = (tile.x - from.x, tile.y - from.y);
+    if x.abs() >= y.abs() {
+        u8::from(x < 0)
+    } else {
+        2 + u8::from(y < 0)
+    }
+}
+
 impl GameWorld {
     pub(super) fn scout_mind<'a>(
         &self,
@@ -130,7 +140,8 @@ impl GameWorld {
                 };
                 let view = ChunkView::of(self, player, visit.chunk);
                 // The nearest tile of each square: its neighbours differ little.
-                let mut squares = BTreeMap::<(i32, i32), Choice>::new();
+                // Near the scout one square holds goals to two sides.
+                let mut squares = BTreeMap::<(u8, i32, i32), Choice>::new();
                 for tile in view.border() {
                     if tile == mind.from
                         || !layer.visited(&visit, tile)
@@ -141,7 +152,7 @@ impl GameWorld {
                     let way = visit.cost + straight_cost(visit.entry, tile);
                     let choice = (way, tie(search.salt, tile), tile);
                     squares
-                        .entry((tile.x / SQUARE, tile.y / SQUARE))
+                        .entry((side(mind.from, tile), tile.x / SQUARE, tile.y / SQUARE))
                         .and_modify(|kept| *kept = choice.min(*kept))
                         .or_insert(choice);
                 }

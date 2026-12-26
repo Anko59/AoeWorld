@@ -104,7 +104,9 @@ fn scout_crosses_a_large_explored_square_to_reach_its_frontier() {
     // One region a chunk, not one step a tile.
     let regions = w.route_metrics.scout_regions;
     assert!(regions <= 17 * 17, "{regions} regions");
-    assert!(ticks <= 4, "{ticks} ticks");
+    // Each tick reads its share, so the scout stands for less than a second.
+    let most = regions / u64::from(super::REGIONS_PER_TURN) + 1;
+    assert!(ticks <= most, "{ticks} ticks for {regions} regions");
 }
 
 #[test]

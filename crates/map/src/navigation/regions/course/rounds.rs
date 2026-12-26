@@ -30,6 +30,10 @@ struct Seen {
     entries: Vec<(u64, TileCoord)>,
 }
 
+/// What decides the next step of a walk: a digest of the regions seen in their
+/// order, the last of them, and the ways open.
+pub type RoundsState<'a> = (u64, Option<(u64, TileCoord)>, &'a BTreeSet<(u64, i32, i32)>);
+
 fn mix(digest: u64, value: u64) -> u64 {
     (digest ^ value)
         .wrapping_mul(0x9e37_79b9_7f4a_7c15)
@@ -61,9 +65,7 @@ impl Rounds {
         self.start
     }
 
-    /// What decides the next step: a digest of the regions seen in their order,
-    /// the last of them, and the ways open.
-    pub fn state(&self) -> (u64, Option<(u64, TileCoord)>, &BTreeSet<(u64, i32, i32)>) {
+    pub fn state(&self) -> RoundsState<'_> {
         (self.trail, self.last, &self.open)
     }
 
