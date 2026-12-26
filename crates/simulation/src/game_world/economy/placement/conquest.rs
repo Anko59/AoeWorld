@@ -9,7 +9,13 @@ impl GameWorld {
             .player_buildings(from)
             .map(|building| building.id)
             .collect();
-        for id in ids {
+        self.transfer_buildings(from, to, &ids);
+    }
+
+    /// Passes the named buildings of `from`, and whoever of `from` is inside,
+    /// to `to`.
+    pub(crate) fn transfer_buildings(&mut self, from: PlayerId, to: PlayerId, ids: &[EntityId]) {
+        for &id in ids {
             let Some(building) = self.building(id) else {
                 continue;
             };

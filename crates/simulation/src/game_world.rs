@@ -22,6 +22,7 @@ mod clearance;
 mod combat;
 #[path = "game_world/diplomacy/mod.rs"]
 mod diplomacy;
+pub use diplomacy::{DomainHandover, HandoverError};
 mod economy;
 mod facing;
 #[path = "game_world/formation/mod.rs"]
