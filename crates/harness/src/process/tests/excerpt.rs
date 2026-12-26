@@ -9,6 +9,7 @@ fn failed(stdout: &str, stderr: &str) -> Captured {
         stdout: stdout.as_bytes().to_vec(),
         stderr: stderr.as_bytes().to_vec(),
         truncated: false,
+        failed: Default::default(),
         duration: Duration::ZERO,
     }
 }
