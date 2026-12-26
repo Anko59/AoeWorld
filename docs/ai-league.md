@@ -137,7 +137,7 @@ still open. Today's AI has one seat in every game, no AI more than five.
   150) is what tells most, for its core-seconds, about the AIs still open, judged by the biggest games. Every eighth series has any
   kind. Four of the biggest are played first of all, for only they can say how wrong smaller ones are. `pick.learned` then takes
   from the games themselves what each kind costs, how much of a strength it shows and its lasting error; until enough AIs played both, these
-  numbers are guesses, and `status.json` (`settings`) says which. One game of 50 at a time, and only with 4.5 GB of memory free.
+  numbers are guesses, and `status.json` (`settings`) says which. One game of 50 at a time, it starts and goes on with 5 GB of memory free, and stands still below 4 GB.
 - **From a save**: a ranked game writes how it stood at its end (`ends/`, the last twelve of a size with eight or more realms left). A kind of
   its own goes on from there for 60 minutes: other AIs take over the realms, each with its civilisation, technologies, land and army. In
   139 games of twenty, the place at minute 60 decided most of the end; from minute 90 on, nothing of an AI's own strength

@@ -26,6 +26,7 @@ HEIGHTS = 0.1  # of a map's tiles must lie higher or lower than the most common 
 LIVED = 0.5  # of what a realm held on average over a game counts, where it holds less at the end
 LEAST_REALMS, ENDS = 8, 12  # that must be left at the end of a game for others to go on from it; how many ends are kept of a size
 LARGE = 50  # realms: such a game takes over an hour
+STOPS_MB, GOES_ON_MB = 4000, 5000  # of free memory: with less it stands still, and from so much on it starts or goes on
 PRACTICE = [stage for stage in STAGES if stage != "ffa50"]  # what an author may play: one of fifty takes too long
 FINAL_MINUTES = 150  # a final runs longer: it proves who is stronger, the ranking only sorts
 PATIENCE = 6 if store.ALONE else 1  # times the wall limit: a container on an old Mac took over ten times as long as the league's machine
@@ -223,6 +224,12 @@ def cheapest(entries):
     the largest size only when nothing else is left."""
     order = lambda game: (game.spec["purpose"] == "league", STAGES[game.spec["stage"]]["seats"] >= LARGE, game.played())
     return min(entries, key=lambda entry: order(entry[0]))
+
+
+def waits(game, free):
+    """Whether a game of the largest size has to stand still for want of memory: it grows for hours, so it stops well before
+    the machine's guard ends anything (at 2.5 GB), and goes on only when there is plenty again."""
+    return STAGES[game.spec["stage"]]["seats"] >= LARGE and free < (GOES_ON_MB if game.frozen else STOPS_MB)
 
 
 def heights(relief):

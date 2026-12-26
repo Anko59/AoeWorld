@@ -133,6 +133,28 @@ def test_beside_a_game_server_league_games_freeze_and_go_on_later(monkeypatch):
     assert not one.frozen and dropped == [check, two]
 
 
+def test_a_game_of_fifty_stands_still_before_memory_gets_short(monkeypatch):
+    class Game:
+        def __init__(self, stage):
+            self.spec, self.frozen, self.played = {"id": stage, "purpose": "league", "stage": stage}, None, lambda: 60
+            self.freeze, self.thaw = lambda: setattr(self, "frozen", 1.0), lambda: setattr(self, "frozen", None)
+
+    room, dropped, free = service.Service.__new__(service.Service), [], [0]
+    big, small = Game("ffa50"), Game("ffa20")
+    room.games, room.drop, room.note = [(big, None), (small, None)], dropped.append, lambda text: None
+    room.guest, room.seen, room.looked = False, 0.0, 0.0
+    monkeypatch.setattr(service, "guest", lambda: False)
+    monkeypatch.setattr(service, "free_memory", lambda: free[0])
+    told = []
+    for free[0] in (4100, 3900, 4900, 5100):
+        room.width({"workers": 3, "beside": 2})
+        told.append(bool(big.frozen))
+    assert told == [False, True, True, False] and not small.frozen and not dropped
+    for free[0] in (3900, 2900):
+        room.width({"workers": 3, "beside": 2})
+    assert dropped == [big], "with so little left it goes, though there is a place for it"
+
+
 def test_a_pause_freezes_league_games_and_gives_them_up_only_for_memory(monkeypatch):
     class Work:
         def __init__(self, purpose, stage="ffa20", played=0):
