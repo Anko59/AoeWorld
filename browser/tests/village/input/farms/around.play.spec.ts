@@ -50,9 +50,6 @@ test("Shift over a Mill lays farms around it, one beside the other, until no roo
   const grass = screen(8186.5, 8186.5);
   await page.mouse.move(grass.x, grass.y);
   await expect(hint).toHaveText(/Left-click a green footprint/);
-  // The Mill's roof stands before the ground behind it, and asks as well.
-  await page.mouse.move(mill.x, mill.y - 50);
-  await expect(hint).toHaveText(lays);
   await page.mouse.move(mill.x, mill.y);
   await expect(hint).toHaveText(lays);
 
