@@ -88,3 +88,55 @@ async fn a_skipped_frame_keeps_saying_painted_only_while_the_picture_is_the_view
     assert!(!after_skip(&mut client, arrived), "the picture was dropped");
     client.canvas.remove();
 }
+
+#[wasm_bindgen_test]
+async fn building_hud_uses_the_camera_strips_and_keeps_remote_selection() {
+    let mut client = fixture(1.0).await;
+    client.canvas.set_width(1280);
+    client.camera.viewport[0] = 1280.;
+    let mut road = building(9, 100, 100);
+    road.kind = BuildingKind::Road;
+    let known = vec![
+        building(8, 98, 98),
+        road,
+        building(10, 800, 100),
+        building(11, 900, 100),
+    ];
+    super::super::super::replace_buildings(&mut client, known);
+    client.selected.building(EntityId(11));
+    client.selected.buildings = vec![EntityId(8), EntityId(11)];
+    let ids = |overview| {
+        client
+            .presentation
+            .hud_buildings(&client, 1., overview)
+            .map(|building| building.id.0)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(ids(false), [8, 9, 10, 11], "no index yet");
+    assert_eq!(ids(true), [8, 11]);
+    assert!(
+        client
+            .presentation
+            .building(&client.village.buildings, EntityId(9))
+            .is_some()
+    );
+    assert_eq!(ids(false), [8, 9, 11]);
+    assert_eq!(ids(true), [8, 11]);
+    // Higher IDs append without invalidating the index. In contrast an
+    // older building newly seen between two of them shifts their rows.
+    let mut more = client.village.buildings.clone();
+    more[0].hp -= 1;
+    more.push(building(15, 98, 97));
+    super::super::super::replace_buildings(&mut client, more.clone());
+    assert!(client.presentation.sites.get().is_some());
+    let visible: Vec<_> = client
+        .presentation
+        .hud_buildings(&client, 1., false)
+        .map(|building| building.id.0)
+        .collect();
+    assert_eq!(visible, [8, 9, 11, 15]);
+    more.insert(4, building(14, 99, 99));
+    super::super::super::replace_buildings(&mut client, more);
+    assert!(client.presentation.sites.get().is_none());
+    client.canvas.remove();
+}
