@@ -81,6 +81,41 @@ fn house(world: &mut GameWorld, player: PlayerId, x: i32, y: i32) -> EntityId {
 }
 
 #[test]
+fn crew_load_includes_other_sites_but_only_for_the_hiring_realm() {
+    let mut w = open_world();
+    let near = house(&mut w, OWNER, 50, 60);
+    let away = house(&mut w, OWNER, 160, 60);
+    let other = house(&mut w, PlayerId(1), 200, 60);
+    let mut assign = |player, x, building| {
+        let worker = w.spawn_villager(player, at(x, 58)).unwrap();
+        w.economy.builders.insert(
+            worker,
+            BuildTask {
+                building,
+                works_repair: false,
+                attempts: 0,
+                queue: Vec::new(),
+            },
+        );
+        worker
+    };
+    assign(OWNER, 51, near);
+    let loan = assign(OWNER, 161, away);
+    let helper = assign(OWNER, 162, away);
+    assign(PlayerId(1), 201, other);
+    w.economy
+        .dispatch
+        .lent
+        .insert(loan, (aoe_map::ResourceKind::Wood, WorkTarget::Node(7)));
+    assert_eq!(w.crew_load(&[near]), BTreeMap::from([(OWNER, (3, 1))]));
+    w.economy.builders.remove(&helper);
+    assert_eq!(
+        w.crew_load(&[other, near, away]),
+        BTreeMap::from([(OWNER, (2, 1)), (PlayerId(1), (1, 0))])
+    );
+}
+
+#[test]
 fn an_empty_roster_says_nothing_about_access_to_a_site() {
     let mut world = open_world();
     let id = house(&mut world, OWNER, 100, 100);

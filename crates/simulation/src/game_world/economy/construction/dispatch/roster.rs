@@ -171,15 +171,20 @@ impl GameWorld {
             || self.economy.builders.contains_key(&id)
             || self.economy.stewards.transfers.contains_key(&id)
             || self.economy.garrison_orders.contains_key(&id)
-            || self.steward_has_held_job(id)
             || self.office_danger_at(player, tile)
         {
+            return None;
+        }
+        // Confirming control checks the resident, the territory and the
+        // seat. The same confirmation serves all three job questions.
+        let steward = self.steward_controller(id);
+        let home = steward.and_then(|s| self.economy.steward_homes.get(&s));
+        if home.is_some_and(|h| h.holds_job(id)) {
             return None;
         }
         let gathering = self.economy.gatherers.contains_key(&id);
         let manual = self.economy.stewards.manual.contains(&id);
         let idle = !manual && u.task == UnitTask::Idle && !u.moving && !u.planning && !gathering;
-        let steward = self.steward_controller(id);
         let tier = match (idle, gathering, steward) {
             (true, ..) => Tier::Idle,
             (_, true, Some(_)) => Tier::Managed,
@@ -191,7 +196,7 @@ impl GameWorld {
         // has not adopted yet. The one loan is a villager the Steward found no
         // work for: it stays the Steward's meanwhile and returns to its job
         // pass, never to idle elsewhere.
-        let jobless = idle && self.steward_found_no_work(id);
+        let jobless = idle && home.is_some_and(|h| h.has_no_work_for(id));
         let works = (jobless && steward.is_some()) || !self.steward_claims(player, id, u.position);
         Some(Applicant {
             id,
