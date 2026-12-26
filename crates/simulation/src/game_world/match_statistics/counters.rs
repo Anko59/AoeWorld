@@ -229,6 +229,10 @@ impl GameWorld {
             self.governor_centres_funded(),
         );
         counters.insert(
+            "governor_outposts_funded".to_owned(),
+            self.governor_outposts_funded(),
+        );
+        counters.insert(
             "governor_vassals_garrisoned".to_owned(),
             self.governor_vassals_garrisoned(),
         );

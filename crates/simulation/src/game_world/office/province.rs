@@ -15,6 +15,8 @@ pub(super) struct Settlement {
     pub area: u32,
     pub resources: [u64; 4],
     pub centres: Vec<TileCoord>,
+    /// An actual province tile on each exposed chunk edge or irregular shore.
+    pub borders: Vec<TileCoord>,
 }
 
 /// One entry per atlas run. Do not expand an atlas into a tile-sized grid.
@@ -41,6 +43,7 @@ impl GameWorld {
             let mut cells: Vec<_> = province.runs.iter().map(|r| r.chunk as i32).collect();
             cells.sort_unstable();
             cells.dedup();
+            let borders = border_tiles(&province, chunks_across);
             let centre = |c| c * CHUNK_TILES + CHUNK_TILES / 2;
             let centres = cells
                 .into_iter()
@@ -53,6 +56,7 @@ impl GameWorld {
                     area: province.area,
                     resources: province.resources,
                     centres,
+                    borders,
                 },
             );
             crossings.insert(
@@ -137,4 +141,43 @@ impl Provinces {
         let run = runs[prior];
         (local < run.end).then_some(run.province)
     }
+}
+
+/// One pass over the atlas at installation. Partial chunks already have
+/// a boundary, so take a run endpoint on the province's side of it.
+fn border_tiles(province: &aoe_map::Province, across: i32) -> Vec<TileCoord> {
+    let n = CHUNK_TILES;
+    let mut cells = BTreeMap::new();
+    for run in &province.runs {
+        let c = run.chunk as i32;
+        let key = (c % across, c / across);
+        let edge = if run.start > 0 {
+            run.start
+        } else {
+            run.len - 1
+        };
+        cells
+            .entry(key)
+            .or_insert((run.len as i32 == n * n, i32::from(edge)));
+    }
+    let mut tiles = Vec::new();
+    for (&(cx, cy), &(full, edge)) in &cells {
+        let tile = |x, y| TileCoord::new(cx * n + x, cy * n + y);
+        if !full {
+            tiles.push(tile(edge % n, edge / n));
+            continue;
+        }
+        let mid = n / 2;
+        for (dx, dy, x, y) in [
+            (-1, 0, 0, mid),
+            (1, 0, n - 1, mid),
+            (0, -1, mid, 0),
+            (0, 1, mid, n - 1),
+        ] {
+            if !cells.contains_key(&(cx + dx, cy + dy)) {
+                tiles.push(tile(x, y));
+            }
+        }
+    }
+    tiles
 }

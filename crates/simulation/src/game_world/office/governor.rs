@@ -27,6 +27,8 @@ mod funds;
 mod site;
 #[path = "governor/status.rs"]
 mod status;
+#[path = "governor/watch.rs"]
+mod watch;
 pub use status::GovernorStatus;
 use status::distance;
 
@@ -121,6 +123,7 @@ impl Offices {
 #[derive(Clone, Copy)]
 enum GovernorAct {
     CentreFunded,
+    OutpostFunded,
     VassalGarrisoned,
     TrainingEnabled,
     TrainingStopped,
@@ -178,6 +181,11 @@ impl GameWorld {
     /// Town Center foundations Governors paid for and started (benchmark row).
     pub fn governor_centres_funded(&self) -> u64 {
         self.economy.offices.governor_acts[GovernorAct::CentreFunded as usize]
+    }
+
+    /// Outpost foundations Governors paid for and started (benchmark row).
+    pub fn governor_outposts_funded(&self) -> u64 {
+        self.economy.offices.governor_acts[GovernorAct::OutpostFunded as usize]
     }
 
     /// Vassals Governors sent into a Castle of their province (benchmark row).
@@ -424,6 +432,7 @@ impl GameWorld {
         plan.report.working = seats as u32;
         if matches!(goal, None | Some((GovernorGoal::Focus(_), _))) {
             self.expand_province(office, province, &sites, &mut plan);
+            self.watch_province(office, province, &sites, &mut plan);
         }
         plan.report.stock = self.player_economy(player).map(|p| p.stockpile);
         Some(plan)

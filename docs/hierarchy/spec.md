@@ -104,6 +104,16 @@ incoming manager counts against demand. If 25 villagers still lack a place, the 
 staffs standing Town Centers nearby. Explicit royal orders take precedence, even above target.
 The province card counts the entire province and names the eight nearest towns and one Castle.
 
+On its five-second visit the Governor ranks gaps in Steward coverage and tries clearings on known land.
+It checks the price of a town and its Steward together and sends an available villager who can reach the site.
+Automatic purchases leave funds for outstanding royal town, appointment, building, road and bridge orders
+and for army lines still awaiting a place in a queue. Foundations and queue entries are already paid for.
+
+**Provincial sight.** With fog on, the Governor posts lookouts at dark passes, road and bridge approaches,
+borders and then interior gaps. A site must be explored, even when its sight will extend the known frontier.
+The Governor sends a new worker if an unfinished Outpost loses its builder. Ordinary vision decides when the
+ground needs watching again. Roads, chunks and the pool of available workers are sampled in rotation.
+
 **Succession.** None automatic. A manager's death leaves its office vacant; its crew or subordinates keep their last
 orders, which makes killing commanders matter. The player trains a new holder, which takes the vacant office.
 

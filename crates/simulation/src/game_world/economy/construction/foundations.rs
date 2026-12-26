@@ -1,7 +1,7 @@
 //! Sparse, per-owner spatial index of unfinished buildings.
 use super::{EntityId, GameWorld, PlayerId, TileCoord, TileRect, distance_squared};
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, BinaryHeap};
+use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 struct Cell {
@@ -54,9 +54,21 @@ struct Node {
 pub(crate) struct Foundations {
     nodes: BTreeMap<(PlayerId, Cell), Node>,
     root: Option<Cell>,
+    /// Governors need only the Outposts still being built, even in a
+    /// mature realm with hundreds of completed lookouts.
+    posts: BTreeSet<(PlayerId, EntityId)>,
 }
 
 impl Foundations {
+    pub(in crate::game_world) fn outposts(
+        &self,
+        player: PlayerId,
+    ) -> impl Iterator<Item = EntityId> + '_ {
+        self.posts
+            .range((player, EntityId(0))..=(player, EntityId(u32::MAX)))
+            .map(|&(_, id)| id)
+    }
+
     fn insert(
         &mut self,
         config: aoe_core::WorldConfig,
@@ -169,6 +181,7 @@ impl GameWorld {
         rect: TileRect,
     ) {
         if rect.valid(self.config.width_tiles, self.config.height_tiles) {
+            self.economy.foundations.posts.remove(&(player, id));
             self.economy.foundations.remove(player, id, rect);
         }
     }
@@ -180,6 +193,14 @@ impl GameWorld {
         rect: TileRect,
     ) {
         if rect.valid(self.config.width_tiles, self.config.height_tiles) {
+            if self
+                .economy
+                .buildings
+                .get(&id)
+                .is_some_and(|b| b.kind == crate::BuildingKind::Outpost)
+            {
+                self.economy.foundations.posts.insert((player, id));
+            }
             self.economy
                 .foundations
                 .insert(self.config, player, id, rect);

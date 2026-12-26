@@ -312,6 +312,7 @@ mod acts;
 mod alerts;
 mod coverage;
 mod settlement;
+mod watch;
 
 #[test]
 fn the_office_goes_vacant_when_the_governor_leaves_and_stewards_keep_working() {

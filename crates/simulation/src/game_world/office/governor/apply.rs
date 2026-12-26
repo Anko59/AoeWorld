@@ -53,7 +53,11 @@ impl GameWorld {
                 {
                     self.economy
                         .offices
-                        .governor_acted(GovernorAct::CentreFunded);
+                        .governor_acted(if kind == BuildingKind::Outpost {
+                            GovernorAct::OutpostFunded
+                        } else {
+                            GovernorAct::CentreFunded
+                        });
                     // The site may lie too far from the owner's click to be found again: the
                     // order is done with the foundation, or the next visit would lay another.
                     if order {
