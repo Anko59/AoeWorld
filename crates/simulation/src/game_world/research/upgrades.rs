@@ -145,7 +145,7 @@ impl UnitKind {
     }
 }
 impl GameWorld {
-    fn upgrade_units(
+    pub(crate) fn upgrade_units(
         &mut self,
         player: PlayerId,
         from: UnitKind,

@@ -1,6 +1,6 @@
 //! DAT attack release frame multiplied by its graphic's cell duration.
 use crate::{GameWorld, UnitKind};
-use aoe_core::{EntityId, PlayerId, Tick};
+use aoe_core::{EntityId, Tick};
 
 pub const fn native_attack_windup_millis(kind: UnitKind) -> Option<u64> {
     Some(match kind {

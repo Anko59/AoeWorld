@@ -1,6 +1,6 @@
 use super::{
-    Age, BuildingKind, CivilisationRules, GameWorld, NativeUnitEffect, NativeUnitStat, PlayerId,
-    Stockpile, Tech, UnitCombat, UnitKind, imported,
+    Age, BuildingKind, CivilisationRules, GameWorld, NativeUnitEffect, PlayerId, Stockpile, Tech,
+    UnitCombat, UnitKind, imported,
 };
 use aoe_core::DiplomaticStance;
 use aoe_map::ResourceKind;
