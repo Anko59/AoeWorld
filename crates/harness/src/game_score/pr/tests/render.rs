@@ -355,13 +355,16 @@ fn the_total_of_another_game_is_not_the_cost_of_the_change() {
 fn the_instruction_note_says_the_slice_and_whether_a_count_repeats() {
     let with = |again: u64| {
         json!({"scenarios": [{"windows": [{"cost": {"counted": {
-            "slice_ticks": 20, "instructions": 1000, "per_tick": 50, "again": again
+            "slice_ticks": 20, "over_ticks": 210, "instructions": 1000, "per_tick": 50, "again": again
         }}}]}]})
     };
     assert!(rows::counted_note(None, None).contains("left no report"));
     assert!(rows::counted_note(None, Some(&json!({"scenarios": []}))).contains("no Valgrind"));
     let same = rows::counted_note(None, Some(&with(1000)));
-    assert!(same.contains("first 20 ticks"), "{same}");
+    assert!(
+        same.contains("20 ticks spread over the first 210"),
+        "{same}"
+    );
     assert!(
         same.contains("1 of 1 windows gave the same count"),
         "{same}"

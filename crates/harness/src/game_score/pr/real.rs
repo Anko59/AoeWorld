@@ -50,7 +50,7 @@ impl Real {
     }
 }
 
-/// Ticks counted by Callgrind from the start of every window (`game_score::counted`): about a
+/// Ticks counted by Callgrind in every window (`game_score::counted`): about a
 /// minute of Valgrind per counted window on a late game, the rest of the play at its slow pace.
 pub(super) const COUNT_SLICE: u64 = 20;
 

@@ -20,6 +20,9 @@ pub(crate) struct Night {
     pub(crate) units: u64,
     /// Instructions of all threads in one tick, as the game is played.
     pub(crate) per_tick: u64,
+    /// Ticks from the first counted one to the last. Counts over another span do not compare.
+    #[serde(default)]
+    pub(crate) over: u64,
 }
 
 impl Night {
@@ -38,7 +41,8 @@ impl Night {
     pub(super) fn dearer(&self, earlier: &[Self]) -> Option<String> {
         let mut same: Vec<&Self> = earlier
             .iter()
-            .filter(|night| night.list == self.list && night.run < self.run)
+            .filter(|night| night.list == self.list && night.over == self.over)
+            .filter(|night| night.run < self.run)
             .collect();
         same.sort_unstable_by_key(|night| Reverse(night.run));
         same.truncate(COMPARED);

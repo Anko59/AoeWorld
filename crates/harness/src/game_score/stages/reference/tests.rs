@@ -105,7 +105,22 @@ fn night(run: u64, list: &str, per_tick: u64) -> Night {
         sha: format!("sha{run}"),
         units: 179_432,
         per_tick,
+        over: 210,
     }
+}
+
+#[test]
+fn a_night_is_not_compared_with_nights_that_counted_over_another_span() {
+    let side_by_side = |run| Night {
+        over: 0,
+        ..night(run, "a", 100)
+    };
+    assert_eq!(
+        night(3, "a", 200).dearer(&[side_by_side(1), side_by_side(2)]),
+        None
+    );
+    let also_spread = [side_by_side(1), night(2, "a", 100)];
+    assert!(night(3, "a", 200).dearer(&also_spread).is_some());
 }
 
 #[test]
