@@ -69,8 +69,8 @@ carries the new place's name; the newest is always named, an older one where it 
 The change beside a number compares only the latest stretch between two such breaks:
 the middle of its last three games against the middle of its first three, with the
 place it holds for. After a move it says that the place is too new until the
-fourth. The first page's speed line and its list of the week follow the same
-rule. Plain names, units and themes stand in `plain.rs`; a tracked row without one shows its own label.
+fourth. Zeros and counts under 20 give no percent. The first page's list of the week
+multiplies the changes of all visits of four games or more. Plain names, units and themes stand in `plain.rs`; a tracked row without one shows its own label.
 
 ## The history
 

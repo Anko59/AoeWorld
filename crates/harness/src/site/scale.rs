@@ -22,6 +22,9 @@ const EDGE: usize = 3;
 /// Counts that are never larger than this say nothing in percent.
 const SMALL: f64 = 20.0;
 
+/// Fewer games than this on a new place say nothing about a change.
+pub(crate) const FEW: usize = 4;
+
 /// One measurement: when (seconds), on which place (its number), what.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Point {
@@ -69,12 +72,18 @@ fn solve(mut a: Vec<Vec<f64>>, mut b: Vec<f64>) -> Vec<f64> {
     (0..n).map(|i| b[i] / a[i][i]).collect()
 }
 
+/// Whether percents of these numbers mean something: no zero among them, and more
+/// than a handful when they are counts.
+fn telling(points: &[Point]) -> bool {
+    let whole = points.iter().all(|p| p.value.fract() == 0.0);
+    let most = points.iter().map(|p| p.value).fold(0.0, f64::max);
+    !points.is_empty() && points.iter().all(|p| p.value > 0.0) && (!whole || most >= SMALL)
+}
+
 /// The factor of each place of `points` (in time order). `None` when the
 /// numbers have no common scale: a zero among them, or only small counts.
 pub(crate) fn factors(points: &[Point]) -> Option<BTreeMap<usize, Factor>> {
-    let whole = points.iter().all(|p| p.value.fract() == 0.0);
-    let most = points.iter().map(|p| p.value).fold(0.0, f64::max);
-    if points.is_empty() || points.iter().any(|p| p.value <= 0.0) || (whole && most < SMALL) {
+    if !telling(points) {
         return None;
     }
     let mut visits: Vec<&[Point]> = points.chunk_by(|a, b| a.place == b.place).collect();
@@ -145,7 +154,8 @@ pub(crate) fn factors(points: &[Point]) -> Option<BTreeMap<usize, Factor>> {
 
 /// How a number moved inside the visits of `points`, which are in time order and
 /// carry their visit as the place: the middle of the last games of each visit
-/// against the middle of its first ones, over all visits. What happened from one
+/// against the middle of its first ones, over all visits. A visit of under [`FEW`]
+/// games, with a zero or with small counts only, is left out. What happened from one
 /// visit to the next is left out, since those games do not compare.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Moved {
@@ -163,7 +173,7 @@ pub(crate) fn moved(points: &[Point]) -> Option<Moved> {
         let edge = EDGE.min(visit.len() / 2);
         let middle = |games: &[Point]| median(games.iter().map(|p| p.value).collect());
         let (first, last) = (middle(&visit[..edge]), middle(&visit[visit.len() - edge..]));
-        if edge == 0 || first <= 0.0 {
+        if visit.len() < FEW || !telling(visit) {
             continue;
         }
         let all = found.get_or_insert(Moved {
@@ -300,13 +310,24 @@ mod tests {
             place,
             value,
         };
-        let games = [(0, 100.0), (0, 110.0), (1, 500.0), (1, 250.0), (2, 9000.0)];
-        let points: Vec<Point> = games.into_iter().enumerate().map(point).collect();
+        let line = |games: &[(usize, f64)]| -> Vec<Point> {
+            games.iter().copied().enumerate().map(point).collect()
+        };
+        let visit = |place, first, last| [first, first, last, last].map(|value| (place, value));
+        let mut games = visit(0, 100.0, 110.0).to_vec();
+        games.extend(visit(1, 500.0, 250.0));
+        games.extend([(2, 9000.0), (2, 90.0), (2, 90.0)]);
+        let points = line(&games);
         let found = moved(&points).unwrap();
         assert!(near(found.by, 0.55), "{found:?}");
         assert!(near(found.first, 100.0) && near(found.sum, -240.0));
-        // One game on a place says nothing about a change.
-        assert_eq!(moved(&points[4..]), None);
+        // Three games on a new place say nothing about a change.
+        assert_eq!(moved(&points[8..]), None);
+        // Neither does a handful, nor a count that ends at zero; the next visit still counts.
+        assert_eq!(moved(&line(&visit(0, 1.0, 2.0))), None);
+        let mut ended = visit(0, 30.0, 0.0).to_vec();
+        ended.extend(visit(1, 100.0, 300.0));
+        assert!(near(moved(&line(&ended)).unwrap().by, 3.0));
         assert_eq!(median(vec![3.0, 1.0]), 2.0);
     }
 }

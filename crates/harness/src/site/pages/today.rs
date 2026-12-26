@@ -12,7 +12,7 @@ use crate::{
         game::{self, number, text},
         look::{Graph, Run, SCALE_NOTE, Sheet, points, settings, visits},
         plain::plain,
-        scale::{self, Point as Placed},
+        scale::{self, FEW, Point as Placed},
         store::Row,
     },
 };
@@ -28,9 +28,6 @@ fn median(mut values: Vec<f64>) -> f64 {
     values.sort_by(f64::total_cmp);
     values.get(values.len() / 2).copied().unwrap_or(0.0)
 }
-
-/// Fewer games than this on a new place say nothing about a change.
-const FEW: usize = 4;
 
 /// How many steps the page shows, and how many pull requests of one stand open.
 const STEPS: usize = 5;
@@ -201,7 +198,9 @@ fn work_now(site: &Site, runs: &[Run], values: &[Option<f64>]) -> Option<String>
     let last = all.last()?.place;
     let mine: Vec<Placed> = all.into_iter().filter(|p| p.place == last).collect();
     let from = moment(&crate::ci_report::calendar::iso(mine[0].at), false);
-    let place = escape(place(runs.last()?)?);
+    // Of the last game that was counted: a newer one may be on another place already.
+    let counted = values.iter().rposition(Option::is_some)?;
+    let place = escape(place(&runs[counted])?);
     if mine.len() < FEW {
         return Some(format!(
             "The late game is on {place} since {from}, so the server's work does not compare with the days before"

@@ -118,6 +118,14 @@ test("a break names the new place and size, and few games give no percent", asyn
   expect(name?.width).toBeGreaterThan(120);
 });
 
+test("a handful gives no percent", async ({ page }) => {
+  const few = structuredClone(block);
+  few.graphs.work.l = [{ n: "Work", v: cost.map((_, n) => (n < 35 ? 1 : 2)) }];
+  await open(page, few);
+  await expect(page.locator(".now b")).toHaveText("2");
+  await expect(page.locator(".moved")).toHaveText("");
+});
+
 test("the keys and a touch show value, date, place and pull request", async ({
   page,
 }) => {

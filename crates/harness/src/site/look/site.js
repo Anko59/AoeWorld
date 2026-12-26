@@ -69,6 +69,9 @@ function moved(graph) {
   if (graph.q) return null;
   if (place && list.length < FEW && list.length < all.length) return { place, since: date(list[0].run.time) };
   if (list.length < 2) return null;
+  // Percents of a zero or of a handful say nothing (as `telling` in scale.rs).
+  const counts = list.map((point) => point.value);
+  if (place && (Math.min(...counts) <= 0 || (counts.every(Number.isInteger) && Math.max(...counts) < 20))) return null;
   const edge = Math.min(EDGE, list.length >> 1);
   const first = median(list.slice(0, edge).map((p) => p.value));
   const last = median(list.slice(-edge).map((p) => p.value));
