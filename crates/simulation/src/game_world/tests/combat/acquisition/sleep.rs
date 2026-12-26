@@ -29,6 +29,7 @@ fn pair_tick(on: &mut GameWorld, off: &mut GameWorld, tick: u32) {
 fn an_idle_army_without_threats_stops_visiting_its_units() {
     let (mut on, _) = quiet(true, 64);
     let (mut off, _) = quiet(false, 64);
+    let awake = on.retained_memory_bytes()["combat_wakes"];
     let mut visits = 0;
     for tick in 0..240 {
         pair_tick(&mut on, &mut off, tick);
@@ -36,8 +37,8 @@ fn an_idle_army_without_threats_stops_visiting_its_units() {
     }
     assert!(visits < 128, "quiet army made {visits} unit visits");
     assert_eq!(on.combat_stats().acquisition_slept, 64);
-    let sample = on.retained_memory_bytes();
-    assert!(sample["combat_wakes"] > off.retained_memory_bytes()["combat_wakes"]);
+    let asleep = on.retained_memory_bytes()["combat_wakes"];
+    assert!(asleep > awake, "64 sleepers: {awake} to {asleep} bytes");
     pair_tick(&mut on, &mut off, 240);
 }
 
