@@ -283,10 +283,11 @@ fn a_plain_move_group_passes_a_tower_unrefused_and_reports_its_hp_lost() {
     // The playtest number. At the merge base (6cad58df3) this pass cost 20 of
     // 800 hp, the group steering past the tower; riding, it costs 28 (+40%,
     // 1% of the group): a deviation from the plan's "within 10%", reported on
-    // #1780. Pinned (20 since the brake re-forms the block early, #2317) so any drift is seen.
+    // #1780. Pinned (12 since the men
+    // keep their places along the road, #2317) so any drift is seen.
     assert!(
-        (19..=27).contains(&lost),
-        "hp lost per tower pass: {lost} of {start}; 20 now, 28 at Task 3, 20 before it"
+        (8..=16).contains(&lost),
+        "hp lost per tower pass: {lost} of {start}; 12 now, 28 at Task 3, 20 before it"
     );
     assert_eq!(
         refusal(&w, "enemy_building"),

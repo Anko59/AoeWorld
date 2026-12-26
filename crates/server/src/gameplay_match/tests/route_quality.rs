@@ -131,9 +131,12 @@ fn planned_cost(
     from: TileCoord,
     to: TileCoord,
     budget: u32,
-    lookahead: bool,
+    (lookahead, whole): (bool, bool),
 ) -> Option<(u64, Vec<TileCoord>)> {
     let mut planner = RoutePlanner::new(from, to, aoe_map::MAX_ROUTE_PLANNER_WORK);
+    if whole {
+        planner.whole_road();
+    }
     let mut tiles: Vec<TileCoord> = Vec::new();
     for _ in 0..2_000_000 {
         if lookahead {
@@ -214,7 +217,7 @@ async fn routes_are_close_to_the_cheapest_path_on_the_real_map() {
     };
     let mut planner_ratios = Vec::new();
     let mut world_ratios = Vec::new();
-    let mut live_ratios = [Vec::new(), Vec::new(), Vec::new()];
+    let mut live_ratios = [Vec::new(), Vec::new(), Vec::new(), Vec::new()];
     let answers = aoe_map::PortalAnswers::default();
     let mut walked_ratios = [Vec::new(), Vec::new()];
     let humans = lines.next().is_none_or(|v| v.trim() != "none");
@@ -248,22 +251,27 @@ async fn routes_are_close_to_the_cheapest_path_on_the_real_map() {
                 continue;
             };
             let tick = 10 * tried as u64 + 10;
-            for (variant, march) in [(0, false), (1, true), (2, false)] {
+            for (variant, march) in [(0, false), (1, true), (2, false), (3, true)] {
                 let live = Live {
                     generator,
                     answers: &answers,
                     tick,
                     march,
                 };
-                if let Some((cost, _)) =
-                    planned_cost(&live, overlay, from, to, budget, variant == 2)
-                {
+                if let Some((cost, _)) = planned_cost(
+                    &live,
+                    overlay,
+                    from,
+                    to,
+                    budget,
+                    (variant == 2, variant == 3),
+                ) {
                     live_ratios[variant].push(cost as f64 / optimal as f64);
                 }
             }
             (
                 optimal,
-                planned_cost(generator, overlay, from, to, budget, false),
+                planned_cost(generator, overlay, from, to, budget, (false, false)),
             )
         };
         tried += 1;
@@ -376,6 +384,11 @@ async fn routes_are_close_to_the_cheapest_path_on_the_real_map() {
         &mut out,
     );
     summary("planned as march / optimal", &mut live_ratios[1], &mut out);
+    summary(
+        "planned as march, whole road first / optimal",
+        &mut live_ratios[3],
+        &mut out,
+    );
     summary(
         "planned with lookahead / optimal",
         &mut live_ratios[2],

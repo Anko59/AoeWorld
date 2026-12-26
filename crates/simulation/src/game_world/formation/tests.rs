@@ -31,15 +31,6 @@ fn a_member_never_jumps_to_a_far_leg_that_passes_beside_him() {
 }
 
 #[test]
-fn slot_shifts_cover_the_square_in_nearest_first_tie_order() {
-    let mut shifts = (-2..=2)
-        .flat_map(|x| (-2..=2).map(move |y| (x, y)))
-        .collect::<Vec<_>>();
-    shifts.sort_by_key(|&(x, y)| (x * x + y * y, x, y));
-    assert_eq!(shifts, slots::SLOT_SHIFTS);
-}
-
-#[test]
 fn a_detached_member_rejoining_without_displacement_wakes_acquisition() {
     let build = |sleep| {
         let mut w = GameWorld::new(WorldConfig::new(256, 256, aoe_core::Seed(1)).unwrap()).unwrap();

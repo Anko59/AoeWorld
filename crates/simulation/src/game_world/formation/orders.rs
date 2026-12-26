@@ -291,7 +291,7 @@ impl GameWorld {
         if !laid_out {
             self.layout_formation_leg(&ids, &mut group);
         }
-        self.project_members(&mut group);
+        self.join_road(&mut group);
         self.formations.insert(leader, group);
         self.install_formation_route(
             index,

@@ -3,6 +3,7 @@ use super::*;
 
 mod overflow;
 mod places;
+mod ranks;
 pub(super) use overflow::Grounds;
 
 /// Formation band from the unit's own stats, so every roster unit lands in
@@ -23,66 +24,47 @@ pub(super) fn class_of(stats: &UnitCombat) -> u8 {
 /// Melee units reach one tile.
 const MELEE_RANGE: u8 = 1;
 
-/// All shifts within two tiles, ordered by squared distance, then x and y.
-/// The first feasible slot wins even when the original ray was clipped.
-pub(super) const SLOT_SHIFTS: [(i32, i32); 25] = [
-    (0, 0),
-    (-1, 0),
-    (0, -1),
-    (0, 1),
-    (1, 0),
-    (-1, -1),
-    (-1, 1),
-    (1, -1),
-    (1, 1),
-    (-2, 0),
-    (0, -2),
-    (0, 2),
-    (2, 0),
-    (-2, -1),
-    (-2, 1),
-    (-1, -2),
-    (-1, 2),
-    (1, -2),
-    (1, 2),
-    (2, -1),
-    (2, 1),
-    (-2, -2),
-    (-2, 2),
-    (2, -2),
-    (2, 2),
-];
+/// How much slower than the march a man shifts inside his army while it forms
+/// its ranks or the files of a narrow place. Slower, those who change places
+/// stay inside each other for longer: at a quarter of the march 99 of 200 were
+/// at once, at half of it 84.
+pub(super) const FORM: i64 = 2;
+
+/// Where a man is on his way from `start` to `end` when the army has marched
+/// `forming` of the `distance` over which it forms. Everybody shifts at the
+/// same pace, faster only where the way is short. If all arrived together
+/// instead, ranks that change places would all cross the middle at once.
+fn shifted(start: WorldPosition, end: WorldPosition, forming: i64, distance: i64) -> WorldPosition {
+    if forming >= distance {
+        return end;
+    }
+    let shift = path::distance(start, end).max(1);
+    let gone = (forming / FORM).max(shift * forming / distance).min(shift);
+    let blend = |a: i32, b: i32| (i64::from(a) + i64::from(b - a) * gone / shift) as i32;
+    WorldPosition::new(blend(start.x, end.x), blend(start.y, end.y))
+}
 
 impl Group {
-    /// The offset from the anchor that steering aims `member` at now: its
-    /// file slot when packed, blended from where it stood while forming.
+    /// The offset from the anchor that steering aims `member` at now: on his
+    /// way from where he stood to his file when packed, else to his rank.
     pub(super) fn slot_offset(&self, member: &Member) -> WorldPosition {
-        let forming = (self.progress - self.form_start).clamp(0, self.form_distance);
-        let blend = |start: i32, end: i32| {
-            if self.form_distance == 0 {
-                end
-            } else {
-                (i64::from(start) + i64::from(end - start) * forming / self.form_distance) as i32
-            }
-        };
-        let count = self.members.len();
-        let end = if self.packing_files < count {
-            let packed = packed(member.rank, count, self.packing_files, self.narrow_gap);
-            if !self.long_files {
-                return packed;
-            }
-            packed
+        let packed = self.packing_files < self.members.len();
+        let end = if packed {
+            self.file_slot(member.rank)
         } else {
             member.offset
         };
-        WorldPosition::new(
-            blend(member.start_offset.x, end.x),
-            blend(member.start_offset.y, end.y),
-        )
+        if packed && !self.long_files {
+            return end;
+        }
+        let forming = (self.progress - self.form_start).clamp(0, self.form_distance);
+        shifted(member.start_offset, end, forming, self.form_distance)
     }
 
-    pub(super) fn tight_destination(&self) -> bool {
-        self.slots_tight
+    /// The place of `rank` in the files of a narrow place.
+    pub(super) fn file_slot(&self, rank: usize) -> WorldPosition {
+        let slot = packed(rank, self.members.len(), self.packing_files, self.gap);
+        WorldPosition::new(slot.x, slot.y - self.column_back)
     }
 
     /// Members always stay in canonical id order. Dense armies need one
@@ -99,9 +81,21 @@ impl Group {
             .ok()
     }
 
+    /// The way over which the ranks form: `FORM` times the farthest
+    /// shift, and at most half of the way to the goal.
+    pub(super) fn forming_distance(&self) -> i64 {
+        let shifts = self
+            .members
+            .iter()
+            .map(|member| path::distance(member.start_offset, member.offset) * FORM);
+        let half = path::distance(self.anchor, self.destination) / 2;
+        shifts.max().unwrap_or(0).min(half)
+    }
+
     pub(super) fn forget_departures(&mut self) {
         self.long_files &= self.members.len() > 32;
         self.packing_files = self.members.len();
+        self.column_back = 0;
         let mut order = (0..self.members.len()).collect::<Vec<_>>();
         order.sort_unstable_by_key(|&at| {
             let member = &self.members[at];
@@ -114,11 +108,6 @@ impl Group {
         for (rank, at) in order.into_iter().enumerate() {
             self.members[at].rank = rank;
         }
-        let left = self.members.iter().map(|m| m.offset.x).min().unwrap_or(0);
-        self.slots_tight = self
-            .members
-            .iter()
-            .any(|m| m.offset.x > left && m.offset.x - left < self.gap - 2);
     }
 }
 
@@ -140,24 +129,27 @@ pub(super) fn start_offset(
     )
 }
 
+/// The least way from one row to the next in a narrow place. The files stand as
+/// close as in the block, so there are more of them, but a column with rows as
+/// tight as that has no room to stop and its men walk into each other.
+const COLUMN_ROW: i32 = 640;
+
+pub(super) fn row_gap(gap: i32) -> i32 {
+    gap.max(COLUMN_ROW)
+}
+
 pub(super) fn packed(rank: usize, count: usize, files: usize, gap: i32) -> WorldPosition {
     let rows = count.div_ceil(files.max(1));
     let file = rank / rows;
     let row = rank % rows;
     WorldPosition::new(
         (2 * file as i32 - (files as i32 - 1)) * gap / 2,
-        ((rows as i32 - 1) - 2 * row as i32) * gap / 2,
+        ((rows as i32 - 1) - 2 * row as i32) * row_gap(gap) / 2,
     )
 }
 
 impl GameWorld {
     pub(super) fn formation_layout_clear(&self, group: &Group, heading: WorldPosition) -> bool {
-        // A destination already laid out in tight files still needs the
-        // original packing phase: its forming blend can be wider than those
-        // final offsets, even when the offsets themselves fit the passage.
-        if group.tight_destination() {
-            return false;
-        }
         let rotation = layout::Rotation::new(heading);
         let mut cursor = group.path_cursor;
         let look = 8 * 1024 + i64::from(group.half_width);
@@ -190,206 +182,41 @@ impl GameWorld {
             })
     }
 
-    /// Each member's place along the group's path, from where it stands.
-    /// `start_offset.y` is its distance along the heading from the anchor.
-    pub(super) fn project_members(&self, group: &mut Group) {
-        for at in 0..group.members.len() {
-            self.project_member(group, at);
-        }
-    }
-
-    pub(super) fn project_member(&self, group: &mut Group, at: usize) {
-        let member = &mut group.members[at];
-        let position = self.units[self.lookup[&member.id]].state.position;
-        let along = i64::from(member.start_offset.y);
-        member.cursor = group.path.cursor_at(group.progress + along);
-        member.progress = group.path.project(position, &mut member.cursor);
-        member.detour_progress = member.progress;
-    }
-
     pub(super) fn assign_group_slots(&self, group: &mut Group) {
         self.layout_group_slots(group);
-        self.project_members(group);
-    }
-
-    /// Against an owned building the front rank can often stand on the
-    /// marker. Keep the line across the courtyard instead of stretching
-    /// narrow files all the way back through the base.
-    fn align_muster_front(
-        &self,
-        group: &Group,
-        slots: &mut [WorldPosition],
-        largest: UnitKind,
-    ) -> bool {
-        let owner = self.units[self.lookup[&group.members[0].id]].state.player;
-        let tile = group.destination.tile_floor();
-        if !group.attack_move
-            || !crate::game_world::economy::placement::perimeter(TileRect::from_xywh(
-                tile.x, tile.y, 1, 1,
-            ))
-            .into_iter()
-            .any(|t| self.muster_site(owner, t).is_some())
-        {
-            return false;
-        }
-        let front = slots.iter().map(|p| p.y).max().unwrap_or(0);
-        if !slots.iter().all(|p| {
-            let offset = WorldPosition::new(p.x, p.y - front);
-            let at = layout::oriented(group.destination, offset, group.heading);
-            self.static_clearance(largest, at.tile_floor()) > 0
-                && self.body_position_clear(largest, at)
-        }) {
-            return false;
-        }
-        for slot in slots {
-            slot.y -= front;
-        }
-        true
+        self.join_road(group);
     }
 
     pub(super) fn layout_group_slots(&self, group: &mut Group) {
         group.long_files = false;
-        let count = group.members.len();
-        let mut slots = layout::slots(group.form, count)
-            .into_iter()
-            .map(|p| WorldPosition::new(p.x * group.gap / 1040, p.y * group.gap / 1040))
-            .collect::<Vec<_>>();
-        let clearance = self.static_clearance(UnitKind::Militia, group.destination.tile_floor());
-        let half_width = slots.iter().map(|p| p.x.abs()).max().unwrap_or(0) + group.gap / 2;
-        let largest = group
-            .members
-            .iter()
-            .map(|m| self.units[self.lookup[&m.id]].state.kind)
-            .max_by_key(|kind| kind.collision_radius())
-            .unwrap_or(UnitKind::Militia);
-        let files = (i32::from(clearance) * 1024 / group.narrow_gap).max(1) as usize;
-        // Files longer than four fronts of the ordinary block are no shape
-        // but a thread across the country: a large army keeps its block, and
-        // members without open ground there stand around it.
-        let threads = count > 64 * files * files;
-        // Circular clearance also sees obstacles ahead/behind (including the
-        // map edge). Keep the full, passable destination block in that case:
-        // tight marching files leave no room to pass an already arrived row.
-        if clearance < 15
-            && i32::from(clearance) * 512 < half_width
-            && slots.iter().any(|&offset| {
-                !self.body_position_clear(
-                    largest,
-                    layout::oriented(group.destination, offset, group.heading),
-                )
-            })
-            && !self.align_muster_front(group, &mut slots, largest)
-            && !threads
-        {
-            slots = (0..count)
-                .map(|rank| packed(rank, count, files, group.narrow_gap))
-                .collect();
-            // Rows past an obstacle ahead of the goal (a forest edge) would
-            // collapse onto the goal tile: move the block back, a row at a
-            // time, until every row ahead of the goal stands on open ground.
-            let ahead = slots.iter().map(|p| p.y).max().unwrap_or(0);
-            let mut back = 0;
-            while back < ahead
-                && slots.iter().any(|&offset| {
-                    let offset = WorldPosition::new(offset.x, offset.y - back);
-                    offset.y > 0
-                        && !self.body_position_clear(
-                            largest,
-                            layout::oriented(group.destination, offset, group.heading),
-                        )
-                })
-            {
-                back += group.narrow_gap;
-            }
-            for slot in &mut slots {
-                slot.y -= back;
-            }
-            slots.sort_unstable_by_key(|p| (std::cmp::Reverse(p.y), p.x));
-        }
-        let bands = group
-            .members
-            .iter()
-            .map(|m| class_of(&self.unit_state_stats(&self.units[self.lookup[&m.id]].state)))
-            .collect::<Vec<_>>();
-        let assignments = {
-            let mut members = (0..count).collect::<Vec<_>>();
-            members.sort_unstable_by_key(|&at| {
-                let member = &group.members[at];
-                let unit = self.units[self.lookup[&member.id]].state;
-                let x = i128::from(group.heading.x);
-                let y = i128::from(group.heading.y);
-                (
-                    bands[at],
-                    x * i128::from(unit.position.y) - y * i128::from(unit.position.x),
-                    std::cmp::Reverse(
-                        x * i128::from(unit.position.x) + y * i128::from(unit.position.y),
-                    ),
-                    member.id,
-                )
-            });
+        let who = (0..group.members.len()).collect::<Vec<_>>();
+        let largest = self.widest_kind(group.members.iter().map(|m| &m.id));
+        let (given, mut grounds) = (places::Given::new(), Grounds::default());
+        let ground = overflow::Overflow::new(largest, group.destination.tile_floor());
+        let slots = if group.form == Formation::Line {
+            self.thin_files(group)
+                .unwrap_or_else(|| self.dense_ranks(group, &who, &given, &ground, &mut grounds))
+        } else {
+            let mut slots = layout::slots(group.form, who.len())
+                .into_iter()
+                .map(|p| WorldPosition::new(p.x * group.gap / 1040, p.y * group.gap / 1040))
+                .map(|offset| (offset, false))
+                .collect::<Vec<_>>();
             if group.form == Formation::Box {
-                slots.sort_unstable_by_key(|p| {
-                    (
-                        std::cmp::Reverse(p.x.abs().max(p.y.abs())),
-                        std::cmp::Reverse(p.y),
-                        p.x,
-                    )
+                slots.sort_unstable_by_key(|(p, _)| {
+                    let ring = p.x.abs().max(p.y.abs());
+                    (std::cmp::Reverse(ring), std::cmp::Reverse(p.y), p.x)
                 });
             } else {
-                slots.sort_unstable_by_key(|p| (std::cmp::Reverse(p.y), p.x));
+                slots.sort_unstable_by_key(|(p, _)| (std::cmp::Reverse(p.y), p.x));
             }
-            // Allocate class bands first, then lateral files. Preserve facing
-            // order inside each file so a late member never has to pass a teammate
-            // that already occupies its destination. This replaces arrival swaps.
-            let mut assignments = Vec::with_capacity(count);
-            let mut start = 0;
-            while start < count {
-                let role = bands[members[start]];
-                let mut end = start + 1;
-                while end < count && bands[members[end]] == role {
-                    end += 1;
-                }
-                slots[start..end]
-                    .sort_unstable_by_key(|point| (point.x, std::cmp::Reverse(point.y)));
-                let mut file = start;
-                while file < end {
-                    let mut next = file + 1;
-                    while next < end && slots[next].x == slots[file].x {
-                        next += 1;
-                    }
-                    members[file..next].sort_unstable_by_key(|&at| {
-                        let unit = self.units[self.lookup[&group.members[at].id]].state;
-                        (
-                            std::cmp::Reverse(
-                                i128::from(group.heading.x) * i128::from(unit.position.x)
-                                    + i128::from(group.heading.y) * i128::from(unit.position.y),
-                            ),
-                            unit.id,
-                        )
-                    });
-                    assignments.extend(
-                        members[file..next]
-                            .iter()
-                            .copied()
-                            .zip(slots[file..next].iter().copied()),
-                    );
-                    file = next;
-                }
-                start = end;
-            }
-            assignments
+            slots
         };
-        let (given, mut grounds) = (places::Given::new(), Grounds::default());
-        self.give_places(group, assignments, largest, given, &mut grounds);
+        let assignments = self.assign_slots(group, who, slots);
+        self.give_places(group, assignments, ground, given, &mut grounds);
         group.forget_departures();
         group.form_start = group.progress;
-        group.form_distance = group
-            .members
-            .iter()
-            .map(|member| path::distance(member.start_offset, member.offset) * 4)
-            .max()
-            .unwrap_or(0)
-            .min(path::distance(group.anchor, group.destination) / 2);
+        group.form_distance = group.forming_distance();
         group.half_width = group
             .members
             .iter()
@@ -397,6 +224,59 @@ impl GameWorld {
             .max()
             .unwrap_or(0)
             + group.gap / 2;
+    }
+
+    /// Hands `slots`, in the order of the bands, to the members `who`: class
+    /// bands first, then lateral files. Facing order is kept inside each file,
+    /// so a late member never has to pass a comrade who already stands.
+    fn assign_slots(
+        &self,
+        group: &Group,
+        mut who: Vec<usize>,
+        mut slots: Vec<ranks::Slot>,
+    ) -> Vec<(usize, ranks::Slot)> {
+        let (x, y) = (i128::from(group.heading.x), i128::from(group.heading.y));
+        let count = who.len();
+        let bands = group
+            .members
+            .iter()
+            .map(|member| self.band_of(member))
+            .collect::<Vec<_>>();
+        let ahead = |at: usize| {
+            let p = self.units[self.lookup[&group.members[at].id]]
+                .state
+                .position;
+            std::cmp::Reverse(x * i128::from(p.x) + y * i128::from(p.y))
+        };
+        who.sort_unstable_by_key(|&at| {
+            let id = group.members[at].id;
+            let p = self.units[self.lookup[&id]].state.position;
+            let across = x * i128::from(p.y) - y * i128::from(p.x);
+            (bands[at], across, ahead(at), id)
+        });
+        let mut assignments = Vec::with_capacity(count);
+        let mut start = 0;
+        while start < count {
+            let role = bands[who[start]];
+            let mut end = start + 1;
+            while end < count && bands[who[end]] == role {
+                end += 1;
+            }
+            slots[start..end].sort_unstable_by_key(|(p, _)| (p.x, std::cmp::Reverse(p.y)));
+            let mut file = start;
+            while file < end {
+                let mut next = file + 1;
+                while next < end && slots[next].0.x == slots[file].0.x {
+                    next += 1;
+                }
+                who[file..next].sort_unstable_by_key(|&at| (ahead(at), group.members[at].id));
+                let men = who[file..next].iter().copied();
+                assignments.extend(men.zip(slots[file..next].iter().copied()));
+                file = next;
+            }
+            start = end;
+        }
+        assignments
     }
 }
 
@@ -433,6 +313,36 @@ impl GameWorld {
 #[cfg(test)]
 mod band_tests {
     use super::*;
+
+    #[test]
+    fn ranks_that_change_places_do_not_all_cross_at_once() {
+        // Ten ranks a tile apart turn about and close up to half a tile.
+        let ranks = (0..10).map(|n| {
+            let at = 2 * n - 9;
+            (
+                WorldPosition::new(0, 512 * at),
+                WorldPosition::new(0, -256 * at),
+            )
+        });
+        let ranks = ranks.collect::<Vec<_>>();
+        let farthest = 9 * 768;
+        let distance = farthest * FORM;
+        for forming in (0..=distance).step_by(256) {
+            let at = |&(start, end)| shifted(start, end, forming, distance).y;
+            let middle = ranks.iter().map(at).filter(|y| y.abs() < 200).count();
+            assert!(
+                middle <= 2,
+                "{middle} of 10 ranks in the middle at {forming}"
+            );
+        }
+        let (start, end) = ranks[9];
+        assert_eq!(shifted(start, end, distance, distance), end);
+        assert_eq!(shifted(start, end, 0, distance), start);
+        // On a short way everybody is still in his place at its end.
+        let near = shifted(start, end, 999, 1_000);
+        assert!((near.y - end.y).abs() < 10, "{near:?}");
+        assert_eq!(shifted(start, end, 0, 0), end);
+    }
     use crate::game_world::combat::UNIT_COMBAT;
 
     fn stats(kind: UnitKind) -> UnitCombat {

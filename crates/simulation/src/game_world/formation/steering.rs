@@ -10,8 +10,10 @@ mod contact;
 mod doze;
 mod group_ride;
 mod landing;
+mod lane;
 mod parking;
 mod ride;
+pub(super) mod road;
 mod room;
 mod speed;
 mod stride;
@@ -23,12 +25,6 @@ pub(crate) use ride::Rides;
 const HOLD: i64 = 2 * 1024;
 
 impl GameWorld {
-    /// Group members proposed a step since the world began.
-    pub(crate) fn members_steered(&self) -> u64 {
-        self.agenda
-            .visited(crate::game_world::agenda::Phase::Member)
-    }
-
     #[inline(never)] // a symbol of its own for the Callgrind stage counters
     pub(crate) fn advance_formations(
         &mut self,
@@ -248,6 +244,7 @@ impl GameWorld {
         let final_heading = WorldPosition::new(end.x - before.x, end.y - before.y);
         let final_length = path::distance(before, end).max(1);
         let static_area = group.static_area;
+        let frame = road::Frame::new(group, rotation);
         for at in 0..group.members.len() {
             let offset = group.slot_offset(&group.members[at]);
             let member = &mut group.members[at];
@@ -315,20 +312,32 @@ impl GameWorld {
             // Every tile-centre edge admits this fixed inset lane. Keeping
             // its width fixed avoids steering across the bank on every change
             // of the circular clearance sample along a staircase route.
+            let mut own_lane = false;
             let lane_x = if self.near_deck(unit.position) || self.near_deck(point) {
                 // A single-lane deck has no lateral passing lane. At a bend,
                 // a smoothed normal can otherwise push an edge slot off it.
                 0
             } else if member.following_corridor {
                 let lateral = (512 - unit.kind.terrain_radius() - 2).max(0);
-                offset.x.clamp(-lateral, lateral)
+                let lane = if member.blocked < 16 {
+                    self.free_lane(unit.kind, point, next_rotation, offset.x)
+                } else {
+                    0
+                };
+                own_lane = lane.abs() > lateral;
+                if own_lane {
+                    lane
+                } else {
+                    offset.x.clamp(-lateral, lateral)
+                }
             } else {
                 offset.x
             };
             member.center = next_rotation.oriented(point, WorldPosition::new(lane_x, 0));
             // A body beside its lane cannot enter a one-lane deck diagonally:
             // before such a narrowing it first steps sideways onto the lane.
-            if (files < count || member.following_corridor)
+            if !own_lane
+                && (files < count || member.following_corridor)
                 && (self.static_clearance(unit.kind, member.center.tile_floor()) <= 1
                     || self.static_clearance(unit.kind, unit.position.tile_floor()) <= 1)
             {
@@ -352,7 +361,7 @@ impl GameWorld {
                 && member.following_corridor
                 && end == group.destination
                 && member.progress >= group.path.end() + goal_along.min(0) - 1024;
-            let ideal = rotation.oriented(group.anchor, offset);
+            let ideal = frame.place(&group.path, offset, member.cursor);
             // A faster member can already be ahead when the corridor opens.
             // Release it too: below we remove the backward component and let
             // the rank catch up while it spreads sideways.
@@ -442,13 +451,16 @@ impl GameWorld {
             {
                 // Keep advancing while forming; an ahead member may move
                 // laterally but never walks back just to assemble its row.
-                let (x, y) = (i64::from(heading.x), i64::from(heading.y));
+                let (x, y) = (i64::from(next_heading.x), i64::from(next_heading.y));
                 let length = (x * x + y * y).max(1);
                 let dot = i64::from(member.target.x - unit.position.x) * x
                     + i64::from(member.target.y - unit.position.y) * y;
                 if dot < 0 && files == count {
                     member.target.x -= (x * dot / length) as i32;
                     member.target.y -= (y * dot / length) as i32;
+                }
+                if stretching && member.target_progress <= member.progress {
+                    member.fall_back(&group.path, unit.position);
                 }
                 if path::distance(member.target, unit.position) <= 1 {
                     // A long column leaves room for its following rows while
@@ -481,17 +493,5 @@ impl GameWorld {
                 member.target = held;
             }
         }
-    }
-
-    /// The first half tile of a straight step from `from` towards `to`.
-    fn half_step_clear(&self, kind: UnitKind, from: WorldPosition, to: WorldPosition) -> bool {
-        let length = path::distance(from, to).max(1);
-        let step = length.min(512);
-        let next = WorldPosition::new(
-            from.x + (i64::from(to.x - from.x) * step / length) as i32,
-            from.y + (i64::from(to.y - from.y) * step / length) as i32,
-        );
-        self.unit_position_step_clear(kind, from, next)
-            .unwrap_or(false)
     }
 }

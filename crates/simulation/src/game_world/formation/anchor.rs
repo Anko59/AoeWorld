@@ -238,25 +238,11 @@ impl GameWorld {
         if group.direct || group.attack_move {
             return 0;
         }
-        if group.tight_destination() {
-            // Files that end inside a passage cannot reorder there: hold the
-            // whole reserve until every member is within half a tile.
-            let loose = group.members.iter().any(|member| {
-                self.group_work.members(1);
-                !(member.arrived || member.detached || member.blocked >= 240)
-                    && path::squared(
-                        member.ideal,
-                        self.units[self.lookup[&member.id]].state.position,
-                    ) > 512_i64.pow(2)
-            });
-            return if loose { 8 } else { 0 };
-        }
         let remaining = group.path.end() - group.progress;
         let arriving = group.path.points.last() == Some(&group.destination)
             && remaining <= i64::from(group.half_width) + 8 * 1024;
         let count = group.members.len();
         let packed = group.packing_files < count;
-        let forming = (group.progress - group.form_start).clamp(0, group.form_distance);
         let mut trailing = Vec::with_capacity(count);
         for member in &group.members {
             self.group_work.members(1);
@@ -264,14 +250,9 @@ impl GameWorld {
                 continue;
             }
             let along = if packed {
-                i64::from(
-                    slots::packed(member.rank, count, group.packing_files, group.narrow_gap).y,
-                )
-            } else if group.form_distance == 0 {
-                i64::from(member.offset.y)
+                i64::from(group.file_slot(member.rank).y)
             } else {
-                let (start, end) = (i64::from(member.start_offset.y), i64::from(member.offset.y));
-                start + (end - start) * forming / group.form_distance
+                i64::from(group.slot_offset(member).y)
             };
             let mut behind = group.progress + along - member.progress;
             if arriving {
@@ -316,7 +297,6 @@ impl GameWorld {
             .copied()
             .unwrap_or(order.waypoint);
         if !(front_near_end || path::distance(anchor, end) < PREFETCH_DISTANCE)
-            || path::distance(order.origin, order.destination) < 30 * 1024
             || self.units[index].route.len() >= 64
             || !self.units[index]
                 .planner
@@ -347,11 +327,16 @@ impl GameWorld {
             || group.path.points.last()
                 != Some(self.units[index].route.back().unwrap_or(&order.waypoint))
         {
+            // The first stretch, or one after the army stood without a road.
+            let new_road = group.path.end() <= group.progress || group.progress == group.form_start;
             group.path.continue_from(
                 group.progress,
                 group.anchor,
                 std::iter::once(order.waypoint).chain(self.units[index].route.iter().copied()),
             );
+            if new_road {
+                self.join_road(group);
+            }
         }
         group.path.point(group.progress, &mut group.path_cursor);
     }

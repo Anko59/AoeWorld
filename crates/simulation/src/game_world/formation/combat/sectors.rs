@@ -149,6 +149,7 @@ impl GameWorld {
         let mut out = Sector::default();
         let mut picks = BTreeMap::<(i32, i32, bool), Option<EntityId>>::new();
         let mut buildings = BuildingContacts::new();
+        let mut begun = None;
         let mut refusals = Refusals::default();
         let mut seen = Vec::new();
         for &place in soldiers {
@@ -189,7 +190,7 @@ impl GameWorld {
                 target = self.first_contact(
                     army,
                     looker,
-                    (units, &mut buildings),
+                    (units, &mut buildings, &mut begun),
                     &mut refusals,
                     &mut seen,
                 );
@@ -220,7 +221,11 @@ impl GameWorld {
         &self,
         army: &Lookout,
         looker: &Looker,
-        (units, buildings): (&Sightings, &mut BuildingContacts),
+        (units, buildings, begun): (
+            &Sightings,
+            &mut BuildingContacts,
+            &mut Option<Vec<EntityId>>,
+        ),
         refusals: &mut Refusals,
         seen: &mut Vec<(bool, i64, EntityId)>,
     ) -> Option<EntityId> {
@@ -261,7 +266,56 @@ impl GameWorld {
                     .map(|d| (obstacle, d, enemy))
             }));
         }
-        self.reachable_group_contact(refusals, looker.id, seen)
+        // Men who come out of a gap abreast each have another house nearest.
+        // They break one together and march on, instead of two at half the
+        // pace. A comrade's house is known also to him who cannot see it.
+        let begun = begun.get_or_insert_with(|| self.houses_begun(army.player, looker.tile));
+        let mut together = if seen.is_empty() {
+            Vec::new()
+        } else {
+            begun
+                .iter()
+                .filter_map(|&house| {
+                    let goal = Goal::Building(self.building(house)?.footprint);
+                    Some((false, goal.distance_squared(unit.position), house))
+                })
+                .collect()
+        };
+        let target = self
+            .reachable_group_contact(refusals, looker.id, &mut together)
+            .or_else(|| self.reachable_group_contact(refusals, looker.id, seen))?;
+        let house = self.building(target);
+        if house.is_some_and(|b| !b.kind.is_obstacle_target()) && !begun.contains(&target) {
+            begun.push(target);
+        }
+        Some(target)
+    }
+
+    /// The buildings which soldiers of `player` in and around the sector of
+    /// `tile` attack already.
+    fn houses_begun(&self, player: PlayerId, tile: TileCoord) -> Vec<EntityId> {
+        let corner = |v: i32| (v.div_euclid(SECTOR_TILES) - 1) * SECTOR_TILES;
+        let side = 3 * SECTOR_TILES;
+        let area = TileRect::from_xywh(corner(tile.x), corner(tile.y), side, side)
+            .clamp(self.config.width_tiles, self.config.height_tiles);
+        let mut begun = Vec::new();
+        for chunk in look_chunks(area, SPATIAL_CHUNK_TILES) {
+            for &id in self.chunks.get(&chunk).into_iter().flatten() {
+                if self.lookup.bucket_owner(id) != player {
+                    continue;
+                }
+                let unit = &self.units[self.lookup[&id]].state;
+                if let Some(target) = unit.attack_target
+                    && let Some(house) = self.building(target)
+                    && !house.kind.is_obstacle_target()
+                    && area.contains(unit.position.tile_floor())
+                    && !begun.contains(&target)
+                {
+                    begun.push(target);
+                }
+            }
+        }
+        begun
     }
 
     /// The enemy units he sees; only his own attackers when `answering`: on a

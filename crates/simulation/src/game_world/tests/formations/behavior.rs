@@ -234,7 +234,8 @@ fn large_bodies_finish_a_diagonal_formation_without_rounding_into_each_other() {
         }
         let a = w.unit(ids[0]).unwrap().position;
         let b = w.unit(ids[1]).unwrap().position;
-        assert!(i64::from(a.x - b.x).pow(2) + i64::from(a.y - b.y).pow(2) >= 1024_i64.pow(2));
+        let apart = i64::from(2 * UnitKind::Mangonel.collision_radius());
+        assert!(i64::from(a.x - b.x).pow(2) + i64::from(a.y - b.y).pow(2) >= apart.pow(2));
     }
     for id in ids {
         assert_eq!(w.unit(id).unwrap().position, w.formation_slot(id).unwrap());

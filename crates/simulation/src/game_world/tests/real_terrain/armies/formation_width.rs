@@ -126,7 +126,8 @@ fn a_block_keeps_its_shape_through_open_woods() {
         open.ticks
     );
     let mean = open.width / f64::from(open.ticks);
-    assert!(mean >= 15.0, "a Line 120 strong was {mean:.1} tiles wide");
+    // Dense ranks four times as wide as deep: 22 files half a tile apart.
+    assert!(mean >= 10.0, "a Line 120 strong was {mean:.1} tiles wide");
 }
 
 /// A wall that matters can be thinner than the room samples are far apart: a
