@@ -108,6 +108,38 @@ fn exhausted_workers_choose_from_the_used_dropoff_for_wood_gold_and_stone() {
 }
 
 #[test]
+fn an_unseen_cutter_reserves_the_next_tree_without_a_separate_commute() {
+    let (mut w, old) = cleared_work_area(ResourceKind::Wood);
+    let at = |dx| TileCoord::new(old.tile.x + dx, old.tile.y);
+    let next = ResourceNode::starting(at(1), old.kind).unwrap();
+    let Terrain::Map { generator, overlay } = &mut w.terrain else {
+        unreachable!()
+    };
+    overlay.insert_starting_resource(generator, next).unwrap();
+    overlay
+        .deplete(generator, old.id, old.initial_amount)
+        .unwrap();
+    let camp = TileRect::from_xywh(old.tile.x - 4, old.tile.y, 2, 2);
+    w.insert_building(PlayerId(0), crate::BuildingKind::LumberCamp, camp, true)
+        .unwrap();
+    w.set_human_seats(&[PlayerId(1)]);
+    w.set_unwatched_trips(true);
+    let from = position(at(-8)).unwrap();
+    let id = w.spawn_villager(PlayerId(0), from).unwrap();
+    let mut task = GatherTask::new(old.id, old.tile, old.kind, None);
+    assert!(w.resume_resource(id, &mut task));
+    assert_eq!(task.node, next.id);
+    assert!(task.office_spot.is_some());
+    assert_eq!(task.work_position, Some(from));
+    assert!(w.movement_order(id).is_none());
+    assert_eq!(w.route_metrics.commute_starts, 0);
+    assert_eq!(w.route_metrics.searches_started, 0);
+    w.economy.gatherers.insert(id, task);
+    w.advance();
+    assert!(w.economy.gatherers[&id].remote.is_some());
+}
+
+#[test]
 fn a_long_dropoff_trip_still_replaces_a_tree_in_the_reachable_work_area() {
     let (mut world, old) = cleared_work_area(ResourceKind::Wood);
     let Terrain::Map { generator, overlay } = &mut world.terrain else {
