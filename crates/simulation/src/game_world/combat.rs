@@ -289,7 +289,9 @@ impl GameWorld {
             return Err(EconomyError::NotOwner);
         }
         let stats = self.base_unit_stats(unit.player, unit.kind);
-        if unit.holds_relic || (stats.attack == 0 && unit.kind != crate::UnitKind::Monk) {
+        if unit.holds_relic
+            || (!self.armed(unit.player, unit.kind) && unit.kind != crate::UnitKind::Monk)
+        {
             return Err(EconomyError::WrongUnitKind);
         }
         let goal = self

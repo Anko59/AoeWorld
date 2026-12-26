@@ -45,7 +45,12 @@ impl GameWorld {
         for entry in catalog.units() {
             let code = entry.kind as usize;
             classes[code] = entry.dat_class.unwrap_or(-1);
-            if entry.combat.attack > 0 {
+            // The summary attack can be 0 while the damage table hits by
+            // armour class (an unpacked Trebuchet).
+            let hits = rules
+                .unit_damage(entry.kind)
+                .is_some_and(|damage| damage.attacks.iter().any(|&(_, amount)| amount > 0));
+            if entry.combat.attack > 0 || hits {
                 armed[code / 64] |= 1_u64 << (code % 64);
             }
             for site in entry.sites {
