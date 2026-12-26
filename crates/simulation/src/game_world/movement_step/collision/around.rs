@@ -106,6 +106,33 @@ impl GameWorld {
 
     /// The distance the unit at `index` keeps from the body `id`; nothing when
     /// it may pass through it.
+    pub(in crate::game_world) fn probe_bodies(
+        &self,
+        index: usize,
+        reach: i32,
+        salt: u64,
+        mut each: impl FnMut(u32, i32, i32, Option<i64>),
+    ) -> bool {
+        let unit = &self.units[index].state;
+        let from = unit.position;
+        let cells = self.collisions.neighborhood(from, unit.kind.is_naval(), salt);
+        let wide = unit.kind.collision_radius()
+            + self.collisions.maximum_radii()[usize::from(unit.kind.is_naval())];
+        let at = |n: i32| WorldPosition::new(from.x.saturating_add(n), from.y.saturating_add(n));
+        let policy = self.sweep_policy(index, from, unit);
+        let (min, max) = (at(-reach - wide).tile_floor(), at(reach + wide).tile_floor());
+        for y in min.y..=max.y {
+            for x in min.x..=max.x {
+                for body in cells.bodies(TileCoord::new(x, y)) {
+                    if body.id != unit.id {
+                        each(body.id.0, body.at.x, body.at.y, self.kept_distance(index, body.id, policy));
+                    }
+                }
+            }
+        }
+        self.collisions.overfull_near(at(-reach), at(reach))
+    }
+
     fn kept_distance(
         &self,
         index: usize,

@@ -7,6 +7,7 @@ mod selection;
 pub use selection::SelectionSlots;
 mod destinations;
 mod rounds;
+mod probe;
 pub(crate) use destinations::Destinations;
 mod idle;
 pub(crate) use idle::IdleSpacing;
@@ -62,7 +63,7 @@ impl GameWorld {
             // on this thread, waking the others would take longer.
             let world = &*self;
             super::parallel::par_map_into(round.len(), &mut decided, |k| {
-                world.spacing_turn(round[k])
+                world.probed_spacing_turn(round[k])
             });
             for (index, turn) in round.into_iter().zip(decided.drain(..)) {
                 if turn.is_some_and(|turn| self.take_spacing_turn(index, turn)) {
@@ -208,6 +209,7 @@ impl GameWorld {
         let cells = std::cell::OnceCell::new();
         let around = std::cell::OnceCell::new();
         let clear = |dx, dy, squeeze: bool| {
+            probe::STEPS.with(|n| n.set(n.get() + 1));
             let at = WorldPosition::new(unit.position.x + dx, unit.position.y + dy);
             let cells = cells.get_or_init(|| {
                 self.collisions

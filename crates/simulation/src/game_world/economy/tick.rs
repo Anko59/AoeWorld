@@ -84,10 +84,15 @@ impl GameWorld {
             w.advance_trade(&mut changed)
         });
         probe(TickPhase::Movement);
+        let t0 = std::time::Instant::now();
         self.advance_transports(&mut changed);
+        let t1 = std::time::Instant::now();
         self.advance_navy(&mut changed);
+        let t2 = std::time::Instant::now();
         self.advance_spacing(&mut changed);
+        let t3 = std::time::Instant::now();
         self.advance_relics();
+        self.spacing_probe([t1 - t0, t2 - t1, t3 - t2, t3.elapsed()]);
         probe(TickPhase::Spacing);
         self.advance_wildlife(&mut changed);
         self.advance_herd_recovery();
