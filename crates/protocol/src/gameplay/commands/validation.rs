@@ -63,6 +63,10 @@ pub(in crate::gameplay) fn validate(message: &ClientMessage) -> Result<(), Error
         entity_ids: unit_ids,
         ..
     }
+    | ClientMessage::DropOffSelectionOrder {
+        entity_ids: unit_ids,
+        ..
+    }
     | ClientMessage::GeneralMoveAloneSelectionOrder {
         entity_ids: unit_ids,
         ..

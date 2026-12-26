@@ -50,6 +50,7 @@ impl GatherTask {
             crowded: false,
             credits: 0,
             dropoff: None,
+            ordered_dropoff: None,
             return_target: None,
             failed_dropoffs: Default::default(),
             retry_tick: 0,

@@ -24,6 +24,8 @@ const UNLOAD: f64 = 18.0;
 const TRADE: f64 = 19.0;
 const CONVERT: f64 = 20.0;
 const RALLY: f64 = 21.0;
+/// The first of four: unloading food, wood, gold or stone.
+const DROP_OFF: f64 = 22.0;
 
 /// The cursor before a hovered resource is refined to the work on it (see
 /// `gather_cursor`). `resource`: the pointer is on one a worker can gather.
@@ -81,6 +83,8 @@ pub(super) fn contextual(client: &Client, pointer: Option<&Hover<'_>>, resource:
         TRADE
     } else if let Some(building) = garrison::target(client, point) {
         garrison::hover(client, building)
+    } else if let Some(load) = garrison::unload_hover(client, point) {
+        load.map_or(MOVE, |kind| DROP_OFF + f64::from(kind as u8))
     } else {
         construction::target(client, point)
             .and_then(|b| work(client, b))
