@@ -256,8 +256,11 @@ button.mc-link { cursor: pointer; }
   #manager-card[data-menu] .mc-tile { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-content: center; justify-items: center; gap: 1px 2px; }
   #manager-card[data-menu] .mc-tile :is(.mc-pips, small) { grid-column: 1 / -1; }
   #manager-card[data-menu] .mc-tile small { font-size: 9px; }
-  #manager-card[data-menu] .mc-tile.mc-crew { display: flex; padding: 2px 4px; }
-  #manager-card[data-menu] .mc-tile.mc-crew b { font-size: 15px; }
+  /* Name and number share a line, so the share wanted stays inside the short sheet. */
+  #manager-card[data-menu] .mc-tile.mc-crew { display: flex; flex-flow: row wrap; align-content: flex-start; align-items: baseline; column-gap: 4px; padding: 1px 4px; }
+  #manager-card[data-menu] .mc-tile.mc-crew b { font-size: 14px; }
+  #manager-card[data-menu] .mc-tile.mc-crew small { flex-basis: 100%; text-align: left; font-size: 10px; }
+  #manager-card[data-menu] .mc-role { font-size: 10px; }
   #manager-card[data-menu] .mc-words small { display: none; }
   /* A warning takes the line the hidden command line leaves free. */
   #manager-card[data-menu][data-role=General] .mc-chip:not([data-held]) { display: block; position: absolute; top: 34px; left: calc(var(--identity, 258px) + 20px); }
