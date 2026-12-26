@@ -53,6 +53,11 @@ const RECORDING_JUDGE: &str = r#"#!/bin/sh
 echo "$*" >> "$DISK_TEST_HOME/observed"
 "#;
 
+/// Answers the launcher's question for the free memory (MB).
+const FREE_MEMORY: &str = r#"#!/bin/sh
+cat "$DISK_TEST_BIN/free" 2>/dev/null || echo 9000
+"#;
+
 fn repository() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
@@ -67,8 +72,12 @@ fn fixture(judge: &str) -> tempfile::TempDir {
         fs::create_dir_all(root.join(file).parent().unwrap()).unwrap();
         fs::copy(repository().join(file), root.join(file)).unwrap();
     }
-    fs::create_dir_all(root.join("crates/harness/src/agents")).unwrap();
-    fs::write(root.join("crates/harness/src/agents/runtime.rs"), "").unwrap();
+    // The files by which the launcher knows that dev has its hooks and its ship.
+    for probe in ["agents/runtime.rs", "ship/mod.rs"] {
+        let probe = root.join("crates/harness/src").join(probe);
+        fs::create_dir_all(probe.parent().unwrap()).unwrap();
+        fs::write(probe, "").unwrap();
+    }
     fs::write(
         root.join("Makefile"),
         "ROOT := $(CURDIR)\nGIT_COMMON := $(ROOT)/.git\nUID := 0\nGID := 0\nTOOL_IMAGE := fixture\ninclude make/agents.mk\n",
@@ -77,7 +86,7 @@ fn fixture(judge: &str) -> tempfile::TempDir {
     advance_dev(root, "fixture");
     let bin = root.join("bin");
     fs::create_dir(&bin).unwrap();
-    for (name, script) in [("docker", DOCKER), ("judge", judge)] {
+    for (name, script) in [("docker", DOCKER), ("judge", judge), ("awk", FREE_MEMORY)] {
         fs::write(bin.join(name), script).unwrap();
         fs::set_permissions(bin.join(name), fs::Permissions::from_mode(0o755)).unwrap();
     }
@@ -183,6 +192,116 @@ fn judge_is_rebuilt_only_when_its_compiled_inputs_change() {
         "a changed embedded file builds a new judge"
     );
     assert_eq!(observed(root, "agent-hook --runtime claude stop"), 4);
+}
+
+fn launched(root: &Path, arguments: &[&str]) -> String {
+    let output = launch(root, arguments).output().unwrap();
+    assert!(output.status.success(), "{arguments:?}: {output:?}");
+    String::from_utf8(output.stdout).unwrap().trim().to_owned()
+}
+
+/// A new `origin/dev` whose judge is missing: its rules or only the game changed.
+fn change(root: &Path, file: &str) {
+    fs::create_dir_all(root.join(file).parent().unwrap()).unwrap();
+    fs::write(
+        root.join(file),
+        format!("// {}\n", root.join(file).exists()),
+    )
+    .unwrap();
+    advance_dev(root, file);
+}
+
+const RULES: &str = "crates/harness/src/agents/runtime.rs";
+const HOOK: [&str; 2] = ["claude", "pre-tool-use"];
+
+/// The judges' directories whose binary is a link, or is not.
+fn judges(root: &Path, linked: bool) -> Vec<PathBuf> {
+    fs::read_dir(root.join(".git/aoe-agent-hook"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path().join("aoe-harness"))
+        .filter(|binary| binary.is_file() && binary.is_symlink() == linked)
+        .collect()
+}
+
+#[test]
+fn a_change_of_the_game_alone_compiles_no_judge_for_hooks_and_light_gates() {
+    let temp = fixture(RECORDING_JUDGE);
+    let root = temp.path();
+    launched(root, &HOOK);
+    let first = judges(root, false);
+    change(root, "crates/simulation/src/lib.rs");
+    launched(root, &HOOK);
+    assert_eq!(launched(root, &["program"]), first[0].to_str().unwrap());
+    assert_eq!(observed(root, "build"), 1);
+    // A checkout with an older launcher finds it under the new commit's name.
+    assert_eq!(judges(root, true).len(), 1);
+
+    // Loading a save runs the game code in the judge.
+    let mut fixtures = launch(root, &["program"]);
+    let fixtures = fixtures.env("AOE_JUDGE_GAME", "1").status().unwrap();
+    assert!(fixtures.success());
+    assert_eq!(observed(root, "build"), 2);
+    change(root, "crates/simulation/src/lib.rs");
+    launched(root, &["exec", "ship"]);
+    assert_eq!(observed(root, "build"), 3, "a ship wants its own judge");
+    // The stand-in for `agent-prune` removes nothing.
+    assert_eq!(judges(root, false).len(), 3);
+    assert!(judges(root, true).is_empty());
+}
+
+#[test]
+fn a_missing_judge_waits_for_a_calm_moment() {
+    let temp = fixture(RECORDING_JUDGE);
+    let root = temp.path();
+    let home = root.join(".git/aoe-agent-hook");
+    fs::create_dir_all(&home).unwrap();
+    fs::write(home.join("quiet"), "1798249837 OWNER-IS-PLAYING\n").unwrap();
+    launched(root, &HOOK);
+    assert_eq!(observed(root, "build"), 1, "without any judge it is built");
+
+    change(root, RULES);
+    for arguments in [&HOOK[..], &["program"], &["exec", "ship"]] {
+        launched(root, arguments);
+    }
+    assert_eq!(observed(root, "build"), 1, "not while the owner plays");
+
+    fs::remove_file(home.join("quiet")).unwrap();
+    fs::write(root.join("bin/free"), "4999\n").unwrap();
+    launched(root, &HOOK);
+    assert_eq!(observed(root, "build"), 1, "not while memory is short");
+    let kept = judges(root, false);
+    assert!(kept[0].with_file_name("rules").is_file());
+
+    fs::remove_file(root.join("bin/free")).unwrap();
+    launched(root, &HOOK);
+    assert_eq!(observed(root, "build"), 2, "a calm moment builds it");
+    assert!(judges(root, true).is_empty());
+    assert_eq!(judges(root, false).len(), 2, "the older rules stay kept");
+    launched(root, &HOOK);
+    assert_eq!(observed(root, "build"), 2);
+}
+
+#[test]
+fn a_failed_build_leaves_the_newest_kept_judge_and_is_not_repeated_at_once() {
+    let temp = fixture(RECORDING_JUDGE);
+    let root = temp.path();
+    launched(root, &HOOK);
+    change(root, RULES);
+    let killed = "#!/bin/sh\necho killed >> \"$DISK_TEST_HOME/observed\"\nexit 137\n";
+    fs::write(root.join("bin/docker"), killed).unwrap();
+    launched(root, &HOOK);
+    launched(root, &HOOK);
+    assert_eq!(observed(root, "killed"), 1);
+
+    let by_hand = launch(root, &["build"]).status().unwrap();
+    assert!(!by_hand.success(), "a person sees the failure");
+    assert_eq!(observed(root, "killed"), 2);
+
+    fs::write(root.join("bin/docker"), DOCKER).unwrap();
+    launched(root, &["build"]);
+    assert_eq!(observed(root, "build"), 2);
+    assert!(judges(root, true).is_empty());
+    assert!(!root.join(".git/aoe-agent-hook/build-failed").exists());
 }
 
 /// The paths the launcher hashes into the judge's key.
