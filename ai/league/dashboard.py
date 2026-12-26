@@ -3,7 +3,7 @@
 import calendar
 import time
 
-from . import finals, games, pick, store
+from . import finals, games, pick, rating, store
 from .authors import mutators
 
 
@@ -24,7 +24,7 @@ def shown(card, champion):
                 "cached_tokens": spent.get("cached", 0),
                 "output_tokens": spent.get("output", 0), "seconds": author.get("seconds"), "usd": author.get("usd", 0),
             }
-    for key in ("cost", "originality", "commit"):
+    for key in ("cost", "weight", "originality", "commit"):
         if card.get(key) is not None:
             row[key] = card[key]
     return row
@@ -61,11 +61,13 @@ def limits(league):
     sizes = [f"{games.STAGES[stage]['seats']} realms on {league.arenas[stage][0]['cut'][2]} x {league.arenas[stage][0]['cut'][3]} tiles"
              for stage in pick.GAMES_PER_MAP if league.arenas.get(stage)]
     said = [f"Ranked games have {' or '.join(sizes)}, still far smaller than the maps the AIs are meant for."] if sizes else []
+    if not league.arenas.get("ffa50"):
+        said.append("Games of 50 realms are off: there is no map for them.")
     known = [kind for kind, row in league.basis.items() if row.get("learned")]
     said.append("Which size and length the next games have is decided by what they tell about the biggest games for their time. " + (
         f"Learned from games so far: {', '.join(known)}." if known else "How well small games predict the biggest is still a guess: too few of the biggest were played."))
     said.insert(0, "A formula picks every next game: a seat goes to an AI of whom it is still open whether it is among the best five, or the best "
-                f"of all. An AI whose chance for that falls under {pick.UNLIKELY:.0%} gets no more games. Who is really stronger than today's AI is proven in a final.")
+                f"of all. An AI whose chance for that falls under {pick.UNLIKELY:.0%} gets no more games. It is judged against those that think no longer than it does, so there is a best light, middle and heavy AI. Who is really stronger than today's AI is proven in a final.")
     said.insert(1, "A new AI plays one duel as a check that its program works, unless a practice game that counts has shown it. Duels count only a little "
                 f"for the ranking: in the same computing time one tells about {pick.worth('duel') / pick.worth('ffa20-90'):.0%} of what a game of 20 realms does, and that number is itself uncertain.")
     said.append("Practice games of an author count too, for all who play in them, when the league chose the map and the opponents: for the author's own AI "
@@ -81,7 +83,7 @@ def limits(league):
 def settings_told(league):
     """Every kind of ranked game, what it tells, and whether that was learned from games or is still a guess."""
     found = getattr(league, "gains", {})
-    return [{"setting": kind, "realms": games.STAGES[kind.split("-")[0]]["seats"], "minutes": pick.length(kind) if "-" in kind else None, "from_save": pick.saved(kind),
+    return [{"setting": kind, "realms": games.STAGES[kind.split("-")[0]]["seats"], "minutes": pick.length(kind) if "-" in kind else None, "from_save": pick.saved(kind), "wide": pick.form(kind) == "wide",
              "core_seconds": round(seconds), "shows": round(shown, 2), "lasting_error": round(error, 3), "gain": round(found[kind] * 1e6, 2) if kind in found else None,
              **league.basis.get(kind, {})} for kind, (shown, _, seconds, error) in league.settings.items()]
 
@@ -92,7 +94,7 @@ def by_kind(league):
     for game in league.games:
         if game["stage"] not in pick.GAMES_PER_MAP or game["purpose"] != "league":
             continue
-        kind = f"{'water' if game.get('water') else 'land'}-{'save' if game.get('from_minute') else len(game['seats'])}"
+        kind = f"{'water' if game.get('water') else 'land'}-{'save' if game.get('from_minute') else 'wide' if game.get('wide') else len(game['seats'])}"
         even = sum(game["fitness"]) / len(game["fitness"]) or 1
         for name, own in zip(game["seats"], game["fitness"]):
             row = out.setdefault(name, {}).setdefault(kind, [0, 0.0, 0.0])
@@ -155,7 +157,7 @@ class Report:
              "starts": league.starts.get(name), "by_kind": kinds.get(name, {})}
             for name, (points, error) in league.ratings.items()
         ]
-        store.write(store.RESULTS / "ratings.json", {"updated": at, "round": store.control()["round"], "rows": rows})
+        store.write(store.RESULTS / "ratings.json", {"updated": at, "round": store.control()["round"], "best_of_level": rating.best(league), "rows": rows})
         if len(self.games) >= self.rated_games + 10 or not self.rated_games:
             self.rated_games = len(self.games)
             for row in rows:
@@ -188,7 +190,7 @@ def report(service, settings):
         "mutators": [at_work(m) for m in service.mutators],
         "waiting": [{"id": c["id"], "state": c["state"], "why": c["why"]} for c in service.league.cards.values()
                     if c["state"] in ("new", "building", "trial")],
-        "limits": limits(service.league),
+        "limits": limits(service.league) + ([] if getattr(service, "big", True) else ["Games of 50 realms are off at the moment: too little memory is free."]),
         "settings": settings_told(service.league),
         "postponed": postponed(service.league),
         "costs": [{"name": m["name"], "on": m["on"], "jobs": m["jobs"], "usd": round(spent.get(m["name"], 0), 2), "cap_usd": m.get("cap_usd")}

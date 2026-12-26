@@ -29,6 +29,8 @@ SETTINGS = {
     # On from the end of an earlier game, 60 minutes more. In 139 games of twenty the place at minute 60 and luck decided most
     # of the end: of an AI's strength a quarter of what the whole game shows was left, from minute 90 on nothing.
     "ffa20-60-save": (0.2, 0.022, 900, 0.04), "ffa50-60-save": (0.2, 0.014, 4000, 0.03),
+    # Four times the ground for each realm, 46,000 tiles as in the owner's own games: later wars, longer marches. All four are guesses.
+    "ffa20-90-wide": (1.0, 0.015, 1500, 0.02),
     "ffa50-90": (0.65, 0.008, 4000, 0.025), "ffa50-150": (0.65, 0.008, 7000, 0.0),
 }
 BIGGEST = "ffa50-150"  # what all others are judged by: nearest to the games the AIs are meant for
@@ -55,7 +57,7 @@ def setting(game):
     if game["stage"] in SETTINGS:
         return game["stage"]
     minutes = game.get("planned") or (150 if game.get("ended") == "won" else game.get("game_minutes") or game.get("minutes") or 90)
-    kinds = [name for name in SETTINGS if name.startswith(game["stage"] + "-") and saved(name) == bool(game.get("from_minute"))]
+    kinds = [name for name in SETTINGS if name.startswith(game["stage"] + "-") and form(name) == ("save" if game.get("from_minute") else "wide" if game.get("wide") else "")]
     return min(kinds, key=lambda name: abs(length(name) - minutes))
 
 
@@ -63,9 +65,18 @@ def length(name):
     return int(name.split("-")[1])
 
 
+def form(name):
+    """What is special about a setting: "save", it goes on from the end of an earlier game; "wide", its maps are larger."""
+    return (name.split("-") + ["", ""])[2]
+
+
 def saved(name):
-    """Whether games of this setting go on from the end of an earlier one."""
-    return name.endswith("-save")
+    return form(name) == "save"
+
+
+def pool(name):
+    """The name of its maps in `arenas.json`, and of its turns through them."""
+    return "-".join(part for part in (name.split("-")[0], form(name)) if part)
 
 
 def scores(fitness):
@@ -210,24 +221,25 @@ def chances(estimate, among, draws):
     return {estimate.names[i]: (top[i] / len(draws), first[i] / len(draws)) for i in index}
 
 
-def seats(estimate, among, draws, chance, count=20, always=()):
+def seats(estimate, among, draws, chance, count=20, always=(), pools=()):
     """Who sits in the next game. Each seat goes to an AI about which two possible truths disagree: in turn on
-    which AI is the best, and on who is among the best five. So a seat goes where the answer is still open."""
+    which AI is the best, and on who is among the best five. So a seat goes where the answer is still open. `pools`: the
+    same questions about each of these parts of `among`, two seats for one after the other."""
     index, out = [estimate.at[name] for name in among], [estimate.at[name] for name in always]
     most = max(min(MOST_SEATS, math.ceil(count / 4)), math.ceil(count / len(index)))
-    orders = {}
+    pools, orders = [[estimate.at[name] for name in pool] for pool in pools or [among]], {}
 
-    def order():
-        number = chance.randrange(len(draws))
-        if number not in orders:
-            orders[number] = ranked(draws[number], index)
-        return orders[number]
+    def order(pool):
+        key = (pool, chance.randrange(len(draws)))
+        if key not in orders:
+            orders[key] = ranked(draws[key[1]], pools[pool])
+        return orders[key]
 
     while len(out) < count:
         free = [i for i in index if out.count(i) < most]
         pick = None
         for _ in range(40):
-            one, two = order(), order()
+            one, two = order(len(out) // 2 % len(pools)), order(len(out) // 2 % len(pools))
             if len(out) % 2:
                 open_ = [one[0], two[0]] if one[0] != two[0] else []
             else:
