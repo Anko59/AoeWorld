@@ -24,7 +24,15 @@ impl GameWorld {
                 let per_chunk = SPATIAL_CHUNK_TILES / CELL_TILES;
                 chunks.insert((x.div_euclid(per_chunk), y.div_euclid(per_chunk)));
             }
-            let chunks: Vec<_> = chunks.into_iter().collect();
+            let chunks: Vec<_> = chunks
+                .into_iter()
+                .filter(|&(x, y)| {
+                    self.chunks
+                        .presence
+                        .players(ChunkCoord { x, y })
+                        .any(|p| p == player)
+                })
+                .collect();
             let world = &*self;
             let mut threatened = parallel::par_map_each(&chunks, |&(x, y)| {
                 let near = world

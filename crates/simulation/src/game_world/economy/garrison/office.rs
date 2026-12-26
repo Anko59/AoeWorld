@@ -129,6 +129,33 @@ fn footprint_center(rect: TileRect) -> TileCoord {
     )
 }
 
+/// Union of one player's office domains, in whole chunks. In each
+/// column start after the last row already covered, even when a short
+/// run lies entirely inside the preceding one.
+fn domain_chunks(seats: &[Seat]) -> impl Iterator<Item = ChunkCoord> {
+    let r = crate::STEWARD_RULES.radius_tiles;
+    let size = SPATIAL_CHUNK_TILES;
+    let mut runs = Vec::new();
+    for seat in seats {
+        let first = (seat.at.y - r).max(0).div_euclid(size);
+        let last = (seat.at.y + r).div_euclid(size);
+        for x in (seat.at.x - r).max(0).div_euclid(size)..=(seat.at.x + r).div_euclid(size) {
+            runs.push((x, first, last));
+        }
+    }
+    runs.sort_unstable();
+    let mut covered = None;
+    runs.into_iter().flat_map(move |(x, mut first, last)| {
+        if let Some((column, through)) = covered
+            && column == x
+        {
+            first = first.max(through + 1);
+        }
+        covered = Some((x, last.max(first - 1)));
+        (first..=last).map(move |y| ChunkCoord { x, y })
+    })
+}
+
 impl GameWorld {
     /// Whether an armed enemy one of `player`'s offices sees is near `tile`.
     /// Constant time, and nothing when no enemy is about.
@@ -215,12 +242,8 @@ impl GameWorld {
         let realms = self.office_seats();
         let world = &*self;
         let read = parallel::par_map_each(&realms, |(player, seats)| {
-            let mut chunks = BTreeSet::new();
-            for seat in seats {
-                world.enemy_chunks(seat, &mut chunks);
-            }
-            chunks
-                .into_iter()
+            domain_chunks(seats)
+                .filter(|&chunk| world.enemies_present(&world.chunks.presence, chunk, *player))
                 .filter(|&chunk| world.vision.sees_chunk(*player, chunk))
                 .map(|chunk| (*player, chunk))
                 .collect::<Vec<_>>()
@@ -256,20 +279,6 @@ impl GameWorld {
             let seats: Vec<Seat> = realms.into_iter().flat_map(|(_, seats)| seats).collect();
             self.sortie(&seats);
             self.release_calm(&seats);
-        }
-    }
-
-    /// The chunks of `seat`'s domain that hold an enemy at all.
-    fn enemy_chunks(&self, seat: &Seat, chunks: &mut BTreeSet<ChunkCoord>) {
-        let r = crate::STEWARD_RULES.radius_tiles;
-        let size = SPATIAL_CHUNK_TILES;
-        for y in (seat.at.y - r).max(0).div_euclid(size)..=(seat.at.y + r).div_euclid(size) {
-            for x in (seat.at.x - r).max(0).div_euclid(size)..=(seat.at.x + r).div_euclid(size) {
-                let chunk = ChunkCoord { x, y };
-                if self.enemies_present(&self.chunks.presence, chunk, seat.player) {
-                    chunks.insert(chunk);
-                }
-            }
         }
     }
 
@@ -372,3 +381,7 @@ impl GameWorld {
         self.economy.safety.calm_since = calm;
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/economy/steward/manager/domains.rs"]
+mod tests;
