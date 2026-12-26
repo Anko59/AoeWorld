@@ -196,11 +196,19 @@ impl GameWorld {
         for id in ids {
             self.economy.embarked.remove(&id);
             let index = self.lookup[&id];
+            let state = &self.units[index].state;
+            let soldier = self
+                .unit_class(state.player, state.kind)
+                .soldier_role()
+                .is_some();
+            self.economy.navy.crossings.land(
+                id,
+                state.kind,
+                soldier,
+                state.position.tile_floor(),
+                tile,
+            );
             let state = &mut self.units[index].state;
-            self.economy
-                .navy
-                .crossings
-                .land(id, state.kind, state.position.tile_floor(), tile);
             state.position = at;
             state.previous_position = at;
             state.task = UnitTask::Idle;

@@ -6,18 +6,22 @@
     trainingKinds,
     techKinds,
     techCodes,
-    buildableKinds,
+    buildingCodes,
   } = await import("/interface/menu/catalog.js");
   const buildings = window.aoeBuildings;
   const catalog = new Float64Array(4000);
-  const unitStart = buildingKinds.length * 12;
-  for (const kind of ["Militia", "Archer", "Knight", "Paladin"]) {
-    catalog.set(
-      [1, 1, 60, 0, 75, 0, 5],
-      unitStart + trainingKinds.indexOf(kind) * 7,
-    );
-  }
-  catalog.set([0, 175, 0, 0], buildingKinds.indexOf("Stable") * 12 + 5);
+  catalog[0] = buildingKinds.length;
+  buildingKinds.forEach((kind, code) => {
+    catalog.set([code, 0, 0, 1, -1], 1 + code * 15);
+  });
+  catalog.set([0, 175, 0, 0], 1 + buildingKinds.indexOf("Stable") * 15 + 7);
+  const unitStart = 1 + buildingKinds.length * 15;
+  catalog[unitStart] = trainingKinds.length;
+  trainingKinds.forEach((kind, code) => {
+    const soldier = ["Militia", "Archer", "Knight", "Paladin"].includes(kind);
+    const rule = soldier ? [1, 1, 60, 0, 75, 0, 5] : [0, 0, 0, 0, 0, 0, 0];
+    catalog.set([code, ...rule], unitStart + 1 + code * 8);
+  });
   buildings.catalog(catalog);
   let roster = [];
   const fetch = window.fetch;
@@ -168,9 +172,13 @@
     const site = buildingKinds.indexOf(first.kind);
     panel.set([2, site, first.hp, first.maxHp, 1000, -1]);
     if (first.kind === "Stable") {
-      const start = 7 + techCodes + buildableKinds.length;
-      for (const kind of ["LightCavalry", "Knight", "CamelRider"])
-        panel[start + trainingKinds.indexOf(kind)] = 1;
+      const start = 7 + techCodes + buildingCodes;
+      const kinds = ["LightCavalry", "Knight", "CamelRider"];
+      panel[start] = kinds.length;
+      kinds.forEach((kind, cell) => {
+        panel.set([trainingKinds.indexOf(kind), 1, cell], start + 1 + cell * 3);
+      });
+      panel[start + 1 + kinds.length * 3] = -1;
     }
     document.getElementById("scene").dataset.selectedStance =
       state === "unit" || state === "mixed" ? "0" : "";

@@ -148,7 +148,7 @@ pub(super) const RULES: [TechRules; 13] = [
         cost(0, 400, 315),
         65,
         after(Tech::WarGalley),
-        TechEffect::UpgradeShips(HEAVY),
+        TechEffect::UpgradeUnits(HEAVY),
     ),
     rule(
         Tech::DemolitionShip,
@@ -157,7 +157,7 @@ pub(super) const RULES: [TechRules; 13] = [
         cost(0, 25, 75),
         20,
         CASTLE,
-        TechEffect::UpgradeShips(DEMOLITION),
+        TechEffect::UpgradeUnits(DEMOLITION),
     ),
     rule(
         Tech::HeavyDemolitionShip,
@@ -166,7 +166,7 @@ pub(super) const RULES: [TechRules; 13] = [
         cost(0, 250, 300),
         50,
         after(Tech::DemolitionShip),
-        TechEffect::UpgradeShips(HEAVY_DEMOLITION),
+        TechEffect::UpgradeUnits(HEAVY_DEMOLITION),
     ),
     rule(
         Tech::EliteCannonGalleon,
@@ -175,6 +175,6 @@ pub(super) const RULES: [TechRules; 13] = [
         cost(0, 525, 500),
         30,
         IMPERIAL,
-        TechEffect::UpgradeShips(ELITE_CANNON),
+        TechEffect::UpgradeUnits(ELITE_CANNON),
     ),
 ];

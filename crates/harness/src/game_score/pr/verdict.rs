@@ -266,7 +266,7 @@ impl Tally<'_> {
     }
 }
 
-fn is_efficiency(row: &Row) -> bool {
+pub(super) fn is_efficiency(row: &Row) -> bool {
     row.path.starts_with("efficiency.")
 }
 

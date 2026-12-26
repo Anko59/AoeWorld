@@ -47,13 +47,8 @@ pub enum TechTarget {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TechEffect {
     Rule(RuleEffect),
-    UpgradeMilitia,
-    UpgradeUnit {
-        from: super::super::UnitKind,
-        to: super::super::UnitKind,
-    },
-    /// Upgrade every listed `(from, to)` ship pair, existing and queued.
-    UpgradeShips(&'static [(super::super::UnitKind, super::super::UnitKind)]),
+    /// Each (previous, current) pair names the replacement in one line.
+    UpgradeUnits(&'static [(crate::UnitKind, crate::UnitKind)]),
     /// Every villager of the player, existing and future.
     VillagerBonus {
         hp: u16,
@@ -235,7 +230,7 @@ pub const TECH_RULES: [TechRules; 105] = [
         cost: cost(100, 0, 40, 0),
         seconds: 40,
         requires: TechRequirement::Age(Age::Feudal),
-        effect: TechEffect::UpgradeMilitia,
+        effect: TechEffect::UpgradeUnits(&[(crate::UnitKind::Militia, crate::UnitKind::ManAtArms)]),
     },
     military(Tech::Forging, RuleEffect::MeleeAttack, 150, 0, 50),
     military(
@@ -293,7 +288,7 @@ pub const TECH_RULES: [TechRules; 105] = [
         cost: cost(0, 150, 100, 0),
         seconds: 50,
         requires: TechRequirement::Age(Age::Castle),
-        effect: TechEffect::UpgradeShips(super::navy::MEDIUM),
+        effect: TechEffect::UpgradeUnits(super::navy::MEDIUM),
     },
     super::imperial::RULES[0],
     super::imperial::RULES[1],

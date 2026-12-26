@@ -28,7 +28,7 @@ export function describeBuilding(card, rule, tower, upkeep) {
     fields.push(resource[0].toUpperCase() + resource.slice(1) + ' drop-off');
   }
   if (rule.population) fields.push((fields.length ? 'supports ' : 'Supports ') + rule.population + ' population');
-  if (rule.attack) fields.push(`Base pierce attack ${rule.attack} · range ${rule.minRange}–${rule.range}`);
+  if (rule.attack) fields.push(`Base ${rule.damage === 0 ? 'melee' : 'pierce'} attack ${rule.attack} · range ${rule.minRange}–${rule.range}`);
   if (tower.length) fields.push(`${tower[1]}/${tower[2]} melee/pierce armour`);
   if (card.owned && upkeep?.wood) {
     const wood = Number(upkeep.wood.toFixed(1)) + ' wood a minute';

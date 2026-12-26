@@ -320,7 +320,7 @@ impl GameWorld {
             || unit.kind == crate::UnitKind::Villager
             || !held_weapon(unit.kind)
             || unit.stance == aoe_core::CombatStance::NoAttack
-            || super::unit_combat(unit.kind).attack == 0
+            || !self.armed(unit.player, unit.kind)
         {
             return None;
         }

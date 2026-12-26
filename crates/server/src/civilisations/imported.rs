@@ -17,6 +17,7 @@ pub(super) mod effects;
 mod prices;
 mod research;
 mod rewards;
+mod roster;
 mod slots;
 mod team;
 mod throughput;
@@ -127,6 +128,8 @@ impl Civilisation {
                 )?;
             }
         }
+        self.bind_roster(slots, rules, technology);
+        roster::building_upgrades(self, &active, rules, slots, technology);
         research::compile_rows(self, rules, &active, slots, &techs, technology)?;
         prices::compile(self, &active, slots, rules, technology);
         if let Some(scout) = self
@@ -155,7 +158,7 @@ impl Civilisation {
                 prerequisites(row, technology)
             };
             if let Some(requirement) = requirement {
-                let upgrades: Vec<_> = native_upgrades(row, slots, rules).collect();
+                let upgrades = native_upgrades(row, slots, rules, &active, id);
                 for upgrade in upgrades {
                     rules.add_triggered_upgrade(TriggeredUpgrade {
                         requirement,
@@ -285,7 +288,7 @@ impl Civilisation {
                 population_support: row.housing,
                 garrison: row.garrison,
                 accepts,
-                shoreline: node.id == 1189,
+                shoreline: matches!(node.id, 1189 | 2119 | 2172),
                 projectile: native.and_then(|c| c.projectile),
             },
         );
@@ -357,16 +360,42 @@ fn prerequisites(
     })
 }
 
-fn native_upgrades<'a>(
-    row: &'a NativeResearch,
-    slots: &'a Slots,
-    rules: &'a CivilisationRules,
-) -> impl Iterator<Item = UnitUpgrade> + 'a {
-    row.upgrades().filter_map(|(from, to)| {
-        let (from, to) = (slots.unit(from)?, slots.unit(to)?);
-        (from != to && (from.is_imported() || to.is_imported()) && rules.unit_available(to))
-            .then_some(UnitUpgrade { from, to })
-    })
+fn native_upgrades(
+    row: &NativeResearch,
+    slots: &Slots,
+    rules: &CivilisationRules,
+    active: &[&CivilisationTreeNode],
+    tech: u16,
+) -> Vec<UnitUpgrade> {
+    // An effect may name the original unit again at every rank. The tree
+    // also tells us what to upgrade in the field and in existing queues.
+    let previous = active.iter().filter_map(|node| {
+        if node.kind != TreeKind::Unit
+            || node.trigger_tech != Some(tech)
+            || !matches!(
+                node.link_kind.as_deref(),
+                Some("Unit" | "UnitUpgrade" | "UniqueUnit" | "RegionalUnit")
+            )
+        {
+            return None;
+        }
+        let from = node.link?;
+        active
+            .iter()
+            .any(|n| n.kind == TreeKind::Unit && n.id == from)
+            .then_some((from, node.id))
+    });
+    let mut result = Vec::new();
+    for (from, to) in row.upgrades().chain(previous) {
+        let (Some(from), Some(to)) = (slots.unit(from), slots.unit(to)) else {
+            continue;
+        };
+        let upgrade = UnitUpgrade { from, to };
+        if from != to && rules.unit_available(to) && !result.contains(&upgrade) {
+            result.push(upgrade);
+        }
+    }
+    result
 }
 
 fn built_in_tech(id: u16) -> Option<Tech> {
@@ -419,7 +448,7 @@ impl super::CivilisationPack {
         self.civilisations.iter().flat_map(|civilisation| {
             let tree = civilisation.tree.iter().filter_map(|node| {
                 let building = match node.kind {
-                    TreeKind::Unit if imported_unit(civilisation, node) => false,
+                    TreeKind::Unit if imported_unit(node) => false,
                     TreeKind::Building if imported_building(node) => true,
                     _ => return None,
                 };

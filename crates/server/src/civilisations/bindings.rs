@@ -11,34 +11,7 @@ pub(super) fn unit_stats_id(kind: U, id: u16) -> u16 {
     aoe_core::unit_roster!(stats U kind id)
 }
 
-pub(super) const BUILDINGS: &[(B, u16)] = &[
-    (B::TownCenter, 109),
-    (B::House, 70),
-    (B::LumberCamp, 562),
-    (B::MiningCamp, 584),
-    (B::Mill, 68),
-    (B::Farm, 50),
-    (B::Barracks, 12),
-    (B::PalisadeWall, 72),
-    (B::Outpost, 598),
-    (B::Dock, 45),
-    (B::ArcheryRange, 87),
-    (B::Stable, 101),
-    (B::Blacksmith, 103),
-    (B::Market, 84),
-    (B::WatchTower, 79),
-    (B::PalisadeGate, 792),
-    (B::Castle, 82),
-    (B::Monastery, 104),
-    (B::University, 209),
-    (B::SiegeWorkshop, 49),
-    (B::StoneWall, 117),
-    (B::StoneGate, 487),
-    (B::Wonder, 276),
-    (B::FishTrap, 199),
-    (B::GuardTower, 234),
-    (B::Keep, 235),
-];
+pub(super) const BUILDINGS: &[(B, u16)] = aoe_core::unit_roster!(buildings B);
 
 pub(super) const TECHS: &[(T, u16)] = &[
     (T::Loom, 22),

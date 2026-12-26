@@ -254,3 +254,54 @@ fn an_office_holder_alone_does_not_keep_a_realm_in_the_game() {
         assert!(keeps_alive(kind), "{kind:?}");
     }
 }
+
+#[test]
+fn the_result_uses_seat_prices_and_the_same_identities_as_the_kill_ledger() {
+    use aoe_simulation::{
+        Age, BuildingKind,
+        civilisation::{CivilisationRules, ImportedUnit, TrainingSite},
+    };
+    let mut world = GameWorld::new(WorldConfig::new(128, 128, Seed(13)).unwrap()).unwrap();
+    let player = PlayerId(0);
+    let mut rules = CivilisationRules::new(1);
+    let kind = UnitKind::from_imported_land(319).unwrap();
+    let mut combat = *aoe_simulation::unit_combat(UnitKind::Militia);
+    let mut training = combat.training.unwrap();
+    training.cost = Default::default();
+    training.cost.gold = 81;
+    combat.training = Some(training);
+    rules.set_unit(combat);
+    combat.kind = kind;
+    training.cost.wood = 17;
+    combat.training = Some(training);
+    rules.add_imported_unit(ImportedUnit {
+        native_id: 3200,
+        name: "Armoured guard".into(),
+        age: Age::Castle,
+        combat,
+        training_sites: vec![TrainingSite {
+            building: BuildingKind::Castle,
+            seconds: training.seconds,
+            required: None,
+        }],
+        required: None,
+        counted_prerequisites: None,
+        projectile: None,
+        windup_millis: None,
+        range_hundredths: [0, 100],
+        death_millis: None,
+        stat_effects: vec![],
+        unit_class: 6,
+    });
+    world.set_civilisation_rules(player, rules).unwrap();
+    let at = |x| WorldPosition::from_tile_center(TileCoord::new(x, 64)).unwrap();
+    world.spawn_kind(player, kind, at(64)).unwrap();
+    world.spawn_kind(player, kind, at(66)).unwrap();
+    world.spawn_kind(player, UnitKind::Militia, at(68)).unwrap();
+    let seat = read(&world, &[player], 10)[0];
+    assert!(seat.alive);
+    assert_eq!(seat.features.military, 81.0 + 2.0 * 98.0);
+    let census = super::features::census(&world, &[player]);
+    assert_eq!(census[0].get(&kind.actor_key()), Some(&2));
+    assert_eq!(census[0].get("Militia"), Some(&1));
+}

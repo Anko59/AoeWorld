@@ -33,7 +33,7 @@ impl Economy {
             for n in [a.scan.0, a.scan.1, a.micro_after] {
                 h.update(&(n as u64).to_le_bytes());
             }
-            for n in a.production_scan {
+            for &n in &a.production_scan {
                 h.update(&(n as u64).to_le_bytes());
             }
             for p in [a.destination, a.routed] {
@@ -95,10 +95,10 @@ impl Economy {
             }
         }
         h.update(&(m.recruits.len() as u64).to_le_bytes());
-        for (building, (g, k)) in &m.recruits {
+        // hash_production already covers the full-width kind at the front.
+        for (building, g) in &m.recruits {
             h.update(&building.0.to_le_bytes());
             h.update(&g.0.to_le_bytes());
-            h.update(&[*k as u8]);
         }
         // The controller map is derived from member sets. Work is telemetry.
     }

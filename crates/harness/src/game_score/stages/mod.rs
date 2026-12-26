@@ -25,6 +25,9 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// Units alive that differ this much from one game to the next: another size of stage.
+pub(crate) const RESIZED: f64 = 1.5;
+
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 pub(crate) const STAGES: &str = "gates/benchmark/stages.json";

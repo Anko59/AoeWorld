@@ -1,6 +1,6 @@
-import { buildableKinds, buildingKinds, FARM_TIP, id, names, nativeEntry, price, techCodes, trainingKinds } from './catalog.js';
+import { buildingCode, buildingKind, FARM_TIP, id, names, price, techCodes, unitKind } from './catalog.js';
 import { camp, campPrice, campTitle, ownPrice, ownTitle } from './camp.js';
-import { buildSlots, gridKeys, trainingCells } from './layout.js';
+import { gridKeys } from './layout.js';
 
 const disabledReasons = ['Unavailable', '', 'requires Feudal Age', 'Already researched',
   'Technology already queued', 'Not enough food', 'Not enough wood',
@@ -40,14 +40,17 @@ export function describeCommands(card, state, shelter, rules, { page, stance, fo
     command('build-military-menu', 'Military buildings', ['military', 'soldier'], 'military', 'W'),
   ];
   if (card.villagers && page !== 'closed') {
-    const options = buildableKinds.flatMap((kind, index) => {
-      const cell = buildSlots[page][kind];
-      if (!cell || !rules.buildings[index]?.buildable) return [];
-      return [construction(kind, (index + buildableKinds.length - 1) % buildableKinds.length, state, rules, cell)];
+    const options = [], extra = [];
+    rules.buildings.forEach((rule, code) => {
+      if (!rule.buildable || buildingKind(code) === 'FishTrap') return;
+      const at = Math.floor(rule.cell / gridKeys.length);
+      if (page !== (at % 2 ? 'military' : 'economy')) return;
+      const entry = construction(buildingKind(code), code, state, rules, gridKeys[rule.cell % gridKeys.length]);
+      (at < 2 ? options : extra).push(entry);
     });
     const commands = [...options, { ...buildTabs[page === 'economy' ? 1 : 0], cell: 'V', key: 'V' },
       command('close-build-menu', 'Close building menu', ['cancel', 'delete'], 'closed', 'B', { escape: true })];
-    return appendNativeCommands(commands, nativeCommands(state, 1, page));
+    return placeOverflow(commands, extra);
   }
   if (card.owned && card.building && state.kind >= 0) return buildingCommands(card, state, shelter, rules);
 
@@ -82,12 +85,12 @@ export function describeCommands(card, state, shelter, rules, { page, stance, fo
     command('edit-camp', 'Edit war camp · choose its buildings and where they stand', ['build', 'soldier'],
       () => window.aoeCamps?.open(), second ? '1S' : 'S'));
   }
-  if (card.ships) general.push(construction('FishTrap', buildableKinds.indexOf('FishTrap') - 1, state, rules,
+  if (card.ships) general.push(construction('FishTrap', buildingCode('FishTrap'), state, rules,
     second ? (card.villagers && patrol ? '1W' : '1Q') : 'Q'));
   if (shelter.enter) general.push(command('garrison', 'Garrison · choose a friendly shelter', ['garrison', 'towncenter'], [15, 0], 'T'));
   if (state.scouts) general.push(command('auto-scout',
     scoutTitle(state), ['auto-scout', 'scout'],
-    [0, buildableKinds.length + techCodes + 4], card.villagers ? '1E' : 'E', {
+    [0, techCodes + 4], card.villagers ? '1E' : 'E', {
       pressed: state.scouting === 0 ? 'false' : state.scouting === state.scouts ? 'true' : 'mixed',
     }));
   if (transport) {
@@ -115,9 +118,9 @@ function pageLink(order, page, cell) {
 }
 
 function buildingCommands(card, state, shelter, rules) {
-  const site = buildingKinds[state.kind];
+  const site = buildingKind(state.kind);
   const general = card.commands.includes('delete-units') ? [deleteCommand(site === 'TownCenter' ? 'C' : 'B')] : [];
-  const end = buildableKinds.length + techCodes;
+  const end = techCodes;
   if (state.progress < 1000) return [...general,
     command('cancel-construction', 'Cancel construction', ['cancel', 'delete'], [0, end], 'V')];
 
@@ -127,14 +130,18 @@ function buildingCommands(card, state, shelter, rules) {
     command('back-to-work', 'Back to Work', ['back-to-work', 'villager'], [15, 2], site === 'Castle' ? 'D' : 'F', { disabled: !shelter.backToWork }),
   );
   if (shelter.bell) general.push(command('town-bell', 'Town Bell', ['town-bell', 'towncenter'], [15, 3], 'B'));
-  const train = state.training.flatMap((code, index) => {
-    if (!code) return [];
-    const kind = trainingKinds[index];
+  const train = [], extra = [];
+  for (let i = 0; i < state.training.length; i += 3) {
+    const [index, code, cell] = state.training.slice(i, i + 3);
+    const kind = unitKind(index);
     const { cost, eats } = rules.units[index];
-    return [entity(state.primary === index ? 'train-villager' : 'train-' + id(kind),
-      'Train ' + names[kind], kind, [1, index], trainingCells[kind],
-      { cost: price(cost), costData: cost, eats, batch: !singles.includes(kind), ...withCode(code) })];
-  });
+    const key = gridKeys[cell % gridKeys.length];
+    const entry = entity(state.primary === index ? 'train-villager' : 'train-' + id(kind),
+      'Train ' + names[kind], kind, [1, index], key,
+      { cost: price(cost), costData: cost, eats, batch: !singles.includes(kind), ...withCode(code) });
+    (cell >= gridKeys.length || [...general, ...train].some(row => row.cell === key)
+      ? extra : train).push(entry);
+  }
   const research = state.researchAvailability.flatMap((code, index) => {
     const tech = rules.techs?.[index];
     return tech?.site === state.kind ? [researchCommand(tech, code)] : [];
@@ -143,51 +150,39 @@ function buildingCommands(card, state, shelter, rules) {
   // A research on the cell of a unit being trained, a page arrow or a command of the
   // building (Back to Work, Town Bell, Delete) moves to a free one.
   const actions = buildingActions(state);
+  for (const entry of [...train]) {
+    if ([...actions, ...links].some(other => other.cell === entry.cell)) {
+      train.splice(train.indexOf(entry), 1);
+      extra.push(entry);
+    }
+  }
   const copies = links.length ? general.map(entry => ({ ...entry, page: 1 })) : [];
   const taken = new Set([...train, ...links, ...actions, ...general, ...copies]
     .map(entry => entry.page + entry.cell));
   const moves = entry => !entry.hidden && taken.has(entry.page + entry.cell);
   const commands = [...train, ...research.filter(entry => !moves(entry)), ...actions, ...general];
   if (links.length) commands.push(...links, ...copies);
-  return appendNativeCommands(commands, [...research.filter(moves), ...nativeCommands(state, 0)]);
+  return placeOverflow(commands, [...extra, ...research.filter(moves)]);
 }
 
 // The cell counts across the grid, then on to further pages.
 function researchCommand(tech, code) {
   const cell = gridKeys[tech.cell % gridKeys.length];
   return action(tech.id, 'Research ' + tech.name, ['technologies', tech.art, 'technology'],
-    [0, buildableKinds.length + tech.index], cell, { page: Math.floor(tech.cell / gridKeys.length),
+    [0, tech.index], cell, { page: Math.floor(tech.cell / gridKeys.length),
       cost: price(tech.cost), ...withCode(code), hidden: code === 0 || code === 3,
       className: 'research-command', tooltip: tech.tooltip });
 }
 
-function nativeCommands(state, category, page) {
-  const actions = [];
-  const rows = state.native ?? [];
-  for (let i = 0; i < rows.length; i += 3) {
-    const [group, code, availability] = rows.slice(i, i + 3);
-    if (group !== category) continue;
-    const row = nativeEntry(group, code);
-    if (!row || (group === 1 && page !== (row.flag ? 'military' : 'economy'))) continue;
-    const prefix = ['Train ', ''][group];
-    const actionId = ['train-', 'build-'][group] + id(row.name) + '-' + code;
-    const props = { ...withCode(availability), cost: price(row.cost), eats: row.eats, batch: group === 0,
-      className: group === 1 ? 'build-command' : '' };
-    const order = [[1, code], [27, code]][group];
-    actions.push(entity(actionId, prefix + row.name, row.kind, order, '', props));
-  }
-  return actions;
-}
-
-export function appendNativeCommands(commands, native) {
-  if (!native.length) return commands;
+export function placeOverflow(commands, extra) {
+  if (!extra.length) return commands;
   const cells = Array.from(gridKeys);
   const page = commands.reduce((last, entry) => entry.hidden ? last : Math.max(last, entry.page), 0);
   const current = commands.filter(entry => entry.page === page);
   const free = cells.filter(cell => !current.some(entry => entry.cell === cell));
   const place = (groups, page, slots) => groups.flatMap((group, index) =>
     group.map(entry => ({ ...entry, page, cell: slots[index], key: slots[index] })));
-  const pending = native.map(entry => [entry]);
+  const pending = extra.map(entry => [entry]);
   if (pending.length <= free.length) return [...commands, ...place(pending, page, free)];
 
   // A full card moves its last ordinary command to make room for navigation.
@@ -208,18 +203,18 @@ export function appendNativeCommands(commands, native) {
 }
 
 function construction(kind, index, state, rules, key) {
-  const rule = rules.buildings[buildingKinds.indexOf(kind)];
-  const required = rule?.requires === undefined ? '' : names[buildingKinds[rule.requires]] ?? '';
+  const rule = rules.buildings[index];
+  const required = rule?.requires === undefined ? '' : names[buildingKind(rule.requires)] ?? '';
   const cost = rule ? [price(rule.cost), required && 'needs ' + required].filter(Boolean).join(' · ') : '';
   const enabled = state.build[index] === 1;
   const reason = enabled ? '' : rule && rule.age > state.age ? 'requires ' + ageNames[rule.age] : 'Requirements or resources unavailable';
-  return entity('build-' + id(kind), names[kind], kind, [0, index], key,
+  return entity('build-' + id(kind), names[kind], kind, [27, index], key,
     { cost, disabled: !enabled, reason: reason || (kind === 'Farm' ? FARM_TIP : ''), className: 'build-command' });
 }
 
 function buildingActions(state) {
   const commands = [];
-  const end = buildableKinds.length + techCodes;
+  const end = techCodes;
   if (state.reseed !== null) {
     commands.push(
       entity('add-farm-reseed', 'Queue farm reseed', 'Farm', [0, end + 2], 'R',

@@ -237,7 +237,10 @@ async fn play(
     // Every window of the scenario: a counted play stops after its last slice.
     // From a snapshot, the one slice follows the re-settle that ends it.
     let from_ticks: Vec<u64> = if plan.snapshot_in.is_some() {
-        vec![plan.ticks.saturating_sub(plan.count_slice)]
+        vec![
+            plan.ticks
+                .saturating_sub(super::counted::span(plan.count_slice)),
+        ]
     } else {
         scenario
             .spans_for(u64::MAX)

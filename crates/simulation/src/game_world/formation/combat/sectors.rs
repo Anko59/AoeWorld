@@ -122,7 +122,7 @@ impl GameWorld {
             || unit.stance == CombatStance::NoAttack
             || unit.holds_relic
             || self.embarked(id)
-            || (unit_combat(unit.kind).attack == 0 && unit.kind != UnitKind::Monk)
+            || (!self.armed(unit.player, unit.kind) && unit.kind != UnitKind::Monk)
         {
             return None;
         }

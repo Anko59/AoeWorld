@@ -95,6 +95,22 @@ fn each_checkout_builds_into_its_own_target_directory() {
 }
 
 #[test]
+fn a_build_with_line_tables_compiles_one_crate_at_a_time() {
+    let told = |line_tables, name: &str| {
+        build_command(Path::new("/base"), Path::new("/base/target"), line_tables)
+            .get_envs()
+            .find(|(key, _)| *key == name)
+            .and_then(|(_, value)| Some(value?.to_string_lossy().into_owned()))
+    };
+    assert_eq!(told(true, "CARGO_BUILD_JOBS").as_deref(), Some("1"));
+    assert_eq!(
+        told(true, "CARGO_PROFILE_RELEASE_DEBUG").as_deref(),
+        Some("line-tables-only")
+    );
+    assert_eq!(told(false, "CARGO_BUILD_JOBS"), None);
+}
+
+#[test]
 fn a_game_score_child_never_sees_the_token_that_reads_github() {
     let command = game_score(
         Path::new("/checkout/target/release/aoe-harness"),

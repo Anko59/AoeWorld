@@ -11,11 +11,19 @@ extern "C" {
     fn garrison_update(v: &[f64]);
 }
 
+fn capacity(kind: BuildingKind) -> u8 {
+    crate::building_ui::rules(kind).garrison
+}
+
+pub(super) fn shelter_accepts(kind: BuildingKind, unit: aoe_protocol::UnitKind) -> bool {
+    capacity(kind) != 0 && kind.admits_class(unit, crate::building_ui::content::unit_class(unit))
+}
+
 fn admits(client: &Client, kind: BuildingKind, unit: &aoe_protocol::GameplayUnitState) -> bool {
     if kind == BuildingKind::Monastery {
         super::relics::carries(client, unit.id)
     } else {
-        kind.admits(unit.kind)
+        shelter_accepts(kind, unit.kind)
     }
 }
 
@@ -40,7 +48,7 @@ pub(super) fn hover(client: &Client, building: &GameplayBuildingState) -> f64 {
         } else {
             14.0
         }
-    } else if building.garrison.len() < usize::from(building.kind.garrison_capacity()) {
+    } else if building.garrison.len() < usize::from(capacity(building.kind)) {
         11.0
     } else {
         3.0
@@ -100,10 +108,11 @@ pub(super) fn present(client: &Client) {
     let (bell, back_to_work) = shelter_controls(b);
     let mut values = vec![
         b.filter(|b| b.construction == ConstructionState::Complete)
-            .map_or(0.0, |b| f64::from(b.kind.garrison_capacity())),
+            .map_or(0.0, |b| f64::from(capacity(b.kind))),
         f64::from(u8::from(super::selection::owned_units(client).any(
             |unit| {
-                BuildingKind::Castle.admits(unit.kind) || BuildingKind::TownCenter.admits(unit.kind)
+                admits(client, BuildingKind::Castle, unit)
+                    || admits(client, BuildingKind::TownCenter, unit)
             },
         ))),
         f64::from(u8::from(bell)),

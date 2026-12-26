@@ -382,7 +382,7 @@ impl GameWorld {
 
     /// What a builder does next: farm its farm, gather beside a new camp,
     /// go back to the farm or camp it built before, or stand idle.
-    pub(super) fn after_building(
+    pub(in super::super) fn after_building(
         &mut self,
         builder: EntityId,
         player: PlayerId,

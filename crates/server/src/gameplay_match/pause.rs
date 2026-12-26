@@ -22,9 +22,9 @@ impl GameplayService {
         f64::from(self.speed.load(Ordering::Acquire)) / 100.0
     }
 
-    /// Sets the speed in percent, within a quarter and [`FASTEST`].
+    /// Sets the speed in percent, within a twentieth, for films drawn in software, and [`FASTEST`].
     pub fn set_speed(&self, percent: u32) {
-        let percent = percent.clamp(25, FASTEST);
+        let percent = percent.clamp(5, FASTEST);
         self.speed.store(percent, Ordering::Release);
     }
 

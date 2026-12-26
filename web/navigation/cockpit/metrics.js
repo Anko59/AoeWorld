@@ -1,6 +1,6 @@
 const resources = ['Food', 'Wood', 'Gold', 'Stone'];
 const resourceColours = ['#a73545', '#8b552e', '#886000', '#586574'];
-const forces = ['Infantry', 'Ranged', 'Cavalry', 'Siege', 'Other'];
+const forces = ['Infantry', 'Ranged', 'Cavalry', 'Siege', 'Support'];
 const forceColours = ['#71502f', '#35704a', '#2b6494', '#a45327', '#766099'];
 const gauge = i => row => row.gauges[i];
 const flow = (key, i) => row => [[row.tick, row.average?.[key]?.[i] ?? null]];

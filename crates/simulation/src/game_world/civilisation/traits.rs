@@ -54,9 +54,9 @@ impl CivilisationRules {
 
     /// Whether researching `tech` changes `stat` on some unit.
     pub(crate) fn grants_trait(&self, tech: super::Tech, stat: NativeUnitStat) -> bool {
-        self.imported_units()
-            .flat_map(|row| row.stat_effects.iter())
-            .chain(self.bonuses.stock_unit_effects.values().flatten())
+        super::Catalogue(Some(self))
+            .units()
+            .flat_map(|row| row.effects.iter())
             .any(|effect| effect.tech == tech && effect.stat == stat)
     }
 
@@ -69,9 +69,9 @@ impl CivilisationRules {
                 .filter(|&stat| row.base(stat) != 0)
                 .fold(bits, |bits, stat| bits | trait_bit(stat))
         });
-        self.imported_units()
-            .flat_map(|row| row.stat_effects.iter())
-            .chain(self.bonuses.stock_unit_effects.values().flatten())
+        super::Catalogue(Some(self))
+            .units()
+            .flat_map(|row| row.effects.iter())
             .fold(starting, |bits, effect| bits | trait_bit(effect.stat))
     }
 }
@@ -95,19 +95,11 @@ impl GameWorld {
     /// A converted unit keeps the traits of the profile that defines it.
     pub(crate) fn unit_trait(&self, player: PlayerId, kind: UnitKind, stat: NativeUnitStat) -> i64 {
         let traits = self
-            .civilisation_rules(player)
-            .filter(|rules| !kind.is_imported() || rules.imported_unit(kind).is_some())
-            .or_else(|| {
-                self.economy
-                    .civilisations
-                    .iter()
-                    .flatten()
-                    .map(|seat| &seat.rules)
-                    .find(|rules| rules.imported_unit(kind).is_some())
-            })
+            .entity_rules(player, kind)
             .map_or_else(NativeTraits::default, |rules| rules.unit_traits(kind));
         let researched = self.player_economy(player).map_or(0, |p| p.researched);
-        let (effects, researched, _) = self.damage_effects(player, kind, researched);
+        let terms = self.damage_effects(player, kind, researched);
+        let (effects, researched) = (terms.changes, terms.researched);
         native_stat_value(effects, stat, researched, traits.base(stat))
     }
 

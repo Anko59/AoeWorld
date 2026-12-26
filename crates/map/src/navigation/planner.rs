@@ -232,11 +232,6 @@ impl RoutePlanner {
         self.work
     }
 
-    /// Endpoint preparation is separate from a hard local tile search.
-    pub fn has_endpoint_refinement(&self) -> bool {
-        self.components_checked
-    }
-
     /// Global guidance has its own bounded work and expansion limits. A local
     /// search waiting for it has not exhausted its local progress allowance.
     pub fn preparing_guidance(&self) -> bool {
@@ -343,26 +338,6 @@ impl RoutePlanner {
         let (min, max) = self.bounds.get_or_insert((tile, tile));
         *min = TileCoord::new(min.x.min(tile.x), min.y.min(tile.y));
         *max = TileCoord::new(max.x.max(tile.x), max.y.max(tile.y));
-    }
-
-    /// Drops the frontier of the leg being searched; the next poll searches
-    /// that leg again from its start. Planned segments are kept. A caller
-    /// that cannot grant a search slot uses this to hold only the compact
-    /// route continuation.
-    pub fn abandon_leg_search(&mut self) {
-        self.pocket = None;
-        if self.resolution.take().is_some() {
-            self.components_checked = false;
-        }
-        self.hierarchy = None;
-        if self.guidance.is_empty() {
-            self.guidance_checked = false;
-        }
-        self.search = None;
-        self.reconstruction = None;
-        self.leg_work = 0;
-        self.leg_best = None;
-        self.leg_share = None;
     }
 
     pub fn has_route_continuation(&self) -> bool {

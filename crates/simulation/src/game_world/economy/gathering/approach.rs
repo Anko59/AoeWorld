@@ -285,16 +285,26 @@ impl GameWorld {
         id: EntityId,
         target: TileCoord,
     ) -> Option<aoe_core::WorldPosition> {
+        self.ranked_work_spots(id, target).map(|(first, _)| first)
+    }
+
+    /// Keep the free positions for an immediate move to the chosen resource.
+    pub(super) fn ranked_work_spots(
+        &self,
+        id: EntityId,
+        target: TileCoord,
+    ) -> Option<(aoe_core::WorldPosition, Vec<aoe_core::WorldPosition>)> {
         let unit = self.unit(id)?;
         let points = self.resource_work_positions(id, target);
-        points
+        let first = points
             .iter()
             .copied()
             .find(|&at| self.interaction_line_clear(unit.kind, unit.position, at))
-            .or_else(|| points.first().copied())
+            .or_else(|| points.first().copied())?;
+        Some((first, points))
     }
 
-    fn resource_work_positions(
+    pub(super) fn resource_work_positions(
         &self,
         id: EntityId,
         target: TileCoord,
@@ -403,23 +413,23 @@ impl GameWorld {
         id: EntityId,
         target: TileCoord,
     ) -> Result<(), EconomyError> {
-        self.approach_resource_in(id, target, self.economy.stewards.automatic)
+        let candidates = self.resource_work_positions(id, target);
+        self.approach_work_spots(id, &candidates, self.economy.stewards.automatic)
     }
 
-    pub(super) fn approach_resource_in(
+    pub(super) fn approach_work_spots(
         &mut self,
         id: EntityId,
-        target: TileCoord,
+        candidates: &[aoe_core::WorldPosition],
         check_reach: bool,
     ) -> Result<(), EconomyError> {
-        let candidates = self.resource_work_positions(id, target);
         let Some(unit) = self.unit(id) else {
             return Err(GameWorldError::Unreachable.into());
         };
         let mut failure = GameWorldError::Unreachable;
         let mut checked = BTreeMap::new();
         for direct in [true, false] {
-            for &at in &candidates {
+            for &at in candidates {
                 if self.interaction_line_clear(unit.kind, unit.position, at) != direct {
                     continue;
                 }

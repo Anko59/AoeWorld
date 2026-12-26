@@ -56,6 +56,16 @@ const FILM: [&str; 3] = [
     ".cache/nightly-film/film.json",
 ];
 
+/// The filming ends in time only when it knows when the job began: the first step writes it down.
+#[test]
+fn the_film_knows_when_its_job_began() {
+    for job in ["game-film", "film-trial"].map(nightly_job) {
+        let first = job.split("      - ").nth(1).unwrap_or_default();
+        assert!(first.contains("NIGHT_FILM_BEGAN=$(date +%s)"), "{first}");
+        assert!(job.contains("timeout-minutes: 350\n"));
+    }
+}
+
 #[test]
 fn only_the_film_leaves_the_film_job_and_it_gets_no_key() {
     for job in ["film", "film-trial"].map(nightly_job) {

@@ -12,14 +12,8 @@ impl GameWorld {
             return;
         };
         let researched = self.player_economy(shot.player).map_or(0, |p| p.researched);
-        let (effects, researched) = if kind.is_imported() {
-            match self.imported_unit_with_research(shot.player, kind, researched) {
-                Some((row, researched)) => (row.stat_effects.as_slice(), researched),
-                None => return,
-            }
-        } else {
-            (self.stock_unit_effects(shot.player, kind), researched)
-        };
+        let terms = self.damage_effects(shot.player, kind, researched);
+        let (effects, researched) = (terms.changes, terms.researched);
         let extra = (native_stat_value(effects, NativeUnitStat::Projectiles, researched, 0) / 100)
             .clamp(0, 8) as usize;
         let slots = self.economy.limits.projectiles - self.combat.projectiles.len();

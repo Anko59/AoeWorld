@@ -421,7 +421,6 @@ impl GameWorld {
                     && s.avoid
                         .is_none_or(|stall| stall.avoid_tile != Some(b.footprint.min))
                     && crew < builder_limit(b, starting_village)
-                    && s.home.connects(from, b.footprint)
                     // The first worker clears bystanders before helpers arrive.
                     && !self.foundation_blocker(b.id, crew == 0)
                     && matches!(
@@ -438,20 +437,19 @@ impl GameWorld {
                     super::super::dropoff::ring_distance(b.footprint, from),
                     b.id,
                     b.kind,
-                    b.footprint.min,
+                    b.footprint,
                     builder_limit(b, starting_village),
                 )
             })
             .collect();
-        unfinished.sort_unstable_by_key(|b| (b.0, b.1));
-        unfinished.truncate(8);
-        unfinished.sort_by_key(|b| (self.steward_crosses_water(from, b.3), b.0, b.1));
-        for (distance, building, kind, _, limit) in unfinished {
+        unfinished.sort_by_cached_key(|b| (self.steward_crosses_water(from, b.3.min), b.0, b.1));
+        for (distance, building, kind, footprint, limit) in unfinished {
             // Prefer the nearest unloaded idle helpers over census-ID order.
-            if self.unit(worker)?.carried.is_some() {
+            if self.unit(worker)?.carried.is_some()
+                || !self.steward_can_walk(worker, footprint, &s.home, &mut s.no_way)
+            {
                 continue;
             }
-            let footprint = self.building(building)?.footprint;
             let used = attended.get(&building).copied().unwrap_or(0);
             let nearer = self
                 .steward_helpers(s)

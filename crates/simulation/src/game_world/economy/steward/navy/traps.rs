@@ -93,11 +93,7 @@ impl GameWorld {
         work: &mut StewardWork,
     ) -> bool {
         let kind = BuildingKind::FishTrap;
-        if !s.complete
-            || self
-                .player_economy(s.player)
-                .is_none_or(|p| p.stockpile.wood < self.building_cost(s.player, kind).wood)
-        {
+        if !s.complete || !self.steward_has_wood(s.player, kind, budget) {
             return false;
         }
         let Some((dock, water)) = self.steward_trap_dock(boat, s) else {
@@ -138,6 +134,7 @@ impl GameWorld {
                 continue;
             }
             let placed = self.issue_build(s.player, &[boat.id], kind, tile, false);
+            work.founded(&placed);
             budget.order(work, Errand::Build, placed.is_ok());
             if let Ok(id) = placed {
                 if let Some(building) = self.building(id) {

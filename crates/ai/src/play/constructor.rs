@@ -136,44 +136,6 @@ fn crew_for(ctx: &Context<'_>, tile: Tile, count: usize, site: Option<TileRect>)
     free.into_iter().take(count).cloned().collect()
 }
 
-/// A paid camp, including an unfinished or not-yet-visible one.
-pub fn camp_near(ctx: &Context<'_>, kind: BuildingKind, node: &Node) -> bool {
-    ctx.buildings
-        .iter()
-        .any(|b| b.kind == kind && dist(b.center(), node.tile()) <= 8.0)
-        || ctx
-            .board
-            .plans
-            .iter()
-            .any(|p| p.kind == kind && dist(p.tile, node.tile()) <= 8.0)
-}
-
-/// A drop-off of `kind` close to `node`, unless one is on the way.
-pub fn ensure_camp(
-    ctx: &mut Context<'_>,
-    kind: BuildingKind,
-    node: &Node,
-    builder: u32,
-) -> Done<bool> {
-    if camp_near(ctx, kind, node) {
-        return Ok(false);
-    }
-    let key = format!("camp:{kind:?}");
-    if ctx.board.cooling(&key, ctx.tick) {
-        return Ok(false);
-    }
-    // Saving wood is not a failed site: do not cancel that budget's priority.
-    if !ctx.can_afford_building(kind) {
-        return Ok(false);
-    }
-    let placed = place(ctx, kind, node.tile(), &[builder], Some(7), 0)?;
-    if !placed {
-        let wait = 4 * ctx.hz();
-        ctx.board.cool(&key, ctx.tick, wait);
-    }
-    Ok(placed)
-}
-
 // ----- periodic needs -------------------------------------------------------
 pub fn step(ctx: &mut Context<'_>) -> Done {
     if ctx.economy.is_none() || ctx.home.is_none() {

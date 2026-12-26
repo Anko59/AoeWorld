@@ -10,8 +10,16 @@ import {
   parts,
   pictures,
 } from "./cut.js";
-import { best, forest, inView, seconds, steady } from "./fights.js";
-import { plan, said } from "./plan.js";
+import {
+  AROUND,
+  best,
+  forest,
+  inView,
+  moved,
+  seconds,
+  steady,
+} from "./fights.js";
+import { next, plan, said } from "./plan.js";
 
 const head = {
   name: "Testland",
@@ -88,6 +96,8 @@ test("the film has the start, the largest battles, the winner's rise and the end
     said(film.scenes[0]),
     /^0:02 h: 3 realms start .* This is Birch\.$/,
   );
+  // The bar at the top shows the winner, and in a battle the larger side.
+  assert.deepEqual([film.scenes[0].shown, battles[0].shown], [1, 0]);
   assert.ok(film.scenes.every(({ clock }) => clock));
 });
 
@@ -139,6 +149,22 @@ test("the largest fight by its smaller side is shown, rather in the open and nev
   assert.deepEqual(inView(all, [0, 1], even, 0.75, 1600, 900), [440, 34]);
 });
 
+test("the middle of a fight stays in view wherever the camera looks for its men", () => {
+  const fight = { x: 100, y: 100, players: { 0: 9, 1: 7 } };
+  for (const [dx, dy] of AROUND) {
+    const at = { x: 100 + dx, y: 100 + dy };
+    assert.deepEqual(inView([fight], [0, 1], at, 0.75, 1600, 900), [9, 7]);
+  }
+});
+
+test("the part of a picture that moves is counted", () => {
+  const grass = Array.from({ length: 400 }, () => 90);
+  const man = grass.map((light, n) => (n < 16 ? light + 60 : light));
+  const wind = grass.map((light) => light + 10);
+  assert.equal(moved(grass, wind), 0);
+  assert.equal(moved(grass, man), 0.04);
+});
+
 test("a pause of the machine is cut out, and the clock of the page is read", () => {
   assert.deepEqual(steady([10, 10.5, 30, 30.5], 0.25), [0, 0.125, 0.375, 0.5]);
   assert.equal(seconds("07:05"), 425);
@@ -164,6 +190,16 @@ test("the winner's place among the realms is told as it was then", () => {
   assert.equal(rises.length, 5);
   assert.match(rises[0], /Birch is number 2 of 3 realms, with 85 people\.$/);
   assert.match(rises.at(-1), /Birch is the strongest of 2 realms/);
+});
+
+test("the start, the end and the battles are filmed before the rest", () => {
+  const { scenes } = plan({ head, notes }, [...hours, fight(90_000, 30)]);
+  const made = new Set();
+  const kinds = [];
+  for (let one; (one = next(scenes, made)); made.add(one.folder))
+    kinds.push(one.kind);
+  assert.equal(kinds.length, scenes.length);
+  assert.deepEqual(kinds.slice(0, 4), ["start", "end", "battle", "rise"]);
 });
 
 test("a night without a battle, or cut short, still has its scenes", () => {

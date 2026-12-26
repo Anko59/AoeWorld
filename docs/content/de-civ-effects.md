@@ -200,7 +200,16 @@ completed when its timer changes.
 
 The scale rows are `size.units_produced` and
 `size.technologies_researched`. Team-scoped changes from a unique technology
-and building replacement remain in the inventory.
+remain in the inventory.
+
+### Building replacements
+
+Building upgrades in the tree use the same site before and after research.
+The Malay Dock gains the Harbor weapon and sight with Thalassocracy, including
+Docks already training ships. Fortified Wall uses the installed wall baseline
+once while keeping its connections. Construction offers the original site,
+and the card follows its current rank. The scale rows are
+`size.technologies_researched` and `size.buildings_produced`.
 
 ## Native research prices
 

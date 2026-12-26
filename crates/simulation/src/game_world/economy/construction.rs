@@ -102,20 +102,13 @@ impl GameWorld {
         kind: BuildingKind,
         segments: u32,
     ) -> Result<Stockpile, EconomyError> {
-        let rules = kind.rules();
-        let profile = self.civilisation_rules(player);
-        let imported = profile.and_then(|p| p.imported_building(kind));
-        let buildable = if kind.is_imported() {
-            imported.is_some()
-        } else {
-            rules.buildable && profile.is_none_or(|rules| rules.building_available(kind))
-        };
-        if !buildable {
-            return Err(EconomyError::NotBuildable);
-        }
-        self.require_age(player, imported.map_or(rules.age, |row| row.age))?;
-        if imported
-            .and_then(|row| row.required)
+        let rules = crate::civilisation::Catalogue(self.civilisation_rules(player))
+            .building(kind)
+            .filter(|row| row.buildable)
+            .ok_or(EconomyError::NotBuildable)?;
+        self.require_age(player, rules.age)?;
+        if rules
+            .required
             .is_some_and(|tech| !self.has_researched(player, tech))
         {
             return Err(EconomyError::TechRequirementMissing);

@@ -192,12 +192,22 @@ fn native_research_discount_uses_the_players_current_age_and_refunds_the_paid_pr
     }
 }
 
+// The imported object names its own training building, as the DAT does.
+fn archery_range() -> Vec<NativeLocation> {
+    vec![NativeLocation {
+        building: 87,
+        seconds: 17,
+        button: 1,
+    }]
+}
+
 #[test]
 fn native_research_price_changes_apply_to_new_training_and_cancel_refunds_original_price() {
     let mut civ = invented(1, "Northlanders", true);
     let mut archer = row(45);
     archer.unit_class = 18;
     archer.cost = prices(0, 25, 45, 0);
+    archer.locations = archery_range();
     civ.objects.insert(4, archer);
     civ.tree.push(unit(4, "Archer", 2, None, None));
     let mut trader = row(70);
@@ -306,6 +316,7 @@ fn native_research_price_changes_compose_match_start_and_age_multipliers() {
     let mut civ = invented(1, "Northlanders", true);
     let mut archer = row(45);
     archer.cost = prices(0, 100, 50, 0);
+    archer.locations = archery_range();
     civ.objects.insert(4, archer);
     civ.tree.push(unit(4, "Archer", 2, None, None));
     civ.passive = vec![(5, 4, -1, 100, 0.8)];
