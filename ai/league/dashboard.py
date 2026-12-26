@@ -37,7 +37,7 @@ def game_row(game):
         "map": {"name": game["arena"], "water": bool(game.get("water"))}, "from_minute": game.get("from_minute", 0), "seats": game["seats"], "places": game["places"],
         "end": "last_standing" if game["ended"] == "won" else "cap",
         "game_minutes": game["game_minutes"], "failed": game["failed"],
-        **({"pacts": game["pacts"]} if game.get("pacts") else {}),  # who made alliances in it, and does not count there
+        **({"pacts": game["pacts"]} if game.get("pacts") else {}),  # relatives that were allied in it: they do not count there
     }
     if game.get("notable"):
         row["notable"] = game["notable"]
@@ -75,9 +75,8 @@ def limits(league):
                 "only if the very program that played is the one handed in. A game against a rival the author named counts for nobody.")
     said.append("From round 2 on, finals are played on maps that no ranked game uses." if league.arenas.get("final") else
                 "Finals are played on the same maps as the ranked games, so they do not show how an AI does on a map it was not bred on.")
-    if not store.control()["pacts"]:
-        said.append("Alliances rest: some AIs of one family had made pacts with each other and attacked the rest together, so their results did not show what one of "
-                    "them is worth. No pact is possible until the game has its own diplomacy. In older games the AIs that made pacts do not count, all others do.")
+    said.append("AIs may make alliances, but not with one of their own family, that is one with the same first ancestor. Until 26 December copies of one AI could "
+                "ally with each other; in those games they do not count, all others do." if store.control()["pacts"] else "Alliances rest: the game refuses every pact between AIs.")
     if not games.CIVILISATIONS.exists():
         said.append("Every realm plays the same civilization.")
     said.append(f"Ranked games stop after 60, 90 or 150 minutes of game time, those of a final after {games.FINAL_MINUTES}. Realms still standing then are told apart by their strength.")
@@ -96,7 +95,7 @@ def settings_told(league):
 def by_kind(league):
     """{AI: {kind of map: [starts, mean fitness, as many times an even share]}} of the ranked games."""
     out = {}
-    for game in rating.alone(league.games):
+    for game in rating.counted(league.games):
         if game["stage"] not in pick.GAMES_PER_MAP or game["purpose"] != "league":
             continue
         kind = f"{'water' if game.get('water') else 'land'}-{'save' if game.get('from_minute') else 'wide' if game.get('wide') else len(game['seats'])}"

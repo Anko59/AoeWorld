@@ -1,35 +1,37 @@
+use super::super::program::refuse_pact;
 use super::*;
+use aoe_core::DiplomaticStance;
+use aoe_protocol::{DiplomacyMessage, GameplayClientMessage as M};
+use std::collections::BTreeSet;
+
+fn ally(sequence: u64, player: PlayerId) -> M {
+    M::DiplomacyOrder {
+        sequence,
+        player,
+        stance: DiplomaticStance::Ally,
+    }
+}
 
 #[tokio::test]
-async fn a_program_without_pacts_stays_an_enemy_and_still_learns_who_plays() {
-    use super::super::program::refuse_pact;
-    use aoe_core::DiplomaticStance;
-    use aoe_protocol::{DiplomacyMessage, GameplayClientMessage as M};
-
+async fn a_barred_realm_stays_an_enemy_and_the_asker_still_learns_that_it_plays() {
     let state = ai_test_state(7).await;
     let game = state.gameplay.read().await.clone();
-    let (own, other) = (PlayerId(0), PlayerId(1));
+    let (own, kin, stranger) = (PlayerId(0), PlayerId(1), PlayerId(2));
     let (tx, mut rx) = tokio::sync::mpsc::channel(16);
     let (session, _) = game.register(None, tx).await;
-    let asked = [
-        M::DiplomacyOrder {
-            sequence: 1,
-            player: other,
-            stance: DiplomaticStance::Ally,
-        },
-        M::DiplomacyMessageOrder {
-            sequence: 2,
-            player: other,
-            message: DiplomacyMessage::RequestStance(DiplomaticStance::Neutral),
-        },
-        M::DiplomacyOrder {
-            sequence: 3,
-            player: PlayerId(99),
-            stance: DiplomaticStance::Ally,
-        },
-    ];
-    for mut message in asked {
-        refuse_pact(&mut message, own);
+    let barred = BTreeSet::from([kin]);
+    let peace = M::DiplomacyMessageOrder {
+        sequence: 2,
+        player: kin,
+        message: DiplomacyMessage::RequestStance(DiplomaticStance::Neutral),
+    };
+    for mut message in [
+        ally(1, kin),
+        peace,
+        ally(3, PlayerId(99)),
+        ally(4, stranger),
+    ] {
+        refuse_pact(&mut message, own, &barred);
         game.dispatch_client_message(session, message).await;
     }
     game.tick().await;
@@ -42,9 +44,27 @@ async fn a_program_without_pacts_stays_an_enemy_and_still_learns_who_plays() {
             verdicts.push((sequence, result));
         }
     }
-    let no = CommandResult::RejectedInvalidTarget;
-    assert_eq!(verdicts, [(1, CommandResult::Accepted), (2, no), (3, no)]);
+    let (yes, no) = (
+        CommandResult::Accepted,
+        CommandResult::RejectedInvalidTarget,
+    );
+    assert_eq!(verdicts, [(1, yes), (2, no), (3, no), (4, yes)]);
     let world = game.world.read().await;
-    assert_eq!(world.diplomatic_stance(own, other), DiplomaticStance::Enemy);
-    assert!(world.alliance_requests(other).next().is_none());
+    assert_eq!(world.diplomatic_stance(own, kin), DiplomaticStance::Enemy);
+    assert!(world.alliance_requests(kin).next().is_none());
+    assert!(world.alliance_requests(stranger).next().is_some());
+}
+
+#[test]
+fn seats_of_one_family_are_barred_and_without_pacts_all_are() {
+    let seat = |families: &[&str], pacts| SeatProgram {
+        command: Vec::new(),
+        answer_limit: Duration::from_secs(1),
+        families: families.iter().map(|&f| f.to_owned()).collect(),
+        pacts,
+    };
+    let mixed = seat(&["a", "b"], true);
+    assert!(mixed.barred_from(&mixed) && mixed.barred_from(&seat(&["b"], true)));
+    assert!(!mixed.barred_from(&seat(&["c"], true)));
+    assert!(mixed.barred_from(&seat(&["c"], false)) && seat(&[], false).barred_from(&mixed));
 }

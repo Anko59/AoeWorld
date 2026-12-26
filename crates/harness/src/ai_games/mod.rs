@@ -50,7 +50,8 @@ pub struct Options {
     /// Longest wall time of one answer of a seat program, in seconds.
     #[arg(long, default_value_t = 5.0, requires = "programs")]
     answer_seconds: f64,
-    /// No alliance, stance or message of a seat program reaches another realm: all stay enemies.
+    /// No seat program makes a pact with another realm. Without it only seats of one family (`families` of
+    /// their entries in --programs) are refused one.
     #[arg(long, requires = "programs")]
     no_pacts: bool,
     /// Imported civilisation catalogue (private game data): each seat plays one drawn from the seed.

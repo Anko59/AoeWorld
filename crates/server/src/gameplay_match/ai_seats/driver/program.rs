@@ -3,6 +3,7 @@
 //! than its limit forfeits: its realm gets no more orders and the game goes on.
 use super::{Chunk, Loaded, Observation, Round, Seat, chunk_key};
 use crate::GameplayService;
+use aoe_core::{DiplomaticStance, PlayerId};
 use aoe_protocol::GameplayClientMessage;
 use aoe_sdk::program::{Answer, Delivery, Welcome, read_frame, write_frame};
 use nix::{
@@ -10,6 +11,7 @@ use nix::{
     poll::{PollFd, PollFlags, PollTimeout, poll},
 };
 use std::{
+    collections::BTreeSet,
     io::{self, Read, Write},
     os::fd::{AsFd, BorrowedFd},
     process::{Child, ChildStdin, ChildStdout, Command, Stdio},
@@ -23,8 +25,17 @@ pub struct SeatProgram {
     pub command: Vec<String>,
     /// Longest wall time for one answer.
     pub answer_limit: Duration,
-    /// Whether it may make pacts with other realms. Else no stance or message of its reaches another realm.
+    /// The first ancestors of its AI: it makes no pact with a seat that shares one.
+    pub families: Vec<String>,
+    /// Whether it may make pacts at all.
     pub pacts: bool,
+}
+
+impl SeatProgram {
+    /// Whether this seat and `other` must stay enemies.
+    pub(in crate::gameplay_match::ai_seats) fn barred_from(&self, other: &Self) -> bool {
+        !self.pacts || !other.pacts || self.families.iter().any(|f| other.families.contains(f))
+    }
 }
 
 /// What one seat program did.
@@ -45,7 +56,8 @@ pub(in crate::gameplay_match::ai_seats) struct Running {
     input: ChildStdin,
     output: ChildStdout,
     limit: Duration,
-    pacts: bool,
+    /// The realms it can make no pact with.
+    barred: BTreeSet<PlayerId>,
     report: SeatReport,
 }
 
@@ -56,14 +68,20 @@ impl Drop for Running {
     }
 }
 
-/// Takes every pact out of an order. A stance becomes the hostile one all realms start with, so its
+/// Takes a pact with a `barred` realm out of an order. A stance becomes the hostile one all realms start with, so its
 /// verdict still tells whether that realm plays; a message goes to the seat itself, which the game refuses.
-pub(super) fn refuse_pact(message: &mut GameplayClientMessage, own: aoe_core::PlayerId) {
+pub(super) fn refuse_pact(
+    message: &mut GameplayClientMessage,
+    own: PlayerId,
+    barred: &BTreeSet<PlayerId>,
+) {
     match message {
-        GameplayClientMessage::DiplomacyOrder { stance, .. } => {
-            *stance = aoe_core::DiplomaticStance::Enemy;
+        GameplayClientMessage::DiplomacyOrder { player, stance, .. } if barred.contains(player) => {
+            *stance = DiplomaticStance::Enemy;
         }
-        GameplayClientMessage::DiplomacyMessageOrder { player, .. } => *player = own,
+        GameplayClientMessage::DiplomacyMessageOrder { player, .. } if barred.contains(player) => {
+            *player = own;
+        }
         _ => {}
     }
 }
@@ -108,7 +126,12 @@ impl Write for Deadline<'_, ChildStdin> {
 }
 
 impl Running {
-    fn start(program: &SeatProgram, player: u16, welcome: &Welcome) -> io::Result<Self> {
+    fn start(
+        program: &SeatProgram,
+        player: u16,
+        welcome: &Welcome,
+        barred: BTreeSet<PlayerId>,
+    ) -> io::Result<Self> {
         let (name, arguments) = program
             .command
             .split_first()
@@ -127,7 +150,7 @@ impl Running {
             input,
             output,
             limit: program.answer_limit,
-            pacts: program.pacts,
+            barred,
             report: SeatReport {
                 player,
                 ..SeatReport::default()
@@ -166,24 +189,29 @@ impl Running {
 }
 
 impl Seat {
-    /// Hands the seat to `program` before its first decision.
+    /// Hands the seat to `program` before its first decision. It makes no pact with the realms in
+    /// `barred`; one that a saved game brings along ends here.
     pub(in crate::gameplay_match::ai_seats) async fn run_program(
         &mut self,
         game: &GameplayService,
         program: &SeatProgram,
+        barred: BTreeSet<PlayerId>,
     ) -> Result<(), String> {
-        let rules = game
-            .world
-            .read()
-            .await
-            .civilisation_rules(self.player)
-            .cloned();
+        let mut world = game.world.write().await;
+        for &other in &barred {
+            if world.diplomatic_stance(self.player, other) != DiplomaticStance::Enemy {
+                // A realm that has surrendered keeps its place.
+                let _ = world.set_diplomatic_stance(self.player, other, DiplomaticStance::Enemy);
+            }
+        }
+        let rules = world.civilisation_rules(self.player).cloned();
+        drop(world);
         let message = self
             .welcome
             .take()
             .ok_or("this seat already has a program")?;
         let welcome = Welcome { message, rules };
-        let running = Running::start(program, self.player.0, &welcome)
+        let running = Running::start(program, self.player.0, &welcome, barred)
             .map_err(|error| format!("seat program {:?}: {error}", program.command.first()))?;
         self.program = Some(Box::new(running));
         Ok(())
@@ -228,11 +256,8 @@ impl Seat {
                     .filter(|m| !matches!(m, GameplayClientMessage::Subscribe { .. }))
                     .count() as u64;
                 round.messages = answer.messages;
-                if !program.pacts {
-                    round
-                        .messages
-                        .iter_mut()
-                        .for_each(|m| refuse_pact(m, player));
+                for message in &mut round.messages {
+                    refuse_pact(message, player, &program.barred);
                 }
                 let free = super::CHUNKS_PER_SEAT.saturating_sub(self.chunks.len());
                 let wanted: Vec<([u8; 32], Chunk)> = answer.wanted;

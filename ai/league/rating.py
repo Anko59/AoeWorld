@@ -5,11 +5,12 @@ import math
 from . import pick
 
 
-def alone(games):
-    """The games as they count: in one of the time when AIs could make pacts, those that made them (`pacts` of its row) are
-    strangers. What allies did together says nothing of what one is worth; the others still compare with each other."""
+def counted(games):
+    """The games as they count. Where relatives were allied with each other, as they could be until 26 December, those AIs (`pacts`
+    of its row) are strangers: a family that wins together says nothing of what one is worth. The others still compare.
+    A game without any pact (`no_pacts`) counts for its final only: in the others friendship is a strength."""
     masked = lambda game: [pick.STRANGER if name in game["pacts"] else name for name in game["seats"]]
-    return [{**game, "seats": masked(game)} if game.get("pacts") else game for game in games]
+    return [{**game, "seats": masked(game)} if game.get("pacts") else game for game in games if not game.get("no_pacts")]
 
 
 def starts(games):

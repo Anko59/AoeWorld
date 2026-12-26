@@ -205,23 +205,43 @@ def test_a_setting_with_more_room_has_its_own_maps_and_its_own_numbers(judge):
     assert [pick.pool(kind) for kind in ("ffa20-90-wide", "ffa50-60-save", "ffa20-90")] == ["ffa20-wide", "ffa50-save", "ffa20"]
 
 
-def test_who_made_pacts_does_not_count_in_that_game_and_the_others_do(judge):
+def test_relatives_that_were_allied_do_not_count_in_that_game_and_the_others_do(judge):
     seats, fitness = [*"abcdef", "reference"], [0.9, 0.9, 0.3, 0.2, 0.2, 0.2, 0.1]
     game = {"stage": "ffa20", "series": "s1", "arena": "x", "seats": seats, "fitness": fitness, "pacts": ["a", "b"]}
-    masked, plain = rating.alone([game, {**game, "pacts": []}])
-    assert masked["seats"] == ["", "", *"cdef", "reference"] and plain["seats"] == seats
-    assert set(rating.starts([masked, {**masked, "seats": [*"ab", *"fedc", "reference"], "pacts": ["a", "b"]}])) >= {"c", "d"}
+    masked, plain = rating.counted([game, {**game, "pacts": []}, {**game, "no_pacts": True}])
+    assert masked["seats"] == ["", "", *"cdef", "reference"] and plain["seats"] == seats, "a game without any pact counts for its final only"
     turned = {**game, "seats": [*seats[1:], seats[0]]}
-    assert "" not in rating.starts(rating.alone([game, turned])) and "" not in rating.versus(rating.alone([game, turned]))
+    assert "" not in rating.starts(rating.counted([game, turned])) and "" not in rating.versus(rating.counted([game, turned]))
     estimate = pick.Estimate([{**masked, "game_minutes": 60}], [*seats, ""])
-    level = estimate.mean[estimate.at["a"]]
     judge.games = [{**game, "id": "s1-00", "purpose": "league", "places": [1] * 7, "ended": "time_limit", "cpu_us": [9] * 7, "styles": [{}] * 7, "game_minutes": 60, "wall_seconds": 9}]
-    assert "" not in dashboard.by_kind(judge) and set(dashboard.by_kind(judge)) == {*"cdef", "reference"}
-    assert estimate.mean[estimate.at["c"]] > estimate.mean[estimate.at["reference"]] and abs(level) < 1e-9, "nothing is known of an ally"
+    assert set(dashboard.by_kind(judge)) == {*"cdef", "reference"}
+    assert estimate.mean[estimate.at["c"]] > estimate.mean[estimate.at["reference"]] and abs(estimate.mean[estimate.at["a"]]) < 1e-9, "nothing is known of an ally"
 
 
-def test_the_page_says_that_alliances_rest_and_one_setting_brings_them_back(judge):
+def test_a_family_goes_back_to_its_first_ancestors(judge):
+    for name, parents in {"a": ["reference"], "b": ["a"], "c": ["d", "b"], "d": []}.items():
+        judge.cards[name]["parents"] = parents
+    assert [games.ancestors(judge.cards, name) for name in "abcd"] == [["a"], ["a"], ["d", "a"], ["d"]]
+    assert games.ancestors(judge.cards, "reference") == ["reference"] and judge.family("c") == "d"
+
+
+def test_a_game_has_two_seats_of_a_family_where_there_are_enough(judge):
+    families = [[*"abcdef"][i % 6] for i in range(24)]
+    names = [f"{family}{i}" for i, family in enumerate(families)]
+    estimate = pick.Estimate([], [*names, "reference"])
+    draws = estimate.draws(50)
+    for count, most in ((8, 2), (20, 4)):  # six families fill the nineteen seats beside the old AI
+        seats = pick.seats(estimate, names, draws, random.Random(3), count, ["reference"], family=lambda name: name[0])
+        held = [seat[0] for seat in seats[1:]]
+        assert len(seats) == count and max(map(held.count, held)) <= most
+
+
+def test_the_page_says_who_may_ally_with_whom(judge):
     judge.weigh()
+    assert any("not with one of their own family" in said for said in dashboard.limits(judge))
+    store.set_control(pacts=0)
     assert any(said.startswith("Alliances rest") for said in dashboard.limits(judge))
-    store.set_control(pacts=1)
-    assert not any(said.startswith("Alliances rest") for said in dashboard.limits(judge))
+    judge.dirty = True
+    final = {"ais": [*"abc", "reference"], "since": store.now(), "series": [], "of_games": 8, "round": 1, "pacts": 0}
+    store.write(store.ROOT / "final.json", final)
+    assert judge.next_game([])["pacts"] == 0

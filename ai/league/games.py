@@ -49,6 +49,19 @@ def sandbox(program, *arguments):
     return command + ["/bot", *arguments]
 
 
+def ancestors(cards, name):
+    """The AIs that `name` goes back to: itself when it was written from nothing. The old AI is only its own ancestor."""
+    seen, todo, first = set(), [name], []
+    while todo:
+        one = todo.pop(0)
+        if one not in seen:
+            seen.add(one)
+            parents = [p for p in cards[one].get("parents", []) if p in cards and p != "reference"]
+            todo[:0] = parents
+            first += [] if parents else [one]
+    return first
+
+
 def seat(card):
     """The seat entry of a candidate: its own program, or the old AI."""
     home = Path(card.get("home", store.CANDIDATES / card["id"]))
@@ -124,7 +137,7 @@ class Game:
         self.dir = store.RUN / spec["id"]
         self.dir.mkdir(parents=True, exist_ok=True)
         stage, arena = STAGES[spec["stage"]], spec["arena"]
-        store.write(self.dir / "seats.json", [seat(cards[name]) for name in spec["seats"]])
+        store.write(self.dir / "seats.json", [{**seat(cards[name]), "families": ancestors(cards, name)} for name in spec["seats"]])
         minutes = spec.get("minutes", stage["minutes"])
         command = [str(store.ENGINE / "aoe-harness"), "ai-games", "--games", "1"]
         command += ["--source-package", str(store.MAPS / f"{arena['package']}.json")]
@@ -404,6 +417,7 @@ def summary(spec, line, wall, began):
         **({"players": [seat["player"] for seat in programs["seats"]]} if begun else {}),
         "wide": bool(spec["arena"].get("wide")),
         "planned": spec.get("minutes"),
+        **({} if spec.get("pacts", True) else {"no_pacts": True}),
         "wall_seconds": wall,
         "began_at": began,
         "failed": failed,

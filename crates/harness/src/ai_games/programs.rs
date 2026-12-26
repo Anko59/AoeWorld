@@ -11,6 +11,9 @@ struct Entry {
     command: Vec<String>,
     #[serde(default)]
     decision_hz: Option<f64>,
+    /// The first ancestors of its AI (docs/ai-league.md): seats that share one stay enemies.
+    #[serde(default)]
+    families: Vec<String>,
 }
 
 pub(super) struct Seats {
@@ -34,6 +37,7 @@ impl Seats {
             seats.programs.push(SeatProgram {
                 command: entry.command,
                 answer_limit,
+                families: entry.families,
                 pacts,
             });
         }
