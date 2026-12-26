@@ -18,6 +18,7 @@ use web_sys::{CanvasRenderingContext2d, HtmlCanvasElement, ImageData};
 pub(crate) mod fog;
 #[path = "game_renderer/ground/mod.rs"]
 mod ground;
+pub use fog::SceneLight;
 pub(crate) use ground::GroundPackets;
 pub use ground::apply_building_foundations;
 #[path = "game_renderer/perf.rs"]
@@ -346,7 +347,7 @@ impl GameRenderer {
             animation,
             grid,
             false,
-            &|_| 1.0,
+            SceneLight::FULL,
             &mut PresentedPicks::default(),
         )
     }
@@ -362,7 +363,7 @@ impl GameRenderer {
         animation: usize,
         grid: bool,
         fog_active: bool,
-        light: &dyn Fn([f64; 2]) -> f32,
+        light: SceneLight,
         picks: &mut PresentedPicks,
     ) -> Result<bool, String> {
         let terrain = terrain.into();
@@ -377,7 +378,7 @@ impl GameRenderer {
             faces, art, terrain, resources, units, camera, animation, picks,
         );
         let fog_span = perf::Stage::new(6);
-        fog::shade_objects(&mut layers, art, resources, units, animation, light);
+        fog::shade_objects(&mut layers, art, resources, units, animation, light.at);
         drop(fog_span);
         if matches!(self, Self::WebGpu(_) | Self::WebGl(_)) {
             let depth_origin = surface_depth([
@@ -396,7 +397,8 @@ impl GameRenderer {
                 surfaces.append_ground(&mut instances, art, units, camera, depth_origin, light);
             }
             let fog_span = perf::Stage::new(6);
-            world_layers::pack_world(&mut instances, &layers, camera, depth_origin, grid, light);
+            let at = light.at;
+            world_layers::pack_world(&mut instances, &layers, camera, depth_origin, grid, at);
             drop(fog_span);
             let _submission = perf::Stage::new(4);
             return match self {
@@ -438,7 +440,7 @@ impl GameRenderer {
                     camera,
                     grid,
                     fog_active,
-                    light,
+                    light.at,
                 )?;
                 Ok(true)
             }

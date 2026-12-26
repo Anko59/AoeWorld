@@ -2,6 +2,22 @@
 //! atlas-page byte carries three 2-bit vertex levels and a presence bit.
 use super::*;
 
+/// The light on the world. `version` changes whenever `at` may give another
+/// light, so what was lit for the same version need not be lit again.
+#[derive(Clone, Copy)]
+pub struct SceneLight<'a> {
+    pub version: u64,
+    pub at: &'a dyn Fn([f64; 2]) -> f32,
+}
+impl SceneLight<'_> {
+    pub(super) const FULL: Self = Self {
+        version: 0,
+        at: &|_| 1.0,
+    };
+}
+
+/// The bits of `Sprite::pages[2]` that carry the fog of a ground packet.
+pub(super) const PACKED: u32 = 0xff00_0000;
 const LEVELS: [f32; 4] = [0.0, 0.45, 0.725, 1.0];
 
 fn code(value: f32) -> u32 {

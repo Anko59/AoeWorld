@@ -59,6 +59,34 @@ fn tile_shading_distinguishes_black_fog_and_visible_and_softens_edges() {
 }
 
 #[test]
+fn the_version_changes_with_the_light_and_only_then() {
+    let mut fog = Fog::default();
+    let view = |tick, tiles| FogState {
+        revision: 1,
+        tick: Tick(tick),
+        region: TileRect::from_xywh(0, 0, 3, 1),
+        disabled: false,
+        tiles,
+        overview: vec![],
+    };
+    let empty = fog.version();
+    fog.apply(view(0, vec![0, 1, 2]));
+    let first = fog.version();
+    assert_ne!(first, empty);
+    // The same tiles one tick later, whole or as changes.
+    fog.apply(view(1, vec![0, 1, 2]));
+    let same = view(1, vec![0, 1, 2]).delta_to(&view(2, vec![0, 1, 2]));
+    assert!(fog.apply_delta(&same.unwrap()));
+    assert_eq!(fog.version(), first);
+    let moved = view(2, vec![0, 1, 2]).delta_to(&view(3, vec![2, 1, 2]));
+    assert!(fog.apply_delta(&moved.unwrap()));
+    assert_ne!(fog.version(), first);
+    let last = fog.version();
+    fog.clear();
+    assert_ne!(fog.version(), last);
+}
+
+#[test]
 fn a_fog_disabled_scenario_is_fully_lit() {
     let mut fog = Fog::default();
     fog.apply(FogState {
