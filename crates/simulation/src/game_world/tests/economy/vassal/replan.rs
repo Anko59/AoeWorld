@@ -195,6 +195,28 @@ fn a_tower_is_not_founded_against_a_house_built_since_the_plan() {
 }
 
 #[test]
+fn missing_sites_retain_the_occupancy_seen_when_reading_the_plan() {
+    let (mut w, v, _, _) = pending_domain();
+    let p = PlayerId(0);
+    for (x, complete) in [(110, false), (120, true)] {
+        w.insert_building(
+            p,
+            BuildingKind::House,
+            TileRect::from_xywh(x, 100, 2, 2),
+            complete,
+        )
+        .unwrap();
+    }
+    let sites = [110, 115, 120].map(|x| Site::new(BuildingKind::Road, TileCoord::new(x, 100), 0));
+    let work = w.vassal_workload(&w.economy.vassals.domains[&v], &sites);
+    assert_eq!(work.deficits.len(), sites.len());
+    for deficit in work.deficits {
+        let tile = sites[deficit.index].tile;
+        assert_eq!(deficit.occupied, w.building_at_for(p, tile).is_some());
+    }
+}
+
+#[test]
 fn completed_gate_satisfies_wall_sites_even_when_damaged() {
     let (mut w, v, _, _) = pending_domain();
     let gate = w

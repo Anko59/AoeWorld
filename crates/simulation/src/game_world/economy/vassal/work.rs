@@ -27,9 +27,18 @@ impl VassalJobs {
     }
 }
 
+#[derive(Clone, Copy)]
+pub(super) struct Deficit {
+    pub(super) index: usize,
+    pub(super) site: Site,
+    /// The work pass already saw both standing and planned buildings.
+    /// No site is laid or cancelled before the candidates are ranked.
+    pub(super) occupied: bool,
+}
+
 #[derive(Default)]
 pub(super) struct Workload {
-    pub(super) deficits: Vec<(usize, Site)>,
+    pub(super) deficits: Vec<Deficit>,
     pub(super) open: Vec<(EntityId, VassalJob)>,
     pub(super) repairs: Vec<(EntityId, VassalJob)>,
     complete: usize,
@@ -47,17 +56,20 @@ impl GameWorld {
         let mut counted = BTreeSet::new();
         for (index, &site) in sites.iter().enumerate() {
             // A site laid over an own wall is the work; the wall under it is not.
-            let building = self
+            let standing = self.building_at(site.tile);
+            let id = self
                 .planned_at(d.player, site.tile)
-                .filter(|_| self.own_or_open(d.player, site.tile))
-                .or_else(|| self.building_at_for(d.player, site.tile))
-                .and_then(|id| self.building(id))
-                .filter(|b| {
-                    b.player == d.player
-                        && b.hp > 0
-                        && (b.kind == site.kind
-                            || b.is_complete() && serves_site(b.kind, site.kind))
-                });
+                .filter(|_| {
+                    standing
+                        .and_then(|id| self.economy.buildings.get(&id))
+                        .is_none_or(|b| b.player == d.player)
+                })
+                .or(standing);
+            let building = id.and_then(|id| self.building(id)).filter(|b| {
+                b.player == d.player
+                    && b.hp > 0
+                    && (b.kind == site.kind || b.is_complete() && serves_site(b.kind, site.kind))
+            });
             let complete = building.as_ref().is_some_and(|b| b.is_complete());
             let fortification = match site.kind {
                 kind if kind.is_tower() => Some(0),
@@ -76,7 +88,11 @@ impl GameWorld {
                 Some(b) if b.is_complete() => work.complete += 1,
                 Some(b) if counted.insert(b.id) => work.open.push((b.id, job(b))),
                 Some(_) => (),
-                None => work.deficits.push((index, site)),
+                None => work.deficits.push(Deficit {
+                    index,
+                    site,
+                    occupied: id.is_some(),
+                }),
             }
         }
         for &id in &d.paid {
@@ -89,12 +105,6 @@ impl GameWorld {
             }
         }
         work
-    }
-
-    fn own_or_open(&self, player: PlayerId, tile: TileCoord) -> bool {
-        self.building_at(tile)
-            .and_then(|id| self.building(id))
-            .is_none_or(|b| b.player == player)
     }
 
     pub(super) fn publish_vassal_work(&mut self, id: EntityId, work: Workload) {
@@ -110,7 +120,7 @@ impl GameWorld {
                 current.preview(job);
             }
         }
-        for (_, site) in work.deficits {
+        for Deficit { site, .. } in work.deficits {
             planned.preview(VassalJob {
                 kind: site.kind,
                 tile: site.tile,

@@ -123,12 +123,12 @@ impl GameWorld {
             && !self.works_paused(d);
         let has_soldiers = !d.soldiers.is_empty();
         work.deficits
-            .sort_unstable_by_key(|(index, site)| (site.after_bridge(), site.tier, *index));
+            .sort_unstable_by_key(|d| (d.site.after_bridge(), d.site.tier, d.index));
         let Some(d) = self.economy.vassals.domains.get_mut(&id) else {
             return;
         };
         d.status.developed = developed;
-        d.status.next = work.deficits.first().map(|(_, site)| site.kind);
+        d.status.next = work.deficits.first().map(|d| d.site.kind);
         d.status.wait = if !enabled {
             VassalWait::Paused
         } else if developed {
@@ -244,13 +244,13 @@ impl GameWorld {
             .deficits
             .iter()
             .copied()
-            .filter_map(|(index, site)| {
+            .filter_map(|deficit| {
+                let (index, site, occupied) = (deficit.index, deficit.site, deficit.occupied);
                 if d.refused.contains_key(&site.tile)
                     || super::office::blocks_march(site, march_goals)
                 {
                     return None;
                 }
-                let occupied = self.building_at_for(player, site.tile).is_some();
                 let replacement = occupied && self.replaces_own(player, &site);
                 // Upgrading a standing piece opens no line and is not held.
                 if !replacement && held(&site) {
