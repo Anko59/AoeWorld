@@ -13,7 +13,7 @@ const REGION_PROOF_NODES: u32 = 64;
 /// search actually failed. Routine nearby and successful orders use 64.
 const REFUSAL_PROOF_NODES: u32 = 256;
 
-struct Ground<'a> {
+pub(super) struct Ground<'a> {
     world: &'a GameWorld,
     terrain: Option<MapRegionGround<'a>>,
 }
@@ -168,7 +168,7 @@ impl GameWorld {
         }
     }
 
-    fn with_regions<R>(
+    pub(super) fn with_regions<R>(
         &self,
         bucket: LandBucket,
         read: impl FnOnce(&mut Regions, &Ground<'_>) -> R,
@@ -197,21 +197,6 @@ impl GameWorld {
         } else {
             Ok(result)
         }
-    }
-
-    /// The regions a unit of `kind` moves over, with the ground they read; `None`
-    /// after a failed terrain read.
-    pub(crate) fn with_unit_regions<R>(
-        &self,
-        kind: crate::UnitKind,
-        read: impl FnOnce(&mut Regions, &dyn RegionGround) -> R,
-    ) -> Option<R> {
-        if kind.is_naval() {
-            return self.with_water(|regions, water| read(regions, water));
-        }
-        let bucket = LandBucket::for_radius(kind.collision_radius()).unwrap_or(LandBucket::Large);
-        self.with_regions(bucket, |regions, ground| read(regions, ground))
-            .ok()
     }
 
     /// Ground in `area` may have changed passability.
