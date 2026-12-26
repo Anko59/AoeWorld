@@ -17,6 +17,7 @@ import { initFallen } from '/navigation/landscape/heroes/fallen.js';
 import { initProvinces } from '/navigation/landscape/provinces.js';
 import { initIntelligence } from '/navigation/landscape/intelligence.js';
 import { createSpace, observeHud } from '/navigation/landscape/space.js';
+import { createStill } from '/navigation/landscape/layout/still.js';
 import { installSprites, onSprites } from '/navigation/landscape/sprites.js';
 import { createDomains } from '/navigation/landscape/seats/domain.js';
 import { parseSeats } from '/navigation/landscape/seats/rules.js';
@@ -27,14 +28,21 @@ export function initStrategic(fog, actors) {
   const initialScene = document.getElementById('scene');
   // Something behind the picture changed: the next frame draws it again. Many
   // changes can arrive between two frames, and a redraw here for each of them
-  // held the page for seconds. The game's own frame normally comes first.
-  let waiting = false;
+  // held the page for seconds. The game's own frame draws them all at once with
+  // its newest men; only when none comes for a while does the page draw itself.
+  const PATIENCE_MS = 250;
+  let waiting = false, played = -Infinity;
   const redraw = () => { if (previous === '' && lastState && !canvas.hidden) frame(lastState); };
   const changed = () => {
     modelRevision++; previous = '';
     if (waiting) return;
     waiting = true;
-    requestAnimationFrame(() => { waiting = false; redraw(); });
+    const look = () => {
+      const left = played + PATIENCE_MS - performance.now();
+      if (previous === '' && left > 0) { setTimeout(look, left); return; }
+      waiting = false; redraw();
+    };
+    setTimeout(look, PATIENCE_MS);
   };
   const layout = observeHud(initialScene, changed);
   const canvas = document.createElement('canvas');
@@ -49,7 +57,8 @@ export function initStrategic(fog, actors) {
   const context = canvas.getContext('2d', { alpha: false });
   let terrain = null, terrainRevision = 0, previous = '', seatsSaid = '', redraws = 0;
   let previewKey = '';
-  let modelRevision = 0, lastState = null, realms = new Map(), land = new Map();
+  // `landRevision` counts the changes of who holds which land.
+  let modelRevision = 0, landRevision = 0, landPaints = 0, lastState = null, realms = new Map(), land = new Map();
   // The diplomacy roster names every realm for the capital labels.
   window.addEventListener('aoe-seats', event => {
     const { viewer, seats } = event.detail;
@@ -59,7 +68,7 @@ export function initStrategic(fog, actors) {
       const own = id === viewer;
       land.set(id, { own, hostile: !own && seat.stance === 0 });
     }
-    symbols.restage(); changed();
+    landRevision++; symbols.restage(); changed();
   });
   let controlsVisible = null;
   // Reports of the realm; Go moves the camera at the zoom it has.
@@ -75,7 +84,7 @@ export function initStrategic(fog, actors) {
   onNativeCatalog(changed);
   artReady.then(changed);
   onSprites(changed);
-  const domains = createDomains();
+  const domains = createDomains(), still = createStill();
   const provinces = initProvinces(changed, fog), intelligence = initIntelligence(changed), layers = initLayers(() => { changed(); redraw(); });
   cockpit.mount();
   function showControls(value) {
@@ -86,8 +95,12 @@ export function initStrategic(fog, actors) {
     settlements.show(value); mapKey.show(value);
     window.aoeNavigation?.views?.show(value);
   }
+  function planeOf([, , cx, cy, width, height, zoom]) {
+    context.setTransform(64 * zoom, 32 * zoom, -64 * zoom, 32 * zoom,
+      width / 2 - (cx - cy) * 64 * zoom, height / 2 - (cx + cy) * 32 * zoom);
+  }
   function ground(state) {
-    const [worldWidth, worldHeight, cx, cy, width, height, zoom, level] = state;
+    const [worldWidth, worldHeight, , , width, height] = state;
     if (canvas.width !== width || canvas.height !== height) {
       if (canvas.width !== width) canvas.width = width;
       if (canvas.height !== height) canvas.height = height;
@@ -97,20 +110,17 @@ export function initStrategic(fog, actors) {
     context.setTransform(1, 0, 0, 1, 0, 0);
     context.fillStyle = '#292929';
     context.fillRect(0, 0, width, height);
-    const plane = () => context.setTransform(64 * zoom, 32 * zoom, -64 * zoom, 32 * zoom,
-      width / 2 - (cx - cy) * 64 * zoom, height / 2 - (cx + cy) * 32 * zoom);
-    plane();
+    planeOf(state);
     context.imageSmoothingEnabled = true;
     canvas.dataset.groundSquares = String(groundLayer.draw(context, state, () => {
       if (terrain) { context.drawImage(terrain, 0, 0, worldWidth, worldHeight); return; }
       context.fillStyle = '#383e3c';
       context.fillRect(0, 0, worldWidth, worldHeight);
     }));
-    return plane;
   }
-  function paintFog(state, plane) {
+  function paintFog(state) {
     if (fog.disabled) return;
-    plane();
+    planeOf(state);
     context.imageSmoothingEnabled = false;
     context.drawImage(fog.canvas, 0, 0, state[0], state[1]);
   }
@@ -126,7 +136,7 @@ export function initStrategic(fog, actors) {
     if (key === previewKey) return;
     previewKey = key;
     previous = ''; lastState = null;
-    paintFog(state, ground(state));
+    ground(state); paintFog(state);
     if (!canvas.dataset.detailPreview) {
       canvas.dataset.detailPreview = 'true';
       canvas.hidden = false;
@@ -161,7 +171,7 @@ export function initStrategic(fog, actors) {
       previous = ''; symbols.clear();
       return false;
     }
-    const now = performance.now();
+    const now = played = performance.now();
     groundLayer.prepare(state, now);
     layout.sample(scene, now);
     const scale = layout.scale(width);
@@ -177,21 +187,35 @@ export function initStrategic(fog, actors) {
     lastState = Array.from(state);
     previewKey = '';
     if (canvas.dataset.detailPreview) delete canvas.dataset.detailPreview;
-    const plane = ground(state);
-    window.aoeTelemetry?.mark(17);
-    window.aoeTelemetry?.mark(11);
+    // Everything on the ground that no man changes. Each layer says itself when
+    // it would look different.
+    const under = [...state, scale, terrainRevision, groundLayer.revision, landRevision, domains.revision,
+      layers.enabled.ownership, layers.enabled.roads && tokens.roads, showProvinces && provinces.revision(state)].join(',');
+    const plane = () => planeOf(state);
     const project = ([x, y]) => [width / 2 + (x - cx - y + cy) * 64 * zoom,
       height / 2 + (x - cx + y - cy) * 32 * zoom];
+    const painted = still.draw(context, under, () => {
+      ground(state);
+      window.aoeTelemetry?.mark(17);
+      window.aoeTelemetry?.mark(11);
+      context.setTransform(1, 0, 0, 1, 0, 0);
+      canvas.dataset.holdingRuns = String(holdingsLayer.draw(context, plane, zoom, layers.enabled.ownership, level, scale, land));
+      context.setTransform(1, 0, 0, 1, 0, 0);
+      canvas.dataset.provinceFills = String(showProvinces ? provinces.fills(context, state) : 0);
+      // A layer that is off lets go of its pictures, and of what changes meanwhile.
+      if (!showProvinces) provinces.release();
+      if (layers.enabled.roads) tokens.drawRoads(context, project, plane); else tokens.release();
+      canvas.dataset.domains = String(level && layers.enabled.ownership ? domains.draw(context, plane, zoom, 1 / scale) : 0);
+    });
+    if (painted) canvas.dataset.landPaints = String(++landPaints);
+    else {
+      holdingsLayer.ahead();
+      window.aoeTelemetry?.mark(17);
+      window.aoeTelemetry?.mark(11);
+    }
+    context.imageSmoothingEnabled = true;
     context.setTransform(1, 0, 0, 1, 0, 0);
     mapKey.update(zoom, scale, layers.enabled);
-    canvas.dataset.holdingRuns = String(holdingsLayer.draw(context, plane, zoom, layers.enabled.ownership, level, scale, land));
-    context.setTransform(1, 0, 0, 1, 0, 0);
-    canvas.dataset.provinceFills = String(showProvinces ? provinces.fills(context, state) : 0);
-    // A layer that is off lets go of its pictures, and of what changes meanwhile.
-    if (!showProvinces) provinces.release();
-    if (layers.enabled.roads) tokens.drawRoads(context, project, plane); else tokens.release();
-    canvas.dataset.domains = String(level && layers.enabled.ownership ? domains.draw(context, plane, zoom, 1 / scale) : 0);
-    context.setTransform(1, 0, 0, 1, 0, 0);
     space.clear(width * scale, height * scale);
     // Once a town spans only a few symbols, reserve the settlement as a whole.
     const tiered = level === 2 || zoom <= .05;
@@ -199,7 +223,7 @@ export function initStrategic(fog, actors) {
       space, tiered, layers.enabled);
     window.aoeTelemetry?.mark(18);
     window.aoeTelemetry?.mark(13);
-    paintFog(state, plane);
+    paintFog(state);
     context.setTransform(1, 0, 0, 1, 0, 0);
     window.aoeTelemetry?.mark(20);
     window.aoeTelemetry?.mark(11);
@@ -291,7 +315,7 @@ export function initStrategic(fog, actors) {
     reveal.show(false);
     if (canvas.width !== 1) canvas.width = canvas.height = 1;
     canvas.dataset.workingBytes = '4';
-    provinces.release(); tokens.release(); symbols.release(); holdingsLayer.release();
+    provinces.release(); tokens.release(); symbols.release(); holdingsLayer.release(); still.clear();
   }
   function update(a, e, b, c = [], portraits = [], watched) {
       contacts.update(c, fog.disabled, watched);
@@ -349,7 +373,7 @@ export function initStrategic(fog, actors) {
       modelRevision++; previous = '';
     },
     felled: groundLayer.felled,
-    holdings(values, cell) { if (holdingsLayer.update(values, cell)) { modelRevision++; previous = ''; } },
+    holdings(values, cell) { if (holdingsLayer.update(values, cell)) { landRevision++; modelRevision++; previous = ''; } },
     // All sites, or none and only the rows that `changed` and the ids that are `gone`.
     settlements(values, governed, changed = [], gone = []) {
       const sites = values ? settlements.update(values, provinces) : settlements.patch(changed, gone, provinces);
@@ -367,7 +391,7 @@ export function initStrategic(fog, actors) {
       realms.clear(); land.clear();
       cockpit.reset(); reveal.reset();
       settlements.reset(); provinces.buildings(settlements.rows()); holdingsLayer.reset(); symbols.reset(); fallen.reset(); standing.reset();
-      seatsSaid = ''; domains.reset(); tokens.seated([]); tokens.update([], [], []); contacts.reset(); reports.reset();
+      landRevision++; seatsSaid = ''; domains.reset(); tokens.seated([]); tokens.update([], [], []); contacts.reset(); reports.reset();
       intelligence.reset();
       modelRevision++; previous = '';
     },
