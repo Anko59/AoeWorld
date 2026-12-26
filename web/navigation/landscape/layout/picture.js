@@ -3,10 +3,11 @@
 // until it leaves the margin and the picture gains the strip that is missing.
 const MARGIN = 256;
 
-// Whether a box of the plane, reaching `more` px further, touches the canvas.
-export function touches(matrix, box, { width, height }, more = 0) {
+// Whether a box of the plane, reaching `more` px further, touches the canvas,
+// or the `part` of it (x0, y0, x1, y1 in pixels).
+export function touches(matrix, box, { width, height }, more = 0, [left, top, right, bottom] = [0, 0, width, height]) {
   const [x0, y0, x1, y1] = placed(matrix, box);
-  return x1 >= -more && x0 <= width + more && y1 >= -more && y0 <= height + more;
+  return x1 >= left - more && x0 <= right + more && y1 >= top - more && y0 <= bottom + more;
 }
 
 // The upright rectangle around a box of the plane, in pixels.
