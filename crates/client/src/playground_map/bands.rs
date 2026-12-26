@@ -159,7 +159,10 @@ impl Motion {
 
 #[derive(Default)]
 pub(super) struct Sites {
+    tail: Option<(usize, EntityId)>,
     rows: BTreeMap<i32, Vec<usize>>,
+    // Roads have HUD records but no sprite. Keep them out of the frame walk.
+    roads: BTreeMap<i32, Vec<usize>>,
     bridges: Vec<usize>,
     by_id: Vec<usize>,
     pub(super) walls: HashSet<(i32, i32, u8)>,
@@ -167,10 +170,11 @@ pub(super) struct Sites {
 
 impl Sites {
     pub(super) fn resident_bytes(&self) -> usize {
-        self.rows.len() * size_of::<(i32, Vec<usize>)>()
+        (self.rows.len() + self.roads.len()) * size_of::<(i32, Vec<usize>)>()
             + self
                 .rows
                 .values()
+                .chain(self.roads.values())
                 .map(|ids| ids.capacity() * size_of::<usize>())
                 .sum::<usize>()
             + (self.bridges.capacity() + self.by_id.capacity()) * size_of::<usize>()
@@ -185,18 +189,44 @@ impl Sites {
             sites.by_id.extend(0..buildings.len());
             aoe_core::sort_by_u64(&mut sites.by_id, |&i| u64::from(buildings[i].id.0));
         }
-        for (i, b) in buildings.iter().enumerate() {
+        sites.extend(0, buildings);
+        sites
+    }
+
+    // Higher IDs go at the end of the sorted building list. Inserting a
+    // previously unseen older ID can move every row and needs a new index.
+    pub(super) fn append(&mut self, added: &[GameplayBuildingState]) -> bool {
+        let Some((offset, last)) = self.tail else {
+            return false;
+        };
+        if !self.by_id.is_empty()
+            || added.first().is_none_or(|b| b.id <= last)
+            || !added.is_sorted_by_key(|b| b.id)
+        {
+            return false;
+        }
+        self.extend(offset, added);
+        true
+    }
+
+    fn extend(&mut self, offset: usize, buildings: &[GameplayBuildingState]) {
+        self.tail = buildings.last().map(|b| (offset + buildings.len(), b.id));
+        for (i, b) in (offset..).zip(buildings) {
             if b.kind == BuildingKind::Road {
+                let center = super::super::village::building_center(b);
+                self.roads
+                    .entry(band(diagonal(center)))
+                    .or_default()
+                    .push(i);
                 continue;
             }
             if b.kind == BuildingKind::Bridge {
                 // Bridges have their own culler using both endpoints.
-                sites.bridges.push(i);
+                self.bridges.push(i);
                 continue;
             }
             if b.kind.is_wall() {
-                sites
-                    .walls
+                self.walls
                     .insert((b.footprint.min.x, b.footprint.min.y, b.kind as u8));
             }
             if b.kind.is_gate() {
@@ -204,19 +234,14 @@ impl Sites {
                 for y in b.footprint.min.y..b.footprint.max.y {
                     for x in b.footprint.min.x..b.footprint.max.x {
                         for wall in [BuildingKind::PalisadeWall, BuildingKind::StoneWall] {
-                            sites.walls.insert((x, y, wall as u8));
+                            self.walls.insert((x, y, wall as u8));
                         }
                     }
                 }
             }
             let center = super::super::village::building_center(b);
-            sites
-                .rows
-                .entry(band(diagonal(center)))
-                .or_default()
-                .push(i);
+            self.rows.entry(band(diagonal(center))).or_default().push(i);
         }
-        sites
     }
 
     pub(super) fn index(&self, buildings: &[GameplayBuildingState], id: EntityId) -> Option<usize> {
@@ -231,11 +256,32 @@ impl Sites {
     }
 
     pub(super) fn candidates(&self, (lo, hi): (i32, i32)) -> Vec<usize> {
+        let mut indices = self.in_bands(lo, hi);
+        indices.sort_unstable();
+        indices
+    }
+
+    fn in_bands(&self, lo: i32, hi: i32) -> Vec<usize> {
         let mut indices = self.bridges.clone();
         for (_, row) in self.rows.range(lo..=hi) {
             indices.extend_from_slice(row);
         }
+        indices
+    }
+
+    pub(super) fn hud(
+        &self,
+        buildings: &[GameplayBuildingState],
+        (lo, hi, _, _): Region,
+        selected: impl Iterator<Item = EntityId>,
+    ) -> Vec<usize> {
+        let mut indices = self.in_bands(lo, hi);
+        for (_, row) in self.roads.range(lo..=hi) {
+            indices.extend_from_slice(row);
+        }
+        indices.extend(selected.filter_map(|id| self.index(buildings, id)));
         indices.sort_unstable();
+        indices.dedup();
         indices
     }
 }

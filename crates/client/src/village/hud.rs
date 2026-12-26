@@ -297,14 +297,9 @@ pub(in super::super) fn actors(client: &Client, css_viewport: [i32; 2]) {
             rendered_colour(client, unit.player, owner),
         ]);
     }
-    // The far view details the selected ones only.
-    let known = client.village.buildings.as_slice();
-    let chosen = overview.then(|| client.selected.buildings_in(known));
-    let all = (!overview).then_some(known);
-    for building in chosen
-        .into_iter()
-        .flatten()
-        .chain(all.into_iter().flatten())
+    for building in client
+        .presentation
+        .hud_buildings(client, scale[0], overview)
     {
         let selected = client.selected.has_building(building.id);
         let Some([x, y]) = screen(building_center(building), selected, None) else {
