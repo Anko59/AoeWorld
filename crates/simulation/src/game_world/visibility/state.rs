@@ -22,7 +22,7 @@ pub(super) struct PlayerVision {
     pub(super) visible_tiles: usize,
     // A player's sightings are scattered across the whole ID space. Keep
     // one record per sighting, with only pointers in spare tree slots.
-    pub(super) remembered: BTreeMap<EntityId, Box<crate::GameBuilding>>,
+    pub(super) remembered: BTreeMap<EntityId, std::sync::Arc<crate::GameBuilding>>,
     /// Buildings whose entry in `remembered` was added, changed or dropped
     /// since a consumer last took the list. Never hashed.
     pub(super) changed: IdList,
@@ -324,11 +324,18 @@ impl PlayerVision {
 }
 
 impl super::Vision {
-    pub(crate) fn storage_bytes(&self, out: &mut BTreeMap<&'static str, usize>) {
+    pub(crate) fn storage_bytes(
+        &self,
+        out: &mut BTreeMap<&'static str, usize>,
+        live: impl Fn(&crate::GameBuilding) -> bool,
+    ) {
         use crate::game_world::changes::memory::{deque, hash, tree, vector};
         let mut visible = 0;
         let mut explored = 0;
         let mut remembered = 0;
+        // The live store already charged shared records. Several players
+        // can also hold the same old sighting after a building changed.
+        let mut old = std::collections::HashSet::new();
         let mut resources = 0;
         let mut overview = 0;
         for player in self.players.values() {
@@ -349,11 +356,16 @@ impl super::Vision {
             resources += tree(&player.resources);
             remembered += player.changed.storage_bytes()
                 + tree(&player.remembered)
-                + player.remembered.len() * size_of::<crate::GameBuilding>()
                 + player
                     .remembered
                     .values()
-                    .map(|b| deque(&b.production_queue) + vector(&b.garrison))
+                    .filter(|b| !live(b) && old.insert(std::sync::Arc::as_ptr(b)))
+                    .map(|b| {
+                        size_of::<crate::GameBuilding>()
+                            + 2 * size_of::<usize>()
+                            + deque(&b.production_queue)
+                            + vector(&b.garrison)
+                    })
                     .sum::<usize>()
                 + tree(&player.ghost_sites)
                 + hash(&player.ghost_tiles)

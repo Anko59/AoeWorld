@@ -12,7 +12,7 @@ impl GameWorld {
             .players
             .get(&player)
             .into_iter()
-            .flat_map(|v| v.remembered.values().map(Box::as_ref))
+            .flat_map(|v| v.remembered.values().map(std::sync::Arc::as_ref))
             .filter(move |b| b.player != player)
     }
     pub(crate) fn clip_land_span(

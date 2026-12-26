@@ -126,7 +126,7 @@ impl GameWorld {
             for sighting in &record.buildings {
                 vision
                     .remembered
-                    .insert(sighting.id, Box::new(sighting.last_sighting()));
+                    .insert(sighting.id, std::sync::Arc::new(sighting.last_sighting()));
                 vision.changed.insert(sighting.id);
             }
             for id in &record.ghosts {

@@ -8,7 +8,9 @@ use super::PlayerVision;
 use crate::game_world::{IdList, parallel};
 use crate::{GameBuilding, GameWorld};
 use aoe_core::{EntityId, PlayerId};
+use std::borrow::Cow;
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 /// Changed buildings from which on players remember them side by side; fewer
 /// cost less than handing them to the workers.
@@ -32,7 +34,7 @@ impl GameWorld {
             .players
             .get(&player)
             .into_iter()
-            .flat_map(|vision| vision.remembered.values().map(Box::as_ref).cloned())
+            .flat_map(|vision| vision.remembered.values().map(Arc::as_ref).cloned())
             .collect();
         for &id in &self.vision.dirty_buildings {
             let Some(building) = self.current_sighting(player, id) else {
@@ -67,7 +69,7 @@ impl GameWorld {
             .get(&player)?
             .remembered
             .get(&id)
-            .map(Box::as_ref)
+            .map(Arc::as_ref)
     }
 
     /// `take_remembered_building_changes` for the players `take` accepts;
@@ -186,23 +188,44 @@ impl GameWorld {
         let economy = &self.economy;
         let remember = |(vision, ids): &mut (&mut PlayerVision, Vec<EntityId>)| {
             for id in ids.iter() {
-                let Some(building) = economy.buildings.get(id) else {
+                let Some(building) = economy.buildings.shared(id) else {
                     continue;
                 };
                 let now = economy
                     .queues
                     .project(economy.construction.project(building));
-                // Only a differing snapshot is a change.
                 use std::collections::btree_map::Entry;
-                match vision.remembered.entry(*id) {
+                let entry = vision.remembered.entry(*id);
+                if let Entry::Occupied(held) = &entry
+                    && held.get().as_ref() == now.as_ref()
+                {
+                    continue;
+                }
+                // Static sites share the live record. Farms, projected
+                // progress and active queues change often: keep their
+                // private buffer and overwrite it without detaching the
+                // live building at every update.
+                let shared = matches!(now, Cow::Borrowed(_))
+                    && now.is_complete()
+                    && now.food_remaining.is_none()
+                    && now.production_queue.is_empty();
+                let snapshot = |now: Cow<'_, GameBuilding>| {
+                    if shared {
+                        building.clone()
+                    } else {
+                        Arc::new(now.into_owned())
+                    }
+                };
+                match entry {
                     Entry::Occupied(mut held) => {
-                        if held.get().as_ref() == now.as_ref() {
-                            continue;
+                        if !shared && let Some(record) = Arc::get_mut(held.get_mut()) {
+                            *record = now.into_owned();
+                        } else {
+                            held.insert(snapshot(now));
                         }
-                        **held.get_mut() = now.into_owned();
                     }
                     Entry::Vacant(slot) => {
-                        slot.insert(Box::new(now.into_owned()));
+                        slot.insert(snapshot(now));
                     }
                 }
                 vision.changed.insert(*id);
@@ -237,7 +260,7 @@ impl GameWorld {
             for player in watched.watchers.iter() {
                 if let Some(vision) = self.vision.players.get(player) {
                     assert_eq!(
-                        vision.remembered.get(id).map(Box::as_ref),
+                        vision.remembered.get(id).map(Arc::as_ref),
                         Some(building.as_ref()),
                         "building {id:?} changed without building_mut (player {player:?})"
                     );

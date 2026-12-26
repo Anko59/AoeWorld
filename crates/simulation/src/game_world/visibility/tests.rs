@@ -102,7 +102,7 @@ fn repeated_haunt_replaces_its_footprint_without_duplicate_or_stale_tile_entries
     let id = building.id;
     let old = building.footprint;
     let mut vision = PlayerVision::default();
-    vision.remembered.insert(id, Box::new(building));
+    vision.remembered.insert(id, std::sync::Arc::new(building));
     for _ in 0..3 {
         vision.haunt(id, old);
     }
@@ -443,4 +443,46 @@ fn shared_watchers_stay_sorted_and_shrink_to_the_owner() {
     }
     assert_eq!(list.storage_bytes(), 0);
     assert!(list.contains(&owner));
+}
+
+#[test]
+fn shared_buildings_detach_before_a_write_and_republish_only_to_watchers() {
+    let owner = PlayerId(1);
+    let absent = PlayerId(2);
+    let mut world = GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
+    let id = world
+        .place_town_center(owner, TileCoord::new(64, 64))
+        .unwrap();
+    let shared = |w: &GameWorld, p| {
+        std::ptr::eq(
+            w.economy.buildings.get(&id).unwrap(),
+            w.remembered_building(p, id).unwrap(),
+        )
+    };
+    let snapshot = world.vision.players[&owner].remembered[&id].clone();
+    let hp = snapshot.hp;
+    world
+        .vision
+        .players
+        .entry(absent)
+        .or_default()
+        .remembered
+        .insert(id, snapshot);
+    assert!(shared(&world, owner) && shared(&world, absent));
+    let before = world.retained_memory_bytes()["remembered_buildings"];
+
+    world.building_mut(id).unwrap().hp -= 1;
+    assert!(!shared(&world, owner));
+    assert_eq!(world.remembered_building(owner, id).unwrap().hp, hp);
+    let after = world.retained_memory_bytes()["remembered_buildings"];
+    assert_eq!(
+        after - before,
+        size_of::<GameBuilding>() + 2 * size_of::<usize>()
+    );
+
+    world.remember_changed_buildings();
+    assert!(shared(&world, owner));
+    assert_eq!(world.remembered_building(owner, id).unwrap().hp, hp - 1);
+    assert!(!shared(&world, absent));
+    assert_eq!(world.remembered_building(absent, id).unwrap().hp, hp);
 }

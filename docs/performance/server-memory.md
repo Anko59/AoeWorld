@@ -30,12 +30,18 @@ alone does not establish a percentage of resident pages.
 
 * `simulation_bytes` separates unit slots, ownership, spatial indexes,
   collisions, changes, routes, combat, formations, ranks, buildings, jobs,
-  training, wildlife and its unit cells, office fields, sight and statistics. The route figures include the boxes and committed
+  training, wildlife and its unit cells, office fields, sight and statistics.
+  `buildings` includes the shared live records. `remembered_buildings`
+  charges the sighting indexes and distinct snapshots that differ from
+  live storage, even if several observers still hold the same old record.
+  The route figures include the boxes and committed
   waypoints. They omit the variable search frontiers inside the boxes.
   `guide_costs` counts the immutable walking grids once per guide until the
   last holder drops it. Uniform unobstructed guides need no grid.
 * `delivery` counts session records, resident baselines, shared movement
-  queues, pending buffers and the last shared unit frame. A busy broadcast
+  queues, pending buffers and the last shared unit frame. Sessions sharing
+  resource amounts incur one buffer charge. Rust seats only keep the last
+  fog send tick here, leaving the grid with the observation and AI mirror. A busy broadcast
   can leave `shared_frame_bytes` temporarily unavailable. `queued_messages`
   counts occupied channel slots. Their variable payloads are outside the sum.
 * `ai_mirror_bytes` samples private mirror storage at the most recent decision

@@ -211,7 +211,11 @@ impl GameWorld {
                 .unwrap_or_else(|e| e.into_inner())
                 .storage_bytes(),
         );
-        self.vision.storage_bytes(&mut bytes);
+        self.vision.storage_bytes(&mut bytes, |b| {
+            e.buildings
+                .get(&b.id)
+                .is_some_and(|current| std::ptr::eq(b, current))
+        });
         e.walking.storage_bytes(&mut bytes);
         bytes.insert(
             "steward_homes",
