@@ -137,7 +137,7 @@ still open. Today's AI has one seat in every game, no AI more than five.
   150) is what tells most, for its core-seconds, about the AIs still open, judged by the biggest games. Every eighth series has any
   kind. Four of the biggest are played first of all, for only they can say how wrong smaller ones are. `pick.learned` then takes
   from the games themselves what each kind costs, how much of a strength it shows and its lasting error; until enough AIs played both, these
-  numbers are guesses, and `status.json` (`settings`) says which. One game of 50 at a time, it starts and goes on with 5 GB of memory free, and stands still below 4 GB.
+  numbers are guesses, and `status.json` (`settings`) says which. One game of 50 at a time, it starts and goes on with 5 GB of memory free, and stands still below 4 GB. While one waits, no other ranked game starts.
 - **From a save**: a ranked game writes how it stood at its end (`ends/`, the last twelve of a size with eight or more realms left). A kind of
   its own goes on from there for 60 minutes: other AIs take over the realms, each with its civilisation, technologies, land and army. In
   139 games of twenty, the place at minute 60 decided most of the end; from minute 90 on, nothing of an AI's own strength
@@ -186,7 +186,7 @@ as in a game of 200 realms, think with a quarter of one processor thread and mid
 second; heavy ones are for games with few of them. Each AI is judged against those that think no more than it does: so no heavy
 AI ends a light one, a heavy one must be stronger than all lighter ones, and `ratings.json` names the best of each level (`best_of_level`). Every
 fourth job asks for a heavy AI, with 12 ms as its budget; the brief to improve one that is not light asks for the same play for less.
-A near-copy that is as strong and needs at most two thirds of the time takes the place of its original; one of another level never does. In realms of
+A near-copy that is as strong and needs at most two thirds of the time takes the place of its original. Of two alike of different levels the lighter one stays; the heavier one stays too only when it is better. In realms of
 thousands of units a decision costs more than in the league's games: that is not measured yet. Waste counters are recorded for reading only.
 
 ## Levels on the new-game screen

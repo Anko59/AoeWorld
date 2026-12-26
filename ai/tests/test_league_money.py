@@ -152,7 +152,25 @@ def test_a_game_of_fifty_stands_still_before_memory_gets_short(monkeypatch):
     assert told == [False, True, True, False] and not small.frozen and not dropped
     for free[0] in (3900, 2900):
         room.width({"workers": 3, "beside": 2})
-    assert dropped == [big], "with so little left it goes, though there is a place for it"
+    assert dropped == [small] and big.frozen, "hours of play go last"
+    room.gave_up = 0.0
+    room.width({"workers": 3, "beside": 2})
+    assert dropped == [small, big]
+
+
+def test_while_a_game_of_fifty_waits_for_memory_no_other_ranked_one_starts(monkeypatch):
+    room, asked = service.Service.__new__(service.Service), []
+    big = SimpleNamespace(spec={"id": "big", "purpose": "league", "stage": "ffa50"}, frozen=1.0)
+    room.games, room.builds, room.mutators, room.workers = [(big, None)], [], [], 3
+    room.league = SimpleNamespace(next_trial=lambda running: None, next_game=lambda running, big: asked.append(big))
+    monkeypatch.setattr(room, "basics", lambda: True)
+    monkeypatch.setattr(service.shutil, "disk_usage", lambda path: SimpleNamespace(free=1 << 50))
+    monkeypatch.setattr(service, "free_memory", lambda: 4900)
+    room.launch({"mutators": 0})
+    assert not asked and room.big, "and the page does not call such games off while there is one"
+    big.frozen = None
+    room.launch({"mutators": 0})
+    assert len(asked) == 1
 
 
 def test_a_pause_freezes_league_games_and_gives_them_up_only_for_memory(monkeypatch):

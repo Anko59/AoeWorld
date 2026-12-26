@@ -124,8 +124,8 @@ class Service:
                 self.drop(entry[0])
         for game in [game for game, _ in frozen if not games.waits(game, free_memory())][: max(0, self.workers - len(awake))]:
             game.thaw()
-        if (still := [entry for entry in frozen if entry[0].frozen]) and free_memory() < MIN_FREE_MB["frozen"]:
-            self.give_up(still, "memory is short")
+        if any(game.frozen for game, _ in frozen) and free_memory() < MIN_FREE_MB["frozen"]:
+            self.give_up(list(self.games), "memory is short")  # a small one that plays goes before one of 50 that waits
 
     def give_up(self, entries, why):
         """Ends one of these games for its memory. What it frees shows a little later, so the next has to wait for that."""
@@ -389,11 +389,11 @@ class Service:
             return
         if not self.basics():
             return
-        self.big = free_memory() > MIN_FREE_MB["big"]  # also when there is no place: the page says it
+        self.big = free_memory() > MIN_FREE_MB["big"] or any(game.spec["stage"] == "ffa50" for game, _ in self.games)  # for the page
         while self.room("game"):
             running = [g.spec for g, _ in self.games if g.spec["purpose"] != "practice"]
             ranked = sum(spec["purpose"] == "league" for spec in running)
-            full = ranked >= max(1, self.workers - (KEPT_FREE if self.mutators else 0))  # one also on a narrow machine
+            full = ranked >= max(1, self.workers - (KEPT_FREE if self.mutators else 0)) or any(g.spec.get("stage") == "ffa50" and g.frozen for g, _ in self.games)
             if not (spec := self.league.next_trial(running) or (None if full else self.league.next_game(running, free_memory() > MIN_FREE_MB["big"]))):
                 break
             self.start(spec)
