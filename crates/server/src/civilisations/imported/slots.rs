@@ -43,7 +43,9 @@ impl Slots {
                     TreeKind::Building if imported_building(node) => {
                         buildings.insert(node.id);
                     }
-                    TreeKind::Unit if imported_unit(node) => {
+                    // Antiquity's own transport and merchant ships have no transport or
+                    // trade service here, so they are not offered as plain units.
+                    TreeKind::Unit if imported_unit(node) && !matches!(node.id, 2148 | 2149) => {
                         let row = civ.objects.get(&node.id).ok_or_else(|| {
                             format!("civilisation {} has no native unit {}", civ.id, node.id)
                         })?;

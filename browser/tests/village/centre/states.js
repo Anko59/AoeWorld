@@ -12,10 +12,10 @@
   const catalog = new Float64Array(4000);
   catalog[0] = buildingKinds.length;
   buildingKinds.forEach((kind, code) => {
-    catalog.set([code, 0, 0, 1, -1], 1 + code * 14);
+    catalog.set([code, 0, 0, 1, -1], 1 + code * 15);
   });
-  catalog.set([0, 175, 0, 0], 1 + buildingKinds.indexOf("Stable") * 14 + 7);
-  const unitStart = 1 + buildingKinds.length * 14;
+  catalog.set([0, 175, 0, 0], 1 + buildingKinds.indexOf("Stable") * 15 + 7);
+  const unitStart = 1 + buildingKinds.length * 15;
   catalog[unitStart] = trainingKinds.length;
   trainingKinds.forEach((kind, code) => {
     const soldier = ["Militia", "Archer", "Knight", "Paladin"].includes(kind);
