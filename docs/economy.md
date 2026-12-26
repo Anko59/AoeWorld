@@ -283,7 +283,7 @@ goals; whether a half-known chunk is connected is read from the map, as every mo
 scout searches on its own, 32 regions a tick; a longer search goes on next tick. A ride that ended early, or did
 not get on for ten seconds, is not tried again for a minute. A hit scout neither fights nor stops: it rides on
 another way and keeps 14 tiles off that place for 90 seconds. With nothing reachable left it stands idle, looks
-again after 20, 40 and then every 80 seconds, and its button says so.
+again after 20, 40 and then every 80 seconds. Its card and its button say so, and the finder of idle soldiers counts it.
 Move, Stop, attack, death and removal clear the toggle and its search memory.
 The cavalry command panel shows the server's toggle, including mixed groups.
 

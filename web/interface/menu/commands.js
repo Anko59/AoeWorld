@@ -23,6 +23,10 @@ const stances = ['Aggressive', 'Defensive', 'Stand Ground', 'No Attack'];
 const ageNames = ['Dark Age', 'Feudal Age', 'Castle Age', 'Imperial Age'];
 
 // A scout stands idle only when no unexplored ground is left that it can reach.
+// Its card says so, for one that waits closed in by trees looks forgotten.
+export const scoutTask = (card, { scoutsDone }) =>
+  card.type === 'unit' && scoutsDone ? 'No way to unexplored ground' : card.task;
+
 const scoutTitle = ({ scouts, scouting, scoutsDone }) => {
   const title = scouting === scouts ? 'Stop auto-scout' : 'Auto-scout';
   if (!scoutsDone) return title;
