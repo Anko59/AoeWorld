@@ -252,6 +252,10 @@ impl GameWorld {
         counters.insert("main_road_tiles".to_owned(), routes.main_road_tiles);
         counters.insert("restored_trips".to_owned(), routes.restored_trips);
         counters.insert("town_recalls".to_owned(), routes.town_recalls);
+        counters.insert("scout_regions".to_owned(), routes.scout_regions);
+        counters.insert("scout_rides".to_owned(), routes.scout_rides);
+        counters.insert("scout_failures".to_owned(), routes.scout_failures);
+        counters.insert("scout_escapes".to_owned(), routes.scout_escapes);
         counters.insert("ai_plans".to_owned(), routes.ai_plans);
         counters.insert("resuming_units".to_owned(), routes.resuming_units);
         counters.insert("reformed_units".to_owned(), routes.reformed_units);

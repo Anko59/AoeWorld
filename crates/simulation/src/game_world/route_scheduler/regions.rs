@@ -199,6 +199,21 @@ impl GameWorld {
         }
     }
 
+    /// The regions a unit of `kind` moves over, with the ground they read; `None`
+    /// after a failed terrain read.
+    pub(crate) fn with_unit_regions<R>(
+        &self,
+        kind: crate::UnitKind,
+        read: impl FnOnce(&mut Regions, &dyn RegionGround) -> R,
+    ) -> Option<R> {
+        if kind.is_naval() {
+            return self.with_water(|regions, water| read(regions, water));
+        }
+        let bucket = LandBucket::for_radius(kind.collision_radius()).unwrap_or(LandBucket::Large);
+        self.with_regions(bucket, |regions, ground| read(regions, ground))
+            .ok()
+    }
+
     /// Ground in `area` may have changed passability.
     pub(crate) fn regions_changed(&self, area: TileRect) {
         let mut regions = self

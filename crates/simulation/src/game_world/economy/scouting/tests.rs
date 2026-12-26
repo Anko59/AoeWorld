@@ -1,6 +1,8 @@
 use crate::{EconomyError, GameWorld, TileVisibility, UnitKind};
 use aoe_core::{PlayerId, Seed, TileCoord, WorldConfig, WorldPosition};
 
+mod stops;
+
 fn world() -> (GameWorld, aoe_core::EntityId) {
     let mut w = GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
     let id = w.spawn_unit(PlayerId(0), at(64, 64)).unwrap();
@@ -86,64 +88,38 @@ fn scout_crosses_a_large_explored_square_to_reach_its_frontier() {
     );
     let revision = w.player_vision_revision(PlayerId(0));
     w.issue_auto_scout(PlayerId(0), id, true).unwrap();
-    let mut peak_pending = 0;
-    let mut peak_settled_chunks = 0;
-    for _ in 0..5000 {
+    let mut ticks = 0;
+    while w.movement_order(id).is_none() && ticks < 100 {
         w.advance();
-        if let Some(search) = w
-            .economy
-            .scouts
-            .get(&id)
-            .and_then(|job| job.search.as_ref())
-        {
-            peak_pending = peak_pending.max(search.costs.len());
-            peak_settled_chunks = peak_settled_chunks.max(search.settled.len());
-        }
-        if w.movement_order(id).is_some() {
-            break;
-        }
+        ticks += 1;
     }
     assert_eq!(w.player_vision_revision(PlayerId(0)), revision);
     let target = w
         .movement_order(id)
-        .expect("search must reach beyond 65,536 explored tiles")
+        .expect("the search crosses 262,144 explored tiles")
         .target_tile;
     assert!((target.x - 512).abs().max((target.y - 512).abs()) > 140);
-    assert!(super::NEIGHBOURS[..4].iter().any(|(dx, dy)| {
-        w.visibility(PlayerId(0), TileCoord::new(target.x + dx, target.y + dy))
-            == TileVisibility::Unexplored
-    }));
+    assert!(w.beside_dark(PlayerId(0), target));
     assert!(w.unit(id).unwrap().auto_scout);
-    assert!(peak_pending < 4096, "pending distances: {peak_pending}");
-    assert!(
-        peak_settled_chunks <= 256,
-        "settled chunks: {peak_settled_chunks}"
-    );
-    eprintln!(
-        "512-square search: {peak_pending} pending distances, {peak_settled_chunks} settled chunk bitsets"
-    );
+    // One region a chunk, not one step a tile.
+    let regions = w.route_metrics.scout_regions;
+    assert!(regions <= 17 * 17, "{regions} regions");
+    assert!(ticks <= 4, "{ticks} ticks");
 }
 
 #[test]
-fn auto_scout_keeps_its_target_until_arrival_despite_new_vision() {
+fn auto_scout_chooses_its_next_goal_just_before_it_arrives() {
     let (mut w, id) = world();
     w.issue_auto_scout(PlayerId(0), id, true).unwrap();
-    for _ in 0..32 {
-        w.advance();
-        if w.movement_order(id).is_some() {
-            break;
-        }
-    }
-    let goal = w.movement_order(id).expect("first frontier").destination;
+    w.advance();
+    let goal = w.movement_order(id).expect("first frontier").target_tile;
     let requests = w.order_demand()[crate::OrderIssuer::AutoScout as usize].route_requests;
     for _ in 0..400 {
         w.advance();
-        if w.movement_order(id).is_some_and(|o| o.destination != goal) {
-            assert_eq!(
-                w.unit(id).unwrap().position,
-                goal,
-                "finish the old frontier first"
-            );
+        let order = w.movement_order(id).expect("it never stops");
+        if order.target_tile != goal {
+            let left = super::near(w.unit(id).unwrap().position.tile_floor(), goal);
+            assert!(left <= super::ARRIVED_TILES, "{left} tiles before its goal");
             return;
         }
         assert_eq!(

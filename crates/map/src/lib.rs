@@ -54,11 +54,11 @@ pub use navigation::{
     MapRegionGround, MovementOutcome, NAVIGATION_FORMAT_VERSION, NavigationChunk,
     NavigationSnapshot, NavigationStorage, ORTHOGONAL_COST, Path, PortalAnswers,
     ROUTE_LEG_COMMIT_WORK, ROUTE_LEG_PROGRESS_TILES, RegionChunk, RegionGround, RegionReachability,
-    RegionStats, RegionTile, Regions, RoadWay, RouteGroundCache, RouteOriginPocket, RoutePlanner,
-    RoutePlannerPoll, RouteStepMasks, RouteTerrain, STEP_MASK_WALKABLE, StepMask, WalkingField,
-    clipped_region_labels, find_path, find_path_with_overlay, hierarchical_route,
-    hierarchical_route_with_overlay, navigation_checksum, route_neighbor_clear, step_index,
-    straight_cost, walking_field,
+    RegionStats, RegionTile, RegionVisit, Regions, RoadWay, Rounds, RouteGroundCache,
+    RouteOriginPocket, RoutePlanner, RoutePlannerPoll, RouteStepMasks, RouteTerrain,
+    STEP_MASK_WALKABLE, StepMask, WalkingField, clipped_region_labels, find_path,
+    find_path_with_overlay, hierarchical_route, hierarchical_route_with_overlay,
+    navigation_checksum, route_neighbor_clear, step_index, straight_cost, walking_field,
 };
 pub use overlay::{
     Depletion, MAX_OBSTACLE_TILES, MAX_RESOURCE_OVERLAY_CHANGES, MAX_STARTING_NODES,

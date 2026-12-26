@@ -20,7 +20,7 @@ use std::cell::Cell;
 /// The slot after the three land buckets in `GameWorld::regions`.
 pub(crate) const NAVAL_REGIONS: usize = 3;
 
-struct Water<'a> {
+pub(super) struct Water<'a> {
     world: &'a GameWorld,
     failed: Cell<bool>,
 }
@@ -122,7 +122,10 @@ impl GameWorld {
 
     /// Reads the cached water regions; `None` after a failed terrain read,
     /// which drops them.
-    fn with_water<R>(&self, read: impl FnOnce(&mut Regions, &Water<'_>) -> R) -> Option<R> {
+    pub(super) fn with_water<R>(
+        &self,
+        read: impl FnOnce(&mut Regions, &Water<'_>) -> R,
+    ) -> Option<R> {
         let water = Water::of(self);
         let mut cache = self
             .regions
