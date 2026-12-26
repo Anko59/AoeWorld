@@ -179,6 +179,26 @@ fn passed(site: &Site) -> Vec<Point> {
         .collect()
 }
 
+/// The cost of the frozen late games, night after night: a line for each list.
+fn nights(site: &Site) -> Vec<(String, Vec<Point>)> {
+    let mut lists: BTreeMap<&str, (String, Vec<Point>)> = BTreeMap::new();
+    for night in &site.nights {
+        let Some(cost) = number(night, "per_tick") else {
+            continue;
+        };
+        let units = show(number(night, "units"), "");
+        let list = lists
+            .entry(text(night, "list"))
+            .or_insert_with(|| (format!("{}, {units} units", text(night, "place")), vec![]));
+        list.1.push(Point {
+            at: text(night, "when").to_owned(),
+            value: (cost / 1e6).round(),
+            tip: format!("commit {}", text(night, "sha")),
+        });
+    }
+    lists.into_values().collect()
+}
+
 /// What moved most on the late game in the last week, on one scale.
 fn movers(site: &Site, runs: &[Run], rows: &[&Row]) -> String {
     let newest = runs.last().and_then(|r| epoch_seconds(&r.at)).unwrap_or(0);
@@ -333,6 +353,25 @@ pub(crate) fn today(site: &Site, sheet: &mut Sheet) -> (String, String) {
         vec![("passed".into(), share)],
     ));
     html.push_str("</section>");
+    let nights = nights(site);
+    if !nights.is_empty() {
+        let replayed = chart(
+            sheet,
+            "nights",
+            "One tick of the same late games",
+            "all threads; only the code changes from night to night",
+            "million instructions",
+            Some("lower"),
+            nights,
+        );
+        section(
+            &mut html,
+            "replay",
+            "The same late games, every night",
+            "Two late games are kept as they stood and played again each night. When one costs a tenth more than on the cheapest of the seven nights before, the night fails and the scale roadmap says so.",
+            &replayed,
+        );
+    }
 
     let mut found: Vec<(String, String, f64, String)> = Vec::new();
     let mut look = |what: &str, runs: &[Run], values: &[Option<f64>], least: f64| {
