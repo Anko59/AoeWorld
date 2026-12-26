@@ -63,6 +63,12 @@ impl GameplayService {
     }
 }
 
+#[derive(Default)]
+pub(super) struct Detail {
+    pub(super) simulation: BTreeMap<&'static str, usize>,
+    pub(super) navigation: Option<std::sync::Arc<aoe_map::NavigationSnapshot>>,
+}
+
 #[derive(serde::Serialize)]
 pub(crate) struct AdminMemory {
     #[serde(flatten)]
@@ -71,6 +77,7 @@ pub(crate) struct AdminMemory {
     delivery: Delivery,
     initial_terrain_bytes: usize,
     terrain_cache_bytes: usize,
+    navigation_heap_bytes: usize,
     resource_journal_bytes: usize,
     history_recent_bytes: usize,
     ai_mirror_bytes: usize,
@@ -85,8 +92,11 @@ pub(crate) struct AdminMemory {
 
 impl GameplayService {
     pub(crate) async fn admin_memory(&self, terrain_cache_bytes: usize) -> AdminMemory {
-        let mut simulation_bytes = BTreeMap::new();
-        let base = self.sample_memory(Some(&mut simulation_bytes)).await;
+        let mut detail = Detail::default();
+        let base = self.sample_memory(Some(&mut detail)).await;
+        let simulation_bytes = detail.simulation;
+        let navigation_heap_bytes =
+            crate::map_store::navigation::snapshot_heap_bytes(detail.navigation);
         let delivery = self.delivery_storage().await;
         let initial_terrain_bytes = self.initial_terrain_bytes();
         let resource_journal_bytes = self
@@ -102,6 +112,7 @@ impl GameplayService {
             + delivery.baselines_bytes
             + delivery.pending_bytes
             + delivery.shared_frame_bytes.unwrap_or_default()
+            + navigation_heap_bytes
             + terrain_cache_bytes
             + initial_terrain_bytes
             + resource_journal_bytes
@@ -124,6 +135,7 @@ impl GameplayService {
             delivery,
             initial_terrain_bytes,
             terrain_cache_bytes,
+            navigation_heap_bytes,
             resource_journal_bytes,
             history_recent_bytes,
             ai_observations,

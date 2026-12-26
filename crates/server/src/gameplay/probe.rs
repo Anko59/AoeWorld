@@ -174,10 +174,7 @@ impl GameplayService {
         self.sample_memory(None).await
     }
 
-    async fn sample_memory(
-        &self,
-        detail: Option<&mut std::collections::BTreeMap<&'static str, usize>>,
-    ) -> MemoryUsage {
+    async fn sample_memory(&self, detail: Option<&mut memory::Detail>) -> MemoryUsage {
         let worlds = WORLDS
             .lock()
             .unwrap_or_else(|error| error.into_inner())
@@ -189,7 +186,10 @@ impl GameplayService {
         let sessions = self.sessions.lock().await.len();
         let world = self.world.read().await;
         if let Some(detail) = detail {
-            *detail = world.retained_memory_bytes();
+            detail.simulation = world.retained_memory_bytes();
+            if let aoe_simulation::Terrain::Map { generator, .. } = world.terrain() {
+                detail.navigation = generator.navigation_snapshot();
+            }
         }
         let mut usage = MemoryUsage {
             worlds,

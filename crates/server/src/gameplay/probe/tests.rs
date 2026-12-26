@@ -51,8 +51,10 @@ async fn only_admin_counts_backing_storage_and_process_pages() {
     assert!(admin["simulation_bytes"]["unit_slots"].is_number());
     assert!(admin["accounted_heap_bytes"].as_u64().unwrap() > 12345);
     let unchanged = serde_json::to_value(service.admin_memory(0).await).unwrap();
-    assert_eq!(
-        admin["accounted_heap_bytes"].as_u64().unwrap(),
-        unchanged["accounted_heap_bytes"].as_u64().unwrap() + 12345
-    );
+    // Other tests can populate the process-wide snapshot store concurrently.
+    let local = |sample: &serde_json::Value| {
+        sample["accounted_heap_bytes"].as_u64().unwrap()
+            - sample["navigation_heap_bytes"].as_u64().unwrap()
+    };
+    assert_eq!(local(&admin), local(&unchanged) + 12345);
 }
