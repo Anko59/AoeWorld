@@ -115,6 +115,14 @@ fn pricing_a_long_road_never_discards_the_first_paid_column_step() {
     assert!(w.formations.columns[9] > 64, "the road was priced");
     assert_eq!(w.formations.columns[1], 1, "the column moved");
     assert_eq!(w.formations.columns[4], 0, "no second tactical search");
+    // The leg buys 48 steps. Its second segment used to be lost when
+    // the column put the first 32 in its private route.
+    let tail = ids
+        .iter()
+        .map(|id| w.units[w.lookup[id]].route.len())
+        .max()
+        .unwrap();
+    assert!(tail > 32, "only {tail} steps kept after the first turn");
 }
 
 #[test]
