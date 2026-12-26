@@ -4,6 +4,7 @@ use crate::{building_ui, playground::game::map};
 use aoe_core::{EntityId, ScreenPoint, TileCoord, TileRect};
 pub(crate) mod compound;
 pub(crate) mod editor;
+mod fields;
 pub(crate) mod preview;
 pub(crate) mod strategic;
 
@@ -91,6 +92,7 @@ fn arm_ready(client: &mut Client, kind: BuildingKind) {
     client.village.placement = Some(kind);
     client.village.compound = None;
     client.village.repeat_placement = false;
+    client.village.fields_ordered.clear();
     client.village.wall_start = None;
     client.village.clear_move_cursor();
     client.village.unload_cursor = false;
@@ -108,6 +110,7 @@ pub(in super::super) fn cancel(client: &mut Client) {
     client.village.placement = None;
     client.village.compound = None;
     client.village.repeat_placement = false;
+    client.village.fields_ordered.clear();
     client.village.wall_start = None;
     let _ = client.canvas.set_attribute("data-order-mode", "");
 }
@@ -332,7 +335,8 @@ pub(in super::super) fn place(client: &mut Client, point: ScreenPoint, release: 
     {
         return;
     }
-    let Some(at) = origin(client, point) else {
+    client.village.shift = shift;
+    let Some(fields::Aim { at, .. }) = fields::aim(client, point) else {
         return;
     };
     if client.village.compound.is_some() {
@@ -394,9 +398,12 @@ pub(in super::super) fn place(client: &mut Client, point: ScreenPoint, release: 
             queued: shift,
         }
     };
-    if send(client, message) && far {
-        client.village.pending_far_builds.insert(sequence, crew);
-        strategic::submitting();
+    if send(client, message) {
+        fields::ordered(client, kind, at);
+        if far {
+            client.village.pending_far_builds.insert(sequence, crew);
+            strategic::submitting();
+        }
     }
     if shift {
         client.village.repeat_placement = true;

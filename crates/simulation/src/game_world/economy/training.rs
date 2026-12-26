@@ -211,6 +211,7 @@ impl GameWorld {
                 self.stop_production_head(id);
                 if let Some(building) = self.economy.buildings.get_mut(&id) {
                     building.production_queue.pop_front();
+                    self.release_queued_units(player, 1);
                 }
                 self.start_production_head(id);
                 self.finish_general_recruit(id, unit);

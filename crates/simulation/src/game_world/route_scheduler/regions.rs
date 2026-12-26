@@ -335,6 +335,9 @@ impl GameWorld {
     ) -> aoe_map::RegionReachability {
         self.with_regions(bucket, |regions, ground| {
             let player = u32::from(player.0);
+            if regions.walk_refused(player, from, to, self.tick.0) {
+                return aoe_map::RegionReachability::Unreachable;
+            }
             if regions.short_walk_witness(ground, player, from, to) {
                 return aoe_map::RegionReachability::Connected;
             }

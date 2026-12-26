@@ -64,7 +64,7 @@ def probes():
 
 
 def record(arena, minutes=60):
-    """Records what a seat of today's AI receives in one duel, as a fixed test of orders. An hour of it:
+    """Records what a seat of the old AI receives in one duel, as a fixed test of orders. An hour of it:
     in ten minutes an AI with a better second half gave the same orders as its parent and was thrown out."""
     probes = store.ENGINE / "probes"
     probes.mkdir(parents=True, exist_ok=True)

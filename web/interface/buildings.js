@@ -85,7 +85,7 @@ export function initBuildings() {
   }
   let page = 'closed', commandPage = 0, formation = 0, selectionKey = '';
   let selection = { selected: [], queue: null, trainingRows: [] }, resource = null;
-  let state, rules, previewScene, lastPreview, rendered = '', callback, plan = '';
+  let state, rules, previewScene, lastPreview, rendered = '', callback, plan = '', farm = '';
   const dispatch = (order, shift) => {
     if (Array.isArray(order)) {
       const [action, code, lots] = order;
@@ -143,7 +143,7 @@ export function initBuildings() {
     text('command-context', open ? (page === 'military' ? 'Military buildings' : 'Economic buildings')
       : card.name || 'Select a unit');
     text('command-hint', plan || (open && scene.dataset.orderMode === 'build'
-      ? scene.title || 'Left-click a green footprint · drag walls or bridges bank to bank · Esc cancels'
+      ? scene.title || farm || 'Left-click a green footprint · drag walls or bridges bank to bank · Esc cancels'
       : scene.dataset.orderMode === 'role' ? 'Click the place on the map · right-click or Esc cancels'
       : open ? 'Choose a building · Esc closes the menu' : card.hint || ''));
   }
@@ -215,10 +215,15 @@ export function initBuildings() {
       attribute(scene, 'data-placement-invalid', values[2] ?? 0);
       const reasons = ['', 'Drag between two land banks', 'Bridge is too long or has an invalid direction',
         'Bridge start must be on land', 'Bridge end must be on land', 'Not enough resources for this bridge',
-        'Bridge tiles must be clear and cross water', 'Red pieces do not fit and are skipped'];
+        'Bridge tiles must be clear and cross water', 'Red pieces do not fit and are skipped',
+        'No room is left for a farm around this building'];
+      farm = { 9: 'Click to lay the farm here · the next one follows while Shift is held',
+        10: 'Left-click a green footprint · hold Shift over a Town Center or Mill to lay farms around it',
+        11: 'The ground around this building is not loaded or not explored yet',
+        12: 'Insufficient resources, age or required buildings' }[values[3]] ?? '';
       set(scene, 'title', reasons[values[3] ?? 0] ?? '');
       if (camp !== plan) { plan = camp; if (plan) text('command-hint', plan); else render(); }
-      if (!plan && page !== 'closed' && scene.dataset.orderMode === 'build') text('command-hint', scene.title ||
+      if (!plan && page !== 'closed' && scene.dataset.orderMode === 'build') text('command-hint', scene.title || farm ||
         'Left-click a green footprint · drag walls or bridges bank to bank · Esc cancels');
     },
   };

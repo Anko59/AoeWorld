@@ -7,8 +7,8 @@ pub(super) fn available(art: &GameArt) -> bool {
     art.scenery.cliff_faces.len() == 25
         || art
             .environment
-            .iter()
-            .any(|c| c.unit_id == 264 && !c.parts.is_empty())
+            .get(264)
+            .is_some_and(|c| !c.parts.is_empty())
 }
 
 fn native_variant(face: &ProjectedSurfaceTriangle) -> (usize, [f32; 4]) {
@@ -65,7 +65,7 @@ pub(super) fn apply(face: &mut ProjectedSurfaceTriangle, art: &GameArt) -> bool 
     if !face.skirt || face.tint != 13 || !available(art) {
         return false;
     }
-    if art.environment.iter().any(|c| c.unit_id == 264) {
+    if art.environment.get(264).is_some() {
         let Some(address) = native_crop(face, art) else {
             return false;
         };
@@ -145,7 +145,7 @@ pub(super) fn hash(mut value: u32) -> u32 {
 
 /// The prepared mesh is already view-culled; request only its native cliff cells.
 pub fn scene_cliff_native_frames(art: &GameArt, faces: &[ProjectedSurfaceTriangle]) -> Vec<u32> {
-    if !art.environment.iter().any(|c| c.unit_id == 264) {
+    if art.environment.get(264).is_none() {
         return Vec::new();
     }
     #[cfg(feature = "frame-bench")]

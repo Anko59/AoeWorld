@@ -48,6 +48,26 @@ fn a_selected_starting_resource_reports_zero_when_exhausted_instead_of_vanishing
 }
 
 #[wasm_bindgen_test]
+fn charted_forest_skips_only_natural_tree_markers() {
+    use super::super::presentation::needs_marker;
+
+    let tile = TileCoord::new(30, 40);
+    let placed = ResourceNode::starting(tile, ResourceKind::Wood).unwrap();
+    let tree = ResourceNode {
+        id: (40 << 19) | (30 << 1),
+        ..placed
+    };
+    assert!(needs_marker(&tree, false));
+    assert!(!needs_marker(&tree, true));
+    assert!(needs_marker(&placed, true));
+    for kind in [ResourceKind::Gold, ResourceKind::Stone, ResourceKind::Food] {
+        let mut node = ResourceNode::starting(tile, kind).unwrap();
+        node.id = tree.id;
+        assert!(needs_marker(&node, true));
+    }
+}
+
+#[wasm_bindgen_test]
 fn strategic_resource_records_preserve_fish_type_and_full_node_identity() {
     use super::super::presentation::resource_marker;
     use aoe_map::ObjectKind;

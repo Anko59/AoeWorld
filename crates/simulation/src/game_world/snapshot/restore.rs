@@ -72,11 +72,7 @@ impl GameWorld {
         building.rally_point = record.rally_point;
         building.farm_reseeds = record.farm_reseeds;
         for entry in &record.production_queue {
-            if let Some(tech) = entry.kind.technology() {
-                self.economy
-                    .queued_technologies
-                    .insert((record.player, tech as u8));
-            }
+            self.reserve_production(record.player, entry.kind);
         }
         if complete && let Some(from) = record.upkeep_from {
             self.upkeep_starts_at(id, from);

@@ -58,6 +58,27 @@ impl GameWorld {
         self.replacement_resource_in(id, task, false, task.tile, false)
     }
 
+    /// The resource of a worker without a job was used up meanwhile: it goes on
+    /// like one who finds it so at work.
+    pub(in super::super) fn gather_on_from_spent(&mut self, id: EntityId, node: u64) {
+        let Terrain::Map { generator, overlay } = &self.terrain else {
+            return;
+        };
+        let Ok(Some(spent)) = overlay.resource_by_id_with_cancel(generator, node, &|| false) else {
+            return;
+        };
+        if overlay.resource_available(spent) {
+            return;
+        }
+        let mut task = GatherTask::new(node, spent.tile, spent.kind, None);
+        task.fish = self.fish_object(node);
+        if self.resume_resource(id, &mut task) {
+            self.stop_stray_clock(id);
+            self.economy.gatherers.insert(id, task);
+            self.index_destination(id);
+        }
+    }
+
     pub(super) fn replacement_initial_resource(
         &mut self,
         id: EntityId,

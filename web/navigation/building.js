@@ -1,5 +1,5 @@
 import { camp, camps, campPrice, campSizes, campTitle, onCamps, ownPrice, ownTitle } from '/interface/menu/camp.js';
-import { buildingKind, names, onNativeCatalog } from '/interface/menu/catalog.js';
+import { buildingKind, FARM_TIP, names, onNativeCatalog } from '/interface/menu/catalog.js';
 import { entityIcon, icon } from '/interface/ui-art.js';
 import { iconGrid } from '/navigation/cockpit/grid.js';
 
@@ -109,7 +109,8 @@ export function initFarBuilding(panel) {
       if (rules !== window.aoeBuildings?.buildings) bind();
       buildable.forEach(({ id, label }) => {
         const ok = state[id] === 1;
-        grid.set(id, { enabled: ok, title: `${label}${ok ? '' : ' · needs resources, the required age and prerequisite buildings'}` });
+        const tip = ok && buildingKind(id) === 'Farm' ? ` · ${FARM_TIP}` : '';
+        grid.set(id, { enabled: ok, title: `${label}${ok ? tip : ' · needs resources, the required age and prerequisite buildings'}` });
       });
       priceCamps();
     },

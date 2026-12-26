@@ -169,7 +169,7 @@ def test_only_a_version_that_was_checked_is_sent(kit, monkeypatch):
     assert "./tool check" in kit.submit() and not sent
     store.write(serve.WORK / "checked.json", {"digest": build.digest(serve.MINE / "src"), "ready": True})
     (serve.MINE / "notes.txt").write_text("private")
-    assert "has not beaten today's AI" in kit.submit() and not sent
+    assert "has not beaten the old AI" in kit.submit() and not sent
     assert kit.submit("anyway").startswith("Sent: Lance") and sent == ["submit"]
     store.write(serve.WORK / "better.json", {"digest": build.digest(serve.MINE / "src")})
     assert kit.submit().startswith("Sent: Lance") and len(sent) == 2

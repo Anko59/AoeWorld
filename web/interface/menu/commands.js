@@ -1,4 +1,4 @@
-import { buildingCode, buildingKind, id, names, price, techCodes, unitKind } from './catalog.js';
+import { buildingCode, buildingKind, FARM_TIP, id, names, price, techCodes, unitKind } from './catalog.js';
 import { camp, campPrice, campTitle, ownPrice, ownTitle } from './camp.js';
 import { gridKeys } from './layout.js';
 
@@ -197,7 +197,7 @@ function construction(kind, index, state, rules, key) {
   const enabled = state.build[index] === 1;
   const reason = enabled ? '' : rule && rule.age > state.age ? 'requires ' + ageNames[rule.age] : 'Requirements or resources unavailable';
   return entity('build-' + id(kind), names[kind], kind, [27, index], key,
-    { cost, disabled: !enabled, reason, className: 'build-command' });
+    { cost, disabled: !enabled, reason: reason || (kind === 'Farm' ? FARM_TIP : ''), className: 'build-command' });
 }
 
 function buildingActions(state) {

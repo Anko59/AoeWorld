@@ -30,7 +30,7 @@ pub(super) fn resolve(input: Input<'_>) -> Result<GameArt, JsValue> {
     let group = |role| group_frames(&ranges, &records, role);
     let mut terrain: [Vec<GameFrame>; 16] = Default::default();
     actors::fill_groups(&mut terrain, &TERRAIN_ROLES, &ranges, &records);
-    let mut environment = Vec::new();
+    let mut environment = aoe_rendering::NatureArt::default();
     let mut resolved_buildings = Vec::new();
     for b in buildings::resolve(&manifest, &selected, &records) {
         if aoe_assets::catalog::ENVIRONMENT_UNIT_IDS.contains(&b.unit_id) {
