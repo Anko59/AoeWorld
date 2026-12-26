@@ -7,6 +7,8 @@
 //! allowance (`node_credits`, 1,608 nodes) for the finder and cached offers;
 //! a census or building sweep visits at most 1,024 units and 2,048 buildings
 //! per visit, and runs only after activation or a zone change.
+use crate::EconomyError;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct StewardRules {
     pub radius_tiles: i32,
@@ -57,6 +59,21 @@ impl Errand {
 /// The names of `Errand`, in its order.
 pub(crate) const ERRANDS: [&str; 6] = ["gather", "farm", "construct", "build", "transfer", "other"];
 
+/// Why the game refused an order to found a building or to work a Farm, as the
+/// counters name it: no way there, too dear, not here (the ground is taken, the
+/// Farm has its farmer, an enemy is near), or anything else.
+pub(crate) const ORDER_REFUSALS: [&str; 4] = ["no_way", "too_dear", "not_here", "other"];
+fn refusal(why: &EconomyError) -> usize {
+    match why {
+        EconomyError::Movement(_) => 0,
+        EconomyError::InsufficientResources => 1,
+        EconomyError::InvalidFootprint
+        | EconomyError::UnexploredFootprint
+        | EconomyError::FarmUnavailable => 2,
+        _ => 3,
+    }
+}
+
 /// Counts for the most recent tick, including refused command attempts.
 /// Ordinary movement/pathfinding retains its own shared simulation budgets.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -67,6 +84,9 @@ pub struct StewardWork {
     pub orders: usize,
     /// By errand (`ERRANDS`): the orders sent, and those the game refused.
     pub errands: [[usize; 2]; ERRANDS.len()],
+    /// The refused Farm orders and those for a new building, by reason
+    /// (`ORDER_REFUSALS`).
+    pub(crate) refusals: [[usize; ORDER_REFUSALS.len()]; 2],
     pub resource_searches: usize,
     /// Candidate block lists inspected by the Steward's local queries/discovery.
     pub resource_blocks: usize,
@@ -87,10 +107,24 @@ impl StewardWork {
         *refused += usize::from(!accepted);
         accepted
     }
+    /// Notes why the game refused an order to found a building.
+    pub(super) fn founded<T>(&mut self, sent: &Result<T, EconomyError>) {
+        if let Err(why) = sent {
+            self.refusals[1][refusal(why)] += 1;
+        }
+    }
+    /// The same for an order to work a Farm.
+    pub(super) fn farmed(&mut self, sent: &Result<(), EconomyError>) {
+        if let Err(why) = sent {
+            self.refusals[0][refusal(why)] += 1;
+        }
+    }
 }
 #[derive(Default)]
 pub(super) struct Budget {
     pub orders: usize,
+    /// Those of them the game carried out.
+    accepted: usize,
     pub searches: usize,
     pub sites: usize,
     node_credits: usize,
@@ -103,6 +137,7 @@ impl Budget {
     /// count.
     pub fn order(&mut self, work: &mut StewardWork, errand: Errand, accepted: bool) -> bool {
         self.orders += 1;
+        self.accepted += usize::from(accepted);
         self.unfinished |= accepted && matches!(errand, Errand::Build);
         work.order(errand, accepted)
     }
@@ -116,9 +151,12 @@ impl Budget {
     pub fn support_available(&self) -> bool {
         self.orders < 2
     }
-    /// The same for work that is known to wait: refused, it is left for the next visit.
+    /// The same for work that is known to wait. It is left for a next visit
+    /// soon when this one did as much as a visit does. When the game refused
+    /// the orders instead, it would refuse them again seconds later: the town
+    /// then waits for a worker's event or its next audit.
     pub fn support_wanted(&mut self) -> bool {
-        self.unfinished |= !self.support_available();
+        self.unfinished |= self.accepted >= 2;
         self.support_available()
     }
     /// Reuse unused finder allowance without granting another map query.

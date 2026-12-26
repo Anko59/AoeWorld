@@ -332,6 +332,10 @@ impl GameWorld {
         for (total, count) in totals.iter_mut().zip(work.errands.as_flattened()) {
             *total += *count as u64;
         }
+        let totals = self.route_metrics.steward_refusals.as_flattened_mut();
+        for (total, count) in totals.iter_mut().zip(work.refusals.as_flattened()) {
+            *total += *count as u64;
+        }
         self.economy.stewards.work = work;
     }
     /// A transferred villager that stopped inside its destination belongs to

@@ -138,6 +138,7 @@ impl GameWorld {
                 continue;
             }
             let placed = self.issue_build(s.player, &[boat.id], kind, tile, false);
+            work.founded(&placed);
             budget.order(work, Errand::Build, placed.is_ok());
             if let Ok(id) = placed {
                 if let Some(building) = self.building(id) {

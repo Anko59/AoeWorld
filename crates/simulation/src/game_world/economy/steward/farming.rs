@@ -181,11 +181,9 @@ impl GameWorld {
         farms.truncate(8);
         farms.sort_by_key(|b| (self.steward_crosses_water(from, b.2), b.0, b.1));
         for (_, farm, _) in farms {
-            if budget.order(
-                work,
-                Errand::Farm,
-                self.issue_farm(s.player, worker, farm).is_ok(),
-            ) {
+            let sent = self.issue_farm(s.player, worker, farm);
+            work.farmed(&sent);
+            if budget.order(work, Errand::Farm, sent.is_ok()) {
                 return true;
             }
         }

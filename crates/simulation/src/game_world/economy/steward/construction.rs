@@ -187,11 +187,10 @@ impl GameWorld {
         if kind == BuildingKind::MiningCamp && self.saving_for_market(s, kind) {
             return false;
         }
-        let cost = kind.rules().cost;
-        if self.player_economy(s.player).is_none_or(|p| {
-            let a = p.stockpile;
-            a.food < cost.food || a.wood < cost.wood || a.gold < cost.gold || a.stone < cost.stone
-        }) {
+        // The order asks both itself, and refuses every place for them.
+        if self.check_buildable(s.player, kind, 1).is_err()
+            || self.steward_protects_builder_load(worker, kind)
+        {
             return false;
         }
         let side = kind.rules().side;
@@ -246,6 +245,7 @@ impl GameWorld {
                 continue;
             }
             let placed = self.issue_build(s.player, &[worker], kind, tile, false);
+            work.founded(&placed);
             budget.order(work, Errand::Build, placed.is_ok());
             if let Ok(id) = placed {
                 self.steward_site_cursor(s, cursor, 0);

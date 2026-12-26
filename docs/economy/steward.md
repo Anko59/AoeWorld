@@ -69,8 +69,9 @@ already busy.
 
 **Towns nobody watches.** With no player looking, an AI town's full visit comes
 every 25 to 35 seconds instead of every three. It comes after three seconds when
-the last one laid a foundation or ran out of orders for work that waits, and at
+the last one laid a foundation or gave its two orders and left work waiting, and at
 once when a house or a drop-off is finished, because the next one waited for it.
+Orders the game refused do not bring it back early: it would refuse them again.
 
 **Containment.** A Steward only gives a villager a job (resource, Farm, foundation,
 new building site, replacement target) when a walk exists that stays inside its

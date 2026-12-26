@@ -182,6 +182,14 @@ impl GameWorld {
             counters.insert(format!("steward_sent_{errand}"), sent);
             counters.insert(format!("steward_refused_{errand}"), refused);
         }
+        for (errand, counts) in ["farm", "build"].into_iter().zip(routes.steward_refusals) {
+            for (reason, count) in crate::game_world::economy::ORDER_REFUSALS
+                .into_iter()
+                .zip(counts)
+            {
+                counters.insert(format!("steward_{errand}_{reason}"), count);
+            }
+        }
         for (reason, count) in crate::game_world::economy::GATHER_REFUSALS
             .into_iter()
             .zip(routes.gather_refusals)
