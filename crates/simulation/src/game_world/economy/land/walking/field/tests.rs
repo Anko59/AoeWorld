@@ -83,11 +83,17 @@ fn a_finished_guide_keeps_only_costs_even_with_barriers() {
     let key = TerrainKey::new(&world, PlayerId(0), origin, bounds).with_barriers([wall]);
     let field = Field::new(&world, key).unwrap();
     let before: Vec<_> = tiles(bounds).map(|t| field.cost(t)).collect();
-    let guide = field.into_guide();
-    assert!(guide.0.ground.is_none());
-    assert!(guide.0.terrain.barriers.is_empty());
-    assert!(guide.0.costs.is_some());
+    let total = &world.economy.walking.guide_bytes;
+    let guide = std::sync::Arc::new(field.into_guide(total));
+    let bytes = before.len() + before.len().div_ceil(64) * 8;
+    assert_eq!(world.retained_memory_bytes()["guide_costs"], bytes);
     assert!(tiles(bounds).map(|t| guide.cost(t)).eq(before));
+    assert_eq!(guide.cost(bounds.max), None);
+    let held = guide.clone();
+    drop(guide);
+    assert_eq!(world.retained_memory_bytes()["guide_costs"], bytes);
+    drop(held);
+    assert_eq!(world.retained_memory_bytes()["guide_costs"], 0);
 }
 
 #[test]
@@ -112,4 +118,18 @@ fn office_ground_round_trips_every_step_mask_including_isolated_seeds() {
     }
     assert!(masks.changes(&before).eq([0, 64, 256, 257, 258]));
     assert!(before.changes(&before).next().is_none());
+}
+
+#[test]
+fn the_unobstructed_uniform_guide_needs_no_cost_grid() {
+    let world = GameWorld::new(WorldConfig::new(192, 192, Seed(7)).unwrap()).unwrap();
+    let bounds = TileRect::from_xywh(0, 0, 160, 160);
+    let origin = TileRect::from_xywh(64, 64, 32, 32);
+    let field = Field::new(&world, TerrainKey::new(&world, PlayerId(0), origin, bounds)).unwrap();
+    let guide = world.route_guide(PlayerId(0), origin, bounds).unwrap();
+    assert_eq!(field.grid_bytes(), 0);
+    assert_eq!(world.retained_memory_bytes()["guide_costs"], 0);
+    for tile in tiles(bounds) {
+        assert_eq!(guide.cost(tile), field.cost(tile));
+    }
 }

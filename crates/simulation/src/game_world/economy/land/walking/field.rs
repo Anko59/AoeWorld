@@ -4,6 +4,8 @@ use crate::{GameWorld, Terrain};
 use aoe_core::{PlayerId, TileCoord, TileRect};
 use aoe_map::{CHUNK_TILES, MapRegionGround};
 
+mod guide;
+pub(crate) use guide::RouteGuide;
 mod masks;
 use masks::Masks;
 #[path = "repair.rs"]
@@ -158,14 +160,6 @@ impl Field {
         Self::build(world, terrain, None)
     }
 
-    /// A finished guide only answers cost queries. It never needs the
-    /// movement masks or barriers used for a later office repair.
-    pub(super) fn into_guide(mut self) -> super::RouteGuide {
-        self.ground = None;
-        self.terrain.barriers = Box::default();
-        super::RouteGuide(self)
-    }
-
     /// The field for `terrain`, repaired from `old` over the same box where
     /// only a few edges changed (a wall, a gate, a bridge): the same costs as
     /// [`Field::new`], without walking the whole box again.
@@ -282,7 +276,7 @@ impl Field {
         let origin = self.terrain.origin;
         for seed in super::super::super::placement::perimeter(origin) {
             if bounds.contains(seed) && ground.get(self.index(seed)).is_some() {
-                let cost = self.straight_cost(seed);
+                let cost = straight_cost(self.center, seed);
                 let slot = self.index(seed);
                 costs[slot] = cost;
                 wave[usize::from(cost)].push(slot);
@@ -290,7 +284,7 @@ impl Field {
         }
         // Belongs to the office even though paths start at actual exits.
         for tile in tiles(origin).filter(|&tile| bounds.contains(tile)) {
-            costs[self.index(tile)] = self.straight_cost(tile);
+            costs[self.index(tile)] = straight_cost(self.center, tile);
         }
         self.relax(ground, &mut costs, wave);
         costs
@@ -333,12 +327,6 @@ impl Field {
         }
     }
 
-    fn straight_cost(&self, tile: TileCoord) -> u16 {
-        let dx = tile.x.abs_diff(self.center.x);
-        let dy = tile.y.abs_diff(self.center.y);
-        (dx.abs_diff(dy) * u32::from(ORTHOGONAL) + dx.min(dy) * u32::from(DIAGONAL)) as u16
-    }
-
     fn tile(&self, slot: usize) -> TileCoord {
         let bounds = self.terrain.bounds;
         let width = bounds.width() as usize;
@@ -359,7 +347,7 @@ impl Field {
             Some(costs) => std::borrow::Cow::Borrowed(costs),
             None => std::borrow::Cow::Owned(
                 tiles(self.terrain.bounds)
-                    .map(|tile| self.straight_cost(tile))
+                    .map(|tile| straight_cost(self.center, tile))
                     .collect(),
             ),
         }
@@ -369,10 +357,10 @@ impl Field {
         if !self.terrain.bounds.contains(tile) {
             return None;
         }
-        let cost = self
-            .costs
-            .as_ref()
-            .map_or_else(|| self.straight_cost(tile), |costs| costs[self.index(tile)]);
+        let cost = self.costs.as_ref().map_or_else(
+            || straight_cost(self.center, tile),
+            |costs| costs[self.index(tile)],
+        );
         (cost <= REACH).then_some(cost)
     }
 
@@ -388,7 +376,7 @@ impl Field {
         }
         let reach = |field: &Self, slot: usize| {
             let cost = field.costs.as_ref().map_or_else(
-                || field.straight_cost(field.tile(slot)),
+                || straight_cost(field.center, field.tile(slot)),
                 |costs| costs[slot],
             );
             (cost <= REACH).then_some(cost)
@@ -469,6 +457,12 @@ fn barrier_bits(
 pub(super) fn tiles(rect: TileRect) -> impl Iterator<Item = TileCoord> {
     (rect.min.y..rect.max.y)
         .flat_map(move |y| (rect.min.x..rect.max.x).map(move |x| TileCoord::new(x, y)))
+}
+
+fn straight_cost(center: TileCoord, tile: TileCoord) -> u16 {
+    let dx = tile.x.abs_diff(center.x);
+    let dy = tile.y.abs_diff(center.y);
+    (dx.abs_diff(dy) * u32::from(ORTHOGONAL) + dx.min(dy) * u32::from(DIAGONAL)) as u16
 }
 
 fn local_index(bounds: TileRect, tile: TileCoord) -> usize {

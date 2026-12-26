@@ -32,6 +32,8 @@ alone does not establish a percentage of resident pages.
   collisions, changes, routes, combat, formations, ranks, buildings, jobs,
   training, wildlife and its unit cells, office fields, sight and statistics. The route figures include the boxes and committed
   waypoints. They omit the variable search frontiers inside the boxes.
+  `guide_costs` counts the immutable walking grids once per guide until the
+  last holder drops it. Uniform unobstructed guides need no grid.
 * `delivery` counts session records, resident baselines, shared movement
   queues, pending buffers and the last shared unit frame. A busy broadcast
   can leave `shared_frame_bytes` temporarily unavailable. `queued_messages`
