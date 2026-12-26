@@ -31,8 +31,8 @@ mod muster;
 mod places;
 mod round;
 mod snapshot;
-use members::held_weapon;
 pub(crate) use members::plain_weapon;
+use members::{Way, held_weapon};
 use muster::Muster;
 #[cfg(test)]
 mod tests;
@@ -123,9 +123,9 @@ struct Member {
     from: u64,
     /// Ticks of weapon time banked toward its next blow.
     charge: u64,
-    /// Where he stands once he has arrived beside his enemy. On the map he
-    /// stays where he entered the battle. A loaded game measures it afresh.
-    stands: WorldPosition,
+    /// On the map he stays where he entered the battle. A loaded game
+    /// measures it afresh.
+    way: Way,
 }
 
 /// The ticks over which the fighters of a battle that ends look for a new
@@ -367,7 +367,7 @@ impl GameWorld {
                     let member = Member {
                         from: u64::MAX,
                         charge: 0,
-                        stands: Goal::Building(footprint).centre(),
+                        way: Way::none(Goal::Building(footprint).centre()),
                     };
                     entry.members.insert(id, member);
                 }
@@ -378,7 +378,7 @@ impl GameWorld {
         let mut member = Member {
             from: self.tick.0,
             charge: 0,
-            stands: unit.position,
+            way: Way::none(unit.position),
         };
         if let Some(attacker) = self.combat.attackers.get(&id).copied() {
             if self.units[index].order.is_some() || unit.moving || unit.planning {
@@ -427,9 +427,12 @@ impl GameWorld {
             charge: self
                 .strike_period(&unit)
                 .saturating_sub(ready.saturating_sub(from)),
-            stands: goal.map_or(unit.position, |goal| {
-                members::towards(unit.position, goal.centre(), own)
-            }),
+            way: Way {
+                out: unit.position,
+                stands: goal.map_or(unit.position, |goal| {
+                    members::towards(unit.position, goal.centre(), own)
+                }),
+            },
         };
         let step = i64::from(CONTACT_TILES * aoe_core::FIXED_SUBUNITS_PER_TILE);
         (member, distance > range + step)

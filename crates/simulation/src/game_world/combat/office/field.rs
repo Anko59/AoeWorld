@@ -1,7 +1,9 @@
 //! The members of one held battle by place, built once a round when the first
 //! fighter needs a new target: the nearest enemy is looked for ring by ring
 //! instead of among every member (a battle of 5,000 took 40 s a round).
-use crate::GameWorld;
+//! Nobody moves on the map while a battle is held. Who fought his way forward
+//! and looked from where he had come in walked back and forth between enemies.
+use crate::{GameUnit, GameWorld};
 use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, PlayerId, WorldPosition};
 use std::collections::HashMap;
 
@@ -14,7 +16,10 @@ const WIDE: i32 = 24 * FIXED_SUBUNITS_PER_TILE;
 pub(super) struct Body {
     pub(super) id: EntityId,
     pub(super) player: PlayerId,
+    /// Where he has come to by the start of this round.
     pub(super) at: WorldPosition,
+    /// Where he entered the battle.
+    pub(super) entered: WorldPosition,
     pub(super) building: bool,
 }
 
@@ -41,6 +46,12 @@ impl Field {
     pub(super) fn index(&self, id: EntityId) -> Option<usize> {
         self.bodies.binary_search_by_key(&id, |b| b.id).ok()
     }
+
+    /// Where `unit` stands at the start of this round.
+    pub(super) fn stands(&self, unit: &GameUnit) -> WorldPosition {
+        self.index(unit.id)
+            .map_or(unit.position, |k| self.bodies[k].at)
+    }
 }
 
 pub(super) fn cell(at: WorldPosition) -> (i32, i32) {
@@ -65,22 +76,28 @@ impl GameWorld {
         let Some(entry) = self.combat.held.battles.get(&battle) else {
             return field;
         };
-        for &id in entry.members.keys() {
+        let now = self.tick.0;
+        for (&id, member) in &entry.members {
             let Some(spot) = self.spot(id) else { continue };
-            let at = self.unit(id).map_or_else(
+            let (at, entered) = self.unit(id).map_or_else(
                 || {
-                    WorldPosition::new(
+                    let corner = WorldPosition::new(
                         spot.at.x * FIXED_SUBUNITS_PER_TILE,
                         spot.at.y * FIXED_SUBUNITS_PER_TILE,
-                    )
+                    );
+                    (corner, corner)
                 },
-                |u| u.position,
+                |u| {
+                    let left = member.from.saturating_sub(now);
+                    (self.come_to(&u, member.way, left), u.position)
+                },
             );
             let k = field.bodies.len() as u32;
             field.bodies.push(Body {
                 id,
                 player: spot.player,
                 at,
+                entered,
                 building: spot.building,
             });
             field.cells.entry(key(cell(at))).or_default().push(k);

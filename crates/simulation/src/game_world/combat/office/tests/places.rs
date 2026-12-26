@@ -279,6 +279,35 @@ fn who_turns_on_his_way_starts_from_where_he_has_come_to() {
     assert!(turned(Enemy::House) <= 1);
 }
 
+/// His first enemy was eight tiles away from where he came in. When that one
+/// falls he takes the next beside him, not the one nearest to where he set
+/// out: large armies walked back and forth instead of fighting.
+#[test]
+fn who_has_come_forward_takes_the_next_enemy_beside_him() {
+    let (us, them) = (PlayerId(0), PlayerId(1));
+    let mut world = unwatched();
+    let man = world.spawn_militia(us, at(100, 100)).unwrap();
+    let first = world.spawn_militia(them, at(108, 100)).unwrap();
+    let behind = world.spawn_militia(them, at(100, 106)).unwrap();
+    let beside = world.spawn_militia(them, at(108, 102)).unwrap();
+    world.issue_attack(us, man, first).unwrap();
+    assert!(world.hold_clash(&[man], &[first]));
+    let battle = world.combat.held.members[&man];
+    // The others join as men who only stand there.
+    for &id in &[behind, beside] {
+        world.join_battle(battle, id, &Default::default());
+    }
+    world.tick.0 = world.combat.held.battles[&battle].members[&man].from;
+    let index = world.lookup[&first];
+    world.units[index].state.hp = 0;
+    world.units[index].state.death_tick = Some(world.tick);
+    for _ in 0..world.config.ticks(super::super::ROUND_TICKS) {
+        world.tick.0 += 1;
+        world.resolve_due_rounds(&mut Vec::new());
+    }
+    assert_eq!(world.unit(man).unwrap().attack_target, Some(beside));
+}
+
 /// The walk of a man who joins later used to end where his enemy was when the
 /// fight began: he covered the ground his enemy had come to meet the others.
 #[test]

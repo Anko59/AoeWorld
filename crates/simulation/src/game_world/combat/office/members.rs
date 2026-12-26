@@ -158,21 +158,17 @@ impl GameWorld {
         } else {
             0
         };
-        Goal::Unit(self.come_to(&unit, member.stands, left), radius)
+        Goal::Unit(self.come_to(&unit, member.way, left), radius)
     }
 
-    /// Where `unit` is on its way to the place where it `stands` in the end,
-    /// with `left` ticks still to walk.
-    pub(super) fn come_to(
-        &self,
-        unit: &crate::GameUnit,
-        stands: WorldPosition,
-        left: u64,
-    ) -> WorldPosition {
-        let way = Goal::Unit(stands, 0)
-            .distance_squared(unit.position)
-            .isqrt();
-        towards(stands, unit.position, self.walked(unit, left).min(way))
+    /// Where `unit` is on its `way`, with `left` ticks still to walk.
+    pub(super) fn come_to(&self, unit: &crate::GameUnit, way: Way, left: u64) -> WorldPosition {
+        let whole = Goal::Unit(way.stands, 0).distance_squared(way.out).isqrt();
+        let left = self.walked(unit, left);
+        if left >= whole {
+            return way.out;
+        }
+        towards(way.stands, way.out, left)
     }
 
     /// How much nearer to each other `unit` and `target` have marched than
@@ -324,6 +320,24 @@ impl GameWorld {
                 (s.building, near, id)
             })
             .map(|(id, _)| id)
+    }
+}
+
+/// The way to the enemy a held man strikes.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Way {
+    /// Where he set out: where he turned from his last enemy.
+    pub(super) out: WorldPosition,
+    /// Where he stands once he has arrived.
+    pub(super) stands: WorldPosition,
+}
+
+impl Way {
+    pub(super) fn none(at: WorldPosition) -> Self {
+        Self {
+            out: at,
+            stands: at,
+        }
     }
 }
 

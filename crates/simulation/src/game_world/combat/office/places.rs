@@ -95,13 +95,19 @@ impl GameWorld {
             .iter()
             .map(|b| self.unit(b.id).map_or(0, |u| u.kind.collision_radius()))
             .collect();
+        // His comrades beside him are those of the formation he came in.
+        let mut ranks = Cells::default();
+        for (k, body) in field.bodies.iter().enumerate().filter(|b| !b.1.building) {
+            let near = ranks.entry(key(cell(body.entered))).or_default();
+            near.push(k as u32);
+        }
         let mut left = Vec::new();
         par_map_into(field.bodies.len(), &mut left, |k| {
             if field.bodies[k].building {
                 // Its wall is wide, and a siege has its own pace.
                 return i32::MAX;
             }
-            self.free_round(field, &radii, k)
+            self.free_round(field, &ranks, &radii, k)
         });
         let least = radii.iter().copied().filter(|&radius| radius > 0).min();
         let mut places = Places {
@@ -135,29 +141,28 @@ impl GameWorld {
     /// How much of the way round body `k` its comrades and allies leave free:
     /// of the points beside it that a watched attacker looks at, those where
     /// one of its own size would stand clear of them.
-    fn free_round(&self, field: &Field, radii: &[i32], k: usize) -> i32 {
+    fn free_round(&self, field: &Field, ranks: &Cells, radii: &[i32], k: usize) -> i32 {
         let body = &field.bodies[k];
         let radius = radii[k];
         let beside = 2 * radius + 8;
-        let points = circle_positions(body.at, beside);
+        let points = circle_positions(body.entered, beside);
         let mut free = (1_u32 << points.len()) - 1;
         // No body but a ship is wider than half a tile.
         let reach = beside + radius + FIXED_SUBUNITS_PER_TILE / 2;
-        let corner = |by: i32| cell(WorldPosition::new(body.at.x + by, body.at.y + by));
+        let corner = |by: i32| cell(WorldPosition::new(body.entered.x + by, body.entered.y + by));
         let (low, high) = (corner(-reach), corner(reach));
         for (x, y) in (low.1..=high.1).flat_map(|y| (low.0..=high.0).map(move |x| (x, y))) {
-            for &other in field.cells.get(&key((x, y))).into_iter().flatten() {
+            for &other in ranks.get(&key((x, y))).into_iter().flatten() {
                 let comrade = &field.bodies[other as usize];
                 if other as usize == k
-                    || comrade.building
                     || self.is_enemy(comrade.player, body.player)
-                    || squared(comrade.at, body.at) >= i64::from(reach).pow(2)
+                    || squared(comrade.entered, body.entered) >= i64::from(reach).pow(2)
                 {
                     continue;
                 }
                 let clear = i64::from(radius + radii[other as usize]).pow(2);
                 for (n, &point) in points.iter().enumerate() {
-                    if squared(comrade.at, point) < clear {
+                    if squared(comrade.entered, point) < clear {
                         free &= !(1 << n);
                     }
                 }
@@ -265,7 +270,8 @@ impl GameWorld {
             return None;
         }
         let radius = unit.kind.collision_radius();
-        let home = cell(unit.position);
+        let here = field.stands(unit);
+        let home = cell(here);
         let mut near: BinaryHeap<Reverse<(i64, EntityId, usize)>> = BinaryHeap::new();
         for ring in 0..=RINGS + 1 {
             // Nothing in this ring or beyond is nearer than `proved`.
@@ -295,7 +301,7 @@ impl GameWorld {
                     let k = k as usize;
                     if places.left[k] >= share(radius, places.radii[k]) {
                         let b = &field.bodies[k];
-                        near.push(Reverse((squared(b.at, unit.position), b.id, k)));
+                        near.push(Reverse((squared(b.at, here), b.id, k)));
                     }
                 }
             }
@@ -315,14 +321,15 @@ impl GameWorld {
             return None;
         }
         // One ring more than for men: its wall is nearer than its middle.
-        let home = cell(unit.position);
+        let here = field.stands(unit);
+        let home = cell(here);
         let near = (0..=RINGS + 1).flat_map(|ring| field_ring(home, ring));
         let near = near.filter_map(|at| places.buildings.get(&key(at)));
         let mut near: Vec<_> = near
             .flatten()
             .map(|&k| &field.bodies[k as usize])
             .filter(|b| self.is_enemy(unit.player, b.player))
-            .map(|b| (squared(b.at, unit.position), b.id))
+            .map(|b| (squared(b.at, here), b.id))
             .collect();
         near.sort_unstable();
         near.into_iter().find_map(|(_, target)| {
