@@ -47,6 +47,8 @@ pub(crate) type FishReachKey = (PlayerId, u64, (i32, i32));
 pub(crate) struct Economy {
     pub(crate) camps: super::SavedCamps,
     pub(crate) army_orders: super::ArmyOrders,
+    /// Rebuilt from army_orders on load. A province reads only its own realm's bills.
+    pub(crate) armies_by_player: BTreeSet<(PlayerId, u32)>,
     pub(crate) warship_purchases: u64,
     pub(crate) start_landmasses: u64,
     /// Independent movement domains. Water retains its navigation edges,

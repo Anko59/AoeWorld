@@ -83,11 +83,29 @@ impl GameWorld {
             };
             keep(&mut free, self.building_cost(player, kind), count);
         }
-        for line in self.economy.army_orders.unpaid(player) {
+        for line in self.unpaid_army(player) {
             if let Some(kind) = UnitKind::from_code(line.kind)
-                && let Some(training) = self.player_unit_training(player, kind)
+                && let Some(training) = self.player_unit_training(
+                    player,
+                    self.upgrade_unit_kind(player, kind, state.researched),
+                )
             {
                 keep(&mut free, training.cost.into(), line.left());
+            }
+        }
+        // A later Vassal or another province must not consume the
+        // appointment money in the time it takes to build the town.
+        for id in self
+            .economy
+            .foundations
+            .provincial_sites(player, BuildingKind::TownCenter)
+        {
+            if let Some(b) = self.economy.buildings.get(&id)
+                && let Some(province) = self.economy.provinces.at(b.footprint.min)
+                && self.province_governor(player, province).is_some()
+                && let Some(training) = self.player_unit_training(player, UnitKind::Steward)
+            {
+                keep(&mut free, training.cost.into(), 1);
             }
         }
         free

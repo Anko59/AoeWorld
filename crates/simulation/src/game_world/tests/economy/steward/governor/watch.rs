@@ -153,3 +153,84 @@ fn the_lookout_starts_on_known_ground_then_opens_land_for_a_second_town() {
         w.governor_outposts_funded()
     );
 }
+
+#[test]
+fn the_last_post_is_the_kings_until_a_direct_works_order_expires() {
+    let (mut w, town) = border(None);
+    let castle = w
+        .insert_building(
+            P0,
+            BuildingKind::Castle,
+            TileRect::from_xywh(40, 120, 4, 4),
+            true,
+        )
+        .unwrap();
+    let at = WorldPosition::from_tile_center(TileCoord::new(40, 119)).unwrap();
+    let vassal = w.spawn_kind(P0, UnitKind::Vassal, at).unwrap();
+    w.issue_garrison(P0, vassal, castle).unwrap();
+    advance(&mut w, 2);
+    w.issue_vassal_settings(P0, vassal, crate::VassalSettings::new(0, 0, 0))
+        .unwrap();
+    governor_at(&mut w, town);
+    one_post(&mut w);
+    let hz = tick_hz(&w);
+    let office = OfficeId::new(castle, OfficeRank::Castellan);
+    let order = crate::Intent {
+        at: TileCoord::new(50, 130),
+        goal: Goal::WorksOrder(crate::WorksGoal::Build(POST)),
+        priority: 10,
+        deadline: Some(w.tick().0 + 10 * u64::from(hz)),
+    };
+    assert!(w.issue_works_order(P0, office, order));
+    advance(&mut w, 8 * hz);
+    assert_eq!(w.governor_outposts_funded(), 0);
+    assert_eq!(
+        w.player_economy(P0).unwrap().stockpile.wood,
+        w.building_cost(P0, POST).wood
+    );
+    advance(&mut w, 8 * hz);
+    assert_eq!(w.governor_outposts_funded(), 1);
+}
+
+#[test]
+fn a_new_builder_finishes_the_same_paid_outpost() {
+    let (mut w, town) = border(Some(TileCoord::new(127, 90)));
+    governor_at(&mut w, town);
+    one_post(&mut w);
+    let (post, _) = first_post(&mut w);
+    let builders: Vec<_> = w
+        .economy
+        .builders
+        .iter()
+        .filter_map(|(&id, task)| (task.building == post).then_some(id))
+        .collect();
+    w.issue_delete(P0, &builders).unwrap();
+    let spare = WorldPosition::from_tile_center(TileCoord::new(84, 88)).unwrap();
+    w.spawn_villager(P0, spare).unwrap();
+    let hz = tick_hz(&w);
+    advance(&mut w, 180 * hz);
+    assert!(w.building(post).unwrap().is_complete());
+    assert_eq!(w.governor_outposts_funded(), 1);
+    assert_eq!(w.economy.foundations.provincial_sites(P0, POST).count(), 0);
+}
+
+#[test]
+fn one_visit_can_send_a_builder_without_inspecting_a_thousand_villagers() {
+    let (mut w, town) = border(Some(TileCoord::new(127, 90)));
+    governor_at(&mut w, town);
+    for x in 150..190 {
+        for y in 140..165 {
+            let at = WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap();
+            w.spawn_villager(P0, at).unwrap();
+        }
+    }
+    let before = w.economy.offices.governor_work();
+    let now = w.tick().0;
+    w.economy
+        .offices
+        .wake_governor(OfficeId::governor(P0, 11), now);
+    w.advance_governors();
+    let work = w.economy.offices.governor_work() - before;
+    assert_eq!(w.governor_outposts_funded(), 1);
+    assert!(work < 1000, "{work} items examined on one visit");
+}

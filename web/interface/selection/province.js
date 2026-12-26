@@ -81,13 +81,16 @@ export function provinceMarkup(data) {
     + others(unlisted, 'Steward') + others(data.vassals - (data.vassal?.seated || data.vassal?.training ? 1 : 0), 'Vassal')
     + (needs ? `<span class="chip warn" id="province-needs">${needs} ungoverned ${needs === 1 ? 'need' : 'needs'}</span>` : '')
     + `<span class="chip">${income(data.income)} / min</span>`;
-  const tiles = seated.map(seatTile).join('') + vacant.map(vacantTile).join('') + vassalTile(data.vassal);
+  // A Castle outside the current view can be absent while the province
+  // reports its Vassals. Avoid a contradictory vacancy in either tab.
+  const showCastle = data.vassal || !data.vassals;
+  const tiles = seated.map(seatTile).join('') + vacant.map(vacantTile).join('') + (showCastle ? vassalTile(data.vassal) : '');
   const wanted = vacant.length ? `<li>${vacant.length} vacant Steward ${vacant.length === 1 ? 'seat' : 'seats'}${vacant.find(Boolean) ? `<button type="button" class="plank" data-train="${vacant.find(Boolean).id}">Train Steward</button>` : ' (a finished Town Center without a Steward is needed)'}</li>` : '';
   const noVassal = data.capacity >= 2 && !data.vassals && !data.vassal?.seated && !data.vassal?.training ? '<li>No Vassal for the province works</li>' : '';
   return `<div id="province-head"><b>Province ${data.province}</b>${chips}</div>
     <div id="province-seats" role="list">${tiles}</div>
     <div id="province-table"><table><thead><tr><th>Town</th><th>Steward</th><th>Villagers</th><th>Focus</th><th>Status</th><th>At</th><th></th></tr></thead>
-    <tbody>${towns.map(row).join('')}${vassalRow(data.vassal)}</tbody></table>
+    <tbody>${towns.map(row).join('')}${showCastle ? vassalRow(data.vassal) : ''}</tbody></table>
     <ul id="province-needs-list" aria-label="Ungoverned needs">${wanted}${noVassal || (wanted ? '' : '<li>Nothing ungoverned</li>')}</ul></div>`;
 }
 

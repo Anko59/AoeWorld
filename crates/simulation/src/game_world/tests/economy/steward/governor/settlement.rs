@@ -216,3 +216,101 @@ fn an_appointment_waits_behind_the_owners_villager() {
         [UnitKind::Villager, UnitKind::Steward]
     );
 }
+
+#[test]
+fn two_nearby_royal_appointments_do_not_leave_the_far_district_empty() {
+    let (mut w, first) = world_with_provinces([21, 22]);
+    let other = w
+        .player_buildings_of(P0, BuildingKind::TownCenter)
+        .find(|b| b.id != first)
+        .unwrap()
+        .id;
+    seated_steward(&mut w, first);
+    seated_steward(&mut w, other);
+    let id = governor_at(&mut w, first);
+    let hz = tick_hz(&w);
+    advance(&mut w, 10 * hz);
+    assert_eq!(w.governor_card(id).unwrap().stewards, 2);
+    assert_eq!(w.governor_centres_funded(), 1);
+    let founded = w
+        .player_buildings_of(P0, BuildingKind::TownCenter)
+        .find(|b| !b.is_complete())
+        .unwrap()
+        .footprint
+        .min;
+    for town in [first, other] {
+        let at = w.building(town).unwrap().footprint.min;
+        assert!((at.x - founded.x).pow(2) + (at.y - founded.y).pow(2) >= 64 * 64);
+    }
+}
+
+#[test]
+fn the_next_vassal_leaves_the_new_towns_steward_money_alone() {
+    let (mut w, town) = world_with_provinces([21, 22]);
+    seated_steward(&mut w, town);
+    w.insert_building(
+        P0,
+        BuildingKind::Castle,
+        TileRect::from_xywh(40, 120, 4, 4),
+        true,
+    )
+    .unwrap();
+    governor_at(&mut w, town);
+    let at = WorldPosition::from_tile_center(TileCoord::new(84, 88)).unwrap();
+    w.spawn_villager(P0, at).unwrap();
+    let steward = w
+        .player_unit_training(P0, UnitKind::Steward)
+        .unwrap()
+        .cost
+        .gold;
+    let vassal = w
+        .player_unit_training(P0, UnitKind::Vassal)
+        .unwrap()
+        .cost
+        .gold;
+    let site = w.building_cost(P0, BuildingKind::TownCenter).gold;
+    w.economy.players.get_mut(&P0).unwrap().stockpile.gold = site + steward;
+    let hz = tick_hz(&w);
+    advance(&mut w, 10 * hz);
+    assert_eq!(w.governor_centres_funded(), 1);
+    let queued = |w: &GameWorld| {
+        w.player_buildings_of(P0, BuildingKind::Castle)
+            .any(|b| b.queued_units().any(|u| u == UnitKind::Vassal))
+    };
+    assert!(!queued(&w));
+    assert!(w.player_economy(P0).unwrap().stockpile.gold >= steward);
+    w.economy.players.get_mut(&P0).unwrap().stockpile.gold += vassal;
+    advance(&mut w, 10 * hz);
+    assert!(queued(&w));
+}
+
+#[test]
+fn a_distant_vassal_claims_its_castle_until_the_king_redirects_it() {
+    let (mut w, first) = world_with_provinces([21, 22]);
+    let castle = w
+        .insert_building(
+            P0,
+            BuildingKind::Castle,
+            TileRect::from_xywh(110, 210, 4, 4),
+            true,
+        )
+        .unwrap();
+    let governor = governor_at(&mut w, first);
+    let at = |x, y| WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap();
+    let officer = w.spawn_kind(P0, UnitKind::Vassal, at(25, 70)).unwrap();
+    w.issue_garrison(P0, officer, castle).unwrap();
+    assert_eq!(w.governor_card(governor).unwrap().vassals, 1);
+    let hz = tick_hz(&w);
+    let pending = |w: &GameWorld| {
+        w.building(castle)
+            .unwrap()
+            .queued_units()
+            .any(|kind| kind == UnitKind::Vassal)
+    };
+    advance(&mut w, 10 * hz);
+    assert!(!pending(&w));
+    w.issue_move(officer, at(25, 50)).unwrap();
+    assert_eq!(w.governor_card(governor).unwrap().vassals, 0);
+    advance(&mut w, 10 * hz);
+    assert!(pending(&w));
+}

@@ -106,6 +106,7 @@ The province card counts the entire province and names the eight nearest towns a
 
 On its five-second visit the Governor ranks gaps in Steward coverage and tries clearings on known land.
 It checks the price of a town and its Steward together and sends an available villager who can reach the site.
+Governors keep the Steward’s cost available while the Town Center is under construction.
 Automatic purchases leave funds for outstanding royal town, appointment, building, road and bridge orders
 and for army lines still awaiting a place in a queue. Foundations and queue entries are already paid for.
 
@@ -130,9 +131,9 @@ Satrap, a Daimyō, a Noyan) and a hero sprite per civilisation group, taken from
 
 | Manager | Trained at | Age | Cost |
 | --- | --- | --- | --- |
-| Steward | Town Center | Feudal | 400 food, 400 gold |
+| Steward | Town Center | Feudal | 1,000 food, 1,000 gold |
 | Ranger | Stable | Feudal | 200 food, 200 gold |
-| Vassal | Castle | Castle | 600 wood, 600 gold |
+| Vassal | Castle | Castle | 1,000 food, 1,000 gold |
 | General | Castle | Castle | 800 food, 800 gold |
 | Captain | Dock | Castle | 500 wood, 500 gold |
 | Abbot | Monastery | Castle | 400 gold |

@@ -41,20 +41,23 @@ pub(crate) struct ArmyOrders {
     open: BTreeMap<u32, ArmyOrder>,
 }
 
-impl ArmyOrders {
+impl GameWorld {
     /// A queue entry has already been paid for. The rest of the line
     /// still has first claim on the resources of its owner.
-    pub(in crate::game_world) fn unpaid(
+    pub(in crate::game_world) fn unpaid_army(
         &self,
         player: PlayerId,
     ) -> impl Iterator<Item = ArmyLine> + '_ {
-        self.open
-            .values()
-            .filter(move |o| o.player == player)
+        self.economy
+            .armies_by_player
+            .range((player, 0)..=(player, u32::MAX))
+            .filter_map(|&(_, id)| self.economy.army_orders.open.get(&id))
             .flat_map(|o| o.lines.iter().copied())
             .filter(|line| line.left() != 0)
     }
+}
 
+impl ArmyOrders {
     /// The order of `player` that put this entry in the queue. Whoever took the
     /// building over since trains the man for himself.
     fn of(&self, player: PlayerId, building: EntityId, entry: u64) -> Option<u32> {
@@ -164,6 +167,7 @@ impl GameWorld {
             stood: 0,
         };
         self.economy.army_orders.last = id;
+        self.economy.armies_by_player.insert((player, id));
         self.economy.army_orders.open.insert(id, order);
         if !self.fill_army_order(id) {
             self.issue_cancel_army(player, id)?;
@@ -182,6 +186,7 @@ impl GameWorld {
         let Some(order) = self.economy.army_orders.open.remove(&id) else {
             return Err(EconomyError::UnknownEntity);
         };
+        self.economy.armies_by_player.remove(&(player, id));
         for &(building, entry) in order.entries.keys() {
             // A building that fell took its queue along.
             let _ = self.issue_cancel_production(player, building, entry, false);
@@ -347,7 +352,9 @@ impl GameWorld {
             order.waits = ArmyWait::Houses;
         }
         let done = |line: &ArmyLine| line.trained >= line.wanted;
-        if !order.lines.iter().all(done) {
+        if order.lines.iter().all(done) {
+            self.economy.armies_by_player.remove(&(order.player, id));
+        } else {
             self.economy.army_orders.open.insert(id, order);
         }
         possible
@@ -417,6 +424,11 @@ impl GameWorld {
                     .values()
                     .all(|&line| usize::from(line) < order.lines.len())
         });
+        self.economy.armies_by_player = orders
+            .open
+            .iter()
+            .map(|(&id, order)| (order.player, id))
+            .collect();
         self.economy.army_orders = orders;
         valid
     }

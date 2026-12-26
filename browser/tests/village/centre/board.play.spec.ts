@@ -335,6 +335,8 @@ test("managers beyond the named towns count toward the Governor’s target", asy
   const head = page.locator("#province-head");
   await expect(head).toContainText("3 more Stewards");
   await expect(head).toContainText("3 more Vassals");
+  await expect(page.locator("#province-seats")).not.toContainText("No Vassal");
+  await expect(page.locator("#province-table")).not.toContainText("no Castle");
   await expect(page.locator("#province-needs")).toHaveText("1 ungoverned need");
 });
 

@@ -60,15 +60,20 @@ impl GameWorld {
                     roads += 1;
                     if let Some(b) = self.economy.buildings.get(&id)
                         && b.is_complete()
-                        && atlas.at(b.footprint.min) == Some(province)
+                        && (kind == BuildingKind::Bridge
+                            || atlas.at(b.footprint.min) == Some(province))
                     {
                         // Even a lone road tile gives a sliver of sight.
                         // Watch its approaches, not the lit paving itself.
-                        let at = b.footprint.min;
-                        for (dx, dy) in [(0, 4), (0, -4), (4, 0), (-4, 0)] {
-                            let tile = TileCoord::new(at.x + dx, at.y + dy);
-                            if atlas.at(tile) == Some(province) {
-                                consider(Watch::Road, tile);
+                        let ends = b.bridge_span.map_or([Some(b.footprint.min), None], |span| {
+                            [Some(span.from), Some(span.to)]
+                        });
+                        for at in ends.into_iter().flatten() {
+                            for (dx, dy) in [(0, 4), (0, -4), (4, 0), (-4, 0)] {
+                                let tile = TileCoord::new(at.x + dx, at.y + dy);
+                                if atlas.at(tile) == Some(province) {
+                                    consider(Watch::Road, tile);
+                                }
                             }
                         }
                     }
@@ -96,8 +101,14 @@ impl GameWorld {
         }
         *work += roads;
         targets.sort_unstable();
-        targets
-            .into_iter()
+        targets.dedup();
+        // Always try the highest priority target. If a river or an
+        // occupation blocks it, rotate the remaining detailed probes.
+        let (first, rest) = targets.split_at(targets.len().min(1));
+        first
+            .iter()
+            .chain(sample(rest, turn))
+            .copied()
             .map(|(_, kind, _, y, x)| (kind, TileCoord::new(x, y)))
             .collect()
     }
@@ -118,7 +129,7 @@ impl GameWorld {
         {
             return;
         }
-        for id in self.economy.foundations.outposts(player) {
+        for id in self.economy.foundations.provincial_sites(player, POST) {
             plan.work += 1;
             if let Some(b) = self.economy.buildings.get(&id)
                 && self.economy.provinces.at(b.footprint.min) == Some(province)

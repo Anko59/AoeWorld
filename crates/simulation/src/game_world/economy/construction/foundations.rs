@@ -1,7 +1,7 @@
 //! Sparse, per-owner spatial index of unfinished buildings.
 use super::{EntityId, GameWorld, PlayerId, TileCoord, TileRect, distance_squared};
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
+use std::collections::{BTreeMap, BinaryHeap};
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 struct Cell {
@@ -54,19 +54,20 @@ struct Node {
 pub(crate) struct Foundations {
     nodes: BTreeMap<(PlayerId, Cell), Node>,
     root: Option<Cell>,
-    /// Governors need only the Outposts still being built, even in a
-    /// mature realm with hundreds of completed lookouts.
-    posts: BTreeSet<(PlayerId, EntityId)>,
+    /// Only the Town Centers and Outposts still being built. Do not
+    /// inspect finished lookouts or the foundations of every road segment.
+    provincial: BTreeMap<(PlayerId, EntityId), crate::BuildingKind>,
 }
 
 impl Foundations {
-    pub(in crate::game_world) fn outposts(
+    pub(in crate::game_world) fn provincial_sites(
         &self,
         player: PlayerId,
+        kind: crate::BuildingKind,
     ) -> impl Iterator<Item = EntityId> + '_ {
-        self.posts
+        self.provincial
             .range((player, EntityId(0))..=(player, EntityId(u32::MAX)))
-            .map(|&(_, id)| id)
+            .filter_map(move |(&(_, id), &building)| (building == kind).then_some(id))
     }
 
     fn insert(
@@ -181,7 +182,7 @@ impl GameWorld {
         rect: TileRect,
     ) {
         if rect.valid(self.config.width_tiles, self.config.height_tiles) {
-            self.economy.foundations.posts.remove(&(player, id));
+            self.economy.foundations.provincial.remove(&(player, id));
             self.economy.foundations.remove(player, id, rect);
         }
     }
@@ -193,13 +194,16 @@ impl GameWorld {
         rect: TileRect,
     ) {
         if rect.valid(self.config.width_tiles, self.config.height_tiles) {
-            if self
-                .economy
-                .buildings
-                .get(&id)
-                .is_some_and(|b| b.kind == crate::BuildingKind::Outpost)
+            if let Some(b) = self.economy.buildings.get(&id)
+                && matches!(
+                    b.kind,
+                    crate::BuildingKind::Outpost | crate::BuildingKind::TownCenter
+                )
             {
-                self.economy.foundations.posts.insert((player, id));
+                self.economy
+                    .foundations
+                    .provincial
+                    .insert((player, id), b.kind);
             }
             self.economy
                 .foundations

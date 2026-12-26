@@ -57,16 +57,25 @@ impl GameWorld {
             .steward_surplus(stewards)
             .saturating_sub(coming.count() * most);
         let crowded = surplus >= SURPLUS;
-        let staff = if crowded {
-            target.max(seats.len() + surplus.div_ceil(most))
-        } else {
-            target
-        };
+        // A royal appointment or surplus workers can put several managers
+        // in one district. They serve the people there, not the distant land.
+        let mut districts = Vec::new();
+        for &at in &seats {
+            if districts.len() == target {
+                break;
+            }
+            if separation(at, &districts) >= SPACING * SPACING {
+                districts.push(at);
+            }
+        }
+        let mut missing = target - districts.len();
+        let additional = if crowded { surplus.div_ceil(most) } else { 0 };
+        let staff = seats.len() + missing.max(additional);
         // Keep a busy queue or a foundation in the coverage plan. Neither
         // should cause a duplicate foundation next door.
         while seats.len() < staff {
             plan.work += sites.towns.len() as u64;
-            let Some(town) = sites
+            let Some((gap, town)) = sites
                 .towns
                 .iter()
                 .filter(|t| !t.reserved)
@@ -78,10 +87,12 @@ impl GameWorld {
                         std::cmp::Reverse((distance(t.at, office.territory.seat), t.id)),
                     )
                 })
-                .map(|(_, t)| t)
             else {
                 break;
             };
+            if gap >= SPACING * SPACING {
+                missing = missing.saturating_sub(1);
+            }
             seats.push(town.at);
             if town.complete && town.can_train {
                 plan.actions
@@ -91,7 +102,7 @@ impl GameWorld {
         plan.report.needs = staff.saturating_sub(plan.report.working as usize) as u32;
         if let Some(town) = sites.towns.iter().find(|t| !t.complete) {
             self.resume_provincial_work(office.player, sites, town.id, plan);
-        } else if seats.len() < target
+        } else if missing > 0
             && self.can_found(office.player, BuildingKind::TownCenter)
             && let Some(action) = self.town_site(office, province, sites, None, &mut plan.work)
         {
