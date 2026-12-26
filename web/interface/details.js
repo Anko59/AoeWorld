@@ -146,10 +146,12 @@ window.aoeOrderPing = (x, y) => {
 export function updateDetails(values) {
   attribute(byId('scene'), 'data-connected', String(values[0] === 1));
   window.aoeBuildings?.resource(values[1] < 0 ? null : { kind: values[1], amount: values[2] });
-  const cursor = ['', 'gather', 'move', 'forbidden', 'attack', 'hunt', 'gather', 'gather', 'gather', 'gather', 'build', 'garrison', 'board', 'relic-pickup', 'relic-drop', 'drop-off', 'drop-off', 'drop-off', 'drop-off'][values[3]];
+  // 15 to 21 are the codes of the full cursor set (#2822).
+  const unload = ['food', 'wood', 'gold', 'stone'][values[3] - 22] ?? '';
+  const cursor = ['', 'gather', 'move', 'forbidden', 'attack', 'hunt', 'gather', 'gather', 'gather', 'gather', 'build', 'garrison', 'board', 'relic-pickup', 'relic-drop'][values[3]] ?? (unload ? 'drop-off' : undefined);
   attribute(byId('scene'), 'data-command-cursor', cursor);
   transportHint(cursor === 'board');
-  attribute(byId('scene'), 'data-unload-kind', ['food', 'wood', 'gold', 'stone'][values[3] - 15] ?? '');
+  attribute(byId('scene'), 'data-unload-kind', unload);
   attribute(byId('scene'), 'data-gather-kind', ['fish', 'forage', 'chop', 'mine'][values[3] - 6] ?? '');
   // GPU backends follow the sprite silhouette; Canvas keeps the
   // contextual gather cursor. The former ground ellipse is no longer drawn.

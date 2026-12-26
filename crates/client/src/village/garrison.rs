@@ -114,15 +114,15 @@ fn drop_off(client: &Client, point: ScreenPoint) -> Option<(&GameplayBuildingSta
     accepts.contains(&true).then_some((b, accepts))
 }
 
-/// The cursor over a drop-off: a basket of the load it takes (15 food, 16 wood, 17 gold,
-/// 18 stone), or walking there. None where a click repairs or does nothing of this.
+/// The cursor over a drop-off: a basket of the load it takes (22 food, 23 wood, 24 gold,
+/// 25 stone), or walking there. None where a click repairs or does nothing of this.
 pub(super) fn unload_hover(client: &Client, point: ScreenPoint) -> Option<f64> {
     let (b, accepts) = drop_off(client, point)?;
     let load = super::selection::owned_units(client)
         .find(|unit| unloads(b.kind, accepts, unit))
         .and_then(|unit| unit.carried);
     if let Some(load) = load {
-        return Some(15.0 + f64::from(load.kind as u8));
+        return Some(22.0 + f64::from(load.kind as u8));
     }
     (b.hp == b.max_hp && !construction::builders(client).is_empty()).then_some(2.0)
 }
