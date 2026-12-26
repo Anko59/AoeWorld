@@ -338,6 +338,7 @@ impl GameplayService {
                 pending: VecDeque::new(),
                 resident: Default::default(),
                 resident_fog: None,
+                ai_fog_tick: None,
                 rebuild_buildings: true,
                 resource_revision: None,
                 resident_players: BTreeMap::new(),
@@ -358,7 +359,7 @@ impl GameplayService {
                 rust_ai: false,
                 observation_period: 1,
                 command_tick: None,
-                resident_resources: Vec::new(),
+                resident_resources: Default::default(),
             },
         );
         let welcome = GameplayServerMessage::Welcome {

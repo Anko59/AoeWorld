@@ -4,6 +4,10 @@ use crate::{GameWorld, Terrain};
 use aoe_core::{PlayerId, TileCoord, TileRect};
 use aoe_map::{CHUNK_TILES, MapRegionGround};
 
+mod guide;
+pub(crate) use guide::RouteGuide;
+mod masks;
+use masks::Masks;
 #[path = "repair.rs"]
 mod repair;
 
@@ -136,7 +140,7 @@ pub(super) struct Field {
     pub(super) terrain: TerrainKey,
     center: TileCoord,
     // Uniform terrain without barriers needs neither raster.
-    ground: Option<Vec<Option<u8>>>,
+    ground: Option<Masks>,
     costs: Option<Vec<u16>>,
 }
 
@@ -217,6 +221,7 @@ impl Field {
             }
         };
         field.clip(&mut ground, overlay);
+        let ground = Masks::pack(ground);
         let previous = old.filter(|old| {
             old.terrain.origin == field.terrain.origin && old.terrain.bounds == bounds
         });
@@ -264,14 +269,14 @@ impl Field {
         }
     }
 
-    fn walk_costs(&self, ground: &[Option<u8>]) -> Vec<u16> {
-        let mut costs = vec![u16::MAX; ground.len()];
+    fn walk_costs(&self, ground: &Masks) -> Vec<u16> {
+        let mut costs = vec![u16::MAX; ground.steps.len()];
         let mut wave = vec![Vec::new(); usize::from(REACH) + 1];
         let bounds = self.terrain.bounds;
         let origin = self.terrain.origin;
         for seed in super::super::super::placement::perimeter(origin) {
-            if bounds.contains(seed) && ground[self.index(seed)].is_some() {
-                let cost = self.straight_cost(seed);
+            if bounds.contains(seed) && ground.get(self.index(seed)).is_some() {
+                let cost = straight_cost(self.center, seed);
                 let slot = self.index(seed);
                 costs[slot] = cost;
                 wave[usize::from(cost)].push(slot);
@@ -279,7 +284,7 @@ impl Field {
         }
         // Belongs to the office even though paths start at actual exits.
         for tile in tiles(origin).filter(|&tile| bounds.contains(tile)) {
-            costs[self.index(tile)] = self.straight_cost(tile);
+            costs[self.index(tile)] = straight_cost(self.center, tile);
         }
         self.relax(ground, &mut costs, wave);
         costs
@@ -299,14 +304,14 @@ impl Field {
     }
 
     /// Spreads the costs queued in `wave` (one list per cost) over `ground`.
-    fn relax(&self, ground: &[Option<u8>], costs: &mut [u16], mut wave: Vec<Vec<usize>>) {
+    fn relax(&self, ground: &Masks, costs: &mut [u16], mut wave: Vec<Vec<usize>>) {
         let steps = self.steps();
         for distance in 0..=REACH {
             for from in std::mem::take(&mut wave[usize::from(distance)]) {
                 if costs[from] != distance {
                     continue;
                 }
-                let mut mask = ground[from].unwrap_or(0);
+                let mut mask = ground.steps[from];
                 while mask != 0 {
                     let bit = mask.trailing_zeros() as usize;
                     mask &= mask - 1;
@@ -320,12 +325,6 @@ impl Field {
                 }
             }
         }
-    }
-
-    fn straight_cost(&self, tile: TileCoord) -> u16 {
-        let dx = tile.x.abs_diff(self.center.x);
-        let dy = tile.y.abs_diff(self.center.y);
-        (dx.abs_diff(dy) * u32::from(ORTHOGONAL) + dx.min(dy) * u32::from(DIAGONAL)) as u16
     }
 
     fn tile(&self, slot: usize) -> TileCoord {
@@ -348,7 +347,7 @@ impl Field {
             Some(costs) => std::borrow::Cow::Borrowed(costs),
             None => std::borrow::Cow::Owned(
                 tiles(self.terrain.bounds)
-                    .map(|tile| self.straight_cost(tile))
+                    .map(|tile| straight_cost(self.center, tile))
                     .collect(),
             ),
         }
@@ -358,10 +357,10 @@ impl Field {
         if !self.terrain.bounds.contains(tile) {
             return None;
         }
-        let cost = self
-            .costs
-            .as_ref()
-            .map_or_else(|| self.straight_cost(tile), |costs| costs[self.index(tile)]);
+        let cost = self.costs.as_ref().map_or_else(
+            || straight_cost(self.center, tile),
+            |costs| costs[self.index(tile)],
+        );
         (cost <= REACH).then_some(cost)
     }
 
@@ -377,12 +376,12 @@ impl Field {
         }
         let reach = |field: &Self, slot: usize| {
             let cost = field.costs.as_ref().map_or_else(
-                || field.straight_cost(field.tile(slot)),
+                || straight_cost(field.center, field.tile(slot)),
                 |costs| costs[slot],
             );
             (cost <= REACH).then_some(cost)
         };
-        let step = |field: &Self, slot: usize| field.ground.as_ref().map(|ground| ground[slot]);
+        let step = |field: &Self, slot: usize| field.ground.as_ref().map(|ground| ground.get(slot));
         let width = self.terrain.bounds.width() as usize;
         let slots = width * self.terrain.bounds.height() as usize;
         let mut span: Option<(usize, usize, usize, usize)> = None;
@@ -404,11 +403,10 @@ impl Field {
     }
 
     /// Heap bytes of the ground and cost grids this field holds.
-    #[cfg(test)]
     pub(super) fn grid_bytes(&self) -> usize {
-        self.ground
-            .as_ref()
-            .map_or(0, |g| g.len() * size_of::<Option<u8>>())
+        let barriers = std::mem::size_of_val(&*self.terrain.barriers);
+        barriers
+            + self.ground.as_ref().map_or(0, Masks::storage_bytes)
             + self
                 .costs
                 .as_ref()
@@ -423,10 +421,10 @@ impl Field {
     /// Region labels of the tiles `owned` (row by row over the box).
     pub(super) fn regions(&self, owned: impl FnOnce() -> Vec<bool>) -> Option<Vec<u32>> {
         let ground = self.ground.as_ref()?;
-        let steps = ground
-            .iter()
-            .zip(owned())
-            .map(|(&mask, mine)| mask.filter(|_| mine))
+        let steps = owned()
+            .into_iter()
+            .enumerate()
+            .map(|(slot, mine)| if mine { ground.get(slot) } else { None })
             .collect::<Vec<_>>();
         Some(aoe_map::clipped_region_labels(
             self.terrain.bounds.width() as usize,
@@ -459,6 +457,12 @@ fn barrier_bits(
 pub(super) fn tiles(rect: TileRect) -> impl Iterator<Item = TileCoord> {
     (rect.min.y..rect.max.y)
         .flat_map(move |y| (rect.min.x..rect.max.x).map(move |x| TileCoord::new(x, y)))
+}
+
+fn straight_cost(center: TileCoord, tile: TileCoord) -> u16 {
+    let dx = tile.x.abs_diff(center.x);
+    let dy = tile.y.abs_diff(center.y);
+    (dx.abs_diff(dy) * u32::from(ORTHOGONAL) + dx.min(dy) * u32::from(DIAGONAL)) as u16
 }
 
 fn local_index(bounds: TileRect, tile: TileCoord) -> usize {

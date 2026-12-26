@@ -207,3 +207,18 @@ impl GameWorld {
         }
     }
 }
+
+impl Walks {
+    pub(super) fn storage_bytes(&self) -> usize {
+        use crate::game_world::changes::memory::hash;
+        hash(&self.jobs)
+            + hash(&self.tiles)
+            + self.notified.storage_bytes()
+            + self.notified_tiles.capacity() * size_of::<TileCoord>()
+            + self
+                .tiles
+                .values()
+                .map(|ids| ids.len() * size_of::<EntityId>())
+                .sum::<usize>()
+    }
+}

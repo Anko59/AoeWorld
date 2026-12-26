@@ -466,3 +466,14 @@ impl GameWorld {
         Ok(())
     }
 }
+
+impl Gatherers {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        use crate::game_world::changes::memory::hash;
+        self.tasks.storage_bytes()
+            + hash(&self.members)
+            + hash(&self.targets)
+            + self.dozes.storage_bytes()
+            + self.parked.storage_bytes()
+    }
+}

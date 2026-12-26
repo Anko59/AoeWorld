@@ -78,7 +78,7 @@ pub(crate) struct Domain {
     refused: BTreeMap<TileCoord, u64>,
     /// Last foundation probed and the exclusive building-ID limit of this sweep.
     reach_scan: Option<(EntityId, u64)>,
-    progress: IdMap<FoundationProgress>,
+    progress: BTreeMap<EntityId, FoundationProgress>,
     status: VassalStatus,
     /// Cached plan (see `plan::REPLAN_TICKS`), its age and the tick it was made.
     plan: Vec<plan::Site>,
@@ -170,7 +170,7 @@ impl GameWorld {
                 cursor: 0,
                 refused: BTreeMap::new(),
                 reach_scan: None,
-                progress: IdMap::new(),
+                progress: BTreeMap::new(),
                 plan: Vec::new(),
                 paid: Vec::new(),
                 plan_age: crate::Age::Dark,
