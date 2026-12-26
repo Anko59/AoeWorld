@@ -172,6 +172,8 @@ adopted in place. Military, foreign workers and workers outside
 the zone are never adopted. Ejection/death/destruction deactivates management
 and releases its tags; current ordinary jobs can finish. Autonomous resource
 replacement and return targets stay within an active domain.
+A save keeps this list, and which builders were lent to a site and where each
+goes afterwards (`snapshot/orders/kept.rs`).
 
 Automatic orders also carry the issuing domain before an idle worker has a
 controller. Ordinary resource fallback must obey that territory too; a refused
