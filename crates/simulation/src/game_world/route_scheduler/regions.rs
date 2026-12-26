@@ -6,6 +6,9 @@ use crate::{GameWorld, GameWorldError, Terrain};
 use aoe_core::{PlayerId, TileCoord, TileRect};
 use aoe_map::{LandBucket, MapRegionGround, RegionChunk, RegionGround, RegionTile, Regions};
 
+mod noted;
+pub(crate) use noted::NoWay;
+
 /// A bounded optional witness can cover a modest detour around a chunk wall.
 /// Longer questions remain with the ordinary resumable route planner.
 const REGION_PROOF_NODES: u32 = 64;

@@ -102,7 +102,7 @@ impl GameWorld {
                 && !b.is_complete()
                 && self.economy.builders.assigned_count(b.id) == 0
                 && super::super::dropoff::ring_distance(b.footprint, near) <= CAMP_DISTANCE_SQUARED
-                && self.steward_site_walkable(worker, b.footprint, s)
+                && self.steward_can_walk(worker, b.footprint, &s.home, &mut s.no_way)
             {
                 let sent = self.issue_construct(s.player, &[worker], b.id);
                 if budget.order(work, Errand::Construct, sent.is_ok()) {
@@ -240,7 +240,7 @@ impl GameWorld {
                 || self.validate_building_placement(s.player, kind, tile).is_err()
                 // The AI never builds on top of its own people.
                 || self.rect_has_unit(rect)
-                || !self.steward_site_walkable(worker, rect, s)
+                || !self.steward_can_walk(worker, rect, &s.home, &mut s.no_way)
             {
                 continue;
             }
@@ -276,17 +276,6 @@ impl GameWorld {
                 .is_ok_and(|reachable| reachable.contains(&true))
     }
 
-    /// The builder can walk to the site without leaving the territory.
-    pub(super) fn steward_site_walkable(
-        &self,
-        worker: EntityId,
-        rect: TileRect,
-        s: &Snapshot,
-    ) -> bool {
-        self.unit(worker)
-            .is_none_or(|u| s.home.connects(u.position.tile_floor(), rect))
-    }
-
     fn steward_site_cursor(&mut self, s: &mut Snapshot, cursor: SiteCursor, next: usize) {
         match cursor {
             SiteCursor::Shared => {
@@ -304,7 +293,8 @@ impl GameWorld {
         }
     }
     /// Houses must not wait for an idle villager: when the population cap
-    /// blocks growth, the first managed worker without a load builds one.
+    /// blocks growth, the first managed worker without a load builds one. One
+    /// who can walk to the Town Center goes before one who is shut in.
     pub(super) fn steward_house_for_busy(
         &mut self,
         s: &mut Snapshot,
@@ -323,12 +313,21 @@ impl GameWorld {
         {
             return;
         }
-        let Some((worker, at)) = self.economy.steward_homes[&s.steward]
+        let free: Vec<_> = self.economy.steward_homes[&s.steward]
             .workers
             .iter()
             .filter_map(|w| self.unit(*w))
-            .find(|u| u.carried.is_none() && u.hp > 0 && !self.embarked(u.id))
+            .filter(|u| u.carried.is_none() && u.hp > 0 && !self.embarked(u.id))
             .map(|u| (u.id, u.position.tile_floor()))
+            .collect();
+        let center = s.home.town_center.and_then(|id| self.building(id));
+        let center = center.map(|b| b.footprint);
+        let Some(&(worker, at)) = free
+            .iter()
+            .find(|(id, _)| {
+                center.is_none_or(|c| self.steward_can_walk(*id, c, &s.home, &mut s.no_way))
+            })
+            .or(free.first())
         else {
             return;
         };

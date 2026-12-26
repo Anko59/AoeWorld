@@ -86,8 +86,6 @@
     {"count":2,"expr":"SAMPLE_BUDGET","file":"crates/simulation/src/game_world/economy/start_site.rs","kind":"use"},
     {"count":1,"expr":"SITE_BUDGET","file":"crates/simulation/src/game_world/economy/start_site.rs","kind":"use"},
     {"count":1,"expr":"ANCHOR_BUDGET","file":"crates/simulation/src/game_world/economy/starting_kit.rs","kind":"use"},
-    {"count":1,"expr":".truncate(8)","file":"crates/simulation/src/game_world/economy/steward/farming.rs","kind":"take"},
-    {"count":1,"expr":".truncate(8)","file":"crates/simulation/src/game_world/economy/steward/jobs.rs","kind":"take"},
     {"count":1,"expr":"QUOTA_DIVISOR","file":"crates/simulation/src/game_world/economy/steward/jobs.rs","kind":"use"},
     {"count":1,"expr":"s.home.navy.fish.len() == KNOWN_FISH","file":"crates/simulation/src/game_world/economy/steward/navy/mod.rs","kind":"cmp"},
     {"count":1,"expr":"CANDIDATES","file":"crates/simulation/src/game_world/economy/steward/search.rs","kind":"use"},

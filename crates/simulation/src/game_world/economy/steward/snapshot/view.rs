@@ -238,6 +238,7 @@ impl GameWorld {
             attendance: None,
             helpers: None,
             starting_village: None,
+            no_way: Default::default(),
             offer: None,
         };
         ReadView {
