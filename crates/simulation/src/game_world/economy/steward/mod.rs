@@ -19,6 +19,7 @@ mod snapshot;
 mod status;
 mod territory;
 mod watchdog;
+pub(crate) use manager::IdleClock;
 pub(crate) use rules::ERRANDS;
 use rules::Errand;
 pub use rules::{STEWARD_RULES, STEWARD_SPANS, StewardRules, StewardSettings, StewardWork};
