@@ -26,5 +26,11 @@ fn lru_stays_bounded_under_a_large_valid_page_workload() {
         cache_insert(&mut cache, key, page).expect("bounded cache insertion");
     }
     assert_eq!(cache.pages.len(), MAX_RESIDENT_ENVIRONMENT_PAGES);
+    let bytes = cache.pages.values().map(|p| page_bytes(p)).sum::<usize>();
+    assert_eq!(
+        bytes,
+        MAX_RESIDENT_ENVIRONMENT_PAGES
+            * (size_of::<EnvironmentPage>() + 2 * size_of::<usize>() + 4096 * size_of::<i32>())
+    );
     assert_eq!(cache.order.len(), MAX_RESIDENT_ENVIRONMENT_PAGES);
 }

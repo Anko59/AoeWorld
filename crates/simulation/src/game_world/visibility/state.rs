@@ -1,7 +1,7 @@
 //! Per-player sight storage: exploration bitsets, dense visible counters and
 //! the strategic overview. No allocation or iteration depends on map area.
 use super::TileVisibility;
-use crate::game_world::{IdList, IdMap};
+use crate::game_world::IdList;
 use aoe_core::{ChunkCoord, EntityId, PlayerId, TileCoord, TileRect};
 use std::collections::{BTreeMap, HashMap, VecDeque};
 
@@ -20,14 +20,16 @@ pub(super) struct PlayerVision {
     // an ordered tree on every sight change and query.
     pub(super) visible: HashMap<(i32, i32), VisibleChunk, Tiles>,
     pub(super) visible_tiles: usize,
-    pub(super) remembered: IdMap<crate::GameBuilding>,
+    // A player's sightings are scattered across the whole ID space. Keep
+    // one record per sighting, with only pointers in spare tree slots.
+    pub(super) remembered: BTreeMap<EntityId, std::sync::Arc<crate::GameBuilding>>,
     /// Buildings whose entry in `remembered` was added, changed or dropped
     /// since a consumer last took the list. Never hashed.
     pub(super) changed: IdList,
     /// Remembered buildings that no longer exist, by footprint tile. Seeing
     /// any of those tiles again ends the memory. Derived; never hashed.
     pub(super) ghost_tiles: aoe_map::FastMap<TileCoord, Vec<EntityId>>,
-    pub(super) ghost_sites: IdMap<TileRect>,
+    pub(super) ghost_sites: BTreeMap<EntityId, TileRect>,
     pub(super) ghost_order: VecDeque<EntityId>,
     pub(super) tile_work: u64,
     pub(super) overview: Overview,
@@ -50,7 +52,10 @@ pub(super) struct PlayerVision {
 
 #[derive(Debug)]
 pub(super) struct VisibleChunk {
-    pub(super) counts: Box<[u32]>,
+    // Visibility reads only need to distinguish zero from nonzero. Even a
+    // stack of thousands keeps that test to one byte and one load.
+    pub(super) counts: Box<[u8; 1024]>,
+    excess: Option<Box<[u32; 1024]>>,
     occupied: usize,
 }
 
@@ -103,28 +108,29 @@ impl Overview {
     }
 
     /// Every touched pixel in ascending order with its current state.
-    pub(super) fn states(&self) -> impl Iterator<Item = (u16, u8)> + '_ {
-        self.rows.iter().enumerate().flat_map(|(index, slot)| {
-            let Some(row) = slot else {
-                return Box::new(std::iter::empty()) as Box<dyn Iterator<Item = (u16, u8)>>;
-            };
-            let columns = row
-                .touched
-                .iter()
-                .enumerate()
-                .flat_map(move |(word, bits)| {
-                    (0..64)
-                        .filter(move |bit| bits & (1 << bit) != 0)
-                        .map(move |bit| word * 64 + bit)
-                })
-                .collect::<Vec<_>>();
-            let states = columns.into_iter().map(move |column| {
-                let pixel = (index * 256 + column) as u16;
-                let state = if row.counts[column] > 0 { 2u8 } else { 1u8 };
-                (pixel, state)
-            });
-            Box::new(states) as Box<dyn Iterator<Item = (u16, u8)>>
-        })
+    pub(super) fn states(&self) -> Vec<(u16, u8)> {
+        // Reserve the one buffer that goes to the viewer. Iterate only the
+        // set bits, lowest first, without a temporary list for each row.
+        let count = self
+            .rows
+            .iter()
+            .flatten()
+            .flat_map(|row| row.touched)
+            .map(|bits| bits.count_ones() as usize)
+            .sum();
+        let mut states = Vec::with_capacity(count);
+        for (index, slot) in self.rows.iter().enumerate() {
+            let Some(row) = slot else { continue };
+            for (word, mut bits) in row.touched.into_iter().enumerate() {
+                while bits != 0 {
+                    let column = word * 64 + bits.trailing_zeros() as usize;
+                    bits &= bits - 1;
+                    let pixel = (index * 256 + column) as u16;
+                    states.push((pixel, 1 + u8::from(row.counts[column] != 0)));
+                }
+            }
+        }
+        states
     }
 }
 
@@ -241,9 +247,14 @@ impl PlayerVision {
     pub(super) fn raise_visible(&mut self, tile: TileCoord) -> bool {
         let (chunk, index) = counter_index(tile);
         let counters = self.visible.entry(chunk).or_insert_with(|| VisibleChunk {
-            counts: vec![0; 1024].into_boxed_slice(),
+            counts: Box::new([0; 1024]),
+            excess: None,
             occupied: 0,
         });
+        if counters.counts[index] == u8::MAX {
+            counters.excess.get_or_insert_with(|| Box::new([0; 1024]))[index] += 1;
+            return false;
+        }
         counters.counts[index] += 1;
         let fresh = counters.counts[index] == 1;
         if fresh {
@@ -261,6 +272,13 @@ impl PlayerVision {
             return false;
         };
         if counters.counts[index] == 0 {
+            return false;
+        }
+        if counters.counts[index] == u8::MAX
+            && let Some(excess) = &mut counters.excess
+            && excess[index] != 0
+        {
+            excess[index] -= 1;
             return false;
         }
         counters.counts[index] -= 1;
@@ -316,5 +334,79 @@ impl PlayerVision {
                 }
             }
         }
+    }
+}
+
+impl super::Vision {
+    pub(crate) fn storage_bytes(
+        &self,
+        out: &mut BTreeMap<&'static str, usize>,
+        live: impl Fn(&crate::GameBuilding) -> bool,
+    ) {
+        use crate::game_world::changes::memory::{deque, hash, tree, vector};
+        let mut visible = 0;
+        let mut explored = 0;
+        let mut remembered = 0;
+        // The live store already charged shared records. Several players
+        // can also hold the same old sighting after a building changed.
+        let mut old = std::collections::HashSet::new();
+        let mut resources = 0;
+        let mut overview = 0;
+        for player in self.players.values() {
+            visible += hash(&player.visible) + player.scouts.storage_bytes();
+            for chunk in player.visible.values() {
+                visible += std::mem::size_of_val(chunk.counts.as_ref())
+                    + chunk.excess.as_deref().map_or(0, std::mem::size_of_val);
+            }
+            explored +=
+                hash(&player.explored) + hash(&player.fog_stamps) + hash(&player.explored_stamps);
+            let rows = &player.overview.rows;
+            overview += vector(rows)
+                + rows
+                    .iter()
+                    .flatten()
+                    .map(|r| std::mem::size_of_val(r.counts.as_ref()))
+                    .sum::<usize>();
+            resources += tree(&player.resources);
+            remembered += player.changed.storage_bytes()
+                + tree(&player.remembered)
+                + player
+                    .remembered
+                    .values()
+                    .filter(|b| !live(b) && old.insert(std::sync::Arc::as_ptr(b)))
+                    .map(|b| {
+                        size_of::<crate::GameBuilding>()
+                            + 2 * size_of::<usize>()
+                            + deque(&b.production_queue)
+                            + vector(&b.garrison)
+                    })
+                    .sum::<usize>()
+                + tree(&player.ghost_sites)
+                + hash(&player.ghost_tiles)
+                + player.ghost_tiles.values().map(vector).sum::<usize>()
+                + deque(&player.ghost_order);
+        }
+        out.insert("vision_visible", visible);
+        out.insert("vision_explored", explored);
+        out.insert("vision_overview", overview);
+        out.insert("remembered_buildings", remembered);
+        out.insert("remembered_resources", resources);
+        out.insert(
+            "vision_index",
+            self.observers.storage_bytes()
+                + tree(&self.players)
+                + hash(&self.building_at_tile)
+                + self.building_watchers.storage_bytes()
+                + self
+                    .building_watchers
+                    .values()
+                    .map(|w| w.watchers.storage_bytes())
+                    .sum::<usize>()
+                + self.building_cells.storage_bytes()
+                + self.building_chunks.storage_bytes()
+                + self.dirty_buildings.storage_bytes()
+                + self.all_changed.as_ref().map_or(0, IdList::storage_bytes)
+                + tree(&self.private_foundations),
+        );
     }
 }

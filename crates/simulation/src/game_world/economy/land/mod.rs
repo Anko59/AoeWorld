@@ -222,3 +222,26 @@ impl GameWorld {
 
 #[cfg(test)]
 mod tests;
+
+impl Cache {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        use crate::game_world::changes::memory::{tree, vector};
+        let spans = |rows: &BTreeMap<i32, Vec<HoldingSpan>>| {
+            tree(rows) + rows.values().map(vector).sum::<usize>()
+        };
+        let mut bytes = spans(&self.rows)
+            + self.index.storage_bytes()
+            + tree(&self.totals)
+            + tree(&self.viewers)
+            + tree(&self.own_sources)
+            + tree(&self.known)
+            + self.own_sources.values().map(vector).sum::<usize>();
+        for report in self.viewers.values() {
+            bytes += vector(&report.shapes);
+        }
+        for known in self.known.values() {
+            bytes += vector(&known.sources) + spans(&known.rows) + tree(&known.totals);
+        }
+        bytes
+    }
+}

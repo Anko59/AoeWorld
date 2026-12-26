@@ -97,7 +97,7 @@ impl Phases {
         self.0[at].fetch_add(elapsed.as_nanos() as u64, Ordering::Relaxed);
     }
     pub(super) fn drain(&self) -> Micros {
-        Micros(std::array::from_fn(|at| {
+        Micros::new(std::array::from_fn(|at| {
             self.0[at].swap(0, Ordering::Relaxed) / 1_000
         }))
     }
@@ -110,22 +110,48 @@ impl Phases {
     }
 }
 
+/// Keep the 120,000-tick history inline at four bytes per phase. A phase
+/// beyond 71 minutes retains the full counters, with identical wire values.
 #[derive(Clone)]
-pub(super) struct Micros([u64; NAMES.len()]);
+pub(super) struct Micros {
+    values: [u32; NAMES.len()],
+    wide: Option<Box<[u64; NAMES.len()]>>,
+}
 impl Default for Micros {
     fn default() -> Self {
-        Self([0; NAMES.len()])
+        Self::new([0; NAMES.len()])
     }
 }
 impl Micros {
+    fn new(raw: [u64; NAMES.len()]) -> Self {
+        let wide = raw
+            .iter()
+            .any(|&us| us > u64::from(u32::MAX))
+            .then(|| Box::new(raw));
+        Self {
+            values: raw.map(|us| us as u32),
+            wide,
+        }
+    }
+
     pub(super) fn values(&self) -> impl Iterator<Item = (&'static str, u64)> + '_ {
-        NAMES.iter().copied().zip(self.0)
+        NAMES.iter().copied().enumerate().map(|(i, name)| {
+            let us = self
+                .wide
+                .as_ref()
+                .map_or_else(|| u64::from(self.values[i]), |v| v[i]);
+            (name, us)
+        })
+    }
+
+    pub(super) fn extra_bytes(&self) -> usize {
+        self.wide.as_deref().map_or(0, std::mem::size_of_val)
     }
 }
 impl Serialize for Micros {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let mut map = serializer.serialize_map(Some(NAMES.len()))?;
-        for (name, value) in NAMES.iter().zip(self.0) {
+        for (name, value) in self.values() {
             map.serialize_entry(name, &value)?;
         }
         map.end()
@@ -134,7 +160,7 @@ impl Serialize for Micros {
 impl std::fmt::Debug for Micros {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_map()
-            .entries(NAMES.iter().zip(self.0).filter(|(_, value)| *value != 0))
+            .entries(self.values().filter(|(_, value)| *value != 0))
             .finish()
     }
 }

@@ -169,3 +169,10 @@ fn in_parallel<T>(keys: Vec<Key>, sample: impl Fn(Key) -> Option<T>) -> Vec<T> {
 pub(super) fn chunk_index(tile: TileCoord) -> usize {
     (tile.y.rem_euclid(CHUNK_TILES) * CHUNK_TILES + tile.x.rem_euclid(CHUNK_TILES)) as usize
 }
+
+impl Ground {
+    pub(super) fn storage_bytes(&self) -> usize {
+        use crate::game_world::changes::memory::{deque, tree};
+        tree(&self.chunks) + deque(&self.order) + self.chunks.len() * size_of::<Steps>()
+    }
+}
