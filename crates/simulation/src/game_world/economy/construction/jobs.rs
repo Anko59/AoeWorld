@@ -28,7 +28,7 @@ impl Builders {
         self.members.get(&building)?.first().copied()
     }
 
-    pub(in super::super) fn assigned_count(&self, building: EntityId) -> usize {
+    pub(in crate::game_world) fn assigned_count(&self, building: EntityId) -> usize {
         self.members.get(&building).map_or(0, IdList::len)
     }
 

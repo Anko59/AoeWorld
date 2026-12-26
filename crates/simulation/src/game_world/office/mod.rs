@@ -23,10 +23,7 @@ pub(crate) use province::Provinces;
 mod works;
 pub use works::WorksGoal;
 mod governor;
-pub use governor::{
-    GOVERNOR_STEWARDS, GOVERNOR_VASSALS, GovernorCard, GovernorGoal, GovernorOrder, GovernorStatus,
-    ProvinceRule,
-};
+pub use governor::{GovernorCard, GovernorGoal, GovernorOrder, GovernorStatus, ProvinceRule};
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
 pub enum OfficeRank {
@@ -226,10 +223,13 @@ pub(crate) struct Offices {
     children: BTreeMap<OfficeId, BTreeSet<OfficeId>>,
     phases: PhaseIndex,
     wakes: BTreeMap<OfficeRank, BTreeMap<u64, BTreeSet<OfficeId>>>,
+    bills: BTreeSet<(PlayerId, OfficeId)>,
     governor_work: u64,
-    /// Town Centers funded, Vassals garrisoned and Steward training switched on by Governors.
-    governor_acts: [u64; 4],
+    /// Town Centers and Outposts funded, Vassals garrisoned and Steward training switched on by Governors.
+    governor_acts: [u64; 5],
     alerts: Alerts,
+    /// What each Governor's work waits for. Told to the owner and read by nothing else.
+    waits: BTreeMap<OfficeId, governor::Waits>,
 }
 
 impl Offices {
@@ -280,6 +280,7 @@ impl Offices {
                 return;
             };
             self.vacant.remove(&old);
+            self.bills.remove(&(old.player, id));
             if let Some(parent) = old.parent
                 && let Some(siblings) = self.children.get_mut(&parent)
             {
@@ -357,6 +358,7 @@ impl Offices {
             && id.rank.accepts(intent.goal)
         {
             office.direct[intent.goal.channel()] = Some(intent);
+            self.index_bill(id);
             return true;
         }
         false
@@ -366,6 +368,7 @@ impl Offices {
         if let Some(office) = self.records.get_mut(&id) {
             office.direct[0] = None;
             office.delegated[0] = None;
+            self.index_bill(id);
         }
     }
 
@@ -476,7 +479,7 @@ mod reports;
 
 impl Offices {
     pub(crate) fn storage_bytes(&self) -> usize {
-        use super::changes::memory::tree;
+        use super::changes::memory::{set, tree};
         tree(&self.records)
             + tree(&self.holders)
             + tree(&self.children)
@@ -487,5 +490,7 @@ impl Offices {
                 .sum::<usize>()
             + tree(&self.phases)
             + tree(&self.wakes)
+            + set(&self.bills)
+            + tree(&self.waits)
     }
 }

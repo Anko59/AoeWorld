@@ -41,6 +41,7 @@ impl Offices {
             if state.records.insert(id, office).is_some() {
                 return None;
             }
+            state.index_bill(id);
         }
         for office in state.records.values() {
             if let Some(parent) = office.parent {

@@ -161,6 +161,8 @@ impl GameWorld {
                     .map(|(_, units)| vector(units))
                     .sum::<usize>()
                 + e.garrison_stewards.storage_bytes()
+                + set(&e.garrison_vassals)
+                + set(&e.armies_by_player)
                 + e.garrison_reservations.storage_bytes()
                 + e.shelter_intents.storage_bytes()
                 + e.ejections.storage_bytes()

@@ -5,6 +5,8 @@ use crate::{EntityId, Tick, TileCoord};
 use serde::{Deserialize, Deserializer, Serialize};
 use std::borrow::Cow;
 
+pub(crate) mod governor;
+
 /// Alerts one player keeps: the newest, oldest dropped first.
 pub const MAX_HIERARCHY_ALERTS: usize = 32;
 pub const MAX_ALERT_TEXT_BYTES: usize = 200;
@@ -32,6 +34,8 @@ pub enum AlertKind {
     OrderDone,
     /// An order could not be carried out; the text says why.
     OrderRefused,
+    /// A manager's own work has waited for a while; the text says for what.
+    ManagerWaits,
 }
 
 impl AlertKind {
@@ -39,7 +43,7 @@ impl AlertKind {
         match self {
             Self::ManagerAttacked | Self::ManagerKilled | Self::TownLost => AlertUrgency::Urgent,
             Self::ProvinceUngoverned => AlertUrgency::Important,
-            Self::OrderDone | Self::OrderRefused => AlertUrgency::Report,
+            Self::OrderDone | Self::OrderRefused | Self::ManagerWaits => AlertUrgency::Report,
         }
     }
 }

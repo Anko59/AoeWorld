@@ -3,7 +3,6 @@
 // No new wire field is needed.
 import { ownTitle } from './civ-titles.js';
 
-const STEWARDS_MAX = 6, VASSALS_MAX = 1;
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 const states = ['idle', 'marching', 'fighting', 'retreating'];
 const SQUAD_CAPACITY = [20, 15, 10, 5];
@@ -11,20 +10,22 @@ const ROLES = ['Infantry', 'Archers', 'Cavalry', 'Siege', 'Scouts'];
 const waits = ['Training villagers', 'Census busy', 'At capacity', 'No Town Center', 'Food shortage', 'Housing shortage'];
 
 export function governorManager(data, label = '') {
+  const report = data.waits?.join(' · ') || label;
   const seated = data.towns.filter(town => town.seated);
   const villagers = seated.reduce((sum, town) => sum + (town.managed ?? 0), 0);
   const first = data.towns[0];
+  const partial = data.stewards > seated.length;
   const under = [
     ...seated.map(town => ({ role: 'Steward', label: `${ownTitle('Steward')} · ${town.managed} / ${town.cap} villagers`, go: { building: town.id } })),
     ...(data.vassal?.seated ? [{ role: 'Vassal', label: `${ownTitle('Vassal')} · garrisoned in the Castle`, go: { building: data.vassal.castle } }] : []),
   ];
   return {
     role: 'Governor', place: `Province ${data.province}`, seat: 'seated in the province',
-    area: `Province ${data.province} · ${plural(data.towns.length, 'town')}`,
-    headcount: plural(villagers, 'villager'),
-    limit: `${plural(data.stewards, 'Steward')} · ${plural(data.vassals, 'Vassal')} (max ${STEWARDS_MAX} + ${VASSALS_MAX})`,
+    area: `Province ${data.province} · ${plural(data.towns.length, 'town')}${partial ? ' listed' : ''}`,
+    headcount: plural(villagers, 'villager') + (partial ? ' shown' : ''),
+    limit: `${plural(data.stewards, 'Steward')} · ${plural(data.vassals, 'Vassal')} · ${plural(data.capacity, 'district')}`,
     order: { text: data.order || 'own judgement', held: data.held, source: data.held || !data.order || data.order === 'own judgement' ? '' : 'from the King' },
-    report: label ? { text: label } : null,
+    report: report ? { text: report } : null,
     under, go: first ? { building: first.id } : undefined,
     count: { n: seated.length, max: Math.max(data.capacity, seated.length), what: 'Stewards' },
     give: 'governor-found-town', giveAtFoot: true, superior: { role: 'King', name: 'King', sub: 'you' },

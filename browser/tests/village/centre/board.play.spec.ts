@@ -250,14 +250,16 @@ const town = (id: number, over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-const province = (towns: unknown[], vassal: unknown = null) =>
+const province = (
+  towns: unknown[],
+  vassal: unknown = null,
+  counts = { capacity: 6, stewards: 4, vassals: vassal ? 1 : 0 },
+) =>
   JSON.stringify({
     province: 7,
     order: "own judgement",
     held: false,
-    capacity: 6,
-    stewards: 4,
-    vassals: vassal ? 1 : 0,
+    ...counts,
     income: [320, 180, 0, 40],
     towns,
     vassal,
@@ -319,6 +321,38 @@ test("a Governor with 4 Stewards shows 4 filled seats and 2 vacant ones", async 
   expect(await page.evaluate(() => Reflect.get(window, "sent"))).toEqual([
     [18, 14, 5],
   ]);
+});
+
+test("a Governor whose work waits says for what on its board", async ({
+  page,
+}) => {
+  const card = JSON.parse(province([town(1)])) as Record<string, unknown>;
+  card.waits = [
+    "Cannot build a Town Center: not enough stone",
+    "Cannot train a Vassal: no finished Castle is free for one",
+  ];
+  await show(page, JSON.stringify(card));
+  await page.locator("#tab-overview").click();
+  await expect(page.locator("#province-head .wait")).toHaveText(
+    card.waits as string[],
+  );
+});
+
+test("managers beyond the named towns count toward the Governor’s target", async ({
+  page,
+}) => {
+  const towns = Array.from({ length: 8 }, (_, i) => town(i + 1));
+  await show(
+    page,
+    province(towns, null, { capacity: 12, stewards: 11, vassals: 3 }),
+  );
+  await page.locator("#tab-overview").click();
+  const head = page.locator("#province-head");
+  await expect(head).toContainText("3 more Stewards");
+  await expect(head).toContainText("3 more Vassals");
+  await expect(page.locator("#province-seats")).not.toContainText("No Vassal");
+  await expect(page.locator("#province-table")).not.toContainText("no Castle");
+  await expect(page.locator("#province-needs")).toHaveText("1 ungoverned need");
 });
 
 test("Details lists one row per town and the Vassal's work", async ({

@@ -95,6 +95,7 @@
   {"path": "counters.office_villagers_lost", "label": "villagers killed while on an office's job", "kind": "effect", "better": "neither"},
   {"path": "counters.office_sorties", "label": "times sheltered villagers came out to fight the few raiders beside their town", "kind": "effect", "better": "neither"},
   {"path": "counters.governor_centres_funded", "label": "Town Center foundations a Governor paid for and started", "kind": "effect", "better": "neither"},
+  {"path": "counters.governor_outposts_funded", "label": "Outpost foundations a Governor paid for and started", "kind": "effect", "better": "neither"},
   {"path": "counters.governor_vassals_garrisoned", "label": "Vassals a Governor sent into a Castle of its province", "kind": "effect", "better": "neither"},
   {"path": "counters.governor_training_enabled", "label": "Stewards whose villager training a Governor switched on", "kind": "effect", "better": "neither"},
   {"path": "counters.governor_training_stopped", "label": "Stewards whose villager training a Governor switched off, as the province had no place or work for one more", "kind": "effect", "better": "neither"},

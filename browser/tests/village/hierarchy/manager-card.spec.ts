@@ -122,7 +122,7 @@ test("a seated Governor shows the whole card without order buttons", async ({
   expect(paint).toEqual(["rgba(0, 0, 0, 0)", "none", "0px"]);
   await expect(card.locator(".mc-role")).toContainText("Governor · seated");
   await expect(card.locator(".mc-area")).toContainText(
-    "2 towns · 52 villagers · 2 Stewards · 1 Vassal (max 6 + 1)",
+    "2 towns · 52 villagers · 2 Stewards · 1 Vassal · 2 districts",
   );
   await expect(card.locator(".mc-order")).toContainText("focus food 100");
   await expect(card.locator(".mc-chip")).toHaveText("from the King");
@@ -357,6 +357,7 @@ const kinds = [
   ["ProvinceUngoverned", "Important", "Governor", "No Governor holds it"],
   ["OrderDone", "Report", "General", "The army arrived"],
   ["OrderRefused", "Report", "General", "No path to the place"],
+  ["ManagerWaits", "Report", "Governor", "Not enough stone"],
 ] as const;
 
 async function feedFixture(page: Page) {
