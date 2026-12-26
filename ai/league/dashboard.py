@@ -191,7 +191,7 @@ def report(service, settings):
         "mutators": [at_work(m) for m in service.mutators],
         "waiting": [{"id": c["id"], "state": c["state"], "why": c["why"]} for c in service.league.cards.values()
                     if c["state"] in ("new", "building", "trial")],
-        "limits": limits(service.league) + ([] if getattr(service, "big", True) else ["Games of 50 realms are off at the moment: too little memory is free."]),
+        "limits": limits(service.league) + ([] if getattr(service, "big", True) else ["Games of 50 realms are off at the moment: too little memory is free, or the machine has other work soon."]),
         "settings": settings_told(service.league),
         "postponed": postponed(service.league),
         "costs": [{"name": m["name"], "on": m["on"], "jobs": m["jobs"], "usd": round(spent.get(m["name"], 0), 2), "cap_usd": m.get("cap_usd")}

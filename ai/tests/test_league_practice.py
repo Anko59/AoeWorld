@@ -148,7 +148,7 @@ def test_the_stranger_moves_nobody_by_himself(judge):
 def test_a_check_plays_no_game_when_this_program_went_through_one(judge, tmp_path):
     busy, said, kept = service.Service.__new__(service.Service), [], []
     busy.league, busy.games, busy.builds, busy.workers = judge, [], [], 9
-    busy.room, busy.start = lambda kind, practice=False: True, lambda *_: pytest.fail("no game is needed")
+    busy.room, busy.start = lambda kind, **_: True, lambda *_: pytest.fail("no game is needed")
     (tmp_path / "bot").touch()
     row = {**game(["new", "a"], [1, 2]), "orders": [5, 5], "cpu_us": [100, 100]}
     one = author(dir=tmp_path, looked="source", ran={"source 2.0": row}, answer=said.append, keep=lambda: kept.append(1))
@@ -165,7 +165,7 @@ def test_a_check_plays_no_game_when_this_program_went_through_one(judge, tmp_pat
 def test_only_a_version_that_did_well_on_the_recorded_games_is_kept_after_a_game(judge, tmp_path, monkeypatch, looked):
     busy, kept, started = service.Service.__new__(service.Service), [], []
     busy.league, busy.games, busy.builds, busy.workers = judge, [], [], 9
-    busy.room, busy.start = lambda kind, practice=False: True, lambda *what: started.append(what)
+    busy.room, busy.start = lambda kind, **_: True, lambda *what: started.append(what)
     (tmp_path / "bot").touch()
     one = author(dir=tmp_path, looked=looked, ran={}, practice=[], answer=lambda text: None, keep=lambda: kept.append(1))
     monkeypatch.setattr(service.desk, "tell", lambda *_: "")

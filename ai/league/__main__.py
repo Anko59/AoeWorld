@@ -1,4 +1,4 @@
-"""python3 -m league install | probe | start | status | table | compare | pause | resume | stop | set workers=N beside=N mutators=N round=N
+"""python3 -m league install | probe | start | status | table | compare | pause | resume | stop | set workers=N beside=N mutators=N round=N large=0|1 plays=N kept=N
 
 start    run it in the background from now on, also after a restart of the machine or a crash
 install <aoe-harness>  copy this harness, its source and the league into the league's directory
