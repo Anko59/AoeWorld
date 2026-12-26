@@ -2,7 +2,11 @@
 // Draws one picture of the film after the other: the water and heights of the land as the game's own
 // small map shows it, who holds what, where soldiers stand and fight, a chart
 // and the five realms the story is about. Nothing here is original game art.
-import { decodeMinimap } from "/web/minimap.js";
+import {
+  MINIMAP_CLASSES,
+  MINIMAP_HEADER_BYTES,
+  decodeMinimap,
+} from "/web/minimap.js";
 import { clock, read, schedule, story } from "./story.js";
 
 export const WIDTH = 1280;
@@ -48,8 +52,14 @@ function lay(picture, alpha = 1) {
   pen.restore();
 }
 
+/// The notes call all land grass, since they may not say what grows there: a dry, neutral tone
+/// claims neither meadow nor desert.
+const UNKNOWN = MINIMAP_CLASSES.findIndex(([name]) => name === "dry grass");
+
 function land(base64) {
   const bytes = Uint8Array.from(atob(base64), (letter) => letter.charCodeAt(0));
+  for (let at = MINIMAP_HEADER_BYTES; at < bytes.length; at++)
+    if ((bytes[at] & 15) === 0) bytes[at] |= UNKNOWN;
   const raster = decodeMinimap(bytes.buffer);
   if (!raster) throw new Error("the notes hold no land");
   const picture = new OffscreenCanvas(raster.samples, raster.samples);

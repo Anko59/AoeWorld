@@ -103,12 +103,18 @@ impl GameWorld {
             }) {
                 continue;
             }
+            let room = self
+                .economy
+                .generals
+                .armies
+                .get(&general)
+                .is_some_and(|army| self.army_has_room(army, owner, kind));
+            if !room {
+                continue;
+            }
             let Some(army) = self.economy.generals.armies.get_mut(&general) else {
                 continue;
             };
-            if !army.room_for(kind) {
-                continue;
-            }
             army.pending.insert(record.id, kind);
             self.economy
                 .generals

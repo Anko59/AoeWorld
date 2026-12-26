@@ -2,6 +2,7 @@
 use super::*;
 use crate::{GameWorldError, Terrain};
 use aoe_core::TileRect;
+use serde::{Deserialize, Serialize};
 use std::{
     cmp::Reverse,
     collections::{BTreeMap, BinaryHeap},
@@ -11,7 +12,7 @@ type Shore = (TileCoord, TileCoord);
 type SearchNode = (TileCoord, bool);
 type ShoreRecord = (u32, Option<Shore>);
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Journey {
     pub player: PlayerId,
     pub passengers: Vec<EntityId>,
@@ -179,6 +180,21 @@ impl GameWorld {
             return called.clone();
         }
         all
+    }
+
+    /// The trips a save keeps, each with its ship.
+    pub(crate) fn saved_journeys(&self) -> Vec<(EntityId, Journey)> {
+        let trips = self.economy.transport_journeys.iter();
+        trips.map(|(&ship, job)| (ship, job.clone())).collect()
+    }
+
+    /// After the orders of everybody: each order given again ends the trip of who gets it.
+    pub(crate) fn restore_journeys(&mut self, trips: Vec<(EntityId, Journey)>) {
+        for (ship, job) in trips {
+            if self.validate_transport(job.player, ship).is_ok() {
+                self.economy.transport_journeys.insert(ship, job);
+            }
+        }
     }
 
     pub(crate) fn cancel_transport_journey(&mut self, id: EntityId) {

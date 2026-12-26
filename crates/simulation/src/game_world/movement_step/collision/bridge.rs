@@ -242,7 +242,25 @@ impl GameWorld {
             return blocked >= 48;
         }
         (unit.formation.is_some() || blocked >= 48 && !unit.state.kind.is_naval())
-            && self.static_clearance(unit.state.kind, at.tile_floor()) <= 2
+            && self.narrow_passage(unit.state.kind, at)
+    }
+
+    /// Whether the tile under `at` is a passage one tile wide: two solid tiles
+    /// face each other across it, straight or over a corner. Beside a single
+    /// building or tree there is room to walk round.
+    pub(in crate::game_world::movement_step) fn narrow_passage(
+        &self,
+        kind: crate::UnitKind,
+        at: WorldPosition,
+    ) -> bool {
+        let here = at.tile_floor();
+        let solid = |x: i32, y: i32| {
+            self.static_clearance(kind, aoe_core::TileCoord::new(here.x + x, here.y + y)) == 0
+        };
+        self.static_clearance(kind, here) <= 2
+            && [(1, 0), (0, 1), (1, 1), (1, -1)]
+                .into_iter()
+                .any(|(x, y)| solid(x, y) && solid(-x, -y))
     }
 
     /// Squared distance from `at` to the nearest neighbouring deck link, as

@@ -176,6 +176,7 @@
     "tests/rendering/strategic/letting-go.spec.ts",
     "tests/rendering/strategic/overlays.spec.ts",
     "tests/rendering/strategic/provinces.play.spec.ts",
+    "tests/rendering/strategic/sprites.spec.ts",
     "tests/rendering/strategic/stamps.spec.ts",
     "tests/showcase/navigation.spec.ts",
     "tests/showcase/pagestate.spec.ts",

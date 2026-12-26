@@ -446,8 +446,7 @@ impl GameWorld {
             .then(|| self.single_file_group(index))
             .flatten()
             .filter(|_| {
-                self.near_deck(from)
-                    || (blocked >= 64 && self.static_clearance(unit.kind, from.tile_floor()) <= 1)
+                self.near_deck(from) || (blocked >= 64 && self.narrow_passage(unit.kind, from))
             });
         let stalled_work = soft && attack.is_none() && self.stalled_work_approach(index);
         // Those who walk alone form no file, and a crowd of them locks the
@@ -456,7 +455,7 @@ impl GameWorld {
             && unit.task == UnitTask::Moving
             && !unit.kind.is_naval()
             && self.units[index].formation.is_none()
-            && self.static_clearance(unit.kind, from.tile_floor()) <= 2;
+            && self.narrow_passage(unit.kind, from);
         SweepPolicy {
             file: file.is_some() || alone,
             soft,
