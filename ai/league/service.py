@@ -10,7 +10,7 @@ import traceback
 from concurrent import futures
 
 from . import build, dashboard, engine, finals, games, guests, store
-from .authors import desk, events, mutators
+from .authors import desk, events, mutators, practice
 from .league import BUILT_IN, HEAVY, League
 from .store import free_memory, guest
 
@@ -19,7 +19,6 @@ SURE_PLACES = 5  # more games than this only while memory is plenty; the younges
 MIN_DISK_MB = 12000
 KEPT_FREE = 2  # places ranked games, half an hour each, leave for the mutators' checks and practice
 LEAST_USD = 0.25  # with less left, one dear answer could go over the limit
-LARGE_PLAYS = 3  # practice games of 20 realms for one job
 CHECK_MINUTES = 10  # of game time, the real game in a mutator's own check
 SETTLE_SECONDS = 10  # until the memory of a game that was given up shows as free
 QUIET_SECONDS = 300  # without a game server before the league takes the whole machine
@@ -146,8 +145,7 @@ class Service:
         for mutator in self.mutators:
             if name == mutator.job["id"] or name.startswith(mutator.job["id"] + "-"):
                 mutator.serving = None
-                mutator.plays -= name != mutator.job["id"] and not name.endswith("-check")
-                mutator.large -= isinstance(work, games.Game) and work.spec["stage"] == "ffa20"
+                practice.give_back(mutator, getattr(work, "spec", None))
         card = self.league.cards.get(name)
         if card and card["state"] == "building":
             self.league.set(card, "new", "waiting for its first test")
@@ -325,21 +323,18 @@ class Service:
         asked = [str(word) for word in words[1:]]
         stage = next((word for word in asked if word in games.PRACTICE), "duel" if checking else "ffa8")
         rivals = [word for word in asked if word not in games.PRACTICE]
-        if any(name not in self.league.cards for name in rivals):
-            mutator.answer(f"No such opponent. Opponents are the ids in LESSONS.md, sizes are {', '.join(games.PRACTICE)}.")
-            return
-        if stage == "ffa20" and mutator.large >= LARGE_PLAYS:
-            mutator.answer(f"You have used your {LARGE_PLAYS} large games. Take ffa8.")
+        if wrong := practice.refused(self.league, mutator, stage, rivals):
+            mutator.answer(wrong)
             return
         if not self.room("game", practice=True):
             mutator.serving = "waiting"
             return
-        me = mutator.job["id"]
+        me, mutator.serving = mutator.job["id"], None
         if not (mutator.dir / "bot").exists():
             mutator.answer("There is no compiled AI yet.")
             return
         card = {"id": me, "home": str(mutator.dir), "decision_hz": mutator.card()["decision_hz"]}
-        began = time.time()
+        began, program = time.time(), practice.version(mutator.built, card["decision_hz"])
         if checking and getattr(mutator, "looked", None) != mutator.built:
             def then(_, trouble):
                 mutator.serving = None
@@ -352,21 +347,25 @@ class Service:
             mutator.serving = "playing"
             self.look(card, then)
             return
-        others = self.league.rivals(games.STAGES[stage]["seats"] - 1, rivals or (["reference"] if checking else []))
-        spec = self.league.spec(stage, [me, *others], mutator.plays, "practice", minutes=CHECK_MINUTES if checking else None)
-        spec["id"] = f"{me}-{'check' if checking else mutator.plays}"
+        if checking and (row := mutator.ran.get(program)):
+            mutator.keep()
+            mutator.answer(desk.verdict(row, me, 0, HEAVY) + "This program went through a real game already: no other is needed.")
+            return
+        spec = practice.spec(self.league, mutator, stage, rivals, CHECK_MINUTES if checking else None)
         mutator.serving = "playing"
-        mutator.plays += not checking
+        mutator.plays, mutator.named = mutator.plays + (not checking), mutator.named + bool(rivals and not checking)
         mutator.large += stage == "ffa20"
 
         def after(game, row):
             mutator.serving = None
             mutator.practice += [row] if row else []
             story = desk.tell(game, row, me, mutator)
-            said = desk.verdict(row, me, time.time() - began, HEAVY) if checking else ""
+            said = desk.verdict(row, me, time.time() - began, HEAVY)
             if said.startswith("READY"):
-                mutator.keep()
-            mutator.answer(said + story)
+                mutator.ran[program] = row
+                if getattr(mutator, "looked", None) == mutator.built:  # it does well on the recorded games too
+                    mutator.keep()
+            mutator.answer(said * checking + story)
 
         self.start(spec, after, {me: card})
 
@@ -486,7 +485,8 @@ class Service:
         if same:
             self.league.set(card, "duplicate", f"gives the same orders as {same[0]['name']}")
         else:
-            self.league.set(card, "trial", "in its trial duels")
+            self.league.set(card, "trial", "in its trial duel")
+            self.league.dirty = True  # its practice games may have shown already that it works
 
 
 def main():

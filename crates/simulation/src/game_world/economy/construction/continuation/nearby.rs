@@ -105,12 +105,35 @@ impl GameWorld {
         }
     }
 
+    /// An Engineer neither farms nor gathers: he takes his next site or helps
+    /// at one nearby.
+    pub(in super::super) fn engineer_moves_on(
+        &mut self,
+        builder: EntityId,
+        finished: Option<BuildingKind>,
+        left: Option<EntityId>,
+    ) -> bool {
+        if self
+            .unit(builder)
+            .is_none_or(|u| u.kind != UnitKind::Engineer)
+        {
+            return false;
+        }
+        if !self.next_queued_build(builder) {
+            self.continue_foundation(builder, finished, left);
+        }
+        true
+    }
+
     /// Give up `left`, the site this builder cannot work on any more: follow
     /// its queue, or take the nearest foundation instead of standing idle.
     pub(in super::super) fn leave_site(&mut self, builder: EntityId, left: EntityId) {
         // Look for the next site from where the builder has got to.
         if let Some(&index) = self.lookup.get(&builder) {
             self.interrupt_commute(index);
+        }
+        if self.engineer_moves_on(builder, None, Some(left)) {
+            return;
         }
         if !self.next_queued_build(builder) && !self.continue_foundation(builder, None, Some(left))
         {

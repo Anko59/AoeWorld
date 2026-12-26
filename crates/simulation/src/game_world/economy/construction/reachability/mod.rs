@@ -53,9 +53,10 @@ impl GameWorld {
         footprint: TileRect,
         others: bool,
     ) -> Result<(), EconomyError> {
-        let Some(workers) = self.economy.villagers.get(&player) else {
+        let workers = self.economy.villagers.get(&player);
+        if workers.is_none() && preferred.is_empty() {
             return Err(GameWorldError::Unreachable.into());
-        };
+        }
         let mut goals = perimeter(footprint);
         goals.retain(|&tile| self.tile_passable(tile));
         if goals.is_empty() {
@@ -66,7 +67,8 @@ impl GameWorld {
         let mut tested = std::collections::BTreeSet::new();
         let mut check = |unit: crate::GameUnit| -> Result<bool, GameWorldError> {
             if unit.hp == 0
-                || unit.kind != UnitKind::Villager
+                || !(unit.kind == UnitKind::Villager
+                    || (unit.kind.builds() && preferred.contains(&unit.id)))
                 || unit.player != player
                 || self.embarked(unit.id)
             {
@@ -99,7 +101,11 @@ impl GameWorld {
                 return Ok(());
             }
         }
-        for unit in workers.iter().filter_map(|&id| self.unit(id)) {
+        for unit in workers
+            .into_iter()
+            .flatten()
+            .filter_map(|&id| self.unit(id))
+        {
             if !near.contains(unit.position.tile_floor()) && check(unit)? {
                 return Ok(());
             }

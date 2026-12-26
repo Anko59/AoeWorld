@@ -19,6 +19,8 @@ pub(crate) struct GroundPackets {
     order: Vec<usize>,
     packets: Vec<Sprite>,
     inputs: Option<Inputs>,
+    /// The fog these packets are lit for.
+    lit: Option<u64>,
 }
 
 impl GroundPackets {
@@ -75,6 +77,19 @@ impl GroundPackets {
         }
         self.append(&mut mixed);
         self.inputs = Some(inputs);
+        self.lit = None;
+    }
+
+    /// The light of every corner is looked up again only for other ground or
+    /// other fog, not in every frame.
+    fn shade(&mut self, plan: &PreparedTerrain, light: SceneLight) {
+        if self.lit.replace(light.version) == Some(light.version) {
+            return;
+        }
+        for (packet, &index) in self.packets.iter_mut().zip(&self.order) {
+            packet.pages[2] &= !fog::PACKED;
+            fog::surface_packet(packet, fog::vertices(&plan.geometry()[index], light.at));
+        }
     }
 }
 
@@ -86,7 +101,7 @@ impl PreparedTerrain {
         units: &[SceneUnit],
         camera: SceneCamera,
         depth_origin: f64,
-        light: &dyn Fn([f64; 2]) -> f32,
+        light: SceneLight,
     ) {
         let mut ground = BuildingGround::new(units, camera);
         // Native crops are painted into the mesh itself. Only the small
@@ -103,26 +118,24 @@ impl PreparedTerrain {
         };
         let mut cache = self.packets.borrow_mut();
         cache.prepare(self, art, inputs);
-        instances.extend(
-            cache
-                .order
-                .iter()
-                .zip(&cache.packets)
-                .map(|(&index, &packet)| {
-                    let face = &self.geometry()[index];
-                    // Streamed cliff skirts never carry farm or Town Center wear.
-                    let mut packet = if self.streamed(face) {
-                        crate::web::surface_instance(
-                            &self.resolve(art, *face),
-                            camera.viewport,
-                            depth_origin,
-                        )
-                    } else {
-                        packet
-                    };
-                    fog::surface_packet(&mut packet, fog::vertices(face, light));
-                    packet
-                }),
-        );
+        cache.shade(self, light);
+        let start = instances.len();
+        instances.extend_from_slice(&cache.packets);
+        if !self.has_streamed() {
+            return;
+        }
+        for (packet, &index) in instances[start..].iter_mut().zip(&cache.order) {
+            // Streamed cliff skirts never carry farm or Town Center wear.
+            let face = &self.geometry()[index];
+            if self.streamed(face) {
+                let fog = packet.pages[2] & fog::PACKED;
+                *packet = crate::web::surface_instance(
+                    &self.resolve(art, *face),
+                    camera.viewport,
+                    depth_origin,
+                );
+                packet.pages[2] |= fog;
+            }
+        }
     }
 }

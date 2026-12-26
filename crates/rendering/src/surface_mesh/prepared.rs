@@ -69,6 +69,10 @@ impl PreparedTerrain {
         &self.surfaces
     }
 
+    pub(crate) fn has_streamed(&self) -> bool {
+        self.streamed_cliffs
+    }
+
     pub(crate) fn streamed(&self, face: &ProjectedSurfaceTriangle) -> bool {
         self.streamed_cliffs && cliff(face)
     }

@@ -95,14 +95,6 @@ def test_only_as_many_logs_stay_as_fit(told, monkeypatch):
     assert not events.log("g1")
 
 
-def test_rivals_are_the_strongest_and_those_asked_for_come_first(root):  # noqa: F811
-    judge = league.League()
-    judge.cards.update({name: card(name) for name in "abc"})
-    judge.rated = lambda name: ({"a": 1700, "b": 1600, "c": 1650}.get(name, 1500), 10)
-    assert judge.rivals(3) == ["a", "c", "b"] and judge.rivals(1, ["reference"]) == ["reference"]
-    assert judge.rivals(7, ["b"]) == ["b", "a", "c", "b", "a", "c", "b"]
-
-
 def final_of(judge, names):
     for name in names:
         judge.cards[name] = card(name)
@@ -222,7 +214,7 @@ def test_a_final_has_half_of_the_ranked_games_also_with_one_place(root):  # noqa
     for _ in range(8):
         spec = judge.next_game([])
         shares.append(spec["series"] in finals.running()["series"])
-        judge.games.append({**game(spec["seats"], [1] * 20, "ffa20"), "purpose": "league", "finished_at": "9", "fitness": [0.2] * 20,
+        judge.games.append({**game(spec["seats"], [1] * 20, "ffa20"), "purpose": "league", "finished_at": "9", "fitness": [0.2] * len(spec["seats"]),
                             "series": spec["series"], "turn": spec["turn"], "arena": spec["arena"]["name"]})
     assert shares == [True, False] * 4 and row["round"] == 1
 

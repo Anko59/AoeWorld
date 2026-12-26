@@ -189,7 +189,7 @@ test("far groups refresh their native portraits when the match roster arrives or
     );
   }
 
-  // Native codes start after the stock roster (the Master of Coin now occupies slot 72).
+  // Native codes start after the stock roster (the Engineer now occupies slot 73).
   const catalog = "../../../web/interface/menu/catalog.js";
   const { trainingKinds } = await import(catalog);
   const code: number = trainingKinds.length;
