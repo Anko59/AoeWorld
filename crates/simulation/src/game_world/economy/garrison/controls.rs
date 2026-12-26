@@ -66,10 +66,8 @@ impl GameWorld {
         unit: EntityId,
         intent: ShelterIntent,
     ) {
-        // Inside a Steward's domain the Steward finds the next job for whoever has none.
-        let employed = self
-            .unit(unit)
-            .is_some_and(|u| self.steward_claims(player, unit, u.position));
+        // The Steward finds the next job for whoever it has or can take on.
+        let employed = self.steward_employs(player, unit);
         match intent.work {
             Some(Work::Gather(node)) => {
                 let refused = self.issue_gather(player, unit, node).is_err();

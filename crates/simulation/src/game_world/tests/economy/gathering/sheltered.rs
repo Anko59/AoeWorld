@@ -69,18 +69,23 @@ fn a_sheltered_woodcutter_stays_when_no_tree_is_left_nearby() {
     assert_eq!((unit.position, unit.task), (out, UnitTask::Idle));
 }
 
-#[test]
-fn a_sheltered_builder_whose_camp_others_finished_works_beside_it() {
-    let (mut world, tree, worker) = resource_world(ResourceKind::Wood);
-    let site = (2_i32..8)
+/// Room for a building of two by two tiles, with a free tile all round.
+fn room_near(world: &GameWorld, from: TileCoord) -> TileRect {
+    (2_i32..8)
         .flat_map(|r| (-r..=r).flat_map(move |y| (-r..=r).map(move |x| (x, y))))
-        .map(|(x, y)| TileRect::from_xywh(tree.tile.x + x, tree.tile.y + y, 2, 2))
+        .map(|(x, y)| TileRect::from_xywh(from.x + x, from.y + y, 2, 2))
         .find(|rect| {
             (-1..3).all(|y| {
                 (-1..3).all(|x| world.tile_free(TileCoord::new(rect.min.x + x, rect.min.y + y)))
             })
         })
-        .expect("room for a camp");
+        .expect("room for a building")
+}
+
+/// A builder in a tower whose Lumber Camp another villager finished meanwhile.
+fn camp_finished_by_others() -> (GameWorld, EntityId, EntityId, TileRect) {
+    let (mut world, tree, worker) = resource_world(ResourceKind::Wood);
+    let site = room_near(&world, tree.tile);
     let camp = world
         .insert_building(PlayerId(0), BuildingKind::LumberCamp, site, false)
         .unwrap();
@@ -89,7 +94,29 @@ fn a_sheltered_builder_whose_camp_others_finished_works_beside_it() {
     let other = villager_at(&mut world, site.min.x - 1, site.min.y);
     world.issue_construct(PlayerId(0), &[other], camp).unwrap();
     finish(&mut world, camp, 4_000);
+    (world, worker, tower, site)
+}
+
+#[test]
+fn a_sheltered_builder_whose_camp_others_finished_works_beside_it() {
+    let (mut world, worker, tower, _) = camp_finished_by_others();
     world.issue_back_to_work(PlayerId(0), tower).unwrap();
+    assert_eq!(world.gathering_kind(worker), Some(ResourceKind::Wood));
+}
+
+/// A foundation in reach comes first, and the camp is not forgotten over it.
+#[test]
+fn a_sheltered_builder_comes_back_to_the_camp_after_the_next_foundation() {
+    let (mut world, worker, tower, camp) = camp_finished_by_others();
+    let rect = room_near(&world, camp.min);
+    let house = world
+        .insert_building(PlayerId(0), BuildingKind::House, rect, false)
+        .unwrap();
+    world.issue_back_to_work(PlayerId(0), tower).unwrap();
+    let job = world.economy.builders.get(&worker).map(|b| b.building);
+    assert_eq!(job, Some(house));
+    finish(&mut world, house, 4_000);
+    advance(&mut world, 5);
     assert_eq!(world.gathering_kind(worker), Some(ResourceKind::Wood));
 }
 
