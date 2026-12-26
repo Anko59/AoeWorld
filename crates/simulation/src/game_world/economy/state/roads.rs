@@ -40,6 +40,28 @@ pub(crate) struct Roads {
     /// One bit per occupied cell, in row order within the area.
     areas: BTreeMap<TileCoord, u16>,
     cells: HashMap<TileCoord, RoadCell, BuildHasherDefault<TileHasher>>,
+    networks: OnceLock<Vec<Network>>,
+}
+
+/// A road can run through any number of neighbouring occupied cells, but
+/// never farther. Include diagonals and even cells whose tiles do not touch.
+/// This overestimate stays valid until a cell fills or empties.
+#[derive(Debug)]
+pub(crate) struct Network {
+    min: TileCoord,
+    max: TileCoord,
+    pub(crate) cells: Vec<TileCoord>,
+}
+
+impl Network {
+    /// Least possible distance off the road at one end of the journey.
+    pub(crate) fn distance(&self, tile: TileCoord) -> u64 {
+        let nearest = TileCoord::new(
+            tile.x.clamp(self.min.x, self.max.x),
+            tile.y.clamp(self.min.y, self.max.y),
+        );
+        straight_cost(tile, nearest)
+    }
 }
 
 /// Edits have exclusive access. Between them every worker can borrow the
@@ -89,7 +111,11 @@ impl Roads {
             return false;
         }
         let cell = cell_of(tile);
-        self.cells.entry(cell).or_default().count += 1;
+        let entry = self.cells.entry(cell).or_default();
+        entry.count += 1;
+        if entry.count == 1 {
+            self.networks.take();
+        }
         let mask = self.areas.entry(area_of(tile)).or_default();
         let first = *mask == 0;
         *mask |= cell_bit(cell);
@@ -110,6 +136,7 @@ impl Roads {
                 entry.count -= 1;
             }
             if self.cells.get(&cell).is_some_and(|entry| entry.count == 0) {
+                self.networks.take();
                 self.cells.remove(&cell);
                 let area = area_of(*tile);
                 if let Some(mask) = self.areas.get_mut(&area) {
@@ -184,6 +211,39 @@ impl Roads {
                 mask &= mask - 1;
                 Some(TileCoord::new(first.x + bit % SIDE, first.y + bit / SIDE))
             })
+        })
+    }
+
+    /// Walk occupied cells once for all the marches on this network. Read
+    /// seeds in area order, never in the order of the hash table.
+    pub(crate) fn networks(&self) -> &[Network] {
+        self.networks.get_or_init(|| {
+            let mut seen = aoe_map::FastSet::default();
+            let mut networks = Vec::new();
+            for start in self.cells(TileCoord::default(), u64::MAX, |_, _| true) {
+                if !seen.insert(start) {
+                    continue;
+                }
+                let (mut min, mut max) = (start, start);
+                let mut cells = vec![start];
+                let mut next = 0;
+                while let Some(&at) = cells.get(next) {
+                    next += 1;
+                    min = TileCoord::new(min.x.min(at.x), min.y.min(at.y));
+                    max = TileCoord::new(max.x.max(at.x), max.y.max(at.y));
+                    for cell in around(at) {
+                        if self.cells.contains_key(&cell) && seen.insert(cell) {
+                            cells.push(cell);
+                        }
+                    }
+                }
+                networks.push(Network {
+                    min: TileCoord::new(min.x * CELL, min.y * CELL),
+                    max: TileCoord::new((max.x + 1) * CELL - 1, (max.y + 1) * CELL - 1),
+                    cells,
+                });
+            }
+            networks
         })
     }
 

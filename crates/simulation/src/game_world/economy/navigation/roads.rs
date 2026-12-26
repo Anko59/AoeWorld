@@ -5,7 +5,7 @@ use crate::game_world::economy::state::roads::{PatchKey, Roads};
 use aoe_core::TileCoord;
 use aoe_map::{RoadWay, straight_cost};
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
+use std::collections::{BTreeSet, BinaryHeap};
 
 /// Shorter trips gain too little to look for a road.
 const SHORTEST_TILES: u64 = 8;
@@ -80,56 +80,88 @@ impl RoadSearch<'_> {
         }
     }
 
-    /// The patches of the cheapest way under `walk`, first to last.
+    /// Price disconnected roads separately. All patch links stay inside
+    /// one network. Even on a perfect road both ends outside its bounds
+    /// have to be walked at ordinary speed.
     fn chain(
         &self,
         walk: u64,
         closed: &BTreeSet<(PatchKey, PatchKey)>,
         work: &mut u32,
     ) -> Option<Vec<PatchKey>> {
-        let mut best = BTreeMap::<PatchKey, (u64, Option<PatchKey>)>::new();
-        let mut queue = BinaryHeap::new();
-        let ahead = |at| road_cost(straight_cost(at, self.to));
-        for cell in self.roads.cells(self.from, walk, |corner, side| {
-            within(self.from, self.to, walk, corner, side)
-        }) {
-            for (i, patch) in (0u8..).zip(self.roads.patches(cell).iter()) {
-                let cost = straight_cost(self.from, patch.at);
-                if cost + ahead(patch.at) < walk {
-                    best.insert((cell, i), (cost, None));
-                    queue.push(Reverse((cost + ahead(patch.at), cost, (cell, i))));
-                }
+        let networks = self.roads.networks();
+        let direct = straight_cost(self.from, self.to);
+        let mut candidates = Vec::new();
+        for (i, network) in networks.iter().enumerate() {
+            let leave = network.distance(self.to);
+            let off = network.distance(self.from) + leave;
+            // Triangle inequality: at least `direct` in total, at least
+            // `off` of it on foot. All step lengths are multiples of eight,
+            // so road_cost is additive over every link of the chain.
+            let bound = off + road_cost(direct.saturating_sub(off));
+            if bound < walk {
+                candidates.push(Reverse((bound, i, leave)));
             }
         }
-        let mut found: Option<(u64, PatchKey)> = None;
-        while let Some(Reverse((bound, cost, key))) = queue.pop() {
-            if bound >= found.map_or(walk, |(total, _)| total) {
+        let mut candidates = BinaryHeap::from(candidates);
+        let mut best = aoe_map::FastMap::<PatchKey, (u64, Option<PatchKey>)>::default();
+        let mut queue = BinaryHeap::new();
+        // Keep the original heap tie order even across independent roads.
+        let mut found: Option<(u64, u64, u64, PatchKey)> = None;
+        let mut limit = walk;
+        while let Some(Reverse((lower, i, leave))) = candidates.pop() {
+            if lower >= limit {
                 break;
             }
-            if best.get(&key).is_none_or(|&(known, _)| known != cost) {
-                continue;
+            // Every possible exit still costs at least this much more
+            // than going all the way to the goal at road speed.
+            let extra = leave - road_cost(leave);
+            let ahead = |at| road_cost(straight_cost(at, self.to));
+            queue.clear();
+            for &cell in &networks[i].cells {
+                for (n, patch) in (0u8..).zip(self.roads.patches(cell)) {
+                    let cost = straight_cost(self.from, patch.at);
+                    let bound = cost + ahead(patch.at);
+                    if bound + extra < limit {
+                        best.insert((cell, n), (cost, None));
+                        queue.push(Reverse((bound, cost, (cell, n))));
+                    }
+                }
             }
-            *work += 1;
-            let patches = self.roads.patches(key.0);
-            let patch = patches.get(usize::from(key.1))?;
-            let total = cost + straight_cost(patch.at, self.to);
-            if total < found.map_or(walk, |(total, _)| total) {
-                found = Some((total, key));
-            }
-            for &(next, length) in &patch.links {
-                if closed.contains(&(key, next)) {
+            while let Some(Reverse((bound, cost, key))) = queue.pop() {
+                if bound + extra >= limit {
+                    break;
+                }
+                if best.get(&key).is_none_or(|&(known, _)| known != cost) {
                     continue;
                 }
-                let cost = cost + road_cost(u64::from(length));
-                if best.get(&next).is_none_or(|&(known, _)| cost < known) {
-                    let there = self.roads.patches(next.0);
-                    let at = there.get(usize::from(next.1))?.at;
-                    best.insert(next, (cost, Some(key)));
-                    queue.push(Reverse((cost + ahead(at), cost, next)));
+                *work += 1;
+                let patch = self.roads.patches(key.0).get(usize::from(key.1))?;
+                let total = cost + straight_cost(patch.at, self.to);
+                let candidate = (total, bound, cost, key);
+                if total < limit && found.is_none_or(|old| candidate < old) {
+                    found = Some(candidate);
+                    // Equal-cost exits in another network may win a tie.
+                    limit = total + 1;
+                }
+                for &(next, length) in &patch.links {
+                    if closed.contains(&(key, next)) {
+                        continue;
+                    }
+                    let cost = cost + road_cost(u64::from(length));
+                    if best.get(&next).is_none_or(|&(known, _)| cost < known) {
+                        let there = self.roads.patches(next.0);
+                        let at = there.get(usize::from(next.1))?.at;
+                        let bound = cost + ahead(at);
+                        if bound + extra < limit {
+                            best.insert(next, (cost, Some(key)));
+                            queue.push(Reverse((bound, cost, next)));
+                        }
+                    }
                 }
             }
         }
-        let mut chain = vec![found?.1];
+        let mut chain = vec![found?.3];
         while let Some(&(_, Some(before))) = chain.last().and_then(|key| best.get(key)) {
             chain.push(before);
         }
@@ -140,30 +172,33 @@ impl RoadSearch<'_> {
     /// The best road tiles through the patches of `chain`, with the tile to
     /// join and the tile to leave at; or how far along it the road is open.
     fn tiles(&self, chain: &[PatchKey], work: &mut u32) -> Result<(u64, Vec<TileCoord>), usize> {
-        let mut place = BTreeMap::new();
+        // The queue breaks ties by tile. This table is only ever looked
+        // up by coordinate, with the chain index, cost and parent together.
+        let mut place = aoe_map::FastMap::default();
+        let mut queue = BinaryHeap::new();
         for (i, &(cell, patch)) in chain.iter().enumerate() {
             let patches = self.roads.patches(cell);
             for &tile in patches
                 .get(usize::from(patch))
                 .map_or(&[][..], |p| &p.tiles)
             {
-                place.insert(tile, i);
+                let cost = if i < 2 {
+                    let cost = straight_cost(self.from, tile);
+                    queue.push(Reverse((cost, tile)));
+                    cost
+                } else {
+                    u64::MAX
+                };
+                place.insert(tile, (i, cost, tile));
             }
-        }
-        let mut best = BTreeMap::<TileCoord, (u64, TileCoord)>::new();
-        let mut queue = BinaryHeap::new();
-        for (&tile, _) in place.iter().filter(|&(_, &i)| i < 2) {
-            let cost = straight_cost(self.from, tile);
-            best.insert(tile, (cost, tile));
-            queue.push(Reverse((cost, tile)));
         }
         let (mut reached, mut found) = (0, None::<(u64, TileCoord)>);
         while let Some(Reverse((cost, at))) = queue.pop() {
-            if best.get(&at).is_none_or(|&(known, _)| known != cost) {
+            let (i, known, _) = place[&at];
+            if known != cost {
                 continue;
             }
             *work += 1;
-            let i = place[&at];
             reached = reached.max(i);
             if i + 2 >= chain.len() {
                 let total = cost + straight_cost(at, self.to);
@@ -173,13 +208,13 @@ impl RoadSearch<'_> {
             }
             for (dx, dy) in (-1..=1).flat_map(|dy| (-1..=1).map(move |dx| (dx, dy))) {
                 let next = TileCoord::new(at.x + dx, at.y + dy);
-                if next == at || !place.contains_key(&next) {
+                let Some((_, known, parent)) = place.get_mut(&next) else {
                     continue;
-                }
+                };
                 let cost = cost + road_cost(straight_cost(at, next));
-                if best.get(&next).is_none_or(|&(known, _)| cost < known) && (self.clear)(at, next)
-                {
-                    best.insert(next, (cost, at));
+                if cost < *known && (self.clear)(at, next) {
+                    *known = cost;
+                    *parent = at;
                     queue.push(Reverse((cost, next)));
                 }
             }
@@ -193,14 +228,12 @@ impl RoadSearch<'_> {
         };
         let mut tiles = vec![last];
         let mut at = last;
-        while let Some(&(_, before)) = best.get(&at)
-            && before != at
-        {
-            tiles.push(before);
-            at = before;
+        while place[&at].2 != at {
+            at = place[&at].2;
+            tiles.push(at);
         }
         tiles.reverse();
-        let cost = best[&last].0 - straight_cost(self.from, at);
+        let cost = place[&last].1 - straight_cost(self.from, at);
         Ok((cost, tiles))
     }
 }
