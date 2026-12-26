@@ -209,14 +209,8 @@ impl SeatTerrain {
             }
             _ => None,
         };
-        let bytes = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        *game
-            .ai_seats
-            .terrain_bytes
-            .lock()
-            .unwrap_or_else(|e| e.into_inner()) = Arc::downgrade(&bytes);
         Self {
-            bytes,
+            bytes: game.ai_seats.terrain_counter(),
             source: ChunkSource::new(state),
             navigation,
             observed: Arc::default(),
@@ -259,9 +253,13 @@ impl SeatTerrain {
         let mut observed = self.observed.lock().await;
         Ok(observed
             .entry(key)
-            .or_insert_with(|| {
-                self.bytes
-                    .fetch_add(chunk.storage_bytes(), std::sync::atomic::Ordering::Relaxed);
+            .or_insert_with_key(|key| {
+                let bytes = chunk.storage_bytes()
+                    + size_of::<terrain_cache::Key>()
+                    + key.content_hash.capacity()
+                    + size_of::<Arc<TerrainObservation>>()
+                    + 2 * size_of::<usize>();
+                self.bytes.fetch_add(bytes, Ordering::Relaxed);
                 Arc::new(chunk)
             })
             .clone())

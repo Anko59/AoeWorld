@@ -13,8 +13,8 @@ use serde_json::{Value, json};
 use std::{
     collections::BTreeSet,
     sync::{
-        Arc,
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        Arc, Weak,
+        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
     },
 };
 
@@ -87,8 +87,9 @@ pub(crate) struct AiSeats {
     /// Keep the log when the headless driver requests it.
     record_orders: AtomicBool,
     stats: Arc<Stats>,
-    /// Weak so a retired worker pool releases its catalog immediately.
-    pub(crate) terrain_bytes: std::sync::Mutex<std::sync::Weak<std::sync::atomic::AtomicUsize>>,
+    /// A later seating attempt can create a second pool, even when it
+    /// starts no seats. Keep each live catalog visible without pinning it.
+    terrain_bytes: std::sync::Mutex<Vec<Weak<AtomicUsize>>>,
     /// The latest observation built for each seat, by session, until the
     /// seat's next decision takes it.
     observations: std::sync::Mutex<std::collections::BTreeMap<u64, aoe_sdk::Observation>>,
@@ -263,14 +264,24 @@ pub(crate) async fn play_ai_seats(state: &AppState, runtime: AiRuntime) -> usize
 }
 
 impl AiSeats {
-    /// Last completed decision per seat, plus one public terrain catalog.
+    pub(crate) fn terrain_counter(&self) -> Arc<AtomicUsize> {
+        let bytes = Arc::new(AtomicUsize::new(0));
+        let mut counters = self.terrain_bytes.lock().unwrap_or_else(|e| e.into_inner());
+        counters.retain(|c| c.strong_count() > 0);
+        counters.push(Arc::downgrade(&bytes));
+        bytes
+    }
+
+    /// Last completed decision per seat, plus the live public catalogs.
     pub(crate) fn mirror_storage(&self) -> (usize, usize) {
         let terrain = self
             .terrain_bytes
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .upgrade()
-            .map_or(0, |bytes| bytes.load(Ordering::Relaxed));
+            .iter()
+            .filter_map(Weak::upgrade)
+            .map(|bytes| bytes.load(Ordering::Relaxed))
+            .sum();
         let mirrors = self
             .stats
             .seats
