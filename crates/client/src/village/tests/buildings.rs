@@ -120,6 +120,55 @@ fn only_what_the_far_view_draws_of_a_building_changes_its_sites() {
 }
 
 #[wasm_bindgen_test]
+fn sites_follow_changes_of_map_and_colours_between_building_messages() {
+    use crate::playground::game::strategic::{all_sites_due, note_sites};
+
+    let village = crate::playground::game::village::Village::default();
+    let owner = PlayerId(0);
+    let team = [10, 20, 30];
+    let initial = [building(1), building(2)];
+    note_sites(&village, &[], &initial);
+    assert!(village.sites_due.borrow().is_empty());
+    assert!(all_sites_due(&village, owner, team, false));
+    for _ in 0..100 {
+        assert!(!all_sites_due(&village, owner, team, false));
+    }
+
+    let mut after = [building(2), building(4)];
+    after[0].hp -= 1;
+    after[1].kind = BuildingKind::Road;
+    note_sites(&village, &initial, &after);
+    assert!(!all_sites_due(&village, owner, team, false));
+    assert_eq!(
+        Vec::from_iter(village.sites_due.take()),
+        [EntityId(1), EntityId(4)]
+    );
+    assert!(village.crossings_due.get());
+    assert!(all_sites_due(&village, owner, team, true));
+    assert!(!all_sites_due(&village, owner, team, false));
+    assert!(all_sites_due(&village, PlayerId(2), team, false));
+    assert!(all_sites_due(&village, PlayerId(2), [4; 3], false));
+    village.sites_sent.set(None);
+    assert!(all_sites_due(&village, PlayerId(2), [4; 3], false));
+}
+
+#[wasm_bindgen_test]
+fn a_hidden_page_catches_up_from_the_current_sites_after_many_changes() {
+    use crate::playground::game::strategic::{all_sites_due, note_sites};
+
+    let village = crate::playground::game::village::Village::default();
+    let due = || all_sites_due(&village, PlayerId(0), [0; 3], false);
+    assert!(due());
+    let batch: Vec<_> = (1..=MAX_ECONOMY_BUILDINGS).map(building).collect();
+    note_sites(&village, &[], &batch);
+    assert_eq!(village.sites_due.borrow().len(), batch.len());
+    note_sites(&village, &[], &[building(batch.len() + 1)]);
+    assert!(village.sites_due.borrow().is_empty());
+    assert!(due());
+    assert!(!due());
+}
+
+#[wasm_bindgen_test]
 fn selected_buildings_are_looked_up_in_list_order() {
     let known: Vec<_> = (1..6).map(building).collect();
     let mut selected = crate::playground::game::village::selection::Selection::default();

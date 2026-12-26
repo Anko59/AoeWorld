@@ -49,9 +49,9 @@ pub(crate) struct Village {
     /// The viewer and team colouring the far view last got its land with.
     pub land_sent: Option<(aoe_core::PlayerId, [u8; 3])>,
     pub buildings: Vec<GameplayBuildingState>,
-    /// When (ms) the far view last got all buildings, those it has yet to hear
-    /// of since, and whether a road or bridge is among them.
-    pub sites_sent: std::cell::Cell<Option<f64>>,
+    /// Whose buildings and colours the far view has, which sites it has yet
+    /// to hear of, and whether a road or bridge is among them.
+    pub sites_sent: std::cell::Cell<Option<(PlayerId, [u8; 3])>>,
     pub sites_due: std::cell::RefCell<std::collections::BTreeSet<aoe_core::EntityId>>,
     pub crossings_due: std::cell::Cell<bool>,
     /// Where the buildings of a player stand in a list of this length.

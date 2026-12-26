@@ -72,7 +72,10 @@ export function initStrategic(fog, actors) {
   // Alliance networks and strength come from the diplomacy scoreboard.
   const standing = initStanding(changed), fallen = initFallen(changed), groundLayer = initGround();
   const symbols = initSymbols({ fog, actors, settlements, tokens, contacts, standing, land: () => land, realms: () => realms, changed });
-  onNativeCatalog(changed);
+  // An empty layer or new native picture bindings need a full set of sites.
+  // While the same map stays open, only changed rows cross from the game.
+  let needSites = true;
+  onNativeCatalog(() => { needSites = true; changed(); });
   artReady.then(changed);
   onSprites(changed);
   const domains = createDomains();
@@ -351,8 +354,10 @@ export function initStrategic(fog, actors) {
     felled: groundLayer.felled,
     holdings(values, cell) { if (holdingsLayer.update(values, cell)) { modelRevision++; previous = ''; } },
     // All sites, or none and only the rows that `changed` and the ids that are `gone`.
+    needsSites: () => needSites,
     settlements(values, governed, changed = [], gone = []) {
       const sites = values ? settlements.update(values, provinces) : settlements.patch(changed, gone, provinces);
+      if (values) needSites = false;
       const held = provinces.buildings(sites ? settlements.rows() : null, governed, true);
       if (sites || held) { modelRevision++; previous = ''; }
     },
@@ -364,6 +369,7 @@ export function initStrategic(fog, actors) {
     },
     reset() {
       controlsVisible = null;
+      needSites = true;
       realms.clear(); land.clear();
       cockpit.reset(); reveal.reset();
       settlements.reset(); provinces.buildings(settlements.rows()); holdingsLayer.reset(); symbols.reset(); fallen.reset(); standing.reset();

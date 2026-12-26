@@ -199,6 +199,8 @@ pub(in super::super) fn replace_buildings(
     buildings: Vec<aoe_protocol::GameplayBuildingState>,
 ) {
     let before = std::mem::take(&mut client.village.buildings);
+    // A snapshot replaces even the far view's remembered sites.
+    client.village.sites_sent.set(None);
     buildings_changed(client, &before, &buildings);
     client.village.buildings = buildings;
 }

@@ -85,7 +85,7 @@ pub(crate) fn sync(client: &mut Client, view: DiplomacyView) {
     let can_signal = view.surrendered_to.is_none() && !view.seats.is_empty();
     client.village.diplomacy.market = view.tribute_market;
     client.village.diplomacy.trade_sites = view.markets.iter().map(|m| (m.kind, m.tile)).collect();
-    client.village.diplomacy.relations.clear();
+    let mut relations = Vec::new();
     let names = js_sys::Array::new();
     let mut rows = vec![
         u32::from(view.viewer.0),
@@ -98,11 +98,7 @@ pub(crate) fn sync(client: &mut Client, view: DiplomacyView) {
     ];
     for seat in view.seats {
         if seat.stance != DiplomaticStance::Enemy {
-            client
-                .village
-                .diplomacy
-                .relations
-                .push((seat.player, seat.stance));
+            relations.push((seat.player, seat.stance));
         }
         if let Some(name) = seat.name {
             names.push(&JsValue::from_str(&name));
@@ -125,6 +121,10 @@ pub(crate) fn sync(client: &mut Client, view: DiplomacyView) {
             seat.offer as u32,
             r << 16 | g << 8 | b,
         ]);
+    }
+    if relations != client.village.diplomacy.relations {
+        client.village.diplomacy.relations = relations;
+        client.village.sites_sent.set(None);
     }
     let markets: Vec<_> = view
         .markets

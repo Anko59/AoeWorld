@@ -232,3 +232,40 @@ test("returning to a small settlement list releases the large backing store", as
   expect(read.bytes).toBeLessThan(1024);
   expect(read.empty).toBe(0);
 });
+
+test("the map asks for fresh sites after a reset or a new catalogue", async ({
+  page,
+}) => {
+  await page.route("**/site-updates", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: '<canvas id="scene" width="1280" height="720"></canvas>',
+    }),
+  );
+  await page.goto("/site-updates");
+  const requests = await page.evaluate(async () => {
+    const module = "/navigation/strategic.js";
+    const catalog = "/interface/menu/catalog.js";
+    const { initStrategic } = await import(module);
+    const { installNative } = await import(catalog);
+    const map = initStrategic(
+      { disabled: true, canvas: document.createElement("canvas"), revision: 0 },
+      { records: () => [], revision: () => 0 },
+    );
+    const seen = [map.needsSites()];
+    map.settlements([], []);
+    seen.push(map.needsSites());
+    map.settlements(null, [], [1, 0, 0, 1, 1, 1, 100, 0, -1, 2], []);
+    seen.push(map.needsSites());
+    installNative([]);
+    seen.push(map.needsSites());
+    map.settlements(null, [], [], [1]);
+    seen.push(map.needsSites());
+    map.settlements([], []);
+    seen.push(map.needsSites());
+    map.reset();
+    seen.push(map.needsSites());
+    return seen;
+  });
+  expect(requests).toEqual([true, false, false, true, true, false, true]);
+});

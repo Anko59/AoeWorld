@@ -10,9 +10,11 @@ use wasm_bindgen::prelude::wasm_bindgen;
 #[wasm_bindgen(
     inline_js = "export function strategic_update(a, e, b, c, w, o, s, counts, sites, all, gone, crossings, commerce, seats, governed, watched) { const v = window.aoeNavigation?.strategic; v?.receive(a, e, crossings ? b : null, c, w, o, watched); v?.seats?.(seats); v?.cockpit?.(s, counts); v?.settlements?.(all ? sites : null, governed, all ? null : sites, gone); v?.commerce?.(commerce); }
 export function strategic_felled(felled, standing) { window.aoeNavigation?.strategic?.felled?.(felled, standing); }
+export function strategic_needs_sites() { return window.aoeNavigation?.strategic?.needsSites?.() ?? true; }
 export function strategic_land(land, cell) { const v = window.aoeNavigation?.strategic; v?.holdings?.(land, cell); return !!v; }"
 )]
 extern "C" {
+    fn strategic_needs_sites() -> bool;
     fn strategic_felled(felled: &[i32], standing: &[i32]);
     fn strategic_land(land: &[f64], cell: f64) -> bool;
     fn strategic_update(
@@ -48,12 +50,16 @@ pub(in super::super) fn site_buildings<'a>(
     })
 }
 
-/// All sites are sent again after this long, in between only changed ones.
-const SITES_REFRESH_MS: f64 = 2000.0;
-
-fn all_due(village: &village::Village, now: f64) -> bool {
-    let sent = village.sites_sent.get();
-    sent.is_none_or(|at| now - at >= SITES_REFRESH_MS)
+/// A reset or new picture bindings on the page, or new colours in the
+/// game, require a fresh snapshot. Elapsed time changes none of these.
+pub(in super::super) fn all_sites_due(
+    village: &village::Village,
+    owner: PlayerId,
+    team: [u8; 3],
+    requested: bool,
+) -> bool {
+    let colours = Some((owner, team));
+    village.sites_sent.replace(colours) != colours || requested
 }
 
 /// The buildings the far view draws otherwise in `after` than in `before`.
@@ -62,23 +68,33 @@ pub(in super::super) fn changed_sites(
     before: &[GameplayBuildingState],
     after: &[GameplayBuildingState],
 ) -> BTreeSet<EntityId> {
-    let drawn = |buildings: &[GameplayBuildingState]| -> BTreeMap<_, _> {
-        buildings
-            .iter()
-            .filter(|b| crate::strategic::far_building_visible(b.hp, b.construction))
-            .map(|b| {
-                let crossing = crate::strategic::far_crossing_visible(b.hp, b.construction);
-                (b.id, (b.player, b.kind, b.age, b.footprint, crossing))
-            })
-            .collect()
+    // Both message slices are in id order. Walk them together without
+    // copying two whole maps when the fog opens over a town.
+    let visible =
+        |b: &&GameplayBuildingState| crate::strategic::far_building_visible(b.hp, b.construction);
+    let drawn = |b: &GameplayBuildingState| {
+        let crossing = crate::strategic::far_crossing_visible(b.hp, b.construction);
+        (
+            b.player,
+            b.kind,
+            b.age,
+            b.footprint,
+            crossing,
+            b.bridge_span,
+        )
     };
-    let (mut before, after) = (drawn(before), drawn(after));
-    let mut changed: BTreeSet<_> = after
-        .into_iter()
-        .filter(|(id, site)| before.remove(id).as_ref() != Some(site))
-        .map(|(id, _)| id)
-        .collect();
-    changed.extend(before.into_keys());
+    let mut old = before.iter().filter(visible).peekable();
+    let mut changed = BTreeSet::new();
+    for next in after.iter().filter(visible) {
+        while let Some(b) = old.next_if(|b| b.id < next.id) {
+            changed.insert(b.id);
+        }
+        let previous = old.next_if(|b| b.id == next.id);
+        if previous.map(drawn) != Some(drawn(next)) {
+            changed.insert(next.id);
+        }
+    }
+    changed.extend(old.map(|b| b.id));
     changed
 }
 
@@ -88,6 +104,11 @@ pub(in super::super) fn note_sites(
     before: &[GameplayBuildingState],
     after: &[GameplayBuildingState],
 ) {
+    let mut due = village.sites_due.borrow_mut();
+    if village.sites_sent.get().is_none() {
+        due.clear();
+        return;
+    }
     let changed = changed_sites(before, after);
     let crossing = |b: &GameplayBuildingState| {
         matches!(b.kind, BuildingKind::Bridge | BuildingKind::Road) && changed.contains(&b.id)
@@ -95,13 +116,17 @@ pub(in super::super) fn note_sites(
     if before.iter().chain(after).any(crossing) {
         village.crossings_due.set(true);
     }
-    // Once all sites are due anyway no change is worth keeping: a page that
-    // nobody looks at takes no update, and would keep them for hours.
-    let mut due = village.sites_due.borrow_mut();
-    if all_due(village, super::super::now()) {
+    due.extend(changed);
+    // A hidden page may take no updates for hours. Once the list of
+    // changes outgrows the sites themselves, send the current set next.
+    if due.len()
+        > village
+            .buildings
+            .len()
+            .max(aoe_protocol::MAX_ECONOMY_BUILDINGS)
+    {
         due.clear();
-    } else {
-        due.extend(changed);
+        village.sites_sent.set(None);
     }
 }
 
@@ -254,7 +279,8 @@ pub(in super::super) fn update(client: &Client) {
         if !own && client.fog.state(p.map(|n| n.floor() as i32)) != 2 {
             continue;
         }
-        if !own {
+        // The last-seen layer ignores contacts while the whole map is lit.
+        if !own && !client.fog.disabled() {
             let sighting = if u.hp > 0 { p } else { [f64::NAN; 2] };
             // Bit 16 of the kind marks a fighting unit of a player at war with
             // the viewer: the only contacts that are reported as sighted.
@@ -312,12 +338,12 @@ pub(in super::super) fn update(client: &Client) {
         .collect();
     let mut economy = Vec::new();
     let mut bridges = Vec::new();
-    let now = super::super::now();
-    // Colours and pictures follow alliances and the art still loading.
-    let all = all_due(&client.village, now);
-    if all {
-        client.village.sites_sent.set(Some(now));
-    }
+    let all = all_sites_due(
+        &client.village,
+        owner,
+        client.team_colour,
+        strategic_needs_sites(),
+    );
     let crossings = client.village.crossings_due.replace(false) || all;
     let due = client.village.sites_due.take();
     let buildings = client.village.buildings.as_slice();
