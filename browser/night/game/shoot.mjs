@@ -1,4 +1,4 @@
-/* global console, document, fetch, performance, setInterval, clearInterval, clearTimeout, setTimeout, URL, window */
+/* global atob, Blob, clearInterval, clearTimeout, console, createImageBitmap, document, fetch, OffscreenCanvas, performance, setInterval, setTimeout, URL, window */
 // Films the kept moments of the night in the real client, with its interface (docs/scale/nightly-film.md):
 //   node night/game/shoot.mjs <folder of the stages> <folder of the map packages> <out> [start of the job]
 // The way of the tournament's films: the whole map, pictures each twice as near, then the ground.
@@ -12,7 +12,20 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { gameAssets } from "../../tests/game-assets.ts";
 import { read } from "../story.js";
-import { best, FEW, forest, inView, men, seconds, steady } from "./fights.js";
+import {
+  AROUND,
+  best,
+  FEW,
+  forest,
+  inView,
+  LIVELY,
+  men,
+  moved,
+  seconds,
+  steady,
+  STILLEST,
+} from "./fights.js";
+import { HIDE, NO_CLOCK, NO_NOTICE, NO_TABLE, SMALL_TABLE } from "./looks.js";
 import { LEAST, next, plan, said } from "./plan.js";
 
 const [stages, packages, out, start] = process.argv.slice(2);
@@ -38,14 +51,6 @@ const [LAST_START, STOP] = [200, 260];
 /// Tiles round the middle of a battle in which its fights are.
 const REACH = 72;
 const STOPPED = "the page stopped";
-const HIDE =
-  "#playground > :not(canvas), body > :not(#playground) { visibility: hidden !important }";
-/// The moment stands still while the map is taken; the film goes on, so nothing says "paused".
-const NO_PAUSE = "#game-paused { visibility: hidden !important }";
-/// The table of the realms covers the middle of the picture, where the fight is.
-const NO_TABLE = "#spectator { visibility: hidden !important }";
-const NO_CLOCK =
-  '#game-clock, #spectator [data-part="time"] { visibility: hidden !important }';
 const began = Date.now();
 /// Minutes since the job began: its first step wrote down the second.
 const minutes = () => (Date.now() - (Number(start) * 1000 || began)) / 60_000;
@@ -236,6 +241,13 @@ async function open(browser, { x, y }, zoom) {
     await page.close();
     throw error;
   }
+  // The colours of the land come after the marks on it; a map without them is still a picture.
+  const coloured = () =>
+    document.querySelector("#scene").dataset.lod === "sprites" ||
+    document.querySelector('[data-relief="source-shaded"]');
+  await page
+    .waitForFunction(coloured, null, { timeout: 60_000 })
+    .catch(() => say("the land of the map has no colours yet"));
   await sleep(2_500); // the last figures are decoded after the ground
   return page;
 }
@@ -249,14 +261,55 @@ const picture = (page, folder, name) =>
 
 async function look(browser, scene, at, folder) {
   const page = await open(browser, at, at.zoom);
-  await page.addStyleTag({ content: NO_PAUSE });
+  await page.addStyleTag({ content: NO_NOTICE });
   if (!scene.clock) await page.addStyleTag({ content: NO_CLOCK });
-  if (at.interface) await picture(page, folder, at.interface);
+  if (at.interface) {
+    await page.addStyleTag({ content: SMALL_TABLE });
+    await page.evaluate(() => (document.body.dataset.filming = "true"));
+    await picture(page, folder, at.interface);
+  }
   const hidden = await page.addStyleTag({ content: HIDE });
   await sleep(400);
   await picture(page, folder, at.name);
   await hidden.evaluate((style) => style.remove());
   return page;
+}
+
+/// The middle of the picture in small, as pixels.
+async function glance(page) {
+  const shot = await page.screenshot({ type: "jpeg", quality: 80 });
+  return page.evaluate(async (text) => {
+    const bytes = Uint8Array.from(atob(text), (one) => one.charCodeAt(0));
+    const image = await createImageBitmap(new Blob([bytes]));
+    const pen = new OffscreenCanvas(240, 180).getContext("2d");
+    const [w, h] = [image.width, image.height];
+    pen.drawImage(image, w / 5, h / 6, w / 2, (h * 2) / 3, 0, 0, 240, 180);
+    return [...pen.getImageData(0, 0, 240, 180).data];
+  }, shot.toString("base64"));
+}
+
+/// The place in the `fight` where most of the picture moves; none is shown where hardly anybody does.
+async function aim(browser, fight, tiles) {
+  let found = { ...fight, moves: -1 };
+  const inside = (at) => Math.min(tiles - 2, Math.max(2, at));
+  for (const [dx, dy] of AROUND) {
+    const at = { x: inside(fight.x + dx), y: inside(fight.y + dy) };
+    const page = await open(browser, at, GROUND);
+    await page.addStyleTag({ content: HIDE });
+    await sleep(400);
+    const before = await glance(page);
+    await post("/match/pause", { paused: false });
+    await sleep(700);
+    await post("/match/pause", { paused: true });
+    await sleep(1_500); // the runner draws the last step late
+    const moves = moved(before, await glance(page));
+    await page.close();
+    if (moves > found.moves) found = { ...fight, ...at, moves };
+    if (moves >= LIVELY) break;
+  }
+  say(`${(found.moves * 100).toFixed(1)} % of the picture moves`);
+  if (found.moves < STILLEST) throw new Error("an empty field");
+  return found;
 }
 
 /// Every new picture of the ground while the game runs, with its time.
@@ -307,7 +360,7 @@ async function shoot(browser, scene, folder, pack) {
     await post("/match/pause", { paused: true });
     const fight = scene.realms.length && (await battle(scene, await woods()));
     if (fight) await post("/match/pause", { paused: true });
-    const place = fight || scene;
+    const place = fight ? await aim(browser, fight, scene.tiles) : scene;
     const middle = scene.tiles / 2;
     const whole = Math.min(
       W / scene.tiles / 128,
@@ -336,7 +389,7 @@ async function shoot(browser, scene, folder, pack) {
     // The film must not name a battle that its pictures do not show.
     await sleep(2_100);
     const { fights } = await state();
-    const left = inView(fights, scene.realms, place, GROUND, W, H);
+    const left = inView(fights, scene.realms, [place, fight], GROUND, W, H);
     if (Math.min(...left) < FEW) throw new Error("the fight was soon over");
     const say = said(scene, men(fight, scene.realms), fight.later);
     return { views, ground, say };

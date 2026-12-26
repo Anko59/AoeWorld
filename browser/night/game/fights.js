@@ -44,17 +44,47 @@ export function best(fights, realms, place, reach, trees) {
     .toSorted((a, b) => b.worth - a.worth)[0];
 }
 
-/// The men of both `realms` in the fights a picture of `w` by `h` pixels shows round `at`.
-export function inView(fights, realms, at, zoom, w, h) {
-  const seen = fights.filter((one) => {
-    const [dx, dy] = [one.x - at.x, one.y - at.y];
-    return (
-      Math.abs(dx - dy) < w / 128 / zoom && Math.abs(dx + dy) < h / 64 / zoom
-    );
-  });
+/// The men of both `realms` in the fights a picture of `w` by `h` pixels shows round one of `places`:
+/// the middle of a battle can lie beside the picture of it.
+export function inView(fights, realms, places, zoom, w, h) {
+  const seen = fights.filter((one) =>
+    places.some((at) => {
+      const [dx, dy] = [one.x - at.x, one.y - at.y];
+      return (
+        Math.abs(dx - dy) < w / 128 / zoom && Math.abs(dx + dy) < h / 64 / zoom
+      );
+    }),
+  );
   return realms.map((_, side) =>
     seen.reduce((sum, one) => sum + men(one, realms)[side], 0),
   );
+}
+
+/// Where the camera looks for the fighters, in tiles from the middle of a fight: the server tells only the
+/// middle of all men in a square of 48 tiles, and between two crowds that is an empty field.
+export const AROUND = [
+  [0, 0],
+  [14, 0],
+  [-14, 0],
+  [0, 14],
+  [0, -14],
+  [14, 14],
+  [-14, -14],
+  [14, -14],
+  [-14, 14],
+];
+/// The part of a picture that moves in a good view of a fight, and in the least one worth a scene.
+export const LIVELY = 0.08;
+export const STILLEST = 0.03;
+
+/// The part of the pixels that differ between two pictures of one place.
+export function moved(before, after) {
+  let count = 0;
+  for (let i = 0; i < before.length; i += 4) {
+    const light = (of) => of[i] + of[i + 1] + of[i + 2];
+    if (Math.abs(light(before) - light(after)) > 72) count++;
+  }
+  return count / (before.length / 4);
 }
 
 /// The times of the pictures of the ground in the film, from the seconds they were taken at.

@@ -10,7 +10,7 @@ import {
   parts,
   pictures,
 } from "./cut.js";
-import { best, forest, inView, seconds, steady } from "./fights.js";
+import { best, forest, inView, moved, seconds, steady } from "./fights.js";
 import { next, plan, said } from "./plan.js";
 
 const head = {
@@ -136,7 +136,15 @@ test("the largest fight by its smaller side is shown, rather in the open and nev
   );
   assert.equal(trees.size, 4);
   assert.equal(chosen(trees, [even, open]), 110);
-  assert.deepEqual(inView(all, [0, 1], even, 0.75, 1600, 900), [440, 34]);
+  assert.deepEqual(inView(all, [0, 1], [even], 0.75, 1600, 900), [440, 34]);
+});
+
+test("the part of a picture that moves is counted", () => {
+  const grass = Array.from({ length: 400 }, () => 90);
+  const man = grass.map((light, n) => (n < 16 ? light + 60 : light));
+  const wind = grass.map((light) => light + 10);
+  assert.equal(moved(grass, wind), 0);
+  assert.equal(moved(grass, man), 0.04);
 });
 
 test("a pause of the machine is cut out, and the clock of the page is read", () => {
