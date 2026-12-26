@@ -116,6 +116,35 @@ fn villagers_going_both_ways_through_a_bent_lane_all_arrive() {
     }
 }
 
+/// Whether a villager blocked for 100 ticks at (45, 44) may walk through a friend
+/// who stands in front, with the given tiles solid. The step ends on the friend:
+/// a blocked unit may squeeze close to one anywhere.
+fn long_blocked_passes_a_friend(solid: &[(i32, i32)]) -> bool {
+    let mut w = wide_world();
+    w.set_fog_disabled(true);
+    for &(x, y) in solid {
+        forest(&mut w, TileRect::from_xywh(x, y, 1, 1));
+    }
+    let from = center(45, 44);
+    let one = w.spawn_villager(PlayerId(0), from).unwrap();
+    let friend = WorldPosition::new(from.x, from.y + 430);
+    w.spawn_villager(PlayerId(0), friend).unwrap();
+    w.issue_move(one, center(45, 60)).unwrap();
+    let index = w.lookup[&one];
+    for tick in 1..=100 {
+        w.tick.0 = tick;
+        w.record_obstruction_towards(index, center(45, 60));
+    }
+    w.local_unit_step_clear(index, from, friend)
+}
+
+#[test]
+fn a_blocked_villager_walks_through_friends_only_in_a_passage() {
+    assert!(long_blocked_passes_a_friend(&[(44, 44), (46, 44)]));
+    assert!(!long_blocked_passes_a_friend(&[(44, 44)]), "beside a tree");
+    assert!(!long_blocked_passes_a_friend(&[]), "in the open");
+}
+
 /// Two groups of 40 walk through each other on open ground. Returns the arrival
 /// tick, units that never arrived, the longest stand-still, and the closest any
 /// pair came as a percentage of its radii sum.

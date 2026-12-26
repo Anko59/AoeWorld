@@ -15,7 +15,7 @@ impl GameWorld {
             .iter()
             .filter_map(|&soldier| self.unit(soldier))
         {
-            let Some(role) = super::super::general::role(unit.kind) else {
+            let Some(role) = self.soldier_role(unit.player, unit.kind) else {
                 continue;
             };
             let squad = &mut squads[role];

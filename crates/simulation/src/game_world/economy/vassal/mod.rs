@@ -368,7 +368,7 @@ impl GameWorld {
                     || u.moving
                     || u.planning
                     || u.task != UnitTask::Idle
-                    || super::general::role(u.kind).is_none()
+                    || self.soldier_role(u.player, u.kind).is_none()
                     || self.vassal_controller(u.id).is_some()
                     || self.general_controller(u.id).is_some()
                     || self.ranger_of(u.id).is_some()

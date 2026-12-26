@@ -382,6 +382,16 @@ macro_rules! define_unit_kinds {
                 WEIGHTS[self.combat_base() as usize]
             }
 
+            /// The class the game data gives a built-in unit. An imported unit's is in its
+            /// civilisation's rules.
+            pub const fn built_in_class(self) -> Option<i16> {
+                const CLASSES: [Option<i16>; UnitKind::ALL.len()] = $crate::unit_roster!(classes);
+                if self.is_imported() || self.is_imported_naval() {
+                    return None;
+                }
+                CLASSES[self as usize]
+            }
+
             /// Built-in combat row supplying base stats and training terms.
             pub const fn combat_base(self) -> Self {
                 if self.is_imported_naval() {

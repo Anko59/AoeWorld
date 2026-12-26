@@ -240,7 +240,10 @@ fn the_general_compares_whole_files_and_their_wounds_but_orders_only_heads() {
             }
         }
         let army = &w.economy.generals.armies[&g];
-        assert_eq!(w.reinforcement_counts(g, army), [0, 0, 30, 0, 0]);
+        assert_eq!(
+            w.reinforcement_counts(g, PlayerId(0), army),
+            [0, 0, 30, 0, 0]
+        );
         let commander = w.unit(g).unwrap();
         let survey = survey::Survey {
             enemies,
@@ -297,7 +300,10 @@ fn recruitment_includes_both_the_infantry_in_a_file_and_prepaid_archers() {
         }
         let army = &w.economy.generals.armies[&g];
         assert_eq!(w.general_status(g).unwrap().counts, [10, 4, 0, 0, 0]);
-        assert_eq!(w.reinforcement_counts(g, army), [10, 5, 0, 0, 0]);
+        assert_eq!(
+            w.reinforcement_counts(g, PlayerId(0), army),
+            [10, 5, 0, 0, 0]
+        );
     }
 }
 

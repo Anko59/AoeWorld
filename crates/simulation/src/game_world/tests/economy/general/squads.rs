@@ -84,3 +84,27 @@ fn unreachable_early_archer_squads_do_not_starve_a_reachable_later_squad() {
     }
     panic!("the reachable fifth squad never received its fight order");
 }
+
+#[test]
+fn a_general_leads_the_unique_units_around_him_by_their_class() {
+    let (mut w, _) = setup();
+    let kinds = fixture::unique_units(
+        &mut w,
+        PlayerId(1),
+        [
+            (UnitKind::Champion, 6),
+            (UnitKind::Arbalester, 0),
+            (UnitKind::HeavyCavalryArcher, 36),
+            (UnitKind::Paladin, 12),
+            (UnitKind::BombardCannon, 13),
+            (UnitKind::Monk, 18),
+        ],
+    );
+    let ids = kinds.map(|kind| soldier(&mut w, kind, 100 + kind as i32 % 6, 100));
+    let g = soldier(&mut w, UnitKind::General, 102, 104);
+    advance(&mut w, 20);
+    let led = ids.map(|id| w.general_controller(id) == Some(g));
+    assert_eq!(led, [true, true, true, true, true, false]);
+    let status = w.general_status(g).unwrap();
+    assert_eq!(status.counts, [1, 2, 1, 1, 0]);
+}
