@@ -263,3 +263,9 @@ impl<'de> serde::Deserialize<'de> for IdTree {
         Vec::<EntityId>::deserialize(deserializer).map(|ids| ids.into_iter().collect())
     }
 }
+
+impl IdTree {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        self.0.storage_bytes()
+    }
+}

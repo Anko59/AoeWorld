@@ -346,3 +346,9 @@ impl GameWorld {
 
 #[cfg(test)]
 mod tests;
+
+impl<T> Reports<T> {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        self.values.storage_bytes() + self.dirty.storage_bytes()
+    }
+}

@@ -425,3 +425,19 @@ impl Home {
             + self.owned.storage_bytes()
     }
 }
+
+impl Manager {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        use crate::game_world::changes::memory::tree;
+        self.active.storage_bytes()
+            + tree(&self.by_player)
+            + self.by_player.values().map(tree).sum::<usize>()
+            + self.controlled.storage_bytes()
+            + self.refusal_owners.storage_bytes()
+            + self.manual.storage_bytes()
+            + self.office_transfers.storage_bytes()
+            + self.relocated.storage_bytes()
+            + self.member_of.storage_bytes()
+            + self.sites.storage_bytes()
+    }
+}

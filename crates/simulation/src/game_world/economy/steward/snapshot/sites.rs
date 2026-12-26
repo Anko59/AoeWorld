@@ -82,3 +82,10 @@ impl Sites {
         all
     }
 }
+
+impl Sites {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        use crate::game_world::changes::memory::{tree, vector};
+        tree(&self.0) + self.0.values().map(vector).sum::<usize>()
+    }
+}

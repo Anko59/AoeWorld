@@ -171,3 +171,27 @@ impl GameWorld {
         self.economy.offices.report(office, report);
     }
 }
+
+impl super::Manager {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        use crate::game_world::changes::memory::{tree, vector};
+        let domains = self
+            .domains
+            .values()
+            .map(|domain| {
+                (domain.members.len() + domain.soldiers.len()) * size_of::<EntityId>()
+                    + tree(&domain.refused)
+                    + tree(&domain.progress)
+                    + vector(&domain.plan)
+                    + vector(&domain.paid)
+            })
+            .sum::<usize>();
+        domains
+            + self.domains.storage_bytes()
+            + self.controlled.storage_bytes()
+            + self.manual.storage_bytes()
+            + self.recalls.storage_bytes()
+            + self.returns.storage_bytes()
+            + self.planning.storage_bytes()
+    }
+}

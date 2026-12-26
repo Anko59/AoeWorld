@@ -342,3 +342,13 @@ impl GameWorld {
         self.economy.generals.work = work;
     }
 }
+
+impl Manager {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        self.armies.storage_bytes()
+            + self.controlled.storage_bytes()
+            + self.recruits.storage_bytes()
+            + self.manual.storage_bytes()
+            + self.appearance_changes.storage_bytes()
+    }
+}

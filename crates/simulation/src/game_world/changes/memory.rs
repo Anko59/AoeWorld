@@ -129,6 +129,24 @@ impl GameWorld {
             "statistics",
             self.statistics.as_ref().map_or(0, |s| s.storage_bytes()),
         );
+        bytes.insert("gatherers", e.gatherers.storage_bytes());
+        bytes.insert(
+            "offices",
+            e.offices.storage_bytes()
+                + e.office_income.storage_bytes()
+                + e.provinces.storage_bytes(),
+        );
+        bytes.insert(
+            "office_managers",
+            e.stewards.storage_bytes() + e.vassals.storage_bytes() + e.generals.storage_bytes(),
+        );
+        bytes.insert(
+            "land_control",
+            e.land
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .storage_bytes(),
+        );
         self.vision.storage_bytes(&mut bytes);
         e.walking.storage_bytes(&mut bytes);
         bytes.insert(
