@@ -1,6 +1,7 @@
 // The charts, drawn as SVG at the width they get. Each figure is redrawn when
 // its width changes; every value in a tooltip is also in a table on the page.
 import { h, number, s, when } from './dom.js';
+import { shield } from './shields.js';
 
 const PAD = { top: 12, right: 12, bottom: 26, left: 46 };
 
@@ -68,7 +69,10 @@ function placeTip(tip, x, y, width) {
   tip.style.top = `${Math.max(0, y - 12)}px`;
 }
 
-/** End labels of the named lines, pushed apart; a leader joins a moved label to its line. */
+/**
+ * End labels of the named lines, pushed apart; a leader joins a moved label to its line.
+ * Each has the arms of its family, as colours repeat; on a phone they stand alone.
+ */
 function endLabels(lines, x, y, height, room) {
   const labels = lines
     .filter((line) => line.label && line.points.length)
@@ -85,20 +89,28 @@ function endLabels(lines, x, y, height, room) {
   if (over > 0) for (const label of labels) label.at -= over;
   return labels.map(({ line, end, at }) => [
     s('path', { class: 'leader', d: `M${x(line.points.at(-1)[0]) + 6} ${end}L${x.end + 14} ${at}` }),
-    s('text', { class: 'end', x: x.end + 18, y: at + 4 }, fitted(line.label, room)),
+    shield(line.family, 13, { x: x.end + 16, y: at - 7.5 }),
+    room > 0 && s('text', { class: 'end', x: x.end + 34, y: at + 4 }, fitted(line.label, room)),
   ]);
 }
 
+/** The strokes of the coloured lines: a second family in the same colour is dashed, a third dotted. */
+function strokes(lines) {
+  const sharing = new Map();
+  for (const { colour, family } of lines.filter((line) => !line.quiet)) sharing.set(colour, (sharing.get(colour) ?? new Set()).add(family));
+  return ({ colour, family, quiet }) => (quiet ? null : [null, '7 4', '2 4'][[...sharing.get(colour)].indexOf(family) % 3]);
+}
+
 /**
- * Ratings over time. `lines`: `{ name, colour, points: [[epoch, value, error?]], label?, quiet? }`.
+ * Ratings over time. `lines`: `{ name, family, colour, points: [[epoch, value, error?]], label?, quiet? }`.
  * A quiet line is context in grey; the pointer still names it. `mark`: `{ at, text }`, a moment to know about.
  */
 export function timeChart(label, lines, { band = false, mark } = {}) {
   const drawn = lines.filter((line) => line.points.length);
   return figure(label, (width) => {
     const height = width < 520 ? 240 : 320;
-    const named = drawn.some((line) => line.label) && width >= 520;
-    const right = named ? 190 : PAD.right + 4;
+    const named = drawn.some((line) => line.label);
+    const right = !named ? PAD.right + 4 : width < 520 ? 32 : 206;
     const every = drawn.flatMap((line) => line.points);
     let [from, to] = [Math.min(...every.map((p) => p[0])), Math.max(...every.map((p) => p[0]))];
     if (to - from < 1800) [from, to] = [from - 900, to + 900];
@@ -111,6 +123,7 @@ export function timeChart(label, lines, { band = false, mark } = {}) {
     const tip = h('div', { class: 'tip', hidden: true });
     const ring = s('circle', { class: 'ring', r: 5, visibility: 'hidden' });
     const path = (points) => points.map((p, i) => `${i ? 'L' : 'M'}${x(p[0])} ${y(p[1])}`).join('');
+    const stroke = strokes(drawn);
     const ordered = [...drawn].sort((a, b) => Number(b.quiet ?? false) - Number(a.quiet ?? false));
 
     const show = (event) => {
@@ -163,11 +176,11 @@ export function timeChart(label, lines, { band = false, mark } = {}) {
           return s('path', { class: 'band', fill: line.colour, d: `${path(upper)}${path(lower).replace('M', 'L')}Z` });
         }),
       ordered.map((line) => [
-        s('path', { class: line.quiet ? 'line context' : 'line', stroke: line.quiet ? null : line.colour, d: path(line.points) }),
+        s('path', { class: line.quiet ? 'line context' : 'line', stroke: line.quiet ? null : line.colour, 'stroke-dasharray': stroke(line), d: path(line.points) }),
         !line.quiet &&
           s('circle', { class: 'dot', r: 4, fill: line.colour, cx: x(line.points.at(-1)[0]), cy: y(line.points.at(-1)[1]) }),
       ]),
-      named && endLabels(drawn, x, y, height, right - 22),
+      named && endLabels(drawn, x, y, height, right - 38),
       ring,
     );
     return [svg, tip];

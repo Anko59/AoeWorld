@@ -155,7 +155,7 @@ for (const width of [375, 768, 1440])
       await expect(page.locator("#view section").first()).toBeVisible();
       // Charts are drawn once they know their width.
       for (const plot of await page.locator(".plot").all())
-        await expect(plot.locator("svg")).toBeAttached();
+        await expect(plot.locator("> svg")).toBeAttached();
       await page.evaluate(() => {
         for (const box of document.querySelectorAll("details")) box.open = true;
       });
@@ -361,3 +361,79 @@ test("the first page stands without the tournament's results", async ({
   await expect(page.locator("#champion")).toHaveCount(0);
   await expect(page.locator("h1")).toBeVisible();
 });
+
+test("every family has arms of its own, and they do not need colour to differ", async ({
+  page,
+}) => {
+  await open(page, awkwardResults());
+  const seen = await page.evaluate(async () => {
+    const { arms, setFamilies, shield } = await import(
+      new URL("ai/shields.js", location.href).href
+    );
+    const names = Array.from({ length: 120 }, (_, n) => `Family ${n}`);
+    setFamilies(names.map((name) => ({ name })));
+    const before = names.map((name) => shield(name).outerHTML.length > 0);
+    return {
+      drawn: before.every(Boolean) && !shield(names[119]).querySelector("text"),
+      titles: names.every(
+        (name) => shield(name).querySelector("title").textContent === name,
+      ),
+      arms: names.map((_, n) => arms(n)),
+      unknown: shield("Nobody").querySelector("text")?.textContent,
+    };
+  });
+  expect(seen.drawn && seen.titles).toBe(true);
+  expect(seen.unknown).toBe("N");
+  type Arms = { colour: number; tone: number; charge: number };
+  const list: Arms[] = seen.arms;
+  const whole = (one: Arms) => `${one.colour} ${one.tone} ${one.charge}`;
+  expect(new Set(list.map(whole)).size).toBe(list.length);
+  // Without the colour: no two alike among any 36 in a row.
+  const shape = (one: Arms) => `${one.tone} ${one.charge}`;
+  for (let from = 0; from + 36 <= list.length; from += 1)
+    expect(new Set(list.slice(from, from + 36).map(shape)).size).toBe(36);
+  list.slice(1).forEach((one, n) => {
+    expect(one.colour).not.toBe(list[n]?.colour);
+    expect(one.charge).not.toBe(list[n]?.charge);
+  });
+});
+
+for (const width of [375, 1440])
+  test(`the lines of the leading families end in their arms at ${width} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const results = awkwardResults();
+    // The ninth and tenth lead, in the colours of the first and second.
+    results.families.slice(8, 10).forEach((one) => (one.best = 1700));
+    await open(page, results);
+    await page.evaluate(() => {
+      location.hash = "#/families";
+    });
+    const chart = page.locator("#view .plot").first();
+    await expect(chart.locator("svg .shield")).toHaveCount(8);
+    await expect(chart.locator("path.line:not(.context)")).toHaveCount(8);
+    await expect(page.locator("#view .legend li")).toHaveCount(8);
+    await expect(chart.locator("text.end")).toHaveCount(width < 520 ? 0 : 8);
+    // Two families of one colour have another stroke.
+    const strokes = await chart
+      .locator("path.line:not(.context)")
+      .evaluateAll((all) =>
+        all.map(
+          (one) =>
+            `${one.getAttribute("stroke")} ${one.getAttribute("stroke-dasharray")}`,
+        ),
+      );
+    expect(new Set(strokes).size).toBe(8);
+    // Arms and names stand inside the drawing and not on each other.
+    const boxes = await chart.locator("svg .shield").evaluateAll((all) =>
+      all
+        .map((one) => one.getBoundingClientRect())
+        .sort((a, b) => a.top - b.top)
+        .map(({ top, bottom, right }) => ({ top, bottom, right })),
+    );
+    boxes.forEach((box, n) => {
+      expect(box.right).toBeLessThanOrEqual(width);
+      expect(box.top).toBeGreaterThanOrEqual((boxes[n - 1]?.bottom ?? 0) - 0.5);
+    });
+  });

@@ -64,7 +64,8 @@ header { display: flex; flex-direction: column; gap: 10px; }
 .masthead h1 { color: #ffe3a1; }
 .masthead .site .groups a[aria-current], .masthead .tabs a[aria-current] { border-color: #d5b473; }
 .shield { flex: none; }
-.shield .charge { fill: var(--surface); opacity: 0.88; }
+.shield .charge { fill: #ffffff; fill-rule: evenodd; }
+.shield .charge.dark { fill: #23232b; }
 .shield .rim { fill: none; stroke: var(--ink); stroke-opacity: 0.35; }
 .shield .initial { fill: #ffffff; font-size: 11px; font-weight: 700; }
 #champion { display: flex; gap: 14px; align-items: center; min-height: 64px; text-decoration: none; }
