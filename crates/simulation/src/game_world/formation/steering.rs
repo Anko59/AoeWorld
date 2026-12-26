@@ -459,6 +459,9 @@ impl GameWorld {
                     member.target.x -= (x * dot / length) as i32;
                     member.target.y -= (y * dot / length) as i32;
                 }
+                if stretching && member.target_progress <= member.progress {
+                    member.fall_back(&group.path, unit.position);
+                }
                 if path::distance(member.target, unit.position) <= 1 {
                     // A long column leaves room for its following rows while
                     // stretching. Ordinary compact blocks keep their 3/4 pace.

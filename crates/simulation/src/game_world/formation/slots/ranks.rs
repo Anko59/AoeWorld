@@ -4,7 +4,7 @@
 //! The rows are filled from the front, over the points a body can stand on and
 //! walk to. So a tree costs its own tile, a narrow place makes the ranks deeper,
 //! and one wide body does not set the spacing of a hundred swordsmen.
-use super::overflow::Overflow;
+use super::overflow::{Overflow, Refused};
 use super::places::Given;
 use super::*;
 
@@ -85,7 +85,16 @@ impl GameWorld {
                         tries -= 1;
                         let point = layout::oriented(group.destination, offset, group.heading);
                         !ground.is_full(shared, (player, band.kind, leader), point.tile_floor())
-                            && self.place_free(group, band.kind, point, given)
+                            && match self.try_place(group, band.kind, point, given) {
+                                Ok(()) => true,
+                                Err(Refused::Everybody(_)) => {
+                                    let look = |at| self.try_place(group, band.kind, at, given);
+                                    let who = (player, band.kind);
+                                    ground.judge(shared, who, point.tile_floor(), look);
+                                    false
+                                }
+                                Err(_) => false,
+                            }
                             && (self.slot_reach(band.kind, group.destination, point) == point
                                 || ground.reaches(self, shared, point.tile_floor(), patch))
                     };

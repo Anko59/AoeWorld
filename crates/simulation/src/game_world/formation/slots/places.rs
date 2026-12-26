@@ -149,7 +149,7 @@ impl GameWorld {
 
     /// Whether `point` is free, and if not, whether that holds for other
     /// armies of the player too.
-    fn try_place(
+    pub(super) fn try_place(
         &self,
         group: &Group,
         kind: UnitKind,

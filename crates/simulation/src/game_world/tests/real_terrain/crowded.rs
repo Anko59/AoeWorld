@@ -31,6 +31,20 @@ fn clear(w: &GameWorld, kind: UnitKind, from: WorldPosition, to: WorldPosition) 
     true
 }
 
+/// Men whose centre is nearer to a comrade's than `percent` of the distance
+/// at which their bodies touch.
+fn overlapped(w: &GameWorld, ids: &[EntityId], percent: i64) -> usize {
+    let men: Vec<_> = ids.iter().map(|&id| w.unit(id).unwrap()).collect();
+    let inside = |a: &crate::GameUnit| {
+        men.iter().any(|b| {
+            let (x, y) = (a.position.x - b.position.x, a.position.y - b.position.y);
+            let r = i64::from(a.kind.collision_radius() + b.kind.collision_radius()) * percent;
+            a.id != b.id && (i64::from(x).pow(2) + i64::from(y).pow(2)) * 10_000 < r * r
+        })
+    };
+    men.iter().filter(|a| inside(a)).count()
+}
+
 fn run(count: usize, general: bool) {
     run_case(count, general, false);
 }
@@ -105,6 +119,7 @@ fn run_case(count: usize, general: bool, town: bool) {
     let mut moving_samples = 0_u64;
     let mut pending_samples = 0_u64;
     let mut max_density = 0;
+    let (mut deep_worst, mut deep_sum, mut looks) = (0, 0, 0);
     let mut density_peak = None;
     f.issue();
     for tick in 1..=12_000 {
@@ -133,6 +148,10 @@ fn run_case(count: usize, general: bool, town: bool) {
                     density_peak = Some((tick, id, u.position, f.world.group_density_probe(id)));
                 }
             }
+            let deep = overlapped(&f.world, &f.ids, 50);
+            deep_worst = deep_worst.max(deep);
+            deep_sum += deep;
+            looks += 1;
             for (n, &id) in f.ids.iter().enumerate() {
                 let index = f.world.lookup[&id];
                 let u = f.world.unit(id).unwrap();
@@ -165,6 +184,21 @@ fn run_case(count: usize, general: bool, town: bool) {
         }
     }
     let result = tracker.finish(0);
+    let near = |id: &EntityId| {
+        let at = f.world.unit(*id).unwrap().position;
+        let close = |o: &&EntityId| {
+            let p = f.world.unit(**o).unwrap().position;
+            i64::from(p.x - at.x).pow(2) + i64::from(p.y - at.y).pow(2) <= 1024_i64.pow(2)
+        };
+        f.ids.iter().filter(close).count()
+    };
+    eprintln!(
+        "crowded {count}: men over half inside a comrade, worst {deep_worst} mean {} of {count}; at rest {} touching, {} within a tile; density {max_density}; ticks {}",
+        deep_sum / looks.max(1),
+        overlapped(&f.world, &f.ids, 100),
+        f.ids.iter().map(near).max().unwrap(),
+        result.last_tick
+    );
     eprintln!(
         "crowded count={count} general={general} town={town} moving={moving_samples}/{pending_samples} max_bodies_in_one_tile_radius={max_density} peak={density_peak:?} {targets:?} {result:?}"
     );

@@ -70,11 +70,11 @@ impl GameWorld {
             return;
         }
         group.packing_files = files;
+        group.column_back = 0;
         let count = group.members.len();
-        // A pair of sixteen-row cohorts still uses ordinary compact steering.
-        // Larger selections need an elastic approach once a file exceeds that
-        // window. Preserve the decision across later clearance changes.
-        group.long_files |= count > 32 && count.div_ceil(files.max(1)) > 16;
+        // Up to two cohorts of sixteen still use ordinary compact steering. A
+        // larger army forms its files over a stretch of road. Preserve the decision across later clearance changes.
+        group.long_files |= count > 32 && count.div_ceil(files.max(1)) > 1;
         let (x, y) = (i64::from(heading.x), i64::from(heading.y));
         let mut positions = Vec::with_capacity(count);
         for (at, member) in group.members.iter_mut().enumerate() {
@@ -147,17 +147,15 @@ impl GameWorld {
             .max()
             .unwrap_or(0);
         let column = (rows.saturating_sub(1) as i64) * i64::from(slots::row_gap(group.gap));
+        // The head keeps its place and the others fall in behind it: nobody is
+        // given a place in the column that he would have to run to.
+        group.column_back = (column / 2 - i64::from(high)).max(0) as i32;
         group.form_start = group.progress;
         group.form_distance = if column > i64::from(high - low) + 2 * 1024 {
             group
                 .members
                 .iter()
-                .map(|m| {
-                    path::distance(
-                        m.start_offset,
-                        slots::packed(m.rank, count, files, group.gap),
-                    ) * 2
-                })
+                .map(|m| path::distance(m.start_offset, group.file_slot(m.rank)) * 2)
                 .max()
                 .unwrap_or(0)
                 .min(path::distance(group.anchor, group.destination) / 2)

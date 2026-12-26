@@ -161,6 +161,9 @@ pub(crate) struct Group {
     room_cache: Option<(RoomKey, i32)>,
     /// Long files retain their spacing across later clearance/rank changes.
     long_files: bool,
+    /// How far the column of a narrow place lies behind the middle of the
+    /// army, so that its head goes on and the others fall in after it.
+    column_back: i32,
     form_start: i64,
     form_distance: i64,
     half_width: i32,

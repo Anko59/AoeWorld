@@ -251,7 +251,7 @@ impl GameWorld {
                 continue;
             }
             let along = if packed {
-                i64::from(slots::packed(member.rank, count, group.packing_files, group.gap).y)
+                i64::from(group.file_slot(member.rank).y)
             } else if group.form_distance == 0 {
                 i64::from(member.offset.y)
             } else {

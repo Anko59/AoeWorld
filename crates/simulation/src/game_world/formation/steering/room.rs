@@ -14,6 +14,9 @@ const DEPTH_TILES: usize = 3;
 /// Route length of one cell of the room cache; inside it every tile of route
 /// is sampled, so a wall of any depth is seen.
 const SPAN: i64 = 6 * 1024;
+/// The rear of a packed block is looked at in shorter cells: the ranks reopen
+/// as soon as its last man is past the wall.
+const TAIL: i64 = 1024;
 
 impl GameWorld {
     /// Files the block marches in: all of its members across wherever the
@@ -71,7 +74,7 @@ impl GameWorld {
         // block or a new route asks again.
         let key = (
             group.progress / SPAN,
-            back / SPAN,
+            (group.progress - back).div_euclid(TAIL),
             group.path.end(),
             group.path.points.len(),
             group.half_width,
@@ -83,7 +86,8 @@ impl GameWorld {
                 // would slip between samples six tiles apart.
                 let tiles = SPAN / 1024;
                 // Beyond either end of the route the samples repeat: once each.
-                let mut ats: Vec<i64> = (-(back / SPAN) * tiles..=(far / SPAN + 1) * tiles)
+                let rear = key.1 * (TAIL / 1024) - key.0 * tiles;
+                let mut ats: Vec<i64> = (rear..=(far / SPAN + 1) * tiles)
                     .map(|j| (key.0 * SPAN + j * 1024).clamp(0, group.path.end()))
                     .collect();
                 ats.dedup();

@@ -38,7 +38,7 @@ impl Group {
         };
         let count = self.members.len();
         let end = if self.packing_files < count {
-            let packed = packed(member.rank, count, self.packing_files, self.gap);
+            let packed = self.file_slot(member.rank);
             if !self.long_files {
                 return packed;
             }
@@ -50,6 +50,12 @@ impl Group {
             blend(member.start_offset.x, end.x),
             blend(member.start_offset.y, end.y),
         )
+    }
+
+    /// The place of `rank` in the files of a narrow place.
+    pub(super) fn file_slot(&self, rank: usize) -> WorldPosition {
+        let slot = packed(rank, self.members.len(), self.packing_files, self.gap);
+        WorldPosition::new(slot.x, slot.y - self.column_back)
     }
 
     /// Members always stay in canonical id order. Dense armies need one
@@ -80,6 +86,7 @@ impl Group {
     pub(super) fn forget_departures(&mut self) {
         self.long_files &= self.members.len() > 32;
         self.packing_files = self.members.len();
+        self.column_back = 0;
         let mut order = (0..self.members.len()).collect::<Vec<_>>();
         order.sort_unstable_by_key(|&at| {
             let member = &self.members[at];
@@ -116,7 +123,7 @@ pub(super) fn start_offset(
 /// The least way from one row to the next in a narrow place. The files stand as
 /// close as in the block, so there are more of them, but a column with rows as
 /// tight as that has no room to stop and its men walk into each other.
-const COLUMN_ROW: i32 = 1024;
+const COLUMN_ROW: i32 = 640;
 
 pub(super) fn row_gap(gap: i32) -> i32 {
     gap.max(COLUMN_ROW)

@@ -4,6 +4,9 @@ use crate::game_world::movement_step::{CellHasher, tile_key};
 use std::collections::{BTreeSet, HashMap};
 use std::hash::BuildHasherDefault;
 
+/// The four places of a tile, the last one first.
+const QUARTERS: [(i32, i32); 4] = [(768, 768), (256, 768), (768, 256), (256, 256)];
+
 /// Why a member cannot stand on a place.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Refused {
@@ -31,6 +34,9 @@ struct Ground {
     /// How many tiles were known once each was looked round.
     known: Vec<usize>,
     full: BTreeMap<(PlayerId, UnitKind), Full>,
+    /// Tiles the ranks of an army came upon: the armies of the friends at rest
+    /// on a full one, none for a tile with room.
+    crowded: BTreeMap<(PlayerId, UnitKind, TileCoord), Option<Vec<EntityId>>>,
 }
 
 /// The tiles without a place for one kind of soldier of one player.
@@ -77,6 +83,7 @@ impl Ground {
             index: std::iter::once((tile_key(goal), 0)).collect(),
             known: Vec::new(),
             full: BTreeMap::new(),
+            crowded: BTreeMap::new(),
         }
     }
 
@@ -185,11 +192,43 @@ impl Overflow {
         let Some(ground) = grounds.0.get_mut(&(self.goal, self.kind)) else {
             return false;
         };
+        if let Some(Some(holders)) = ground.crowded.get(&(player, kind, tile)) {
+            return leader.is_none_or(|id| !holders.contains(&id));
+        }
         let Some(&at) = ground.index.get(&tile_key(tile)) else {
             return false;
         };
         let full = ground.full.get_mut(&(player, kind));
         full.is_some_and(|full| full.open_from(leader, at) != at)
+    }
+
+    /// Remembers for the armies after this one whether `tile`, where a rank met
+    /// a friend at rest, has room for such soldiers at all.
+    pub(super) fn judge(
+        &self,
+        grounds: &mut Grounds,
+        (player, kind): (PlayerId, UnitKind),
+        tile: TileCoord,
+        free: impl Fn(WorldPosition) -> Result<(), Refused>,
+    ) {
+        let ground = grounds
+            .0
+            .entry((self.goal, self.kind))
+            .or_insert_with(|| Ground::new(self.kind, self.goal));
+        ground
+            .crowded
+            .entry((player, kind, tile))
+            .or_insert_with(|| {
+                let mut holders = Vec::new();
+                for (x, y) in QUARTERS {
+                    let at = WorldPosition::new(tile.x * 1024 + x, tile.y * 1024 + y);
+                    match free(at) {
+                        Err(Refused::Everybody(by)) => holders.extend(by),
+                        _ => return None,
+                    }
+                }
+                Some(holders)
+            });
     }
 
     /// The next place that is `free` for a soldier of this player and kind, in
@@ -220,10 +259,8 @@ impl Overflow {
             };
             self.passed = at + 1;
             let corner = WorldPosition::new(tile.x * 1024, tile.y * 1024);
-            self.places.extend(
-                [(768, 768), (256, 768), (768, 256), (256, 256)]
-                    .map(|(x, y)| WorldPosition::new(corner.x + x, corner.y + y)),
-            );
+            self.places
+                .extend(QUARTERS.map(|(x, y)| WorldPosition::new(corner.x + x, corner.y + y)));
             let mut holders = Some(Vec::new());
             while let Some(place) = self.places.pop() {
                 match free(place) {

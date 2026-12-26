@@ -330,12 +330,21 @@ impl GameWorld {
     /// The ranks of a line fill from the front, so nobody has to pass a comrade
     /// who stands. In the other formations a late man walks between them.
     pub(super) fn block_gap(&self, form: Formation, ids: &[EntityId]) -> i32 {
-        let gap = self.formation_gap(ids);
         if form == Formation::Line {
-            return gap;
+            return self.mean_gap(ids);
         }
+        let gap = self.formation_gap(ids);
         let radius = |id| self.units[self.lookup[id]].state.kind.collision_radius();
         gap + 2 * ids.iter().map(radius).max().unwrap_or(0)
+    }
+
+    /// The ground a man of the army takes on average, as the side of a square.
+    /// In a narrow place it spaces the files: by the widest body a few rams
+    /// drew two hundred swordsmen out into four files of fifty.
+    fn mean_gap(&self, ids: &[EntityId]) -> i32 {
+        let area = |id: &EntityId| i64::from(self.formation_gap(std::slice::from_ref(id))).pow(2);
+        let total: i64 = ids.iter().map(area).sum();
+        (total / ids.len().max(1) as i64).isqrt() as i32
     }
 
     /// Men stand side by side with room for one step between them.

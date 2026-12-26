@@ -39,6 +39,13 @@ fn members_with_an_open_slot_keep_it_when_a_flank_stands_in_a_wood() {
         let at = WorldPosition::new(-x, 0);
         layout::oriented(group.destination, at, group.heading)
     };
-    let shut = [left, right].map(|x| !w.body_position_clear(kind, mirrored(x)));
-    assert!(shut.contains(&true), "fixture: no wood beside the ranks");
+    let shut = [left, right].map(|x| {
+        let at = mirrored(x);
+        w.static_clearance(kind, at.tile_floor()) == 0 || !w.body_position_clear(kind, at)
+    });
+    let heading = group.heading;
+    assert!(
+        shut.contains(&true),
+        "fixture: no wood beside the ranks: {left} to {right}, {shut:?}, {heading:?}"
+    );
 }

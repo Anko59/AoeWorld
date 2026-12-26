@@ -237,6 +237,7 @@ impl GameWorld {
             packing_files: ids.len(),
             room_cache: None,
             long_files: false,
+            column_back: 0,
             form_start: 0,
             form_distance: 0,
             half_width: 0,
