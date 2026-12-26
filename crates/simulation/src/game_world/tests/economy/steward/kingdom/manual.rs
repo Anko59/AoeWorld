@@ -69,3 +69,38 @@ fn accepted_manual_farm_stays_manual_after_initial_adoption_and_need_change() {
         "the chosen manual Farm must keep producing"
     );
 }
+
+/// The Steward alone finds the next job of a villager in the domain (#2913).
+#[test]
+fn a_villager_back_from_shelter_without_a_job_waits_for_the_steward() {
+    let (mut w, steward, workers, _) = wood_realm(1);
+    let worker = workers[0];
+    reserves(&mut w, 30_000, 0, 30_000, 30_000);
+    let employed = |w: &GameWorld| {
+        w.steward_controller(worker) == Some(steward) && w.economy.gatherers.contains_key(&worker)
+    };
+    let wait = |w: &mut GameWorld| {
+        (0..2_000).any(|_| {
+            w.advance();
+            employed(w)
+        })
+    };
+    assert!(wait(&mut w), "never employed");
+    let jobs = w.economy.gatherers.assignments();
+    let &(_, tree, _) = jobs.iter().find(|(id, ..)| *id == worker).unwrap();
+    let near = w.unit(worker).unwrap().position.tile_floor();
+    let tower = place_near(&mut w, BuildingKind::WatchTower, near);
+    w.issue_garrison(PlayerId(0), worker, tower).unwrap();
+    for _ in 0..400 {
+        w.advance();
+    }
+    assert!(w.unit(worker).is_none(), "inside the tower");
+    let left = w.resource_remaining(tree).unwrap();
+    let Terrain::Map { generator, overlay } = &mut w.terrain else {
+        unreachable!()
+    };
+    overlay.deplete(generator, tree, left).unwrap();
+    w.issue_back_to_work(PlayerId(0), tower).unwrap();
+    assert!(!w.economy.gatherers.contains_key(&worker), "a second order");
+    assert!(wait(&mut w), "not employed again");
+}

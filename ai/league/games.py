@@ -50,7 +50,7 @@ def sandbox(program, *arguments):
 
 
 def seat(card):
-    """The seat entry of a candidate: its own program, or today's AI."""
+    """The seat entry of a candidate: its own program, or the old AI."""
     home = Path(card.get("home", store.CANDIDATES / card["id"]))
     if (home / "bot").exists():
         command = sandbox(home / "bot")

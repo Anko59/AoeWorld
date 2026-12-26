@@ -224,6 +224,29 @@ pub(super) struct Walk {
 }
 
 impl Regions {
+    /// Whether a finished `resume_walk` proved that no way leads from `from`
+    /// to `to`, on ground that has not changed since. It reads no tile between
+    /// them, so whoever asks again asks this first.
+    pub fn walk_refused(&mut self, player: u32, from: TileCoord, to: TileCoord, tick: u64) -> bool {
+        let Some(query) = self.current_query(player, from, to) else {
+            return false;
+        };
+        let Some(walk) = self.walks.get_mut(&query) else {
+            return false;
+        };
+        let stamps = &self.proofs.stamps;
+        let refused = walk.answer == Some(false)
+            && walk
+                .read
+                .iter_mut()
+                .all(|witness| stamps.hold(witness).is_some());
+        if refused {
+            walk.tick = Some(tick);
+            self.proofs.counts.hits += 1;
+        }
+        refused
+    }
+
     /// Advance one directed walk by at most one slice per tick, including
     /// when several workers share the same region pair. Ordinary route
     /// certificates neither consume nor advance this management work.
