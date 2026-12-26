@@ -40,7 +40,7 @@ impl Economy {
                 h.update(&end.to_le_bytes());
             }
             h.update(&(d.progress.len() as u64).to_le_bytes());
-            for (site, _) in &d.progress {
+            for site in d.progress.keys() {
                 h.update(&site.0.to_le_bytes());
             }
             h.update(&d.planned.to_le_bytes());
