@@ -271,6 +271,22 @@ test("a camp the player laid out is kept by the match and stands as it was drawn
   await expect(editor.locator("li", { hasText: "House" })).toHaveText(
     "13 × House",
   );
+  // A gate turned where it stands is measured as it stands now, and again after Undo.
+  const beside = { x: far.x - box.height * 0.2, y: far.y - box.height * 0.1 };
+  await editor.locator('[data-kind="15"]').click();
+  await ground.click({ position: beside });
+  await expect(editor.locator("li", { hasText: "Palisade Gate" })).toHaveText(
+    "1 × Palisade Gate",
+  );
+  await ground.press("Escape");
+  await ground.click({ position: beside });
+  await expect(ground).toHaveAttribute("data-gaps", /\d/);
+  const unturned = (await ground.getAttribute("data-gaps")) ?? "";
+  await editor.getByRole("button", { name: "Turn gate" }).click();
+  await expect(ground).not.toHaveAttribute("data-gaps", unturned);
+  await editor.getByRole("button", { name: "Undo" }).click();
+  await expect(ground).toHaveAttribute("data-gaps", unturned);
+  await editor.getByRole("button", { name: "Take away" }).click();
   await editor.locator("input").fill("Front");
   await editor.getByRole("button", { name: "Save", exact: true }).click();
   await expect(editor.locator(".camp-status")).toContainText("Saved as");

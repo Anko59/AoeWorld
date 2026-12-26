@@ -169,7 +169,13 @@ fn two_neighbours_on_one_side_have_a_number_each_and_touching_ones_shut_the_way(
 fn walls_and_gates_close_up_but_a_house_against_a_wall_shuts_the_way() {
     let wall = [(STONE, -1, 0), (STONE, 4, 0)];
     assert!(gaps_round(GATE, &wall).is_empty());
-    assert!(gaps_round(STONE, &[(BARRACKS, 2, 0)]).is_empty());
+    // What stands behind the wall is not measured through it.
+    let long: Vec<_> = (4..10).map(|x| (STONE, x, 0)).collect();
+    assert!(gaps_round(GATE, &[&long[..], &[(BARRACKS, 10, 0)]].concat()).is_empty());
+    assert!(gaps_round(STONE, &[(STONE, 1, 0), (BARRACKS, 2, 0)]).is_empty());
+    // A wall tells the ground to a building beside it.
+    let gaps = gaps_round(STONE, &[(BARRACKS, 2, 0)]);
+    assert_eq!((gaps.len(), gaps[0].tiles, gaps[0].passes), (1, 1, true));
     let gaps = gaps_round(BARRACKS, &wall);
     let told: Vec<_> = gaps.iter().map(|gap| (gap.tiles, gap.passes)).collect();
     assert_eq!(told, [(0, false), (1, true)]);

@@ -206,7 +206,8 @@ export function campPlan(canvas, act) {
     show(next, whole = false) {
       sites = next;
       if (whole) { own = false; chosen = null; }
-      if (chosen && !standing(chosen.slice(1, 3))) chosen = null;
+      // As it stands now: a gate may have been turned where it is.
+      chosen = chosen && (standing(chosen.slice(1, 3)) ?? null);
       if (!kinds) return;
       if (canvas.width && (whole || !own && cut(reaches()))) fit();
       redraw();

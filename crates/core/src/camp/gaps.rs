@@ -31,7 +31,7 @@ fn beside(a: TileRect, b: TileRect, axis: usize) -> bool {
 
 /// The gaps on each side of `placed` to the nearest of `sites`, one for each
 /// stretch of equal width. Walls and gates are meant to close up, so none is
-/// told between them; a road is open ground. `solid` is the part of a building
+/// told between them nor through them; a road is open ground and has none. `solid` is the part of a building
 /// no unit walks over: a single free tile lets every unit through.
 pub fn camp_gaps(
     sites: &[CampSite],
@@ -39,7 +39,7 @@ pub fn camp_gaps(
     shape: impl Fn(u8) -> Option<CampShape>,
     solid: impl Fn(u8, TileRect) -> Option<TileRect>,
 ) -> Vec<CampGap> {
-    let Some(own) = shape(placed.kind).filter(|own| !own.piece.is_line()) else {
+    let Some(own) = shape(placed.kind).filter(|own| own.piece != CampPiece::Road) else {
         return Vec::new();
     };
     let fence = |piece| matches!(piece, CampPiece::Wall(_) | CampPiece::Gate(_));
@@ -51,17 +51,17 @@ pub fn camp_gaps(
             let old = shape(site.kind)?;
             let closes = fence(own.piece) && fence(old.piece);
             let standing = site.rect(old);
-            (old.piece != CampPiece::Road && !closes)
-                .then(|| (standing, solid(site.kind, standing)))
+            (old.piece != CampPiece::Road).then(|| (standing, solid(site.kind, standing), closes))
         })
         .collect();
     let mut gaps = Vec::new();
     for (axis, behind) in [(0, false), (0, true), (1, false), (1, true)] {
         let across = 1 - axis;
         let [first, last] = span(rect, across);
-        // For every tile along this side: how far the nearest neighbour is.
-        let mut lanes: Vec<Option<(i32, bool)>> = vec![None; (last - first) as usize];
-        for &(other, block) in &others {
+        // For every tile along this side: how far the nearest neighbour is,
+        // whether units pass before it, and whether it closes up with this one.
+        let mut lanes: Vec<Option<(i32, bool, bool)>> = vec![None; (last - first) as usize];
+        for &(other, block, closes) in &others {
             let tiles = between(rect, other, axis, behind);
             if tiles < 0 {
                 continue;
@@ -72,15 +72,16 @@ pub fn camp_gaps(
             let [start, end] = span(other, across);
             for lane in start.max(first)..end.min(last) {
                 let nearest = &mut lanes[(lane - first) as usize];
-                if nearest.is_none_or(|near| (tiles, !shut) < near) {
-                    *nearest = Some((tiles, !shut));
+                let found = (tiles, !shut, closes);
+                if nearest.is_none_or(|near| found < near) {
+                    *nearest = Some(found);
                 }
             }
         }
         let mut start = first;
         for run in lanes.chunk_by(|a, b| a == b) {
             let end = start + run.len() as i32;
-            if let Some((tiles, passes)) = run[0] {
+            if let Some((tiles, passes, false)) = run[0] {
                 let [low, high] = span(rect, axis);
                 let edge = if behind { high } else { low };
                 let far = if behind { edge + tiles } else { edge - tiles };
