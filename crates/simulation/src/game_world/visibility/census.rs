@@ -4,6 +4,8 @@ use crate::GameWorld;
 use aoe_core::{PlayerId, SPATIAL_CHUNK_TILES, TileCoord};
 use std::collections::BTreeMap;
 
+mod shut_in;
+
 /// The narrow contact radius of #978 4.3, in tiles.
 const NARROW_CONTACT_TILES: i32 = 16;
 
@@ -35,6 +37,10 @@ pub struct StateCensus {
     /// order), and villagers a Steward manages: the Steward's service number.
     pub idle_villagers: u64,
     pub steward_villagers: u64,
+    /// Idle villagers of computer players, and of people, on ground closed by
+    /// buildings, trees, water and cliffs: nobody can use them.
+    pub villagers_shut_in: u64,
+    pub people_villagers_shut_in: u64,
     /// Movers waiting for a route, and the p95 of how long they have waited
     /// so far (ticks): the census stand-in for order-to-first-step.
     pub waiting: u64,
@@ -68,6 +74,7 @@ impl GameWorld {
         let mut census = StateCensus::default();
         let mut by_chunk = BTreeMap::<(i32, i32), Vec<(PlayerId, TileCoord, bool)>>::new();
         let mut waits = Vec::new();
+        let mut idle = BTreeMap::<PlayerId, Vec<TileCoord>>::new();
         let fixed: std::collections::BTreeSet<_> = self
             .economy
             .gatherers
@@ -104,15 +111,17 @@ impl GameWorld {
                 census.villagers += 1;
                 census.steward_villagers +=
                     u64::from(self.economy.stewards.controlled.contains_key(&unit.id));
-                census.idle_villagers += u64::from(
-                    stored.order.is_none()
-                        && !unit.moving
-                        && !unit.planning
-                        && matches!(unit.task, crate::UnitTask::Idle)
-                        && !self.economy.gatherers.contains_key(&unit.id)
-                        && !self.economy.builders.contains_key(&unit.id)
-                        && !self.economy.garrison_orders.contains_key(&unit.id),
-                );
+                if stored.order.is_none()
+                    && !unit.moving
+                    && !unit.planning
+                    && matches!(unit.task, crate::UnitTask::Idle)
+                    && !self.economy.gatherers.contains_key(&unit.id)
+                    && !self.economy.builders.contains_key(&unit.id)
+                    && !self.economy.garrison_orders.contains_key(&unit.id)
+                {
+                    census.idle_villagers += 1;
+                    idle.entry(unit.player).or_default().push(tile);
+                }
             } else if self.base_unit_stats(unit.player, unit.kind).attack > 0 {
                 census.fighters += 1;
             }
@@ -139,6 +148,14 @@ impl GameWorld {
                 .entry(chunk(tile))
                 .or_default()
                 .push((unit.player, tile, threat));
+        }
+        for (player, tiles) in idle {
+            let shut_in = self.shut_in(player, &tiles);
+            if self.vision.human_seats.contains(&player) {
+                census.people_villagers_shut_in += shut_in;
+            } else {
+                census.villagers_shut_in += shut_in;
+            }
         }
         census.waiting = waits.len() as u64;
         waits.sort_unstable();
