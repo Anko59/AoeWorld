@@ -79,7 +79,6 @@ impl GameWorld {
 
     /// Whether `at` lies inside any Steward domain, of any player. A vacant domain still
     /// counts: its villagers belong to a realm that merely has no Steward seated right now.
-    #[cfg(test)]
     fn inside_any_domain(&self, at: WorldPosition) -> bool {
         self.economy
             .steward_homes
@@ -100,17 +99,12 @@ impl GameWorld {
         offices.controlled.contains_key(&worker)
             || offices.transfers.contains_key(&worker)
             || offices.by_player.get(&player).is_some_and(|towns| {
-                let Some(cells) = &offices.town_cells else {
-                    return towns.keys().any(|&id| self.domain_holds(id, at));
-                };
-                let near = cells.get(&cell(at.tile_floor()));
-                let holds = near.is_some_and(|ids| {
-                    ids.iter()
-                        .any(|id| towns.contains_key(id) && self.domain_holds(*id, at))
-                });
-                #[cfg(test)]
-                assert_eq!(holds, towns.keys().any(|&id| self.domain_holds(id, at)));
-                holds
+                towns.keys().any(|id| {
+                    self.economy
+                        .steward_homes
+                        .get(id)
+                        .is_some_and(|home| home.contains(at))
+                })
             })
     }
 
@@ -128,7 +122,7 @@ impl GameWorld {
             || self.economy.stewards.controlled.contains_key(&worker)
             || self.economy.stewards.manual.contains(&worker)
             || self.economy.stewards.transfers.contains_key(&worker)
-            || self.in_a_mapped_domain(at)
+            || self.inside_any_domain(at)
         {
             return false;
         }

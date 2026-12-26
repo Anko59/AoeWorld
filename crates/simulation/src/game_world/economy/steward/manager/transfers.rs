@@ -37,6 +37,10 @@ impl Transfers {
         self.destination.contains_key(worker)
     }
 
+    pub(crate) fn is_empty(&self) -> bool {
+        self.destination.is_empty()
+    }
+
     pub(crate) fn len(&self) -> usize {
         self.destination.len()
     }
@@ -58,6 +62,13 @@ impl Transfers {
 
     /// Places reserved by workers already on their way.
     pub(crate) fn incoming(&self, dest: EntityId) -> usize {
-        self.arriving.get(&dest).map_or(0, IdList::len)
+        let n = self.arriving.get(&dest).map_or(0, IdList::len);
+        #[cfg(test)]
+        assert_eq!(
+            n,
+            self.destination.values().filter(|&&id| id == dest).count(),
+            "a transfer did not reserve exactly one place"
+        );
+        n
     }
 }

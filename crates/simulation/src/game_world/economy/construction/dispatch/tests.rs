@@ -230,3 +230,26 @@ fn overlapping_works_read_their_neighbourhood_once_even_in_a_large_realm() {
     assert_eq!(hired(&world, &both, plain, false), [near]);
     assert_eq!(hired(&world, &both, works, false), [near, edge]);
 }
+
+#[test]
+fn two_late_vacancies_each_read_their_own_neighbourhood() {
+    let dispatch = |prepared| {
+        let mut world = open_world();
+        let sites = [32, 192].map(|x| {
+            world.spawn_villager(OWNER, at(x - 4, 60)).unwrap();
+            house(&mut world, OWNER, x, 60)
+        });
+        let mut rosters = if prepared {
+            world.hiring_rosters(&sites)
+        } else {
+            BTreeMap::new()
+        };
+        let mut changed = Vec::new();
+        let hired =
+            sites.map(|site| world.dispatch_foundation(site, 1, 1, &mut rosters, &mut changed));
+        assert_eq!(world.route_metrics.crew_searches, 2);
+        assert_eq!(rosters.contains_key(&OWNER), prepared);
+        (hired, changed, world.canonical_hash())
+    };
+    assert_eq!(dispatch(false), dispatch(true));
+}

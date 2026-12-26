@@ -70,5 +70,41 @@ impl Frontier {
     }
 }
 
+/// Only during one poll, remember chunks in which the only component has
+/// already been expanded. Adjacent entrances still pop and pay their exact
+/// budget in heap order, but don't reread a graph to rediscover its label.
+/// Directly index an 8 by 8 neighbourhood. Aliases evict, never match.
+pub(super) struct Closed([Key; 64]);
+
+impl Default for Closed {
+    fn default() -> Self {
+        Self([(-1, -1); 64])
+    }
+}
+
+impl Closed {
+    fn slot((x, y): Key) -> usize {
+        ((y as usize & 7) << 3) | (x as usize & 7)
+    }
+
+    pub(super) fn contains(&self, key: Key) -> bool {
+        self.0[Self::slot(key)] == key
+    }
+
+    pub(super) fn remember(&mut self, key: Key, components: u16) {
+        if components == 1 {
+            self.0[Self::slot(key)] = key;
+        }
+    }
+}
+
+/// A reverse component stays settled even if it is rejected and the next
+/// nearest tile is tried. The forward and reverse searches settle separately.
+#[derive(Default)]
+pub(super) struct Settled {
+    pub(super) forward: Closed,
+    pub(super) reverse: Closed,
+}
+
 #[cfg(test)]
 mod tests;

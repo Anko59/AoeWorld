@@ -313,12 +313,13 @@ impl GameWorld {
     /// that movement stepped onto a new tile, join the domain owning it. The
     /// cost follows tile changes, never a scan of every changed unit.
     pub(in crate::game_world) fn steward_track_members(&mut self) {
-        let moved = std::mem::take(&mut self.economy.walking.moved);
         if self.economy.stewards.by_player.is_empty() {
-            // Without a domain there is nothing to join; activation sweeps.
+            // Without a domain there is nothing to join. Activation sweeps.
+            self.economy.walking.moved.clear();
             return;
         }
-        for &id in &moved {
+        let mut moved = std::mem::take(&mut self.economy.walking.moved);
+        for id in moved.drain(..) {
             let Some(&index) = self.lookup.get(&id) else {
                 continue;
             };
@@ -326,9 +327,6 @@ impl GameWorld {
             if u.hp == 0 || !matches!(u.kind, UnitKind::Villager | UnitKind::FishingShip) {
                 continue;
             }
-            let Some(domains) = self.economy.stewards.by_player.get(&u.player) else {
-                continue;
-            };
             // Applied during a census sweep too: a unit that steps past the
             // sweep's cursor is still placed by its own tile change.
             let tile = u.position.tile_floor();
@@ -341,14 +339,12 @@ impl GameWorld {
             {
                 continue;
             }
-            let owner = domains.keys().copied().find(|d| {
-                self.economy
-                    .steward_homes
-                    .get(d)
-                    .is_some_and(|h| h.owns_resident(u.kind, u.position))
-            });
-            self.steward_set_member(id, owner, Some(tile));
+            if self.economy.stewards.by_player.contains_key(&u.player) {
+                let owner = self.steward_residence(&u);
+                self.steward_set_member(id, owner, Some(tile));
+            }
         }
+        self.economy.walking.moved = moved;
     }
 }
 

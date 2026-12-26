@@ -124,6 +124,7 @@ impl GameWorld {
     }
 
     /// Every villager of the realm that is free to be hired.
+    #[cfg(test)]
     pub(super) fn hiring_roster(&self, player: PlayerId) -> Roster {
         let mut roster = Roster::default();
         for &id in self.economy.villagers.get(&player).into_iter().flatten() {
@@ -136,7 +137,7 @@ impl GameWorld {
 
     /// Read each spatial bucket in reach once. Overlapping sites share
     /// applicants. The final choice still sorts by tier, distance and id.
-    fn read_roster(&self, player: PlayerId, sites: &[(TileRect, bool)]) -> Roster {
+    pub(super) fn read_roster(&self, player: PlayerId, sites: &[(TileRect, bool)]) -> Roster {
         let mut chunks = BTreeMap::<ChunkCoord, Wanted>::new();
         for &(footprint, works) in sites {
             if works {

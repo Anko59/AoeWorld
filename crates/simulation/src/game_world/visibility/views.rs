@@ -147,6 +147,9 @@ impl GameWorld {
             }
         }
         let old = std::mem::replace(&mut self.vision.watched_views, watched);
+        let unchanged = old == self.vision.watched_views;
+        let mut uncovered = Vec::new();
+        let mut added = false;
         for index in 0..self.vision.watched_views.len() {
             let view = self.vision.watched_views[index];
             // A file can enter the watch margin on a stationary camera.
@@ -161,9 +164,10 @@ impl GameWorld {
                 continue;
             }
             self.deploy_view(area);
-            if old.contains(&view) {
+            if unchanged || old.contains(&view) {
                 continue;
             }
+            added = true;
             // What was watched already is awake: a camera that slides wakes
             // only the strips it uncovers.
             let mut fresh = vec![area];
@@ -173,11 +177,16 @@ impl GameWorld {
             for &strip in &fresh {
                 self.wake_formations_in_view(strip);
             }
-            self.wake_trips_in_view(&fresh);
+            uncovered.extend(fresh);
+        }
+        if added {
+            // The complete new set of cameras is already installed. Check
+            // each parked journey once even when several players pan.
+            self.wake_trips_in_view(&uncovered);
             self.reveal_commutes();
         }
         for view in old {
-            if self.vision.watched_views.contains(&view) {
+            if unchanged || self.vision.watched_views.contains(&view) {
                 continue;
             }
             let zoomed_out = views

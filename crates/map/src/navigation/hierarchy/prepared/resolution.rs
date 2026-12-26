@@ -5,7 +5,7 @@ use super::*;
 mod backward;
 #[path = "frontier/mod.rs"]
 mod frontier;
-use frontier::Frontier;
+use frontier::{Closed, Frontier, Settled};
 use std::collections::hash_map::Entry;
 
 pub(crate) const CHUNK_WORK: u32 = grid::CELLS as u32;
@@ -201,9 +201,9 @@ impl Resolution {
         cancelled: &dyn Fn() -> bool,
     ) -> Result<Option<ResolutionOutcome>> {
         let _span = generator.measure_navigation(crate::NavigationPhase::Components);
-        // Several entrances can lead to the same component. Pin the same
-        // collision view throughout this poll and look up its graph only once
-        // per chunk, including when a later heap entry proves redundant.
+        // Keep graph shortcuts local to the pinned collision view, without
+        // increasing the memory held by a pending route between ticks.
+        let mut settled = Settled::default();
         let atlas = Arc::clone(&self.atlas);
         let ground = Ground::new(generator, atlas.overlay(), cancelled);
         loop {
@@ -247,11 +247,11 @@ impl Resolution {
             {
                 self.add_chunk(key);
             }
-            self.step(&ground)?;
+            self.step(&ground, &mut settled)?;
         }
     }
 
-    fn step(&mut self, ground: &Ground<'_>) -> Result<()> {
+    fn step(&mut self, ground: &Ground<'_>, settled: &mut Settled) -> Result<()> {
         if self.phase == 0 {
             let key = chunk_of(self.origin);
             if !self.atlas.contains(key) {
@@ -271,7 +271,7 @@ impl Resolution {
         if self.phase == 1 {
             return self.geometric_step(ground);
         }
-        self.walk_component(ground)
+        self.walk_component(ground, settled)
     }
 
     fn geometric_step(&mut self, ground: &Ground<'_>) -> Result<()> {
@@ -329,7 +329,7 @@ impl Resolution {
         );
     }
 
-    fn component_step(&mut self, ground: &Ground<'_>) -> Result<()> {
+    fn component_step(&mut self, ground: &Ground<'_>, closed: &mut Closed) -> Result<()> {
         let Some((_, entry, parent)) = self.heap.pop_first() else {
             let result = TileCoord::new(self.best.2, self.best.1);
             self.outcome = Some(ResolutionOutcome::Destination(Some(result)));
@@ -337,6 +337,10 @@ impl Resolution {
         };
         let key = chunk_of(entry);
         if !self.atlas.contains(key) {
+            return Ok(());
+        }
+        if closed.contains(key) {
+            debug_assert!(self.parents.contains_key(&(key, 1)));
             return Ok(());
         }
         let chunk = ground.component_graph(key)?;
@@ -350,6 +354,7 @@ impl Resolution {
             return Ok(());
         };
         slot.insert(parent);
+        closed.remember(key, chunk.components());
         if self.reverse.next.contains_key(&component)
             || (inside(key, self.candidate) && chunk.label(grid::index(self.candidate)) == label)
         {

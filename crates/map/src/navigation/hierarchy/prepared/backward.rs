@@ -251,14 +251,18 @@ impl Resolution {
         }
     }
 
-    pub(super) fn walk_component(&mut self, ground: &Ground<'_>) -> Result<()> {
+    pub(super) fn walk_component(
+        &mut self,
+        ground: &Ground<'_>,
+        settled: &mut Settled,
+    ) -> Result<()> {
         if self.incoming_key().is_none() {
             self.reverse.turn = true;
-            return self.component_step(ground);
+            return self.component_step(ground, &mut settled.forward);
         }
         self.reverse.turn = false;
         if let Some((_, entry, next)) = self.reverse.frontier.pop_first() {
-            self.incoming_step(ground, entry, next)?;
+            self.incoming_step(ground, &mut settled.reverse, entry, next)?;
         }
         if self.reverse.frontier.is_empty() && self.outcome.is_none() {
             self.reverse
@@ -275,11 +279,19 @@ impl Resolution {
     fn incoming_step(
         &mut self,
         ground: &Ground<'_>,
+        closed: &mut Closed,
         entry: TileCoord,
         next: Option<Component>,
     ) -> Result<()> {
         let key = chunk_of(entry);
         if !self.atlas.contains(key) {
+            return Ok(());
+        }
+        if closed.contains(key) {
+            debug_assert!(
+                self.reverse.next.contains_key(&(key, 1))
+                    || self.reverse.rejected.contains(&(key, 1))
+            );
             return Ok(());
         }
         let chunk = ground.component_graph(key)?;
@@ -292,6 +304,7 @@ impl Resolution {
             return Ok(());
         };
         slot.insert(next);
+        closed.remember(key, chunk.components());
         if self.parents.contains_key(&component) {
             self.reverse.join = Some(component);
             self.outcome = Some(ResolutionOutcome::Destination(Some(self.candidate)));
