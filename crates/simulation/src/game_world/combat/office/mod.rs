@@ -20,7 +20,8 @@
 //! applies target changes and strikes in member ID order.
 use crate::GameWorld;
 use crate::game_world::IdMap;
-use aoe_core::{EntityId, TileCoord, TileRect};
+use crate::game_world::combat::tick::Goal;
+use aoe_core::{EntityId, TileCoord, TileRect, WorldPosition};
 use std::collections::BTreeMap;
 
 mod clash;
@@ -122,10 +123,9 @@ struct Member {
     from: u64,
     /// Ticks of weapon time banked toward its next blow.
     charge: u64,
-    /// How far from his place on the map, on the line to his enemy, he stands
-    /// once he has arrived: the walk he was charged, not his enemy's part. A
-    /// loaded game measures it afresh.
-    way: i64,
+    /// Where he stands once he has arrived beside his enemy. On the map he
+    /// stays where he entered the battle. A loaded game measures it afresh.
+    stands: WorldPosition,
 }
 
 /// The ticks over which the fighters of a battle that ends look for a new
@@ -297,10 +297,22 @@ impl GameWorld {
                 }
             }
         }
-        for &id in side.iter().chain(&other) {
-            if !self.combat.held.members.contains_key(&id) {
-                self.join_battle(battle, id, &strides);
-            }
+        let joining = side.iter().chain(&other).copied();
+        let joining: Vec<_> = joining.filter(|&id| !self.combat.held.holds(id)).collect();
+        for &id in &joining {
+            self.join_battle(battle, id, &strides);
+        }
+        // Whoever strikes a man busy with another may have measured his way
+        // before that man had his own.
+        let target = |id: &EntityId| self.combat.attackers.get(id).map(|a| a.target);
+        let again: Vec<_> = joining
+            .iter()
+            .filter_map(|id| Some((id, target(id)?, *self.lookup.get(id)?)))
+            .filter(|&(&id, enemy, _)| target(&enemy).is_some_and(|other| other != id))
+            .map(|(&id, enemy, index)| (id, self.approach(index, enemy, &strides).0))
+            .collect();
+        if let Some(entry) = self.combat.held.battles.get_mut(&battle) {
+            entry.members.extend(again);
         }
         true
     }
@@ -355,40 +367,26 @@ impl GameWorld {
                     let member = Member {
                         from: u64::MAX,
                         charge: 0,
-                        way: 0,
+                        stands: Goal::Building(footprint).centre(),
                     };
                     entry.members.insert(id, member);
                 }
             }
             return;
         };
-        let now = self.tick.0;
         let unit = self.units[index].state;
         let mut member = Member {
-            from: now,
+            from: self.tick.0,
             charge: 0,
-            way: 0,
+            stands: unit.position,
         };
         if let Some(attacker) = self.combat.attackers.get(&id).copied() {
             if self.units[index].order.is_some() || unit.moving || unit.planning {
                 self.stop_movement(index);
             }
-            let stats = self.unit_state_stats(&unit);
-            let (_, range) = self.native_attack_ranges(unit.player, &stats);
-            let distance = self
-                .attack_goal(attacker.target, unit.player)
-                .map_or(0, |goal| goal.distance_squared(unit.position).isqrt());
-            let (mine, theirs) = self.marched_closer(&unit, attacker.target, strides);
-            let left = (distance - mine - theirs).max(0);
-            let walk = self.closing_ticks(&unit, attacker.target, left, range);
-            if distance > range + i64::from(CONTACT_TILES * aoe_core::FIXED_SUBUNITS_PER_TILE) {
-                self.route_metrics.held_approaches += 1;
-            }
-            member.from = now + walk;
-            member.way = mine + self.own_way(&unit, attacker.target, left, range);
-            let period = self.strike_period(&unit);
-            let ready = self.weapon_ready_tick(index);
-            member.charge = period.saturating_sub(ready.saturating_sub(member.from));
+            let (joins, far) = self.approach(index, attacker.target, strides);
+            member = joins;
+            self.route_metrics.held_approaches += u64::from(far);
         }
         let held = &mut self.combat.held;
         held.members.insert(id, battle);
@@ -397,6 +395,44 @@ impl GameWorld {
             entry.bounds = union(entry.bounds, TileRect::from_xywh(tile.x, tile.y, 1, 1));
             entry.members.insert(id, member);
         }
+    }
+
+    /// When and where a fighter who joins a battle is beside `target`, and
+    /// whether that is more than a step away.
+    fn approach(
+        &self,
+        index: usize,
+        target: EntityId,
+        strides: &BTreeMap<EntityId, (i64, i64)>,
+    ) -> (Member, bool) {
+        let unit = self.units[index].state;
+        let stats = self.unit_state_stats(&unit);
+        let (_, range) = self.native_attack_ranges(unit.player, &stats);
+        let goal = self.attack_goal(target, unit.player);
+        let goal = goal.map(|goal| self.met(unit.id, target, goal));
+        let distance = goal.map_or(0, |goal| goal.distance_squared(unit.position).isqrt());
+        let (mine, theirs) = self.marched_closer(&unit, target, strides);
+        // Where a held man is counts what he has marched.
+        let theirs = if self.combat.held.holds(target) {
+            0
+        } else {
+            theirs
+        };
+        let left = (distance - mine - theirs).max(0);
+        let from = self.tick.0 + self.closing_ticks(&unit, target, left, range);
+        let own = mine + self.own_way(&unit, target, left, range);
+        let ready = self.weapon_ready_tick(index);
+        let member = Member {
+            from,
+            charge: self
+                .strike_period(&unit)
+                .saturating_sub(ready.saturating_sub(from)),
+            stands: goal.map_or(unit.position, |goal| {
+                members::towards(unit.position, goal.centre(), own)
+            }),
+        };
+        let step = i64::from(CONTACT_TILES * aoe_core::FIXED_SUBUNITS_PER_TILE);
+        (member, distance > range + step)
     }
 
     /// Returns a battle's members to detail combat where they stand, with the
