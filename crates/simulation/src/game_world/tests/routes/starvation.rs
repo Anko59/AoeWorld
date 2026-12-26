@@ -383,3 +383,55 @@ fn repeated_unreachable_moves_do_one_tile_search() {
         assert_eq!(world.route_metrics.searches_started, 1);
     }
 }
+
+/// The case `MAX_GROUP_ROUTE_RENEWALS` serves: a long way round to a near goal,
+/// and ground inside the search that changes on every tick for longer than a
+/// near wait. Each change restarts the search before its first leg.
+#[test]
+fn a_near_group_whose_search_is_restarted_every_tick_still_arrives() {
+    let config = WorldConfig::new(1_024, 1_024, Seed(0)).expect("config");
+    let mut world = GameWorld::new(config).expect("world");
+    // Rows across the whole map with one gap each, left and right in turn.
+    for (n, y) in (CY - RADIUS..CY).step_by(5).enumerate() {
+        let gap = if n % 2 == 0 { CX - 60 } else { CX + 60 };
+        for x in (0..1_024).filter(|x| !(gap..=gap + 3).contains(x)) {
+            world.economy.blocked_tiles.insert(TileCoord::new(x, y));
+        }
+    }
+    let start = TileCoord::new(CX - 3, CY - RADIUS - 3);
+    let units = (0..6)
+        .map(|n| {
+            world
+                .spawn_unit(PlayerId(3), tile_position(start.x + n, start.y))
+                .unwrap()
+        })
+        .collect::<Vec<_>>();
+    world
+        .issue_formation_move(
+            PlayerId(3),
+            &units,
+            aoe_core::Formation::Line,
+            tile_position(CX, CY),
+            false,
+            false,
+        )
+        .unwrap();
+    let changed = aoe_core::TileRect::from_xywh(start.x - 4, start.y - 2, 8, 1);
+    for _ in 0..NEAR_ANSWER_TICKS + 300 {
+        world.collision_closed(changed);
+        world.advance();
+    }
+    assert_eq!(world.route_metrics.attribution.group_wait_renewals, 1);
+    for _ in 0..12_000 {
+        world.advance();
+        if units.iter().all(|&id| !world.unit(id).unwrap().moving) {
+            break;
+        }
+    }
+    assert_eq!(world.route_metrics.expired, 0);
+    for id in units {
+        let at = world.unit(id).unwrap().position.tile_floor();
+        let away = (at.x - CX).abs().max((at.y - CY).abs());
+        assert!(away <= 8, "{id:?} stands at {at:?}");
+    }
+}

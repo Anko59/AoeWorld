@@ -370,7 +370,11 @@ pub(in super::super) fn focus_town_center(client: &mut Client, select: bool) {
 
 pub(super) fn can_form(kind: UnitKind) -> bool {
     !kind.is_naval()
-        && (can_choose_stance(kind) || matches!(kind, UnitKind::General | UnitKind::Monk))
+        && (can_choose_stance(kind)
+            || matches!(
+                kind,
+                UnitKind::General | UnitKind::Monk | UnitKind::Engineer
+            ))
 }
 
 pub(super) fn can_choose_stance(kind: UnitKind) -> bool {

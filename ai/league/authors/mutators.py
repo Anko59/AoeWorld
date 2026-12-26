@@ -157,7 +157,8 @@ class Mutator:
         )
         (self.dir / "BRIEF.md").write_text(self.prompt)
         self.started, self.waited, self.plays, self.checks = time.time(), 0.0, 0, 0
-        self.large, self.practice = 0, []  # games of 20 realms; what its games gave
+        self.large, self.named, self.practice = 0, 0, []  # games of 20 realms, against rivals it named; what its games gave
+        self.ran = {}  # the programs that went through a whole game, with that game
         store.write(self.dir / "job.json", {**job, "started_at": store.now()})
         self.out = open(self.dir / "agent.out", "wb")
         self.err = open(self.dir / "agent.err", "wb")
@@ -173,7 +174,7 @@ class Mutator:
         """A mutator that a crash or a shutdown ended: what it wrote is still in its directory."""
         self = cls.__new__(cls)
         self.job, self.dir, self.budget = info, store.WORK / info["id"], None
-        self.large, self.practice = 0, []
+        self.large, self.named, self.practice, self.ran = 0, 0, [], {}
         self.waited, self.plays, self.checks, self.early = 0.0, info.get("played", 0), info.get("checked", 0), True
         self.started = time.time() - info.get("seconds", 0)
         return self

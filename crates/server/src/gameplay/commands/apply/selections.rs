@@ -80,7 +80,10 @@ pub(super) fn move_selection(
                     UnitKind::Villager | UnitKind::Steward | UnitKind::Vassal
                 )
                 && (aoe_simulation::unit_combat(u.kind).attack > 0
-                    || matches!(u.kind, UnitKind::General | UnitKind::Monk))
+                    || matches!(
+                        u.kind,
+                        UnitKind::General | UnitKind::Monk | UnitKind::Engineer
+                    ))
         })
     });
     let mut group = None;

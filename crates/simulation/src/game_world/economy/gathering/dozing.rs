@@ -184,6 +184,7 @@ impl GameWorld {
     /// since the last loop (this tick's earlier phases, the last tick's later
     /// phases and the commands between ticks).
     pub(super) fn wake_before_gathering(&mut self, changed: &[EntityId]) {
+        let _span = self.part_span("gather_wake");
         if self.economy.gatherers.is_empty() {
             // No job can consume these events. Drain them before a later job
             // starts, without fetching every changed unit's contact position.

@@ -35,7 +35,7 @@ legs: an agent may run them, no hook does.
 origin/dev (`harness.sh program` prints it, building it if missing). Every worktree shares it, so a
 change to a game crate rebuilds nothing before these checks: each takes under a second plus its own
 work, instead of 40 to 55 seconds and 3 GB to rebuild the harness first. The judge itself is built
-once per change of dev's compiled inputs (26 builds in 4.4 days on this Mac: median 51 s, p90 74 s).
+at most once per change of dev's compiled inputs, and not at all when only the game changed (26 builds in 4.4 days on this Mac: median 51 s, p90 74 s).
 
 The pre-push hook checks ship evidence with the same judge as the light gates. Missing or
 rejected evidence still runs the light preflight. If the branch is behind origin/dev on the

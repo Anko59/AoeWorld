@@ -96,7 +96,7 @@ def result(league, row, rows, found):
         "chosen": f"The {len(ids)} best rated of the {row['chosen_from']} AIs that could play then; only games after that choice count.",
         "rule": f"It ends when one AI is the strongest with a chance of {SURE:.0%}, looked at after every {len(row['ais'])} games, which give each AI every start, once each map was played, or after "
                 f"{row['of_games']} games. Fitness: the conqueror of all has 1; at the time limit it is the square root of a realm's "
-                "share of the strength of all realms, 0 for one that is out. Ranges hold for all its AIs together 95 times in 100.",
+                f"share of the strength of all realms, or {games.LIVED:g} times the average of that over the whole game, if that is more, as for one that is out. Ranges hold for all its AIs together 95 times in 100.",
         "changes": row.get("changes", []),
         "all_starts": [
             {**line(n), "chance_first": round(found[n][0], 3), "own": mean(fits[n]), "today": mean(fits["reference"]),

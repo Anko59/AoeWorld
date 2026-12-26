@@ -39,6 +39,8 @@ pub struct RouteMetrics {
     /// Ship routes that turn round land on the way.
     pub(crate) ship_courses: u64,
     pub(crate) field_steps: u64,
+    /// Volleys shot by towers, Castles and Town Centers.
+    pub(crate) building_volleys: u64,
     pub(crate) outpost_rallies: u64,
     pub(crate) outpost_relays: u64,
     pub(crate) outpost_turns: u64,
@@ -105,6 +107,8 @@ pub struct RouteMetrics {
     /// found none, and the maps of all towns built to tell who stands outside.
     pub(crate) stray_searches: u64,
     pub(crate) stray_misses: u64,
+    /// Tiles those searches tried to walk to.
+    pub(crate) stray_tiles: u64,
     pub(crate) town_maps: u64,
     pub(crate) tree_hires: u64,
     pub(crate) wood_surveys: u64,
@@ -324,9 +328,27 @@ pub const COLUMN_SPANS: [&str; 6] = [
     "columns_see",
 ];
 
+/// Spans inside the gathering phase, timed in a headless game and never on a
+/// live server. `gather_step` holds the next two; `gather_return` also runs
+/// when an order sends a villager to deliver.
+pub const GATHER_SPANS: [&str; 7] = [
+    "gather_wake",
+    "gather_refine",
+    "gather_remote",
+    "gather_step",
+    "gather_failed",
+    "gather_return",
+    "gather_opened",
+];
+
 impl GameWorld {
     /// A planning span of the riding groups' steps in `advance_formations`.
     pub(crate) fn ride_span(&self, name: &'static str) -> Option<Box<dyn aoe_map::NavigationSpan>> {
+        self.part_span(name)
+    }
+
+    /// A span of one part of a phase (`COMBAT_SPANS`, `GATHER_SPANS`).
+    pub(crate) fn part_span(&self, name: &'static str) -> Option<Box<dyn aoe_map::NavigationSpan>> {
         self.planning_probe
             .as_ref()
             .and_then(|p| p.movement_span(name))

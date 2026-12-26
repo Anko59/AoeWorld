@@ -26,6 +26,10 @@ impl GameWorld {
         let Some(player) = self
             .building(farm)
             .filter(|b| b.kind == BuildingKind::Farm)
+            .filter(|_| {
+                self.unit(worker)
+                    .is_none_or(|u| u.kind != UnitKind::Engineer)
+            })
             .map(|b| b.player)
         else {
             return false;
@@ -141,6 +145,10 @@ impl GameWorld {
             let (player, kind, footprint) = completed[&building];
             let helpers = remaining.get_mut(&building).unwrap();
             *helpers -= 1;
+            if self.engineer_moves_on(builder, Some(kind), None) {
+                touched.push(builder);
+                continue;
+            }
             let farm = kind == BuildingKind::Farm;
             let own = farm && *helpers > 0 && self.has_own_trade(builder, building);
             // The villager its owner sent to lay this farm works it, not a

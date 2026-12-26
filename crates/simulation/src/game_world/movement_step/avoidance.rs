@@ -371,33 +371,35 @@ impl GameWorld {
         // independent traffic still has no corridor-only lateral refinement.
         let wide_escape =
             yield_back && (self.units[index].formation.is_some() || unit.attack_target.is_none());
-        let right = (-dy * side, dx * side);
-        for (x, y) in [
-            (dx + right.0, dy + right.1),
-            right,
-            (dx - right.0, dy - right.1),
-            (-right.0, -right.1),
-            if yield_back {
-                (-dx + right.0, -dy + right.1)
-            } else {
-                (0, 0)
-            },
-            if wide_escape {
-                (-dx + 2 * right.0, -dy + 2 * right.1)
-            } else {
-                (0, 0)
-            },
-            if wide_escape {
-                (-dx - 2 * right.0, -dy - 2 * right.1)
-            } else {
-                (0, 0)
-            },
-            if yield_back { (-dx, -dy) } else { (0, 0) },
+        let (rx, ry) = (-dy * side, dx * side);
+        // A quarter turn keeps the length, so the eight steps have three
+        // lengths between them. Zero marks a step that is not tried.
+        let length = |x, y| i64::from(crate::game_path::segment_length(x, y));
+        let straight = length(dx, dy);
+        let diagonal = length(dx + rx, dy + ry);
+        let wide = if wide_escape {
+            length(2 * rx - dx, 2 * ry - dy)
+        } else {
+            0
+        };
+        let (back, slant) = if yield_back {
+            (straight, diagonal)
+        } else {
+            (0, 0)
+        };
+        for (x, y, length) in [
+            (dx + rx, dy + ry, diagonal),
+            (rx, ry, straight),
+            (dx - rx, dy - ry, diagonal),
+            (-rx, -ry, straight),
+            (rx - dx, ry - dy, slant),
+            (2 * rx - dx, 2 * ry - dy, wide),
+            (-dx - 2 * rx, -dy - 2 * ry, wide),
+            (-dx, -dy, back),
         ] {
-            if x == 0 && y == 0 {
+            if length == 0 || (x == 0 && y == 0) {
                 continue;
             }
-            let length = crate::game_path::segment_length(x, y) as i64;
             let next = WorldPosition::new(
                 from.x + (x * budget / length) as i32,
                 from.y + (y * budget / length) as i32,

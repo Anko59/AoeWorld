@@ -51,6 +51,7 @@ impl BuildingKind {
                 || matches!(
                     unit,
                     UnitKind::Villager
+                        | UnitKind::Engineer
                         | UnitKind::Steward
                         | UnitKind::Governor
                         | UnitKind::Militia
@@ -242,6 +243,7 @@ impl GameWorld {
     }
 
     pub(crate) fn advance_garrisons(&mut self, changed: &mut Vec<EntityId>) {
+        let _span = self.part_span("combat_garrisons");
         let orders: Vec<_> = self
             .economy
             .garrison_orders

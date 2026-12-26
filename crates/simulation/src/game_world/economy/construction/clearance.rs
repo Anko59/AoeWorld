@@ -93,7 +93,8 @@ impl GameWorld {
                 if let Some(&index) = self.lookup.get(&builder) {
                     self.stop_movement(index);
                 }
-                if !self.next_queued_build(builder)
+                if !self.engineer_moves_on(builder, None, Some(id))
+                    && !self.next_queued_build(builder)
                     && !self.continue_foundation(builder, None, Some(id))
                 {
                     if self.economy.dispatch.lent.contains_key(&builder)

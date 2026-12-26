@@ -75,6 +75,7 @@ impl GameWorld {
         sink: &mut impl FnMut(&PreparedResourceDepletion<'_>) -> bool,
         changed: &mut Vec<EntityId>,
     ) -> bool {
+        let _span = self.part_span("gather_remote");
         if self.vision.human_seats.is_empty() || self.economy.no_sleep || self.economy.no_trips {
             return false;
         }
