@@ -3,11 +3,11 @@ use super::*;
 use crate::terrain::relief::Cover;
 
 impl<const N: usize, const W: usize> Memo<'_, N, W> {
-    pub(super) fn cancelled(&self) -> &dyn Fn() -> bool {
+    pub(in super::super) fn cancelled(&self) -> &dyn Fn() -> bool {
         self.cancelled
     }
     /// Snow or bare rock on a tile, whose shape of land takes eight heights.
-    pub(super) fn cover(
+    pub(in super::super) fn cover(
         &self,
         position: TileCoord,
         base: Tile,

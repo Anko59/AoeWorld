@@ -1,7 +1,9 @@
 //! A high range sampled every twelve tiles, as in the 1,000:1 world.
 //! It fits in one physical level, even though its slopes change direction.
 use super::*;
-use crate::{CompactChunk, MapRequest, MovementOutcome, WHOLE_WORLD_SIDE_METERS, find_path};
+use crate::{
+    CompactChunk, DecorationFamily, MapRequest, MovementOutcome, WHOLE_WORLD_SIDE_METERS, find_path,
+};
 use std::collections::BTreeMap;
 
 fn high_country() -> MapChunkGenerator {
@@ -24,6 +26,14 @@ fn crests_and_cliff_faces_leave_the_same_routes_and_town_sites() {
         requested_side_meters: WHOLE_WORLD_SIDE_METERS,
         ..MapRequest::default()
     };
+    let mountains: Vec<TileCoord> = (0..36)
+        .flat_map(|at| {
+            let chunk = world.landscape_chunk_with_cancel(at % 6, at / 6, &|| false);
+            chunk.unwrap().decorations
+        })
+        .filter(|d| d.family == DecorationFamily::Mountain)
+        .map(|d| d.tile)
+        .collect();
     for y in 1..4 {
         for x in 1..4 {
             let plain = region.landscape_chunk_with_cancel(x, y, &|| false).unwrap();
@@ -40,7 +50,16 @@ fn crests_and_cliff_faces_leave_the_same_routes_and_town_sites() {
                 assert_eq!(before.game_height_level, after.game_height_level);
                 // Only a mountain on its summit blocks more than the region does.
                 blocked += i32::from(before.passable && !after.passable);
-                assert!(before.passable || !after.passable);
+                // Only the loose rocks a mountain gathered are gone.
+                let at = tile.tile;
+                assert!(
+                    before.passable
+                        || !after.passable
+                        || mountains
+                            .iter()
+                            .any(|m| (m.x - at.x).abs().max((m.y - at.y).abs()) <= 11),
+                    "{at:?} opened far from every mountain"
+                );
                 assert_eq!(before.water, after.water);
                 assert_eq!(
                     before.geographic_height_centimeters,
