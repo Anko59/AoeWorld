@@ -13,8 +13,12 @@ pub(in super::super) fn values(client: &Client, scale: f64) -> Vec<f64> {
     super::rally::present(client);
     let owner = owner(client);
     let mut palette = [None; 256];
-    let mut values =
-        Vec::with_capacity(9 + 5 * (client.units.len() + client.village.buildings.len()));
+    let buildings = if minimap_wants_buildings() {
+        client.village.buildings.as_slice()
+    } else {
+        &[]
+    };
+    let mut values = Vec::with_capacity(9 + 5 * (client.units.len() + buildings.len()));
     values.resize(9, 0.0);
     values[0] = f64::from(u8::from(
         client
@@ -73,11 +77,6 @@ pub(in super::super) fn values(client: &Client, scale: f64) -> Vec<f64> {
             );
         }
     }
-    let buildings = if minimap_wants_buildings() {
-        client.village.buildings.as_slice()
-    } else {
-        &[]
-    };
     for b in buildings {
         values[6] += 1.0;
         // The building bit, with the same local ownership bit as a unit's.
@@ -95,6 +94,7 @@ pub(in super::super) fn values(client: &Client, scale: f64) -> Vec<f64> {
 
     // Strategic actors update at HUD cadence. Never build a detailed picking
     // scene for a distant overview.
+    let charted = resources_charted();
     if crate::playground::game::strategic::active(client) {
         // The overview draws live resource markers from the same bounded set
         // of resident chunks as the detailed view. Starting nodes go first,
@@ -105,7 +105,8 @@ pub(in super::super) fn values(client: &Client, scale: f64) -> Vec<f64> {
             .values()
             .flat_map(|chunk| chunk.resources().map(|(node, _)| *node));
         for node in client.resources.starting_nodes().chain(natural) {
-            if client.fog.state([node.tile.x, node.tile.y]) == 0
+            if !needs_marker(&node, charted)
+                || client.fog.state([node.tile.x, node.tile.y]) == 0
                 || !client.resources.visible(node.id)
                 || !sent.insert(node.id)
             {
@@ -281,7 +282,7 @@ pub(in super::super) fn values(client: &Client, scale: f64) -> Vec<f64> {
             values[5] = p.y * scale;
             values[8] = (aoe_core::ISO_TILE_WIDTH * client.camera.zoom * scale).max(10.0);
         }
-        if visible {
+        if visible && needs_marker(node, charted) {
             values[7] += 1.0;
             resource_marker(&mut values, *node);
         }
@@ -392,6 +393,13 @@ fn marker(values: &mut Vec<f64>, kind: f64, position: [f64; 2]) {
     values.extend_from_slice(&[kind, position[0], position[1]]);
 }
 
+/// The minimap draws every kind except wood. Once the map chart supplies
+/// natural trees, only match-placed trees still need a discovery record.
+/// Depletion travels separately, including for trees on the chart.
+pub(super) fn needs_marker(node: &aoe_map::ResourceNode, charted: bool) -> bool {
+    !charted || node.kind != aoe_map::ResourceKind::Wood || node.id & (1 << 37) != 0
+}
+
 pub(super) fn resource_marker(values: &mut Vec<f64>, node: aoe_map::ResourceNode) {
     marker(
         values,
@@ -427,10 +435,12 @@ fn actor_marker(
 }
 
 #[wasm_bindgen::prelude::wasm_bindgen(
-    inline_js = "export function minimap_update(values) { window.aoeNavigation?.minimap?.(values); }
+    inline_js = "export function resources_charted() { return window.aoeNavigation?.strategic?.charted?.() ?? false; }
+export function minimap_update(values) { window.aoeNavigation?.minimap?.(values); }
 export function minimap_wants_buildings() { return window.aoeNavigation?.wantsBuildings?.() ?? true; }"
 )]
 extern "C" {
+    fn resources_charted() -> bool;
     /// Whether the minimap is zoomed in far enough to mark each building from
     /// the actor stream. Nothing else reads them there.
     fn minimap_wants_buildings() -> bool;

@@ -108,3 +108,42 @@ test("a hidden page works off the changes of resources instead of keeping them",
   expect(sizes[0]).toBeLessThan(6000);
   expect(sizes[1]).toBe(5999);
 });
+
+test("repeated HUD lists cost one pass while drawing falls behind", async ({
+  page,
+}) => {
+  await page.goto("/diagnostics.html");
+  const result = await page.evaluate(async () => {
+    const module = "/navigation/landscape/resources.js";
+    const { initResources } = await import(module);
+    // Hold the frame clock, then allow one 1,024-node step per frame.
+    const frames: FrameRequestCallback[] = [];
+    window.requestAnimationFrame = (run) => frames.push(run);
+    let time = 0;
+    performance.now = () => (time += 10);
+    const resources = initResources({ disabled: true, revision: 0 });
+    resources.world(1024, 1024);
+    const nodes = new Float64Array(12_000 * 5);
+    for (let n = 0; n < nodes.length / 5; n++) {
+      const x = n % 1000;
+      const y = Math.floor(n / 1000);
+      nodes.set([1, x + 0.5, y + 0.5, (x << 1) | (y << 19), 0], n * 5);
+    }
+    for (let n = 0; n < 20; n++) resources.add(nodes);
+    // Deplete a tree still in the queue, then discover a placed mine on
+    // that same tile. Neither may be lost when WASM reuses its memory.
+    const mine = new Float64Array([2, 0.5, 10.5, 10 << 19, 32]);
+    resources.remove([10 << 19, 0], false, false);
+    resources.add(mine);
+    nodes.fill(0);
+    mine.fill(0);
+    for (let n = 0; n < 10; n++) frames.shift()?.(time);
+    const total = (kind: number) =>
+      (resources.items(1) as { side: number; count: number }[]).reduce(
+        (sum, cell) => sum + (cell.side === kind ? cell.count : 0),
+        0,
+      );
+    return { waiting: frames.length, trees: total(1), gold: total(2) };
+  });
+  expect(result).toEqual({ waiting: 0, trees: 11_999, gold: 1 });
+});
