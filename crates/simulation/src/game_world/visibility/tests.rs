@@ -110,7 +110,8 @@ fn repeated_haunt_replaces_its_footprint_without_duplicate_or_stale_tile_entries
     assert!(vision.ghost_tiles.values().all(|ids| ids == &[id]));
 
     let new = TileRect::from_xywh(100, 100, 4, 4);
-    vision.remembered.get_mut(&id).unwrap().footprint = new;
+    let seen = vision.remembered.get_mut(&id).unwrap();
+    std::sync::Arc::make_mut(seen).footprint = new;
     vision.haunt(id, new);
     assert_eq!(vision.ghost_sites[&id], new);
     assert!(vision.remembered.contains_key(&id));
