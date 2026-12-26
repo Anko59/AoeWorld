@@ -7,7 +7,7 @@
 //! is marked in its own comment and does not widen the range of the next one; once merged, it
 //! comes back as the merge base of others.
 use super::super::BoxError;
-use crate::{perf_comment::blocks::GAME_END, site::game::RESIZED};
+use crate::{game_score::stages::RESIZED, perf_comment::blocks::GAME_END};
 use serde_json::Value;
 use std::{fmt::Write as _, path::Path};
 
