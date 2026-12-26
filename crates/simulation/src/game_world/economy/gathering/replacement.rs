@@ -86,7 +86,7 @@ impl GameWorld {
     ) -> bool {
         // A refused click can redirect to a nearby alternative where the
         // worker already stands. A distant, unreachable click leaves its job.
-        let nearby = !self.walking_resource_reachable(id, task.tile);
+        let nearby = self.walking_resource_refused(id, task.tile);
         self.replacement_resource_in(id, task, false, task.tile, nearby)
     }
 
@@ -217,7 +217,7 @@ impl GameWorld {
         }
         let mut choices = candidates
             .into_iter()
-            .filter(|node| self.walking_resource_reachable(id, node.tile))
+            .filter(|node| self.walking_resource_in_place_of(id, center, node.tile))
             // A blocked worker asks again every few seconds: it looks at eight.
             .take(if direct { 8 } else { usize::MAX })
             .filter_map(|node| {
