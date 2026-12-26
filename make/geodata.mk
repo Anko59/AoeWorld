@@ -106,7 +106,7 @@ benchmark-nightly-fetch: orchestrator-tools
 benchmark-nightly-summary: orchestrator-tools
 	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) -e GITHUB_STEP_SUMMARY $(GITHUB_SUMMARY_MOUNT) $(ROOT_MOUNTS) -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness -- benchmark-nightly-summary
 
-# Freeze or fetch the private reference, replay it, then report the scheduled result.
+# Freeze or fetch a private frozen late game, replay it, then report the scheduled result.
 .PHONY: benchmark-reference-data benchmark-reference benchmark-reference-post
 BENCHMARK_REFERENCE_RUN = $(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) -w $(ROOT)
 

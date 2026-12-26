@@ -16,7 +16,7 @@ const REGION_PROOF_NODES: u32 = 64;
 /// search actually failed. Routine nearby and successful orders use 64.
 const REFUSAL_PROOF_NODES: u32 = 256;
 
-struct Ground<'a> {
+pub(super) struct Ground<'a> {
     world: &'a GameWorld,
     terrain: Option<MapRegionGround<'a>>,
 }
@@ -171,7 +171,7 @@ impl GameWorld {
         }
     }
 
-    fn with_regions<R>(
+    pub(super) fn with_regions<R>(
         &self,
         bucket: LandBucket,
         read: impl FnOnce(&mut Regions, &Ground<'_>) -> R,

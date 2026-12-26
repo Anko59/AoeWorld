@@ -369,8 +369,13 @@ impl GameWorld {
             self.leave_site(builder, site);
             return;
         };
+        let farm = kind == BuildingKind::Farm;
+        let own = farm && self.has_own_trade(builder, site);
+        let abroad = self.builds_abroad(builder, farm.then_some(footprint));
         if !self.continue_foundation(builder, Some(kind), None) {
             self.after_building(builder, player, site, kind, footprint);
+        } else if !own && !abroad {
+            self.remember_trade(builder, site, kind);
         }
         self.rest_after_building(builder);
     }

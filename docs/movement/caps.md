@@ -27,7 +27,7 @@ assignment and is marked *(assigned)*.
 | 10 | Idle acquisitions | 128 per tick | `combat/acquisition.rs:7,132` | world, per tick | 6 |
 | 10 | Target inspections | 16,384 per tick, shared with towers (half for acquisition, 3/4 stop, 2,048 reserved for towers) | `combat/targeting.rs:9,11,91,151`, `acquisition.rs:32,135,197`, `towers.rs:116` | world, per tick | 6 |
 | 11 | Formation looks | 16 engagements and 128 members per look; looks every 4 ticks; 256 candidates, 2,048 inspections, 128 per bucket, 1,024 building tiles | `formation/combat.rs:5-19`, used `:65-68,166-220` | world, per tick | 6 |
-| 12 | Scouting | 8 jobs per tick, 16 active searches (and 64 refused tiles per job) | `economy/scouting/mod.rs:14,15,152-159,196` | world, per tick | 4 *(assigned: the searches become L2)* |
+| 12 | Scouting | Removed (#2847): no count; each scout searches on its own turn every tick, over map regions | was `economy/scouting/mod.rs` | was world, per tick | Done |
 | 13 | Generals | Admission cap removed. One decision every 10 ticks per General | `economy/general/mod.rs` | Per General, staggered by seat | Done |
 | 14 | Server commands: per tick | 32 per tick match-wide | `server/src/gameplay/tick.rs:114,127` | world, per tick | 4 |
 | 14 | Server commands: queues | 64 pending per connection, 1,024 global (scaled by seats), 256 per AI, 4,096 unacked | `protocol/src/gameplay.rs:42,45`, `server/src/gameplay/commands.rs:13`, `commands/queue.rs:25-49`, `deliver.rs:84` | capacity | 4 |

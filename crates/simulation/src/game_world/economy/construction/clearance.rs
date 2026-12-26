@@ -53,7 +53,27 @@ impl GameWorld {
         self.foundation_blocker(id, true)
     }
 
+    /// A foreign unit stands on the site, and is not on its way across it.
+    pub(in super::super) fn foreign_unit_stays_on(&self, id: EntityId) -> bool {
+        self.foundation_blocked_by(id, |owner, u| {
+            !self.yields_foundation(owner, u.player)
+                && !u.moving
+                && self.movement_order(u.id).is_none()
+        })
+    }
+
     pub(in super::super) fn foundation_blocker(&self, id: EntityId, foreign_only: bool) -> bool {
+        self.foundation_blocked_by(id, |owner, u| {
+            !foreign_only || !self.yields_foundation(owner, u.player)
+        })
+    }
+
+    /// Whether a unit that `counts`, given the owner of the site, is on it.
+    fn foundation_blocked_by(
+        &self,
+        id: EntityId,
+        counts: impl Fn(aoe_core::PlayerId, &crate::GameUnit) -> bool,
+    ) -> bool {
         let Some(b) = self.economy.buildings.get(&id).filter(|b| !b.is_complete()) else {
             return false;
         };
@@ -70,7 +90,7 @@ impl GameWorld {
                 .census_any(around.min, max, naval, |unit_id, _| {
                     self.unit(unit_id).is_some_and(|u| {
                         u.hp > 0
-                            && (!foreign_only || !self.yields_foundation(b.player, u.player))
+                            && counts(b.player, &u)
                             && overlaps(rect, &u)
                             && !self.embarked(u.id)
                             && self.economy.builders.get(&u.id).is_none_or(|job| {
