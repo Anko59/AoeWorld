@@ -107,7 +107,7 @@ impl GameWorld {
             .is_some_and(|growth| {
                 let hz = u64::from(self.config.tick_hz);
                 let threshold = hz * CREDITS_PER_FOOD_PER_HZ;
-                let ready = growth.ready_credits(self.tick.0, left, threshold);
+                let ready = growth.ready_credits(self.tick.0, left, visit_store(0), threshold);
                 u64::from(left) * threshold <= ready + growth.rate * hz * seconds
             })
     }
