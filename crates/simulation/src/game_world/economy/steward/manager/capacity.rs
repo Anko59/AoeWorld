@@ -127,6 +127,21 @@ impl GameWorld {
         })
     }
 
+    /// Whether a Steward of `player` keeps `target` for a villager it lent out.
+    pub(in crate::game_world) fn steward_holds_job_at(
+        &self,
+        player: PlayerId,
+        target: crate::game_world::economy::gathering::WorkTarget,
+    ) -> bool {
+        let towns = self.economy.stewards.by_player.get(&player);
+        towns.is_some_and(|towns| {
+            towns
+                .keys()
+                .filter_map(|id| self.economy.steward_homes.get(id))
+                .any(|home| home.held_jobs.values().any(|job| job.target == target))
+        })
+    }
+
     /// Idle residents a full roster can never take on: they stand in the
     /// domain without a manager until a place opens elsewhere. One its owner
     /// stopped or sent there stays.
