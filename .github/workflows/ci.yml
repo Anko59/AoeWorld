@@ -2,10 +2,8 @@ name: AoeWorld validation
 
 on:
   # Every base: a stacked pull request (docs/shipping.md) needs the same jobs.
-  pull_request:
-    branches: ['**']
-  push:
-    branches: [dev, main]
+  pull_request: { branches: ['**'] }
+  push: { branches: [dev, main] }
   workflow_dispatch:
   # The daily full run has a separate concurrency group so a push cannot cancel it.
   schedule:
