@@ -17,8 +17,11 @@ use goals::Goals;
 /// Regions a search reads before it goes on with the next tick. A choice beside
 /// the dark reads about five; each scout searches on its own time.
 const REGIONS_PER_TURN: u32 = 32;
-/// The next goal is chosen this near to the last.
-const ARRIVED_TILES: i32 = 2;
+/// The next goal is chosen this near to the last: later than that a scout
+/// would stand, earlier it chooses anew after every tile.
+const ARRIVED_TILES: i32 = 1;
+/// Goals this near to one that failed are left alone too.
+const REFUSED_TILES: i32 = 2;
 /// Farther off than this a scout does not see its goal itself: when it is no
 /// longer beside the dark, somebody else was there.
 const OWN_SIGHT_TILES: i32 = 16;
@@ -405,7 +408,7 @@ impl AutoScout {
             list.iter()
                 .any(|&(at, until)| until > now && near(at, tile) <= round)
         };
-        within(&self.refused, ARRIVED_TILES) || within(&self.dangers, DANGER_ROUND)
+        within(&self.refused, REFUSED_TILES) || within(&self.dangers, DANGER_ROUND)
     }
 
     pub(super) fn update_hash(&self, hash: &mut blake3::Hasher) {

@@ -1,6 +1,7 @@
 //! Every way a scout used to stop or to ride to and fro (#2847).
+use super::super::goal::{DANGER_ROUND, turn};
 use super::super::goals::{APART_TILES, Goals};
-use super::super::{ARRIVED_TILES, goal::DANGER_ROUND, near};
+use super::super::{REFUSED_TILES, near};
 use super::{at, world};
 use crate::{GameWorld, UnitKind, UnitTask};
 use aoe_core::{EntityId, PlayerId, Seed, TileCoord, WorldConfig};
@@ -83,7 +84,7 @@ fn a_ride_that_ended_early_is_not_asked_for_again() {
     w.advance();
     let second = goal(&w, id);
     assert!(
-        near(first, second) > ARRIVED_TILES,
+        near(first, second) > REFUSED_TILES,
         "{first:?}, then {second:?}"
     );
     assert_eq!(w.route_metrics.scout_failures, 1);
@@ -140,8 +141,21 @@ fn a_wide_border_comes_before_a_crumb_left_behind() {
     w.issue_auto_scout(ME, id, true).unwrap();
     w.advance();
     let goal = goal(&w, id);
-    assert!(near(goal, crumb[0]) > ARRIVED_TILES, "rides to the crumb");
+    assert!(near(goal, crumb[0]) > REFUSED_TILES, "rides to the crumb");
     assert!(near(goal, HOME) >= 23, "{goal:?}");
+}
+
+#[test]
+fn a_goal_counts_for_more_the_farther_a_scout_must_turn() {
+    let east = (10, 0);
+    let back = turn(east, (-7, 0));
+    assert_eq!(turn(east, (3, 0)), 0);
+    assert_eq!(turn(east, (0, 5)) * 2, back);
+    assert_eq!(turn(east, (0, -5)), turn(east, (0, 5)));
+    assert!(turn(east, (4, 4)) < turn(east, (0, 5)));
+    assert!(turn(east, (-4, 4)) > turn(east, (0, 5)));
+    // How far off the goal is does not matter, only the way it lies.
+    assert_eq!(turn(east, (-9_000, 0)), back);
 }
 
 #[test]
