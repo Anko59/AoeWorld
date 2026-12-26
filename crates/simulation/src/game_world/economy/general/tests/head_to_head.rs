@@ -7,6 +7,32 @@ fn at(x: i32, y: i32) -> WorldPosition {
 }
 
 #[test]
+fn an_unseen_enemy_chunk_needs_no_unit_reads_until_sight_reaches_it() {
+    let mut w = GameWorld::new(WorldConfig::new(128, 128, Seed(41)).unwrap()).unwrap();
+    let p = PlayerId(0);
+    let general = w.spawn_kind(p, UnitKind::General, at(40, 40)).unwrap();
+    let foe = w
+        .spawn_kind(PlayerId(1), UnitKind::Militia, at(65, 40))
+        .unwrap();
+    let chunk = aoe_core::ChunkCoord { x: 2, y: 1 };
+    assert!(!w.vision.sees_chunk(p, chunk));
+    let (_, scan, unseen) = w.general_survey(general).unwrap();
+    assert_eq!(unseen.units, 0);
+
+    let observer = w.spawn_kind(p, UnitKind::Militia, at(64, 40)).unwrap();
+    assert!(w.vision.sees_chunk(p, chunk));
+    assert!(w.unit_visible_to(p, foe));
+    let (_, seen_scan, seen) = w.general_survey(general).unwrap();
+    assert_eq!(scan, seen_scan);
+    assert!(seen.units > 0);
+    w.remove_unit(observer);
+    assert!(!w.vision.sees_chunk(p, chunk));
+    assert_eq!(w.general_survey(general).unwrap().2.units, 0);
+    w.set_fog_disabled(true);
+    assert!(w.vision.sees_chunk(p, aoe_core::ChunkCoord { x: 3, y: 3 }));
+}
+
+#[test]
 fn general_survey_only_sees_a_revealed_enemy_spy() {
     let mut w = GameWorld::new(WorldConfig::new(128, 128, Seed(2133)).unwrap()).unwrap();
     let general = w

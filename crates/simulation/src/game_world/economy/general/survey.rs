@@ -78,7 +78,10 @@ impl GameWorld {
             };
             let bucket = self.chunks.get(&key).map_or(&[][..], Vec::as_slice);
             // Advance the same slice even when its owners rule it out.
-            if offset < bucket.len() && !self.chunks.presence.players(key).any(hostile) {
+            if offset < bucket.len()
+                && (!self.chunks.presence.players(key).any(hostile)
+                    || !self.vision.sees_chunk(u.player, key))
+            {
                 let skipped = (bucket.len() - offset).min(1024 - visits);
                 visits += skipped;
                 offset += skipped;

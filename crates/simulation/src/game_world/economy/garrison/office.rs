@@ -218,6 +218,7 @@ impl GameWorld {
             }
             chunks
                 .into_iter()
+                .filter(|&chunk| world.vision.sees_chunk(*player, chunk))
                 .map(|chunk| (*player, chunk))
                 .collect::<Vec<_>>()
         });
