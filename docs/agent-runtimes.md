@@ -101,8 +101,8 @@ directory (`aoe-agent-hook/`, shared by worktrees, never committed). The judge
 is built from `refs/remotes/origin/dev`, so a branch cannot change the rules that
 judge it. The binary is keyed by what it is compiled from at that commit
 (`crates/`, `gates/`, `fuzz/`, the root Cargo files and the toolchain file), so
-a `dev` commit that changes any of them triggers one rebuild and any other
-commit reuses the judge. On a Mac with
+a `dev` commit that changes any of them has a judge of its own, built when it is
+needed (below), and any other commit reuses the judge. On a Mac with
 `AOE_NATIVE_SHIP=1` the ship commands, never the hooks, run a judge the Mac compiles
 from the same commit and keeps apart
 ([local development](local-development.md#shipping-from-the-mac-itself)). While `origin/dev` has no
@@ -118,8 +118,18 @@ behind `dev` use ([local gates](local-gates.md)), removes `target/*/incremental`
 while another session builds. The source export remains for inspection and is
 replaced on the next build.
 
-The first build takes a few minutes. If it fails (Docker down), PreToolUse fails
-closed: every shell and edit call is refused until a person runs
+Hooks and light gates take any kept judge with the rules of `origin/dev`
+(`crates/harness`, `gates`, `make`, the launcher), so a commit that only changes
+the game compiles nothing for them; `exec` commands and `check-fixtures`, whose
+loaders are the game's, want the judge of that very commit. When one has to be built, one crate at a time, the call does so only in
+a calm moment. The newest kept judge stands in while the owner plays (a file
+`~/.config/aoeworld/quiet`, or the one `AOE_QUIET_FILE` names, contains `OWNER-IS-PLAYING`), less than 5000 MB of
+memory are free, another call is building, or a build failed within the last 30
+minutes. It is linked under the missing judge's name, where checkouts with an
+older launcher find it. `harness.sh build` always builds.
+
+The first build takes a few minutes. If it fails (Docker down) and no judge is
+kept, PreToolUse fails closed: every shell and edit call is refused until a person runs
 `.agents/hooks/harness.sh build` in a terminal. Other events only report.
 
 ## Events

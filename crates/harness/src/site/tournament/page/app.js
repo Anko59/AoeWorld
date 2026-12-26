@@ -64,7 +64,11 @@ function tabs(current) {
 function draw() {
   document.getElementById('live').replaceChildren(...live());
   const { name, id } = route();
-  document.getElementById('tabs').replaceChildren(...tabs(name));
+  const strip = document.getElementById('tabs');
+  strip.replaceChildren(...tabs(name));
+  // On a phone the open tab may stand past the edge.
+  const open = strip.querySelector('[aria-current]');
+  if (open) strip.scrollLeft += open.getBoundingClientRect().left - strip.getBoundingClientRect().left;
   if (!data) {
     if (failed)
       view.replaceChildren(empty('The results could not be loaded. This page tries again every two minutes.'));
@@ -88,6 +92,7 @@ async function load() {
       // The page and the publisher are updated apart: a list the file lacks is an empty one.
       data.status = { ...LISTS, ...data.status };
       data.finals ??= [];
+      data.best_of_level ??= [];
       text = next;
       // A film being watched is not torn down by news: the next change of view shows it.
       const watching = [...document.querySelectorAll('video')].some((video) => !video.paused);

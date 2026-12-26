@@ -9,6 +9,7 @@ mod strays;
 mod transfer;
 mod transfers;
 
+pub(crate) use strays::IdleClock;
 pub(crate) use transfers::Transfers;
 
 use super::{Errand, StewardStatus, StewardWait, StewardWork, rules::Budget, snapshot::Snapshot};

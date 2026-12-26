@@ -169,6 +169,7 @@ fn passed(site: &Site) -> Vec<Point> {
             _ => {}
         }
     }
+    super::whole_days(&mut days, &site.generated_at);
     days.into_iter()
         .filter(|(_, (good, bad))| good + bad > 0.0)
         .map(|(day, (good, bad))| Point {

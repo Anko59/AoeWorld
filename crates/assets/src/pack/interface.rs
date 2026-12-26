@@ -51,6 +51,7 @@ fn arts(catalog: &mut Interface) -> impl Iterator<Item = &mut Art> {
         .chain(catalog.commands.values_mut())
         .chain(catalog.resources.values_mut())
         .chain(catalog.panels.values_mut())
+        .chain(catalog.cursors.values_mut().map(|cursor| &mut cursor.art))
 }
 
 pub(super) fn write(

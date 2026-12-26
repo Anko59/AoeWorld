@@ -17,8 +17,9 @@ map-estimate:
 FIXTURES_REPLAY := $(realpath $(ROOT)/.cache/dev-replay)
 .PHONY: check-fixtures check-fixtures-report
 # check-fixtures fails on a fixture that does not load; the ship's report form only warns.
+# The loaders are the game's, so an older judge with the same rules does not do (AOE_JUDGE_GAME).
 check-fixtures check-fixtures-report: $(LIGHT_PREREQ)
-	@$(LIGHT_FIND) $(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) $(if $(FIXTURES_REPLAY),$(call BIND_MOUNT,$(FIXTURES_REPLAY),$(FIXTURES_REPLAY))) -w $(ROOT) $(TOOL_IMAGE) $(RESOURCE_OBSERVER) $(LIGHT_PROGRAM) check-fixtures $(if $(filter check-fixtures-report,$@),--report)
+	@export AOE_JUDGE_GAME=1; $(LIGHT_FIND) $(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) $(if $(FIXTURES_REPLAY),$(call BIND_MOUNT,$(FIXTURES_REPLAY),$(FIXTURES_REPLAY))) -w $(ROOT) $(TOOL_IMAGE) $(RESOURCE_OBSERVER) $(LIGHT_PROGRAM) check-fixtures $(if $(filter check-fixtures-report,$@),--report)
 
 map-generate: orchestrator-tools job-bootstrap
 	@$(JOB_RUN) map-generate -- make --no-print-directory map-generate-steps

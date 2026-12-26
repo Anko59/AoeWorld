@@ -14,7 +14,7 @@ use aoe_simulation::{TradeRecord, WorldSnapshot};
 /// variant with fields goes by the name of its enum.
 type Field = (u16, &'static str, &'static str, &'static [u8]);
 
-pub(super) const NEW_FIELDS: [Field; 10] = [
+pub(super) const NEW_FIELDS: [Field; 12] = [
     (84, "WorldSnapshot", "camps", &[0]),
     // No order given yet, and none open.
     (86, "WorldSnapshot", "army_orders", &[0, 0]),
@@ -31,6 +31,10 @@ pub(super) const NEW_FIELDS: [Field; 10] = [
     // Filled by `start_trades`.
     (89, "WorldSnapshot", "trades", &[0]),
     (89, "WorldSnapshot", "vassal_released", &[0]),
+    // Nobody known to be taken from an office, lent, hired or on loan.
+    (91, "WorldSnapshot", "labour", &[0, 0, 0, 0, 0]),
+    // No ship under way with an order to load or to land.
+    (92, "WorldSnapshot", "transport_trips", &[0]),
 ];
 /// Unit codes written as plain numbers instead of as a unit kind.
 const UNIT_CODES: [(&str, &str); 1] = [("ArmyLine", "kind")];

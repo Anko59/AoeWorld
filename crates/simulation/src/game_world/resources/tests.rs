@@ -84,7 +84,7 @@ fn check_collision_oracle(opened: bool) {
         w.collision_closed(area);
     }
     assert!(w.units[index].planner.is_none());
-    assert!(!w.collision_subscribers.planners.contains(&id));
+    assert!(!w.collision_subscribers.planners.contains_key(&id));
 }
 
 #[test]
@@ -95,6 +95,43 @@ fn collision_oracle_rejects_a_subscribed_planner_after_a_closing() {
 #[test]
 fn collision_oracle_rejects_a_subscribed_planner_after_an_opening() {
     check_collision_oracle(true);
+}
+
+#[test]
+fn a_paid_march_ignores_distant_closures_but_loses_a_blocked_tail() {
+    use crate::UnitKind;
+    use aoe_core::{PlayerId, TileCoord, TileRect, WorldPosition};
+    use aoe_map::RoutePlannerPoll;
+
+    let mut w = crate::game_world::terrain_fixtures::build("gap").world;
+    w.set_human_seats(&[PlayerId(1)]);
+    let origin = TileCoord::new(20, 60);
+    let kind = UnitKind::Militia;
+    let id = w
+        .spawn_kind(
+            PlayerId(0),
+            kind,
+            WorldPosition::from_tile_center(origin).unwrap(),
+        )
+        .unwrap();
+    let mut planner =
+        crate::game_world::route_scheduler::leg_planner(origin, TileCoord::new(220, 60));
+    let plan = w.poll_world_route_planner(&mut planner, 8192, &|| false, kind, PlayerId(0));
+    let RoutePlannerPoll::Path(first) = plan else {
+        panic!("expected a march")
+    };
+    let last = first.tiles.last().unwrap();
+    let near = TileRect::from_xywh(last.x + 2, last.y, 1, 1);
+    let far = TileRect::from_xywh(210, 60, 1, 1);
+    assert!(planner.touches(near));
+    assert!(!planner.planned_steps_area().unwrap().contains(far.min));
+    let index = w.lookup[&id];
+    w.store_planner(index, Some(planner));
+    w.collision_opened(near);
+    w.collision_closed(far);
+    assert!(w.units[index].planner.is_some());
+    w.collision_closed(near);
+    assert!(w.units[index].planner.is_none());
 }
 
 #[test]

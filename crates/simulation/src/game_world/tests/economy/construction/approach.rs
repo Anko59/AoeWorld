@@ -313,3 +313,31 @@ fn watching_a_commute_restores_the_route_before_arrival() {
     assert_eq!(w.route_metrics.commute_fallbacks, 1);
     assert!(w.movement_order(id).is_some());
 }
+
+/// Others finished the site during its trip: the villager arrives without a
+/// job, so it must not keep the look of one that is still on its way.
+#[test]
+fn a_commuter_whose_site_is_finished_on_the_way_arrives_idle() {
+    let (mut w, _, _) = village();
+    w.set_human_seats(&[PlayerId(1)]);
+    let far = villager_at(&mut w, 80, 100);
+    let near = villager_at(&mut w, 99, 100);
+    fixture::survey(&mut w, PlayerId(0), at(100, 100), 6);
+    let crew = [near, far];
+    let site = w
+        .issue_build(PlayerId(0), &crew, BuildingKind::House, at(100, 100), false)
+        .unwrap();
+    let (due, end) = w.economy.commuting[&far];
+    let house = w.economy.buildings.get_mut(&site).unwrap();
+    house.work_done = house.work_total - 6;
+    while w.tick.0 + 1 < due {
+        w.advance();
+    }
+    assert!(w.building(site).unwrap().is_complete());
+    assert!(!w.economy.builders.contains_key(&far));
+    w.advance();
+    assert_eq!(w.route_metrics.commute_arrivals, 1);
+    let villager = w.unit(far).unwrap();
+    assert_eq!(villager.position, end);
+    assert_eq!(villager.task, UnitTask::Idle);
+}

@@ -56,11 +56,15 @@ impl GameWorld {
         {
             self.idle_spacing.inspected_units = turns.len();
         }
-        let mut stepped = Vec::new();
+        let (mut stepped, mut decided) = (Vec::new(), Vec::new());
         for round in self.spacing_rounds(turns) {
+            // A heap decides in many rounds of a few bodies each: those stay
+            // on this thread, waking the others would take longer.
             let world = &*self;
-            let decided = super::parallel::par_map_each(&round, |&n| world.spacing_turn(n));
-            for (index, turn) in round.into_iter().zip(decided) {
+            super::parallel::par_map_into(round.len(), &mut decided, |k| {
+                world.spacing_turn(round[k])
+            });
+            for (index, turn) in round.into_iter().zip(decided.drain(..)) {
                 if turn.is_some_and(|turn| self.take_spacing_turn(index, turn)) {
                     stepped.push(index);
                 }

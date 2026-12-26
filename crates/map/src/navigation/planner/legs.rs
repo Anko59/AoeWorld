@@ -22,6 +22,32 @@ const LEG_PROGRESS_COST: u64 =
     ROUTE_LEG_PROGRESS_TILES as u64 * super::super::ORTHOGONAL_COST as u64;
 
 impl RoutePlanner {
+    /// When only unissued steps can be invalidated, a subscriber needs to
+    /// ask only about closures inside this box. A proof or frontier needs
+    /// the ordinary checks on all openings and closures.
+    pub fn planned_steps_area(&self) -> Option<aoe_core::TileRect> {
+        if self.pocket.is_some()
+            || self.resolution.is_some()
+            || self.search.is_some()
+            || self.reconstruction.is_some()
+            || (self.marching && self.resolved_destination.is_some())
+        {
+            return None;
+        }
+        // Even a diagonal advances at most one tile along either axis.
+        // A march checks the two corners beside the route as well.
+        let len = self.route_directions.as_ref().map_or(0, Vec::len);
+        let reach = (len - self.route_cursor) as i32 + i32::from(self.marching);
+        let at = self.route_position;
+        Some(aoe_core::TileRect::new(
+            TileCoord::new(at.x.saturating_sub(reach), at.y.saturating_sub(reach)),
+            TileCoord::new(
+                at.x.saturating_add(reach + 1),
+                at.y.saturating_add(reach + 1),
+            ),
+        ))
+    }
+
     pub(super) fn emit_segment(&mut self) -> RoutePlannerPoll {
         let Some(directions) = self.route_directions.as_ref() else {
             return RoutePlannerPoll::Pending;

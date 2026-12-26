@@ -95,9 +95,11 @@ impl GameWorld {
         if self.units[index].planner.is_some() {
             self.invalidate_route_planner(index);
         }
-        if planner.is_some() {
+        if let Some(held) = &planner {
             let id = self.units[index].state.id;
-            self.collision_subscribers.planners.insert(id);
+            self.collision_subscribers
+                .planners
+                .insert(id, held.planned_steps_area());
         }
         self.units[index].planner = planner.map(Box::new);
     }
@@ -326,6 +328,13 @@ impl GameWorld {
         self.economy.gatherers.wake_walking(id);
         self.combat.healing.wake(id);
         self.refresh_spacing_order(id);
+        self.rest_without_job(index);
+    }
+
+    /// Gives a unit whose walk is over and that has no job the task of one
+    /// that stands idle, so that its Steward finds it.
+    fn rest_without_job(&mut self, index: usize) {
+        let id = self.units[index].state.id;
         if !self.economy.gatherers.contains_key(&id)
             && self.hunting_target(id).is_none()
             && !self.combat.attackers.contains_key(&id)

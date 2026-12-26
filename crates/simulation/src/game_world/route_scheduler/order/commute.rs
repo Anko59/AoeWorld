@@ -175,6 +175,8 @@ impl GameWorld {
             return true;
         }
         self.place_commuter(index, to);
+        // Its site may have been finished by others on the way.
+        self.rest_without_job(index);
         self.route_metrics.commute_arrivals += 1;
         true
     }

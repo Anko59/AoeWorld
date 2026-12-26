@@ -122,7 +122,7 @@ impl GameWorld {
                     .unit(**id)
                     .is_some_and(|general| !self.general_has_owner_order(general))
                 && army.state == GeneralState::Idle
-                && army.room_for(u.kind)
+                && self.army_has_room(army, u.player, u.kind)
                 && !order.generals.contains(id)
                 && !self
                     .economy

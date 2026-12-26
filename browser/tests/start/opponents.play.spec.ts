@@ -174,7 +174,8 @@ test("with two AI levels, one can be chosen for all 99 players or for each", asy
   const server = await skirmish(page, [
     {
       phase: "placing_villages",
-      levels: ["light", "heavy"],
+      levels: ["light", "middle", "heavy"],
+      usual_level: "middle",
     },
   ]);
   await completedJob(page, hash);
@@ -186,9 +187,10 @@ test("with two AI levels, one can be chosen for all 99 players or for each", asy
   const every = page.getByLabel("Level of every AI player");
   await expect(every.locator("option:not([disabled])")).toHaveText([
     "Light",
+    "Middle",
     "Heavy",
   ]);
-  await expect(every).toHaveValue("light");
+  await expect(every).toHaveValue("middle");
   await expect(page.locator("#opponent-level-rows select")).toHaveCount(99);
   await every.selectOption("heavy");
   await panel.getByText("Each AI player", { exact: true }).click();
