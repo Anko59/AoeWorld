@@ -90,10 +90,44 @@ fn corners_survive_chunk_edges_reverse_point_order_and_independent_workers() {
             .unwrap()
             .unwrap();
         assert_eq!(surface.tile, *sample);
+        assert_eq!(
+            worker.raster_surface_with_cancel(at, &|| false).unwrap(),
+            Some(RasterSurface::from(&surface))
+        );
     }
     assert_eq!(
         world.landscape_chunk_with_cancel(2, 1, &|| true),
         Err(EnvironmentPageError::Cancelled)
+    );
+}
+
+#[test]
+fn high_country_has_a_town_clearing_and_the_atlas_picks_level_ground() {
+    let world = high_country().with_world_latitudes();
+    let centre = (world.width_tiles() - 1) / 2;
+    for y in centre - 2..=centre + 2 {
+        for x in centre - 2..=centre + 2 {
+            let at = TileCoord::new(x, y);
+            let cell = world.walk_at_with_cancel(at, &|| false).unwrap().unwrap();
+            assert!(
+                cell.passable && cell.walkable_surface && cell.node.is_none(),
+                "{at:?}"
+            );
+        }
+    }
+
+    // All dry land with no population pressure. A flat tile should win
+    // the seat over a nearer slope, even though all centre levels match.
+    let atlas = crate::ProvinceAtlas::generate(&world, 1, &|| false).unwrap();
+    let seat = atlas.provinces.iter().max_by_key(|p| p.area).unwrap().seat;
+    let town = world.tile_at(seat).unwrap();
+    assert!(town.passable);
+    assert_eq!(town.surface.kind, SurfaceKind::Plateau);
+    let key = [101; 32];
+    let bytes = atlas.encode(key).unwrap();
+    assert_eq!(
+        crate::ProvinceAtlas::decode(&bytes, key, world.width_tiles()).unwrap(),
+        atlas
     );
 }
 
