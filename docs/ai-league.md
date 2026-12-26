@@ -207,7 +207,11 @@ played by 20 realms on maps of 480 tiles, not by the owner's 200 on a world. At 
 Harvest Ledger take 31 % of one processor core at real speed, those of the old AI (0.38 ms) 15 %; big realms cost more.
 The limits were 3 and 10 ms until every one of 40 AIs turned out to need less than 1.1.
 
-`POST /skirmish` takes `levels`, one `"light"`, `"middle"`, `"heavy"` or null per opponent; null plays
+"Mix of the best" gives every computer player one of the AIs of `LEVELS` that have a `family`, one AI of each family.
+Each plays as many seats as any other, or one more, and the seed of the game says who sits where (`levels::deal`).
+The scoreboard names the AI of each realm (`GET /skirmish/players`). The screen offers the mix when there are two such AIs.
+
+`POST /skirmish` takes `levels`, one `"light"`, `"middle"`, `"heavy"`, `"mix"` or null per opponent; null plays
 the `usual_level` that `GET /skirmish` names. Other names and levels not offered are refused. Levels need the server's own AI runtime. A
 saved game's card keeps each seat's AI id; should the server no longer have it, the old AI plays that
 seat and the log says so. `GET /admin/match` shows each seat's `level` and `ai`.

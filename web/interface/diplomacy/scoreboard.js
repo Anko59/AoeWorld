@@ -16,14 +16,24 @@ export function scoreboard() {
   const body = document.getElementById('scoreboard-players');
   const grouping = document.getElementById('scoreboard-teams');
   let viewer, players = new Map(), renderedPlayers, points = [], last = '', sort = 0, sign = -1;
+  // Which AI plays each realm: a match keeps them, so one answer serves a set of realms.
+  let playedBy = new Map(), realms = '', asked = '';
   const number = new Intl.NumberFormat();
 
   function row(player, scores, toward, surrendered) {
     const line = document.createElement('tr');
     const name = player.id === viewer ? `${player.realm} (you)` : player.name;
-    const label = playerLabel('th', name, player.id, player.colour);
-    label.scope = 'row';
-    line.append(label);
+    const heading = document.createElement('th');
+    heading.scope = 'row';
+    heading.append(playerLabel('span', name, player.id, player.colour));
+    const ai = playedBy.get(player.id);
+    if (ai) {
+      const small = document.createElement('small');
+      small.textContent = ai;
+      small.title = 'The AI that plays this realm';
+      heading.append(small);
+    }
+    line.append(heading);
     const stance = line.insertCell();
     stance.dataset.stance = player.stance;
     stance.textContent = surrendered ? 'Surrendered' : player.id === viewer ? 'You' : stances[player.stance];
@@ -36,8 +46,25 @@ export function scoreboard() {
     return line;
   }
 
+  async function askPlayers() {
+    if (asked === realms) return;
+    asked = realms;
+    const mine = asked;
+    try {
+      const response = await fetch('/skirmish/players');
+      if (!response.ok) throw new Error('The AI players are not known');
+      const seats = await response.json();
+      if (asked !== mine) return;
+      playedBy = new Map(seats.map(seat => [seat.player, seat.ai]));
+      render();
+    } catch {
+      if (asked === mine) asked = '';
+    }
+  }
+
   function render() {
     if (!panel.open || panel.hidden) return;
+    askPlayers();
     const groups = new Map();
     for (let i = 0; i + 7 < points.length; i += 8) {
       const [id, team, toward, surrendered, ...categories] = points.slice(i, i + 8);
@@ -91,6 +118,9 @@ export function scoreboard() {
     setPlayers(local, seats) {
       viewer = local;
       players = seats;
+      const now = [...seats.values()].map(seat => `${seat.id} ${seat.realm}`).join('\n');
+      if (now !== realms) playedBy = new Map();
+      realms = now;
       if (!players.size) panel.open = false;
     },
     update(values) {

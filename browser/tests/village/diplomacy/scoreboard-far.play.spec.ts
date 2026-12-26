@@ -10,6 +10,15 @@ test("the scoreboard opens in far view", async ({ page, request }) => {
   expect(
     (await request.post("/maps/reset?scenario=diplomacy-conquest")).status(),
   ).toBe(204);
+  // This server plays no AI: the names of a mixed game are scripted.
+  await page.route("/skirmish/players", (route) =>
+    route.fulfill({
+      json: Array.from({ length: 20 }, (_, at) => ({
+        player: at + 1,
+        ai: "Harvest Ledger",
+      })),
+    }),
+  );
   await page.goto("/?play=1#x=115&y=104&zoom=.65");
   await expect(page.locator("#scene")).toHaveAttribute(
     "data-connected",
@@ -31,6 +40,9 @@ test("the scoreboard opens in far view", async ({ page, request }) => {
     scoreboard.getByRole("table", { name: "Player scores" }),
   ).toBeVisible();
   await expect(page.locator("#scoreboard-players")).toContainText("Lyon");
+  await expect(
+    scoreboard.getByRole("rowheader").filter({ hasText: "Lyon" }),
+  ).toContainText("Harvest Ledger");
 });
 
 // The cockpit intro ("The land is yours to discover") fades over the top of the
