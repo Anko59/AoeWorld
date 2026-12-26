@@ -289,7 +289,7 @@ fn road_surveys_read_the_same_steps_before_and_after_a_bridge_and_a_house() {
         for y in 18..=22 {
             for x in 24..=37 {
                 let t = TileCoord::new(x, y);
-                assert_eq!(w.road_ground_open(t), w.tile_passable(t), "{t:?}");
+                assert_eq!(w.cached_tile_passable(t), w.tile_passable(t), "{t:?}");
                 for dy in -1..=1 {
                     for dx in -1..=1 {
                         if (dx, dy) == (0, 0) {

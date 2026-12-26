@@ -126,7 +126,7 @@ impl<'a> View<'a> {
         self.passability.get(tile, || {
             #[cfg(test)]
             super::super::bridge::work::tile_read(tile);
-            self.w.road_ground_open(tile)
+            self.w.cached_tile_passable(tile)
         })
     }
 

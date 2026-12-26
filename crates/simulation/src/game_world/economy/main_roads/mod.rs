@@ -305,13 +305,6 @@ impl GameWorld {
     /// The Vassal and the main road survey read the same physical
     /// ground as a walker. One land sample supplies all incoming edges
     /// until a change of ground invalidates it.
-    pub(in crate::game_world) fn road_ground_open(&self, tile: TileCoord) -> bool {
-        !self.economy.blocked_tiles.contains(&tile)
-            && self
-                .unit_tile_passable(UnitKind::Villager, tile, &|| false)
-                .unwrap_or(false)
-    }
-
     pub(in crate::game_world) fn road_ground_step(&self, from: TileCoord, to: TileCoord) -> bool {
         debug_assert_ne!(from, to);
         self.unit_step_clear(UnitKind::Villager, from, to)
@@ -324,7 +317,7 @@ impl GameWorld {
     }
 
     fn can_pave(&self, player: PlayerId, tile: TileCoord, refused: &BTreeSet<TileCoord>) -> bool {
-        self.road_ground_open(tile)
+        self.cached_tile_passable(tile)
             && self.visibility(player, tile) != crate::TileVisibility::Unexplored
             && !refused.contains(&tile)
     }

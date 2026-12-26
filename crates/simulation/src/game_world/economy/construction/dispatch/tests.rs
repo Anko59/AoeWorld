@@ -80,6 +80,19 @@ fn house(world: &mut GameWorld, player: PlayerId, x: i32, y: i32) -> EntityId {
         .unwrap()
 }
 
+#[test]
+fn an_empty_roster_says_nothing_about_access_to_a_site() {
+    let mut world = open_world();
+    let id = house(&mut world, OWNER, 100, 100);
+    for parked in [false, true] {
+        if parked {
+            world.economy.dispatch.parked.insert(id);
+        }
+        assert!(world.builders_with_a_way(id, vec![], 3, true).is_empty());
+        assert_eq!(world.construction_parked(id), parked);
+    }
+}
+
 /// Whom the site finds in its realm's roster, which must be whom it would find
 /// in a roster of the whole realm.
 fn hired(

@@ -78,7 +78,7 @@ impl GameWorld {
         };
         let doors = perimeter(building.footprint)
             .into_iter()
-            .filter(|tile| self.tile_passable(*tile));
+            .filter(|tile| self.cached_tile_passable(*tile));
         let mut any = false;
         for door in doors {
             any = true;
