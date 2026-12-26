@@ -156,7 +156,7 @@ impl Ranks {
         self.alive -= self.files[i].len();
         std::mem::take(&mut self.files[i])
     }
-    pub(super) fn hash_file(&self, id: EntityId, hash: &mut blake3::Hasher) {
+    pub(super) fn hash_file(&self, id: EntityId, hash: &mut crate::game_world::hash::Stream<'_>) {
         let file = self.get(id);
         if file.is_empty() {
             return;
