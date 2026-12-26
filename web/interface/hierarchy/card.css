@@ -208,7 +208,8 @@ button.mc-link { cursor: pointer; }
 /* The top row ends before the tabs. */
 #manager-card[data-menu] .mc-order { grid-area: order; display: flex; align-items: center; gap: 8px; min-width: 0; padding-right: 200px; white-space: nowrap; }
 #manager-card[data-menu] :is(.mc-order .mc-label, .mc-progress) { display: none; }
-#manager-card[data-menu] .mc-order .mc-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; text-transform: capitalize; font-weight: 700; padding: 2px 9px; border: 1px solid #8c7350; border-radius: 14px; background: #fbf0d64c; box-shadow: inset 0 -2px var(--board-colour, var(--player-colour, #3f66c8)); }
+#manager-card[data-menu] .mc-order .mc-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 700; padding: 2px 9px; border: 1px solid #8c7350; border-radius: 14px; background: #fbf0d64c; box-shadow: inset 0 -2px var(--board-colour, var(--player-colour, #3f66c8)); }
+#manager-card[data-menu] .mc-order .mc-text::first-letter { text-transform: uppercase; }
 #manager-card[data-menu] .mc-chip { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; margin: 0; padding: 2px 8px; border-color: #8c7350; }
 #manager-card[data-menu] .mc-chip[data-held=true] { border-style: dashed; border-color: var(--important); }
 .mc-give { flex: none; margin-left: auto; height: 26px; padding: 0 10px; font: 700 12px/1.1 var(--font-body); cursor: pointer; }
