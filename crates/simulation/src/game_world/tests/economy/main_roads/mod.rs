@@ -282,3 +282,47 @@ fn a_loaded_game_lays_the_same_road_to_its_end() {
     assert!(other.is_superset(&one), "{one:?} and {other:?}");
     assert!(other.len() <= one.len() + 2);
 }
+
+#[test]
+fn road_surveys_read_the_same_steps_before_and_after_a_bridge_and_a_house() {
+    fn check(w: &GameWorld) {
+        for y in 18..=22 {
+            for x in 24..=37 {
+                let t = TileCoord::new(x, y);
+                assert_eq!(w.road_ground_open(t), w.tile_passable(t), "{t:?}");
+                for dy in -1..=1 {
+                    for dx in -1..=1 {
+                        if (dx, dy) == (0, 0) {
+                            continue;
+                        }
+                        let next = TileCoord::new(x + dx, y + dy);
+                        assert_eq!(
+                            w.road_ground_step(t, next),
+                            w.terrain.crossable(t, next, w.config),
+                            "{t:?} to {next:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    let mut w = river_width(true, 30..34);
+    check(&w);
+    w.insert_building(
+        P,
+        BuildingKind::Bridge,
+        TileRect::from_xywh(29, 20, 6, 1),
+        true,
+    )
+    .unwrap();
+    check(&w);
+    w.insert_building(
+        P,
+        BuildingKind::House,
+        TileRect::from_xywh(25, 19, 2, 2),
+        true,
+    )
+    .unwrap();
+    check(&w);
+}

@@ -279,9 +279,25 @@ impl GameWorld {
             })
     }
 
+    /// The Vassal and the main road survey read the same physical
+    /// ground as a walker. One land sample supplies all incoming edges
+    /// until a change of ground invalidates it.
+    pub(in crate::game_world) fn road_ground_open(&self, tile: TileCoord) -> bool {
+        !self.economy.blocked_tiles.contains(&tile)
+            && self
+                .unit_tile_passable(UnitKind::Villager, tile, &|| false)
+                .unwrap_or(false)
+    }
+
+    pub(in crate::game_world) fn road_ground_step(&self, from: TileCoord, to: TileCoord) -> bool {
+        debug_assert_ne!(from, to);
+        self.unit_step_clear(UnitKind::Villager, from, to)
+            .unwrap_or(false)
+    }
+
     /// Open explored ground where a road foundation can be placed.
     fn road_fits(&self, player: PlayerId, tile: TileCoord, refused: &BTreeSet<TileCoord>) -> bool {
-        self.tile_passable(tile)
+        self.road_ground_open(tile)
             && self.building_at_for(player, tile).is_none()
             && self.visibility(player, tile) != crate::TileVisibility::Unexplored
             && !refused.contains(&tile)
@@ -291,7 +307,7 @@ impl GameWorld {
     /// or bank between them, and no building on either side of a diagonal.
     fn road_step(&self, from: TileCoord, to: TileCoord) -> bool {
         let blocked = |x, y| self.economy.blocked_tiles.contains(&TileCoord::new(x, y));
-        self.terrain.crossable(from, to, self.config)
+        self.road_ground_step(from, to)
             && (from.x == to.x
                 || from.y == to.y
                 || !(blocked(to.x, from.y) || blocked(from.x, to.y)))

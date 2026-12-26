@@ -123,14 +123,13 @@ impl<'a> View<'a> {
         self.passability.get(tile, || {
             #[cfg(test)]
             super::super::bridge::work::tile_read(tile);
-            self.w.tile_passable(tile)
+            self.w.road_ground_open(tile)
         })
     }
 
     pub(super) fn crossable(&self, from: TileCoord, to: TileCoord) -> bool {
-        self.edges.get((from, to), || {
-            self.w.terrain.crossable(from, to, self.w.config)
-        })
+        self.edges
+            .get((from, to), || self.w.road_ground_step(from, to))
     }
     /// Free open ground a road tile may be laid on.
     pub(super) fn free(&self, tile: TileCoord) -> bool {
