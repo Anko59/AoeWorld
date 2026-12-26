@@ -4,6 +4,11 @@ const SOLDIER_SIGHT_CANDIDATES: usize = 64;
 // A commanded soldier can stand at the edge of influence and see eight
 // tiles farther. Enemy discovery and the 24-tile adoption census differ.
 const SURVEY_TILES: i32 = GENERAL_INFLUENCE_TILES as i32 + 8;
+#[derive(Default)]
+pub(super) struct Visits {
+    pub(super) units: usize,
+    pub(super) tiles: usize,
+}
 pub(super) struct Survey {
     pub enemies: Vec<GameUnit>,
     pub buildings: Vec<EntityId>,
@@ -42,7 +47,7 @@ impl GameWorld {
         }
     }
 
-    pub(super) fn general_survey(&self, id: EntityId) -> Option<(Survey, (usize, usize), usize)> {
+    pub(super) fn general_survey(&self, id: EntityId) -> Option<(Survey, (usize, usize), Visits)> {
         let u = self.unit(id)?;
         let center = u.position.tile_floor();
         let first = ChunkCoord {
@@ -55,23 +60,41 @@ impl GameWorld {
         };
         let width = (last.x - first.x + 1) as usize;
         let count = width * (last.y - first.y + 1) as usize;
-        let start = self.economy.generals.armies.get(&id)?.scan;
-        let (mut chunk, mut offset) = start;
+        let army = self.economy.generals.armies.get(&id)?;
+        let (mut chunk, mut offset) = army.scan;
+        let mut reads = Visits::default();
         let mut visits = 0;
         let mut units = Vec::new();
+        // A player who made war on the General's owner is fought back,
+        // whatever the owner declared. Apply this same test to the indexes.
+        let hostile = |other| {
+            self.is_enemy(u.player, other)
+                || (self.at_war(u.player, other) && !self.allied_seats(u.player, other))
+        };
         while chunk < count && visits < 1024 {
             let key = ChunkCoord {
                 x: first.x + (chunk % width) as i32,
                 y: first.y + (chunk / width) as i32,
             };
             let bucket = self.chunks.get(&key).map_or(&[][..], Vec::as_slice);
+            // Advance the same slice even when its owners rule it out.
+            if offset < bucket.len()
+                && (!self.chunks.presence.players(key).any(hostile)
+                    || !self.vision.sees_chunk(u.player, key))
+            {
+                let skipped = (bucket.len() - offset).min(1024 - visits);
+                visits += skipped;
+                offset += skipped;
+            }
             while offset < bucket.len() && visits < 1024 {
-                if let Some(v) = self.unit(bucket[offset]).filter(|v| {
-                    v.hp > 0
-                        && !self.embarked(v.id)
-                        && distance(u.position, v.position)
-                            <= (i64::from(SURVEY_TILES) * 1024).pow(2)
-                }) {
+                let other = bucket[offset];
+                reads.units += 1;
+                if hostile(self.lookup.bucket_owner(other))
+                    && let Some(v) = self.unit(other)
+                    && v.hp > 0
+                    && distance(u.position, v.position) <= (i64::from(SURVEY_TILES) * 1024).pow(2)
+                    && self.unit_visible_to(u.player, other)
+                {
                     units.push(v);
                 }
                 visits += 1;
@@ -90,26 +113,10 @@ impl GameWorld {
         units.sort_unstable_by_key(|v| v.id);
         // The army sees what its General sees (12 tiles) and what any soldier
         // sees (8 tiles); a camp wider than the General's sight is still found.
-        let soldiers: Vec<WorldPosition> = self
-            .economy
-            .generals
-            .armies
-            .get(&id)?
-            .members
-            .iter()
-            .filter_map(|&m| self.unit(m))
-            .filter(|m| m.hp > 0 && !self.embarked(m.id))
-            .map(|m| m.position)
-            .collect();
-        // A player who made war on the General's owner is fought back, whatever the owner declared.
-        let hostile = |other| {
-            self.is_enemy(u.player, other)
-                || (self.at_war(u.player, other) && !self.allied_seats(u.player, other))
-        };
+        let soldiers = std::cell::OnceCell::new();
         let mut wide = 0;
         let enemies = units
             .into_iter()
-            .filter(|v| hostile(v.player) && self.unit_visible_to(u.player, v.id))
             .filter(|v| {
                 if distance(u.position, v.position) <= (12 * 1024_i64).pow(2) {
                     return true;
@@ -119,33 +126,61 @@ impl GameWorld {
                 wide += 1;
                 wide <= SOLDIER_SIGHT_CANDIDATES
                     && soldiers
+                        .get_or_init(|| {
+                            army.members
+                                .iter()
+                                .filter_map(|&m| self.unit(m))
+                                .filter(|m| m.hp > 0 && !self.embarked(m.id))
+                                .map(|m| m.position)
+                                .collect::<Vec<_>>()
+                        })
                         .iter()
                         .any(|&p| distance(p, v.position) <= (8 * 1024_i64).pow(2))
             })
             .collect();
-        // Fixed 25x25 tile census through the building occupancy index. Never
-        // inspect the world's building table or hidden enemy structures.
+        let buildings = self.survey_buildings(u.player, center, hostile, &mut reads);
+        Some((Survey { enemies, buildings }, scan, reads))
+    }
+
+    /// The same 25 by 25 square, clipped to cells with a hostile owner.
+    /// Several tiles may name one building. Check its visibility once.
+    fn survey_buildings(
+        &self,
+        player: PlayerId,
+        center: TileCoord,
+        hostile: impl Fn(PlayerId) -> bool,
+        visits: &mut Visits,
+    ) -> Vec<EntityId> {
+        use crate::game_world::unit_index::presence::PRESENCE_CELL_TILES as CELL;
+
+        let area = aoe_core::TileRect::from_xywh(center.x - 12, center.y - 12, 25, 25);
+        if !self.vision.building_chunks.others_in_chunks(area, player) {
+            return Vec::new();
+        }
         let mut buildings = BTreeSet::new();
-        for y in center.y - 12..=center.y + 12 {
-            for x in center.x - 12..=center.x + 12 {
-                if let Some(b) = self
-                    .building_at_tile(TileCoord::new(x, y))
-                    .and_then(|id| self.building(id))
-                    && hostile(b.player)
-                    && b.hp > 0
-                    && self.building_visible_to(u.player, b.footprint)
-                {
-                    buildings.insert(b.id);
+        for row in area.min.y.div_euclid(CELL)..=(area.max.y - 1).div_euclid(CELL) {
+            for col in area.min.x.div_euclid(CELL)..=(area.max.x - 1).div_euclid(CELL) {
+                let at = TileCoord::new(col * CELL, row * CELL);
+                if !self.vision.building_cells.players_at_cell(at).any(&hostile) {
+                    continue;
+                }
+                for y in at.y.max(area.min.y)..(at.y + CELL).min(area.max.y) {
+                    for x in at.x.max(area.min.x)..(at.x + CELL).min(area.max.x) {
+                        visits.tiles += 1;
+                        if let Some(id) = self.building_at_tile(TileCoord::new(x, y)) {
+                            buildings.insert(id);
+                        }
+                    }
                 }
             }
         }
-        Some((
-            Survey {
-                enemies,
-                buildings: buildings.into_iter().collect(),
-            },
-            scan,
-            visits,
-        ))
+        buildings
+            .into_iter()
+            .filter(|&id| {
+                self.building(id).is_some_and(|b| {
+                    hostile(b.player) && b.hp > 0 && self.building_visible_to(player, b.footprint)
+                })
+            })
+            .collect()
     }
 }

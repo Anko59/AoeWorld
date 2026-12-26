@@ -4,8 +4,8 @@ start    run it in the background from now on, also after a restart of the machi
 install <aoe-harness>  copy this harness, its source and the league into the league's directory
 probe    record the fixed games that show whether two AIs give the same orders (`start` does it when needed)
 allow "<model>" <usd>  let a model that costs money spend this much in all, from the next job on; 0 ends it at once
-compare  each AI against today's AI from the very same starts, with uncertainty
-final N  the N best AIs and today's play every second ranked game, until it is clear who is the strongest
+compare  each AI against the old AI from the very same starts, with uncertainty
+final N  the N best AIs and the old one play every second ranked game, until it is clear who is the strongest
 pause    freeze the league's games, end all others and start nothing until `resume`; frozen ones are given up only when memory is short"""
 
 import os
@@ -49,7 +49,7 @@ def table():
 
 
 def compare():
-    """Is an AI stronger than today's? Each against today's AI on the very same starts."""
+    """Is an AI stronger than the old one? Each against the old AI on the very same starts."""
     from .league import RANKED, League
 
     league, final = League(), finals.running()
@@ -58,7 +58,7 @@ def compare():
         rows = finals.played(league, final)
         print(f"Only the {len(rows)} games of the final since {final['since']}.")
         for name, (chance, lead, (low, high)) in finals.standing(league, final, rows).items():
-            print(f"  first with {chance:.0%}, {lead:+.3f} over today's AI (all ranges together 95 %: {low:+.3f} to {high:+.3f})  {league.cards[name]['name']}")
+            print(f"  first with {chance:.0%}, {lead:+.3f} over the old AI (all ranges together 95 %: {low:+.3f} to {high:+.3f})  {league.cards[name]['name']}")
     for title, bad in (("All starts:", False), ("Only the worst third of the starts:", True)):
         print(title)
         for name, row in sorted(rating.versus(rows, bad=bad).items(), key=lambda kv: -kv[1]["lead"]):

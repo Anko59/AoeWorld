@@ -1,3 +1,4 @@
+use super::super::super::VASSAL_LIMIT;
 use super::*;
 use crate::{BuildingKind, UnitKind};
 use aoe_core::{PlayerId, Seed, TileRect, WorldConfig};
@@ -33,6 +34,43 @@ fn overlapping() -> (GameWorld, [EntityId; 2]) {
         holder
     });
     (world, holders)
+}
+
+#[test]
+fn a_new_census_recruits_in_id_order_across_chunks() {
+    let mut w = GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
+    let p = PlayerId(0);
+    let castle = w
+        .insert_building(
+            p,
+            BuildingKind::Castle,
+            TileRect::from_xywh(82, 94, 4, 4),
+            true,
+        )
+        .unwrap();
+    let at = |x, y| WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap();
+    let holder = w.spawn_kind(p, UnitKind::Vassal, at(81, 95)).unwrap();
+    w.issue_garrison(p, holder, castle).unwrap();
+    w.advance();
+    w.advance();
+    let mut expected = Vec::new();
+    for i in 0..VASSAL_LIMIT + 2 {
+        let x = if i % 2 == 0 { 103 } else { 60 };
+        let pos = at(x, 90 + i as i32);
+        expected.push(w.spawn_kind(p, UnitKind::Militia, pos).unwrap());
+    }
+    let civilian = w.spawn_villager(p, at(75, 96)).unwrap();
+    let d = w.economy.vassals.domains.get_mut(&holder).unwrap();
+    d.walking = None;
+    d.census = false;
+    for _ in 0..2 {
+        w.visit_vassal(holder, &mut Vec::new(), None, &[]);
+        let d = &w.economy.vassals.domains[&holder];
+        assert!(d.census && d.members.contains(&civilian));
+        assert!(expected.iter().all(|id| d.members.contains(id)));
+        let soldiers: Vec<_> = d.soldiers.iter().copied().collect();
+        assert_eq!(soldiers, expected[..VASSAL_LIMIT]);
+    }
 }
 
 #[test]
