@@ -275,7 +275,8 @@ fn give(
 
 /// Enemy clicks command defensive weapons; other clicks can still set rallies.
 fn building_attack_at_pointer(client: &mut Client, point: ScreenPoint) -> bool {
-    let Some((ids, target_id)) = building_attack(client, point) else {
+    let hover = super::picking::Hover::new(client, point);
+    let Some((ids, target_id)) = building_attack(client, &hover) else {
         return false;
     };
     send_attack(client, ids, target_id);
@@ -285,13 +286,14 @@ fn building_attack_at_pointer(client: &mut Client, point: ScreenPoint) -> bool {
 /// The selected buildings that would fire at what is under the pointer.
 pub(super) fn building_attack(
     client: &Client,
-    point: ScreenPoint,
+    pointer: &super::picking::Hover<'_>,
 ) -> Option<(Vec<aoe_core::EntityId>, aoe_core::EntityId)> {
     client.selected.building_id?;
-    let target_id = super::picking::actor(client, point)
+    let target_id = pointer
+        .actor()
         .filter(|a| a.2)
         .map(|a| a.0)
-        .or_else(|| super::picking::enemy_building(client, point))?;
+        .or_else(|| pointer.enemy_building())?;
     let ids = client
         .village
         .buildings
