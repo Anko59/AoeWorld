@@ -33,7 +33,9 @@ pub enum Order {
         building: EntityId,
         unit: Option<EntityId>,
     },
-    /// Trade Cart or Cog: shuttle between this Market or Dock and the farthest other own one.
+    /// Trade Cart or Cog: shuttle between this own Market or Dock and the farthest one
+    /// of an ally. There is no trade between two own ones: without an ally's Market
+    /// (Dock) that it can reach, more than 12 tiles away, the trader waits and earns nothing.
     Trade {
         unit: EntityId,
         building: EntityId,
@@ -304,7 +306,7 @@ pub enum Order {
         buildings: Vec<EntityId>,
         kind: UnitKind,
     },
-    /// Trade with the allied Market or Dock standing at `tile`.
+    /// Trade between the nearest own Market or Dock and the allied one standing at `tile`.
     AlliedTrade {
         unit: EntityId,
         tile: TileCoord,

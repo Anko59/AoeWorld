@@ -76,7 +76,7 @@ async fn coastal_snapshot_reserves_docks_on_known_water() {
         mirror.apply(message);
     }
     let docks = mirror.world().my_buildings(Some(BuildingKind::Dock));
-    assert_eq!(docks.len(), 2);
+    assert_eq!(docks.len(), 1);
     // The trade demo uses the same prepared coast as the naval battle.
     let (package, elevation, water) =
         aoe_simulation::GameWorld::naval_battle_environment(seed).unwrap();

@@ -1,25 +1,36 @@
-//! Trade Cart runs between own markets: training, distance-based pay, order cancellation.
+//! Trade Cart runs from an own market to a friend's: training, distance-based pay, order cancellation.
 use super::super::buildings::{set_stock, stock};
 use super::super::*;
-use crate::Tech;
+use crate::{DiplomaticStance, Tech};
+
+pub(super) const FRIEND: PlayerId = PlayerId(1);
 
 /// Gold of a leg whose centres are `tiles` apart on x and `dy` on y.
 pub(super) fn gold(kind: UnitKind, tiles: u32, dy: u32, edge: i32) -> u32 {
     crate::game_world::economy::leg_gold(kind, tiles * 2, dy * 2, edge)
 }
 
-fn market(world: &mut GameWorld, x: i32, y: i32) -> EntityId {
+pub(super) fn market(world: &mut GameWorld, owner: PlayerId, x: i32, y: i32) -> EntityId {
     let rect = TileRect::from_xywh(x, y, 4, 4);
     world
-        .insert_building(PlayerId(0), BuildingKind::Market, rect, true)
+        .insert_building(owner, BuildingKind::Market, rect, true)
         .unwrap()
 }
 
-pub(super) fn feudal_world_with_markets(far: i32) -> (GameWorld, EntityId, EntityId) {
+pub(super) fn feudal_world_with_market() -> (GameWorld, EntityId) {
     let (mut world, _, _) = village();
     world.complete_research(PlayerId(0), Tech::FeudalAge, &mut Vec::new());
-    let a = market(&mut world, 90, 80);
-    let b = market(&mut world, 90 + far, 80);
+    let a = market(&mut world, PlayerId(0), 90, 80);
+    (world, a)
+}
+
+/// An own market and a friend's, `far` tiles apart.
+pub(super) fn feudal_world_with_markets(far: i32) -> (GameWorld, EntityId, EntityId) {
+    let (mut world, a) = feudal_world_with_market();
+    let b = market(&mut world, FRIEND, 90 + far, 80);
+    world
+        .set_diplomatic_stance(PlayerId(0), FRIEND, DiplomaticStance::Ally)
+        .unwrap();
     (world, a, b)
 }
 
@@ -139,14 +150,14 @@ fn carts_trade_again_when_lost_markets_are_rebuilt() {
     loaded.restore_snapshot(&saved, [0; 32], &|| false).unwrap();
     for mut world in [world, loaded] {
         set_stock(&mut world, 0, 0, 0, 0);
-        market(&mut world, 90, 80);
-        market(&mut world, 130, 80);
+        market(&mut world, PlayerId(0), 90, 80);
+        market(&mut world, FRIEND, 130, 80);
         assert!(earns(&mut world, 9000), "the cart never traded again");
     }
 }
 
 /// Whether a cart brings gold home within `ticks`.
-fn earns(world: &mut GameWorld, ticks: u32) -> bool {
+pub(super) fn earns(world: &mut GameWorld, ticks: u32) -> bool {
     (0..ticks).any(|_| {
         world.advance();
         stock(world).2 > 0
@@ -154,13 +165,13 @@ fn earns(world: &mut GameWorld, ticks: u32) -> bool {
 }
 
 /// A Market nobody can walk to: walls stand all round it.
-fn sealed_market(world: &mut GameWorld, x: i32) -> EntityId {
-    let id = market(world, x, 80);
+fn sealed_market(world: &mut GameWorld, owner: PlayerId, x: i32) -> EntityId {
+    let id = market(world, owner, x, 80);
     let rect = TileRect::from_xywh(x, 80, 4, 4);
     for tile in crate::game_world::economy::placement::perimeter(rect) {
         let wall = TileRect::from_xywh(tile.x, tile.y, 1, 1);
         world
-            .insert_building(PlayerId(0), BuildingKind::StoneWall, wall, true)
+            .insert_building(owner, BuildingKind::StoneWall, wall, true)
             .unwrap();
     }
     id
@@ -169,7 +180,7 @@ fn sealed_market(world: &mut GameWorld, x: i32) -> EntityId {
 #[test]
 fn a_cart_sent_to_a_sealed_market_starts_from_another() {
     let (mut world, a, _) = feudal_world_with_markets(40);
-    let sealed = sealed_market(&mut world, 170);
+    let sealed = sealed_market(&mut world, PlayerId(0), 170);
     let cart = train_cart(&mut world, a);
     set_stock(&mut world, 0, 0, 0, 0);
     world.issue_trade(PlayerId(0), cart, sealed).unwrap();
@@ -180,7 +191,7 @@ fn a_cart_sent_to_a_sealed_market_starts_from_another() {
 fn a_cart_finds_the_reachable_market_behind_two_sealed_ones() {
     let (mut world, a, _) = feudal_world_with_markets(20);
     for x in [150, 170] {
-        sealed_market(&mut world, x);
+        sealed_market(&mut world, FRIEND, x);
     }
     train_cart(&mut world, a);
     set_stock(&mut world, 0, 0, 0, 0);
@@ -190,7 +201,7 @@ fn a_cart_finds_the_reachable_market_behind_two_sealed_ones() {
     );
 }
 
-fn load(saved: &GameWorld) -> GameWorld {
+pub(super) fn load(saved: &GameWorld) -> GameWorld {
     let snapshot = saved.snapshot([0; 32]).unwrap();
     let mut loaded = world();
     loaded
@@ -202,7 +213,7 @@ fn load(saved: &GameWorld) -> GameWorld {
 #[test]
 fn a_loaded_cart_keeps_its_route_and_a_stopped_one_stands_still() {
     let (mut saved, a, _) = feudal_world_with_markets(60);
-    let chosen = market(&mut saved, 90, 120);
+    let chosen = market(&mut saved, PlayerId(0), 90, 120);
     let at = |x, y| WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap();
     let cart = |world: &mut GameWorld, y| {
         world
