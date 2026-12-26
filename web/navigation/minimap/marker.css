@@ -27,8 +27,6 @@
 #minimap-marker .marker-arrow-ink { fill:#0d0a06; stroke:#0d0a06; stroke-width:3px; opacity:.92; }
 #minimap-marker .marker-arrow { fill:#fffbe8; stroke:#fffbe8; stroke-width:.5px; }
 
-/* Actors are counted on the hidden cells and drawn as whole px runs. */
-#minimap-entities { visibility:hidden; pointer-events:none; }
 #minimap-marks { pointer-events:none; }
 #minimap-marks path { paint-order:stroke; stroke-linejoin:round; }
 

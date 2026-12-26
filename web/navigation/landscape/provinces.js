@@ -109,7 +109,8 @@ export function initProvinces(changed, fog) {
 
   // Owned, ungoverned and enemy provinces under everything else; water stays bare.
   // Yours are in your colour, paler while no Governor sits in them.
-  function fills(context, state) {
+  // Changes whenever the fills would: another province is held or let go.
+  function revision(state) {
     if (!data) return 0;
     if (!counts || countedSide !== sideOf(state)) {
       countedSide = sideOf(state); stale = true;
@@ -121,6 +122,11 @@ export function initProvinces(changed, fog) {
       if (!classes || !sameHolders(held, next)) { classes = classPaths(data.grid, data.samples, next); classRevision++; }
       held = next; stale = false;
     }
+    return classRevision;
+  }
+  function fills(context, state) {
+    if (!data) return 0;
+    revision(state);
     if (classes.length) fillPicture.draw(context, gridMatrix(state, data.samples), classRevision, paintFills);
     return classes.length;
   }
@@ -209,5 +215,5 @@ export function initProvinces(changed, fog) {
   // Frees the pictures; the next frame paints them again.
   const release = () => { fillPicture.clear(); borderPicture.clear(); };
 
-  return { get vacancies() { return vacancies; }, reset, release, load, retry, buildings, add: count(1), remove: count(-1), fills, borders, labels };
+  return { get vacancies() { return vacancies; }, reset, release, load, retry, buildings, add: count(1), remove: count(-1), revision, fills, borders, labels };
 }

@@ -18,14 +18,18 @@ export function installSprites(recipes) {
   assets = { recipes, baked: new Map(), pending: new Set(), chunks: new Map(), pages: new Map() };
   wake();
 }
+// A dropped canvas keeps its pixels until the browser collects it, which can
+// take minutes. Without a size it holds none.
+function release(canvas) { canvas.width = canvas.height = 0; }
 // Pictures are kept in the order they were last asked for.
 function keep(baked, key, sprite) {
   const now = performance.now();
   baked.delete(key);
   while (baked.size >= LIMIT) {
-    const [oldest, { used }] = baked.entries().next().value;
+    const [oldest, { sprite: old, used }] = baked.entries().next().value;
     if (now - used < KEEP_MS) break;
     baked.delete(oldest);
+    if (old) release(old.canvas);
   }
   baked.set(key, { sprite, used: now });
 }
@@ -63,7 +67,9 @@ async function spritePixels(assets, frame, colour) {
     const c = document.createElement('canvas'); c.width = frame.width; c.height = frame.height;
     const ctx = c.getContext('2d', { willReadFrequently: true });
     ctx.drawImage(source, frame.x, frame.y, frame.width, frame.height, 0, 0, frame.width, frame.height);
-    return ctx.getImageData(0, 0, frame.width, frame.height);
+    const pixels = ctx.getImageData(0, 0, frame.width, frame.height);
+    release(c);
+    return pixels;
   };
   const output = cut(pair[0]), mask = cut(pair[1]).data, d = output.data;
   const team = [(colour >> 16) & 255, (colour >> 8) & 255, colour & 255];
@@ -88,6 +94,7 @@ async function bake(assets, id, colour, key) {
     const f = p.frame, source = document.createElement('canvas'); source.width = f.width; source.height = f.height;
     source.getContext('2d').putImageData(await spritePixels(assets, f, colour), 0, 0);
     context.drawImage(source, (p.dx - f.anchor_x - left) * scale, (p.dy - f.anchor_y - top) * scale, f.width * scale, f.height * scale);
+    release(source);
   }
   // Tint before composing, so upper unmasked parts cover lower player masks.
   keep(baked, key, { canvas, width: canvas.width, height: canvas.height, ox: -left * scale, oy: -top * scale, native: width / (parts[0].scale ?? 1) });

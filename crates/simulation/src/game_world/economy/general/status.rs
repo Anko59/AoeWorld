@@ -36,7 +36,9 @@ impl GameWorld {
             .iter()
             .filter_map(|&m| self.unit(m).filter(|u| u.hp > 0))
         {
-            let Some(r) = role(unit.kind) else { continue };
+            let Some(r) = self.soldier_role(unit.player, unit.kind) else {
+                continue;
+            };
             counts[r] += 1;
             // Only the head has a position. Its followers have the same
             // kind and count here while they occupy this General's places.

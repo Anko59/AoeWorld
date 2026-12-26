@@ -16,6 +16,9 @@ struct ColumnStep {
     limited: bool,
     reused: bool,
     work: u32,
+    /// Only the walk spends the leg allowance. A long road comparison
+    /// still counts in total work, even if it offered no better way.
+    walk_work: u32,
     /// An enemy stands within sight of the next stretch of the march.
     near: bool,
     /// The distance the anchor walked, and what it paid for it: less on a
@@ -119,11 +122,11 @@ impl GameWorld {
                     u64::from(matches!(decision, Decision::Walk(Some(_))));
             }
             if step.planned {
-                if step.work > self.fast_route_allowance() {
+                if step.walk_work > self.fast_route_allowance() {
                     self.release_column(leader, index);
                     continue;
                 }
-                self.charge_fast_route(step.work);
+                self.charge_fast_route(step.walk_work);
             }
             match decision {
                 Decision::Local | Decision::Walk(None) => {

@@ -384,7 +384,7 @@ impl GameWorld {
                 {
                     continue;
                 }
-                if u.kind == UnitKind::Villager || super::general::role(u.kind).is_none() {
+                if self.soldier_role(u.player, u.kind).is_none() {
                     continue;
                 }
                 let Some(d) = self.economy.vassals.domains.get_mut(&id) else {
