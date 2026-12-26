@@ -4,6 +4,8 @@ use crate::{Stockpile, UnitKind};
 
 #[path = "planning/crowded.rs"]
 mod crowded;
+#[path = "planning/waiting.rs"]
+mod waiting;
 
 #[test]
 fn paid_work_keeps_kind_then_id_order_and_distant_assigned_sites() {
@@ -73,21 +75,18 @@ fn finish_roads(w: &mut GameWorld, v: EntityId) {
 }
 
 #[test]
-fn f1_stalled_foundation_replan_survives_road_completion() {
-    let (mut w, v, tower, worker) = pending_domain();
+fn f1_occupied_foundation_replan_survives_road_completion() {
+    let (mut w, v, tower, _) = pending_domain();
     let player = PlayerId(0);
     let occupied = Site::new(BuildingKind::PalisadeWall, TileCoord::new(96, 98), 0);
     w.issue_build(player, &[], occupied.kind, occupied.tile, false)
         .unwrap();
-    w.spawn_militia(
-        PlayerId(1),
-        WorldPosition::from_tile_center(occupied.tile).unwrap(),
-    )
-    .unwrap();
-    let building = w
-        .issue_build(player, &[worker], tower.kind, tower.tile, false)
+    w.issue_build(player, &[], tower.kind, tower.tile, false)
         .unwrap();
-    assert_eq!(w.economy.builders.assigned_count(building), 1);
+    for tile in [occupied.tile, tower.tile] {
+        w.spawn_militia(PlayerId(1), WorldPosition::from_tile_center(tile).unwrap())
+            .unwrap();
+    }
     w.economy.vassals.domains.get_mut(&v).unwrap().plan = vec![occupied, tower];
     // Keep the staffing pass from purchasing unrelated foundations.
     w.economy.players.get_mut(&player).unwrap().stockpile = Stockpile::default();
@@ -107,14 +106,14 @@ fn f1_stalled_foundation_replan_survives_road_completion() {
     let rebuilt = &w.economy.vassals.domains[&v].plan;
     assert_eq!(
         w.economy.vassals.domains[&v].planned, 2_600,
-        "F1: fortifications must rebuild by the stall's 200-tick deadline"
+        "F1: fortifications must rebuild by the refusal's 200-tick deadline"
     );
     assert!(
         rebuilt
             .iter()
             .filter(|s| s.kind == tower.kind)
             .all(|s| s.tile != tower.tile),
-        "F1: the stalled foundation must not be reused while refused"
+        "F1: the occupied foundation must not be reused while refused"
     );
 }
 
@@ -148,8 +147,8 @@ fn occupied_paid_foundation_does_not_hide_a_disconnected_paid_foundation() {
     w.economy.vassals.domains.get_mut(&v).unwrap().plan = vec![occupied, sealed];
     w.economy.players.get_mut(&player).unwrap().stockpile = Stockpile::default();
 
-    // The occupied foundation should remain in its grace period while the
-    // terrain failure is proven and schedules a rebuild.
+    // The occupied wall has no other place, so it waits while the terrain
+    // failure is proven and schedules a rebuild.
     let start = w.tick.0;
     for tick in (start..start + 100).step_by(20) {
         w.tick.0 = tick;

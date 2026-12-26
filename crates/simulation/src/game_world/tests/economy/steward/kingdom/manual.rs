@@ -104,3 +104,33 @@ fn a_villager_back_from_shelter_without_a_job_waits_for_the_steward() {
     assert!(!w.economy.gatherers.contains_key(&worker), "a second order");
     assert!(wait(&mut w), "not employed again");
 }
+
+/// A Steward whose roster is full gives no job, so the villager finds one alone.
+#[test]
+fn a_villager_back_from_shelter_goes_on_when_the_steward_is_full() {
+    let (mut w, steward, workers, tree) = wood_realm(1);
+    let worker = workers[0];
+    let mut settings = w.economy.steward_homes[&steward].settings;
+    settings.cap = 0;
+    w.issue_steward_settings(PlayerId(0), steward, settings)
+        .unwrap();
+    w.issue_gather(PlayerId(0), worker, tree.id).unwrap();
+    let near = w.unit(worker).unwrap().position.tile_floor();
+    let tower = place_near(&mut w, BuildingKind::WatchTower, near);
+    w.issue_garrison(PlayerId(0), worker, tower).unwrap();
+    for _ in 0..400 {
+        w.advance();
+    }
+    assert!(w.unit(worker).is_none(), "inside the tower");
+    let left = w.resource_remaining(tree.id).unwrap();
+    let Terrain::Map { generator, overlay } = &mut w.terrain else {
+        unreachable!()
+    };
+    overlay.deplete(generator, tree.id, left).unwrap();
+    w.issue_back_to_work(PlayerId(0), tower).unwrap();
+    let out = w.unit(worker).unwrap().position;
+    assert!(w.steward_claims(PlayerId(0), worker, out), "in the domain");
+    assert_eq!(w.steward_controller(worker), None);
+    let next = w.gather_tile(worker);
+    assert!(next.is_some_and(|tile| tile != tree.tile), "{next:?}");
+}
