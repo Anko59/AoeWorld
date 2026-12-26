@@ -138,6 +138,33 @@ fn opening(
     })
 }
 
+/// Buildings served by the wall openings. A footprint can straddle the
+/// edge of the survey. Confirm at least one tile in it still names the
+/// building, including for angled bridges and private foundations.
+fn served_buildings(
+    w: &GameWorld,
+    player: PlayerId,
+    area: TileRect,
+) -> impl Iterator<Item = &crate::GameBuilding> {
+    w.economy
+        .dropoffs
+        .range((player, BuildingKind::TownCenter)..)
+        .take_while(move |((owner, _), _)| *owner == player)
+        .filter(|((_, kind), _)| kind.rules().blocks && !kind.is_barrier())
+        .flat_map(|(_, ids)| ids)
+        .filter_map(move |id| w.economy.buildings.get(id))
+        .filter(move |b| {
+            let r = b.footprint;
+            let xs = r.min.x.max(area.min.x)..r.max.x.min(area.max.x);
+            let mut ys = r.min.y.max(area.min.y)..r.max.y.min(area.max.y);
+            !xs.is_empty()
+                && ys.any(|y| {
+                    xs.clone()
+                        .any(|x| w.building_at_for(player, TileCoord::new(x, y)) == Some(b.id))
+                })
+        })
+}
+
 /// Takes wall sites out of `out` until the village, its buildings and the
 /// ground beyond the ring are joined as far as the ring had parted them.
 pub(super) fn keep_a_way(
@@ -246,15 +273,7 @@ pub(super) fn keep_a_way(
     // beside each of the realm's buildings in the box. A nook with neither
     // is walled as before.
     let mut anchors: BTreeSet<usize> = outside.first().copied().into_iter().collect();
-    let buildings: BTreeSet<EntityId> = (area.min.y..area.max.y)
-        .flat_map(|y| (area.min.x..area.max.x).map(move |x| TileCoord::new(x, y)))
-        .filter_map(|t| w.building_at_for(player, t))
-        .collect();
-    for b in buildings
-        .iter()
-        .filter_map(|id| w.economy.buildings.get(id))
-        .filter(|b| b.player == player && b.kind.rules().blocks && !b.kind.is_barrier())
-    {
+    for b in served_buildings(w, player, area) {
         let largest = perimeter(b.footprint)
             .into_iter()
             .map(|t| ground.at(t))
