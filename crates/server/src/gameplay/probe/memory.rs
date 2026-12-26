@@ -23,6 +23,7 @@ pub(crate) fn fog(state: &aoe_protocol::FogState) -> usize {
 struct Delivery {
     sessions_bytes: usize,
     baselines_bytes: usize,
+    move_queues_bytes: usize,
     pending_bytes: usize,
     pending_commands: usize,
     pending_acks: usize,
@@ -42,10 +43,23 @@ impl GameplayService {
         };
         let sessions = self.sessions.lock().await;
         usage.sessions_bytes = tree(&sessions);
+        let mut queues = std::collections::BTreeSet::new();
         for s in sessions.values() {
+            let moves = &s.resident_move_queues;
+            if queues.insert(std::sync::Arc::as_ptr(moves)) {
+                usage.move_queues_bytes += vector(moves)
+                    + moves
+                        .iter()
+                        .map(|q| vector(&q.destinations) + vector(&q.order_ids))
+                        .sum::<usize>();
+            }
             usage.baselines_bytes += vector(&s.resident.units)
                 + tree(&s.resident_players)
                 + tree(&s.resident_buildings)
+                + s.resident_buildings
+                    .values()
+                    .map(|b| vector(&b.production_queue) + vector(&b.garrison))
+                    .sum::<usize>()
                 + vector(&s.resident_animals)
                 + vector(&s.resident_projectiles)
                 + vector(&s.resident_resources)
@@ -57,6 +71,14 @@ impl GameplayService {
             usage.pending_commands += s.pending.len();
             usage.pending_acks += s.pending_acks.len();
             usage.pending_minimaps += usize::from(s.pending_minimap.is_some());
+            if let Some(aoe_protocol::GameplayServerMessage::Minimap {
+                units,
+                buildings,
+                forces,
+            }) = &s.pending_minimap
+            {
+                usage.pending_bytes += vector(units) + vector(buildings) + vector(forces);
+            }
             usage.queued_messages += s.sender.max_capacity() - s.sender.capacity();
         }
         usage
@@ -110,6 +132,7 @@ impl GameplayService {
         let accounted_heap_bytes = simulation_bytes.values().sum::<usize>()
             + delivery.sessions_bytes
             + delivery.baselines_bytes
+            + delivery.move_queues_bytes
             + delivery.pending_bytes
             + delivery.shared_frame_bytes.unwrap_or_default()
             + navigation_heap_bytes

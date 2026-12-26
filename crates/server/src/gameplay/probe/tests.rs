@@ -58,3 +58,41 @@ async fn only_admin_counts_backing_storage_and_process_pages() {
     };
     assert_eq!(local(&admin), local(&unchanged) + 12345);
 }
+
+#[tokio::test]
+async fn shared_movement_baselines_count_once_and_pending_maps_include_their_cells() {
+    let service = GameplayService::new(Seed(5));
+    let (tx, _rx) = tokio::sync::mpsc::channel(8);
+    let (one, _) = service.register(None, tx.clone()).await;
+    let (two, _) = service.register(None, tx).await;
+    let moves = Arc::new(vec![aoe_protocol::MoveQueue {
+        entity_id: aoe_core::EntityId(1),
+        destinations: vec![aoe_core::WorldPosition::new(8, 8)],
+        attack_move_mask: 0,
+        order_ids: vec![7],
+    }]);
+    let expected = memory::vector(&moves)
+        + memory::vector(&moves[0].destinations)
+        + memory::vector(&moves[0].order_ids);
+    let baseline = serde_json::to_value(service.admin_memory(0).await).unwrap();
+    let units = vec![(3, aoe_core::PlayerId(1), 5); 41];
+    let payload = memory::vector(&units);
+    {
+        let mut sessions = service.sessions.lock().await;
+        sessions.get_mut(&one).unwrap().resident_move_queues = moves.clone();
+        let other = sessions.get_mut(&two).unwrap();
+        other.resident_move_queues = moves;
+        other.pending_minimap = Some(GameplayServerMessage::Minimap {
+            units,
+            buildings: vec![],
+            forces: vec![],
+        });
+    }
+    let admin = serde_json::to_value(service.admin_memory(0).await).unwrap();
+    assert_eq!(admin["delivery"]["move_queues_bytes"], expected);
+    assert_eq!(admin["delivery"]["pending_minimaps"], 1);
+    assert_eq!(
+        admin["delivery"]["pending_bytes"].as_u64().unwrap(),
+        baseline["delivery"]["pending_bytes"].as_u64().unwrap() + payload as u64
+    );
+}

@@ -1,0 +1,61 @@
+# Reading the server memory report
+
+Take one [authenticated performance sample](../admin.md) after the match has
+settled. Record the game tick, population, AI seats, map, camera activity and
+runtime alongside it. Compare the same workload and elapsed play time. Loading
+a save starts with cold caches and a different allocation history from a match
+that grew to the same population over hours.
+
+## Three measurements
+
+All byte fields use bytes. Read the following three views of the same process
+separately. Adding them would count the same memory multiple times.
+
+| Under `gameplay_memory` | What it measures |
+| --- | --- |
+| `process.rss_bytes` | Resident pages of this server, from Linux `/proc/self/status`. The breakdown is `anonymous_bytes`, `file_bytes` and `shared_memory_bytes`. Swap and the process high water mark are separate. |
+| `process.allocator` | On glibc, current arenas and direct mappings as reported by `malloc_info`. The estimate of allocated space subtracts fast and ordinary free chunks in arenas. It still includes overhead and thread caches. |
+| `accounted_heap_bytes` | Sum of the storage estimates below. Vector capacity includes unused slots. Maps and sets generally count live payload without tree node slack. Some reserved space may never have been touched. |
+
+An unavailable process or allocator reading is `null`. The allocator totals
+can exceed RSS. File-backed navigation records can be resident without any
+corresponding heap allocation. To investigate a discrepancy, first compare
+the allocator estimate with `accounted_heap_bytes`, then check free arena
+space and file residency. A positive remainder on the allocator side can
+include active searches, worker scratch space, buffers in transit, tree
+nodes, AI decisions and allocations outside the game. A capacity estimate
+alone does not establish a percentage of resident pages.
+
+## What the game holds
+
+* `simulation_bytes` separates unit slots, ownership, spatial indexes,
+  collisions, changes, routes, combat, buildings, jobs, office fields, sight
+  and statistics. The route figures include the boxes and committed
+  waypoints. They omit the variable search frontiers inside the boxes.
+* `delivery` counts session records, resident baselines, shared movement
+  queues, pending buffers and the last shared unit frame. A busy broadcast
+  can leave `shared_frame_bytes` temporarily unavailable. `queued_messages`
+  counts occupied channel slots. Their variable payloads are outside the sum.
+* `ai_mirror_bytes` samples private mirror storage at the most recent decision
+  per seat. `ai_terrain_bytes` counts shared public observations when first
+  inserted. Each seat retains its own fog and knowledge of resource amounts.
+  `ai_observation_bytes` covers observations still waiting for a worker.
+* `resource_journal_bytes` and `history_recent_bytes` cover retained in-memory
+  records. Older history on disk contributes no entries to the sum.
+* `initial_terrain_bytes` and `terrain_cache_bytes` cover initial chunks and
+  the camera cache. The latter also appears at the top level. Eviction uses
+  uncompressed capacity so a better compression ratio still reduces memory
+  once the cache fills. Walk, portal, resource and route cache charges also
+  enter the heap total.
+* `navigation_heap_bytes` measures live snapshots once per allocation across
+  the active map and snapshot store. It includes decoded terrain and the
+  land and water tables. `snapshot_bytes` and `snapshot_store.live_bytes`
+  include file lengths and can overlap. They stay outside the sum.
+* `world_references` counts handles to one simulation. Multiple handles
+  need only one set of unit and building records.
+
+The sample spans several locks. An AI decision, cache fill or broadcast can
+complete between readings. The simulation walk takes a read lock and visits
+the retained population. Use the lightweight health endpoint for frequent
+polling. For timing comparisons, take the detailed report after the measured
+window and compare the completed tick count and phase distributions.
