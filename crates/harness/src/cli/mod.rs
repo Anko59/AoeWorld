@@ -88,6 +88,15 @@ enum Command {
         #[arg(long, default_value = "local-assets/night")]
         out: PathBuf,
     },
+    /// Make the saved moments of the nightly game ready to be watched, for its film.
+    NightMoments {
+        /// The stage directory of the nightly game, which holds `moments`.
+        #[arg(long, default_value = ".cache/benchmark/stages")]
+        directory: PathBuf,
+        /// The folder with the game's map.
+        #[arg(long, default_value = ".cache/benchmark/map")]
+        packages: PathBuf,
+    },
     /// Post this nightly run's reference result on the scale issue.
     BenchmarkReferencePost,
     ScopeCheck {

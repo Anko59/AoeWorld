@@ -96,7 +96,7 @@ export function stewardManager(label, settings = [], crews = []) {
     ...manager,
     order: { text: CREWS.map((name, i) => `${name.toLowerCase()} ${weights[i]}`).join(' · '),
       source: governor < 0 ? 'from the King' : '' },
-    chips: [`${parts[1]} / ${parts[2]} villagers`],
+    count: { n: Number(parts[1]), max: Number(parts[2]), what: 'villagers' },
     chain: [
       { role: 'King', name: 'King', sub: 'you' },
       ...(governor < 0 ? [] : [{ role: 'Governor', name: 'Governor', sub: 'of the province', go: { building: governor } }]),
