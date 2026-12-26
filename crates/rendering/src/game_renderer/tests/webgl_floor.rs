@@ -89,7 +89,7 @@ fn webgl_v2_floor_pixels_match_canvas_kernel_and_preserve_three_page_abi() {
         resident: Vec::new(),
         resident_shadows: Vec::new(),
         building_clocks: Vec::new(),
-        environment: Vec::new(),
+        environment: Default::default(),
         actors: Vec::new(),
         actor_rows: Vec::new(),
         buildings: std::array::from_fn(|_| Vec::new()),

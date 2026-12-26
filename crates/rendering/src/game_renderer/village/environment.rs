@@ -80,7 +80,7 @@ pub fn scenery_units() -> impl Iterator<Item = i32> {
         .filter(|&id| id >= 0)
 }
 
-fn identity(r: SceneResource) -> Option<(i32, Option<u8>)> {
+pub(super) fn identity(r: SceneResource) -> Option<(i32, Option<u8>)> {
     let tree = TREE_UNITS
         .get(usize::from(r.visual_family))
         .copied()
@@ -116,8 +116,7 @@ fn identity(r: SceneResource) -> Option<(i32, Option<u8>)> {
     })
 }
 pub(in crate::game_renderer) fn present(art: &GameArt, r: SceneResource) -> bool {
-    !art.environment.is_empty()
-        && identity(r).is_some_and(|(id, _)| art.environment.iter().any(|c| c.unit_id == id))
+    identity(r).is_some_and(|(id, _)| art.environment.get(id).is_some())
 }
 #[inline(never)]
 pub(in crate::game_renderer) fn frames(
@@ -140,7 +139,7 @@ pub(in crate::game_renderer) fn frames_select(
     let Some((id, state)) = identity(r) else {
         return;
     };
-    let Some(c) = art.environment.iter().find(|c| c.unit_id == id) else {
+    let Some(c) = art.environment.get(id) else {
         return;
     };
     let parts = if let Some(state) = state {

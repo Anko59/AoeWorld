@@ -12,10 +12,12 @@ use std::{
 };
 pub(crate) mod counter;
 mod game;
+pub(crate) mod notes;
 pub(crate) mod playback;
 mod timing;
 pub use counter::ThreadInstructions;
 pub use game::{Marks, RecordTo};
+pub(crate) use game::{save_before, save_name};
 pub use timing::Timing;
 
 /// Whether this host gives the replay a hardware instruction counter; `Err` says why not. Without

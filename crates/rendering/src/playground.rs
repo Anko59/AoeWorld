@@ -1,9 +1,7 @@
 //! Local AoE II atlas rendering through the shared WebGPU sprite pipeline.
 use crate::{Counters, Renderer, web::Sprite};
 
-#[path = "playground/atlas.rs"]
 mod atlas;
-#[path = "playground/pick_alpha.rs"]
 pub(crate) mod pick_alpha;
 pub use atlas::{
     AtlasAddress, GAME_ATLAS_BYTES, GAME_ATLAS_PAGE_BYTES, GAME_ATLAS_PAGES, GAME_ATLAS_SIDE,
@@ -41,6 +39,9 @@ pub struct GameFrame {
 mod scenery_art;
 pub use scenery_art::SceneryArt;
 
+/// The art of trees, plants, rocks and cliffs.
+pub type NatureArt = crate::nature_art::ByUnitId<BuildingArt>;
+
 pub struct GameArt {
     /// Native geometry remains immutable while these physical addresses change.
     pub resident: Vec<Option<AtlasAddress>>,
@@ -61,7 +62,7 @@ pub struct GameArt {
     pub village: [Vec<GameFrame>; 9],
     pub compositions: Vec<BuildingArt>,
     /// DAT resource and scenery recipes use the same part and lifecycle format.
-    pub environment: Vec<BuildingArt>,
+    pub environment: NatureArt,
     /// Additional DAT foundation sheet, resolved from its terrain directory.
     pub foundation: (Vec<GameFrame>, Option<TerrainTopology>),
     pub walking: Vec<GameFrame>,

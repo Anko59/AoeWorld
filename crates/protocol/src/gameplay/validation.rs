@@ -1,6 +1,41 @@
 use super::economy::{building_rule, player_rule, unit_rule};
 use super::*;
 
+impl ServerMessage {
+    /// A view of any size: a snapshot, then ticks with what one message does not hold.
+    pub fn view(
+        (revision, tick): (u64, Tick),
+        units: &[UnitState],
+        players: &[GameplayPlayerState],
+        buildings: &[GameplayBuildingState],
+    ) -> Vec<Self> {
+        let mut units = units.chunks(MAX_SUBSCRIBED_UNITS);
+        let mut buildings = buildings.chunks(MAX_ECONOMY_BUILDINGS);
+        let mut messages = vec![Self::Snapshot {
+            revision,
+            tick,
+            units: units.next().unwrap_or_default().to_vec(),
+            players: players.to_vec(),
+            buildings: buildings.next().unwrap_or_default().to_vec(),
+        }];
+        loop {
+            let (more_units, more_buildings) = (units.next(), buildings.next());
+            if more_units.is_none() && more_buildings.is_none() {
+                return messages;
+            }
+            messages.push(Self::Tick {
+                revision,
+                tick,
+                changed_units: more_units.unwrap_or_default().to_vec(),
+                removals: Vec::new(),
+                changed_players: Vec::new(),
+                changed_buildings: more_buildings.unwrap_or_default().to_vec(),
+                building_removals: Vec::new(),
+            });
+        }
+    }
+}
+
 /// How the strict decoder reports a violation, kept so existing callers still
 /// see the same error variants.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
