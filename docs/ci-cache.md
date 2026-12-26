@@ -61,3 +61,53 @@ artifact is missing (an old run started again) or is of another tree, the job co
 
 `required` does not use it: it checks the selection with a harness it compiled. Nor does `game-stage`, which
 runs a release build.
+
+## What one pull request costs
+
+[Run 51975205743](https://github.com/Anko59/AoeWorld/actions/runs/51975205743)
+tested [#2892](https://github.com/Anko59/AoeWorld/pull/2892) at `483c0756a837`.
+Every Rust dependency cache had an exact hit. Each new runner still compiled
+the workspace. The run lasted 104m34s from creation of the selection job to
+completion of the required check. The jobs immediately after selection waited
+between 21m42s and 87m05s for runners.
+
+The table adds job times from start to finish, excluding queueing. Memory
+is the largest individual container peak from the job logs. Concurrent
+containers and the runner itself can use more.
+
+| Work on the same change | Measured runner time | Estimated runner time after | Measured peak GiB | Estimated peak GiB after |
+|---|---:|---:|---:|---:|
+| [Three benchmark stages](scale/benchmark-stages.md#pull-requests) | 52m06s | 42m58s | 4.00 on each of two runners | 4.00 on one |
+| [35 Playwright specs](ci-selection.md#the-e2e-tiers) | 27m12s | 21m46s | 3.16 and 2.98 | 3.16 on one |
+| Static checks and unit tests | 24m53s | 24m53s | 6.02 | 6.02 |
+| Browser, performance and fuzz | 24m47s | 24m47s | 3.28 | 3.28 |
+| Selection, score join and required check | 6m36s | 6m36s | 3.32 | 3.32 |
+| **One pull request** | **135m34s** | **121m00s** | **6.02** | **6.02** |
+
+- The benchmark jobs both compiled the branch and its merge base. Subtract
+  the mean time of one such pair (8m32s and 9m44s). When a base reference
+  is available only the branch build repeats. Phase profiles keep two jobs.
+- The server and WebAssembly builds ran in parallel within each browser
+  shard. Subtract the mean time from job start to completion of both
+  builds (5m08s and 5m44s). Keep all test time. With idle runners the
+  sequential tests and games can finish later.
+- Two comparable changes that select exactly the same work would cost
+  an estimated 271m08s separately before, or 121m in [one pull request](planning.md#ship)
+  after. Different scope, a review fix or a rerun changes that comparison.
+
+### Laptop
+
+The last local ship of the same head reused a passing review. It took
+1m59s, including 44s of gates and a 0.81s fixture report. Expect about
+two minutes for another warm ship. The extra fixture preparation starts
+the loader once more. No whole-ship peak was recorded.
+
+| Local work | Measured time before | Estimate after | Memory before and after |
+|---|---:|---:|---|
+| Focused simulation test at `b9607f92e` | 9m06s | 6m14s if no target links the ordinary library | No matched peak |
+| Cold judge before [fixture checks](https://github.com/Anko59/AoeWorld/issues/2949) | 50–167s for 12 builds | Same build, separately timed | About 2.5 GB per build, no reduction assumed |
+| [Reviewer build left running](https://github.com/Anko59/AoeWorld/issues/2950) after one review | 4m14s | Docker cleanup time if successful | 4 GiB limit, actual peak unknown. No allocation after removal |
+
+The focused estimate subtracts the 172s library compile and keeps the
+274s test build. It gives no credit for fewer benchmark dependencies or
+larger compiler cache entries. Those depend on the machine and cache state.
