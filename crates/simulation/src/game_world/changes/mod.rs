@@ -69,7 +69,7 @@ pub(crate) struct Units {
     /// changes owner only by leaving the store and re-entering it.
     // IDs of different realms interleave. A world-sized page table per
     // owner used to allocate a 2 KiB block for even one unit in 4096.
-    owned: BTreeMap<PlayerId, BTreeMap<EntityId, usize>>,
+    owned: BTreeMap<PlayerId, BTreeMap<EntityId, u32>>,
 }
 
 impl Deref for Units {
@@ -119,7 +119,7 @@ impl Units {
         self.owned
             .get(&player)
             .into_iter()
-            .flat_map(|slots| slots.values().copied())
+            .flat_map(|slots| slots.values().map(|&slot| slot as usize))
             .filter(|&at| keep(&self.values[at].state))
             .collect()
     }
@@ -185,7 +185,7 @@ impl Units {
                 .get_mut(&unit.state.player)
                 .and_then(|slots| slots.get_mut(&unit.state.id))
             {
-                *slot = at;
+                *slot = at as u32;
             }
         }
     }
@@ -194,7 +194,7 @@ impl Units {
         self.owned
             .entry(unit.state.player)
             .or_default()
-            .insert(unit.state.id, self.values.len());
+            .insert(unit.state.id, self.values.len() as u32);
         self.values.push(unit);
     }
     /// `f` of each record named in `work`, whose slots rise and come once
@@ -244,7 +244,7 @@ impl Units {
                 .get_mut(&moved.state.player)
                 .and_then(|slots| slots.get_mut(&moved.state.id))
             {
-                *slot = at;
+                *slot = at as u32;
             }
         }
         removed
