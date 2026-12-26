@@ -36,6 +36,17 @@ export const titleOf = manager => {
   return manager.place ? `${role} of ${manager.place}` : role;
 };
 
+// How full the office is, as a bar in the player colour.
+function countBar({ n, max, what }) {
+  const row = element('div', 'mc-count');
+  const bar = element('span', 'mc-bar');
+  const full = element('i');
+  full.style.width = `${Math.min(100, max ? n * 100 / max : 0)}%`;
+  bar.append(full);
+  row.append(element('b', '', String(n)), element('span', '', `/ ${max} ${what}`), bar);
+  return row;
+}
+
 // The command line: King › seat › this manager › its force.
 function commandLine(chain, onGo) {
   const line = element('ol', 'mc-chain');
@@ -100,6 +111,7 @@ export function managerCard(manager, { size = 'full', onGo = send } = {}) {
   const counts = [manager.area, manager.headcount, manager.limit].filter(Boolean);
   if (counts.length) card.append(element('p', 'mc-area', counts.join(' · ')));
   card.append(element('hr', 'mc-rule'));
+  if (size === 'full' && manager.count) card.append(countBar(manager.count));
 
   const order = manager.order;
   const line = element('p', 'mc-order');

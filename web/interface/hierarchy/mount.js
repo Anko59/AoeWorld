@@ -23,6 +23,10 @@ function paint() {
   host.hidden = !manager;
   host.dataset.role = manager?.role ?? '';
   host.dataset.layout = manager?.chain ? 'board' : '';
+  // A Governor's Overview is a board filling the sheet (province.css).
+  const wide = manager?.role === 'Governor';
+  host.toggleAttribute('data-wide', wide);
+  document.getElementById('selection')?.toggleAttribute('data-board', wide);
   host.replaceChildren(...(manager ? [managerCard(manager, { size: 'full' })] : []));
 }
 

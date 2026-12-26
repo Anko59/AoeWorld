@@ -42,3 +42,60 @@
 #bottom-panel #selection-content:has(>#governor-panel:not([hidden])):has(>#province-view:not([hidden])):has(>#steward-controls:not([hidden])) > #steward-controls { grid-row:1; }
 #bottom-panel #selection-content:has(>#governor-panel:not([hidden])):has(>#province-view:not([hidden])):has(>#steward-controls:not([hidden])) > #governor-panel { grid-row:2; }
 #bottom-panel #selection-content:has(>#governor-panel:not([hidden])):has(>#province-view:not([hidden])):has(>#steward-controls:not([hidden])) > #province-view { grid-row:1 / span 2; }
+
+/* The Governor's Overview, from the design board H08: a 258px identity column (the manager card),
+   then the province's seats side by side to the right edge. mount.js sets data-board. */
+.mc-count { display: flex; align-items: center; gap: 5px; min-width: 0; white-space: nowrap; font-size: 12px; }
+.mc-count b { font-size: 16px; }
+.mc-bar { flex: 1; min-width: 20px; height: 7px; background: #8c735066; }
+.mc-bar i { display: block; height: 100%; background: var(--player-colour, #3465d9); }
+#bottom-panel #selection[data-board][data-view=overview]:not([data-minimized], #_, :has(> #selection-content:is([data-card=building], [data-card=vassal]))):has(#province-view:not([hidden])) {
+  --identity: clamp(190px, 30%, 258px);
+  position: relative; grid-template: "sheet" minmax(0, 1fr) / minmax(0, 1fr);
+
+  & > #selection-content { grid-area: sheet; position: relative; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); column-gap: 12px; box-sizing: border-box; height: 100%; padding-left: calc(var(--identity) + 20px); zoom: 1; }
+  & > #selection-content:has(> #steward-controls:not([hidden])) { grid-template-columns: minmax(0, 1fr) minmax(150px, 200px); }
+  & > #selection-content > #steward-controls:not([hidden]) { grid-area: 1 / 2; }
+  & > #selection-content > #province-view:not([hidden]) { grid-area: 1 / 1; height: 100%; align-content: stretch; }
+  /* The Governor's switch sits on the board's head row. */
+  & > #selection-content > #governor-panel { position: absolute; z-index: 1; top: 0; right: 230px; width: auto; max-height: 30px; padding: 0; border: 0; background: none; box-shadow: none; }
+  & #governor-status { display: none; }
+  & > #selection-top { position: absolute; z-index: 1; top: 25px; right: 90px; height: 28px; }
+  & > #selection-top #selection-chips { display: none; }
+  /* Health and record stay at the foot of the identity column; the card names the manager. */
+  & > #selection-heading { display: block; position: absolute; z-index: 1; left: 22px; bottom: 14px; width: var(--identity); border: 0; padding: 0; }
+  & #selection-identity { display: block; }
+  & #selection-identity :is(#selection-portrait, #selection-text > :not(#unit-hp)) { display: none; }
+  & #selection-record { display: grid; margin: 0; border: 0; padding: 0; }
+
+  & #manager-card[data-wide] { display: block; position: absolute; inset: 0 auto 0 0; width: var(--identity); max-height: none; grid-column: auto; grid-row: auto; overflow: hidden; }
+  & #manager-card[data-wide] .manager-card { --mc-portrait: 70px; display: flex; flex-direction: column; gap: 6px; height: 100%; border: 0; padding: 0 0 36px; font-size: 13px; }
+  & #manager-card[data-wide] .manager-card > :not(.mc-header, .mc-count, .mc-go) { display: none; }
+  & #manager-card[data-wide] .mc-header { align-items: flex-start; gap: 12px; }
+  & #manager-card[data-wide] .mc-title { font-size: 19px; line-height: 1.1; white-space: normal; -webkit-line-clamp: 2; }
+  & #manager-card[data-wide] .mc-role { font-size: 12px; -webkit-line-clamp: 2; }
+  & #manager-card[data-wide] .mc-go { align-self: flex-start; margin-top: auto; }
+
+  & #province-head { min-height: 30px; padding-right: 330px; flex-wrap: nowrap; overflow: hidden; white-space: nowrap; }
+  & #province-seats { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-template-columns: none; }
+  & .seat { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-auto-rows: min-content; align-content: center; justify-items: center; row-gap: 3px; text-align: center; }
+  & .seat > * { grid-column: 1; max-width: 100%; }
+  & .seat > .seat-face { grid-row: auto; width: 56px; height: 56px; }
+
+  /* A narrower screen: the seats stand in two rows, face beside words. */
+  @media (max-width: 1599px) {
+    & #manager-card[data-wide] .manager-card { --mc-portrait: 48px; font-size: 11px; }
+    & #manager-card[data-wide] .mc-title { font-size: 15px; }
+    & #province-head { padding-right: 250px; min-height: 26px; }
+    & #province-head .chip:not(.ord, .warn) { display: none; }
+    & > #selection-content > #governor-panel { right: 180px; }
+    & #province-seats { grid-auto-flow: row; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; }
+    & .seat { grid-template-columns: 26px minmax(0, 1fr); column-gap: 4px; row-gap: 0; justify-items: start; text-align: left; line-height: 1.1; }
+    & .seat > .seat-face { grid-row: 1 / span 3; width: 26px; height: 26px; }
+    & .seat > :not(.seat-face) { grid-column: 2; }
+  }
+}
+@media (min-width: 1600px) {
+  #bottom-panel #selection[data-board][data-board][data-view=overview]:not([data-minimized], #_) > #selection-top { top: 38px; }
+  #bottom-panel #selection[data-board][data-board][data-view=overview]:not([data-minimized], #_) > #selection-heading { bottom: 18px; }
+}
