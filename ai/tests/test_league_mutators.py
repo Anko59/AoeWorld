@@ -88,15 +88,15 @@ def test_ranked_games_leave_places_for_the_mutators_at_work(monkeypatch):
     monkeypatch.setattr(service, "free_memory", lambda: 9000)
     monkeypatch.setattr(service.shutil, "disk_usage", lambda path: SimpleNamespace(free=1 << 40))
     # With two places the authors would otherwise take both, and no ranked game ever started.
-    for places, at_work, plays, ranked in (
-        (7, [object()] * 4, 12, 7 - service.KEPT_FREE), (7, [], 12, 7), (2, [object()] * 3, 12, 1), (1, [object()], 12, 1), (5, [object()] * 4, 0, 5),
+    for places, at_work, plays, kept, ranked in (
+        (7, [object()] * 4, 12, 2, 5), (7, [], 12, 2, 7), (5, [object()] * 4, 12, 1, 4), (2, [object()] * 3, 12, 2, 1), (1, [object()], 12, 2, 1), (5, [object()] * 4, 0, 2, 5),
     ):
         busy = service.Service.__new__(service.Service)
         busy.games, busy.builds, busy.mutators, busy.workers, busy.guest = [], [], at_work, places, False
         busy.basics = lambda: True
         busy.league = SimpleNamespace(next_trial=lambda running: None, next_game=lambda running, big: {"purpose": "league"})
         busy.start = lambda spec, busy=busy: busy.games.append((SimpleNamespace(spec=spec), None))
-        busy.launch({"mutators": 0, "large": 1, "plays": plays})
+        busy.launch({"mutators": 0, "large": 1, "plays": plays, "kept": kept})
         assert len(busy.games) == ranked
     assert busy.room("game", check=True) and busy.room("build") and not busy.room("game"), "an author waits for no ranked game to end"
     busy.builds.append(None)

@@ -17,7 +17,6 @@ from .store import free_memory, guest
 MIN_FREE_MB = {"frozen": 3000, "game": 3300, "big": games.GOES_ON_MB, "build": 4500, "mutator": 3400, "extra": 5000}
 SURE_PLACES = 5  # more games than this only while memory is plenty; the youngest end when it gets short
 MIN_DISK_MB = 12000
-KEPT_FREE = 2  # places ranked games leave for practice games, when `plays` allows any
 LEAST_USD = 0.25  # with less left, one dear answer could go over the limit
 CHECK_MINUTES = 10  # of game time, the real game in a mutator's own check
 SETTLE_SECONDS = 10  # until the memory of a game that was given up shows as free
@@ -393,7 +392,7 @@ class Service:
         while self.room("game"):
             running = [g.spec for g, _ in self.games if g.spec["purpose"] != "practice"]
             ranked = sum(spec["purpose"] == "league" for spec in running)
-            full = ranked >= max(1, self.workers - (KEPT_FREE if self.mutators and settings["plays"] else 0)) or any(g.spec.get("stage") == "ffa50" and g.frozen for g, _ in self.games)
+            full = ranked >= max(1, self.workers - (settings["kept"] if self.mutators and settings["plays"] else 0)) or any(g.spec.get("stage") == "ffa50" and g.frozen for g, _ in self.games)
             if not (spec := self.league.next_trial(running) or (None if full else self.league.next_game(running, settings["large"] and free_memory() > MIN_FREE_MB["big"]))):
                 break
             self.start(spec)
