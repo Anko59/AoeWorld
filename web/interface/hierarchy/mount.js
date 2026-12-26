@@ -16,13 +16,18 @@ export function initManagerCard() {
 
 function paint() {
   if (!host) return;
-  const manager = [...reported.values()][0];
+  // A building can hold a Steward and a Governor: the Governor's board is its menu.
+  const manager = reported.get('Governor') ?? [...reported.values()][0];
   const key = JSON.stringify(manager ?? null);
   if (key === shown) return;
   shown = key;
   host.hidden = !manager;
   host.dataset.role = manager?.role ?? '';
   host.dataset.layout = manager?.chain ? 'board' : '';
+  // A Governor's Overview is a board filling the sheet (province.css).
+  const wide = manager?.role === 'Governor';
+  host.toggleAttribute('data-wide', wide);
+  document.getElementById('selection')?.toggleAttribute('data-board', wide);
   host.replaceChildren(...(manager ? [managerCard(manager, { size: 'full' })] : []));
 }
 
