@@ -1,0 +1,56 @@
+// The machine: whether the game keeps its pace, what a tick is spent on, and
+// what the server, the computer players and the page need.
+import { areaChart } from '../charts/areas.js';
+import { gridLines } from '../charts/lines.js';
+import { ceiling, clock, h, panel, plot, s, short, whole } from '../dom.js';
+
+const PHASES = [['movement', 'Movement', '#2f6596'], ['planning', 'Routes', '#5f93bd'], ['steward_economy', 'Stewards', '#7d5a33'], ['combat', 'Combat', '#a8322a'], ['gathering', 'Gathering', '#c78a12'], ['construction', 'Building', '#8f7d4a'], ['spacing', 'Spacing', '#6f8f5a'], ['orders', 'Orders', '#7b4a9c']];
+
+/** One measure by the minute, over the whole match so that all drawings line up. */
+function minuteLine(match, rows, at, { width, height, max, format = short, lines, target }) {
+  const left = 50, right = width - 14, top = 10, bottom = height - 22;
+  const top_ = max ?? ceiling(Math.max(...rows.flatMap(row => lines.map(line => line.value(row) ?? 0))));
+  const until = match.last * match.minutes;
+  const x = minute => left + ((right - left) * minute) / until, y = value => bottom - ((bottom - top) * Math.min(value, top_)) / top_;
+  const from = rows[0].t;
+  return s('svg', { width, height, class: 'chart' }, gridLines({ y, max: top_, left, right, format }),
+    s('rect', { x: left, y: top, width: Math.max(0, x(from) - left), height: bottom - top, class: 'blank' }), x(from) - left > 130 && s('text', { x: (left + x(from)) / 2, y: (top + bottom) / 2, 'text-anchor': 'middle', class: 'axis' }, 'not recorded'),
+    target && [s('line', { x1: left, x2: right, y1: y(target), y2: y(target), class: 'mean' })],
+    [0, 60, 120, 180, 240].filter(t => t <= until).map(t => s('text', { x: x(t), y: bottom + 15, 'text-anchor': t ? 'middle' : 'start', class: 'tick' }, clock(t))),
+    lines.map(line => s('path', { d: rows.map((row, i) => { const value = line.value(row); return value == null ? '' : `${i && line.value(rows[i - 1]) != null ? 'L' : 'M'}${x(row.t).toFixed(1)} ${y(value).toFixed(1)}`; }).join(''), class: 'line', stroke: line.colour })),
+    lines.length > 1 && lines.map((line, i) => [s('rect', { x: left + 12 + i * 150, y: top + 2, width: 10, height: 10, fill: line.colour }), s('text', { x: left + 27 + i * 150, y: top + 11, class: 'name halo' }, line.name)]),
+    s('line', { x1: x(at * match.minutes), x2: x(at * match.minutes), y1: top, y2: bottom, class: 'now' }));
+}
+
+function phases(match, rows, at, width, height) {
+  const names = match.phaseNames;
+  const layers = PHASES.map(([key, name, colour]) => ({ name, colour, values: rows.map(row => row.tps ? row.ph[names.indexOf(key)] : 0) }));
+  layers.push({ name: 'All the rest', colour: '#b9a988', values: rows.map(row => (row.tps ? Math.max(0, row.ph[names.indexOf('total')] - PHASES.reduce((all, [key]) => all + row.ph[names.indexOf(key)], 0)) : 0)) });
+  return areaChart(layers, { width, height, minutes: 1, format: value => `${whole(value)} ms`, label: 104 });
+}
+
+const MB = 1024 * 1024;
+function memory(match) {
+  const parts = [['Snapshots for the page', match.snapshots.live_bytes], ['Ground kept ready', match.terrain.resident_bytes], ['Ways between places', match.memory.portal_cache.retained_bytes], ['Trees, mines and herds', match.memory.resource_cache.retained_bytes]];
+  const most = Math.max(...parts.map(([, bytes]) => bytes));
+  return h('div', { class: 'memory' }, parts.map(([name, bytes]) => h('div', {}, h('span', {}, name), h('i', { style: `width:${(56 * bytes) / most}%` }), h('b', {}, `${whole(bytes / MB)} MB`))),
+    h('p', {}, 'These are the stores the server counts itself. The whole memory of the server, the computer players and the page through time was not recorded in world23; the panel records it from the next game on.'));
+}
+
+export function machineView(match, { at }) {
+  const rows = match.server, now = rows.at(-1), page = match.client.at(-1);
+  const played = rows.filter(row => row.tps);
+  const late = played.find(row => row.tps < 9.5);
+  const figure = (value, label, note) => h('div', { class: 'figure' }, h('b', {}, value), h('span', {}, label), h('small', {}, note));
+  const chart = (list, options) => plot((width, height) => minuteLine(match, list, at, { width, height, ...options }));
+  return h('div', { class: 'view machine' },
+    h('div', { class: 'figures' },
+      figure(now.tps.toFixed(1), 'ticks a second', `10 is full speed, held until ${clock(late.t)}`), figure(`${whole(now.ph[match.phaseNames.indexOf('total')])} ms`, 'for one tick', '100 ms is the limit'),
+      figure(short(now.units), 'units', `${short(late.units)} when it fell behind`), figure(`${(now.ai / 60000).toFixed(1)}`, 'processors for the computer players', '199 of them'), figure(`${whole(page.f[0])} ms`, 'for one picture of your page', `the slowest took ${whole(page.f[2])} ms`)),
+    panel('The pace of the game', 'ticks a second; the line is full speed', chart(rows.map(row => (row.tps ? row : { ...row, tps: null })), { max: 12, target: 10, lines: [{ value: row => row.tps, colour: '#2f6596' }] })),
+    panel('Units in the world', 'the load on the machine', chart(rows, { lines: [{ value: row => row.units, colour: '#6b4a2a' }] })),
+    panel('What a tick is spent on', 'milliseconds, minute by minute since the game was loaded', plot((width, height) => phases(match, rows, at, width, height))),
+    panel('Thinking of the computer players', 'processors in use', chart(rows, { format: value => value.toFixed(1), lines: [{ value: row => row.ai / 60000, colour: '#7b4a9c' }] })),
+    panel('Your page', 'milliseconds for one picture', chart(match.client, { max: 600, lines: [{ name: 'usual', value: row => row.f[0], colour: '#2f7d6b' }, { name: 'one in twenty', value: row => row.f[1], colour: '#c78a12' }] })),
+    panel('Memory of the server', 'at the last reading', memory(match)));
+}

@@ -1,0 +1,110 @@
+// War: who kills whom, who trades men well, what the armies are made of.
+import { arms } from '../arms.js';
+import { gridLines, lineChart, timeAxis } from '../charts/lines.js';
+import { ceiling, clamp, h, nothing, panel, plot, s, short, sum, whole } from '../dom.js';
+
+const FORCES = [['inf', 'Infantry', '#8a5a2b'], ['ran', 'Archers', '#3f7a4d'], ['cav', 'Cavalry', '#2f6596'], ['sie', 'Siege', '#b0522a'], ['sup', 'Others', '#7d6a99']];
+
+/** Rows kill, columns die: the darker, the more. */
+function killMatrix(match, at, width, height) {
+  const wars = match.warsAt(at);
+  if (!wars.length) return nothing('Nobody has killed anybody yet.');
+  const dead = new Map();
+  for (const { a, b, killsA, killsB } of wars) for (const realm of [a, b]) dead.set(realm, (dead.get(realm) ?? 0) + killsA + killsB);
+  const chosen = [...dead].sort((x, y) => y[1] - x[1]).slice(0, 18).map(([realm]) => realm);
+  // Enemies stand beside each other: the matrix then shows its wars as blocks.
+  const near = [chosen.shift()];
+  const between = (x, y) => sum(wars.filter(war => (war.a === x && war.b === y) || (war.a === y && war.b === x)).map(war => war.killsA + war.killsB));
+  while (chosen.length) near.push(...chosen.splice(chosen.indexOf(chosen.reduce((best, one) => (between(near.at(-1), one) > between(near.at(-1), best) ? one : best))), 1));
+  const left = 128, top = 34, cell = Math.min((width - left - 4) / near.length, (height - top - 4) / near.length);
+  const kills = (killer, victim) => {
+    const war = wars.find(one => (one.a === killer && one.b === victim) || (one.a === victim && one.b === killer));
+    return !war ? 0 : war.a === killer ? war.killsA : war.killsB;
+  };
+  const most = Math.max(1, ...near.flatMap(killer => near.map(victim => kills(killer, victim))));
+  return s('svg', { width, height, class: 'chart matrix' },
+    near.map((realm, i) => [
+      arms(realm, 16, { x: left + i * cell + cell / 2 - 8, y: 8 }),
+      s('text', { x: left - 28, y: top + i * cell + cell / 2 + 4, 'text-anchor': 'end', class: realm.you ? 'name you' : 'name' }, realm.name),
+      arms(realm, 16, { x: left - 22, y: top + i * cell + cell / 2 - 9 }),
+    ]),
+    near.map((killer, row) => near.map((victim, column) => {
+      const count = kills(killer, victim);
+      const deep = Math.sqrt(count / most);
+      return s('g', {}, s('rect', { x: left + column * cell + 1, y: top + row * cell + 1, width: cell - 2, height: cell - 2, class: row === column ? 'self' : 'cell', fill: row !== column && count ? `rgb(150 34 20 / ${0.1 + 0.9 * deep})` : null }, s('title', {}, `${killer.name} killed ${whole(count)} men of ${victim.name}`)),
+        count >= most * 0.12 && s('text', { x: left + column * cell + cell / 2, y: top + row * cell + cell / 2 + 4, 'text-anchor': 'middle', class: deep > 0.5 ? 'in light' : 'in' }, short(count)));
+    })));
+}
+
+/** Killed against lost, both on a scale of tens; above the line a realm trades well. */
+function exchange(match, at, width, height) {
+  const left = 46, bottom = height - 34, top = 10, right = width - 12;
+  const low = 1, high = 4.1;
+  const place = value => clamp(Math.log10(Math.max(1, value)), low, high);
+  const x = value => left + ((right - left) * (place(value) - low)) / (high - low);
+  const y = value => bottom - ((bottom - top) * (place(value) - low)) / (high - low);
+  const shown = match.realms.filter(realm => match.of('kills', realm, at) + match.of('losses', realm, at) > 20);
+  const named = new Set([match.you, ...match.best('kills', at, 6), ...match.best('losses', at, 3)]);
+  return s('svg', { width, height, class: 'chart' },
+    s('path', { d: `M${left} ${bottom}L${right} ${top}L${left} ${top}Z`, class: 'favour' }),
+    [10, 100, 1000, 10000].map(value => [
+      s('line', { x1: x(value), x2: x(value), y1: top, y2: bottom, class: 'grid' }), s('line', { x1: left, x2: right, y1: y(value), y2: y(value), class: 'grid' }),
+      s('text', { x: x(value), y: bottom + 15, 'text-anchor': 'middle', class: 'tick' }, short(value)), s('text', { x: left - 6, y: y(value) + 4, 'text-anchor': 'end', class: 'tick' }, short(value)),
+    ]),
+    s('text', { x: right, y: bottom + 30, 'text-anchor': 'end', class: 'axis' }, 'men lost'), s('text', { x: left + 8, y: top + 14, class: 'axis' }, 'men killed: kills more than it loses'),
+    shown.map(realm => s('circle', { cx: x(match.of('losses', realm, at)), cy: y(match.of('kills', realm, at)), r: 3 + Math.sqrt(match.of('value', realm, at)) / 55, fill: realm.colour, class: 'bubble' }, s('title', {}, `${realm.name}: killed ${whole(match.of('kills', realm, at))}, lost ${whole(match.of('losses', realm, at))}`))),
+    [...named].map(realm => s('text', { x: x(match.of('losses', realm, at)) - 8, y: y(match.of('kills', realm, at)) - 9, 'text-anchor': 'end', class: realm.you ? 'name you halo' : 'name halo' }, realm.name)));
+}
+
+/** The dead of each ten minutes in the longest wars, one ridge above the other. */
+function ridges(match, at, width, height) {
+  const wars = match.warsAt(at).slice(0, 8);
+  const left = 176, bottom = height - 22, steps = Math.ceil((match.last + 1) / 5);
+  const x = step => left + ((width - left - 12) * step) / (steps - 1);
+  const rows = wars.map(war => {
+    const dead = Array(steps).fill(0);
+    for (const [step, count] of [...war.byA, ...war.byB]) dead[step] += count;
+    return { war, dead };
+  });
+  const most = Math.max(1, ...rows.flatMap(row => row.dead));
+  const high = (bottom - 34) / rows.length;
+  return s('svg', { width, height, class: 'chart' },
+    timeAxis({ x: i => x(i / 5), last: match.last, minutes: match.minutes, top: 6, bottom, at }),
+    rows.map(({ war, dead }, i) => {
+      const base = 40 + (i + 1) * high - 8;
+      const line = dead.map((count, step) => `${x(step).toFixed(1)} ${(base - (count / most) * high * 2.1).toFixed(1)}`).join('L');
+      return [s('path', { d: `M${x(0)} ${base}L${line}L${x(steps - 1)} ${base}Z`, class: 'ridge' }),
+        arms(war.a, 14, { x: 4, y: base - 14 }), arms(war.b, 14, { x: 21, y: base - 14 }),
+        s('text', { x: 40, y: base - 3, class: 'name' }, `${war.a.name} – ${war.b.name}`.slice(0, 24))];
+    }));
+}
+
+function made(match, at, count) {
+  const top = match.best('value', at, count);
+  const men = realm => sum(FORCES.map(([key]) => match.of(key, realm, at)));
+  const most = Math.max(...top.map(men));
+  return h('div', { class: 'made' }, h('div', { class: 'key' }, FORCES.map(([, name, colour]) => h('span', {}, h('i', { style: `background:${colour}` }), name))),
+    top.map(realm => h('div', { class: 'row' }, h('span', { class: 'who' }, arms(realm, 17), realm.name),
+      h('span', { class: 'parts', style: `width:${(100 * men(realm)) / most}%` }, FORCES.map(([key, name, colour]) => h('i', { style: `flex:${match.of(key, realm, at)};background:${colour}`, title: `${name}: ${whole(match.of(key, realm, at))}` }))),
+      h('b', {}, short(men(realm))))));
+}
+
+function deaths(match, at, width, height) {
+  const total = match.world('losses');
+  const rate = total.map((value, i) => (i ? (value - total[i - 1]) / match.minutes : 0));
+  const left = 46, bottom = height - 22, top = 8, max = ceiling(Math.max(...rate));
+  const x = i => left + ((width - left - 10) * i) / match.last, y = value => bottom - ((bottom - top) * value) / max;
+  return s('svg', { width, height, class: 'chart' }, gridLines({ y, max, left, right: width - 10, parts: 2 }),
+    rate.map((value, i) => s('rect', { x: x(i) - 2.5, y: y(value), width: 5, height: bottom - y(value), class: 'dead' })), timeAxis({ x, last: match.last, minutes: match.minutes, top, bottom, at }));
+}
+
+export function warView(match, { at }) {
+  const strongest = match.best('value', at, 8);
+  return h('div', { class: 'view war' },
+    panel('Who kills whom', 'the realm on the left kills, the one above dies', plot((width, height) => killMatrix(match, at, width, height))),
+    panel('Trading men', 'the larger, the more its army is worth', plot((width, height) => exchange(match, at, width, height))),
+    panel('Worth of the armies', 'what it would cost to train them again', plot((width, height) => lineChart(strongest.map(realm => ({ realm, values: match.series.value[realm.id] })), { width, height, minutes: match.minutes, at }))),
+    panel('What the armies are made of', 'men of the strongest', made(match, at, 9)),
+    panel('How the wars burned', 'dead of both sides in each ten minutes', plot((width, height) => ridges(match, at, width, height))),
+    panel('Dead in all wars', 'each minute', plot((width, height) => deaths(match, at, width, height))));
+}
