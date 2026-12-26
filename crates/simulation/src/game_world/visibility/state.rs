@@ -349,6 +349,11 @@ impl super::Vision {
             resources += tree(&player.resources);
             remembered += tree(&player.remembered)
                 + player.remembered.len() * size_of::<crate::GameBuilding>()
+                + player
+                    .remembered
+                    .values()
+                    .map(|b| deque(&b.production_queue) + vector(&b.garrison))
+                    .sum::<usize>()
                 + tree(&player.ghost_sites)
                 + hash(&player.ghost_tiles)
                 + player.ghost_tiles.values().map(vector).sum::<usize>()
@@ -365,6 +370,11 @@ impl super::Vision {
                 + tree(&self.players)
                 + hash(&self.building_at_tile)
                 + self.building_watchers.storage_bytes()
+                + self
+                    .building_watchers
+                    .values()
+                    .map(|w| w.watchers.storage_bytes())
+                    .sum::<usize>()
                 + self.building_cells.storage_bytes()
                 + self.building_chunks.storage_bytes()
                 + tree(&self.private_foundations),

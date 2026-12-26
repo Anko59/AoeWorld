@@ -420,3 +420,27 @@ fn crowded_sight_keeps_exact_counts_across_the_byte_boundary() {
     assert_eq!(vision.visible_tiles, 0);
     assert!(vision.visible.is_empty());
 }
+
+#[test]
+fn shared_watchers_stay_sorted_and_shrink_to_the_owner() {
+    use super::watchers::Watchers;
+    let owner = aoe_core::PlayerId(6);
+    let mut list = Watchers::One([owner]);
+    assert_eq!(list.storage_bytes(), 0);
+    let mut all = std::collections::BTreeSet::from([owner]);
+    for id in [6, 9, 0, 9, 3, 5, 6, 1, 2, 4, u16::MAX] {
+        let player = aoe_core::PlayerId(id);
+        assert_eq!(list.insert(player), all.insert(player));
+        assert!(list.iter().eq(&all));
+        assert!(list.contains(&player));
+    }
+    assert!(list.storage_bytes() >= all.len() * size_of::<aoe_core::PlayerId>());
+    for id in [3, 9, 9, 1, 2, 0, 4, 5, u16::MAX] {
+        let player = aoe_core::PlayerId(id);
+        list.remove(&player);
+        all.remove(&player);
+        assert!(list.iter().eq(&all));
+    }
+    assert_eq!(list.storage_bytes(), 0);
+    assert!(list.contains(&owner));
+}

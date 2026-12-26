@@ -179,7 +179,7 @@ impl GameWorld {
         let mut watched = BTreeMap::<PlayerId, Vec<EntityId>>::new();
         for id in dirty {
             let watchers = self.vision.building_watchers.get(&id);
-            for &player in watchers.into_iter().flat_map(|w| &w.watchers) {
+            for &player in watchers.into_iter().flat_map(|w| w.watchers.iter()) {
                 watched.entry(player).or_default().push(id);
             }
         }
@@ -234,7 +234,7 @@ impl GameWorld {
                 .economy
                 .queues
                 .project(self.economy.construction.project(building));
-            for player in &watched.watchers {
+            for player in watched.watchers.iter() {
                 if let Some(vision) = self.vision.players.get(player) {
                     assert_eq!(
                         vision.remembered.get(id).map(Box::as_ref),

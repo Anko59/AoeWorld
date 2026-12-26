@@ -52,7 +52,7 @@ impl Masks {
             .chunks(64)
             .zip(old.steps.chunks(64))
             .enumerate()
-            .filter(|(i, (a, b))| a != b || self.isolated[*i] != old.isolated[*i])
+            .filter(move |(i, (a, b))| a != b || self.isolated[*i] != old.isolated[*i])
             .flat_map(move |(i, (a, _))| {
                 let start = i * 64;
                 (start..start + a.len()).filter(|&slot| self.get(slot) != old.get(slot))
