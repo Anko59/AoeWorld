@@ -17,8 +17,14 @@ mod orders;
 pub use orders::GovernorOrder;
 #[path = "governor/claim.rs"]
 mod claim;
+#[path = "governor/crew.rs"]
+mod crew;
 #[path = "governor/expansion.rs"]
 mod expansion;
+#[path = "governor/funds.rs"]
+mod funds;
+#[path = "governor/site.rs"]
+mod site;
 #[path = "governor/status.rs"]
 mod status;
 pub use status::GovernorStatus;
@@ -123,8 +129,10 @@ enum GovernorAct {
 enum Action {
     /// The flag marks a player's order that this action fulfils.
     Train(EntityId, UnitKind, bool),
-    /// A Town Center, its builder, and whether it carries out the owner's order.
-    Build(TileCoord, Option<EntityId>, bool),
+    /// Building, location, builder and whether the King ordered it.
+    Build(BuildingKind, TileCoord, Option<EntityId>, bool),
+    /// A paid foundation that lost its builder.
+    Resume(EntityId, EntityId),
     Focus(EntityId, [u8; 4]),
     Finish,
     /// Send the Vassal into the Castle.
@@ -154,7 +162,7 @@ struct Town {
     /// A Steward sits, is queued or is walking in.
     reserved: bool,
     steward: Option<EntityId>,
-    queue_free: bool,
+    can_train: bool,
     at: TileCoord,
 }
 
@@ -265,6 +273,19 @@ impl GameWorld {
         let mut sites = Sites::default();
         let inside =
             |b: &GameBuilding| self.economy.provinces.at(b.footprint.min) == Some(province);
+        // An officer can wait behind a standing order. A busy producer
+        // need not fall idle at exactly the tick the Governor visits.
+        let can_train = |b: &GameBuilding| {
+            let incoming = self
+                .economy
+                .garrison_reservations
+                .get(&b.id)
+                .copied()
+                .unwrap_or(0);
+            b.production_queue.len() < crate::VILLAGE_RULES.production_queue_limit
+                && b.garrison.len() + usize::from(incoming)
+                    < usize::from(self.building_garrison_capacity(b))
+        };
         for b in self.player_buildings_of(player, BuildingKind::TownCenter) {
             sites.work += 1;
             if inside(&b) {
@@ -277,7 +298,7 @@ impl GameWorld {
                         .iter()
                         .find(|g| g.unit.kind == UnitKind::Steward && g.unit.hp > 0)
                         .map(|g| g.unit.id),
-                    queue_free: b.production_queue.is_empty(),
+                    can_train: can_train(&b),
                     at: b.footprint.min,
                 });
             }
@@ -300,9 +321,7 @@ impl GameWorld {
                 id: b.id,
                 at: b.footprint.min,
                 reserved,
-                available: !reserved
-                    && b.production_queue.is_empty()
-                    && b.garrison.len() < usize::from(self.building_garrison_capacity(&b)),
+                available: !reserved && can_train(&b),
             });
         }
         sites
@@ -353,7 +372,7 @@ impl GameWorld {
                 match town {
                     None => {}
                     Some(town) if town.reserved => plan.actions.push(Action::Finish),
-                    Some(town) if town.queue_free => {
+                    Some(town) if town.can_train => {
                         plan.actions
                             .push(Action::Train(town.id, UnitKind::Steward, true));
                     }
@@ -367,10 +386,10 @@ impl GameWorld {
                     .any(|b| near(b.footprint.min))
                 {
                     plan.actions.push(Action::Finish);
-                } else if let Some(Action::Build(site, builder, _)) =
-                    self.town_site(player, province, [at], None, &mut plan.work)
+                } else if let Some(action) =
+                    self.town_site(office, province, &sites, Some(at), &mut plan.work)
                 {
-                    plan.actions.push(Action::Build(site, builder, true));
+                    plan.actions.push(action);
                 }
             }
             Some((GovernorGoal::Focus(weights), _)) => {

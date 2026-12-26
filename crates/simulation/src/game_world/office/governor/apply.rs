@@ -32,6 +32,9 @@ impl GameWorld {
     }
 
     pub(super) fn apply_governor_action(&mut self, id: OfficeId, player: PlayerId, action: Action) {
+        if !self.governor_can_pay(player, &action) {
+            return;
+        }
         match action {
             Action::Train(site, kind, order) => match self.issue_train(player, site, kind) {
                 Ok(_) if order => {
@@ -41,17 +44,11 @@ impl GameWorld {
                 Err(error) if order => self.alert_governor_order(id, Some(error)),
                 _ => {}
             },
-            Action::Build(at, builder, order) => {
+            Action::Build(kind, at, builder, order) => {
                 // Two Governors can choose the same worker on a shared phase.
                 if builder.is_none_or(|id| !self.economy.builders.contains_key(&id))
                     && self
-                        .issue_build(
-                            player,
-                            builder.as_slice(),
-                            BuildingKind::TownCenter,
-                            at,
-                            false,
-                        )
+                        .issue_build(player, builder.as_slice(), kind, at, false)
                         .is_ok()
                 {
                     self.economy
@@ -63,6 +60,13 @@ impl GameWorld {
                         self.alert_governor_order(id, None);
                         self.economy.offices.clear_intent(id);
                     }
+                }
+            }
+            Action::Resume(site, builder) => {
+                if self.economy.builders.assigned_count(site) == 0
+                    && self.available_hand(builder).is_some()
+                {
+                    let _ = self.issue_construct(player, &[builder], site);
                 }
             }
             Action::Garrison(vassal, castle) => {

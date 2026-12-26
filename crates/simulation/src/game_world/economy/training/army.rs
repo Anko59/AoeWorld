@@ -42,6 +42,19 @@ pub(crate) struct ArmyOrders {
 }
 
 impl ArmyOrders {
+    /// A queue entry has already been paid for. The rest of the line
+    /// still has first claim on the resources of its owner.
+    pub(in crate::game_world) fn unpaid(
+        &self,
+        player: PlayerId,
+    ) -> impl Iterator<Item = ArmyLine> + '_ {
+        self.open
+            .values()
+            .filter(move |o| o.player == player)
+            .flat_map(|o| o.lines.iter().copied())
+            .filter(|line| line.left() != 0)
+    }
+
     /// The order of `player` that put this entry in the queue. Whoever took the
     /// building over since trains the man for himself.
     fn of(&self, player: PlayerId, building: EntityId, entry: u64) -> Option<u32> {

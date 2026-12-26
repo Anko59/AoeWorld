@@ -223,6 +223,7 @@ pub(crate) struct Offices {
     children: BTreeMap<OfficeId, BTreeSet<OfficeId>>,
     phases: PhaseIndex,
     wakes: BTreeMap<OfficeRank, BTreeMap<u64, BTreeSet<OfficeId>>>,
+    bills: BTreeSet<(PlayerId, OfficeId)>,
     governor_work: u64,
     /// Town Centers funded, Vassals garrisoned and Steward training switched on by Governors.
     governor_acts: [u64; 4],
@@ -277,6 +278,7 @@ impl Offices {
                 return;
             };
             self.vacant.remove(&old);
+            self.bills.remove(&(old.player, id));
             if let Some(parent) = old.parent
                 && let Some(siblings) = self.children.get_mut(&parent)
             {
@@ -354,6 +356,7 @@ impl Offices {
             && id.rank.accepts(intent.goal)
         {
             office.direct[intent.goal.channel()] = Some(intent);
+            self.index_bill(id);
             return true;
         }
         false
@@ -363,6 +366,7 @@ impl Offices {
         if let Some(office) = self.records.get_mut(&id) {
             office.direct[0] = None;
             office.delegated[0] = None;
+            self.index_bill(id);
         }
     }
 

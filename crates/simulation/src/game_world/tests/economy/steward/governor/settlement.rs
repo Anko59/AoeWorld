@@ -1,7 +1,7 @@
 //! Provincial staffing on an atlas large enough for more than six districts.
 use super::*;
 
-fn large_province() -> (GameWorld, EntityId) {
+pub(super) fn large_province() -> (GameWorld, EntityId) {
     let side = 448;
     let mut w = GameWorld::new(WorldConfig::new(side, side, Seed(7)).unwrap()).unwrap();
     let seat = TileCoord::new(220, 220);
@@ -89,4 +89,130 @@ fn nine_districts_staff_separated_towns_and_four_castles_then_honour_an_extra_or
     advance(&mut w, 65 * hz);
     assert!(sitting(&w, town, UnitKind::Steward).is_some());
     assert_eq!(w.governor_card(id).unwrap().stewards, 10);
+}
+
+#[test]
+fn a_held_town_order_keeps_its_wood_and_stone_across_provinces_until_release() {
+    let (mut w, first) = world_with_provinces([21, 22]);
+    let castle = castle_in_second_province(&mut w);
+    let other = governor_at(&mut w, castle);
+    // The order cannot yet be placed. A different province has open ground.
+    w.issue_governor_order(P0, other, GovernorOrder::FoundTown(TileCoord::new(1, 1)))
+        .unwrap();
+    governor_at(&mut w, first);
+    let cost = w.building_cost(P0, BuildingKind::TownCenter);
+    let stock = &mut w.economy.players.get_mut(&P0).unwrap().stockpile;
+    stock.wood = cost.wood;
+    stock.stone = cost.stone;
+    let hz = tick_hz(&w);
+    advance(&mut w, 10 * hz);
+    assert_eq!(w.governor_centres_funded(), 0);
+    assert!(w.governor_card(other).unwrap().held_by_king);
+    w.issue_governor_order(P0, other, GovernorOrder::Release)
+        .unwrap();
+    w.issue_ungarrison(P0, castle, Some(other)).unwrap();
+    advance(&mut w, 10 * hz);
+    assert_eq!(w.governor_centres_funded(), 1);
+}
+
+#[test]
+fn unpaid_soldiers_keep_their_gold_before_an_automatic_appointment() {
+    let (mut w, first) = world_with_provinces([21, 22]);
+    w.insert_building(
+        P0,
+        BuildingKind::Barracks,
+        TileRect::from_xywh(110, 110, 3, 3),
+        true,
+    )
+    .unwrap();
+    let governor = governor_at(&mut w, first);
+    let at = WorldPosition::from_tile_center(TileCoord::new(110, 120)).unwrap();
+    let order = w
+        .issue_raise_army(
+            P0,
+            at,
+            &aoe_core::ArmyMix(vec![(UnitKind::Militia as u16, 20)]),
+        )
+        .unwrap();
+    let gold = w
+        .player_unit_training(P0, UnitKind::Steward)
+        .unwrap()
+        .cost
+        .gold;
+    w.economy.players.get_mut(&P0).unwrap().stockpile.gold = gold;
+    let hz = tick_hz(&w);
+    advance(&mut w, 10 * hz);
+    assert!(
+        !w.building(first)
+            .unwrap()
+            .queued_units()
+            .any(|k| k == UnitKind::Steward)
+    );
+    w.issue_cancel_army(P0, order).unwrap();
+    advance(&mut w, 10 * hz);
+    assert!(
+        w.building(first)
+            .unwrap()
+            .queued_units()
+            .any(|k| k == UnitKind::Steward)
+    );
+    assert_eq!(w.governor_card(governor).unwrap().capacity, 2);
+}
+
+#[test]
+fn one_town_settles_a_large_province_in_sequence() {
+    let (mut w, first) = large_province();
+    w.set_tick_hz(5);
+    for x in [110, 330] {
+        for y in [110, 330] {
+            fixture::survey(&mut w, P0, TileCoord::new(x, y), 175);
+        }
+    }
+    let id = governor_at(&mut w, first);
+    let hz = tick_hz(&w);
+    let mut previous = 1;
+    for _ in 0..900 {
+        advance(&mut w, 5 * hz);
+        let towns: Vec<_> = w
+            .player_buildings_of(P0, BuildingKind::TownCenter)
+            .collect();
+        assert!(towns.iter().filter(|t| !t.is_complete()).count() <= 1);
+        assert!(towns.len() <= previous + 1);
+        previous = towns.len();
+        if w.governor_card(id).unwrap().stewards == 9 {
+            assert_eq!(towns.len(), 9);
+            assert_eq!(w.governor_centres_funded(), 8);
+            for t in &towns {
+                assert!(t.is_complete() && sitting(&w, t.id, UnitKind::Steward).is_some());
+                let at = t.footprint.min;
+                for u in towns.iter().filter(|u| u.id != t.id) {
+                    let other = u.footprint.min;
+                    assert!((at.x - other.x).pow(2) + (at.y - other.y).pow(2) >= 64 * 64);
+                }
+            }
+            return;
+        }
+    }
+    panic!(
+        "settlement stalled after {previous} towns: {:?}",
+        w.governor_card(id)
+    );
+}
+
+#[test]
+fn an_appointment_waits_behind_the_owners_villager() {
+    let (mut w, first) = world_with_provinces([21, 22]);
+    let governor = governor_at(&mut w, first);
+    w.issue_train(P0, first, UnitKind::Villager).unwrap();
+    let at = w.building(first).unwrap().footprint.min;
+    w.issue_governor_order(P0, governor, GovernorOrder::TrainSteward(at))
+        .unwrap();
+    advance(&mut w, 2);
+    assert_eq!(
+        w.building(first)
+            .unwrap()
+            .queued_units()
+            .collect::<Vec<_>>(),
+        [UnitKind::Villager, UnitKind::Steward]
+    );
 }
