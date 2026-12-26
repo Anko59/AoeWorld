@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { test } from "../../../server.js";
 import { answers, provinces } from "./answers.js";
 
@@ -27,6 +27,12 @@ async function openPanel(page: Page, missing: string[] = []) {
   const view = (name: string) =>
     page.getByRole("button", { name, exact: true }).click();
   return { asked, errors, view };
+}
+/** Where a thing that is on the page stands. */
+async function boxOf(thing: Locator) {
+  const box = await thing.boundingBox();
+  if (!box) throw new Error("it is not on the page");
+  return box;
 }
 const panel = (page: Page, title: string) =>
   page.locator(".panel", { has: page.getByRole("heading", { name: title }) });
@@ -89,7 +95,7 @@ test("one moment on the timeline moves every display", async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
   const { view } = await openPanel(page);
   const track = page.locator(".track > svg");
-  const box = (await track.boundingBox())!;
+  const box = await boxOf(track);
   await track.click({ position: { x: box.width * 0.35, y: box.height / 2 } });
   await expect(page.locator(".moment")).toContainText("looking back");
   await expect(page.locator(".figure").first()).toContainText("0 have fallen");
@@ -107,7 +113,7 @@ test("a click on the map or a name shows the card of the realm", async ({
   await page.setViewportSize({ width: 1920, height: 1080 });
   const { view } = await openPanel(page);
   const map = page.getByLabel("The whole world, without fog");
-  const box = (await map.boundingBox())!;
+  const box = await boxOf(map);
   // The second realm's town stands at 280, 500 of 1024 tiles.
   const town = { x: (box.width * 280) / 1024, y: (box.height * 500) / 1024 };
   await map.click({ position: town });
@@ -165,7 +171,7 @@ test("a thread tells its realm's name, and a click pins it", async ({
   const { view } = await openPanel(page);
   await view("Realms");
   const threads = page.locator(".threads canvas");
-  const box = (await threads.boundingBox())!;
+  const box = await boxOf(threads);
   // Five threads: the lowest is the realm that fell.
   const lowest = { x: box.width / 2, y: box.height * 0.9 };
   await threads.hover({ position: lowest });

@@ -95,7 +95,7 @@ const measured = Array.from({ length: 120 }, (_, i) => ({
 /** Every answer by its path; the query decides the fields of the history. */
 export const answers: Record<string, (query: URLSearchParams) => unknown> = {
   "/spectate": () => now,
-  "/admin/history": (query) => history(query.get("fields")!.split(",")),
+  "/admin/history": (query) => history((query.get("fields") ?? "").split(",")),
   "/admin/encounters": () => ({
     pairs: [
       [
