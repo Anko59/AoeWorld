@@ -212,14 +212,17 @@ impl GameWorld {
             })
         };
         // In a dense crowd the holes are small and the wide steps miss them all:
-        // a mover shut in by friends was then stuck for good (#2434).
+        // a ram shut in by friends was then stuck for good (#2434). Only for a
+        // mover wider than the friend: when soldiers crossing a wood got them
+        // too, a villager who worked there lost his job.
         let wide = [0, 256, 512, 768, 1024]
             .into_iter()
             .flat_map(|extra| [0, 384, -384, 768, -768].map(|along| (extra, along)));
         let fine = (0..=8).flat_map(|row| {
             [96, -96, 192, -192, 288, -288, 480, -480, 576, -576].map(|along| (row * 128, along))
         });
-        wide.chain(fine)
+        let wider = from.kind.collision_radius() > body.kind.collision_radius();
+        wide.chain(fine.filter(move |_| wider))
             .map(|(extra, along)| {
                 let out = (base + extra) * side;
                 WorldPosition::new(
