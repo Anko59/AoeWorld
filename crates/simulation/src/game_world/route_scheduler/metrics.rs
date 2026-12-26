@@ -52,6 +52,8 @@ pub struct RouteMetrics {
     pub(crate) strategic_legs: u64,
     /// Sites found to have no builder who can walk to them.
     pub(crate) sites_cut_off: u64,
+    /// Towers and gates a Vassal gave up for now: a foreign unit stands there.
+    pub(crate) sites_occupied: u64,
     pub(crate) crew_searches: u64,
     /// Finished buildings deleted by their owner.
     pub(crate) buildings_pulled_down: u64,
