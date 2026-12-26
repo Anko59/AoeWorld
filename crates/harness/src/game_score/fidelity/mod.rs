@@ -147,9 +147,14 @@ pub fn run(options: Options) -> Result<(), BoxError> {
     let whole = whole.filter(|scenario| scenario.is(&options.scenario));
     if let Some(whole) = whole.filter(|_| !options.whole.is_empty()) {
         let (stages, minutes) = (&options.whole, options.whole_minutes);
-        let games = whole::play_all(stages, &directory, minutes, options.nudges, options.seed)?;
-        runs.extend(games.0);
-        let table = write(&options, &runs, &moments, Some((whole.id, games.1)))?;
+        let save = |games: &[Run], told: &[String]| {
+            let all = [&runs[..], games].concat();
+            write(&options, &all, &moments, Some((whole.id, told))).map(drop)
+        };
+        let (nudges, seed) = (options.nudges, options.seed);
+        let (games, told) = whole::play_all(stages, &directory, minutes, nudges, seed, save)?;
+        runs.extend(games);
+        let table = write(&options, &runs, &moments, Some((whole.id, &told)))?;
         println!("{table}");
     }
     println!("written to {}", options.out.display());
@@ -170,13 +175,13 @@ fn write(
     options: &Options,
     runs: &[Run],
     moments: &[Vec<Moment>],
-    whole: Option<(&str, Vec<String>)>,
+    whole: Option<(&str, &[String])>,
 ) -> Result<String, BoxError> {
     let mut rows = report::rows(runs, moments);
     if let Some((id, told)) = whole
         && let Some(row) = rows.iter_mut().find(|row| row.id == id)
     {
-        row.moments = told;
+        row.moments = told.to_vec();
     }
     let table = report::table(&rows);
     fs::create_dir_all(&options.out)?;

@@ -1,12 +1,12 @@
 //! The search for marches through a narrow place: of all ways from where the men stand to where
 //! they go, the widest is taken, and its narrowest place says whether there is a gap to pass.
 use super::super::BoxError;
-use super::moments::{Cast, Game, Moment};
+use super::moments::{Cast, Found, Game, Moment};
 use super::play;
 use super::scenarios::Kind;
 use aoe_core::{TileCoord, TileRect};
 use aoe_simulation::{GameWorld, UnitKind};
-use std::path::Path;
+use std::{borrow::Cow, path::Path};
 
 /// Half tiles from the middle of the gap to its side: about as many tiles as it is wide.
 const NARROW: u8 = 5;
@@ -23,24 +23,20 @@ pub(super) fn moments(
     seed: u64,
 ) -> Result<Vec<Moment>, BoxError> {
     let found = game.found(Kind::Passage);
-    let mut taken = Vec::new();
-    for candidate in game.apart(&found, usize::MAX, seed) {
-        if taken.len() == count {
-            break;
-        }
-        let moment = game.cut(candidate);
-        let mut world = play::bare(packages, &moment.map)?;
-        play::lay(&mut world, &moment, moment.start.clone())?;
-        if gap(&world, &moment).is_some_and(|gap| gap <= NARROW) {
-            taken.push(moment);
-        }
+    if found.is_empty() {
+        return Ok(Vec::new());
     }
-    Ok(taken)
+    // The whole game on its ground once, for all of them.
+    let mut world = play::bare(packages, &game.map)?;
+    play::lay(&mut world, &game.map, Cow::Borrowed(&game.world))?;
+    let narrow = |found: &Found| gap(&world, found).is_some_and(|gap| gap <= NARROW);
+    let taken = game.apart(&found, count, seed, narrow);
+    Ok(taken.into_iter().map(|found| game.cut(found)).collect())
 }
 
 /// The narrowest place of the widest way of a march; none when no way leads there at all.
-fn gap(world: &GameWorld, moment: &Moment) -> Option<u8> {
-    let Cast::March(men) = &moment.cast else {
+fn gap(world: &GameWorld, found: &Found) -> Option<u8> {
+    let Cast::March(men) = &found.cast else {
         return None;
     };
     // The man and the goal in the middle of all: one straggler says nothing.
@@ -53,7 +49,7 @@ fn gap(world: &GameWorld, moment: &Moment) -> Option<u8> {
     let from = middle(stand.map(|unit| unit.position.tile_floor()).collect())?;
     let to = middle(men.iter().map(|&(_, goal)| goal.tile_floor()).collect())?;
     let clear = |tile| world.static_clearance(UnitKind::ManAtArms, tile);
-    narrowest(moment.place, from, to, clear)
+    narrowest(found.place, from, to, clear)
 }
 
 /// Of all ways inside `place` from around `from` to around `to`, the one whose narrowest place is

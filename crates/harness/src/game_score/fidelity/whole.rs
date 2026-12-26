@@ -172,14 +172,37 @@ pub(super) fn agree(one: &People, other: &People) -> Option<f64> {
     (pairs > 0).then(|| share(same, pairs))
 }
 
+/// How much alike the games of a stage are: the mean over all pairs of a watched game with another
+/// watched one, and of an unwatched one with a watched. One number each way, kept by the first
+/// game: the pairs share their games, so how far they lie apart says nothing about chance.
+fn compare_order(played: &mut [(Run, People)]) {
+    for watched in [true, false] {
+        let mut alike = Vec::new();
+        for (n, (run, people)) in played.iter().enumerate() {
+            for (other, (full, others)) in played.iter().enumerate() {
+                if run.watched == watched && full.watched && n != other {
+                    alike.extend(agree(people, others));
+                }
+            }
+        }
+        let first = played.iter_mut().find(|(run, _)| run.watched == watched);
+        if let Some((run, _)) = first.filter(|_| !alike.is_empty()) {
+            let mean = alike.iter().sum::<f64>() / alike.len() as f64;
+            run.figures.insert("order".to_owned(), mean);
+        }
+    }
+}
+
 /// Each stage list played `nudges` times both ways, one game after another, and what was played.
-/// The computer players of each pair of games have a seed of their own.
+/// The computer players of each pair of games have a seed of their own. After every pair `save`
+/// gets all games so far.
 pub(super) fn play_all(
     stages: &[std::path::PathBuf],
     packages: &Path,
     minutes: u64,
     nudges: u64,
     seed: u64,
+    save: impl Fn(&[Run], &[String]) -> Result<(), BoxError>,
 ) -> Result<(Vec<Run>, Vec<String>), BoxError> {
     let Some(scenario) = SCENARIOS.iter().position(|s| s.kind == Kind::Whole) else {
         return Ok(Default::default());
@@ -188,44 +211,38 @@ pub(super) fn play_all(
     let runtime = games::runtime()?;
     for (moment, path) in stages.iter().enumerate() {
         let stage = games::list(path)?;
-        let mut played = Vec::new();
-        for (nudge, watched) in (0..nudges).flat_map(|nudge| [(nudge, true), (nudge, false)]) {
-            let run = Run {
-                scenario,
-                moment,
-                nudge,
-                watched,
-                ..Run::default()
-            };
-            let game = play(&stage, packages, minutes, seed + nudge, run);
-            let (run, people) = runtime.block_on(game)?;
-            println!(
-                "{} {} nudge {nudge} {}: {:.0} s of all cores, {:?}",
-                SCENARIOS[scenario].id,
-                stage.name,
-                if watched { "watched" } else { "unwatched" },
-                run.cpu_ns as f64 / 1e9,
-                run.figures
-            );
-            played.push((run, people));
-        }
-        // How much alike two games are: each against the watched ones that are not itself.
-        for n in 0..played.len() {
-            let others = played.iter().enumerate();
-            let others = others.filter(|(other, (run, _))| *other != n && run.watched);
-            let alike: Vec<f64> = others
-                .filter_map(|(_, (_, people))| agree(&played[n].1, people))
-                .collect();
-            if !alike.is_empty() {
-                let mean = alike.iter().sum::<f64>() / alike.len() as f64;
-                played[n].0.figures.insert("order".to_owned(), mean);
-            }
-        }
         told.push(format!(
             "{}, from minute {} for {minutes} minutes",
             stage.name, stage.minute
         ));
-        runs.extend(played.into_iter().map(|(run, _)| run));
+        let before = runs.len();
+        let mut played = Vec::new();
+        for nudge in 0..nudges {
+            for watched in [true, false] {
+                let run = Run {
+                    scenario,
+                    moment,
+                    nudge,
+                    watched,
+                    ..Run::default()
+                };
+                let game = play(&stage, packages, minutes, seed + nudge, run);
+                let (run, people) = runtime.block_on(game)?;
+                println!(
+                    "{} {} nudge {nudge} {}: {:.0} s of all cores, {:?}",
+                    SCENARIOS[scenario].id,
+                    stage.name,
+                    if watched { "watched" } else { "unwatched" },
+                    run.cpu_ns as f64 / 1e9,
+                    run.figures
+                );
+                played.push((run, people));
+            }
+            compare_order(&mut played);
+            runs.truncate(before);
+            runs.extend(played.iter().map(|(run, _)| run.clone()));
+            save(&runs, &told)?;
+        }
     }
     Ok((runs, told))
 }

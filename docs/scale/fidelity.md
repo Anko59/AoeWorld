@@ -62,7 +62,7 @@ the realms' techs and their stores stay whole.
 
 It writes `fidelity.json` (what the site shows, [the site](../site.md)), `table.md`, which names the game, the
 minute and the place of every moment, and `runs.json` (every run by itself, to fit a formula on) to
-`.cache/fidelity`: after every finished moment, and after the whole games of `w1`, which come last. Whoever
+`.cache/fidelity`: after every finished moment, and after every pair of the whole games of `w1`, which come last. Whoever
 stops it keeps what was played.
 
 ## Every night

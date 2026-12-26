@@ -2,7 +2,6 @@
 //! game's snapshot and finds places where two armies at war stand together, where many men have a
 //! long way ahead, and towns with a Steward and work to do. The place is then cut out with
 //! everybody in it and the orders they had.
-use super::super::BoxError;
 use super::super::staging::place::{Mix, shuffled};
 use super::scenarios::{FLEET, Kind, Size, THRONG};
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect, WorldPosition};
@@ -282,8 +281,14 @@ impl Game {
     }
 
     /// Up to `count` places, the nearest to what is wanted first and no two on the same ground;
-    /// `seed` decides between equals.
-    pub fn apart<'a>(&self, found: &'a [Found], count: usize, seed: u64) -> Vec<&'a Found> {
+    /// `seed` decides between equals. One that does not `fit` keeps no ground from the others.
+    pub fn apart<'a>(
+        &self,
+        found: &'a [Found],
+        count: usize,
+        seed: u64,
+        fits: impl Fn(&Found) -> bool,
+    ) -> Vec<&'a Found> {
         let mut order = shuffled(found.len(), seed);
         order.sort_by(|&a, &b| found[a].off.total_cmp(&found[b].off));
         let mut taken: Vec<&Found> = Vec::new();
@@ -293,6 +298,7 @@ impl Game {
             }
             if taken.iter().all(|t| !overlap(t.place, candidate.place))
                 && !self.a_persons(candidate.place)
+                && fits(candidate)
             {
                 taken.push(candidate);
             }
@@ -316,7 +322,7 @@ impl Game {
     /// Up to `count` moments of `kind`, which is not a passage: that needs the ground.
     pub fn moments(&self, kind: Kind, count: usize, seed: u64) -> Vec<Moment> {
         let found = self.found(kind);
-        let taken = self.apart(&found, count, seed);
+        let taken = self.apart(&found, count, seed, |_| true);
         taken.into_iter().map(|found| self.cut(found)).collect()
     }
 }
@@ -331,10 +337,6 @@ impl Moment {
             start.nudge(|| [mix.draw(), mix.draw()].map(|n| (n >> 33) as i32));
         }
         start
-    }
-
-    pub fn content_hash(&self) -> Result<[u8; 32], BoxError> {
-        Ok(*blake3::Hash::from_hex(&self.map)?.as_bytes())
     }
 
     /// In a few words, for the table.

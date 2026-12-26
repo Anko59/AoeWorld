@@ -2,7 +2,7 @@
 use super::*;
 use crate::game_score::fidelity::games;
 use crate::game_score::fidelity::landing::beaches;
-use crate::game_score::fidelity::moments::Moment;
+use crate::game_score::fidelity::moments::{Found, Moment};
 use crate::game_score::fidelity::passage::narrowest;
 use crate::game_score::fidelity::scene::{dead, ordered, villagers};
 use crate::game_score::fidelity::whole::{self, Watch, agree};
@@ -173,6 +173,25 @@ fn a_villager_who_shelters_is_not_counted_as_killed() {
     assert_eq!(dead(&world, &[EntityId(u32::MAX)]), 1);
 }
 
+/// A place that does not fit keeps no ground from one that does and lies across it.
+#[test]
+fn a_place_that_does_not_fit_stands_in_nobodys_way() {
+    let dir = tempfile::tempdir().unwrap();
+    let (world, content, _) = village(dir.path());
+    let game = game(&world, content);
+    let found = [0, 10].map(|x| Found {
+        place: TileRect::from_xywh(x, 0, 50, 50),
+        cast: Cast::March(Vec::new()),
+        off: f64::from(x),
+    });
+    let better = |fits: &dyn Fn(&Found) -> bool| {
+        let taken = game.apart(&found, 5, 1, fits);
+        taken.iter().map(|found| found.off).collect::<Vec<_>>()
+    };
+    assert_eq!(better(&|_| true), [0.0]);
+    assert_eq!(better(&|found| found.off > 0.0), [10.0]);
+}
+
 /// A wall across the place with a gap of four tiles; a second gap decides when it is wider.
 #[test]
 fn the_widest_way_says_how_narrow_a_passage_is() {
@@ -272,14 +291,29 @@ fn a_whole_game_is_played_both_ways_from_a_stage_list() {
     });
     let path = dir.path().join("early.json");
     std::fs::write(&path, stage.to_string()).unwrap();
-    let (runs, told) = whole::play_all(&[path], dir.path(), 1, 2, 1).unwrap();
+    let (runs, told) = {
+        let saved = std::cell::RefCell::new(Vec::new());
+        let save = |runs: &[Run], _: &[String]| {
+            saved.borrow_mut().push(runs.len());
+            Ok(())
+        };
+        let played = whole::play_all(&[path], dir.path(), 1, 2, 1, save).unwrap();
+        assert_eq!(saved.into_inner(), [2, 4]);
+        played
+    };
     assert_eq!((runs.len(), told.len()), (4, 1));
     for run in &runs {
         for figure in SCENARIOS[run.scenario].figures {
-            assert!(run.figures.contains_key(figure.id), "{}", figure.id);
+            let there = figure.id != "order" || run.nudge == 0;
+            assert_eq!(run.figures.contains_key(figure.id), there, "{}", figure.id);
         }
         assert_eq!(run.figures["realms"], 2.0);
     }
+    // How alike the games are is told, but not whether it is more than chance.
+    let order = SCENARIOS[runs[0].scenario].figures;
+    let order = order.iter().find(|figure| figure.id == "order").unwrap();
+    let order = compare(order, &[(&runs[0], &runs[1]), (&runs[2], &runs[3])]).unwrap();
+    assert!(order.watched.spread.is_none() && order.real.is_none());
 }
 
 #[test]

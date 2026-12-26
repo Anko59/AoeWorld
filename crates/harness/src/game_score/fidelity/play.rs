@@ -64,14 +64,14 @@ pub(super) fn bare(directory: &Path, hash: &str) -> Result<GameWorld, BoxError> 
     Ok(runtime.block_on(HeadlessMatch::bare_world(directory, hash))?)
 }
 
-/// Lays the start of a moment on the bare `world`.
+/// Lays `start` on the bare `world`, which is the `map` of that hash.
 pub(super) fn lay(
     world: &mut GameWorld,
-    moment: &Moment,
-    start: WorldSnapshot,
+    map: &str,
+    start: Cow<'_, WorldSnapshot>,
 ) -> Result<(), BoxError> {
-    let hash = moment.content_hash()?;
-    world.restore_snapshot_with_probe(Cow::Owned(start), hash, &|| false, &mut |_| {})?;
+    let hash = *blake3::Hash::from_hex(map)?.as_bytes();
+    world.restore_snapshot_with_probe(start, hash, &|| false, &mut |_| {})?;
     Ok(())
 }
 
@@ -111,7 +111,7 @@ pub(super) fn play(mut world: GameWorld, moment: &Moment, job: Job) -> Result<Ru
     world.set_human_seats(&[onlooker(&start)]);
     let views = [false, true].map(|looks| views(&world, looks));
     world.set_human_views(&views[usize::from(job.looks(0))]);
-    lay(&mut world, moment, start)?;
+    lay(&mut world, &moment.map, Cow::Owned(start))?;
     world.start_match_statistics(None);
     let mut scene = Scene::new(&world, moment);
     scene.orders(&mut world);
