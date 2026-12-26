@@ -154,7 +154,7 @@ export function initProvinces(changed, fog) {
       // As much wider as the strokes are.
       borderPicture.spoil(boxes.map(([x0, y0, x1, y1]) => [x0 - reach, y0 - reach, x1 + reach, y1 + reach]));
     }
-    borderPicture.draw(context, matrix, scale, (to, at) => paintBorders(to, at, data.lines, scale));
+    borderPicture.draw(context, matrix, scale, (to, at, part) => paintBorders(to, at, data.lines, scale, part));
     return data.lines.reduce((sum, { shown }) => sum + shown, 0);
   }
 

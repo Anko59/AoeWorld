@@ -1,5 +1,5 @@
 import { camp, camps, campPrice, campSizes, campTitle, onCamps, ownPrice, ownTitle } from '/interface/menu/camp.js';
-import { buildableKinds, names } from '/interface/menu/catalog.js';
+import { buildableKinds, FARM_TIP, names } from '/interface/menu/catalog.js';
 import { entityIcon, icon } from '/interface/ui-art.js';
 import { iconGrid } from '/navigation/cockpit/grid.js';
 
@@ -95,7 +95,7 @@ export function initFarBuilding(panel) {
       state = Array.from(values);
       buildable.forEach((kind, id) => {
         const ok = state[(id + count - 1) % count] === 1;
-        grid.set(id, { enabled: ok, title: `${names[kind]}${ok ? '' : ' · needs resources, the required age and prerequisite buildings'}` });
+        grid.set(id, { enabled: ok, title: `${names[kind]}${ok ? kind === 'Farm' ? ` · ${FARM_TIP}` : '' : ' · needs resources, the required age and prerequisite buildings'}` });
       });
       priceCamps();
     },

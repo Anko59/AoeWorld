@@ -24,6 +24,7 @@ mod queued_combat;
 
 mod direct;
 mod fallen;
+mod heaps;
 mod joints;
 mod landing;
 mod pressure;
