@@ -444,21 +444,15 @@ impl GameWorld {
     }
 
     fn refresh_vassal_walk(&mut self) {
-        // Half a second away from the same player's Steward zones: one tick
-        // does not carry both floods. Tick one opens every zone.
-        let tick = match self.tick.0 {
-            1 => 1,
-            tick => tick + u64::from(self.config.tick_hz) / 2,
-        };
-        let due = self
-            .economy
-            .walking
-            .vassals
-            .due(tick, self.config.tick_hz, false, |player| {
-                // No seats (tests, benches, all-AI hosts): everyone is watched.
-                let seats = &self.vision.human_seats;
-                seats.is_empty() || seats.contains(&player)
-            });
+        let due =
+            self.economy
+                .walking
+                .vassals
+                .due(self.tick.0, self.config.tick_hz, false, |player| {
+                    // No seats (tests, benches, all-AI hosts): everyone is watched.
+                    let seats = &self.vision.human_seats;
+                    seats.is_empty() || seats.contains(&player)
+                });
         let n = due.len();
         let due = self.castle_zone_requests(due);
         self.route_metrics.deferred_castle_zones += (n - due.len()) as u64;
