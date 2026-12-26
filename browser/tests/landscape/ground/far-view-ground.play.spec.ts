@@ -126,7 +126,12 @@ test("the far view's ground gains detail step by step, and a felled wood shows a
       const none = new Int32Array();
       ground.felled(new Int32Array(felled), none);
       const cleared = (await look(0.12, [300, 290], 2600)).colour(292, 285);
-      const far = await look(0.02, [256, 256], 1200);
+      const afar = await look(0.02, [256, 256], 1200);
+      // Read now: the next look draws over this picture.
+      const far = {
+        wood: afar.colour(200, 200),
+        cleared: afar.colour(290, 284),
+      };
       const wide = await look(0.005, [256, 256], 1200);
       const wideSoil = wide.colour(420, 150);
       // Trees the match placed on the soil, then one half of them felled.
@@ -148,7 +153,7 @@ test("the far view's ground gains detail step by step, and a felled wood shows a
         whole,
         colours,
         cleared,
-        far: { wood: far.colour(200, 200), cleared: far.colour(290, 284) },
+        far,
         wideSoil,
         trees,
         drawn: near.drawn,
