@@ -98,14 +98,15 @@ impl GameWorld {
         if !self.has_route_navigation() {
             return self.interaction_line_clear(unit.kind, unit.position, to);
         }
+        // A long way round is walked: its length is not the line's.
         LandBucket::for_radius(unit.kind.collision_radius()).is_some_and(|bucket| {
-            self.land_reachable(unit.player, bucket, a, b)
-                .unwrap_or(false)
+            self.land_reachable_bounded(unit.player, bucket, a, b)
+                .is_ok_and(|way| way.is_reachable())
         })
     }
 
     pub(super) fn arrival_tick(&self, index: usize, to: WorldPosition) -> Option<u64> {
-        if self.economy.no_trips || !self.quiet_commute(index, to) {
+        if self.economy.no_trips {
             return None;
         }
         let unit = &self.units[index].state;
@@ -113,7 +114,7 @@ impl GameWorld {
         let dy = i64::from(unit.position.y) - i64::from(to.y);
         let length = u64::from(crate::game_path::segment_length(dx, dy));
         let tiles = length.div_ceil(1024);
-        if !(2..=LONGEST_TRIP_TILES).contains(&tiles) {
+        if !(2..=LONGEST_TRIP_TILES).contains(&tiles) || !self.quiet_commute(index, to) {
             return None;
         }
         // The seat's pace holds the detours of its gatherers. A way with
