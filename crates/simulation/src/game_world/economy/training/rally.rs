@@ -125,6 +125,10 @@ impl GameWorld {
                     {
                         self.issue_farm(unit.player, id, target).is_ok()
                     }
+                    Some(b) if unit.kind == UnitKind::Villager => {
+                        let (kind, footprint) = (b.kind, b.footprint);
+                        self.work_at_finished_camp(id, target, kind, footprint)
+                    }
                     _ => false,
                 }
             }
@@ -168,6 +172,26 @@ impl GameWorld {
             _ => rally.position,
         };
         let _ = self.issue_move(id, destination);
+    }
+
+    /// The camp was finished before this villager came: it does what the ones
+    /// who built it do next. A Steward gives its own villagers their work.
+    fn work_at_finished_camp(
+        &mut self,
+        id: EntityId,
+        camp: EntityId,
+        kind: super::super::BuildingKind,
+        footprint: aoe_core::TileRect,
+    ) -> bool {
+        use super::super::BuildingKind::{LumberCamp, Mill, MiningCamp};
+        let Some(player) = self.unit(id).map(|u| u.player) else {
+            return false;
+        };
+        if !matches!(kind, LumberCamp | MiningCamp | Mill) || self.steward_employs(player, id) {
+            return false;
+        }
+        self.after_building(id, player, camp, kind, footprint);
+        self.economy.gatherers.contains_key(&id)
     }
 
     fn hunt_at_rally(&mut self, id: EntityId, animal: EntityId, rally: RallyPoint) -> bool {
@@ -226,7 +250,16 @@ impl GameWorld {
                 })
             })
         };
-        next.is_some_and(|next| self.issue_gather(unit.player, id, next.id).is_ok())
+        if next.is_some_and(|next| self.issue_gather(unit.player, id, next.id).is_ok()) {
+            return true;
+        }
+        // Woodcutters at work look farther than this. A Steward finds the next
+        // job itself for whoever it has or can take on.
+        if old.kind != aoe_map::ResourceKind::Wood || self.steward_employs(unit.player, id) {
+            return false;
+        }
+        self.gather_on_from_spent(id, node);
+        self.economy.gatherers.contains_key(&id)
     }
 }
 
