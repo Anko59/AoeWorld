@@ -83,6 +83,16 @@ impl GameWorld {
     }
 
     pub(crate) fn destination_point_reserved(&self, at: WorldPosition, except: EntityId) -> bool {
+        self.point_reserved_by(at, except, |_| true)
+    }
+
+    /// `destination_point_reserved`, by the units `counts` accepts.
+    pub(crate) fn point_reserved_by(
+        &self,
+        at: WorldPosition,
+        except: EntityId,
+        counts: impl Fn(EntityId) -> bool,
+    ) -> bool {
         let Some(&index) = self.lookup.get(&except) else {
             return true;
         };
@@ -104,7 +114,7 @@ impl GameWorld {
                     return true;
                 }
                 for &id in ids {
-                    if id == except {
+                    if id == except || !counts(id) {
                         continue;
                     }
                     let Some(&other_index) = self.lookup.get(&id) else {

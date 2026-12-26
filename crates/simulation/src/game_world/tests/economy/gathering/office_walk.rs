@@ -1,7 +1,7 @@
 //! Office mode, B2b (#1370): the walks of gatherers no person watches. Sent
-//! to a forest, they stay parked beside their Town Center and bank its wood;
-//! a view arriving over them sends them walking to it at once, from where
-//! they stand: nothing jumps.
+//! to a forest, they wait beside their Town Center while the way there is
+//! timed, then stand at its trees (#2529); a view arriving over them sends
+//! them on from where they stand: nothing a person sees jumps.
 use super::office_mode::{FAR, TOWN, VILLAGERS, camp_world, look};
 use super::*;
 use crate::game_world::economy::GOLD_MINERS_PER_TILE;
@@ -11,12 +11,21 @@ fn positions(w: &GameWorld, ids: &[EntityId]) -> Vec<WorldPosition> {
 }
 
 #[test]
-fn an_unwatched_villager_sent_to_work_stays_parked_and_asks_for_no_route() {
+fn an_unwatched_villager_stands_at_its_tree_after_the_way_there_and_asks_for_no_route() {
     let (mut w, ids) = camp_world(16, false);
-    let parked = positions(&w, &ids);
+    let sent_from = positions(&w, &ids);
     let routes = w.route_scheduler_stats().metrics.orders;
-    advance(&mut w, 3_000);
-    assert_eq!(positions(&w, &ids), parked);
+    advance(&mut w, 100);
+    assert_eq!(positions(&w, &ids), sent_from, "still on the way");
+    for &id in &ids {
+        let unit = w.unit(id).unwrap();
+        assert_eq!(unit.task, UnitTask::Moving, "no axe swings here");
+        assert_eq!(w.worker_activity(&unit), UnitTask::Moving, "not idle");
+    }
+    advance(&mut w, 2_900);
+    for &id in &ids {
+        assert!(w.at_work_position(id, w.gather_tile(id).unwrap()));
+    }
     assert_eq!(w.route_scheduler_stats().metrics.orders, routes);
     assert!(w.player_economy(PlayerId(0)).unwrap().stockpile.wood > 0);
     for &id in &ids {
@@ -27,7 +36,7 @@ fn an_unwatched_villager_sent_to_work_stays_parked_and_asks_for_no_route() {
 #[test]
 fn a_view_arriving_sends_parked_villagers_walking_at_once_without_a_jump() {
     let (mut w, ids) = camp_world(16, false);
-    advance(&mut w, 1_000);
+    advance(&mut w, 50);
     look(&mut w, TOWN);
     let mut last = positions(&w, &ids);
     let mut walking = 0;
@@ -93,7 +102,7 @@ fn a_view_leaving_parks_villagers_where_they_stand() {
 #[test]
 fn a_view_over_the_work_site_alone_sends_its_parked_villagers_walking() {
     let (mut w, ids) = camp_world(40, false);
-    advance(&mut w, 1_000);
+    advance(&mut w, 100);
     let parked = positions(&w, &ids);
     w.set_human_views(&[crate::HumanView {
         player: PlayerId(1),
@@ -160,10 +169,7 @@ fn crowded_mine(watched: bool, shift: i32, pace: Option<u64>) -> (u32, usize, u6
             .iter()
             .filter(|&&id| {
                 let unit = w.unit(id).unwrap();
-                unit.task == UnitTask::Gathering && !unit.moving && {
-                    let at = unit.position.tile_floor();
-                    at.x.abs_diff(tile.x).max(at.y.abs_diff(tile.y + 1)) > 3
-                }
+                unit.task == UnitTask::Gathering && !unit.moving
             })
             .count();
         parked = parked.max(now);
@@ -319,7 +325,7 @@ fn a_sites_trip_dropoff_is_kept_until_a_dropoff_is_built() {
     assert_eq!(w.economy.trip_dropoffs.get(player, site), Some(Some(camp)));
 }
 
-/// Gold banked over 4,000 ticks and villagers working it parked at the end, with 16
+/// Gold banked over 4,000 ticks and villagers working it at the end, with 16
 /// villagers sent to one gold tile 24 tiles from their Town Center: walking,
 /// each stands on the tile's edge only while it mines.
 fn far_mine(watched: bool) -> (u32, usize) {
@@ -351,7 +357,7 @@ fn far_mine(watched: bool) -> (u32, usize) {
         .iter()
         .filter(|&&id| {
             let unit = w.unit(id).unwrap();
-            unit.task == UnitTask::Gathering && unit.position.tile_floor().x < TOWN.x + 12
+            unit.task == UnitTask::Gathering && !unit.moving
         })
         .count();
     (w.player_economy(player).unwrap().stockpile.gold, parked)
@@ -412,4 +418,28 @@ fn a_reserved_office_approach_is_work_before_the_first_tick() {
     let worker = w.unit(ids[0]).unwrap();
     assert!(w.movement_order(worker.id).is_none());
     assert_eq!(w.worker_activity(&worker), UnitTask::Moving);
+}
+
+/// The owner saw villagers mining with no mine near them (#2529).
+#[test]
+fn no_unwatched_worker_ever_plays_its_work_away_from_it() {
+    let (mut w, ids) = camp_world(24, false);
+    for _ in 0..3_000 {
+        w.advance();
+        for &id in &ids {
+            let unit = w.unit(id).unwrap();
+            if unit.task != UnitTask::Gathering {
+                continue;
+            }
+            let tree = w.gather_tile(id).unwrap();
+            assert!(
+                w.at_work_position(id, tree),
+                "tick {}: {:?} chops from {:?}, its tree is {tree:?}",
+                w.tick.0,
+                id,
+                unit.position.tile_floor()
+            );
+        }
+    }
+    assert!(w.player_economy(PlayerId(0)).unwrap().stockpile.wood > 0);
 }

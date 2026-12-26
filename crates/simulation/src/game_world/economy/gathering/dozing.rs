@@ -48,7 +48,7 @@ impl Gatherers {
             self.dozes.until.remove(&(sleep.until(), id));
         }
         if let Some(trip) = task.remote {
-            self.dozes.until.remove(&(trip.due, id));
+            self.dozes.until.remove(&(trip.visit(), id));
         }
         let target = task.target();
         if let Some(ids) = self.dozes.by_target.get_mut(&target) {

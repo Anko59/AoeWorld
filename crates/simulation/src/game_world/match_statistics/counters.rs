@@ -252,6 +252,7 @@ impl GameWorld {
         counters.insert("ai_road_sites".to_owned(), routes.ai_road_sites);
         counters.insert("main_road_tiles".to_owned(), routes.main_road_tiles);
         counters.insert("restored_trips".to_owned(), routes.restored_trips);
+        counters.insert("arrived_workers".to_owned(), routes.arrived_workers);
         counters.insert("town_recalls".to_owned(), routes.town_recalls);
         counters.insert("scout_regions".to_owned(), routes.scout_regions);
         counters.insert("scout_rides".to_owned(), routes.scout_rides);

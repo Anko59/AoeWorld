@@ -70,8 +70,8 @@ impl ParkedSpots {
 }
 
 impl GameWorld {
-    /// A contact spot of `task`'s resource that no walking worker holds or
-    /// stands on and whose parked share leaves room for this gatherer's:
+    /// A contact spot of `task`'s resource that no worker holds or stands on
+    /// for itself and whose parked share leaves room for this gatherer's:
     /// its work over its whole trip, at its drop-off. With the share held.
     pub(super) fn office_work_spot(
         &mut self,
@@ -90,8 +90,8 @@ impl GameWorld {
                     self.trip_times(index, task, at.tile_floor(), dropoff.footprint)?;
                 let share = duty(work, walk);
                 (parked.load(at) + u32::from(share) <= WHOLE
-                    && !self.destination_point_reserved(at, unit.id)
-                    && !self.position_occupied(index, at, true))
+                    && !self.point_reserved_by(at, unit.id, |id| !self.shares_a_spot(id))
+                    && !self.occupied_by(index, at, true, |id| !self.shares_a_spot(id)))
                 .then_some((at, share))
             })
     }
