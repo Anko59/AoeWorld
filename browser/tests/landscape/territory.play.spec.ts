@@ -119,6 +119,8 @@ for (const width of [1920, 2560]) {
     expect(Math.abs(pixels.own.b - pixels.ground.b)).toBeLessThan(12);
     // A treaty softens the fill even if the camera and held runs stay fixed;
     // the rim keeps the colour the realm's units wear.
+    const canvas = page.locator("#strategic-scene");
+    const drawn = await canvas.getAttribute("data-redraws");
     await page.evaluate(() =>
       window.dispatchEvent(
         new CustomEvent("aoe-seats", {
@@ -132,6 +134,7 @@ for (const width of [1920, 2560]) {
         }),
       ),
     );
+    await expect(canvas).not.toHaveAttribute("data-redraws", drawn ?? "");
     const ally = await read(page);
     expect(ally.enemy.r).toBeGreaterThan(ally.ground.r);
     expect(ally.enemy.r).toBeLessThan(pixels.enemy.r);
