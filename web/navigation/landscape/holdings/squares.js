@@ -59,7 +59,8 @@ function paint(context, matrix, realms, w, h, { zoom, scale, continent }) {
 
 export function createSquares() {
   const squares = new Map(), whole = document.createElement('canvas');
-  let style = '', turn = 0;
+  const nothing = () => {};
+  let style = '', turn = 0, quiet = nothing;
   const release = (at, square) => { squares.delete(at); square.canvas.width = 0; };
   const clear = () => { for (const [at, square] of squares) release(at, square); };
   // Paints one square unless it still shows these realms as they are.
@@ -93,7 +94,7 @@ export function createSquares() {
       if (next !== style) {
         // The zoom still moves: squares would not outlive this frame. It goes
         // through a layer of its own, on whole pixels, to look as they will.
-        style = next; clear();
+        style = next; quiet = nothing; clear();
         const visible = realms.filter(realm => { const box = bounds(realm, matrix); return touches(box, -x, -y, width, height, REACH / look.scale); });
         if (whole.width !== width || whole.height !== height) { whole.width = width; whole.height = height; }
         const layer = whole.getContext('2d');
@@ -115,16 +116,20 @@ export function createSquares() {
       }
       // A quiet frame prepares one square beyond the edge, so the next column
       // or row does not arrive all at once.
-      if (!painted) ahead: for (let j = top - 1; j <= bottom + 1; j++) for (let i = left - 1; i <= right + 1; i++) {
-        if ((i >= left && i <= right && j >= top && j <= bottom) || squares.get(`${i},${j}`)?.revision === revision) continue;
-        const kept = square(i, j, matrix, realms, revision, look);
-        if (kept.painted) { kept.painted = false; break ahead; }
-      }
+      quiet = () => {
+        for (let j = top - 1; j <= bottom + 1; j++) for (let i = left - 1; i <= right + 1; i++) {
+          if ((i >= left && i <= right && j >= top && j <= bottom) || squares.get(`${i},${j}`)?.revision === revision) continue;
+          const kept = square(i, j, matrix, realms, revision, look);
+          if (kept.painted) { kept.painted = false; return; }
+        }
+      };
+      if (!painted) quiet();
       const room = 3 * (right - left + 3) * (bottom - top + 3);
       if (squares.size > room) {
         for (const [at, old] of [...squares].sort((p, q) => p[1].turn - q[1].turn).slice(0, squares.size - room)) release(at, old);
       }
     },
-    clear() { style = ''; clear(); if (whole.width) whole.width = 0; },
+    ahead: () => quiet(),
+    clear() { style = ''; quiet = nothing; clear(); if (whole.width) whole.width = 0; },
   };
 }

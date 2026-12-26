@@ -35,14 +35,35 @@ impl GameWorld {
         let sites = home.building_scan.known.iter();
         // Towers and Castles are not among the sites a pass reads, but
         // whoever shelters there comes back out to this domain.
-        let shelters = self.economy.occupied_garrisons.iter().filter(|&site| {
+        let occupied = &self.economy.occupied_garrisons;
+        let local = |site: &EntityId| {
             !home.building_scan.known.contains(site)
                 && self
                     .economy
                     .buildings
                     .get(site)
                     .is_some_and(|b| b.player == home.player && home.covers(b.footprint, 0))
-        });
+        };
+        // The building index changes hands with the building. Check only
+        // this realm's shelter kinds, including custom ones from the SDK.
+        let shelters = self
+            .economy
+            .dropoffs
+            .range((home.player, BuildingKind::TownCenter)..)
+            .take_while(|((owner, _), _)| *owner == home.player)
+            .filter(|((_, kind), _)| kind.garrison_capacity() > 0 || kind.is_imported())
+            .flat_map(|(_, ids)| ids)
+            .filter(|&site| occupied.contains(site) && local(site));
+        #[cfg(test)]
+        {
+            let mut found: Vec<_> = shelters.clone().copied().collect();
+            found.sort_unstable();
+            let all: Vec<_> = occupied.iter().copied().filter(local).collect();
+            assert_eq!(
+                found, all,
+                "occupied shelters diverged from the realm index"
+            );
+        }
         let inside = sites
             .chain(shelters)
             .filter_map(|site| self.economy.buildings.get(site));

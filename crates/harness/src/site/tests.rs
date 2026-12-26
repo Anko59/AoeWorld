@@ -1,6 +1,6 @@
-use super::{backfill, game, guard, look, store};
+use super::{backfill, game, guard, look, pages, store};
 use serde_json::{Value, json};
-use std::{fs, path::Path};
+use std::{collections::BTreeMap, fs, path::Path};
 
 fn row(value: Value) -> store::Row {
     value.as_object().cloned().unwrap()
@@ -275,6 +275,21 @@ fn a_return_to_an_earlier_place_counts_as_a_move() {
 }
 
 #[test]
+fn a_visit_ends_with_another_map_or_another_size() {
+    let games = [
+        (Some(0), Some(148_000.0)),
+        (Some(0), None),
+        (Some(0), Some(150_000.0)),
+        (Some(0), Some(37_000.0)),
+        (Some(1), Some(37_000.0)),
+        (Some(0), Some(37_000.0)),
+        (None, None),
+    ];
+    let visits = game::visits(games.into_iter());
+    assert_eq!(visits, [0, 0, 0, 1, 2, 3, 4]);
+}
+
+#[test]
 fn a_tagged_merge_with_an_unknown_session_counts_under_its_model_and_the_unknown_share_shows() {
     use super::pages::delivery::{contributor, unknown_models};
     let old = row(json!({"author": "Anko59"}));
@@ -307,4 +322,13 @@ fn the_heading_letters_come_from_the_repository_and_may_be_published() {
         assert!(fs::metadata(out.path().join(file)).unwrap().len() > 0);
     }
     assert_eq!(guard::check(out.path()), Vec::<String>::new());
+}
+
+#[test]
+fn the_running_day_counts_only_when_it_is_the_first() {
+    let mut days = BTreeMap::from([("2026-12-25", 40), ("2026-12-26", 1)]);
+    pages::whole_days(&mut days, "2026-12-26T00:39:53Z");
+    assert_eq!(days, BTreeMap::from([("2026-12-25", 40)]));
+    pages::whole_days(&mut days, "2026-12-25T23:00:00Z");
+    assert_eq!(days.len(), 1);
 }

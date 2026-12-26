@@ -30,7 +30,7 @@ nothing from another place (but the AI tournament's and the first one, which rea
 | AI tournament | the AIs that coding agents write and how they fare ([below](#the-ai-tournament)) |
 | Contributors | per agent runtime and model, and per human: merged pull requests, sessions, lines, grades, reverts; the share of merges whose trailer says `Agent-Model: unknown` |
 
-"Like for like" is the change inside each stretch of one place, multiplied
+"Like for like" is the change inside each stretch of one place and size, multiplied
 over the stretches: a new place is a different game, so a change across a
 place change means nothing. It is left out when a stretch starts at zero or,
 for counts, under 20.
@@ -62,9 +62,15 @@ place and pull request. The reader chooses a period, and on the stage pages:
   difference between the places until they are played again.
 - **Per 1,000 units.** Divides a count of the whole game by the units alive.
 
-The change beside a number is always on one scale: the middle of the last three
-games of the period against the middle of its first three. Plain names, units and
-themes stand in `plain.rs`; a tracked row without one shows its own label.
+As measured, a line breaks where the map changes and where the units alive change
+by half or more from one game to the next (another size of the stage). The break
+carries the new place's name; the newest is always named, an older one where it fits.
+
+The change beside a number compares only the latest stretch between two such breaks:
+the middle of its last three games against the middle of its first three, with the
+place it holds for. After a move it says that the place is too new until the
+fourth. Zeros and counts under 20 give no percent. The first page's list of the week
+multiplies the changes of all visits of four games or more. Plain names, units and themes stand in `plain.rs`; a tracked row without one shows its own label.
 
 ## The history
 
@@ -178,12 +184,12 @@ minutes old.
 - A game with `purpose` `trial` is listed but counts in no figure worked out here, such as the results against others;
   the tournament's own rating weighs the duel of a new AI a little. `practice` games count like those of the league.
 - `regraded` in `status.json` is the time from which all ratings follow the rule that also counts what a fallen realm did
-  before: with it the page explains that rule and marks the moment in the ratings over time.
-- `by_kind` in a row of `ratings.json` (`{"land-20": [starts, mean fitness, times]}`, also `water-…` and `…-save`) shows
+  before (26 December 2026): the page says that older ratings do not compare, and marks the moment in the ratings over time.
+- `by_kind` in a row of `ratings.json` (`{"land-20": [starts, mean fitness, times]}`, also `water-…`, `…-save` and `…-wide`) shows
   how an AI does on land and across water. `times` is its fitness over the mean of all realms of the same game, not a
   multiple of strength: fitness rests on the root of the share of strength. A kind that does not parse is counted and left out alone.
 - `map.water` and `from_minute` of a game (the minute of the save it started from) stand in its row; without them nothing does.
-- `settings` in `status.json` are the kinds of games: `realms`, `minutes`, `games`, `from_save`, `core_seconds` (the computing
+- `settings` in `status.json` are the kinds of games: `realms`, `minutes`, `games`, `from_save`, `wide` (four times the ground for each realm), `core_seconds` (the computing
   time of one, measured from the fourth game on) and `learned`, true once games show how well a kind foretells the
   largest one, by which the others are judged. `gain`, `shows` and `lasting_error` are not published.
 - `status.json` also carries who is at work, games under way, waiting and postponed jobs, spending and `limits`
@@ -192,7 +198,10 @@ minutes old.
   leader of the live rating, and an AI of a final is never shown as out, also when the league keeps another one that plays alike.
 - `final` in `status.json` (`round`, `ais`, `games`, `of_games`) announces a final being played; its result replaces it.
 - The live rating is ordered by the lower end of each range, so one lucky game never leads.
-- `cost.server_load` and `cost.server_load_per_unit` compare with the game's own AI, which is 1; an AI without them shows "not measured yet".
+- `cost.server_load` and `cost.server_load_per_unit` compare with `reference`, which is 1: the game's old AI, which the league keeps as its yardstick since the game itself plays a league AI; an AI without them shows "not measured yet".
+- `best_of_level` in `ratings.json` names the strongest AI of the levels of thinking time `light`, `middle` and `heavy`; the page then
+  shows every living AI's rating, with its range, against its cost. `cost.thread_of_199` is the part of one processor thread
+  that 199 realms of an AI think with. Without levels the page marks the AIs that nothing beats in both strength and cost.
 - A figure that no AI has (server load before it is measured, games won outright) is not shown at all.
 - Tokens leave out cached ones, which only repeat what the agent had already read.
 - Coding agents are ordered by the median rating of their AIs; the gain is the median difference to the
@@ -204,6 +213,7 @@ minutes old.
   The two newest stand on top of the ranking. A film with a `picture` (its still, also an attachment) loads nothing until
   it is played; one without loads its first picture. These films are never on GitHub Pages, whose size and traffic are limited;
   only the one [film of the nightly game](scale/nightly-film.md) is, about 3 MB.
+  Under the films stand the makers of the ground they show ([licences](geodata/licences.md)).
 
 `browser/tests/tooling/ai-page.spec.ts` opens every view of the page at 375, 768 and 1440 px with long names and
 a deep descent, and fails when two texts overlap or one is cut off. It runs on

@@ -129,6 +129,33 @@ fn footprint_center(rect: TileRect) -> TileCoord {
     )
 }
 
+/// Union of one player's office domains, in whole chunks. In each
+/// column start after the last row already covered, even when a short
+/// run lies entirely inside the preceding one.
+fn domain_chunks(seats: &[Seat]) -> impl Iterator<Item = ChunkCoord> {
+    let r = crate::STEWARD_RULES.radius_tiles;
+    let size = SPATIAL_CHUNK_TILES;
+    let mut runs = Vec::new();
+    for seat in seats {
+        let first = (seat.at.y - r).max(0).div_euclid(size);
+        let last = (seat.at.y + r).div_euclid(size);
+        for x in (seat.at.x - r).max(0).div_euclid(size)..=(seat.at.x + r).div_euclid(size) {
+            runs.push((x, first, last));
+        }
+    }
+    runs.sort_unstable();
+    let mut covered = None;
+    runs.into_iter().flat_map(move |(x, mut first, last)| {
+        if let Some((column, through)) = covered
+            && column == x
+        {
+            first = first.max(through + 1);
+        }
+        covered = Some((x, last.max(first - 1)));
+        (first..=last).map(move |y| ChunkCoord { x, y })
+    })
+}
+
 impl GameWorld {
     /// Whether an armed enemy one of `player`'s offices sees is near `tile`.
     /// Constant time, and nothing when no enemy is about.
@@ -163,37 +190,43 @@ impl GameWorld {
         }
     }
 
-    fn office_seats(&self) -> Vec<Seat> {
-        let mut seats = Vec::new();
-        for id in &self.economy.stewards.active {
-            let Some(home) = self.economy.steward_homes.get(id) else {
-                continue;
-            };
-            if !self.safety_turn(home.player) {
+    /// Both indexes give office IDs in order. Within each player the
+    /// Stewards still go first, then the Vassals, as in the sortie pass.
+    fn office_seats(&self) -> Vec<(PlayerId, Vec<Seat>)> {
+        let mut realms = BTreeMap::<PlayerId, Vec<Seat>>::new();
+        for (&player, towns) in &self.economy.stewards.by_player {
+            if !self.safety_turn(player) {
                 continue;
             }
-            let Some(town_center) = home
-                .town_center
-                .and_then(|c| self.economy.buildings.get(&c))
-            else {
-                continue;
-            };
-            seats.push(Seat {
-                player: home.player,
-                at: footprint_center(town_center.footprint),
-                shelter: town_center.id,
-            });
-        }
-        self.vassal_seats(&mut seats);
-        seats.retain(|seat| {
-            self.safety_turn(seat.player)
-                && self
+            for id in towns.keys() {
+                let Some(town) = self
                     .economy
-                    .buildings
-                    .get(&seat.shelter)
-                    .is_some_and(|b| b.hp > 0 && b.is_complete())
-        });
-        seats
+                    .steward_homes
+                    .get(id)
+                    .and_then(|home| home.town_center)
+                    .and_then(|c| self.economy.buildings.get(&c))
+                    .filter(|b| b.hp > 0 && b.is_complete())
+                else {
+                    continue;
+                };
+                realms.entry(player).or_default().push(Seat {
+                    player,
+                    at: footprint_center(town.footprint),
+                    shelter: town.id,
+                });
+            }
+        }
+        for seat in self.vassal_seats(|player| self.safety_turn(player)) {
+            if self
+                .economy
+                .buildings
+                .get(&seat.shelter)
+                .is_some_and(|b| b.hp > 0 && b.is_complete())
+            {
+                realms.entry(seat.player).or_default().push(seat);
+            }
+        }
+        realms.into_iter().collect()
     }
 
     /// Every realm's danger is read once a second, a share of the realms on
@@ -205,19 +238,12 @@ impl GameWorld {
 
     /// The pass: read the danger, pull back the threatened, release the calm.
     pub(crate) fn advance_office_safety(&mut self) {
-        let mut realms = BTreeMap::<PlayerId, Vec<Seat>>::new();
-        for seat in self.office_seats() {
-            realms.entry(seat.player).or_default().push(seat);
-        }
-        let realms: Vec<_> = realms.into_iter().collect();
+        let realms = self.office_seats();
         let world = &*self;
         let read = parallel::par_map_each(&realms, |(player, seats)| {
-            let mut chunks = BTreeSet::new();
-            for seat in seats {
-                world.enemy_chunks(seat, &mut chunks);
-            }
-            chunks
-                .into_iter()
+            domain_chunks(seats)
+                .filter(|&chunk| world.enemies_present(&world.chunks.presence, chunk, *player))
+                .filter(|&chunk| world.vision.sees_chunk(*player, chunk))
                 .map(|chunk| (*player, chunk))
                 .collect::<Vec<_>>()
         });
@@ -245,27 +271,13 @@ impl GameWorld {
             self.prune_refused();
         }
         self.end_sorties();
-        let seats: Vec<Seat> = realms.into_iter().flat_map(|(_, seats)| seats).collect();
         if !self.economy.safety.danger.is_empty() {
-            self.pull_threatened(&seats);
+            self.pull_threatened(&realms);
         }
         if !self.economy.occupied_garrisons.is_empty() {
+            let seats: Vec<Seat> = realms.into_iter().flat_map(|(_, seats)| seats).collect();
             self.sortie(&seats);
             self.release_calm(&seats);
-        }
-    }
-
-    /// The chunks of `seat`'s domain that hold an enemy at all.
-    fn enemy_chunks(&self, seat: &Seat, chunks: &mut BTreeSet<ChunkCoord>) {
-        let r = crate::STEWARD_RULES.radius_tiles;
-        let size = SPATIAL_CHUNK_TILES;
-        for y in (seat.at.y - r).max(0).div_euclid(size)..=(seat.at.y + r).div_euclid(size) {
-            for x in (seat.at.x - r).max(0).div_euclid(size)..=(seat.at.x + r).div_euclid(size) {
-                let chunk = ChunkCoord { x, y };
-                if self.enemies_present(&self.chunks.presence, chunk, seat.player) {
-                    chunks.insert(chunk);
-                }
-            }
         }
     }
 
@@ -291,7 +303,7 @@ impl GameWorld {
             let u = &self.units[index].state;
             let here = cell(u.position.tile_floor());
             if u.hp > 0
-                && super::super::general::role(u.kind).is_some()
+                && self.soldier_role(u.player, u.kind).is_some()
                 && !marked.contains(&here)
                 && self.unit_visible_to(player, *id)
             {
@@ -368,3 +380,7 @@ impl GameWorld {
         self.economy.safety.calm_since = calm;
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/economy/steward/manager/domains.rs"]
+mod tests;

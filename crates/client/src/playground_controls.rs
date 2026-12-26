@@ -229,6 +229,7 @@ pub(super) fn install(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
         let mut client = moving.borrow_mut();
         let target = point(&mut client, &event);
         client.pointer = Some(target);
+        client.village.shift = event.shift_key();
         let (start, center, middle) = {
             let Some(drag) = client.drag.as_mut() else {
                 return;
@@ -373,6 +374,11 @@ pub(super) fn install(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
             return;
         }
         let mut client = keyed.borrow_mut();
+        match action {
+            6 => client.village.shift = false,
+            44 => client.village.shift = true,
+            _ => {}
+        }
         match action {
             1 => {
                 // Esc while an order waits for its place only drops the order.

@@ -67,7 +67,7 @@ def limits(league):
     said.append("Which size and length the next games have is decided by what they tell about the biggest games for their time. " + (
         f"Learned from games so far: {', '.join(known)}." if known else "How well small games predict the biggest is still a guess: too few of the biggest were played."))
     said.insert(0, "A formula picks every next game: a seat goes to an AI of whom it is still open whether it is among the best five, or the best "
-                f"of all. An AI whose chance for that falls under {pick.UNLIKELY:.0%} gets no more games. It is judged against those that think no longer than it does, so there is a best light, middle and heavy AI. Who is really stronger than today's AI is proven in a final.")
+                f"of all. An AI whose chance for that falls under {pick.UNLIKELY:.0%} gets no more games. It is judged against those that think no longer than it does, so there is a best light, middle and heavy AI. Who is really stronger than the old AI is proven in a final.")
     said.insert(1, "A new AI plays one duel as a check that its program works, unless a practice game that counts has shown it. Duels count only a little "
                 f"for the ranking: in the same computing time one tells about {pick.worth('duel') / pick.worth('ffa20-90'):.0%} of what a game of 20 realms does, and that number is itself uncertain.")
     said.append("Practice games of an author count too, for all who play in them, when the league chose the map and the opponents: for the author's own AI "
@@ -85,7 +85,8 @@ def settings_told(league):
     found = getattr(league, "gains", {})
     return [{"setting": kind, "realms": games.STAGES[kind.split("-")[0]]["seats"], "minutes": pick.length(kind) if "-" in kind else None, "from_save": pick.saved(kind), "wide": pick.form(kind) == "wide",
              "core_seconds": round(seconds), "shows": round(shown, 2), "lasting_error": round(error, 3), "gain": round(found[kind] * 1e6, 2) if kind in found else None,
-             **league.basis.get(kind, {})} for kind, (shown, _, seconds, error) in league.settings.items()]
+             **league.basis.get(kind, {})} for kind, (shown, _, seconds, error) in league.settings.items()
+            if pick.form(kind) != "wide" or league.arenas.get("ffa20-wide")]
 
 
 def by_kind(league):
@@ -118,7 +119,7 @@ KNOWN = 40  # points of error; one of whom nothing is known has about 70
 
 
 def champion(league):
-    """The best AI that is not today's, once its rating is known well enough to say so."""
+    """The best AI that is not the old one, once its rating is known well enough to say so."""
     sure = [
         c for c in league.cards.values()
         if c["state"] == "active" and c["kind"] != "reference" and league.rated(c["id"])[1] < KNOWN
@@ -190,7 +191,7 @@ def report(service, settings):
         "mutators": [at_work(m) for m in service.mutators],
         "waiting": [{"id": c["id"], "state": c["state"], "why": c["why"]} for c in service.league.cards.values()
                     if c["state"] in ("new", "building", "trial")],
-        "limits": limits(service.league) + ([] if getattr(service, "big", True) else ["Games of 50 realms are off at the moment: too little memory is free."]),
+        "limits": limits(service.league) + ([] if getattr(service, "big", True) else ["Games of 50 realms are off at the moment: too little memory is free, or the machine has other work soon."]),
         "settings": settings_told(service.league),
         "postponed": postponed(service.league),
         "costs": [{"name": m["name"], "on": m["on"], "jobs": m["jobs"], "usd": round(spent.get(m["name"], 0), 2), "cap_usd": m.get("cap_usd")}

@@ -1,11 +1,13 @@
 //! Fine collision cells complement the wildlife index. Normal cells are exact;
-//! overfull spawn cells admit outward escape, but never new arrivals.
+//! overfull cells admit outward escape and a march that goes on beyond them,
+//! but never new arrivals (`crowd.rs`).
 use crate::{GameWorld, UnitKind, UnitTask};
 use aoe_core::WorldPosition;
 
 mod around;
 #[path = "collision/bridge.rs"]
 mod bridge;
+mod crowd;
 mod index;
 mod oracle;
 mod terrain;
@@ -23,6 +25,8 @@ const HARD_OTHER: i64 = 100;
 struct SweepPolicy {
     file: bool,
     soft: bool,
+    /// Held up long enough to pass friends at rest (`crowd.rs`).
+    held_up: bool,
     work_squeeze: bool,
     /// A work approach whose granted squeeze still did not move it.
     stalled_work: bool,
@@ -254,6 +258,8 @@ impl GameWorld {
             None => (midpoint, reach, window),
         };
         let mut asked = None;
+        // The crowd of friends the step is let through, while its bodies are asked.
+        let through = std::cell::Cell::new(None);
         let clear = !self.collisions.blocked_in_with(
             index::BodyQuery {
                 at,
@@ -277,12 +283,18 @@ impl GameWorld {
                 let SweepPolicy {
                     file,
                     soft,
+                    held_up,
                     work_squeeze,
                     stalled_work,
                     narrow_water,
                     blocked,
                 } = *policy.get_or_insert_with(|| self.sweep_policy(index, from, unit));
-                if file && other.player == unit.player {
+                if other.player == unit.player
+                    && (file
+                        || through
+                            .get()
+                            .is_some_and(|crowd| crowd == other.position.tile_floor()))
+                {
                     return false;
                 }
                 // Members of one formation stand a slot apart by construction
@@ -324,25 +336,34 @@ impl GameWorld {
                     let cross = i128::from(x) * i128::from(dy) - i128::from(y) * i128::from(dx);
                     cross * cross < i128::from(r * r) * i128::from(length)
                 };
-                hit && !(blocked >= 16
-                    && unit.task == UnitTask::Moving
-                    && other.task == UnitTask::Moving
-                    && other.player == unit.player
-                    && !other.kind.is_naval()
-                    && !unit.kind.is_naval()
-                    && (self.units[self.collisions.unit_index(id)].formation
-                        != self.units[index].formation
-                        || self.units[index].formation.is_none())
-                    && self
-                        .deck_heading(self.collisions.unit_index(id))
-                        .is_some_and(|(x, y)| x * dx + y * dy < 0)
-                    && *narrow.get_or_insert_with(|| self.passing_lane(index, from, blocked))
-                    && self.passing_lane(self.collisions.unit_index(id), other.position, u16::MAX))
+                hit && !(held_up && self.leaves_friend(index, other))
+                    && !(blocked >= 16
+                        && unit.task == UnitTask::Moving
+                        && other.task == UnitTask::Moving
+                        && other.player == unit.player
+                        && !other.kind.is_naval()
+                        && !unit.kind.is_naval()
+                        && (self.units[self.collisions.unit_index(id)].formation
+                            != self.units[index].formation
+                            || self.units[index].formation.is_none())
+                        && self
+                            .deck_heading(self.collisions.unit_index(id))
+                            .is_some_and(|(x, y)| x * dx + y * dy < 0)
+                        && *narrow.get_or_insert_with(|| self.passing_lane(index, from, blocked))
+                        && self.passing_lane(
+                            self.collisions.unit_index(id),
+                            other.position,
+                            u16::MAX,
+                        ))
             },
             |tile| {
                 // More than 32 centres in one tile cannot form a separated packing
-                // even for infantry. Treat it as a compressed spawn region: an
-                // actor inside may escape radially; external traffic must route round.
+                // even for infantry. An actor inside may escape radially and one
+                // marching on passes its own friends; nobody else gets in.
+                if !stationary && self.marches_through(index, tile) {
+                    through.set(Some(tile));
+                    return false;
+                }
                 let cx = i64::from(tile.x) * 1024 + 512;
                 let cy = i64::from(tile.y) * 1024 + 512;
                 let x = i64::from(from.x) - cx;
@@ -394,6 +415,7 @@ impl GameWorld {
         // passing clearance as an independent mover. Group membership must not
         // make parked friendly bodies an unbreakable wall.
         let obstruction = self.units[index].obstruction;
+        let held_up = attack.is_none() && obstruction.is_some_and(|o| o.pass_until > self.tick.0);
         let soft = crowded
             || (attack.is_none()
                 && obstruction.is_some_and(|o| {
@@ -428,8 +450,7 @@ impl GameWorld {
             .then(|| self.single_file_group(index))
             .flatten()
             .filter(|_| {
-                self.near_deck(from)
-                    || (blocked >= 64 && self.static_clearance(unit.kind, from.tile_floor()) <= 1)
+                self.near_deck(from) || (blocked >= 64 && self.narrow_passage(unit.kind, from))
             });
         let stalled_work = soft && attack.is_none() && self.stalled_work_approach(index);
         // Those who walk alone form no file, and a crowd of them locks the
@@ -438,10 +459,11 @@ impl GameWorld {
             && unit.task == UnitTask::Moving
             && !unit.kind.is_naval()
             && self.units[index].formation.is_none()
-            && self.static_clearance(unit.kind, from.tile_floor()) <= 2;
+            && self.narrow_passage(unit.kind, from);
         SweepPolicy {
             file: file.is_some() || alone,
             soft,
+            held_up,
             work_squeeze,
             stalled_work,
             narrow_water,

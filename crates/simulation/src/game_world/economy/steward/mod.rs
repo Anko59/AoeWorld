@@ -19,6 +19,7 @@ mod snapshot;
 mod status;
 mod territory;
 mod watchdog;
+pub(crate) use manager::IdleClock;
 pub(crate) use rules::ERRANDS;
 use rules::Errand;
 pub use rules::{STEWARD_RULES, STEWARD_SPANS, StewardRules, StewardSettings, StewardWork};
@@ -81,6 +82,14 @@ pub(crate) struct Home {
     pub(crate) realm_office: bool,
 }
 impl Home {
+    pub(super) fn holds_job(&self, worker: EntityId) -> bool {
+        self.held_jobs.contains_key(&worker)
+    }
+
+    pub(super) fn has_no_work_for(&self, worker: EntityId) -> bool {
+        self.unemployed.contains_key(&worker)
+    }
+
     /// The owner's villager cap for this Steward, never above the storage bound; an AI realm's
     /// office has none.
     pub(crate) fn cap(&self) -> usize {
@@ -388,7 +397,7 @@ impl GameWorld {
     pub(crate) fn steward_found_no_work(&self, worker: EntityId) -> bool {
         self.steward_controller(worker)
             .and_then(|id| self.economy.steward_homes.get(&id))
-            .is_some_and(|home| home.unemployed.contains_key(&worker))
+            .is_some_and(|home| home.has_no_work_for(worker))
     }
     /// Whether no Steward has this villager, or its own has no work for it.
     /// A cheap first question: it is true of everybody `steward_claims` leaves
@@ -399,7 +408,7 @@ impl GameWorld {
             self.economy
                 .steward_homes
                 .get(steward)
-                .is_some_and(|home| home.unemployed.contains_key(&worker))
+                .is_some_and(|home| home.has_no_work_for(worker))
         })
     }
 

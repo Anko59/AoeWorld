@@ -24,6 +24,10 @@ in Git. Rebuild the native server, browser content and WASM together after edits
   balance and prices. Null speed delegates movement to worker rules.
 - The pose group identifies idle, walk, attack and death animations.
   Villagers and fishing ships select animations by task.
+- The last field is the DE unit class. It decides whether a unit is a soldier
+  and in which arm, for managers and sheltering villagers. Imported units bring
+  theirs from the game data, so both kinds follow one rule
+  (`soldier_role` in `economy/general/mod.rs`).
 
 ## Consumers and remaining boundaries
 

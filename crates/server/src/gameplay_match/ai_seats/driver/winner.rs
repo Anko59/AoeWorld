@@ -1,10 +1,11 @@
 //! The AI chosen for a seat: today's `Brain`, or a tournament winner's own player,
-//! which plays through the same mirror and dispatch.
+//! which plays through the same mirror and dispatch, with the diplomacy of today's AI.
 use super::{Messages, Seat};
 use crate::{GameplayService, SlotInfo};
 use aoe_ai::{
     Config as AiConfig,
     levels::{Entry, Play},
+    program::Diplomat,
 };
 use aoe_sdk::{
     ViewPolicy,
@@ -24,7 +25,7 @@ fn mind(entry: Option<&Entry>) -> (AiConfig, Option<Winner>) {
                 decision_hz,
                 ..AiConfig::default()
             },
-            Some(make()),
+            Some(Box::new(Diplomat::new(make()))),
         ),
     }
 }

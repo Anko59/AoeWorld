@@ -71,6 +71,7 @@ def test_the_page_hears_what_rests_on_games_and_what_is_a_guess(judge):
     rows = {row["setting"]: row for row in dashboard.settings_told(judge)}
     assert rows["ffa50-150"]["realms"] == 50 and rows["ffa50-150"]["games"] == 0 and rows["ffa20-90"]["gain"] > 0
     assert any("still a guess" in line for line in dashboard.limits(judge))
+    assert "ffa20-90-wide" not in rows, "it has no maps here"
     judge.games = [{"stage": "ffa20", "purpose": "league", "water": True, "seats": ["a", "b"], "fitness": [0.3, 0.1]}]
     assert dashboard.by_kind(judge) == {"a": {"water-2": [1, 0.3, 1.5]}, "b": {"water-2": [1, 0.1, 0.5]}}
 

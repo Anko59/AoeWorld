@@ -302,6 +302,7 @@ impl GameWorld {
             sites.extend(self.buildings().filter(|b| !b.is_complete()).map(|b| b.id));
         }
         for site in sites {
+            self.clearing_abandoned(site);
             hands.extend(self.idle_beside(site));
         }
         hands.extend(self.resting_beside_new_sites());
@@ -316,6 +317,16 @@ impl GameWorld {
                 self.resume_trade(id);
                 changed.push(id);
             }
+        }
+    }
+
+    /// Nobody works here any more, so nobody needs the villagers out of the way.
+    fn clearing_abandoned(&mut self, site: EntityId) {
+        if self.economy.builders.assigned_count(site) == 0
+            && let Some(b) = self.economy.buildings.get(&site)
+            && !b.is_complete()
+        {
+            self.stop_clearing(b.kind, b.footprint);
         }
     }
 

@@ -13,8 +13,8 @@ def running():
 
 
 def start(league, count):
-    """The best `count` AIs and today's."""
-    # One proven better than today's AI over many starts comes back, also when it plays like another.
+    """The best `count` AIs and the old one."""
+    # One proven better than the old AI over many starts comes back, also when it plays like another.
     proven = {n for n, row in league.ahead.items() if row["starts"] >= league.KNOWN and (row["range"][0] or 0) > 0}
     able = [n for n, card in league.cards.items() if card["kind"] != "reference" and league.counts.get(n, {"games": 0})["games"] > 2
             and (card["state"] == "active" or (card["state"] == "duplicate" and n in proven))]
@@ -41,7 +41,7 @@ def due(league, row, running):
 
 
 def standing(league, row, rows):
-    """What its games alone say: {id: (chance to be the first, lead over today's AI, range of it)}. The ranges
+    """What its games alone say: {id: (chance to be the first, lead over the old AI, range of it)}. The ranges
     hold for all of its AIs together 95 times in 100."""
     # They are all of one kind, and only this kind is asked: how it differs from bigger games is not part of the answer.
     same = {kind: (*numbers[:3], 0.0) for kind, numbers in pick.SETTINGS.items()}

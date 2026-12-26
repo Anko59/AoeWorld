@@ -48,6 +48,20 @@ pub(super) fn part_of(
     part.map_or(Ok(generator.clone()), |rect| generator.cut(rect))
 }
 
+/// The generator that answers for the ground of a game: the package's own, over
+/// its source pages where it has some, or the recorded `part` of it.
+pub(super) fn ground_generator(
+    package: &MapPackage,
+    provider: Option<Arc<map_store::PageResidency>>,
+    part: Option<TileRect>,
+) -> Result<MapChunkGenerator, StatusCode> {
+    let generator = match provider {
+        Some(provider) => landscape_worker(package, provider)?,
+        None => package.generator(),
+    };
+    part_of(generator, part).map_err(|_| StatusCode::NOT_FOUND)
+}
+
 /// What the caches keep `part` of map `hash` under.
 pub(super) fn part_key(hash: &str, part: Option<TileRect>) -> String {
     part.map_or_else(
@@ -130,12 +144,7 @@ impl ChunkSource {
             .map_err(|_| StatusCode::NOT_FOUND)?;
         let part = game.recorded_part(&package.content_hash);
         let work = move || {
-            let generator = if let Some(provider) = provider {
-                landscape_worker(&package, provider)?
-            } else {
-                package.generator()
-            };
-            let generator = part_of(generator, part).map_err(|_| StatusCode::NOT_FOUND)?;
+            let generator = ground_generator(&package, provider, part)?;
             let scene = generator
                 .landscape_chunk_with_cancel(x, y, &|| cancelled.load(Ordering::Acquire))
                 .map_err(|_| StatusCode::NOT_FOUND)?;

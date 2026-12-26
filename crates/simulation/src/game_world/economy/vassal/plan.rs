@@ -12,6 +12,9 @@ mod replan_tests;
 #[cfg(test)]
 #[path = "../../tests/economy/vassal/planning/towers.rs"]
 mod tower_tests;
+#[cfg(test)]
+#[path = "../../tests/economy/vassal/planning/towns.rs"]
+mod town_tests;
 
 /// A planned building. Lower `tier`s are built first.
 #[derive(Clone, Copy, Debug)]
@@ -62,13 +65,13 @@ pub(super) const POLL_OPERATIONS: usize = 128;
 
 impl GameWorld {
     /// The cached plan of domain `id`, rebuilt when stale.
-    pub(super) fn vassal_plan(&mut self, id: EntityId) -> Vec<Site> {
+    pub(super) fn vassal_plan(&mut self, id: EntityId) {
         let Some(d) = self.economy.vassals.domains.get(&id) else {
-            return Vec::new();
+            return;
         };
         if self.works_paused(d) {
             self.defer_unpaid_work(id);
-            return Vec::new();
+            return;
         }
         let age = self.player_economy(d.player).map_or(Age::Dark, |p| p.age);
         let requested = d.replan_at.is_some_and(|at| self.tick.0 >= at);
@@ -78,7 +81,7 @@ impl GameWorld {
                     && d.plan_age == age
                     && self.tick.0.saturating_sub(d.planned) < REPLAN_TICKS))
         {
-            return d.plan.clone();
+            return;
         }
         let mut plan = sites(
             self,
@@ -107,7 +110,7 @@ impl GameWorld {
             None
         };
         if let Some(d) = self.economy.vassals.domains.get_mut(&id) {
-            d.plan.clone_from(&plan);
+            d.plan = plan;
             d.paid = paid;
             d.plan_age = age;
             d.planned = self.tick.0;
@@ -118,13 +121,12 @@ impl GameWorld {
                 self.economy.vassals.planning.insert(id);
             }
         }
-        plan
     }
 }
 
 impl GameWorld {
-    /// Recover paid work whose placement lies outside the new plan. The owner
-    /// index is walked only when rebuilding the domain plan.
+    /// Recover paid work even outside the new plan. Read unfinished
+    /// sites only, then put them in the works' kind and ID order.
     fn paid_vassal_work(
         &self,
         domain: EntityId,
@@ -133,7 +135,7 @@ impl GameWorld {
     ) -> Vec<EntityId> {
         let radius_squared = u64::from(VASSAL_RADIUS.unsigned_abs()).pow(2);
         let province = self.economy.provinces.at(center);
-        [
+        let kinds = [
             BuildingKind::PalisadeWall,
             BuildingKind::StoneWall,
             BuildingKind::PalisadeGate,
@@ -141,21 +143,24 @@ impl GameWorld {
             BuildingKind::WatchTower,
             BuildingKind::Bridge,
             BuildingKind::Road,
-        ]
-        .into_iter()
-        .filter_map(|kind| self.economy.dropoffs.get(&(player, kind)))
-        .flatten()
-        .filter_map(|id| self.economy.buildings.get(id))
-        .filter(|b| {
-            !b.is_complete()
+        ];
+        let mut paid = Vec::new();
+        for id in self.economy.foundations.owned(player) {
+            let Some(b) = self.economy.buildings.get(&id) else {
+                continue;
+            };
+            if let Some(rank) = kinds.iter().position(|&k| k == b.kind)
                 && b.hp > 0
                 && (super::super::placement::distance_squared(center, b.footprint.min)
                     <= radius_squared
-                    || self.economy.dispatch.sites.get(&b.id) == Some(&Some(domain)))
+                    || self.economy.dispatch.sites.get(&id) == Some(&Some(domain)))
                 && self.works_building(province, b)
-        })
-        .map(|b| b.id)
-        .collect()
+            {
+                paid.push((rank, id));
+            }
+        }
+        paid.sort_unstable();
+        paid.into_iter().map(|(_, id)| id).collect()
     }
 }
 
@@ -202,23 +207,20 @@ pub(super) fn spot(
     player: PlayerId,
     kind: BuildingKind,
     at: TileCoord,
-    reach: i32,
+    mut radii: std::ops::RangeInclusive<i32>,
     refused: &BTreeMap<TileCoord, u64>,
     province: Option<u64>,
 ) -> Option<TileCoord> {
-    (0..=reach).find_map(|r| {
-        (-r..=r)
-            .flat_map(|dy| (-r..=r).map(move |dx| (dx, dy)))
-            .filter(|(dx, dy)| dx.abs() == r || dy.abs() == r)
-            .map(|(dx, dy)| TileCoord::new(at.x + dx, at.y + dy))
-            .find(|t| {
-                !refused.contains_key(t)
-                    && w.works_footprint(province, footprint(kind, *t))
-                    && !w.closes_street(player, kind, footprint(kind, *t))
-                    && w.validate_building_placement(player, kind, *t).is_ok()
-                    && w.validate_explored_footprint(player, footprint(kind, *t))
-                        .is_ok()
-            })
+    radii.find_map(|r| {
+        let area = TileRect::from_xywh(at.x - r, at.y - r, 2 * r + 1, 2 * r + 1);
+        super::super::placement::border_tiles(area).find(|t| {
+            let rect = footprint(kind, *t);
+            !refused.contains_key(t)
+                && w.works_footprint(province, rect)
+                && !w.closes_street(player, kind, rect)
+                && w.validate_building_placement(player, kind, *t).is_ok()
+                && w.validate_explored_footprint(player, rect).is_ok()
+        })
     })
 }
 
@@ -231,22 +233,29 @@ pub(super) fn threat_vector(
     hot: Option<TileCoord>,
 ) -> (i32, i32) {
     let target = hot.unwrap_or_else(|| {
-        w.players()
-            .filter(|p| p.player != player)
-            .flat_map(|p| w.player_buildings_of(p.player, BuildingKind::TownCenter))
-            .filter(|b| b.hp > 0)
-            .map(|b| center_of(b.footprint))
-            .min_by_key(|c| {
-                (
-                    super::super::placement::distance_squared(*c, center),
-                    c.y,
-                    c.x,
-                )
-            })
-            .unwrap_or(TileCoord::new(
-                w.config.width_tiles / 2,
-                w.config.height_tiles / 2,
-            ))
+        let mut best = (u64::MAX, i32::MAX, i32::MAX);
+        let mut target = TileCoord::new(w.config.width_tiles / 2, w.config.height_tiles / 2);
+        for (c, owner, id) in w.economy.stewards.sites.towns_from(center.x) {
+            // Equality can still win on y or x. Check current health only
+            // for a candidate that can improve the answer.
+            if u64::from(c.x.abs_diff(center.x)).pow(2) > best.0 {
+                break;
+            }
+            let rank = (
+                super::super::placement::distance_squared(c, center),
+                c.y,
+                c.x,
+            );
+            if owner != player
+                && rank < best
+                && w.economy.players.contains_key(&owner)
+                && w.live_work_site(id).is_some()
+            {
+                best = rank;
+                target = c;
+            }
+        }
+        target
     });
     match (target.x - center.x, target.y - center.y) {
         (0, 0) => (0, 1),
@@ -254,32 +263,33 @@ pub(super) fn threat_vector(
     }
 }
 
-/// Find the tower already serving a work point or crossing: one that stands where `spot` with
-/// the same reach could have set it.
-pub(super) fn standing_tower(
+/// The towers that can serve these works, including upgrades. A province
+/// can have dozens of work points. Read each tower once for all of them.
+pub(super) fn standing_towers(
     w: &GameWorld,
     player: PlayerId,
-    at: TileCoord,
-    near: i32,
     refused: &BTreeMap<TileCoord, u64>,
     province: Option<u64>,
-) -> Option<(EntityId, TileCoord)> {
-    (at.y - near..=at.y + near)
-        .flat_map(|y| (at.x - near..=at.x + near).map(move |x| TileCoord::new(x, y)))
-        .filter_map(|tile| {
-            // Owner, kind and place on the stored copy; project only a tower.
-            let id = w.building_at_for(player, tile)?;
-            let stored = w.economy.buildings.get(&id)?;
-            if stored.player != player || !stored.kind.is_tower() || stored.footprint.min != tile {
-                return None;
-            }
-            let b = w.building(id)?;
-            (b.hp > 0
+) -> impl Fn(TileCoord, i32) -> Option<(EntityId, TileCoord)> + use<> {
+    let mut towers: Vec<_> = BuildingKind::ALL
+        .into_iter()
+        .filter(|kind| kind.is_tower())
+        .flat_map(|kind| w.live_work_sites(player, kind))
+        .filter(|b| {
+            (b.is_complete() || !refused.contains_key(&b.footprint.min))
                 && w.works_footprint(province, b.footprint)
-                && (b.is_complete() || !refused.contains_key(&b.footprint.min)))
-            .then_some((b.id, b.footprint.min))
+                // A public building can obscure a private foundation.
+                && w.building_at_for(player, b.footprint.min) == Some(b.id)
         })
-        .min()
+        .map(|b| (b.id, b.footprint.min))
+        .collect();
+    towers.sort_unstable();
+    move |at, near| {
+        towers
+            .iter()
+            .copied()
+            .find(|(_, tile)| (tile.x - at.x).abs() <= near && (tile.y - at.y).abs() <= near)
+    }
 }
 
 pub(super) fn sites(
@@ -295,33 +305,32 @@ pub(super) fn sites(
     let reach = super::ring::RING - 2;
     let province = w.economy.provinces.at(center);
     let toward = threat_vector(w, center, player, hot);
+    let towers = std::cell::LazyCell::new(|| standing_towers(w, player, refused, province));
     let add = |sites: &mut Vec<Site>, kind: BuildingKind, at: TileCoord, near: i32, tier: u8| {
         let far = near * 3 + 3;
         let standing = |around: i32| {
             if kind == BuildingKind::WatchTower {
-                return standing_tower(w, player, at, around, refused, province);
+                return towers(at, around);
             }
             // Existing production in the inner domain serves the plan.
-            w.player_buildings_of(player, kind)
-                .filter(|b| {
+            // The kind index already visits buildings in ascending ID order.
+            w.live_work_sites(player, kind)
+                .find(|b| {
                     let (x, y) = (b.footprint.min.x - at.x, b.footprint.min.y - at.y);
-                    b.hp > 0
-                        && (within(center, b.footprint, reach / 2)
-                            || x.abs().max(y.abs()) <= around)
+                    (within(center, b.footprint, reach / 2) || x.abs().max(y.abs()) <= around)
                         && w.works_footprint(province, b.footprint)
                         && (b.is_complete() || !refused.contains_key(&b.footprint.min))
                 })
                 .map(|b| (b.id, b.footprint.min))
-                .min()
         };
-        let free = |around| spot(w, player, kind, at, around, refused, province);
-        // In a full town a building stands further off. The next plan must find it there, or it
-        // would order one more each time.
+        let free = |radii| spot(w, player, kind, at, radii, refused, province);
+        // A more distant building still takes precedence over a new
+        // distant site. Every closer lot has already been checked.
         let tile = standing(near)
             .map(|(_, tile)| tile)
-            .or_else(|| free(near))
+            .or_else(|| free(0..=near))
             .or_else(|| standing(far).map(|(_, tile)| tile))
-            .or_else(|| free(far));
+            .or_else(|| free(near + 1..=far));
         // Nothing placeable nearby: the deficit stays (the domain is
         // blocked, not developed) until ground or a refusal clears.
         sites.push(Site::new(kind, tile.unwrap_or(at), tier));
@@ -329,16 +338,6 @@ pub(super) fn sites(
     if age >= Age::Feudal && settings.fortification > 0 {
         // Two towers by the castle come first.
         let strength = usize::from(settings.fortification);
-        let tower_start = sites.len();
-        for (x, y) in [(5, -6), (-6, 5)] {
-            add(
-                &mut sites,
-                BuildingKind::WatchTower,
-                TileCoord::new(center.x + x, center.y + y),
-                2,
-                TIER_HOME_TOWER,
-            );
-        }
         // Towers guard the villagers where they work.
         let mut points: Vec<_> = [
             BuildingKind::TownCenter,
@@ -347,10 +346,9 @@ pub(super) fn sites(
             BuildingKind::MiningCamp,
         ]
         .into_iter()
-        .flat_map(|k| w.player_buildings_of(player, k))
+        .flat_map(|k| w.live_work_sites(player, k))
         .filter(|b| {
-            b.hp > 0
-                && within(center, b.footprint, reach)
+            within(center, b.footprint, reach)
                 && w.economy
                     .provinces
                     .contains(province, center_of(b.footprint))
@@ -358,13 +356,25 @@ pub(super) fn sites(
         .map(|b| (b.id, b.footprint))
         .collect();
         points.sort_by_key(|(id, _)| *id);
-        for (_, r) in points {
+        // The fortification setting keeps a prefix of the home and
+        // work-point towers. Choose that prefix before scouting for land.
+        let home = [(5, -6), (-6, 5)].map(|(x, y)| {
+            (
+                TileCoord::new(center.x + x, center.y + y),
+                2,
+                TIER_HOME_TOWER,
+            )
+        });
+        let standard = home.len() + points.len();
+        let work = points.into_iter().map(|(_, r)| {
             let c = center_of(r);
             let at = TileCoord::new(c.x + r.width() / 2 + 2, c.y + r.height() / 2 + 2);
-            add(&mut sites, BuildingKind::WatchTower, at, 3, TIER_WORK_TOWER);
+            (at, 3, TIER_WORK_TOWER)
+        });
+        let count = standard * strength.min(50) / 50;
+        for (at, near, tier) in home.into_iter().chain(work).take(count) {
+            add(&mut sites, BuildingKind::WatchTower, at, near, tier);
         }
-        let standard = sites.len() - tower_start;
-        sites.truncate(tower_start + standard * strength.min(50) / 50);
         let radius = settings.ring_radius() - 3;
         let perimeter_towers = [
             (0, -1),

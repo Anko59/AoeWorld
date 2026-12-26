@@ -16,6 +16,21 @@ pub(super) fn castellan(castle: EntityId) -> OfficeId {
 }
 
 impl GameWorld {
+    /// Active castles of one player, in holder ID order.
+    pub(super) fn vassals_of(
+        &self,
+        player: PlayerId,
+    ) -> impl Iterator<Item = (EntityId, &Domain)> + '_ {
+        self.economy
+            .walking
+            .vassals
+            .holders(player)
+            .filter_map(move |id| {
+                let d = self.economy.vassals.domains.get(&id)?;
+                (d.player == player).then_some((id, d))
+            })
+    }
+
     pub(super) fn seat_castellan(
         &mut self,
         castle: EntityId,
@@ -85,7 +100,8 @@ impl GameWorld {
             };
             Some((office.holder?, settings, id, office.works_order(now)))
         });
-        let mut marches = None;
+        // Read once for all castles visited this tick, and only if there is one.
+        let mut round = None;
         for (id, settings, office, order) in settings.into_iter().flatten() {
             self.apply_castellan_settings(id, settings);
             self.apply_works_order(office, id, order);
@@ -102,8 +118,10 @@ impl GameWorld {
                 } else if order.is_none() && self.castle_at_rest(id) {
                     self.route_metrics.castle_watches += 1;
                 } else {
-                    let goals = marches.get_or_insert_with(|| self.works_march_destinations());
-                    self.visit_vassal(id, changed, goals.get(&player));
+                    let (goals, wolves) = round.get_or_insert_with(|| {
+                        (self.works_march_destinations(), self.wolves_hunting())
+                    });
+                    self.visit_vassal(id, changed, goals.get(&player), wolves);
                     observed = true;
                 }
             }

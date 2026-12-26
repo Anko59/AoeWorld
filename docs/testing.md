@@ -380,7 +380,9 @@ its full output in `reports/process/<program>-….log` and prints a failure
 excerpt before the `exited with …; log: …` line: failing test lines, `panicked
 at` with its assertion lines, `test result: FAILED`, and compiler `error`
 lines with their location, de-duplicated and capped at about 40 lines and 4 KiB
-(or the last 15 non-empty lines when nothing matches). Read the excerpt before
+(or the last 15 non-empty lines when nothing matches). After it every failed
+test of the run is listed by name with its first line of error, at most 300,
+also those whose output was cut. Read both before
 the log path: the last line of console output is often not the cause.
 
 ## Rust test placement

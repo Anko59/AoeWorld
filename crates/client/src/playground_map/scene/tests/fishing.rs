@@ -418,6 +418,10 @@ fn gather_cursor_names_fishing_never_building() {
         gather_cursor(ObjectKind::GoldDeposit, ResourceKind::Gold),
         9.0
     );
+    assert_eq!(
+        gather_cursor(ObjectKind::StoneDeposit, ResourceKind::Stone),
+        15.0
+    );
 }
 
 #[wasm_bindgen_test]

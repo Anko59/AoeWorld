@@ -16,6 +16,7 @@ type Row = (
     [u8; 3],
     Option<[u32; 5]>,
     Option<[String; 4]>,
+    Option<i16>,
 );
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -34,6 +35,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut bindings = String::new();
     let mut stats = String::new();
     let mut upkeep = Vec::new();
+    let mut classes = Vec::new();
     let mut combat = String::new();
     let mut poses = String::new();
     let mut queues = BTreeMap::<String, BTreeMap<usize, String>>::new();
@@ -52,6 +54,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             [range, min, los],
             training,
             actions,
+            class,
         ) = row;
         assert_eq!(index, code, "unexpected wire position for {kind}");
         assert!(!name.is_empty() && kind.bytes().all(|c| c.is_ascii_alphanumeric()));
@@ -80,6 +83,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
         let cost =
             training.map(|[food, wood, gold, stone, seconds]| (food, wood, gold, stone, seconds));
+        classes.push(class);
         // Food per minute is total base price / 30, nearest with ties down.
         // Unpriced units cost one. UnitKind applies exemptions.
         upkeep.push(cost.map_or(1, |(food, wood, gold, stone, _)| {
@@ -114,6 +118,7 @@ macro_rules! unit_roster {{
     (poses $kind:ident) => {{ match $kind {{ {poses} _ => None }} }};
     (queue $building:ident) => {{ match $building {{ {producers} _ => &[] }} }};
     (upkeep) => {{ {upkeep:?} }};
+    (classes) => {{ {classes:?} }};
     (combat) => {{ [{combat}] }};
     {menus}
 }}

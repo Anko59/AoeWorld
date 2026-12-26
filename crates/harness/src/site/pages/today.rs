@@ -10,9 +10,9 @@ use crate::{
     site::{
         Site,
         game::{self, number, text},
-        look::{Graph, Run, SCALE_NOTE, Sheet, points, settings},
+        look::{Graph, Run, SCALE_NOTE, Sheet, points, settings, visits},
         plain::plain,
-        scale::{self, Point as Placed},
+        scale::{self, FEW, Point as Placed},
         store::Row,
     },
 };
@@ -35,9 +35,10 @@ const OPEN: usize = 3;
 /// A row that starts below this can grow many times over and still mean little.
 const EMPTY: f64 = 20.0;
 
-/// The jumps of a line between two commits that ran on the same place: where,
+/// The jumps of a line between two commits of one visit to a place: where,
 /// and by how many percent. Only the largest of neighbouring ones counts.
 pub(crate) fn steps(runs: &[Run], values: &[Option<f64>], least: f64) -> Vec<(usize, usize, f64)> {
+    let visit = visits(runs);
     let known: Vec<(usize, f64)> = values
         .iter()
         .enumerate()
@@ -46,10 +47,7 @@ pub(crate) fn steps(runs: &[Run], values: &[Option<f64>], least: f64) -> Vec<(us
     let mut found: Vec<(usize, f64)> = Vec::new();
     for at in SIDE..(known.len() + 1).saturating_sub(SIDE) {
         let around = &known[at - SIDE..at + SIDE];
-        if around
-            .iter()
-            .any(|(i, _)| runs[*i].place != runs[known[at].0].place)
-        {
+        if around.iter().any(|(i, _)| visit[*i] != visit[known[at].0]) {
             continue;
         }
         let middle = |games: &[(usize, f64)]| median(games.iter().map(|g| g.1).collect());
@@ -169,6 +167,7 @@ fn passed(site: &Site) -> Vec<Point> {
             _ => {}
         }
     }
+    super::whole_days(&mut days, &site.generated_at);
     days.into_iter()
         .filter(|(_, (good, bad))| good + bad > 0.0)
         .map(|(day, (good, bad))| Point {
@@ -179,27 +178,42 @@ fn passed(site: &Site) -> Vec<Point> {
         .collect()
 }
 
-/// The cost of the frozen late games, night after night: a line for each list.
-fn nights(site: &Site) -> Vec<(String, Vec<Point>)> {
-    let mut lists: BTreeMap<&str, (String, Vec<Point>)> = BTreeMap::new();
-    for night in &site.nights {
-        let Some(cost) = number(night, "per_tick") else {
-            continue;
-        };
-        let units = show(number(night, "units"), "");
-        let list = lists
-            .entry(text(night, "list"))
-            .or_insert_with(|| (format!("{}, {units} units", text(night, "place")), vec![]));
-        list.1.push(Point {
-            at: text(night, "when").to_owned(),
-            value: (cost / 1e6).round(),
-            tip: format!("commit {}", text(night, "sha")),
-        });
-    }
-    lists.into_values().collect()
+/// The points of a line for [`scale::moved`]: each with its visit in place of its place.
+fn visited(runs: &[Run], values: &[Option<f64>]) -> Vec<Placed> {
+    let runs: Vec<Run> = visits(runs)
+        .into_iter()
+        .zip(runs)
+        .map(|(visit, run)| Run {
+            place: Some(visit),
+            ..run.clone()
+        })
+        .collect();
+    points(&runs, values, false)
 }
 
-/// What moved most on the late game in the last week, on one scale.
+/// The server's work for one unit on the latest place, against the first games there.
+fn work_now(site: &Site, runs: &[Run], values: &[Option<f64>]) -> Option<String> {
+    let place = |run: &Run| Some(site.stretches.get(run.place?)?.place.as_str());
+    let all = visited(runs, values);
+    let last = all.last()?.place;
+    let mine: Vec<Placed> = all.into_iter().filter(|p| p.place == last).collect();
+    let from = moment(&crate::ci_report::calendar::iso(mine[0].at), false);
+    // Of the last game that was counted: a newer one may be on another place already.
+    let counted = values.iter().rposition(Option::is_some)?;
+    let place = escape(place(&runs[counted])?);
+    if mine.len() < FEW {
+        return Some(format!(
+            "The late game is on {place} since {from}, so the server's work does not compare with the days before"
+        ));
+    }
+    better(
+        &format!("The server's work for one unit on {place}"),
+        scale::moved(&mine).map(|m| (m.by - 1.0) * 100.0),
+        from,
+    )
+}
+
+/// What moved most on the late game in the last week, inside the visits to a place.
 fn movers(site: &Site, runs: &[Run], rows: &[&Row]) -> String {
     let newest = runs.last().and_then(|r| epoch_seconds(&r.at)).unwrap_or(0);
     let mut moved: Vec<(f64, bool, String, String)> = Vec::new();
@@ -212,29 +226,26 @@ fn movers(site: &Site, runs: &[Run], rows: &[&Row]) -> String {
             continue;
         };
         let values: Vec<_> = rows.iter().map(|r| number(r, &t.path)).collect();
-        let week: Vec<Placed> = points(runs, &values, false)
+        let week: Vec<Placed> = visited(runs, &values)
             .into_iter()
             .filter(|p| p.at >= newest - 7 * DAY)
             .collect();
-        let Some((first, last)) = scale::ends(&week).filter(|_| week.len() >= 6) else {
+        let Some(found) = scale::moved(&week).filter(|_| week.len() >= 6) else {
             continue;
         };
-        let change = (last / first - 1.0) * 100.0;
-        if change.abs() < 5.0 || (change >= 300.0 && first < EMPTY) {
+        let change = (found.by - 1.0) * 100.0;
+        if change.abs() < 5.0 || (change >= 300.0 && found.first < EMPTY) {
             continue;
         }
-        let words = if t.path.ends_with("_permille") {
-            let sign = if last < first { "−" } else { "+" };
-            format!("{sign}{:.0} points", (last - first).abs() / 10.0)
+        let share = t.path.ends_with("_permille");
+        let less = if share { found.sum < 0.0 } else { change < 0.0 };
+        let words = if share {
+            let sign = if less { "−" } else { "+" };
+            format!("{sign}{:.0} points", found.sum.abs() / 10.0)
         } else {
             said(change)
         };
-        moved.push((
-            change,
-            (change < 0.0) == (good == "lower"),
-            plain(t).name,
-            words,
-        ));
+        moved.push((change, less == (good == "lower"), plain(t).name, words));
     }
     moved.sort_by(|a, b| b.0.abs().total_cmp(&a.0.abs()));
     let list = |title: &str, wanted: bool| {
@@ -277,14 +288,8 @@ pub(crate) fn today(site: &Site, sheet: &mut Sheet) -> (String, String) {
     sheet.runs("late", games.clone());
     sheet.runs("download", downloads.clone());
 
-    let placed = points(&games, &work, false);
-    let counted = scale::start(&placed).map(crate::ci_report::calendar::iso);
     let verdicts: Vec<String> = [
-        better(
-            "The server's work for one unit",
-            scale::change(&placed),
-            moment(counted.as_deref().unwrap_or(""), false),
-        ),
+        work_now(site, &games, &work),
         better(
             "What the browser downloads",
             plain_change(&bytes),
@@ -311,13 +316,12 @@ pub(crate) fn today(site: &Site, sheet: &mut Sheet) -> (String, String) {
         better,
         runs,
         lines: vec![(name.to_owned(), values)],
-        scaled: true,
         ..Graph::default()
     };
     html.push_str(&sheet.figure(hero(
         "speed",
         "Speed: server work for one unit",
-        "late game, all places on one scale",
+        "late game, as measured; the line breaks where the place or the size of the game changes",
         "instructions a tick",
         Some("lower"),
         "late",
@@ -341,7 +345,7 @@ pub(crate) fn today(site: &Site, sheet: &mut Sheet) -> (String, String) {
         "late",
         units,
     );
-    (size.scaled, size.quiet) = (false, true);
+    size.quiet = true;
     html.push_str(&sheet.figure(size));
     html.push_str(&chart(
         sheet,
@@ -353,25 +357,7 @@ pub(crate) fn today(site: &Site, sheet: &mut Sheet) -> (String, String) {
         vec![("passed".into(), share)],
     ));
     html.push_str("</section>");
-    let nights = nights(site);
-    if !nights.is_empty() {
-        let replayed = chart(
-            sheet,
-            "nights",
-            "One tick of the same late games",
-            "all threads; only the code changes from night to night",
-            "million instructions",
-            Some("lower"),
-            nights,
-        );
-        section(
-            &mut html,
-            "replay",
-            "The same late games, every night",
-            "Two late games are kept as they stood and played again each night. When one costs a tenth more than on the cheapest of the seven nights before, the night fails and the scale roadmap says so.",
-            &replayed,
-        );
-    }
+    super::nights::section(&mut html, sheet, site);
 
     let mut found: Vec<(String, String, f64, String)> = Vec::new();
     let mut look = |what: &str, runs: &[Run], values: &[Option<f64>], least: f64| {
@@ -411,7 +397,7 @@ pub(crate) fn today(site: &Site, sheet: &mut Sheet) -> (String, String) {
         &mut html,
         "week",
         "This week in the late game",
-        "The largest changes of the last seven days, on one scale for all places.",
+        "The largest changes of the last seven days: the change inside each visit to a place, multiplied over the visits.",
         &movers(site, &games, &late),
     );
     let _ = write!(
@@ -463,6 +449,16 @@ mod tests {
         assert_eq!(found.len(), 1);
         assert_eq!((found[0].0, found[0].1), (3, 4));
         assert!((found[0].2 + 20.0).abs() < 1.0, "{found:?}");
+    }
+
+    #[test]
+    fn a_stage_of_another_size_on_the_same_place_is_no_step() {
+        let mut games = runs(&[0; 8]);
+        for (n, run) in games.iter_mut().enumerate() {
+            run.units = Some(if n < 4 { 148_000.0 } else { 37_000.0 });
+        }
+        let values = [100.0, 100.0, 100.0, 100.0, 300.0, 300.0, 300.0, 300.0];
+        assert!(steps(&games, &values.map(Some), 4.0).is_empty());
     }
 
     #[test]
