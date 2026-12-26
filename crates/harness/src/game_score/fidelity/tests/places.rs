@@ -257,16 +257,16 @@ fn two_games_are_alike_when_the_same_realms_are_the_larger_ones() {
 /// the first look is counted.
 #[test]
 fn a_whole_game_misses_no_delivery_and_no_death() {
-    let dir = tempfile::tempdir().unwrap();
-    let (mut world, _, at) = village(dir.path());
-    world.seat_start_stewards();
+    // Open ground, where everybody can walk: a village that lives on Farms.
+    let (mut world, at) = (plain(), TileCoord::new(216, 216));
+    world.set_tick_hz(aoe_server::Config::DEFAULT_SIM_HZ);
+    world.initialize_village(PlayerId(0), at).unwrap();
     // The village's own soldiers stand around one enemy: nobody hunts its villagers.
     let near = TileCoord::new(at.x, at.y + 21);
     stand(&mut world, PlayerId(1), near, 1);
     let guards = TileCoord::new(near.x, near.y + 1);
     stand(&mut world, PlayerId(0), guards, 40);
-    // No tree grows near it, so it lives on Farms: one on each side of the Town Center, for the
-    // first villager who can walk there.
+    // One on each side of the Town Center, for the first villager who can walk there.
     let center = world
         .buildings()
         .find(|b| b.kind == BuildingKind::TownCenter)
@@ -313,7 +313,9 @@ fn a_whole_game_misses_no_delivery_and_no_death() {
         }
     }
     let food = brought.iter().sum::<u64>();
-    assert!(food > 0, "{farmers} farmers brought nothing home");
+    let folk = world.units().filter(|u| u.kind == UnitKind::Villager);
+    let folk: Vec<_> = folk.map(|u| (u.position, u.task, u.carried)).collect();
+    assert!(food > 0, "{farmers} farmers brought nothing home: {folk:?}");
     assert_eq!(watch.brought, brought);
     let lost = watch.figures()["lost"];
     assert!(lost >= 1.0, "{lost}");
