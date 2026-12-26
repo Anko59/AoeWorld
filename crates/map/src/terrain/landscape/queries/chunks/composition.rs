@@ -2,6 +2,10 @@
 use super::*;
 use crate::terrain::relief::{self, GROUP_REACH, Group, Peak};
 
+/// What stands on the anchor of a pile, and for a mountain its piece and its
+/// size with the mirror bit.
+type Pile = (Option<DecorationFamily>, Option<(u8, u8)>);
+
 pub(super) struct Composition<'a, const N: usize, const W: usize> {
     pub(super) generator: &'a MapChunkGenerator,
     pub(super) memo: &'a memo::Memo<'a, N, W>,
@@ -150,14 +154,13 @@ impl<const N: usize, const W: usize> Composition<'_, N, W> {
         )? && !self.beside_mountain(at)?)
     }
 
-    /// What stands on the anchor of a pile, and for a mountain its piece and its
-    /// size with the mirror bit. A loose rock inside a mountain only blocks.
+    /// What stands here. A loose rock inside a mountain only blocks.
     pub(super) fn pile(
         &self,
         position: TileCoord,
         terrain: Tile,
         roll: u64,
-    ) -> Result<(Option<DecorationFamily>, Option<(u8, u8)>), EnvironmentPageError> {
+    ) -> Result<Pile, EnvironmentPageError> {
         let loose = if terrain.material == GroundMaterial::Snow {
             DecorationFamily::SnowStone
         } else {
