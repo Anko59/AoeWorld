@@ -260,3 +260,10 @@ impl GameWorld {
             .collect()
     }
 }
+
+impl Wakes {
+    pub(super) fn storage_bytes(&self) -> usize {
+        use crate::game_world::changes::memory::set;
+        self.pending.storage_bytes() + set(&self.watched)
+    }
+}

@@ -21,6 +21,10 @@ pub(crate) fn tree<K, V>(items: &BTreeMap<K, V>) -> usize {
     items.len() * (size_of::<K>() + size_of::<V>())
 }
 
+pub(crate) fn set<T>(values: &std::collections::BTreeSet<T>) -> usize {
+    values.len() * size_of::<T>()
+}
+
 impl GameWorld {
     /// Estimated retained bytes by owner. An explicit admin sample walks
     /// the world once to count variable-length routes and building queues.
@@ -47,6 +51,9 @@ impl GameWorld {
             "unit_index",
             self.lookup.storage_bytes() + self.chunks.storage_bytes(),
         );
+        bytes.insert("wildlife", self.wildlife.storage_bytes());
+        bytes.insert("formations", self.formations.storage_bytes());
+        bytes.insert("ranks", self.ranks.storage_bytes());
         bytes.insert("collisions", self.collisions.storage_bytes());
         let scratch = &self.movement_scratch;
         bytes.insert(
@@ -65,7 +72,8 @@ impl GameWorld {
                 + subscribers.planners.storage_bytes()
                 + subscribers.errors.storage_bytes()
                 + subscribers.memos.storage_bytes()
-                + self.route_sleepers.len() * size_of::<aoe_core::EntityId>(),
+                + self.yields.storage_bytes()
+                + set(&self.route_sleepers),
         );
         bytes.insert(
             "spacing",
@@ -109,6 +117,19 @@ impl GameWorld {
         }
 
         let e = &self.economy;
+        bytes.insert(
+            "construction",
+            e.builders.storage_bytes()
+                + e.construction.storage_bytes()
+                + e.dispatch.storage_bytes(),
+        );
+        bytes.insert(
+            "training",
+            e.queues.storage_bytes()
+                + e.active_training.storage_bytes()
+                + e.active_research.storage_bytes()
+                + set(&e.queued_technologies),
+        );
         bytes.insert("buildings", e.buildings.storage_bytes());
         bytes.insert(
             "building_contents",
@@ -122,12 +143,22 @@ impl GameWorld {
             e.blocked_tiles.storage_bytes()
                 + tree(&e.dropoffs)
                 + e.dropoffs.values().map(vector).sum::<usize>()
-                + tree(&e.gate_tiles),
+                + tree(&e.gate_tiles)
+                + e.gates.storage_bytes()
+                + e.open_gates.storage_bytes(),
         );
         bytes.insert(
             "economy_orders",
             e.farm_production.storage_bytes()
                 + e.garrison_orders.storage_bytes()
+                + e.town_bells.storage_bytes()
+                + e.occupied_garrisons.storage_bytes()
+                + e.commuting.storage_bytes()
+                + e.scout_searches.storage_bytes()
+                + e.ejections
+                    .values()
+                    .map(|(_, units)| vector(units))
+                    .sum::<usize>()
                 + e.garrison_stewards.storage_bytes()
                 + e.garrison_reservations.storage_bytes()
                 + e.shelter_intents.storage_bytes()
@@ -142,6 +173,10 @@ impl GameWorld {
         bytes.insert(
             "combat_orders",
             vector(&c.hp_quarters)
+                + c.seekers.storage_bytes()
+                + c.healers.storage_bytes()
+                + c.regenerating.storage_bytes()
+                + c.scalar_marches.storage_bytes()
                 + c.tower_targets.storage_bytes()
                 + c.target_rounds.storage_bytes()
                 + c.tower_ready.storage_bytes()

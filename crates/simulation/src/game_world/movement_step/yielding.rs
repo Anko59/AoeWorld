@@ -392,3 +392,10 @@ impl GameWorld {
 pub(crate) fn yield_candidate(world: &GameWorld, id: EntityId) -> bool {
     world.may_yield(world.lookup[&id])
 }
+
+impl Yields {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        use crate::game_world::changes::memory::vector;
+        self.active.storage_bytes() + vector(&self.asks)
+    }
+}

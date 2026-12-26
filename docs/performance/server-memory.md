@@ -29,8 +29,8 @@ alone does not establish a percentage of resident pages.
 ## What the game holds
 
 * `simulation_bytes` separates unit slots, ownership, spatial indexes,
-  collisions, changes, routes, combat, buildings, jobs, office fields, sight
-  and statistics. The route figures include the boxes and committed
+  collisions, changes, routes, combat, formations, ranks, buildings, jobs,
+  training, wildlife and its unit cells, office fields, sight and statistics. The route figures include the boxes and committed
   waypoints. They omit the variable search frontiers inside the boxes.
 * `delivery` counts session records, resident baselines, shared movement
   queues, pending buffers and the last shared unit frame. A busy broadcast

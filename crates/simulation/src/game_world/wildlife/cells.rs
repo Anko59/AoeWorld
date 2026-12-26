@@ -234,3 +234,29 @@ impl GameWorld {
 
 #[cfg(test)]
 mod tests;
+
+impl Wildlife {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        use crate::game_world::IdList;
+        use crate::game_world::changes::memory::{hash, set, tree, vector};
+        self.animals.storage_bytes()
+            + self.recovery.storage_bytes()
+            + tree(&self.cells)
+            + self
+                .cells
+                .values()
+                .map(IdList::storage_bytes)
+                .sum::<usize>()
+            + self.engaged.storage_bytes()
+            + hash(&self.unit_cells)
+            + self
+                .unit_cells
+                .values()
+                .map(|cell| vector(&cell.units))
+                .sum::<usize>()
+            + self.hunts.storage_bytes()
+            + set(&self.due)
+            + self.carcass_patches.storage_bytes()
+            + self.wakes.storage_bytes()
+    }
+}

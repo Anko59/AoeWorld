@@ -347,7 +347,8 @@ impl super::Vision {
                     .map(|r| std::mem::size_of_val(r.counts.as_ref()))
                     .sum::<usize>();
             resources += tree(&player.resources);
-            remembered += tree(&player.remembered)
+            remembered += player.changed.storage_bytes()
+                + tree(&player.remembered)
                 + player.remembered.len() * size_of::<crate::GameBuilding>()
                 + player
                     .remembered
@@ -377,6 +378,8 @@ impl super::Vision {
                     .sum::<usize>()
                 + self.building_cells.storage_bytes()
                 + self.building_chunks.storage_bytes()
+                + self.dirty_buildings.storage_bytes()
+                + self.all_changed.as_ref().map_or(0, IdList::storage_bytes)
                 + tree(&self.private_foundations),
         );
     }

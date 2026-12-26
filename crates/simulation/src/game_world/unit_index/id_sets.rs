@@ -269,3 +269,10 @@ impl IdTree {
         self.0.storage_bytes()
     }
 }
+
+impl IdList {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        use crate::game_world::changes::memory::vector;
+        vector(&self.0)
+    }
+}
