@@ -109,6 +109,12 @@ pub struct RouteMetrics {
     pub(crate) stray_misses: u64,
     /// Tiles those searches tried to walk to.
     pub(crate) stray_tiles: u64,
+    /// Why they found none: no walk to a town with room, no town with room, or
+    /// the way not known yet; and those that repeat a miss of the same villager.
+    pub(crate) stray_no_way: u64,
+    pub(crate) stray_no_room: u64,
+    pub(crate) stray_unknown: u64,
+    pub(crate) stray_repeats: u64,
     pub(crate) town_maps: u64,
     pub(crate) tree_hires: u64,
     pub(crate) wood_surveys: u64,
