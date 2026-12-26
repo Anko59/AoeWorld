@@ -24,17 +24,17 @@ impl GameWorld {
             .is_multiple_of(self.config.ticks(8))
     }
 
-    /// `told` is who stopped this step when a worker proposed it, if a body did.
+    /// A worker may have found a stopper, a sidestep or a closed detour.
     pub(crate) fn refine_occupied_step(
         &mut self,
         index: usize,
         order: &mut MovementOrder,
         proposed: WorldPosition,
         step: u32,
-        told: Option<aoe_core::EntityId>,
+        told: &super::Blocked,
     ) -> (WorldPosition, bool) {
         let unit = self.units[index].state;
-        let stopper = Stopper::new(told.or(self.last_stopper(index)));
+        let stopper = Stopper::new(told.stopper.or(self.last_stopper(index)));
         if self.straight_step_clear(index, proposed, &stopper) {
             return (proposed, false);
         }
@@ -70,13 +70,18 @@ impl GameWorld {
         let retry = self.take_local_retry(index);
         let blocked = self.units[index].obstruction.map_or(0, |o| o.blocked);
         let arrival_first = blocked >= 48;
-        let mut boxed = false;
+        let mut boxed = retry
+            && blocked >= 8
+            && told
+                .boxed
+                .as_deref()
+                .is_some_and(|proof| self.still_boxed(index, proof));
         // An arrival tried first and refused is not tried again: a refused
         // refinement changes nothing it reads.
         if retry
             && blocked >= 8
             && (arrival_first && self.refine_free_arrival(index, order, &mut boxed)
-                || self.refine_unit_route(index, order, &mut boxed)
+                || self.refine_unit_route(index, order, &mut boxed, told.detour.as_deref())
                 || !arrival_first && self.refine_free_arrival(index, order, &mut boxed))
         {
             // Spend this tick's earned distance on the refined segment;
@@ -113,7 +118,7 @@ impl GameWorld {
         // separated ordinary traffic gets one sidestep per retry. A long
         // block backs off between sidestep rounds and waits in place.
         let position = if self.sidestep_due(index) {
-            self.avoid_unit_step(index, proposed)
+            self.avoid_with_plan(index, proposed, told.sidestep.as_deref(), true)
         } else {
             unit.position
         };

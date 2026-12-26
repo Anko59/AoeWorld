@@ -139,7 +139,7 @@ impl GameWorld {
                     interpolate(order, order.travelled)
                 };
                 let (position, skipped) =
-                    self.refine_occupied_step(index, &mut order, proposed, step, scratch.stopper);
+                    self.refine_occupied_step(index, &mut order, proposed, step, &scratch.blocked);
                 if waypoint == 0 {
                     self.census_apply(index, position);
                 }

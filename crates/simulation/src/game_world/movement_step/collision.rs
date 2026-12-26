@@ -5,6 +5,8 @@ use crate::{GameWorld, UnitKind, UnitTask};
 use aoe_core::WorldPosition;
 
 mod around;
+mod boxed;
+pub(super) use boxed::Boxed;
 #[path = "collision/bridge.rs"]
 mod bridge;
 mod crowd;

@@ -264,17 +264,17 @@ fn a_worker_hands_on_who_stopped_a_step() {
         let mut scratch = Scratch::default();
         w.propose_steps_into(&[front, behind], 0, &mut scratch);
         let step = scratch.take_step(0).unwrap();
-        assert_eq!(scratch.stopper, None);
+        assert_eq!(scratch.blocked.stopper, None);
         if walks_on {
             assert!(w.apply_step(step, &mut Vec::new(), &mut Vec::new()));
         }
         assert!(scratch.take_step(1).is_none());
-        assert_eq!(scratch.stopper, Some(front));
+        assert_eq!(scratch.blocked.stopper, Some(front));
         // The step is judged by where the front one is now.
         let index = w.lookup[&behind];
         let mut order = w.units[index].order.unwrap();
         let to = WorldPosition::new(from.x + 10, from.y);
-        let (at, _) = w.refine_occupied_step(index, &mut order, to, 10, scratch.stopper);
+        let (at, _) = w.refine_occupied_step(index, &mut order, to, 10, &scratch.blocked);
         assert_eq!(at == to, walks_on);
         assert_eq!(w.last_stopper(index), (!walks_on).then_some(front));
     }
@@ -381,4 +381,79 @@ fn a_worker_can_prove_a_wait_but_an_opening_is_taken_on_this_tick() {
     put(&mut w, back, WorldPosition::new(from.x - 410, from.y));
     assert_eq!(w.use_sidestep(index, fan, &plan), None);
     assert_eq!(w.avoid_with_plan(index, to, Some(&plan), true), from);
+}
+
+#[test]
+fn a_worker_checks_the_nine_detour_exits_once_and_a_departure_invalidates_the_proof() {
+    let mut w = field();
+    let from = centre();
+    let id = militia(&mut w, 0, from, (0, 0));
+    let goal = WorldPosition::new(from.x + 1536, from.y);
+    w.issue_move(id, goal).unwrap();
+    let index = w.lookup[&id];
+    for offset in [(-390, 0), (0, 390), (0, -390)] {
+        militia(&mut w, 1, from, offset);
+    }
+    let east = militia(&mut w, 1, from, (390, 0));
+    block(&mut w, index, 10);
+    let mut scratch = Scratch::default();
+    w.propose_steps_into(&[id], 0, &mut scratch);
+    assert!(scratch.take_step(0).is_none());
+    let proof = scratch.blocked.boxed.as_deref().unwrap();
+    assert!(w.still_boxed(index, proof));
+
+    let mut boxed = false;
+    let before = work(&w);
+    assert!(
+        w.local_free_arrival_route(index, goal, &mut boxed)
+            .is_none()
+    );
+    assert!(boxed);
+    assert!(work(&w) - before >= 9);
+    let before = work(&w);
+    assert!(
+        w.local_free_arrival_route(index, goal, &mut boxed)
+            .is_none()
+    );
+    assert_eq!(work(&w), before);
+    put(&mut w, east, WorldPosition::new(from.x + 4096, from.y));
+    assert!(!w.still_boxed(index, proof));
+    assert!(w.try_boxed(index).is_none());
+    assert!(
+        w.local_free_arrival_route(index, goal, &mut false)
+            .is_some()
+    );
+}
+
+#[test]
+fn the_worker_finds_an_open_detour_and_a_new_arrival_reopens_the_search() {
+    let mut w = field();
+    let from = centre();
+    let id = militia(&mut w, 0, from, (0, 0));
+    let goal = WorldPosition::new(from.x + 1024, from.y);
+    assert_eq!(w.issue_move(id, goal), Ok(true));
+    let index = w.lookup[&id];
+    militia(&mut w, 1, from, (410, 0));
+    let ticks = 8 / u32::from(w.config.reference_ticks_per_tick());
+    block(&mut w, index, ticks);
+    let mut scratch = Scratch::default();
+    w.propose_steps_into(&[id], 0, &mut scratch);
+    assert!(scratch.take_step(0).is_none());
+    let plan = scratch.blocked.detour.as_deref().expect("open rejoin");
+    w.record_unit_obstruction(index);
+    let before = work(&w);
+    let path = w.use_detour(index, goal, plan).unwrap();
+    assert_eq!(work(&w), before, "the live turn did not repeat the search");
+    assert!(path.len() > 1);
+    assert_eq!(path.back(), Some(&goal));
+    assert_ne!(path[0].y, from.y);
+    assert!(w.use_detour(index, from, plan).is_none());
+    let first = path[0];
+    militia(&mut w, 1, from, (first.x - from.x, first.y - from.y));
+    assert!(w.use_detour(index, goal, plan).is_none());
+    let mut order = w.units[index].order.unwrap();
+    let before = work(&w);
+    assert!(w.refine_unit_route(index, &mut order, &mut false, Some(plan)));
+    assert!(work(&w) > before);
+    assert_ne!(order.waypoint, first);
 }
