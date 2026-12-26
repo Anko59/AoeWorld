@@ -59,28 +59,22 @@ test("Shift over a Mill lays farms around it, one beside the other, until no roo
   // The server shows no foundation in this test: the next place must be another.
   await page.mouse.click(mill.x, mill.y);
   await expect.poll(() => farms().length).toBe(2);
+  // The gold at 8196, 8190 keeps the place to the left of the Mill.
   expect(farms()).toEqual([
     { kind: 5, x: 8197, y: 8182 },
-    { kind: 5, x: 8192, y: 8187 },
+    { kind: 5, x: 8202, y: 8187 },
   ]);
 
-  for (let count = 3; count < 40; count++) {
-    if ((await scene.getAttribute("data-placement-valid")) !== "true") break;
+  // Six more fit round this Mill, and then the ground is full.
+  for (let count = 3; count <= 8; count++) {
     await page.mouse.click(mill.x, mill.y);
     await expect.poll(() => farms().length).toBe(count);
-    await page.evaluate(
-      () =>
-        new Promise((done) =>
-          requestAnimationFrame(() => requestAnimationFrame(done)),
-        ),
-    );
   }
   await expect(scene).toHaveAttribute("data-placement-valid", "false");
-  await expect(page.locator("#command-hint")).toHaveText(
+  await expect(hint).toHaveText(
     "No room is left for a farm around this building",
   );
   const laid = farms();
-  expect(laid.length).toBeGreaterThanOrEqual(3);
   for (const [index, a] of laid.entries()) {
     expect(a.x < 8200 && a.x + 5 > 8198 && a.y < 8190 && a.y + 5 > 8188).toBe(
       false,
