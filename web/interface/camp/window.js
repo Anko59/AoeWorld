@@ -1,6 +1,6 @@
 import { entityIcon, icon } from '/interface/ui-art.js';
-import { buildingKinds, names } from '/interface/menu/catalog.js';
-import { camp, campsChanged, siteKinds, sitesCost } from '/interface/menu/camp.js';
+import { buildingKinds, names, price } from '/interface/menu/catalog.js';
+import { camp, campsChanged, kindsCost, siteKinds } from '/interface/menu/camp.js';
 import { campPlan } from '/interface/camp/plan.js';
 
 // The window in which a player lays out war camps. A camp is a list of kind,
@@ -31,7 +31,7 @@ const markup = `
         <button type="button" data-do="gate">Turn gate</button><button type="button" data-do="turn">Turn camp</button>
         <span>Drag moves a building or the ground, also with the arrow keys or the right button · right-click takes away · wheel zooms<br>
           Numbers are the free tiles between buildings: <b>red</b> where units cannot pass, one tile is enough</span></div></section>
-    <aside><h3>Total price</h3><dl></dl><h3>In this camp</h3><ul></ul><p class="camp-later"></p></aside>
+    <aside><h3>Price now</h3><dl></dl><h3>In this camp</h3><ul></ul><p class="camp-later"></p></aside>
   </div>
   <p class="camp-status" role="status"></p>
   <footer><span><button type="button" data-do="default">Back to default</button> <button type="button" data-do="remove">Remove this camp</button></span>
@@ -56,12 +56,15 @@ export function initCamps() {
   function describe() {
     const rules = window.aoeBuildings?.buildings, codes = siteKinds(sites), counts = new Map();
     for (const code of codes) counts.set(code, (counts.get(code) ?? 0) + 1);
-    const cost = rules ? sitesCost(rules, sites) : [0, 0, 0, 0];
+    // As the button that places the camp: what is left out now is not in the price.
+    const costs = open => rules ? kindsCost(rules, codes.filter(code => kinds[code].open === open)) : [0, 0, 0, 0];
+    const cost = costs(true), rest = price(costs(false));
     find('dl').innerHTML = cost.map((amount, at) => amount
       ? `<dt>${icon('resources', resources[at], resources[at])}</dt><dd>${amount.toLocaleString('en')} ${resources[at]}</dd>` : '').join('') || '<dd>Nothing yet</dd>';
     find('ul').innerHTML = [...counts].map(([code, count]) => `<li>${count} × ${names[buildingKinds[code]]}</li>`).join('');
     const later = [...counts.keys()].filter(code => !kinds[code].open).map(code => `${names[buildingKinds[code]]} (${needs(code)})`);
-    find('.camp-later').textContent = later.length ? `Left out until you can build them: ${later.join(', ')}.` : '';
+    find('.camp-later').textContent = later.length ? `Left out until you can build them: ${later.join(', ')}.${
+      rest ? ` Not in the price: ${rest} more.` : ''}` : '';
     button('undo').disabled = !past.length;
     button('remove').hidden = index >= camp.own.length;
     button('save').disabled = button('place').disabled = !sites.length || waiting !== null;

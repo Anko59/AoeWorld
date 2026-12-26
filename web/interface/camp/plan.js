@@ -6,7 +6,7 @@ import { buildingSprite, onSprites } from '/navigation/landscape/sprites.js';
 // y to the lower left. It only draws and says which tile is meant; every rule
 // is Rust's. `kinds` gives each building's size and picture.
 // A press that moves less than SLIP pixels is a click.
-const LEAST = 11, MOST = 1.1, BORDER = 3, SLIP = 5;
+const LEAST = 11, MOST = 1.1, BORDER = 3, ROOF = 6, SLIP = 5;
 
 export function campPlan(canvas, act) {
   const context = canvas.getContext('2d');
@@ -46,9 +46,10 @@ export function campPlan(canvas, act) {
     const across = canvas.width / (128 * zoom), down = canvas.height / (64 * zoom), u = middle[0] - middle[1], v = middle[0] + middle[1];
     return left < u - across || top < v - down || right > u + across || bottom > v + down;
   }
-  // The plan shows the whole camp with room around it, until the player zooms.
+  // The plan shows the whole camp with room around it, more above for its roofs,
+  // until the player zooms.
   function fit() {
-    const [left, top, right, bottom] = reaches(), u = (left + right) / 2, v = (top + bottom) / 2;
+    const [left, ground, right, bottom] = reaches(), top = ground - ROOF, u = (left + right) / 2, v = (top + bottom) / 2;
     middle = [(u + v) / 2, (v - u) / 2];
     zoom = Math.min(MOST, canvas.width / (Math.max(right - left + 2 * BORDER, LEAST) * 64),
       canvas.height / (Math.max(bottom - top + 2 * BORDER, LEAST) * 32));
@@ -124,6 +125,7 @@ export function campPlan(canvas, act) {
       const [a, b] = drag.line, length = Math.max(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]), 1);
       for (let at = 0; at <= length; at++) building([tool, Math.round(a[0] + (b[0] - a[0]) * at / length), Math.round(a[1] + (b[1] - a[1]) * at / length), 0], true);
     } else if (ghost) building(placed = [tool, ...corner(tool, pointer), 0], true);
+    canvas.dataset.whole = String(!cut(reaches()));
     canvas.dataset.gaps = placed ? measure(placed, others) : '';
   }
   function redraw() { frame ||= requestAnimationFrame(draw); }

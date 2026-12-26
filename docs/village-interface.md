@@ -200,8 +200,9 @@ takes away and turns. A drag moves the building under it, or the ground, also wh
 building is chosen; the arrow keys and the right button move the ground too, and the wheel
 zooms at the cursor. Between a building that is placed, moved or chosen and its neighbours
 the plan writes the free tiles, red where units cannot pass: one tile is enough for all of
-them (`crates/core/src/camp/gaps.rs`). The plan shows the total price and what still lacks its age: those
-buildings are left out until they can be built. Up to 32 named camps are kept with the
+them (`crates/core/src/camp/gaps.rs`). Opened, the plan shows the whole camp. It
+tells the price of what can be built now and, apart, what still lacks its age and what that
+adds: those buildings are left out until they can be built. Up to 32 named camps are kept with the
 match and its saves, not in the browser. **R** turns the armed camp as a whole.
 
 Building selection shows hit points, construction and queue progress, Farm

@@ -189,6 +189,37 @@ test("a camp the player laid out is kept by the match and stands as it was drawn
     "Siege Workshop (Castle Age",
   );
   const ground = editor.locator("canvas");
+  await expect(ground).toHaveAttribute("data-whole", "true");
+  // The price is that of the buildings listed, without those left out for now.
+  const sums = await editor.evaluate(async (dialog) => {
+    const { buildingKinds, names } = await import(
+      "/interface/menu/catalog.js" as string
+    );
+    const rules = (
+      window as unknown as {
+        aoeBuildings: { buildings: { cost: number[] }[] };
+      }
+    ).aoeBuildings.buildings;
+    const later = dialog.querySelector(".camp-later")?.textContent ?? "";
+    const sums = { now: 0, later: 0 };
+    for (const row of dialog.querySelectorAll("li")) {
+      const [count, name] = (row.textContent ?? "").split(" × ");
+      const code = buildingKinds.findIndex(
+        (kind: string) => names[kind] === name,
+      );
+      const wood = Number(count) * (rules[code]?.cost[1] ?? NaN);
+      sums[later.includes(name ?? "") ? "later" : "now"] += wood;
+    }
+    return sums;
+  });
+  expect(sums.now).toBeGreaterThan(0);
+  expect(sums.later).toBeGreaterThan(0);
+  await expect(editor.locator("dl")).toContainText(
+    `${sums.now.toLocaleString("en")} wood`,
+  );
+  await expect(editor.locator(".camp-later")).toContainText(
+    `${sums.later} wood`,
+  );
   const box = await ground.boundingBox();
   if (!box) throw new Error("the ground plan is not on the page");
   // A building past the edge widens the plan, and the same point is then other
