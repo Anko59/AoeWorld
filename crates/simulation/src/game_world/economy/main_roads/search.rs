@@ -102,7 +102,7 @@ impl Search {
         let mut beside = BTreeSet::new();
         for (towns, mine) in [(&own, true), (&others, false)] {
             for &town in towns {
-                for tile in perimeter(town) {
+                for tile in perimeter_tiles(town) {
                     if !w.road_fits(player, tile, refused) {
                         continue;
                     }

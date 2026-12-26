@@ -179,7 +179,7 @@ impl Survey {
                 }
             }
         } else if let Some(&(_, town)) = self.towns.get(self.town_at) {
-            for tile in perimeter(town) {
+            for tile in perimeter_tiles(town) {
                 let piece = read(tile);
                 if piece.stands() {
                     self.claim(self.town_at, tile, piece);

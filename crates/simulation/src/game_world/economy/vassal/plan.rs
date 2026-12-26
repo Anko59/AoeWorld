@@ -210,18 +210,15 @@ pub(super) fn spot(
     province: Option<u64>,
 ) -> Option<TileCoord> {
     (0..=reach).find_map(|r| {
-        (-r..=r)
-            .flat_map(|dy| (-r..=r).map(move |dx| (dx, dy)))
-            .filter(|(dx, dy)| dx.abs() == r || dy.abs() == r)
-            .map(|(dx, dy)| TileCoord::new(at.x + dx, at.y + dy))
-            .find(|t| {
-                !refused.contains_key(t)
-                    && w.works_footprint(province, footprint(kind, *t))
-                    && !w.closes_street(player, kind, footprint(kind, *t))
-                    && w.validate_building_placement(player, kind, *t).is_ok()
-                    && w.validate_explored_footprint(player, footprint(kind, *t))
-                        .is_ok()
-            })
+        let area = TileRect::from_xywh(at.x - r, at.y - r, 2 * r + 1, 2 * r + 1);
+        super::super::placement::border_tiles(area).find(|t| {
+            let rect = footprint(kind, *t);
+            !refused.contains_key(t)
+                && w.works_footprint(province, rect)
+                && !w.closes_street(player, kind, rect)
+                && w.validate_building_placement(player, kind, *t).is_ok()
+                && w.validate_explored_footprint(player, rect).is_ok()
+        })
     })
 }
 

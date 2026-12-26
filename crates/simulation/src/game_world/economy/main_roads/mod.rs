@@ -14,7 +14,7 @@
 //! Nothing here is saved, like a Vassal's plans: a survey reads only the
 //! world, and the rest of a half-laid way is again the shortest one
 //! (`search.rs`), so a loaded game lays the same road to its end.
-use super::placement::perimeter;
+use super::placement::perimeter_tiles;
 use super::{BuildingKind, Stockpile};
 use crate::{GameWorld, UnitKind};
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect};
@@ -260,7 +260,7 @@ impl GameWorld {
         let grounds = |rects: &[TileRect]| -> Vec<TileCoord> {
             let mut asked = BTreeSet::new();
             let mut tiles = Vec::new();
-            for tile in rects.iter().flat_map(|&rect| perimeter(rect)) {
+            for tile in rects.iter().flat_map(|&rect| perimeter_tiles(rect)) {
                 if self.cached_tile_passable(tile)
                     && let Some(ground) = self.land_ground(bucket, tile)
                     && asked.insert(ground)

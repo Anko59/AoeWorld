@@ -3,7 +3,7 @@
 //! (#1063). After planning, the ground the ring separates is flooded and,
 //! where the gates do not join it, a stretch of wall is left out.
 use super::*;
-use crate::game_world::economy::placement::perimeter;
+use crate::game_world::economy::placement::perimeter_tiles;
 use crate::game_world::economy::vassal::roads::footprint_of;
 
 /// Tiles flooded round the ring. Ground that leads this far away counts as
@@ -274,8 +274,7 @@ pub(super) fn keep_a_way(
     // is walled as before.
     let mut anchors: BTreeSet<usize> = outside.first().copied().into_iter().collect();
     for b in served_buildings(w, player, area) {
-        let largest = perimeter(b.footprint)
-            .into_iter()
+        let largest = perimeter_tiles(b.footprint)
             .map(|t| ground.at(t))
             .filter(|&piece| piece != NONE)
             .max_by_key(|&piece| (ground.size[piece], std::cmp::Reverse(piece)));

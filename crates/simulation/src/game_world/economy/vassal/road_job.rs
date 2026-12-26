@@ -1,5 +1,5 @@
 //! Owned road planning state, resumed in bounded polls.
-use super::super::placement::{distance_squared, perimeter};
+use super::super::placement::{distance_squared, perimeter_tiles};
 use super::plan::{POLL_OPERATIONS, Site, TIER_ROAD};
 use super::road_search::Search;
 use super::roads::{Out, Reads, STUB, TIER_GATE_ROAD, View, center_of, footprint_of};
@@ -58,15 +58,12 @@ impl std::fmt::Debug for Planner {
         f.write_str("RoadPlanner")
     }
 }
-fn edge(r: TileRect, out: Out) -> Vec<TileCoord> {
+fn edge(r: TileRect, out: Out) -> impl Iterator<Item = TileCoord> {
     let c = center_of(r);
-    perimeter(r)
-        .into_iter()
-        .filter(|t| {
-            let side = (r.min.x..r.max.x).contains(&t.x) || (r.min.y..r.max.y).contains(&t.y);
-            side && out.is_none_or(|o| (t.x - c.x) * o.0 + (t.y - c.y) * o.1 < 0)
-        })
-        .collect()
+    perimeter_tiles(r).filter(move |t| {
+        let side = (r.min.x..r.max.x).contains(&t.x) || (r.min.y..r.max.y).contains(&t.y);
+        side && out.is_none_or(|o| (t.x - c.x) * o.0 + (t.y - c.y) * o.1 < 0)
+    })
 }
 impl Planner {
     pub(super) fn new(
@@ -184,7 +181,7 @@ impl Planner {
             province,
             avoid,
             gate_tiles,
-            goals: edge(castle.footprint, None).into_iter().collect(),
+            goals: edge(castle.footprint, None).collect(),
             rooted: false,
             out: Vec::new(),
             roads: BTreeSet::new(),
@@ -238,7 +235,7 @@ impl Planner {
             nodes
                 .iter()
                 .filter(|(_, out, _)| out.is_none())
-                .flat_map(|(rect, _, _)| perimeter(*rect))
+                .flat_map(|(rect, _, _)| perimeter_tiles(*rect))
                 .collect::<BTreeSet<_>>()
                 .into_iter()
                 .collect()
@@ -308,10 +305,7 @@ impl Planner {
                     let Endpoint {
                         node, out, tier, ..
                     } = self.remaining.swap_remove(index);
-                    let edge = edge(node, out);
-                    let starts = edge
-                        .iter()
-                        .copied()
+                    let starts = edge(node, out)
                         .filter(|t| !view.avoid.contains(t))
                         .collect::<Vec<_>>();
                     self.search = Some(Search::new(&view, &starts, node, tier));
