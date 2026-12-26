@@ -68,6 +68,7 @@ impl GameWorld {
             "movement_wakes",
             self.agenda.storage_bytes()
                 + self.active_movers.storage_bytes()
+                + self.rides.storage_bytes()
                 + scratch.changed.storage_bytes()
                 + subscribers.planners.storage_bytes()
                 + subscribers.errors.storage_bytes()
@@ -187,6 +188,22 @@ impl GameWorld {
                 + c.crowds.storage_bytes()
                 + c.sealed.storage_bytes()
                 + tree(&c.projectiles),
+        );
+        bytes.insert(
+            "combat_activity",
+            c.attackers.storage_bytes()
+                + c.chased.storage_bytes()
+                + c.held.storage_bytes()
+                + set(&c.dying)
+                + set(&c.impacts)
+                + vector(&c.released)
+                + vector(&c.reopened)
+                + vector(&c.blasts)
+                + hash(&c.planned_routes),
+        );
+        bytes.insert(
+            "combat_wakes",
+            c.quiet.storage_bytes() + c.healing.storage_bytes(),
         );
         bytes.insert("combat_records", c.records.storage_bytes());
         bytes.insert(

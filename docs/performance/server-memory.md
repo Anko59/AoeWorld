@@ -34,7 +34,9 @@ alone does not establish a percentage of resident pages.
   `buildings` includes the shared live records. `remembered_buildings`
   charges the sighting indexes and distinct snapshots that differ from
   live storage, even if several observers still hold the same old record.
-  The route figures include the boxes and committed
+  `combat_activity` includes attack orders and held battle members.
+  `combat_wakes` includes idle fighters, their watched chunks and units
+  resting at castles. The route figures include the boxes and committed
   waypoints. They omit the variable search frontiers inside the boxes.
   `guide_costs` counts the immutable walking grids once per guide until the
   last holder drops it. Uniform unobstructed guides need no grid.

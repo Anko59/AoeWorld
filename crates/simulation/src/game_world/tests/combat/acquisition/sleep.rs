@@ -36,6 +36,9 @@ fn an_idle_army_without_threats_stops_visiting_its_units() {
     }
     assert!(visits < 128, "quiet army made {visits} unit visits");
     assert_eq!(on.combat_stats().acquisition_slept, 64);
+    let sample = on.retained_memory_bytes();
+    assert!(sample["combat_wakes"] > off.retained_memory_bytes()["combat_wakes"]);
+    pair_tick(&mut on, &mut off, 240);
 }
 
 #[test]
