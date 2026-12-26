@@ -122,6 +122,10 @@ struct Member {
     from: u64,
     /// Ticks of weapon time banked toward its next blow.
     charge: u64,
+    /// How far from his place on the map, on the line to his enemy, he stands
+    /// once he has arrived: the walk he was charged, not his enemy's part. A
+    /// loaded game measures it afresh.
+    way: i64,
 }
 
 /// The ticks over which the fighters of a battle that ends look for a new
@@ -351,6 +355,7 @@ impl GameWorld {
                     let member = Member {
                         from: u64::MAX,
                         charge: 0,
+                        way: 0,
                     };
                     entry.members.insert(id, member);
                 }
@@ -362,6 +367,7 @@ impl GameWorld {
         let mut member = Member {
             from: now,
             charge: 0,
+            way: 0,
         };
         if let Some(attacker) = self.combat.attackers.get(&id).copied() {
             if self.units[index].order.is_some() || unit.moving || unit.planning {
@@ -378,6 +384,7 @@ impl GameWorld {
                 self.route_metrics.held_approaches += 1;
             }
             member.from = now + walk;
+            member.way = self.own_way(&unit, attacker.target, distance, range);
             let period = self.strike_period(&unit);
             let ready = self.weapon_ready_tick(index);
             member.charge = period.saturating_sub(ready.saturating_sub(member.from));

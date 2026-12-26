@@ -140,7 +140,7 @@ impl GameWorld {
             self.dissolve_battle(battle, changed);
             return;
         }
-        for (id, mut target, mut blows, mut strength, member) in strikes {
+        for (id, mut target, mut blows, mut strength, mut member) in strikes {
             while blows > 0 {
                 if self.spot(target).is_none() {
                     let Some(unit) = self.unit(id) else { break };
@@ -165,6 +165,7 @@ impl GameWorld {
                     };
                     strength = placed;
                     self.replace_target(battle, id, next, goal, &mut ready);
+                    member.way = ready.way;
                     if ready.from > now {
                         break;
                     }
@@ -267,7 +268,7 @@ impl GameWorld {
         Some((next, goal))
     }
 
-    fn replace_target(
+    pub(super) fn replace_target(
         &mut self,
         battle: u64,
         id: EntityId,
@@ -278,34 +279,37 @@ impl GameWorld {
         let Some(unit) = self.unit(id) else { return };
         let stats = self.unit_state_stats(&unit);
         let (_, range) = self.native_attack_ranges(unit.player, &stats);
-        let former = self
-            .combat
-            .attackers
-            .get(&id)
-            .and_then(|a| self.unit(a.target));
+        let last = self.combat.attackers.get(&id).copied();
+        let former = last.and_then(|a| self.unit(a.target));
         // A held fighter stays on the map where it entered the battle.
         // Count the approach it has already paid to its old opponent. A
         // nearby replacement at that contact costs no second march.
         let now = self.tick.0;
         let walking = member.from > now;
-        let mut distance = goal.distance_squared(unit.position).isqrt();
+        let whole = goal.distance_squared(unit.position).isqrt();
+        let mut distance = whole;
+        let old = former.map(|u| u.position);
+        let old = old.or_else(|| WorldPosition::from_tile_center(last?.goal_tile?).ok());
         if distance > range
-            && let Some(old) = &former
+            && let Some(old) = old
         {
             let left = member.from.saturating_sub(now);
-            let at = self.come_to(&unit, old, range, left);
+            let at = self.come_to(&unit, old, member.way, left);
             distance = goal.distance_squared(at).isqrt();
         }
         let walk = self.closing_ticks(&unit, next, distance, range);
+        // On the line to the next enemy he is as far from him as he stands.
+        member.way = whole - distance + self.own_way(&unit, next, distance, range);
         if walk > 0 || walking {
-            // He turns when his enemy falls. One who found no ground beside a
-            // living enemy turns as he arrives, or now if he has waited since
-            // the last round.
+            // He turns when his enemy falls. One who leaves a living enemy or
+            // a house that stands turns as he arrives, or now if he has been
+            // there since the last round.
             let round = self.config.ticks(ROUND_TICKS);
+            let stands = last.is_some_and(|a| self.spot(a.target).is_some());
             let start = match former.and_then(|u| u.death_tick) {
                 _ if walking => now,
                 Some(fell) => fell.0.max(member.from),
-                None if former.is_some() && member.from + round <= now => now,
+                None if stands && member.from + round <= now => now,
                 None => member.from,
             };
             let arrival = start.saturating_add(walk);
@@ -323,40 +327,35 @@ impl GameWorld {
         }
         if let Some(a) = self.combat.attackers.get_mut(&id) {
             a.target = next;
+            // Nobody ordered him onto this house: he may leave it for a man.
+            if matches!(goal, Goal::Building(_)) {
+                a.origin.get_or_insert(unit.position);
+            }
             a.goal_tile = Some(goal.centre().tile_floor());
             a.far = None;
             a.in_reach_since = None;
             if let Some(&index) = self.lookup.get(&id) {
                 self.units[index].state.attack_target = Some(next);
             }
-            if member.from > self.tick.0
-                && let Some(entry) = self.combat.held.battles.get_mut(&battle)
-            {
-                entry.members.insert(id, *member);
+            if let Some(entry) = self.combat.held.battles.get_mut(&battle) {
+                if member.from > self.tick.0 {
+                    entry.members.insert(id, *member);
+                } else if let Some(kept) = entry.members.get_mut(&id) {
+                    kept.way = member.way;
+                }
             }
         }
     }
 
-    /// How far `unit` has come on its straight way into reach of `enemy`, with
-    /// `left` ticks still to walk. Of two who march at each other each walks
-    /// his own part of the way.
-    pub(super) fn come_to(
-        &self,
-        unit: &GameUnit,
-        enemy: &GameUnit,
-        range: i64,
-        left: u64,
-    ) -> WorldPosition {
-        let (from, to) = (unit.position, enemy.position);
+    /// Where `unit` stands on its straight way to an enemy at `to`, with
+    /// `left` ticks still to walk of a `way` that ends in reach of him.
+    fn come_to(&self, unit: &GameUnit, to: WorldPosition, way: i64, left: u64) -> WorldPosition {
+        let from = unit.position;
         let length = Goal::Unit(to, 0).distance_squared(from).isqrt();
-        let (speed, per) = self.movement_speed(unit.kind, unit.player);
-        let walk = self.closing_ticks(unit, enemy.id, length, range);
-        let gone = walk.saturating_sub(left).saturating_mul(speed);
-        let gone = gone.checked_div(per).unwrap_or(0);
-        let come = i64::try_from(gone).unwrap_or(i64::MAX).min(length - range);
-        if come <= 0 {
+        if length == 0 {
             return from;
         }
+        let come = way - self.walked(unit, left).min(length + way.abs());
         let along = |a: i32, b: i32| a + (i64::from(b - a) * come / length) as i32;
         WorldPosition::new(along(from.x, to.x), along(from.y, to.y))
     }
