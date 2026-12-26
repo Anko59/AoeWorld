@@ -25,7 +25,10 @@ const NEXTEST: &str = "\
 
         FAIL [   0.004s] (   9/6715) aoe-map wire::reads
   stderr ───
+    a test prints another run:
+            FAIL [   0.1s] aoe-map not_really
     Error: InvalidEnum
+ FAIL + LEAK [   0.200s] (  10/6715) aoe-server c::leaks
      TIMEOUT [ 300.012s] (  10/6715) aoe-server c::hung
      SIGABRT [   0.012s] (  11/6715) aoe-server c::aborted
 error: test run failed
@@ -44,14 +47,27 @@ fn each_failed_test_is_listed_once_with_its_first_line_of_error() {
     let list = read(NEXTEST, 4096);
     assert_eq!(
         list,
-        "--- failed tests: 4 ---\n\
+        "--- failed tests: 5 ---\n\
          aoe-map terrain::peaks::snow_lies: crates/map/src/peaks.rs:107:5: assertion `left == right` failed: the crest\n\
          aoe-map wire::reads: Error: InvalidEnum\n\
          aoe-server c::aborted (SIGABRT)\n\
-         aoe-server c::hung (TIMEOUT)\n"
+         aoe-server c::hung (TIMEOUT)\n\
+         aoe-server c::leaks\n"
     );
     assert_eq!(read(NEXTEST, 7), list, "wherever the pipe cuts it");
     assert_eq!(read("        PASS [ 1s] aoe-map a::fine\n", 4096), "");
+}
+
+#[test]
+fn browser_suites_are_listed_from_their_own_runner() {
+    let list = read(include_str!("fixtures/wasm_failure.txt"), 4096);
+    assert_eq!(
+        list,
+        "--- failed tests: 1 ---\n\
+         game_renderer::webgl_tests::tiling_pixels::webgl_four_material_junction_has_matching_pixels_on_every_shared_edge: \
+         crates/rendering/src/surface_mesh/mix/tests/../../tests/junction.rs:111:5: \
+         assertion `left == right` failed: first face covers the edge probe\n"
+    );
 }
 
 #[test]

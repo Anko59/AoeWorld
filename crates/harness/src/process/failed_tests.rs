@@ -8,6 +8,13 @@ const LINE_CHARS: usize = 300;
 /// Bytes read of one output line; the rest of it is skipped.
 const LINE_BYTES: usize = 4096;
 
+/// What the runners end a failed run with.
+const RUNNER: [&str; 3] = [
+    "error: test run failed",
+    "error: test failed, to rerun",
+    "Error: some tests failed",
+];
+
 #[derive(Clone, Debug, Default)]
 pub(crate) struct FailedTests {
     /// Error lines by test name, empty until one is seen.
@@ -40,8 +47,8 @@ impl FailedTests {
             self.panicked = None;
             return;
         }
-        // The runner's own last word, not the output of a test.
-        if line == "error: test run failed" {
+        // The runner speaks again, not a test.
+        if RUNNER.iter().any(|word| line.starts_with(word)) {
             self.current = None;
             return;
         }
@@ -100,21 +107,29 @@ impl FailedTests {
     }
 }
 
+/// The column where nextest ends its right-aligned status. The output of a test is indented,
+/// so a runner's line that a test prints ends elsewhere.
+const STATUS_END: usize = 12;
+
 /// The test a runner's own line reports as failed: nextest `FAIL [..] (n/m) crate test`, also
-/// `TIMEOUT` and a signal, or libtest `test name ... FAILED` and the `---- name stdout ----`
-/// above its output. libtest lines inside nextest's output are indented and name no crate.
+/// `TIMEOUT` and a signal, or `test name ... FAILED` and the `---- name stdout ----` above its
+/// output of libtest (`FAIL` and `output` in a browser).
 fn failed_name(line: &str) -> Option<String> {
-    if let Some(test) = line
-        .strip_prefix("test ")
-        .and_then(|rest| rest.strip_suffix(" ... FAILED"))
-        .or_else(|| {
-            line.strip_prefix("---- ")
-                .and_then(|rest| rest.strip_suffix(" stdout ----"))
-        })
+    let between = |start: &str, ends: [&str; 2]| {
+        let rest = line.strip_prefix(start)?;
+        ends.iter().find_map(|end| rest.strip_suffix(*end))
+    };
+    if let Some(test) = between("test ", [" ... FAILED", " ... FAIL"])
+        .or_else(|| between("---- ", [" stdout ----", " output ----"]))
     {
         return Some(test.to_owned());
     }
-    let (status, rest) = line.trim_start().split_once(" [")?;
+    let (status, rest) = line.split_once(" [")?;
+    if status.starts_with(' ') && status.len() != STATUS_END {
+        return None;
+    }
+    let status = status.trim_start();
+    let status = status.strip_suffix(" + LEAK").unwrap_or(status);
     let failed = ["FAIL", "TIMEOUT", "ABORT"].contains(&status)
         || (status.starts_with("SIG") && status.bytes().all(|b| b.is_ascii_alphanumeric()));
     let (_, name) = rest.split_once(']').filter(|_| failed)?;
