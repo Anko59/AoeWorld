@@ -58,6 +58,7 @@ impl GameWorld {
                 })
         });
         if refine {
+            let _span = self.part_span("gather_refine");
             self.repick_obstructed_gatherer(id);
         }
     }

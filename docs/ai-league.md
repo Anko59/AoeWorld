@@ -24,7 +24,6 @@ background service uses:
 | `pause`, `resume` | freezes the league games at once, ends all else and starts nothing; goes on. While less than 5 GB of memory is free in a pause, the frozen games are given up one by one: the ones that ran shortest first, one of 50 realms last |
 | `stop` | ends it for good |
 | `set leave=7500` | somebody needs that many MB: all games and builds are given up as soon as less is free, and nothing starts until `leave=0` |
-| `set large=0` | no game of 50 realms starts or is played again until `large=1`: for the hours before somebody else needs the machine, since such a game takes over an hour |
 | `set workers=6 beside=2 mutators=3 minutes=60 plays=12` | games at once, games at once while a game server runs on the machine, mutators at once, their time and practice games |
 
 It keeps 3 GB of memory and 12 GB of disk free for others, gives each game one processor and a memory
@@ -143,12 +142,14 @@ still open. Today's AI has one seat in every game, no AI more than five.
   its own goes on from there for 60 minutes: other AIs take over the realms, each with its civilisation, technologies, land and army. In
   139 games of twenty, the place at minute 60 decided most of the end; from minute 90 on, nothing of an AI's own strength
   showed any more. So these games count little until `learned` finds otherwise. Every kind is played for one series before the formula may leave it out.
+- **Room**: `ffa20-90-wide` gives 20 realms 960 x 960 tiles, four times the usual ground, as much for each as in the owner's own games.
+  Its maps are `ffa20-wide` in `arenas.json`, marked `"wide": true`, with a `memory` limit of their own if they need one.
 - **Water**: every second series is on a map where realms start on both sides of water (`"water": true` in `arenas.json`), so an AI must
   cross it to conquer all. `ratings.json` has each AI's results by kind of map (`by_kind`: starts, fitness, times an even share).
   After its one duel an AI plays large games only.
 - **Same starts**: a start decides more of a result than the difference between two AIs. Eight games are played on one map
   and seed, and each AI gets starts there that it had least often, so the model can tell a good start from a good AI.
-- **Weak**: once it has played a large game, an AI goes when its chance to be among the best five falls under 1 %. The five
+- **Weak**: once it has played a large game, an AI goes when its chance to be among the best five of those that think no more falls under 1 %. The five
   with the most original styles among them stay as parents for the mutators, without games.
 - **A copy**: an AI goes when its style is near another's, single starts do not tell the two apart (after 20 starts of each), and
   it is not clearly better. While it is ahead it gets up to 100 starts to show it.
@@ -179,7 +180,14 @@ common. How much one AI's numbers change from map to map is measured and taken o
 eight games are compared. `apart` looks finer, at 17 lines of units and seven kinds of buildings in three parts of the game: it asks
 how often a single start is put to the right one of two AIs, against the same with the names mixed. No AI of 13 was told from itself. The best AI of each style lives on; a near-copy must be better by more than both
 uncertainties.
-Computing per decision sorts AIs into light (up to 0.6 ms), middle (1.2 ms) and heavy (25 ms); waste counters are recorded for reading only.
+Thinking time counts too (`rating.py`), beside strength and never as a part of it. It sorts AIs into light (up to 0.6 ms a decision),
+middle (1.2 ms) and heavy (25 ms, over that it is out), at two decisions a second and as the middle of an AI's large games. 199 light ones,
+as in a game of 200 realms, think with a quarter of one processor thread and middle ones with half, which leaves the game its ten ticks a
+second; heavy ones are for games with few of them. Each AI is judged against those that think no more than it does: so no heavy
+AI ends a light one, a heavy one must be stronger than all lighter ones, and `ratings.json` names the best of each level (`best_of_level`). Every
+fourth job asks for a heavy AI, with 12 ms as its budget; the brief to improve one that is not light asks for the same play for less.
+A near-copy that is as strong and needs at most two thirds of the time takes the place of its original; one of another level never does. In realms of
+thousands of units a decision costs more than in the league's games: that is not measured yet. Waste counters are recorded for reading only.
 
 ## Levels on the new-game screen
 
