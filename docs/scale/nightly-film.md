@@ -59,9 +59,9 @@ films of the tournament. The drawn film above goes away when the first one is up
    seconds for the largest fight between two realms at war, by its smaller side and
    rather in the open than behind trees (`fights.js`). When the pictures end and one
    side is gone from them, the battle is not shown. The server tells only the middle
-   of a fight, which can be an empty field between two crowds: the camera tries eight
-   places round it and takes the one where most of the picture moves. Where under 3 %
-   move, another battle is filmed.
+   of a fight, which can be an empty field between two crowds: the camera tries the
+   middle and eight places round it, and takes the first where 8 % of the picture moves,
+   or else the liveliest. Where under 3 % move, another battle is filmed.
 4. **The filming.** The job `game-film` runs `make night-game-film`. A server shows
    each saved moment as a recording without new orders, and `shoot.mjs` takes the
    whole map, pictures each twice as near, and eight seconds on the ground. A runner

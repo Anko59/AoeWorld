@@ -10,7 +10,15 @@ import {
   parts,
   pictures,
 } from "./cut.js";
-import { best, forest, inView, moved, seconds, steady } from "./fights.js";
+import {
+  AROUND,
+  best,
+  forest,
+  inView,
+  moved,
+  seconds,
+  steady,
+} from "./fights.js";
 import { next, plan, said } from "./plan.js";
 
 const head = {
@@ -88,6 +96,8 @@ test("the film has the start, the largest battles, the winner's rise and the end
     said(film.scenes[0]),
     /^0:02 h: 3 realms start .* This is Birch\.$/,
   );
+  // The bar at the top shows the winner, and in a battle the larger side.
+  assert.deepEqual([film.scenes[0].shown, battles[0].shown], [1, 0]);
   assert.ok(film.scenes.every(({ clock }) => clock));
 });
 
@@ -136,7 +146,15 @@ test("the largest fight by its smaller side is shown, rather in the open and nev
   );
   assert.equal(trees.size, 4);
   assert.equal(chosen(trees, [even, open]), 110);
-  assert.deepEqual(inView(all, [0, 1], [even], 0.75, 1600, 900), [440, 34]);
+  assert.deepEqual(inView(all, [0, 1], even, 0.75, 1600, 900), [440, 34]);
+});
+
+test("the middle of a fight stays in view wherever the camera looks for its men", () => {
+  const fight = { x: 100, y: 100, players: { 0: 9, 1: 7 } };
+  for (const [dx, dy] of AROUND) {
+    const at = { x: 100 + dx, y: 100 + dy };
+    assert.deepEqual(inView([fight], [0, 1], at, 0.75, 1600, 900), [9, 7]);
+  }
 });
 
 test("the part of a picture that moves is counted", () => {

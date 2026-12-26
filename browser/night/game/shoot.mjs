@@ -1,4 +1,4 @@
-/* global atob, Blob, clearInterval, clearTimeout, console, createImageBitmap, document, fetch, OffscreenCanvas, performance, setInterval, setTimeout, URL, window */
+/* global clearInterval, clearTimeout, console, document, fetch, performance, setInterval, setTimeout, URL, window */
 // Films the kept moments of the night in the real client, with its interface (docs/scale/nightly-film.md):
 //   node night/game/shoot.mjs <folder of the stages> <folder of the map packages> <out> [start of the job]
 // The way of the tournament's films: the whole map, pictures each twice as near, then the ground.
@@ -25,7 +25,16 @@ import {
   steady,
   STILLEST,
 } from "./fights.js";
-import { HIDE, NO_CLOCK, NO_NOTICE, NO_TABLE, SMALL_TABLE } from "./looks.js";
+import {
+  FOLLOW,
+  SHRINK,
+  HIDE,
+  NO_CLOCK,
+  NO_NOTICE,
+  NO_TABLE,
+  READY,
+  SMALL_TABLE,
+} from "./looks.js";
 import { LEAST, next, plan, said } from "./plan.js";
 
 const [stages, packages, out, start] = process.argv.slice(2);
@@ -192,7 +201,7 @@ async function tell(page, heard, open) {
 }
 
 /// A page that looks at one place. Its clock can run slowly, as the game does while it is filmed.
-async function open(browser, { x, y }, zoom) {
+async function open(browser, { x, y }, zoom, realm) {
   const page = await browser.newPage({ viewport: { width: W, height: H } });
   page.setDefaultTimeout(300_000);
   const heard = new Set();
@@ -223,19 +232,17 @@ async function open(browser, { x, y }, zoom) {
   await page.goto(
     `${HOST}/?play=1&spectate=1#x=${x}&y=${y}&zoom=${zoom}&renderer=webgl2`,
   );
-  const ready = () => {
-    const seen = document.querySelector("#scene")?.dataset;
-    if (document.querySelector("#game-error")?.dataset.clientStop)
-      return "stopped";
-    return (
-      seen?.connected === "true" &&
-      seen.viewPainted === "true" &&
-      !Number(seen.chunksPending)
-    );
-  };
   try {
-    const seen = await page.waitForFunction(ready);
-    if ((await seen.jsonValue()) === "stopped") throw new Error(STOPPED);
+    const wait = async () => {
+      const seen = await page.waitForFunction(READY);
+      if ((await seen.jsonValue()) === "stopped") throw new Error(STOPPED);
+    };
+    await wait();
+    if (realm !== undefined) {
+      await page.evaluate(FOLLOW, realm);
+      await sleep(1_000);
+      await wait();
+    }
   } catch (error) {
     await tell(page, heard, !pack);
     await page.close();
@@ -260,7 +267,7 @@ const picture = (page, folder, name) =>
   });
 
 async function look(browser, scene, at, folder) {
-  const page = await open(browser, at, at.zoom);
+  const page = await open(browser, at, at.zoom, scene.shown);
   await page.addStyleTag({ content: NO_NOTICE });
   if (!scene.clock) await page.addStyleTag({ content: NO_CLOCK });
   if (at.interface) {
@@ -275,17 +282,13 @@ async function look(browser, scene, at, folder) {
   return page;
 }
 
+/// A page that stopped while it loaded is opened once more.
+const twice = (work) => work().catch(work);
+
 /// The middle of the picture in small, as pixels.
 async function glance(page) {
   const shot = await page.screenshot({ type: "jpeg", quality: 80 });
-  return page.evaluate(async (text) => {
-    const bytes = Uint8Array.from(atob(text), (one) => one.charCodeAt(0));
-    const image = await createImageBitmap(new Blob([bytes]));
-    const pen = new OffscreenCanvas(240, 180).getContext("2d");
-    const [w, h] = [image.width, image.height];
-    pen.drawImage(image, w / 5, h / 6, w / 2, (h * 2) / 3, 0, 0, 240, 180);
-    return [...pen.getImageData(0, 0, 240, 180).data];
-  }, shot.toString("base64"));
+  return page.evaluate(SHRINK, shot.toString("base64"));
 }
 
 /// The place in the `fight` where most of the picture moves; none is shown where hardly anybody does.
@@ -294,7 +297,13 @@ async function aim(browser, fight, tiles) {
   const inside = (at) => Math.min(tiles - 2, Math.max(2, at));
   for (const [dx, dy] of AROUND) {
     const at = { x: inside(fight.x + dx), y: inside(fight.y + dy) };
-    const page = await open(browser, at, GROUND);
+    let page;
+    try {
+      page = await twice(() => open(browser, at, GROUND));
+    } catch (error) {
+      if (found.moves < STILLEST) throw error;
+      break; // one place is good enough already
+    }
     await page.addStyleTag({ content: HIDE });
     await sleep(400);
     const before = await glance(page);
@@ -377,10 +386,7 @@ async function shoot(browser, scene, folder, pack) {
         name: `z${zoom}`,
       });
     for (const view of views) {
-      // A page that stopped while it loaded is opened once more.
-      const page = await look(browser, scene, view, folder).catch(() =>
-        look(browser, scene, view, folder),
-      );
+      const page = await twice(() => look(browser, scene, view, folder));
       pages.push(page);
       if (view.zoom !== GROUND) await pages.pop().close();
     }
@@ -389,7 +395,7 @@ async function shoot(browser, scene, folder, pack) {
     // The film must not name a battle that its pictures do not show.
     await sleep(2_100);
     const { fights } = await state();
-    const left = inView(fights, scene.realms, [place, fight], GROUND, W, H);
+    const left = inView(fights, scene.realms, place, GROUND, W, H);
     if (Math.min(...left) < FEW) throw new Error("the fight was soon over");
     const say = said(scene, men(fight, scene.realms), fight.later);
     return { views, ground, say };
