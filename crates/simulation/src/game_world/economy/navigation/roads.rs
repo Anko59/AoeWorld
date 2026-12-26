@@ -92,7 +92,7 @@ impl RoadSearch<'_> {
         let networks = self.roads.networks();
         let direct = straight_cost(self.from, self.to);
         let mut candidates = Vec::new();
-        for (i, network) in networks.iter().enumerate() {
+        for (&key, network) in networks {
             let leave = network.distance(self.to);
             let off = network.distance(self.from) + leave;
             // Triangle inequality: at least `direct` in total, at least
@@ -100,7 +100,9 @@ impl RoadSearch<'_> {
             // so road_cost is additive over every link of the chain.
             let bound = off + road_cost(direct.saturating_sub(off));
             if bound < walk {
-                candidates.push(Reverse((bound, i, leave)));
+                // The seed used for storage may vary with edit order. The
+                // least occupied cell breaks every tie before that seed.
+                candidates.push(Reverse((bound, network.first, key, leave)));
             }
         }
         let mut candidates = BinaryHeap::from(candidates);
@@ -109,7 +111,7 @@ impl RoadSearch<'_> {
         // Keep the original heap tie order even across independent roads.
         let mut found: Option<(u64, u64, u64, PatchKey)> = None;
         let mut limit = walk;
-        while let Some(Reverse((lower, i, leave))) = candidates.pop() {
+        while let Some(Reverse((lower, _, network, leave))) = candidates.pop() {
             if lower >= limit {
                 break;
             }
@@ -118,7 +120,7 @@ impl RoadSearch<'_> {
             let extra = leave - road_cost(leave);
             let ahead = |at| road_cost(straight_cost(at, self.to));
             queue.clear();
-            for &cell in &networks[i].cells {
+            for &cell in &networks[&network].cells {
                 for (n, patch) in (0u8..).zip(self.roads.patches(cell)) {
                     let cost = straight_cost(self.from, patch.at);
                     let bound = cost + ahead(patch.at);

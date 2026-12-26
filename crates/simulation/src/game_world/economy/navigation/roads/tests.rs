@@ -160,6 +160,52 @@ fn distant_broken_roads_cost_no_patch_visits_until_the_gaps_close() {
 }
 
 #[test]
+#[cfg(not(target_arch = "wasm32"))]
+fn cold_and_shared_road_choices_and_charges_agree_across_workers() {
+    use rayon::prelude::*;
+
+    let run = |threads, reverse| {
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(threads)
+            .build()
+            .unwrap();
+        let mut roads = Roads::default();
+        for y in [16, 48, 80] {
+            if reverse {
+                line(&mut roads, at(240, 96 - y), at(8, 96 - y));
+            } else {
+                line(&mut roads, at(8, y), at(240, y));
+            }
+        }
+        let ask = |roads: &Roads| {
+            pool.install(|| {
+                (0..48)
+                    .into_par_iter()
+                    .map(|i| {
+                        let (from, to) = (at(2, 20 + i), at(250, 68 - i));
+                        RoadSearch {
+                            roads,
+                            from,
+                            to,
+                            clear: &|_, _| true,
+                        }
+                        .way(straight_cost(from, to))
+                    })
+                    .collect::<Vec<_>>()
+            })
+        };
+        let cold = ask(&roads);
+        assert!(cold.iter().all(|(way, work)| way.is_some() && *work > 0));
+        assert_eq!(cold, ask(&roads));
+        line(&mut roads, at(120, 16), at(120, 80));
+        (cold, ask(&roads))
+    };
+    let serial = run(1, false);
+    assert_eq!(serial, run(6, false));
+    assert_eq!(serial, run(6, true));
+}
+
+#[test]
 fn the_chosen_patch_exit_matches_an_exhaustive_search_of_every_network() {
     let mut roads = Roads::default();
     for y in [4, 36, 68] {

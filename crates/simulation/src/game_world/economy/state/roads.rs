@@ -15,6 +15,12 @@ use std::collections::{BTreeMap, BTreeSet, BinaryHeap, HashMap};
 use std::hash::BuildHasherDefault;
 use std::sync::OnceLock;
 
+#[path = "roads/networks.rs"]
+mod networks;
+#[path = "roads/tests.rs"]
+#[cfg(test)]
+mod tests;
+
 /// Side of a cell, in tiles.
 pub(crate) const CELL: i32 = 8;
 /// Side of an area `areas` counts road tiles in: a whole number of cells.
@@ -40,7 +46,7 @@ pub(crate) struct Roads {
     /// One bit per occupied cell, in row order within the area.
     areas: BTreeMap<TileCoord, u16>,
     cells: HashMap<TileCoord, RoadCell, BuildHasherDefault<TileHasher>>,
-    networks: OnceLock<Vec<Network>>,
+    networks: aoe_map::FastMap<TileCoord, Network>,
 }
 
 /// A road can run through any number of neighbouring occupied cells, but
@@ -50,6 +56,8 @@ pub(crate) struct Roads {
 pub(crate) struct Network {
     min: TileCoord,
     max: TileCoord,
+    /// Least cell in coordinate order, independent of the order of edits.
+    pub(crate) first: TileCoord,
     pub(crate) cells: Vec<TileCoord>,
 }
 
@@ -69,6 +77,7 @@ impl Network {
 #[derive(Debug, Default)]
 struct RoadCell {
     count: u8,
+    network: TileCoord,
     patches: OnceLock<Vec<Patch>>,
 }
 
@@ -114,7 +123,7 @@ impl Roads {
         let entry = self.cells.entry(cell).or_default();
         entry.count += 1;
         if entry.count == 1 {
-            self.networks.take();
+            self.join_networks(cell);
         }
         let mask = self.areas.entry(area_of(tile)).or_default();
         let first = *mask == 0;
@@ -135,9 +144,10 @@ impl Roads {
             if let Some(entry) = self.cells.get_mut(&cell) {
                 entry.count -= 1;
             }
-            if self.cells.get(&cell).is_some_and(|entry| entry.count == 0) {
-                self.networks.take();
-                self.cells.remove(&cell);
+            if self.cells.get(&cell).is_some_and(|entry| entry.count == 0)
+                && let Some(empty) = self.cells.remove(&cell)
+            {
+                self.split_network(empty.network, cell);
                 let area = area_of(*tile);
                 if let Some(mask) = self.areas.get_mut(&area) {
                     *mask &= !cell_bit(cell);
@@ -195,6 +205,7 @@ impl Roads {
     }
 
     /// The cells of those areas.
+    #[cfg(test)]
     pub(crate) fn cells(
         &self,
         from: TileCoord,
@@ -214,37 +225,10 @@ impl Roads {
         })
     }
 
-    /// Walk occupied cells once for all the marches on this network. Read
-    /// seeds in area order, never in the order of the hash table.
-    pub(crate) fn networks(&self) -> &[Network] {
-        self.networks.get_or_init(|| {
-            let mut seen = aoe_map::FastSet::default();
-            let mut networks = Vec::new();
-            for start in self.cells(TileCoord::default(), u64::MAX, |_, _| true) {
-                if !seen.insert(start) {
-                    continue;
-                }
-                let (mut min, mut max) = (start, start);
-                let mut cells = vec![start];
-                let mut next = 0;
-                while let Some(&at) = cells.get(next) {
-                    next += 1;
-                    min = TileCoord::new(min.x.min(at.x), min.y.min(at.y));
-                    max = TileCoord::new(max.x.max(at.x), max.y.max(at.y));
-                    for cell in around(at) {
-                        if self.cells.contains_key(&cell) && seen.insert(cell) {
-                            cells.push(cell);
-                        }
-                    }
-                }
-                networks.push(Network {
-                    min: TileCoord::new(min.x * CELL, min.y * CELL),
-                    max: TileCoord::new((max.x + 1) * CELL - 1, (max.y + 1) * CELL - 1),
-                    cells,
-                });
-            }
-            networks
-        })
+    /// Storage keys can depend on edit order. Compare networks by
+    /// `first` before using a key to fetch the cells.
+    pub(crate) fn networks(&self) -> &aoe_map::FastMap<TileCoord, Network> {
+        &self.networks
     }
 
     /// The patches of `cell`.
