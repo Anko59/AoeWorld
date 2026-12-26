@@ -183,7 +183,7 @@ minutes old.
 - An AI counts for its family and its author from its fifth game: before that its rating is the default.
 - A family's coat of arms follows from its place in the list, oldest first (`page/shields.js`): one of 8 colours, a light or dark
   charge and one of 18 shapes. 36 families in a row differ without their colour, 288 in all. Colours repeat, so lines in charts end in
-  the arms, a second family in a colour is dashed and a third dotted, and only the 8 strongest families are in colour.
+  the arms, families that share a colour differ in dashes, and only the 8 strongest families are in colour.
 - A game with `purpose` `trial` is listed but counts in no figure worked out here, such as the results against others;
   the tournament's own rating weighs the duel of a new AI a little. `practice` games count like those of the league.
 - `regraded` in `status.json` is the time from which all ratings follow the rule that also counts what a fallen realm did

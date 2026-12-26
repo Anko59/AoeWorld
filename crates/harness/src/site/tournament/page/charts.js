@@ -94,11 +94,14 @@ function endLabels(lines, x, y, height, room) {
   ]);
 }
 
-/** The strokes of the coloured lines: a second family in the same colour is dashed, a third dotted. */
+/** How the lines of the first, second, … family in one colour are drawn. */
+const DASHES = [null, '7 4', '2 4', '12 4 2 4', '12 4 2 4 2 4'];
+
+/** The strokes of the coloured lines: families that share a colour differ in their dashes. */
 function strokes(lines) {
   const sharing = new Map();
   for (const { colour, family } of lines.filter((line) => !line.quiet)) sharing.set(colour, (sharing.get(colour) ?? new Set()).add(family));
-  return ({ colour, family, quiet }) => (quiet ? null : [null, '7 4', '2 4'][[...sharing.get(colour)].indexOf(family) % 3]);
+  return ({ colour, family, quiet }) => (quiet ? null : DASHES[[...sharing.get(colour)].indexOf(family) % DASHES.length]);
 }
 
 /**

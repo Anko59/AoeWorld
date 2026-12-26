@@ -379,11 +379,21 @@ test("every family has arms of its own, and they do not need colour to differ", 
         (name) => shield(name).querySelector("title").textContent === name,
       ),
       arms: names.map((_, n) => arms(n)),
+      // In the dark band of the first page the arms are the same.
+      fills: [".masthead", "main"].map((place) =>
+        names.slice(0, 2).map((name) => {
+          const drawing = shield(name);
+          document.querySelector(place)?.append(drawing);
+          return getComputedStyle(drawing.querySelector(".charge")).fill;
+        }),
+      ),
       unknown: shield("Nobody").querySelector("text")?.textContent,
     };
   });
   expect(seen.drawn && seen.titles).toBe(true);
   expect(seen.unknown).toBe("N");
+  expect(seen.fills[0]).toEqual(seen.fills[1]);
+  expect(new Set(seen.fills[0]).size).toBe(2);
   type Arms = { colour: number; tone: number; charge: number };
   const list: Arms[] = seen.arms;
   const whole = (one: Arms) => `${one.colour} ${one.tone} ${one.charge}`;
