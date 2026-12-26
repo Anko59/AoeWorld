@@ -3,7 +3,7 @@ use crate::{
     review::Tier,
     ship::{
         postpush::{
-            delivery::{Contributor, Delivery, MESSAGE_LIMIT, closing_line, own, squash_body},
+            delivery::{Contributor, Delivery, MESSAGE_LIMIT, closing_lines, own, squash_body},
             marker::{Marker, record},
         },
         review_gate::{graded, publish_calls_with},
@@ -37,7 +37,7 @@ fn claude_code_names_its_session_and_runtime_and_ship_model_names_the_model() {
     assert_eq!(agent.session, "f119943d");
     assert_eq!(agent.runtime, "claude");
     assert_eq!(agent.model, "claude-opus-5-6");
-    assert_eq!(agent.issue, Some(1544));
+    assert_eq!(agent.issues, [1544]);
     assert_eq!(agent.lane, "standard");
 }
 
@@ -77,7 +77,10 @@ fn two_runtimes_at_once_or_none_say_unknown_unless_ship_agent_says() {
 
 #[test]
 fn a_bad_issue_is_refused_and_values_stay_on_one_line() {
-    for bad in ["abc", "0", "-3", "12 13"] {
+    for bad in [
+        "abc", "0", "-3", "12 13", "1,", ",2", "1,0", "1,+2", "1,#1", "2,none:x", "2,##4",
+        "1,4,abc",
+    ] {
         assert!(
             Contributor::from_env(env(&[("SHIP_ISSUE", bad)])).is_err(),
             "{bad}"
@@ -319,19 +322,26 @@ fn an_odd_session_id_or_model_reads_nothing() {
 
 #[test]
 fn the_description_closes_a_finished_issue_and_only_refers_to_a_tracking_one() {
-    let agent = Contributor {
-        issue: Some(1544),
-        ..Default::default()
-    };
+    let agent = agent();
+    assert_eq!(closing_lines(Some(&agent), |_| true), ["Closes #1544"]);
+    assert_eq!(closing_lines(Some(&agent), |_| false), ["Refs #1544"]);
+    assert!(closing_lines(Some(&Contributor::default()), |_| true).is_empty());
+}
+
+#[test]
+fn a_batch_links_only_named_issues_and_decides_each_separately() {
+    let agent = Contributor::from_env(env(&[("SHIP_ISSUE", "42, #12,35")])).unwrap();
+    assert_eq!(agent.issues, [42, 12, 35]);
+    assert!(squash_body(&[], &agent).ends_with("Issue: #42, #12, #35"));
     assert_eq!(
-        closing_line(Some(&agent), true).as_deref(),
-        Some("Closes #1544")
+        closing_lines(Some(&agent), |n| n != 12),
+        ["Closes #42", "Refs #12", "Closes #35"]
     );
-    assert_eq!(
-        closing_line(Some(&agent), false).as_deref(),
-        Some("Refs #1544")
-    );
-    assert_eq!(closing_line(Some(&Contributor::default()), true), None);
+    let list = (1..5000)
+        .map(|n| n.to_string())
+        .collect::<Vec<_>>()
+        .join(",");
+    assert!(Contributor::from_env(env(&[("SHIP_ISSUE", &list)])).is_err());
 }
 
 #[test]
