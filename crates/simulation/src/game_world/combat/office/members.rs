@@ -92,10 +92,18 @@ impl GameWorld {
     /// The same approach must be possible for a clash, an individual order
     /// and a replacement in a merged battle. Sharing a battle is not proof
     /// of contact. Leave a detour or a distant chase to ordinary movement.
+    /// Two of a battle are as near as they have come to each other by now,
+    /// however far apart they entered it. On the map each still stands where
+    /// he entered, so what is built across his way parts them.
     pub(super) fn held_goal(&self, unit: &crate::GameUnit, target: EntityId) -> Option<Goal> {
         let goal = self.attack_goal(target, unit.player)?;
         let (_, range) = self.native_attack_ranges(unit.player, &self.unit_state_stats(unit));
-        let distance = goal.distance_squared(unit.position);
+        let (out, start) = self.come_from(unit);
+        if !self.open_approach(unit.kind, out, Goal::Unit(start, 0), 0) {
+            return None;
+        }
+        let met = self.met(unit.id, target, goal);
+        let distance = met.distance_squared(start);
         if distance <= range * range {
             return Some(goal);
         }
@@ -108,14 +116,20 @@ impl GameWorld {
         {
             return None;
         }
-        self.open_approach(unit, goal, range).then_some(goal)
+        self.open_approach(unit.kind, start, met, range)
+            .then_some(goal)
     }
 
     /// The office can account for an autonomous fighter's final approach
     /// as time on foot when a straight walk to reach is clear. A chase,
     /// blocked walk or order from a person stays in detailed combat.
-    fn open_approach(&self, unit: &crate::GameUnit, goal: Goal, range: i64) -> bool {
-        let start = unit.position;
+    fn open_approach(
+        &self,
+        kind: crate::UnitKind,
+        start: WorldPosition,
+        goal: Goal,
+        range: i64,
+    ) -> bool {
         let end = goal.centre();
         let delta = (i64::from(end.x - start.x), i64::from(end.y - start.y));
         let steps = 1 + delta.0.abs().max(delta.1.abs()) * 4 / i64::from(FIXED_SUBUNITS_PER_TILE);
@@ -128,7 +142,7 @@ impl GameWorld {
             let tile = at.tile_floor();
             if tile != last {
                 if !self.building_step_clear(last, tile)
-                    || !matches!(self.unit_step_clear(unit.kind, last, tile), Ok(true))
+                    || !matches!(self.unit_step_clear(kind, last, tile), Ok(true))
                 {
                     return false;
                 }
@@ -139,6 +153,75 @@ impl GameWorld {
             }
         }
         false
+    }
+
+    /// `goal` where `id` meets `enemy`. A held man stays on the map where he
+    /// entered the battle: who strikes him goes to where he stands once he
+    /// has arrived, and whom he strikes himself to where he is by now.
+    pub(super) fn met(&self, id: EntityId, enemy: EntityId, goal: Goal) -> Goal {
+        let held = &self.combat.held;
+        let battle = held.members.get(&enemy).and_then(|b| held.battles.get(b));
+        let member = battle.and_then(|b| b.members.get(&enemy));
+        let (Goal::Unit(_, radius), Some(member), Some(unit)) = (goal, member, self.unit(enemy))
+        else {
+            return goal;
+        };
+        let attacker = self.combat.attackers.get(&enemy);
+        let left = if attacker.is_some_and(|a| a.target == id) {
+            member.from.saturating_sub(self.tick.0)
+        } else {
+            0
+        };
+        Goal::Unit(self.come_to(&unit, member.way, left), radius)
+    }
+
+    /// Where `unit` set out in a battle and how far it has come by now. Both
+    /// are its place on the map as long as it is in none.
+    fn come_from(&self, unit: &crate::GameUnit) -> (WorldPosition, WorldPosition) {
+        let held = &self.combat.held;
+        let battle = held.members.get(&unit.id).and_then(|b| held.battles.get(b));
+        let member = battle.and_then(|b| b.members.get(&unit.id));
+        member.map_or((unit.position, unit.position), |m| {
+            let left = m.from.saturating_sub(self.tick.0);
+            (m.way.out, self.come_to(unit, m.way, left))
+        })
+    }
+
+    /// Where `unit` is on its `way`, with `left` ticks still to walk.
+    pub(super) fn come_to(&self, unit: &crate::GameUnit, way: Way, left: u64) -> WorldPosition {
+        let whole = Goal::Unit(way.stands, 0).distance_squared(way.out).isqrt();
+        let left = self.walked(unit, left);
+        if left >= whole {
+            return way.out;
+        }
+        towards(way.stands, way.out, left)
+    }
+
+    /// How much nearer to each other `unit` and `target` have marched than
+    /// their positions show, along the line between them: each his own part.
+    pub(super) fn marched_closer(
+        &self,
+        unit: &crate::GameUnit,
+        target: EntityId,
+        strides: &std::collections::BTreeMap<EntityId, (i64, i64)>,
+    ) -> (i64, i64) {
+        let (mine, theirs) = (strides.get(&unit.id), strides.get(&target));
+        if mine.is_none() && theirs.is_none() {
+            return (0, 0);
+        }
+        let Some(enemy) = self.unit(target) else {
+            return (0, 0);
+        };
+        let way = (
+            i64::from(enemy.position.x - unit.position.x),
+            i64::from(enemy.position.y - unit.position.y),
+        );
+        let length = (way.0 * way.0 + way.1 * way.1).isqrt().max(1);
+        let along = |stride: Option<&(i64, i64)>| {
+            let (x, y) = stride.copied().unwrap_or_default();
+            (x * way.0 + y * way.1) / length
+        };
+        (along(mine), -along(theirs))
     }
 
     pub(super) fn closing_ticks(
@@ -173,6 +256,26 @@ impl GameWorld {
             walk = shared as u64 + ((gap - common) * per).checked_div(speed).unwrap_or(0);
         }
         walk
+    }
+
+    /// How far `unit` itself walks until it and `target`, `distance` apart,
+    /// are in reach. Of two who march at each other each walks his own part.
+    pub(super) fn own_way(
+        &self,
+        unit: &crate::GameUnit,
+        target: EntityId,
+        distance: i64,
+        range: i64,
+    ) -> i64 {
+        let walk = self.closing_ticks(unit, target, distance, range);
+        self.walked(unit, walk).min((distance - range).max(0))
+    }
+
+    /// How far `unit` walks in `ticks`.
+    pub(super) fn walked(&self, unit: &crate::GameUnit, ticks: u64) -> i64 {
+        let (speed, per) = self.movement_speed(unit.kind, unit.player);
+        let far = ticks.saturating_mul(speed).checked_div(per).unwrap_or(0);
+        i64::try_from(far).unwrap_or(i64::MAX)
     }
 
     pub(crate) fn field_approach_waiting(&self, id: EntityId) -> bool {
@@ -244,6 +347,31 @@ impl GameWorld {
             })
             .map(|(id, _)| id)
     }
+}
+
+/// The way to the enemy a held man strikes.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Way {
+    /// Where he set out: where he turned from his last enemy.
+    pub(super) out: WorldPosition,
+    /// Where he stands once he has arrived.
+    pub(super) stands: WorldPosition,
+}
+
+impl Way {
+    pub(super) fn none(at: WorldPosition) -> Self {
+        Self {
+            out: at,
+            stands: at,
+        }
+    }
+}
+
+/// The point `far` away from `from` on the line to `to`.
+pub(super) fn towards(from: WorldPosition, to: WorldPosition, far: i64) -> WorldPosition {
+    let length = Goal::Unit(to, 0).distance_squared(from).isqrt().max(1);
+    let along = |a: i32, b: i32| a + (i64::from(b - a) * far / length) as i32;
+    WorldPosition::new(along(from.x, to.x), along(from.y, to.y))
 }
 
 /// Units whose blow is one ordinary hit: no conversion, explosion, splash,

@@ -1,10 +1,14 @@
 //! One round of a held battle: members that left go back to detail, each
 //! fighter turns its banked weapon time into blows on its target, and a
 //! battle with nobody left to strike ends.
-use super::{Member, ROUND_TICKS};
+use super::members::towards;
+use super::{Member, ROUND_TICKS, Way};
 use crate::GameWorld;
 use crate::game_world::combat::tick::Goal;
 use aoe_core::EntityId;
+
+/// Whom a fighter strikes, and the goal of its walk when that enemy is new.
+pub(super) type Pick = (EntityId, Option<Goal>);
 
 impl GameWorld {
     pub(super) fn resolve_due_rounds(&mut self, changed: &mut Vec<EntityId>) {
@@ -95,7 +99,10 @@ impl GameWorld {
                 }
             }
         }
-        for ((id, mut member), pick) in kept.into_iter().zip(picks) {
+        let field = field.unwrap_or_else(|| self.battle_field(battle));
+        let mut places = self.battle_places(&field);
+        let striking = self.stand_beside(&field, &mut places, &kept, &mut picks);
+        for (((id, mut member), pick), strength) in kept.into_iter().zip(picks).zip(striking) {
             let Some((target, goal)) = pick else {
                 continue;
             };
@@ -112,34 +119,55 @@ impl GameWorld {
             let Some(&index) = self.lookup.get(&id) else {
                 continue;
             };
-            let stats = self.unit_state_stats(&self.units[index].state);
-            let period = u64::from(self.attack_period_ticks(stats.attack_period_centiseconds));
-            let blows = member.charge / period;
-            member.charge %= period;
+            let period = self.strike_period(&self.units[index].state);
+            // Behind its comrades it stands with its weapon ready.
+            let blows = if strength == 0 {
+                member.charge = period;
+                self.combat.held.waits += 1;
+                0
+            } else {
+                let blows = member.charge / period;
+                member.charge %= period;
+                blows
+            };
             if let Some(entry) = self.combat.held.battles.get_mut(&battle) {
                 entry.members.insert(id, member);
             }
-            // Record the strength of the file when its turn starts. A
+            // `strength` is that of the file when the round starts. A
             // casualty later in this round already earned the same blows.
-            let strength = 1 + u64::from(self.ranks.count(id));
             strikes.push((id, target, blows, strength, member));
         }
         if strikes.is_empty() {
             self.dissolve_battle(battle, changed);
             return;
         }
-        for (id, mut target, mut blows, strength, mut member) in strikes {
+        for (id, mut target, mut blows, mut strength, mut member) in strikes {
             while blows > 0 {
                 if self.spot(target).is_none() {
-                    let field = field.get_or_insert_with(|| self.battle_field(battle));
-                    let Some((next, goal)) = self.next_held_target(id, field) else {
-                        break;
+                    let Some(unit) = self.unit(id) else { break };
+                    // A file whose front man fell keeps the men it struck with.
+                    let men = strength.max(self.men(id));
+                    let next = if self.hand_radius(&unit).is_some() {
+                        self.open_enemy(&field, &mut places, &unit, men)
+                    } else {
+                        let next = self.next_held_target(id, &field);
+                        next.map(|(next, goal)| (next, goal, men))
                     };
                     // A hit during this volley just killed the old target.
-                    // A weapon can be ready on arrival but cannot fire the
-                    // remaining blows of this round across the walk.
-                    self.replace_target(battle, id, next, goal, &mut member);
-                    if member.from > now {
+                    // The weapon that has not struck is ready on arrival but
+                    // cannot fire the blows of this round across the walk.
+                    let mut ready = member;
+                    ready.charge = self.strike_period(&unit);
+                    let Some((next, goal, placed)) = next else {
+                        if let Some(entry) = self.combat.held.battles.get_mut(&battle) {
+                            entry.members.insert(id, ready);
+                        }
+                        break;
+                    };
+                    strength = placed;
+                    self.replace_target(battle, id, next, goal, &mut ready);
+                    member.way = ready.way;
+                    if ready.from > now {
                         break;
                     }
                     target = next;
@@ -236,12 +264,13 @@ impl GameWorld {
         field: &super::field::Field,
     ) -> Option<(EntityId, Goal)> {
         let unit = self.unit(id)?;
-        let next = self.field_enemy(field, unit.player, unit.position, unit.kind.is_ram())?;
+        let at = field.stands(&unit);
+        let next = self.field_enemy(field, unit.player, at, unit.kind.is_ram())?;
         let goal = self.held_goal(&unit, next)?;
         Some((next, goal))
     }
 
-    fn replace_target(
+    pub(super) fn replace_target(
         &mut self,
         battle: u64,
         id: EntityId,
@@ -252,37 +281,41 @@ impl GameWorld {
         let Some(unit) = self.unit(id) else { return };
         let stats = self.unit_state_stats(&unit);
         let (_, range) = self.native_attack_ranges(unit.player, &stats);
-        let former = self
-            .combat
-            .attackers
-            .get(&id)
-            .and_then(|a| self.unit(a.target));
-        // A held fighter stays on the map where it entered the battle.
-        // Count the approach it has already paid to its old opponent. A
-        // nearby replacement at that contact costs no second march.
-        let mut distance = goal.distance_squared(unit.position).isqrt();
-        if distance > range
-            && let Some(old) = former
-        {
-            let from = unit.position;
-            let to = old.position;
-            let length = Goal::Unit(to, 0).distance_squared(from).isqrt();
-            if length > range {
-                let contact = |a: i32, b: i32| b - (i64::from(b - a) * range / length) as i32;
-                let at = aoe_core::WorldPosition::new(contact(from.x, to.x), contact(from.y, to.y));
-                distance = goal.distance_squared(at).isqrt();
-            }
-        }
+        let last = self.combat.attackers.get(&id).copied();
+        let former = last.and_then(|a| self.unit(a.target));
+        // Both stay on the map where they entered the battle: the way is
+        // from where he is by now to where his next enemy is met. One who
+        // stands beside him already costs no second march.
+        let now = self.tick.0;
+        let walking = member.from > now;
+        let at = self.come_to(&unit, member.way, member.from.saturating_sub(now));
+        let met = self.met(id, next, goal);
+        let distance = met.distance_squared(at).isqrt();
         let walk = self.closing_ticks(&unit, next, distance, range);
-        if walk > 0 {
-            let start = former
-                .and_then(|u| u.death_tick)
-                .map_or(member.from, |t| t.0.max(member.from));
+        let own = self.own_way(&unit, next, distance, range);
+        member.way = Way {
+            out: at,
+            stands: towards(at, met.centre(), own),
+        };
+        if walk > 0 || walking {
+            // He turns when his enemy falls. One who leaves a living enemy or
+            // a house that stands turns as he arrives, or now if he has been
+            // there since the last round.
+            let round = self.config.ticks(ROUND_TICKS);
+            let stands = last.is_some_and(|a| self.spot(a.target).is_some());
+            let start = match former.and_then(|u| u.death_tick) {
+                _ if walking => now,
+                Some(fell) => fell.0.max(member.from),
+                None if stands && member.from + round <= now => now,
+                None => member.from,
+            };
             let arrival = start.saturating_add(walk);
-            let period = u64::from(self.attack_period_ticks(stats.attack_period_centiseconds));
+            let period = self.strike_period(&unit);
+            // Its weapon readies on the way: less of it on a shorter way.
             member.charge = member
                 .charge
-                .saturating_add(arrival - member.from)
+                .saturating_add(arrival)
+                .saturating_sub(member.from)
                 .min(period);
             member.from = arrival;
         }
@@ -291,16 +324,22 @@ impl GameWorld {
         }
         if let Some(a) = self.combat.attackers.get_mut(&id) {
             a.target = next;
+            // Nobody ordered him onto this house: he may leave it for a man.
+            if matches!(goal, Goal::Building(_)) {
+                a.origin.get_or_insert(unit.position);
+            }
             a.goal_tile = Some(goal.centre().tile_floor());
             a.far = None;
             a.in_reach_since = None;
             if let Some(&index) = self.lookup.get(&id) {
                 self.units[index].state.attack_target = Some(next);
             }
-            if member.from > self.tick.0
-                && let Some(entry) = self.combat.held.battles.get_mut(&battle)
-            {
-                entry.members.insert(id, *member);
+            if let Some(entry) = self.combat.held.battles.get_mut(&battle) {
+                if member.from > self.tick.0 {
+                    entry.members.insert(id, *member);
+                } else if let Some(kept) = entry.members.get_mut(&id) {
+                    kept.way = member.way;
+                }
             }
         }
     }
