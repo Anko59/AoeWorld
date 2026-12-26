@@ -129,3 +129,10 @@ impl Extend<TileCoord> for BlockedTiles {
         }
     }
 }
+
+impl BlockedTiles {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        crate::game_world::changes::memory::hash(&self.chunks)
+            + self.chunks.len() * size_of::<Chunk>()
+    }
+}

@@ -31,6 +31,12 @@ impl Owners {
         }
     }
 
+    pub(super) fn storage_bytes(&self) -> usize {
+        use crate::game_world::changes::memory::{hash, vector};
+        let crowds = self.crowds.values().map(vector).sum::<usize>();
+        vector(&self.of) + hash(&self.crowds) + crowds
+    }
+
     /// `tile` is overfull from now on, with these bodies.
     pub(super) fn filled(&mut self, tile: TileCoord, cell: &[CellBody]) {
         let mut crowd = Vec::new();

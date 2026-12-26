@@ -113,7 +113,7 @@ pub(in crate::gameplay) struct Seat {
     pub region: TileRect,
     pub resources: Option<(u64, u64)>,
     /// The amounts it holds, by id, when `resources` is set.
-    pub resident: Vec<ResourceAmount>,
+    pub resident: std::sync::Arc<Vec<ResourceAmount>>,
 }
 
 /// Takes the Rust seats' builds out of `built`, so they are not delivered as
@@ -223,12 +223,12 @@ impl GameplayService {
     }
 }
 
-/// A built seat's marks: its fog's vision, its amounts' revisions, the fog
+/// A built seat's marks: its fog's vision, its amounts' revisions, the fog tick
 /// and the amounts it was told.
 pub(in crate::gameplay) type Marks = (
     u64,
     Option<(u64, u64)>,
-    Option<aoe_protocol::FogState>,
+    Option<aoe_core::Tick>,
     Option<Vec<aoe_protocol::ResourceAmount>>,
 );
 

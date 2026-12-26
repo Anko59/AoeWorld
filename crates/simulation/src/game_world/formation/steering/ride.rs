@@ -33,6 +33,10 @@ pub(crate) struct Ride {
 }
 
 impl Rides {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        self.0.storage_bytes()
+    }
+
     pub(super) fn any(&self) -> bool {
         !self.0.is_empty()
     }
