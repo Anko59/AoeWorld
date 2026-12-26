@@ -416,6 +416,7 @@ export function initStrategic(fog, actors) {
     },
     // One of your Generals died at tile (x, y).
     fallen: fallen.add,
+    charted: () => symbols.resources.charted,
     resources: symbols.resources.add,
     depleted: symbols.resources.remove,
     // Foreign men seen anywhere on the map, beyond the detailed stream.

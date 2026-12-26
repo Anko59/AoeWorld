@@ -32,7 +32,7 @@ extern "C" {
     fn strategic_pick(point: &mut [f64]);
     fn strategic_present();
     fn strategic_entity(x: f64, y: f64) -> f64;
-    pub(super) fn strategic_depleted(ids: &[f64], begin: bool, complete: bool);
+    pub(super) fn strategic_depleted(ids: &[u32], begin: bool, complete: bool);
 }
 
 pub(super) fn level(client: &Client) -> Lod {
