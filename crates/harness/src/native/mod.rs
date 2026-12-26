@@ -138,13 +138,22 @@ pub(crate) fn deny() -> Result<(), ProcessError> {
     process::run("cargo", &["deny", "--locked", "check"], BUDGET)
 }
 
+/// Cargo skips targets with unmet required-features even with --all-targets.
+/// Check the instruction benchmarks both here and in the CI snapshot.
+pub(crate) const CLIPPY: &[&str] = &[
+    "clippy",
+    "--workspace",
+    "--all-targets",
+    "--features",
+    "aoe-simulation/callgrind,aoe-server/bench-fixtures",
+    "--locked",
+    "--",
+    "-D",
+    "warnings",
+];
+
 pub(crate) fn lint() -> Result<(), ProcessError> {
-    let args = ["clippy", "--workspace", "--all-targets", "--locked"];
-    process::run(
-        "cargo",
-        &[args.as_slice(), &["--", "-D", "warnings"]].concat(),
-        BUDGET,
-    )?;
+    process::run("cargo", CLIPPY, BUDGET)?;
     process::run("cargo", &wasm_check_args(), BUDGET)
 }
 
