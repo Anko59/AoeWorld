@@ -17,6 +17,11 @@ fn minute(tick: u64, land: &[(u64, u16)], fights: Vec<Fight>) -> MinuteStatistic
         realms: vec![realm(0, 10, u8::from(tick > MINUTE)), realm(1, 1, 0)],
         land: land.iter().map(|&(id, by)| (id, PlayerId(by))).collect(),
         fights,
+        pacts: if land.len() == 1 {
+            vec![(PlayerId(0), PlayerId(1), aoe_core::DiplomaticStance::Ally)]
+        } else {
+            Vec::new()
+        },
     }
 }
 
@@ -73,6 +78,11 @@ fn the_parts_of_a_saved_match_are_read_as_one() {
             (3 * MINUTE, 7, None),
             (3 * MINUTE, 8, Some(0)),
         ]
+    );
+    let ally = aoe_core::DiplomaticStance::Ally;
+    assert_eq!(
+        whole::pacts(&segments, 3 * MINUTE).unwrap(),
+        [(3 * MINUTE, PlayerId(0), PlayerId(1), ally)]
     );
     let fights = whole::fights(&segments, 0, 3 * MINUTE).unwrap();
     assert_eq!(fights.len(), 1);

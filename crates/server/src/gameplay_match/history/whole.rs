@@ -3,6 +3,7 @@
 //! holds the land, the fights, and what the machine did. The files lie in a
 //! folder of the journal's root and are saved and loaded with it.
 use super::index::{self, Reader};
+use aoe_core::{DiplomaticStance, PlayerId};
 use aoe_simulation::{EncounterStatistics, Fight, MinuteStatistics, RealmMinute};
 use serde::{Serialize, de::DeserializeOwned};
 use std::{
@@ -16,11 +17,14 @@ const FOLDER: &str = "match";
 /// Killer, victim, units, and how many of them were aboard a ship.
 pub(super) type Kills = (u16, u16, u64, u64);
 pub(super) type Land = Vec<(u64, u16)>;
+type Pacts = Vec<(PlayerId, PlayerId, DiplomaticStance)>;
 
 pub(super) struct Writer {
     folder: PathBuf,
-    /// The holders written last: an unchanged minute is not written again.
+    /// The holders and the pacts written last: an unchanged minute is not
+    /// written again.
     land: Option<Land>,
+    pacts: Option<Pacts>,
 }
 
 impl Writer {
@@ -28,6 +32,7 @@ impl Writer {
         Self {
             folder: root.join(FOLDER),
             land: None,
+            pacts: None,
         }
     }
 
@@ -59,6 +64,7 @@ impl Writer {
             realms,
             land,
             fights,
+            pacts,
         } = minute;
         self.append("minutes", tick, &realms)?;
         if !fights.is_empty() {
@@ -68,6 +74,10 @@ impl Writer {
         if self.land.as_ref() != Some(&land) {
             self.append("land", tick, &land)?;
             self.land = Some(land);
+        }
+        if self.pacts.as_ref() != Some(&pacts) {
+            self.append("pacts", tick, &pacts)?;
+            self.pacts = Some(pacts);
         }
         Ok(())
     }
@@ -191,7 +201,7 @@ pub(super) fn land(segments: &Segments, until: u64) -> io::Result<Vec<(u64, u64,
     let mut changes = Vec::new();
     for (_, tick, row) in rows::<Land>(segments, "land", 0, until)? {
         let next: BTreeMap<u64, u16> = row.into_iter().collect();
-        let left = held.keys().filter(|province| !next.contains_key(province));
+        let left = held.keys().filter(|province| !next.contains_key(*province));
         changes.extend(left.map(|&province| (tick, province, None)));
         for (&province, &by) in &next {
             if held.get(&province) != Some(&by) {
@@ -201,6 +211,27 @@ pub(super) fn land(segments: &Segments, until: u64) -> io::Result<Vec<(u64, u64,
         held = next;
     }
     Ok(changes)
+}
+
+/// Every new pact and declared war, in time order. What the first record holds
+/// is how the match began, no event.
+pub(super) fn pacts(
+    segments: &Segments,
+    until: u64,
+) -> io::Result<Vec<(u64, PlayerId, PlayerId, DiplomaticStance)>> {
+    let mut held: Option<BTreeMap<(PlayerId, PlayerId), DiplomaticStance>> = None;
+    let mut news = Vec::new();
+    for (_, tick, row) in rows::<Pacts>(segments, "pacts", 0, until)? {
+        let next: BTreeMap<_, _> = row.into_iter().map(|(a, b, pact)| ((a, b), pact)).collect();
+        if let Some(held) = &held {
+            let new = next
+                .iter()
+                .filter(|(pair, pact)| held.get(*pair) != Some(*pact));
+            news.extend(new.map(|(&(a, b), &pact)| (tick, a, b, pact)));
+        }
+        held = Some(next);
+    }
+    Ok(news)
 }
 
 /// Every fight with a death in the time, as it was told last.

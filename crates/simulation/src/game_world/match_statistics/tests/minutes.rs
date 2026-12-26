@@ -112,3 +112,24 @@ fn recording_the_minutes_never_changes_the_game() {
     };
     assert_eq!(play(true), play(false));
 }
+
+#[test]
+fn a_pact_needs_both_realms_and_a_war_only_one() {
+    use crate::DiplomaticStance::{Ally, Enemy, Neutral};
+    let mut world = GameWorld::new(Default::default()).unwrap();
+    let seats = [0, 1, 2].map(PlayerId);
+    for (n, player) in seats.into_iter().enumerate() {
+        let site = TileCoord::new(100 + 100 * n as i32, 100);
+        world.initialize_village(player, site).unwrap();
+    }
+    world.start_match_statistics(None);
+    let pacts = |world: &mut GameWorld| world.take_minute_statistics().unwrap().pacts;
+    let [a, b, c] = seats;
+    world.set_diplomatic_stance(a, b, Neutral).unwrap();
+    assert_eq!(pacts(&mut world), []);
+    world.set_diplomatic_stance(b, a, Neutral).unwrap();
+    world.set_diplomatic_stance(c, b, Ally).unwrap();
+    assert_eq!(pacts(&mut world), [(a, b, Neutral), (b, c, Ally)]);
+    world.set_diplomatic_stance(b, a, Enemy).unwrap();
+    assert_eq!(pacts(&mut world)[0], (a, b, Enemy));
+}

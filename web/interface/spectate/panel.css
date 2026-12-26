@@ -36,4 +36,3 @@ body[data-filming="true"] #spectator tbody tr:nth-child(n + 7) { display: none; 
 /* The admin panel over the map without fog. */
 #admin-over-map { position: fixed; inset: 0; z-index: 30; overflow: auto; background: #1b120a; }
 #admin-over-map[hidden] { display: none; }
-#admin-over-map > button { position: fixed; right: 16px; bottom: 16px; }

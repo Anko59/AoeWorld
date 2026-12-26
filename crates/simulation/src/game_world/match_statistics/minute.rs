@@ -3,7 +3,7 @@
 //! and the fights. It changes no decision and no replay hash.
 use super::fights::Fight;
 use crate::game_world::parallel::par_map_each;
-use crate::{BuildingKind, GameWorld, OfficeRank, UnitKind, UnitTask};
+use crate::{BuildingKind, DiplomaticStance, GameWorld, OfficeRank, UnitKind, UnitTask};
 use aoe_core::{EntityId, PlayerId, TileCoord};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -40,6 +40,9 @@ pub struct MinuteStatistics {
     /// alone, else the one with the most buildings.
     pub land: Vec<(u64, PlayerId)>,
     pub fights: Vec<Fight>,
+    /// What every pair of realms has agreed or declared: allies, at peace
+    /// (both hold back) or at war. Who never spoke to another is not here.
+    pub pacts: Vec<(PlayerId, PlayerId, DiplomaticStance)>,
 }
 
 impl GameWorld {
@@ -53,6 +56,7 @@ impl GameWorld {
         let scores = self.player_scores(players.iter().copied());
         let mut work = self.work_by_realm();
         let (mut buildings, land) = self.buildings_and_land();
+        let pacts = self.pacts();
         let mut realms: Vec<RealmMinute> = players
             .into_iter()
             .map(|player| {
@@ -106,7 +110,30 @@ impl GameWorld {
             realms,
             land,
             fights: collector.fights.told(since, tick),
+            pacts,
         })
+    }
+
+    fn pacts(&self) -> Vec<(PlayerId, PlayerId, DiplomaticStance)> {
+        use DiplomaticStance::{Ally, Enemy, Neutral};
+        let mut pairs = BTreeMap::<(PlayerId, PlayerId), [Option<DiplomaticStance>; 2]>::new();
+        for (from, to, stance) in self.diplomacy.records() {
+            let pair = pairs.entry((from.min(to), from.max(to))).or_default();
+            pair[usize::from(from > to)] = Some(stance);
+        }
+        pairs
+            .into_iter()
+            .filter_map(|((a, b), said)| {
+                let pact = match said {
+                    [Some(Enemy), _] | [_, Some(Enemy)] => Enemy,
+                    [Some(Ally), Some(Ally)] => Ally,
+                    [Some(_), Some(_)] => Neutral,
+                    // One hand held out is no pact.
+                    _ => return None,
+                };
+                Some((a, b, pact))
+            })
+            .collect()
     }
 
     /// Gatherers by resource, builders and idle villagers of every realm.
