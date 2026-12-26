@@ -168,6 +168,9 @@ button.mc-link { cursor: pointer; }
   /* The command line stands for the old panels in Overview. */
   &[data-view=overview] #selection-content > :not(#manager-card) { display: none; }
 
+  /* Details has no card row to share with the tabs: its panel starts below them. */
+  &[data-view=details] > #selection-content { padding-top: 24px; }
+
   /* Beside Details only the identity column stays. */
   &[data-view=details] #manager-card {
     right: auto; width: var(--identity);
@@ -215,6 +218,9 @@ button.mc-link { cursor: pointer; }
 .mc-give { flex: none; margin-left: auto; height: 26px; padding: 0 10px; font: 700 12px/1.1 var(--font-body); cursor: pointer; }
 #manager-card[data-menu] .mc-chain { grid-area: chain; min-width: 0; padding: 4px 6px; border: 1px solid #8c735044; background: #fbf0d64c; }
 #manager-card[data-menu] .mc-link svg { width: 24px; height: 24px; flex: none; }
+/* Without imported art a drawn icon stands in the picture's place and keeps its size. */
+#manager-card[data-menu] .mc-link .art-icon svg { width: 100%; height: 100%; }
+#manager-card[data-menu] .portrait-ground { background-color: #efdfbc4c; }
 #manager-card[data-menu] .mc-report { grid-area: report; display: flex; align-items: baseline; gap: 6px; min-width: 0; white-space: nowrap; }
 #manager-card[data-menu] .mc-report .mc-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-style: italic; }
 #manager-card[data-menu] .mc-under { grid-area: under; display: grid; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; width: 100%; min-height: 0; margin: 0; }
@@ -235,7 +241,7 @@ button.mc-link { cursor: pointer; }
   #manager-card[data-menu] .mc-order { gap: 4px; padding-right: 170px; }
   /* The source of the order waits in Details; a warning or a held order still shows. */
   #manager-card[data-menu] .mc-chip[data-held=false] { display: none; }
-  #manager-card[data-menu] .mc-give { font-size: 10px; padding: 0 6px; }
+  #manager-card[data-menu] .mc-give { min-height: 0; height: 24px; font-size: 10px; padding: 0 6px; }
   #manager-card[data-menu] .mc-under { gap: 3px; }
   #manager-card[data-menu] .mc-tile { padding: 1px 2px; font-size: 11px; }
   #manager-card[data-menu] .mc-tile .art-icon { width: 22px; height: 22px; }
@@ -249,6 +255,14 @@ button.mc-link { cursor: pointer; }
   #manager-card[data-menu][data-role=General] :is(.mc-report, .mc-chain) { display: none; }
   #manager-card[data-menu][data-role=General] .mc-count { margin-top: 6px; }
   #manager-card[data-menu] .mc-pips { height: 3px; }
+}
+
+/* The shortest sheet: ten squads stand in two rows, and the order button takes
+   the warning's line, so that the order itself can still be read. */
+@media (max-width: 1365px) {
+  #manager-card[data-menu][data-role=General] .mc-under { grid-auto-flow: row; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); }
+  #manager-card[data-menu][data-role=General] .mc-tile small { display: none; }
+  #manager-card[data-menu][data-role=General] .mc-give { position: absolute; top: 32px; right: 0; }
 }
 
 /* Soldiers of a General: who they march with, one line under their name. */
