@@ -15,7 +15,11 @@ map-estimate:
 
 # Resolve the ignored link on the host so local fixtures are visible in Docker.
 FIXTURES_REPLAY := $(realpath $(ROOT)/.cache/dev-replay)
-.PHONY: check-fixtures check-fixtures-report
+.PHONY: fixtures-loader check-fixtures check-fixtures-report
+# Resolve the same program, including a cold Cargo fallback, without reading any save.
+fixtures-loader: $(LIGHT_PREREQ)
+	@export AOE_JUDGE_GAME=1; $(LIGHT_GATE) check-fixtures --help >/dev/null
+
 # check-fixtures fails on a fixture that does not load; the ship's report form only warns.
 # The loaders are the game's, so an older judge with the same rules does not do (AOE_JUDGE_GAME).
 check-fixtures check-fixtures-report: $(LIGHT_PREREQ)
