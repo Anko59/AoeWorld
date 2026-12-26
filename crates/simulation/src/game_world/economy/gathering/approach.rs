@@ -219,32 +219,44 @@ impl GameWorld {
         target: TileCoord,
         accepts_contact: impl Fn(TileCoord) -> bool,
     ) -> RegionReachability {
-        use RegionReachability::{Connected, Unknown, Unreachable};
         let Some(unit) = self.unit(id) else {
-            return Unreachable;
+            return RegionReachability::Unreachable;
         };
         if unit.kind.is_naval() {
-            return Connected;
+            return RegionReachability::Connected;
         }
-        let Some(bucket) = aoe_map::LandBucket::for_radius(unit.kind.collision_radius()) else {
-            return Unreachable;
-        };
         let from = self.route_origin(unit.kind, unit.position).tile_floor();
         if accepts_contact(from)
             && self.at_work_position(id, target)
             && self.interaction_static_clear(unit.kind, unit.position)
         {
-            return Connected;
+            return RegionReachability::Connected;
         }
         let points = self.static_work_positions(unit.kind, target);
+        let contacts = points.contact_tiles.iter().copied();
+        self.way_to_any(&unit, from, contacts.filter(|&tile| accepts_contact(tile)))
+    }
+
+    /// What one short search of the land says about the walk of a land unit
+    /// to any of `contacts`: the first proved way ends it.
+    pub(super) fn way_to_any(
+        &self,
+        unit: &crate::GameUnit,
+        from: TileCoord,
+        contacts: impl IntoIterator<Item = TileCoord>,
+    ) -> RegionReachability {
+        use RegionReachability::{Connected, Unknown, Unreachable};
+        let Some(bucket) = aoe_map::LandBucket::for_radius(unit.kind.collision_radius()) else {
+            return Unreachable;
+        };
         let mut way = Unreachable;
         // Contacts on one piece of ground share their answer.
         let mut asked = Vec::new();
-        for &tile in &points.contact_tiles {
+        for tile in contacts {
             let Some(ground) = self.land_ground(bucket, tile) else {
                 continue;
             };
-            if asked.contains(&ground) || !accepts_contact(tile) {
+            if asked.contains(&ground) {
                 continue;
             }
             match self.land_reachable_bounded(unit.player, bucket, from, tile) {

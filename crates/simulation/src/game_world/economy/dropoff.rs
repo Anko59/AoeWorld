@@ -2,7 +2,7 @@
 use crate::{BuildingKind, GameWorld};
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect};
 use aoe_map::ResourceKind;
-use std::sync::OnceLock;
+use std::{cmp::Reverse, collections::BinaryHeap, sync::OnceLock};
 
 #[cfg(test)]
 mod tests;
@@ -11,7 +11,8 @@ mod tests;
 /// `trip_dropoff` proved for a site, resource kind and kind of worker is kept
 /// until the player's drop-offs change (one built, finished, lost, taken or
 /// upgraded) and, for a fishing ship's, until any Dock or bridge changes the
-/// water. A ship's answer reads water regions, whose first read of a chunk
+/// water. A villager's also stands only while there is a way, asked at each
+/// read. A ship's answer reads water regions, whose first read of a chunk
 /// composes its terrain inside the tick. Not saved: a restored game asks
 /// again.
 #[derive(Debug, Default)]
@@ -175,6 +176,29 @@ impl GameWorld {
             .scores(self, from, scope)
             .min()
             .map(|(_, id)| id)
+    }
+
+    /// The drop-offs `nearest_land_dropoff` chooses from, nearest first. Only
+    /// as many are put in order as are read.
+    pub(super) fn land_dropoffs(
+        &self,
+        player: PlayerId,
+        from: TileCoord,
+        kind: ResourceKind,
+        allow_docks: bool,
+    ) -> impl Iterator<Item = EntityId> + use<> {
+        let scope = if allow_docks {
+            Scope::All
+        } else {
+            Scope::NoDocks
+        };
+        let mut waiting: BinaryHeap<_> = self
+            .dropoff_sites(player, kind)
+            .into_iter()
+            .flat_map(|sites| sites.scores(self, from, scope))
+            .map(Reverse)
+            .collect();
+        std::iter::from_fn(move || waiting.pop().map(|Reverse((_, id))| id))
     }
 
     /// Every completed building of `player` that accepts `kind`, nearest first

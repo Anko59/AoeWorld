@@ -131,6 +131,9 @@ pub struct RouteMetrics {
     pub(crate) posted_transfers: u64,
     pub(crate) awaiting_post: u64,
     pub(crate) departure_delay: u64,
+    /// Choices of an unwatched villager's drop-off where the nearest has no
+    /// short way to it.
+    pub(crate) trip_dropoffs_passed: u64,
     pub(crate) shared_prospects: u64,
     pub(crate) deferred_castle_zones: u64,
     pub(crate) castle_watches: u64,
