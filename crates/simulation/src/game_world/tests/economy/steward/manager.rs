@@ -4,7 +4,6 @@ mod growth;
 mod safety;
 mod siege;
 mod strays;
-mod town_map;
 
 /// Villager training is off by default; tests that expect it switch it on.
 pub(super) fn training_on(w: &mut GameWorld, steward: EntityId) {

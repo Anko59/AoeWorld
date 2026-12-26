@@ -128,6 +128,7 @@ impl GameWorld {
         }
     }
     pub(in crate::game_world::combat) fn advance_healing(&mut self, changed: &mut Vec<EntityId>) {
+        let _span = self.part_span("combat_healing");
         // 2.5 HP/s at the standard 20 Hz, rounded to a tick for slower demo clocks.
         let period = (u64::from(self.config.tick_hz) * 2).div_ceil(5).max(1);
         if !self.tick.0.is_multiple_of(period) {

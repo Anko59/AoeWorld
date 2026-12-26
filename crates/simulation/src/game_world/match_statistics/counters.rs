@@ -189,6 +189,7 @@ impl GameWorld {
         counters.insert("job_misses".to_owned(), routes.job_misses);
         counters.insert("stray_searches".to_owned(), routes.stray_searches);
         counters.insert("stray_misses".to_owned(), routes.stray_misses);
+        counters.insert("stray_tiles".to_owned(), routes.stray_tiles);
         counters.insert("town_maps".to_owned(), routes.town_maps);
         counters.insert("tree_hires".to_owned(), routes.tree_hires);
         counters.insert("wood_surveys".to_owned(), routes.wood_surveys);
