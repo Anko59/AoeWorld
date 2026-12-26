@@ -247,3 +247,10 @@ fn tile_chunk(tile: TileCoord) -> ChunkCoord {
         y: tile.y.div_euclid(SPATIAL_CHUNK_TILES),
     }
 }
+
+impl ChunkPresence {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        use crate::game_world::changes::memory::{hash, vector};
+        hash(&self.chunks) + self.chunks.values().map(vector).sum::<usize>() + vector(&self.totals)
+    }
+}

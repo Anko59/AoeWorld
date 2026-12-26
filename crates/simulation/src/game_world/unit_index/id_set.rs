@@ -14,6 +14,11 @@ pub(crate) struct IdSet {
 }
 
 impl IdSet {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        crate::game_world::changes::memory::vector(&self.words)
+            + crate::game_world::changes::memory::vector(&self.summary)
+    }
+
     pub(crate) fn len(&self) -> usize {
         self.len
     }

@@ -7,7 +7,9 @@ use std::collections::HashMap;
 use std::hash::BuildHasherDefault;
 use std::ops::Deref;
 
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(
+    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, serde::Serialize, serde::Deserialize,
+)]
 pub(crate) enum WorkTarget {
     Node(u64),
     Farm(EntityId),
@@ -442,7 +444,7 @@ impl GameWorld {
         if self.economy.stewards.automatic {
             let why = if !expedition && !self.managed_target_allowed(id, position(node.tile)?) {
                 Some(Refusal::Outside)
-            } else if !self.walking_resource_reachable(id, node.tile) {
+            } else if self.walking_resource_refused(id, node.tile) {
                 Some(Refusal::Unreachable)
             } else if self.office_danger_at(player, node.tile) {
                 Some(Refusal::Danger)
@@ -462,5 +464,16 @@ impl GameWorld {
         }
         self.economy.builders.remove(&id);
         Ok(())
+    }
+}
+
+impl Gatherers {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        use crate::game_world::changes::memory::hash;
+        self.tasks.storage_bytes()
+            + hash(&self.members)
+            + hash(&self.targets)
+            + self.dozes.storage_bytes()
+            + self.parked.storage_bytes()
     }
 }

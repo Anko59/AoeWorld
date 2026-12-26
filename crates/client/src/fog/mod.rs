@@ -5,6 +5,7 @@ use aoe_protocol::{FogDelta, FogState};
 #[derive(Default)]
 pub struct Fog {
     state: Option<FogState>,
+    version: u64,
 }
 
 impl Fog {
@@ -22,14 +23,18 @@ impl Fog {
             old.disabled != state.disabled || old.region != state.region || old.tiles != state.tiles
         });
         self.state = Some(state);
+        self.version += u64::from(changed);
         changed
     }
     /// Lays the server's changes over the held view. False, with the view as
     /// it was, when the view they were made for is not the one held.
     pub fn apply_delta(&mut self, delta: &FogDelta) -> bool {
-        self.state
+        let applied = self
+            .state
             .as_mut()
-            .is_some_and(|state| state.apply(delta).is_ok())
+            .is_some_and(|state| state.apply(delta).is_ok());
+        self.version += u64::from(applied && delta.changes_tiles());
+        applied
     }
     /// The held view, whole.
     pub fn view(&self) -> Option<&FogState> {
@@ -37,6 +42,11 @@ impl Fog {
     }
     pub fn clear(&mut self) {
         self.state = None;
+        self.version += 1;
+    }
+    /// Another number whenever `brightness` may give another light.
+    pub fn version(&self) -> u64 {
+        self.version
     }
     pub fn disabled(&self) -> bool {
         self.state.as_ref().is_some_and(|s| s.disabled)

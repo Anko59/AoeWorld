@@ -118,13 +118,16 @@ impl GameWorld {
                 }
                 step.planned = true;
                 let start = path::distance(at, goal);
-                while route
-                    .back()
-                    .is_none_or(|&end| path::distance(end, goal) >= start)
-                {
-                    let budget = self
-                        .fast_route_allowance()
-                        .saturating_sub(planner.work() - planner.road_work());
+                // A paid leg can span more than one emitted segment.
+                // Drain the rest before dropping this private planner.
+                // Once closer, never start another search on this turn.
+                let mut closer = false;
+                while !closer || planner.has_route_continuation() {
+                    let budget = if closer {
+                        0
+                    } else {
+                        self.fast_route_allowance().saturating_sub(step.walk_work)
+                    };
                     let leg = self.poll_world_route_planner(
                         &mut planner,
                         budget,
@@ -134,6 +137,7 @@ impl GameWorld {
                     );
                     step.limited = planner.scout_limited();
                     step.work = planner.work();
+                    step.walk_work = step.work.saturating_sub(planner.road_work());
                     let aoe_map::RoutePlannerPoll::Path(path) = leg else {
                         if !route.is_empty() {
                             break;
@@ -154,6 +158,9 @@ impl GameWorld {
                             .skip(1)
                             .filter_map(|t| WorldPosition::from_tile_center(t).ok()),
                     );
+                    closer |= route
+                        .back()
+                        .is_some_and(|&end| path::distance(end, goal) < start);
                 }
             }
             let mut blocked = false;

@@ -342,7 +342,7 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                     .changes
                     .iter()
                     .filter(|c| c.remaining == 0)
-                    .flat_map(|c| [f64::from(c.id as u32), f64::from((c.id >> 32) as u32)])
+                    .flat_map(|c| [c.id as u32, (c.id >> 32) as u32])
                     .collect();
                 if client.resources.apply_at(state, super::now()) {
                     super::strategic::strategic_depleted(&retired, begin, complete);

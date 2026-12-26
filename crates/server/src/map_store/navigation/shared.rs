@@ -110,6 +110,13 @@ impl SnapshotCache {
         }
     }
 
+    fn live(&self) -> Vec<Arc<NavigationSnapshot>> {
+        self.entries
+            .values()
+            .filter_map(|entry| entry.data.upgrade())
+            .collect()
+    }
+
     fn usage(&self) -> Usage {
         let mut usage = Usage {
             retained_bytes: self.bytes,
@@ -148,6 +155,24 @@ pub(crate) fn usage() -> Usage {
         .lock()
         .unwrap_or_else(|error| error.into_inner())
         .usage()
+}
+
+/// Count backing allocations once, including a world whose key was evicted.
+/// The store charges mapped file lengths, which are not heap allocations.
+/// Do any expensive walks of owned chunks outside the store lock.
+pub(crate) fn heap_bytes(current: Option<Arc<NavigationSnapshot>>) -> usize {
+    let live = CACHE.lock().unwrap_or_else(|e| e.into_inner()).live();
+    unique_bytes(live, current)
+}
+
+fn unique_bytes(
+    mut live: Vec<Arc<NavigationSnapshot>>,
+    current: Option<Arc<NavigationSnapshot>>,
+) -> usize {
+    live.extend(current);
+    live.sort_unstable_by_key(Arc::as_ptr);
+    live.dedup_by(|a, b| Arc::ptr_eq(a, b));
+    live.iter().map(|s| s.heap_bytes()).sum()
 }
 
 #[cfg(test)]

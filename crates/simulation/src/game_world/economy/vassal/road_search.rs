@@ -30,13 +30,21 @@ struct Tile {
     expanded_cost: u32,
 }
 
+/// A weighted survey already commits to the first arrival from any
+/// direction. Its heap never contains a superseded offer, so all it
+/// needs per tile is a parent (none at a start) and the bridge flag.
+enum Paths {
+    First(Lookup<TileCoord, Option<(State, bool)>>),
+    ByHeading(Lookup<TileCoord, Tile>),
+}
+
 pub(super) struct Search {
     pub(super) node: TileRect,
     tier: u8,
     aim: Option<TileCoord>,
     aim_weight: u32,
     heap: BinaryHeap<Priority>,
-    best: Lookup<TileCoord, Tile>,
+    paths: Paths,
     poll_start: usize,
     settled: usize,
     phase: u8,
@@ -53,21 +61,21 @@ pub(super) struct Search {
 impl Search {
     pub(super) fn new(view: &View<'_>, starts: &[TileCoord], node: TileRect, tier: u8) -> Self {
         let aim = starts.first().and_then(|&s| nearest_goal(&view.goals, s));
+        let weighted = !view.w.vision.human_seats.is_empty()
+            && !view.w.vision.human_seats.contains(&view.player);
         let mut search = Self {
             node,
             tier,
             aim,
             // A Vassal can build a good road without proving a cheapest
             // route. Bias AI surveys towards the standing network.
-            aim_weight: if !view.w.vision.human_seats.is_empty()
-                && !view.w.vision.human_seats.contains(&view.player)
-            {
-                8
+            aim_weight: if weighted { 8 } else { 1 },
+            paths: if weighted {
+                Paths::First(Lookup::default())
             } else {
-                1
+                Paths::ByHeading(Lookup::default())
             },
             heap: BinaryHeap::new(),
-            best: Lookup::default(),
             poll_start: 0,
             settled: 0,
             phase: 0,
@@ -94,7 +102,14 @@ impl Search {
             .filter(|t| view.walkable(**t) && !view.dead.contains(*t))
         {
             search.record((t, 4), 0, None);
-            search.best.entry(t).or_default();
+            match &mut search.paths {
+                Paths::First(paths) => {
+                    paths.insert(t, None);
+                }
+                Paths::ByHeading(paths) => {
+                    paths.entry(t).or_default();
+                }
+            }
             search.heap.push(Reverse((search.h(t), 0, t.y, t.x, 4)));
         }
         // Try straight runs toward the nearest join first. Leave the
@@ -117,19 +132,26 @@ impl Search {
     }
 
     fn relax(&mut self, (to, d): State, total: u32, parent: State, bridge: bool) {
-        if self.aim_weight > 1 && self.best.contains_key(&to) {
-            return;
+        match &mut self.paths {
+            Paths::First(paths) => {
+                let std::collections::hash_map::Entry::Vacant(slot) = paths.entry(to) else {
+                    return;
+                };
+                slot.insert(Some((parent, bridge)));
+            }
+            Paths::ByHeading(paths) => {
+                let previous = &mut paths.entry(to).or_default().arrivals[usize::from(d)];
+                if previous.is_some_and(|arrival| arrival.cost <= total) {
+                    return;
+                }
+                *previous = Some(Arrival {
+                    cost: total,
+                    from: parent.0,
+                    heading: parent.1,
+                    bridge,
+                });
+            }
         }
-        let previous = &mut self.best.entry(to).or_default().arrivals[usize::from(d)];
-        if previous.is_some_and(|arrival| arrival.cost <= total) {
-            return;
-        }
-        *previous = Some(Arrival {
-            cost: total,
-            from: parent.0,
-            heading: parent.1,
-            bridge,
-        });
         self.record((to, d), total, Some((parent, bridge)));
         self.heap
             .push(Reverse((total + self.h(to), total, to.y, to.x, d)));
@@ -189,9 +211,14 @@ impl Search {
             1 => {
                 let at = self.at?;
                 if at.1 != 4 {
-                    let arrival = self.best[&at.0].arrivals[usize::from(at.1)]?;
-                    let prev = (arrival.from, arrival.heading);
-                    if arrival.bridge {
+                    let (prev, bridge) = match &self.paths {
+                        Paths::First(paths) => paths[&at.0]?,
+                        Paths::ByHeading(paths) => {
+                            let arrival = paths[&at.0].arrivals[usize::from(at.1)]?;
+                            ((arrival.from, arrival.heading), arrival.bridge)
+                        }
+                    };
+                    if bridge {
                         self.spans.push((prev.0, at.0));
                         self.banks.extend([prev.0, at.0]);
                     }
@@ -276,17 +303,28 @@ impl Search {
             // Everything this search reached is cut off from the network
             // (asia-10: such floods were 78% of all road-search work, each
             // repeated for every endpoint in the same pocket).
-            view.dead.extend(self.best.keys().copied());
+            match &self.paths {
+                Paths::First(paths) => view.dead.extend(paths.keys().copied()),
+                Paths::ByHeading(paths) => view.dead.extend(paths.keys().copied()),
+            }
             return Some(false);
         };
         self.fold_state(2, (TileCoord::new(x, y), heading), u64::from(cost));
         let tile = TileCoord::new(x, y);
         let here = (tile, heading);
-        let record = self.best.get_mut(&tile)?;
-        if heading != 4 && record.arrivals[usize::from(heading)]?.cost < cost {
-            return None;
-        }
-        let seen = record.expanded_at > self.poll_start;
+        let record = match &mut self.paths {
+            Paths::First(_) => None,
+            Paths::ByHeading(paths) => {
+                let record = paths.get_mut(&tile)?;
+                if heading != 4 && record.arrivals[usize::from(heading)]?.cost < cost {
+                    return None;
+                }
+                Some(record)
+            }
+        };
+        let seen = record
+            .as_ref()
+            .is_some_and(|r| r.expanded_at > self.poll_start);
         if !seen && view.goals.contains(&tile) {
             if !view.rooted {
                 view.goals.clear();
@@ -306,14 +344,17 @@ impl Search {
         // no turn penalty and every open edge at most TURN above its cost.
         // Only going straight can beat those offers. Keep every pop, fold
         // and settled count so both cadence and strict ties stay identical.
-        let straight_only = seen && heading != 4 && record.expanded_cost <= cost;
-        if straight_only {
-            if cost - record.expanded_cost >= TURN {
-                return None;
+        let mut straight_only = false;
+        if let Some(record) = record {
+            straight_only = seen && heading != 4 && record.expanded_cost <= cost;
+            if straight_only {
+                if cost - record.expanded_cost >= TURN {
+                    return None;
+                }
+            } else {
+                record.expanded_at = self.settled;
+                record.expanded_cost = cost;
             }
-        } else {
-            record.expanded_at = self.settled;
-            record.expanded_cost = cost;
         }
         if !straight_only && let Some(&(other, len)) = view.fixed.get(&tile) {
             let d = match ((other.x - tile.x).signum(), (other.y - tile.y).signum()) {
@@ -340,7 +381,7 @@ impl Search {
                 (next, 1, false)
             } else if matches!(view.w.terrain(), crate::Terrain::Map { .. })
                 && !view.avoid.contains(&next)
-                && view.w.building_at_for(view.player, next).is_none()
+                && view.building_at(next).is_none()
                 && !view.passable(next)
             {
                 // Water (or other barrier) ahead: look for the far bank.
@@ -351,9 +392,7 @@ impl Search {
                     .find_map(|(k, m)| {
                         if view.free(m) {
                             Some((k, m))
-                        } else if view.passable(m)
-                            || view.w.building_at_for(view.player, m).is_some()
-                        {
+                        } else if view.passable(m) || view.building_at(m).is_some() {
                             Some((0, m))
                         } else {
                             None

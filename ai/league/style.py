@@ -6,6 +6,8 @@ import math
 import random
 import statistics
 
+from . import rating
+
 ARMY = {
     "infantry": "Militia ManAtArms LongSwordsman TwoHandedSwordsman Champion Spearman Pikeman Halberdier Eagle",
     "archers": "Archer Crossbow Arbalest Skirmisher CavalryArcher HandCannoneer Slinger",
@@ -28,7 +30,7 @@ COUNTED = "Villager Farm TownCenter Castle Market Dock Monastery".split()
 MANAGERS = "Admiral Steward Vassal Governor General Captain Abbot Ranger Marshal Chancellor Merchant".split()
 TRAINERS = "Barracks ArcheryRange Stable SiegeWorkshop Dock Monastery Castle".split()
 WALLS = ("Wall", "Tower", "Gate", "Outpost")
-CIVILIAN = {"Villager", "Scout", "FishingShip", "TransportShip", "TradeCart", "TradeCog", "Pioneer"}
+CIVILIAN = {"Villager", "Engineer", "Scout", "FishingShip", "TransportShip", "TradeCart", "TradeCog", "Pioneer"}
 WINDOW = 45.0  # minutes that count: later ones say who won, not how an AI plays
 SMALL_GAME = 40.0  # minutes after which a late event counts as "not in this game"
 
@@ -200,29 +202,38 @@ SURE = 8  # games before an AI can be called a copy
 def keep(cards, ratings, size, spread=None, told=lambda one, other: False):
     """Which AIs live on: the best of each style, the strongest styles first.
 
-    Returns ({id}, {dropped id: the kept id of its style}). A near-copy of an older AI replaces it
-    only when it is clearly better: by more than the joint uncertainty of both ratings. `told` says of two ids whether
-    their play can be told apart (`apart`): then neither is a copy.
+    Returns ({id}, {dropped id: the kept id of its style}). A near-copy of an older AI replaces it only when it is
+    clearly better, by more than the joint uncertainty of both ratings, or as strong with clearly less thinking. Of two of
+    different levels of thinking time the lighter one stays, and ends the other unless that one is better: clearly better
+    when it is the newer one. `told` says of two ids whether their play can be told apart (`apart`): then neither is a copy.
     """
+
+    def better(one, other):
+        mine, theirs = ratings[one["id"]], ratings[other["id"]]
+        return mine[0] - theirs[0] > (mine[1] ** 2 + theirs[1] ** 2) ** 0.5
+
+    levels = list(rating.LEVELS)
     kept, dropped = [], {}
     order = sorted(cards, key=lambda c: (c["created"], c["id"]))
     for card in order:
-        near = [
+        alike = [
             k for k in kept
-            if min(k["style_games"], card["style_games"]) >= SURE and between(k, card, spread) < NEAR
-            and not told(k["id"], card["id"])
+            if min(k["style_games"], card["style_games"]) >= SURE and between(k, card, spread) < NEAR and not told(k["id"], card["id"])
         ]
-        if not near:
-            kept.append(card)
+        weight = levels.index(card.get("weight", "light"))
+        if lighter := [k for k in alike if levels.index(k.get("weight", "light")) < weight and not better(card, k)]:
+            dropped[card["id"]] = max(lighter, key=lambda k: ratings[k["id"]][0])["id"]
             continue
-        rival = max(near, key=lambda k: ratings[k["id"]][0])
-        mine, theirs = ratings[card["id"]], ratings[rival["id"]]
-        if mine[0] - theirs[0] > (mine[1] ** 2 + theirs[1] ** 2) ** 0.5:
-            kept.remove(rival)
-            kept.append(card)
-            dropped[rival["id"]] = card["id"]
-        else:
-            dropped[card["id"]] = rival["id"]
+        mine, beaten = ratings[card["id"]], []
+        if near := [k for k in alike if levels.index(k.get("weight", "light")) == weight]:
+            rival = max(near, key=lambda k: ratings[k["id"]][0])
+            if not better(card, rival) and not (mine[0] >= ratings[rival["id"]][0] and rating.lighter(card, rival)):
+                dropped[card["id"]] = rival["id"]
+                continue
+            beaten = [rival]
+        beaten += [k for k in alike if levels.index(k.get("weight", "light")) > weight and mine[0] >= ratings[k["id"]][0]]
+        kept = [k for k in kept if k not in beaten] + [card]
+        dropped |= {k["id"]: card["id"] for k in beaten}
     # With what is still unknown on its side: a new AI is not dropped before it had its games.
     kept.sort(key=lambda c: -sum(ratings[c["id"]]))
     return {card["id"] for card in kept[:size]}, dropped

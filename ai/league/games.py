@@ -23,8 +23,10 @@ STAGES = {
     "ffa50": {"memory": 3000, "seats": 50, "minutes": 150, "wall": 18000},
 }
 HEIGHTS = 0.1  # of a map's tiles must lie higher or lower than the most common level; without heights hills decide nothing
+LIVED = 0.5  # of what a realm held on average over a game counts, where it holds less at the end
 LEAST_REALMS, ENDS = 8, 12  # that must be left at the end of a game for others to go on from it; how many ends are kept of a size
 LARGE = 50  # realms: such a game takes over an hour
+STOPS_MB, GOES_ON_MB = 4000, 5000  # of free memory: with less it stands still, and from so much on it starts or goes on
 PRACTICE = [stage for stage in STAGES if stage != "ffa50"]  # what an author may play: one of fifty takes too long
 FINAL_MINUTES = 150  # a final runs longer: it proves who is stronger, the ranking only sorts
 PATIENCE = 6 if store.ALONE else 1  # times the wall limit: a container on an old Mac took over ten times as long as the league's machine
@@ -48,7 +50,7 @@ def sandbox(program, *arguments):
 
 
 def seat(card):
-    """The seat entry of a candidate: its own program, or today's AI."""
+    """The seat entry of a candidate: its own program, or the old AI."""
     home = Path(card.get("home", store.CANDIDATES / card["id"]))
     if (home / "bot").exists():
         command = sandbox(home / "bot")
@@ -152,7 +154,7 @@ class Game:
         environment["XDG_RUNTIME_DIR"] = f"/run/user/{os.getuid()}"
         self.memory, self.frozen = 0, None
         self.process = subprocess.Popen(
-            capped(self.scope, stage["memory"]) + command, stdout=self.log, stderr=self.log, env=environment, start_new_session=True
+            capped(self.scope, spec["arena"].get("memory", stage["memory"])) + command, stdout=self.log, stderr=self.log, env=environment, start_new_session=True
         )
 
     def done(self):
@@ -224,6 +226,12 @@ def cheapest(entries):
     return min(entries, key=lambda entry: order(entry[0]))
 
 
+def waits(game, free):
+    """Whether a game of the largest size has to stand still for want of memory: it grows for hours, so it stops well before
+    the machine's guard ends anything (at 2.5 GB), and goes on only when there is plenty again."""
+    return STAGES[game.spec["stage"]]["seats"] >= LARGE and free < (GOES_ON_MB if game.frozen else STOPS_MB)
+
+
 def heights(relief):
     """The share of the tiles that do not lie on the most common level, the sea's or a plateau's."""
     return 1 - max(relief.values()) / sum(relief.values()) if relief else 0.0
@@ -270,7 +278,7 @@ def relief(arena):
     out.unlink(missing_ok=True)
     command = [str(store.ENGINE / "aoe-harness"), "ai-games", "--games", "1", "--seats", "2", "--ticks", str(60 * TICK_HZ), "--workers", "1", "--source-package",
                str(store.MAPS / f"{arena['package']}.json"), "--cut", ",".join(map(str, arena["cut"])), "--out", str(out)]
-    subprocess.run(capped("league-map.scope", STAGES["ffa20"]["memory"]) + command, capture_output=True, timeout=600)
+    subprocess.run(capped("league-map.scope", arena.get("memory", STAGES["ffa20"]["memory"])) + command, capture_output=True, timeout=600)
     return store.read(out, {}).get("cut", {}).get("relief", {})  # a map on which no game starts has none
 
 
@@ -316,20 +324,25 @@ def keep_end(spec, line, folder):
             (home / old).with_suffix(".json").unlink()
 
 
-def places(line):
-    """1 is best, equal means tied. Whoever lasts longer is ahead; a program that failed is out
-    from the moment it failed; the realms still standing at the time limit share the place."""
-    result, count = line["result"], line["seats"]
+def fallen(line):
+    """{seat: the tick at which it was out}: conquered, or its program failed."""
     out = {}
     # A game that goes on from another has only the realms that were left there: a player is not its seat.
     seat_of = {seat["player"]: i for i, seat in enumerate(line["programs"]["seats"])}
-    for fall in result["elimination_order"]:
+    for fall in line["result"]["elimination_order"]:
         out[seat_of[fall["player"]]] = fall["tick"]
     for index, seat_report in enumerate(line["programs"]["seats"]):
         if "forfeit" in seat_report:
             tick = seat_report["forfeit"][0]
             out[index] = min(out.get(index, tick), tick)
-    winners = {seat_of[player] for player in result["winners"]}
+    return out
+
+
+def places(line):
+    """1 is best, equal means tied. Whoever lasts longer is ahead; a program that failed is out
+    from the moment it failed; the realms still standing at the time limit share the place."""
+    result, count, out = line["result"], line["seats"], fallen(line)
+    winners = {i for i, seat in enumerate(line["programs"]["seats"]) if seat["player"] in result["winners"]}
     lasted = [float("inf") if i not in out else out[i] for i in range(count)]
     if winners:
         lasted = [
@@ -345,15 +358,17 @@ def strength(seat):
 
 
 def fitness(line):
-    """How well each realm did, 0 to 1. Who conquers all the others has 1 and they have 0. A game that stopped
-    before that is judged by who would win it: the square root of a realm's share of the strength of all, 0
-    for one that is out or whose program failed. Every place in between follows: it takes from the others to grow."""
-    ranks = places(line)
+    """How well each realm did, 0 to 1. Who conquers all the others has 1. Any other has the larger of two: what it holds at
+    the end, the square root of its share of the strength of all, 0 once it is out; and `LIVED` of that root's average over the
+    whole game. So a realm that fell counts by how strong it was and how long, and falling never pays."""
+    out, ranks, roots = fallen(line), places(line), []
+    for row in line["result"]["series"]:
+        held = [0.0 if row["tick"] >= out.get(i, math.inf) else strength(seat) for i, seat in enumerate(row["seats"])]
+        roots.append([math.sqrt(h / (sum(held) or 1)) for h in held])
+    lived = [LIVED * sum(row[i] for row in roots) / len(roots) for i in range(line["seats"])]
     if line["result"]["winners"] or ranks.count(1) == 1:
-        return [float(place == 1) for place in ranks]
-    last = line["result"]["series"][-1]["seats"]
-    held = [strength(seat) if place == 1 else 0.0 for seat, place in zip(last, ranks)]
-    return [round(math.sqrt(h / (sum(held) or 1)), 4) for h in held]
+        return [1.0 if place == 1 else round(own, 4) for place, own in zip(ranks, lived)]
+    return [round(max(end, own), 4) for end, own in zip(roots[-1], lived)]
 
 
 def summary(spec, line, wall, began):
@@ -380,10 +395,12 @@ def summary(spec, line, wall, began):
         "turn": spec.get("turn"),
         "places": places(line),
         "fitness": fitness(line),
+        **({"counts": spec["counts"]} if "counts" in spec else {}),  # a practice game that does
         "ended": "won" if standing == 1 else "time_limit",
         "game_minutes": round(result["ended_at_tick"] / TICK_HZ / 60 - begun, 1),
         "from_minute": begun,  # 0: from scratch
         **({"players": [seat["player"] for seat in programs["seats"]]} if begun else {}),
+        "wide": bool(spec["arena"].get("wide")),
         "planned": spec.get("minutes"),
         "wall_seconds": wall,
         "began_at": began,

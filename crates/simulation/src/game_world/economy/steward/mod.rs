@@ -19,6 +19,7 @@ mod snapshot;
 mod status;
 mod territory;
 mod watchdog;
+pub(crate) use manager::IdleClock;
 pub(crate) use rules::ERRANDS;
 use rules::Errand;
 pub use rules::{STEWARD_RULES, STEWARD_SPANS, StewardRules, StewardSettings, StewardWork};
@@ -81,6 +82,14 @@ pub(crate) struct Home {
     pub(crate) realm_office: bool,
 }
 impl Home {
+    pub(super) fn holds_job(&self, worker: EntityId) -> bool {
+        self.held_jobs.contains_key(&worker)
+    }
+
+    pub(super) fn has_no_work_for(&self, worker: EntityId) -> bool {
+        self.unemployed.contains_key(&worker)
+    }
+
     /// The owner's villager cap for this Steward, never above the storage bound; an AI realm's
     /// office has none.
     pub(crate) fn cap(&self) -> usize {
@@ -116,7 +125,7 @@ impl Home {
 pub(crate) struct Manager {
     pub(crate) active: IdTree,
     /// Active domains per player with their centres; derived from `active`.
-    pub(super) by_player: BTreeMap<PlayerId, IdMap<WorldPosition>>,
+    pub(super) by_player: BTreeMap<PlayerId, BTreeMap<EntityId, WorldPosition>>,
     /// Every home per player, seated or not; derived from `steward_homes`.
     pub(super) homes: BTreeMap<PlayerId, IdList>,
     pub(crate) controlled: crate::game_world::changes::Reports<(EntityId, ResourceKind)>,
@@ -143,9 +152,6 @@ pub(crate) struct Manager {
     /// Transient within one domain's visit, like `ordering`.
     pub(super) visiting: Option<(EntityId, PlayerId)>,
     pub(super) work: StewardWork,
-    /// The towns by the cells of the map they may reach, until one appears,
-    /// moves or goes. Derived: never saved or hashed.
-    pub(super) town_cells: Option<manager::DomainCells>,
     /// Each tracked unit's domain (if any) and the tile it was placed from.
     pub(super) member_of: IdMap<(Option<EntityId>, aoe_core::TileCoord)>,
     /// The buildings domains sweep, by player and cell; derived, not saved.
@@ -164,7 +170,6 @@ impl GameWorld {
             .entry(player)
             .or_default()
             .insert(id);
-        self.economy.stewards.town_cells = None;
         self.economy.steward_homes.insert(
             id,
             Home {
@@ -280,10 +285,7 @@ impl GameWorld {
                 h.restart_sweeps();
             }
             h.town_center = town_center;
-            if let Some(center) = center
-                && h.center != center
-            {
-                self.economy.stewards.town_cells = None;
+            if let Some(center) = center {
                 h.center = center;
             }
         }
@@ -382,7 +384,6 @@ impl GameWorld {
     pub(crate) fn forget_steward(&mut self, id: EntityId) {
         self.forget_steward_worker(id);
         self.set_steward_town_center(id, None);
-        self.economy.stewards.town_cells = None;
         if let Some(home) = self.economy.steward_homes.remove(&id)
             && let Some(own) = self.economy.stewards.homes.get_mut(&home.player)
         {
@@ -396,7 +397,7 @@ impl GameWorld {
     pub(crate) fn steward_found_no_work(&self, worker: EntityId) -> bool {
         self.steward_controller(worker)
             .and_then(|id| self.economy.steward_homes.get(&id))
-            .is_some_and(|home| home.unemployed.contains_key(&worker))
+            .is_some_and(|home| home.has_no_work_for(worker))
     }
     /// Whether no Steward has this villager, or its own has no work for it.
     /// A cheap first question: it is true of everybody `steward_claims` leaves
@@ -407,11 +408,44 @@ impl GameWorld {
             self.economy
                 .steward_homes
                 .get(steward)
-                .is_some_and(|home| home.unemployed.contains_key(&worker))
+                .is_some_and(|home| home.has_no_work_for(worker))
         })
     }
 
     pub fn steward_work(&self) -> StewardWork {
         self.economy.stewards.work
+    }
+}
+
+impl Home {
+    /// Walking fields are shared with the zone cache, which counts them once.
+    pub(crate) fn storage_bytes(&self) -> usize {
+        use crate::game_world::changes::memory::{tree, vector};
+        vector(&self.rivals)
+            + (self.workers.len() + self.members.len()) * size_of::<EntityId>()
+            + tree(&self.unemployed)
+            + tree(&self.assigned_at)
+            + tree(&self.repair_sites)
+            + tree(&self.held_jobs)
+            + tree(&self.stalls)
+            + self.resources.storage_bytes()
+            + self.regions.as_ref().map_or(0, |r| r.storage_bytes())
+            + self.owned.storage_bytes()
+    }
+}
+
+impl Manager {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        use crate::game_world::changes::memory::tree;
+        self.active.storage_bytes()
+            + tree(&self.by_player)
+            + self.by_player.values().map(tree).sum::<usize>()
+            + self.controlled.storage_bytes()
+            + self.refusal_owners.storage_bytes()
+            + self.manual.storage_bytes()
+            + self.office_transfers.storage_bytes()
+            + self.relocated.storage_bytes()
+            + self.member_of.storage_bytes()
+            + self.sites.storage_bytes()
     }
 }

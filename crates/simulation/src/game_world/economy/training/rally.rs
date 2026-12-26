@@ -122,12 +122,15 @@ impl GameWorld {
             RallyTarget::Animal(animal) if unit.kind == UnitKind::Villager => {
                 self.hunt_at_rally(id, animal, rally)
             }
-            RallyTarget::Building(target) if unit.kind == UnitKind::Villager => {
+            RallyTarget::Building(target) if unit.kind.builds() => {
                 match self.building(target).filter(|b| b.player == unit.player) {
                     Some(b) if !b.is_complete() => {
                         self.issue_construct(unit.player, &[id], target).is_ok()
                     }
-                    Some(b) if b.kind == super::super::BuildingKind::Farm => {
+                    Some(b)
+                        if b.kind == super::super::BuildingKind::Farm
+                            && unit.kind == UnitKind::Villager =>
+                    {
                         self.issue_farm(unit.player, id, target).is_ok()
                     }
                     _ => false,
@@ -150,6 +153,8 @@ impl GameWorld {
             if let Some(&index) = self.lookup.get(&id) {
                 self.units[index].state.task = crate::UnitTask::Moving;
             }
+            // It may stand on the spot already.
+            self.rest_if_order_gone(id);
             return;
         }
         let destination = match rally.target {
@@ -220,11 +225,12 @@ impl GameWorld {
             self.nearest_resource_matching(old.tile, old.kind, radius, Some(old.id), |node| {
                 node.object == old.object
                     && !self.tree_is_crowded(node, None)
-                    && self.walking_resource_reachable(id, node.tile)
+                    && self.walking_resource_in_place_of(id, old.tile, node.tile)
             })
             .or_else(|| {
                 self.nearest_resource_matching(old.tile, old.kind, radius, Some(old.id), |node| {
-                    node.object == old.object && self.walking_resource_reachable(id, node.tile)
+                    node.object == old.object
+                        && self.walking_resource_in_place_of(id, old.tile, node.tile)
                 })
             })
         };

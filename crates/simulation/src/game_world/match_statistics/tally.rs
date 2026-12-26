@@ -13,16 +13,17 @@ pub(crate) struct UnitTally {
     /// Damage dealt and taken, in quarters of a hit point.
     pub(crate) dealt: u64,
     pub(crate) taken: u64,
-    /// Units killed, by victim kind code (`UnitKind as u16`).
-    pub(crate) kills: BTreeMap<u16, u32>,
+    /// Units killed, by victim kind.
+    pub(crate) kills: BTreeMap<UnitKind, u32>,
 }
 
-/// The name a selection reports for a victim kind code.
-pub(super) fn unit_kind_name(code: u16) -> String {
-    UnitKind::ALL
-        .iter()
-        .find(|kind| **kind as u16 == code)
-        .map_or_else(|| code.to_string(), |kind| format!("{kind:?}"))
+/// The name a selection reports for a victim kind; an imported one is its code.
+pub(super) fn unit_kind_name(kind: UnitKind) -> String {
+    if kind.is_imported() {
+        (kind as u16).to_string()
+    } else {
+        format!("{kind:?}")
+    }
 }
 
 impl GameWorld {
@@ -57,7 +58,7 @@ impl GameWorld {
                 .entry(killer)
                 .or_default()
                 .kills
-                .entry(victim_kind as u16)
+                .entry(victim_kind)
                 .or_default() += 1;
         }
     }
@@ -119,7 +120,7 @@ mod tests {
         assert!(w.unit_tally(loser).is_none());
         let tally = w.unit_tally(winner).unwrap();
         assert!(tally.dealt > dealt);
-        assert_eq!(tally.kills.get(&(UnitKind::Militia as u16)), Some(&1));
+        assert_eq!(tally.kills.get(&UnitKind::Militia), Some(&1));
         let rows = w.selected_combat_records(own, &[winner]);
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].dealt_quarters, tally.dealt);

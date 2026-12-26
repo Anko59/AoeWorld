@@ -295,7 +295,12 @@ impl GameWorld {
             .filter(|id| !self.economy.builders.walking.contains(id))
             .copied()
             .collect::<Vec<_>>();
-        if workers.len() as u64 != count {
+        let hands: u64 = workers
+            .iter()
+            .filter_map(|&id| self.unit(id))
+            .map(|unit| unit.kind.building_hands())
+            .sum();
+        if hands != count {
             return;
         }
         let rate = count + 2;
@@ -391,5 +396,19 @@ impl GameWorld {
                     || !self.foundation_has_blocker(task.building));
             assert!(valid, "missed wake: builder {id:?} at tick {}", self.tick.0);
         }
+    }
+}
+
+impl ConstructionTimers {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        use crate::game_world::changes::memory::{hash, set};
+        self.clocks.storage_bytes()
+            + set(&self.due)
+            + hash(&self.tiles)
+            + self
+                .tiles
+                .values()
+                .map(IdList::storage_bytes)
+                .sum::<usize>()
     }
 }

@@ -1,6 +1,7 @@
 import { initThemeArt, isThemeRole } from '/interface/theme/art.js';
 import { frame, FRAME_SPECS, setFrameMode } from '/interface/panel-frame.js';
-import { portraitIds, trainingKinds, buildingKinds, techIds, isUnit } from '/interface/menu/catalog.js';
+import { installCursors } from '/interface/controls/cursors.js';
+import { portraitIds, trainingKinds, buildingKinds, techIds, techKinds, isUnit } from '/interface/menu/catalog.js';
 export { trainingKinds, techIds };
 let catalog = null;
 const pageImages = new Map(), sprites = new Map();
@@ -99,6 +100,8 @@ export function entityIcon(kind, tint) {
   if (!kind) return icon('units', -1, 'soldier');
   if (kind==='Bridge') return icon('commands','build','towncenter');
   if (kind === 'Road') return icon('commands', 'repair', 'build');
+  // The Engineer shares the villager's portrait; his trade tells them apart.
+  if (kind === 'Engineer') return icon('technologies', techIds[techKinds.indexOf('SiegeEngineers')], 'build');
   const symbol = kind === 'Villager' ? 'villager' : kind.includes('Ship') || kind.includes('Galley') ? 'ship'
     : isUnit(kind) ? 'soldier' : ['Sheep', 'Deer', 'Boar', 'Wolf'].includes(kind) ? 'animal' : 'towncenter';
   return icon('units', portraitIds[kind] ?? -1, symbol, -1, isUnit(kind) ? (tint ?? playerTint()) : '');
@@ -136,6 +139,7 @@ function paintBackground(id, art) {
 }
 export function initArt() {
   document.documentElement.dataset.interfaceArt='fallback';
+  installCursors();
   for (const node of document.querySelectorAll('#top-bar .counter>.icon, #top-bar .worker-count>.icon')) {
     const name=node.querySelector('use')?.getAttribute('href')?.split('#')[1];
     if (name) node.outerHTML=name==='villager' && !node.closest('.population')?entityIcon('Villager'):
@@ -157,7 +161,7 @@ export function initArt() {
     const themeArts = {};
     if (data.panels) { data.panels = {...data.panels}; for (const role of Object.keys(data.panels)) if (isThemeRole(role)) { themeArts[role] = data.panels[role]; delete data.panels[role]; } }
     for (const [pack, prefix, groups] of [
-      [overlay, 'buildings', ['units','technologies','commands','resources','panels']],
+      [overlay, 'buildings', ['units','technologies','commands','resources','panels','cursors']],
       [civilisations, 'civilisations', ['units']],
     ]) for (const group of groups) if (pack?.[group])
         data[group]={...data[group],...Object.fromEntries(
@@ -191,13 +195,7 @@ export function initArt() {
     artDone();
     const menu = await panelUrl('menu-background');
     if (menu) document.documentElement.style.setProperty('--ui-menu-image', `url('${menu}')`);
-    for (const [role, key] of [['attack','attack'],['build','build-cursor'],['garrison','garrison-cursor'],['relic-pickup','relic-pickup-cursor']]) {
-      const art = catalog.commands?.[key];
-      if (art?.width > 64 || art?.height > 64) continue;
-      const cursor = cropCanvas(art);
-      const fallback = role === 'relic-pickup' ? ', grab' : role === 'garrison' ? ', pointer' : '';
-      if (cursor) document.documentElement.style.setProperty(`--cursor-${role}`, `url('${cursor.toDataURL()}') 0 0${fallback}`);
-    }
+    installCursors(catalog.cursors ?? {}, cropCanvas);
     const style = document.documentElement.dataset.interfaceStyle ?? 'western';
     const hasTop = paintBackground('top-bar', catalog.panels?.[`${style}-top`]);
     // The three bottom panels are drawn at their native size; the frame

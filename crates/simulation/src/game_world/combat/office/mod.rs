@@ -74,6 +74,19 @@ pub(crate) struct Held {
 }
 
 impl Held {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        use crate::game_world::changes::memory::{tree, vector};
+        self.members.storage_bytes()
+            + self.no_clash.storage_bytes()
+            + tree(&self.places)
+            + tree(&self.battles)
+            + self
+                .battles
+                .values()
+                .map(|b| tree(&b.members) + vector(&b.places))
+                .sum::<usize>()
+    }
+
     pub(crate) fn holds(&self, id: EntityId) -> bool {
         !self.members.is_empty() && self.members.contains_key(&id)
     }
@@ -112,6 +125,7 @@ impl GameWorld {
     /// The held-battle step of the combat phase: dissolve what became
     /// watched, fold new unwatched engagements, resolve the rounds due.
     pub(crate) fn advance_held_battles(&mut self, changed: &mut Vec<EntityId>) {
+        let _span = self.part_span("combat_held");
         if self.vision.human_seats.is_empty() {
             let all: Vec<_> = self.combat.held.battles.keys().copied().collect();
             for battle in all {

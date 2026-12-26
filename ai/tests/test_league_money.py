@@ -133,6 +133,46 @@ def test_beside_a_game_server_league_games_freeze_and_go_on_later(monkeypatch):
     assert not one.frozen and dropped == [check, two]
 
 
+def test_a_game_of_fifty_stands_still_before_memory_gets_short(monkeypatch):
+    class Game:
+        def __init__(self, stage):
+            self.spec, self.frozen, self.played = {"id": stage, "purpose": "league", "stage": stage}, None, lambda: 60
+            self.freeze, self.thaw = lambda: setattr(self, "frozen", 1.0), lambda: setattr(self, "frozen", None)
+
+    room, dropped, free = service.Service.__new__(service.Service), [], [0]
+    big, small = Game("ffa50"), Game("ffa20")
+    room.games, room.drop, room.note = [(big, None), (small, None)], dropped.append, lambda text: None
+    room.guest, room.seen, room.looked = False, 0.0, 0.0
+    monkeypatch.setattr(service, "guest", lambda: False)
+    monkeypatch.setattr(service, "free_memory", lambda: free[0])
+    told = []
+    for free[0] in (4100, 3900, 4900, 5100):
+        room.width({"workers": 3, "beside": 2})
+        told.append(bool(big.frozen))
+    assert told == [False, True, True, False] and not small.frozen and not dropped
+    for free[0] in (3900, 2900):
+        room.width({"workers": 3, "beside": 2})
+    assert dropped == [small] and big.frozen, "hours of play go last"
+    room.gave_up = 0.0
+    room.width({"workers": 3, "beside": 2})
+    assert dropped == [small, big]
+
+
+def test_while_a_game_of_fifty_waits_for_memory_no_other_ranked_one_starts(monkeypatch):
+    room, asked = service.Service.__new__(service.Service), []
+    big = SimpleNamespace(spec={"id": "big", "purpose": "league", "stage": "ffa50"}, frozen=1.0)
+    room.games, room.builds, room.mutators, room.workers = [(big, None)], [], [], 3
+    room.league = SimpleNamespace(next_trial=lambda running: None, next_game=lambda running, big: asked.append(big))
+    monkeypatch.setattr(room, "basics", lambda: True)
+    monkeypatch.setattr(service.shutil, "disk_usage", lambda path: SimpleNamespace(free=1 << 50))
+    monkeypatch.setattr(service, "free_memory", lambda: 4900)
+    room.launch({"mutators": 0, "plays": 0, "kept": 2, "large": 1})
+    assert not asked and room.big, "and the page does not call such games off while there is one"
+    big.frozen = None
+    room.launch({"mutators": 0, "plays": 0, "kept": 2, "large": 1})
+    assert len(asked) == 1
+
+
 def test_a_pause_freezes_league_games_and_gives_them_up_only_for_memory(monkeypatch):
     class Work:
         def __init__(self, purpose, stage="ffa20", played=0):
@@ -154,8 +194,18 @@ def test_a_pause_freezes_league_games_and_gives_them_up_only_for_memory(monkeypa
     clock[0] += 60
     room.halt(keep=True)
     assert dropped[3:] == [one] and [game for game, _ in room.games] == [big], "one of fifty realms last, however young"
+    clock[0] += 60
+    room.halt(keep=True)
+    assert [game for game, _ in room.games] == [big], "it waits: thrown away in every pause, it would never end"
+    free[0] = 2900
+    room.halt(keep=True)
+    assert dropped[4:] == [big] and not room.games
+    clock[0], free[0], room.games = clock[0] + 60, 4000, [(one, None)]
+    room.halt(keep=True)
+    assert room.games, "the last one waits whatever its size: pauses in a row would leave no game finished"
+    room.games = [(big, None)]
     room.halt()
-    assert not room.games and dropped[4:] == [big], "a stop ends all"
+    assert not room.games and dropped[5:] == [big], "a stop ends all"
 
 
 def test_no_game_of_fifty_starts_while_it_would_not_reach_its_end(monkeypatch):
@@ -163,8 +213,9 @@ def test_no_game_of_fifty_starts_while_it_would_not_reach_its_end(monkeypatch):
     room.games, room.builds, room.mutators, room.workers = [], [], [], 1
     room.league = SimpleNamespace(next_trial=lambda running: None, next_game=lambda running, big: asked.append(big))
     monkeypatch.setattr(room, "basics", lambda: True)
-    monkeypatch.setattr(service, "free_memory", lambda: 9000)
     monkeypatch.setattr(service.shutil, "disk_usage", lambda path: SimpleNamespace(free=1 << 50))
-    for large in (1, 0):
-        room.launch({"mutators": 0, "large": large})
-    assert [bool(big) for big in asked] == [True, False]
+    for free, large in ((9000, 1), (4000, 1), (9000, 0)):
+        monkeypatch.setattr(service, "free_memory", lambda: free)
+        room.launch({"mutators": 0, "plays": 0, "kept": 2, "large": large})
+        assert bool(room.big) == bool(asked[-1]), "the page says when they are off, or nobody would see it"
+    assert [bool(big) for big in asked] == [True, False, False]

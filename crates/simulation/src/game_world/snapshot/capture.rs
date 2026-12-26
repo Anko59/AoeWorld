@@ -3,8 +3,10 @@
 //! The match stands still while its world is read, so only what needs the
 //! world happens here; `Captured::finish` does the rest while the game goes on.
 use super::{SavedRoute, SavedWork, UnitRecord, WORLD_SNAPSHOT_VERSION, WorldSnapshot};
-use crate::game_world::{GameUnit, GameWorld, IdMap, StoredUnit, parallel::par_map_each};
-use aoe_core::{EntityId, REFERENCE_HZ};
+use crate::game_world::{
+    GameUnit, GameWorld, GarrisonedUnit, IdMap, StoredUnit, parallel::par_map_each,
+};
+use aoe_core::{EntityId, REFERENCE_HZ, TileCoord, TileRect, WorldPosition};
 
 /// A world as it stood between two ticks, not yet in the form of a save.
 pub struct Captured {
@@ -43,35 +45,26 @@ impl GameWorld {
             .into_iter()
             .map(|(id, node, farm)| (id, (node, farm)))
             .collect();
+        let stances = self.stances_before_generals();
         let mut units = par_map_each(&self.units, |stored| {
-            (stored.state.hp > 0 && stored.state.death_tick.is_none())
-                .then(|| self.unit_record(stored, &assignments))
+            (stored.state.hp > 0 && stored.state.death_tick.is_none()).then(|| {
+                let mut record = self.unit_record(stored, &assignments);
+                // Its General decides again after a load.
+                if let Some(&own) = stances.get(&stored.state.id) {
+                    record.unit.stance = own;
+                }
+                record
+            })
         });
         for building in self.economy.buildings.values() {
             for held in &building.garrison {
-                units.push(Some(UnitRecord {
-                    unit: held.unit,
-                    next_hit_tick: held.next_hit_tick,
-                    transform_until: None,
-                    swing_started: None,
-                    scalar_attack_move: None,
-                    patrol: None,
-                    gather: SavedWork::Idle,
-                    build: None,
-                    build_queue: Vec::new(),
-                    garrison_in: Some(building.id),
-                    move_to: None,
-                    trip: None,
-                    route: None,
-                    queue: Vec::new(),
-                    hunt: None,
-                    garrison_order: None,
-                    shelter_intent: held.intent,
-                    embarked_in: None,
-                    general_controller: self.general_controller(held.unit.id),
-                    general_order_tick: self.saved_order_tick(held.unit.id),
-                    management: self.management_of(held.unit.id, held.unit.kind),
-                }));
+                units.push(Some(self.held_record(held, building.id)));
+            }
+        }
+        for (footprint, waiting) in self.economy.ejections.values() {
+            // A councillor would die on the way out.
+            for held in waiting.iter().filter(|g| !g.unit.kind.is_councillor()) {
+                units.extend(self.leaving_record(held, *footprint).map(Some));
             }
         }
         let rest = WorldSnapshot {
@@ -133,6 +126,8 @@ impl GameWorld {
             carcasses: self.carcass_records(),
             trades: self.trade_records(),
             vassal_released: self.vassal_releases(),
+            labour: self.saved_labour(),
+            transport_trips: self.saved_journeys(),
             graze_steps: self.wildlife_graze_steps(),
             relics: self.relics.clone(),
             herd_recovery: self.herd_records(),
@@ -153,6 +148,48 @@ impl GameWorld {
             units,
             tick_hz: self.config.tick_hz,
         })
+    }
+
+    /// Somebody inside `building`.
+    fn held_record(&self, held: &GarrisonedUnit, building: EntityId) -> UnitRecord {
+        UnitRecord {
+            unit: held.unit,
+            next_hit_tick: held.next_hit_tick,
+            transform_until: None,
+            swing_started: None,
+            scalar_attack_move: None,
+            patrol: None,
+            gather: SavedWork::Idle,
+            build: None,
+            build_queue: Vec::new(),
+            garrison_in: Some(building),
+            move_to: None,
+            trip: None,
+            route: None,
+            queue: Vec::new(),
+            hunt: None,
+            garrison_order: None,
+            shelter_intent: held.intent,
+            embarked_in: None,
+            general_controller: self.general_controller(held.unit.id),
+            general_order_tick: self.saved_order_tick(held.unit.id),
+            management: self.management_of(held.unit.id, held.unit.kind),
+        }
+    }
+
+    /// Somebody still waiting for room to leave a building that is gone: a load
+    /// puts it on the free ground nearest to the middle of where that stood.
+    fn leaving_record(&self, held: &GarrisonedUnit, stood: TileRect) -> Option<UnitRecord> {
+        let middle = TileCoord::new(
+            (stood.min.x + stood.max.x) / 2,
+            (stood.min.y + stood.max.y) / 2,
+        );
+        let mut record = self.held_record(held, held.unit.id);
+        record.unit.position = WorldPosition::from_tile_center(middle).ok()?;
+        record.unit.previous_position = record.unit.position;
+        record.garrison_in = None;
+        record.shelter_intent = Default::default();
+        Some(record)
     }
 
     fn unit_record(

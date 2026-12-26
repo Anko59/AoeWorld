@@ -17,6 +17,7 @@ use std::{
 mod capture;
 pub(crate) mod cargo_cache;
 pub(crate) mod excerpt;
+pub(crate) mod failed_tests;
 pub(crate) mod load;
 pub(crate) mod suspend;
 pub(crate) use capture::{
@@ -300,6 +301,10 @@ fn report_captured_reading(
     };
     if let Some(excerpt) = excerpt::excerpt_for(&captured, &log) {
         let _ = io::stderr().write_all(excerpt.as_bytes());
+    }
+    // Last, so that the end of a job log says all that failed.
+    if let Some(list) = captured.failed.list() {
+        let _ = io::stderr().write_all(list.as_bytes());
     }
     match captured.exit {
         CaptureExit::Success => Ok(()),

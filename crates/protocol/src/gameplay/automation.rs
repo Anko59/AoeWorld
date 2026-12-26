@@ -47,6 +47,7 @@ impl super::UnitKind {
                     | Self::Spymaster
                     | Self::HighChaplain
                     | Self::MasterOfCoin
+                    | Self::Engineer
                     | Self::FishingShip
             )
     }

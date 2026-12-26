@@ -473,3 +473,19 @@ impl GameWorld {
 }
 
 mod reports;
+
+impl Offices {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        use super::changes::memory::tree;
+        tree(&self.records)
+            + tree(&self.holders)
+            + tree(&self.children)
+            + self
+                .children
+                .values()
+                .map(|ids| ids.len() * size_of::<OfficeId>())
+                .sum::<usize>()
+            + tree(&self.phases)
+            + tree(&self.wakes)
+    }
+}

@@ -10,7 +10,10 @@ pub(super) use overflow::Grounds;
 /// Artillery is told apart by its dead zone, which no research changes, so
 /// a fully upgraded archer stays with the ranged line.
 pub(super) fn class_of(stats: &UnitCombat) -> u8 {
-    if stats.kind == UnitKind::Monk || stats.kind.is_siege() || stats.min_range > 0 {
+    if matches!(stats.kind, UnitKind::Monk | UnitKind::Engineer)
+        || stats.kind.is_siege()
+        || stats.min_range > 0
+    {
         2
     } else {
         u8::from(stats.range > MELEE_RANGE)

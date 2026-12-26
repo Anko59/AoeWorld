@@ -20,10 +20,13 @@ there and unload, or choose **Unload passengers** and then the shore. Explicit
 Move and Ctrl-queued Move retain ordinary movement behavior. Ownership,
 capacity and landing terrain are authoritative. Sinking a loaded transport
 kills its cargo. A new Move or Stop cancels a pending rendezvous.
-Transport orders use the ordinary Rust and Python SDKs too. Shore discovery
+A second group called to a ship joins those still on their way when there is
+room for both; a soldier who dies on the way does not keep the others waiting.
+Transport orders use the ordinary Rust and Python SDKs too. Boarding
 examines at most 4,096 land/water states and chooses the shortest combined
-approach with one boarding transition; subsequent movement uses the
-normal incremental route scheduler. This is one crossing order, not a
+approach with one boarding transition. Landing takes the nearest of the water
+tiles beside the chosen shore where no other ship rests, however far away the
+ship is. Subsequent movement uses the normal incremental route scheduler. This is one crossing order, not a
 persistent automatic ferry route.
 
 Every water tile is navigable by ships, including coastal shallows and the

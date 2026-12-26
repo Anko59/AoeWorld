@@ -168,19 +168,6 @@ impl IdTree {
     pub(crate) fn range(&self, range: impl RangeBounds<EntityId>) -> KeyRange<'_> {
         KeyRange(self.0.range(range))
     }
-    /// The ids in either set, in ascending order.
-    pub(crate) fn union<'a>(&'a self, other: &'a Self) -> impl Iterator<Item = &'a EntityId> + 'a {
-        let (mut a, mut b) = (self.iter().peekable(), other.iter().peekable());
-        std::iter::from_fn(move || match (a.peek(), b.peek()) {
-            (Some(x), Some(y)) if x == y => {
-                b.next();
-                a.next()
-            }
-            (Some(x), Some(y)) if x < y => a.next(),
-            (_, Some(_)) => b.next(),
-            _ => a.next(),
-        })
-    }
     pub(crate) fn append(&mut self, other: &mut Self) {
         self.0.append(&mut other.0);
     }
@@ -261,5 +248,18 @@ impl serde::Serialize for IdTree {
 impl<'de> serde::Deserialize<'de> for IdTree {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         Vec::<EntityId>::deserialize(deserializer).map(|ids| ids.into_iter().collect())
+    }
+}
+
+impl IdTree {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        self.0.storage_bytes()
+    }
+}
+
+impl IdList {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        use crate::game_world::changes::memory::vector;
+        vector(&self.0)
     }
 }

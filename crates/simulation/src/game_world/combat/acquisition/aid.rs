@@ -40,6 +40,7 @@ impl GameWorld {
         &mut self,
         changed: &mut Vec<EntityId>,
     ) {
+        let _span = self.part_span("combat_aid");
         let mut alerts = std::mem::take(&mut self.combat.ally_attacks);
         // Splash can hit several allies on one tile. All see the same local
         // response, and the query need only run once.
@@ -171,15 +172,12 @@ impl GameWorld {
                 {
                     continue;
                 }
-                let ruled_out = if melee {
-                    matches!(
-                        self.land_reachable_bounded(u.player, bucket, from, spot),
-                        Ok(aoe_map::RegionReachability::Unreachable)
-                    )
-                } else {
-                    matches!(self.land_reachable(u.player, bucket, from, spot), Ok(false))
-                };
-                if !ruled_out {
+                // A short search, like the one that chooses the firing tile
+                // after it: neither reads a whole land in one step.
+                if !matches!(
+                    self.land_reachable_bounded(u.player, bucket, from, spot),
+                    Ok(aoe_map::RegionReachability::Unreachable)
+                ) {
                     return true;
                 }
             }

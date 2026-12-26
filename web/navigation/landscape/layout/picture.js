@@ -1,11 +1,13 @@
 // A layer of the far view that lies still on the ground, kept as a picture
-// somewhat wider than the screen: a pan moves the picture and paints nothing.
+// somewhat wider than the screen: a pan moves the picture and paints nothing,
+// until it leaves the margin and the picture gains the strip that is missing.
 const MARGIN = 256;
 
-// Whether a box of the plane, reaching `more` px further, touches the canvas.
-export function touches(matrix, box, { width, height }, more = 0) {
+// Whether a box of the plane, reaching `more` px further, touches the canvas,
+// or the `part` of it (x0, y0, x1, y1 in pixels).
+export function touches(matrix, box, { width, height }, more = 0, [left, top, right, bottom] = [0, 0, width, height]) {
   const [x0, y0, x1, y1] = placed(matrix, box);
-  return x1 >= -more && x0 <= width + more && y1 >= -more && y0 <= height + more;
+  return x1 >= left - more && x0 <= right + more && y1 >= top - more && y0 <= bottom + more;
 }
 
 // The upright rectangle around a box of the plane, in pixels.
@@ -15,43 +17,71 @@ function placed({ a, b, c, d, e, f }, [x0, y0, x1, y1]) {
   return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
 }
 
-export function createPicture() {
+export function createPicture(margin = MARGIN) {
   let canvas = null, style = '', painted = null, spoiled = [];
+  // Paints the part x0, y0, x1, y1 of the picture anew.
+  function part(box, matrix, paint) {
+    const [x0, y0, x1, y1] = box, context = canvas.getContext('2d');
+    if (x1 <= x0 || y1 <= y0) return;
+    context.save();
+    context.resetTransform();
+    context.beginPath(); context.rect(x0, y0, x1 - x0, y1 - y0); context.clip();
+    context.clearRect(x0, y0, x1 - x0, y1 - y0);
+    paint(context, matrix, box);
+    context.restore();
+  }
   // Paints again only the part of the picture where `boxes` lie.
   function mend(boxes, matrix, paint) {
     const { width, height } = canvas, shown = boxes.filter(box => touches(matrix, box, canvas, 1)).map(box => placed(matrix, box));
     if (!shown.length) return;
     const from = at => Math.max(0, Math.floor(Math.min(...shown.map(box => box[at]))) - 1);
     const to = (at, end) => Math.min(end, Math.ceil(Math.max(...shown.map(box => box[at]))) + 1);
-    const x = from(0), y = from(1), context = canvas.getContext('2d');
+    part([from(0), from(1), to(2, width), to(3, height)], matrix, paint);
+  }
+  // Moves the picture by whole pixels and paints what comes in at its edges.
+  function move(dx, dy, matrix, paint) {
+    const { width, height } = canvas, context = canvas.getContext('2d');
     context.save();
     context.resetTransform();
-    context.beginPath(); context.rect(x, y, to(2, width) - x, to(3, height) - y); context.clip();
-    context.clearRect(0, 0, width, height);
-    paint(context, matrix);
+    context.globalCompositeOperation = 'copy';
+    context.drawImage(canvas, dx, dy);
     context.restore();
+    const left = Math.max(0, dx), right = width + Math.min(0, dx);
+    part([0, 0, left, height], matrix, paint);
+    part([right, 0, width, height], matrix, paint);
+    part([left, 0, right, dy], matrix, paint);
+    part([left, height + dy, right, height], matrix, paint);
   }
   return {
     // `matrix` places the plane on the screen; `revision` changes whenever
-    // `paint(context, matrix)` would draw something else at the same place.
+    // `paint(context, matrix, box)` would draw something else at the same place;
+    // only `box` (x0, y0, x1, y1 in pixels) of it is wanted.
     draw(context, matrix, revision, paint) {
       const { width, height } = context.canvas, { a, b, c, d, e, f } = matrix;
       const next = [a, b, c, d, width, height].join();
       // The zoom still moves: a picture would not outlive this frame.
-      if (next !== style) { style = next; painted = null; paint(context, matrix); return; }
-      const kept = () => new DOMMatrix([a, b, c, d, painted.e + MARGIN, painted.f + MARGIN]);
-      if (painted?.revision !== revision || Math.abs(e - painted.e) > MARGIN || Math.abs(f - painted.f) > MARGIN) {
+      if (next !== style) { style = next; painted = null; paint(context, matrix, [0, 0, width, height]); return; }
+      const kept = () => new DOMMatrix([a, b, c, d, painted.e + margin, painted.f + margin]);
+      const dx = painted ? Math.round(e - painted.e) : 0, dy = painted ? Math.round(f - painted.f) : 0;
+      if (painted?.revision !== revision || Math.abs(dx) >= width + margin || Math.abs(dy) >= height + margin) {
         canvas ??= document.createElement('canvas');
-        const w = width + 2 * MARGIN, h = height + 2 * MARGIN, to = canvas.getContext('2d');
+        const w = width + 2 * margin, h = height + 2 * margin, to = canvas.getContext('2d');
         // Setting a size takes new memory, 15 MB for a full screen, which the
         // browser gives back late: a canvas that has its size is only wiped.
         if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
         else { to.resetTransform(); to.clearRect(0, 0, w, h); }
         painted = { revision, e, f };
-        paint(to, kept());
-      } else if (spoiled.length) mend(spoiled, kept(), paint);
+        paint(to, kept(), [0, 0, w, h]);
+      } else {
+        if (Math.abs(dx) > margin || Math.abs(dy) > margin) {
+          // The part of a pixel stays, so that old and new meet without a seam.
+          painted.e += dx; painted.f += dy;
+          move(dx, dy, kept(), paint);
+        }
+        if (spoiled.length) mend(spoiled, kept(), paint);
+      }
       spoiled = [];
-      const x = MARGIN - Math.round(e - painted.e), y = MARGIN - Math.round(f - painted.f);
+      const x = margin - Math.round(e - painted.e), y = margin - Math.round(f - painted.f);
       context.save();
       context.resetTransform();
       context.drawImage(canvas, x, y, width, height, 0, 0, width, height);

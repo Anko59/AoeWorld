@@ -1,4 +1,4 @@
-//! Same starting kingdom, training policy and duration. Only the camera moves.
+//! Same starting kingdoms, training policy and duration. Only the camera moves.
 use super::*;
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -11,8 +11,8 @@ struct Output {
     idle_without_job: usize,
 }
 
-fn run(watched: bool) -> Output {
-    let (mut w, steward, workers, _) = roomy_wood_realm(20);
+fn run(watched: bool, hands: usize) -> Output {
+    let (mut w, steward, workers, _) = roomy_wood_realm(hands);
     reserves(&mut w, 900, 600, 300, 200);
     super::super::manager::training_on(&mut w, steward);
     w.set_unwatched_trips(true);
@@ -54,19 +54,38 @@ fn run(watched: bool) -> Output {
     result
 }
 
+/// Twelve towns that differ by one villager each. A single town is one course of events: one more
+/// villager moves its idle time by more than a tenth, so idle time is compared over all of them. What
+/// a town brings home, builds and trains must hold in every single one.
 #[test]
 fn paired_economy() {
-    let [watched, office] = [true, false].map(run);
-    eprintln!("{watched:?} {office:?}");
+    let mut idle = [[0; 2]; 2];
+    for hands in 14..26 {
+        let [watched, office] = [true, false].map(|watched| run(watched, hands));
+        eprintln!("{hands} villagers: {watched:?} {office:?}");
+        assert!(
+            watched.delivered.iter().sum::<u64>() > 0
+                && watched.trained > 0
+                && watched.buildings > 0
+        );
+        assert!(
+            office.delivered.iter().sum::<u64>() * 100
+                >= watched.delivered.iter().sum::<u64>() * 95
+        );
+        assert!(office.buildings >= watched.buildings && office.farms >= watched.farms);
+        assert!(office.trained >= watched.trained);
+        for (sum, town) in idle.iter_mut().zip([&watched, &office]) {
+            sum[0] += town.idle_ticks;
+            sum[1] += town.idle_without_job;
+        }
+        if hands == 20 {
+            assert_eq!(office, run(false, hands));
+        }
+    }
+    let [watched, office] = idle;
+    assert!(office[0] <= watched[0], "idle: {office:?}, {watched:?}");
     assert!(
-        watched.delivered.iter().sum::<u64>() > 0 && watched.trained > 0 && watched.buildings > 0
+        office[1] <= watched[1],
+        "without a job: {office:?}, {watched:?}"
     );
-    assert!(
-        office.delivered.iter().sum::<u64>() * 100 >= watched.delivered.iter().sum::<u64>() * 95
-    );
-    assert!(office.idle_without_job <= watched.idle_without_job);
-    assert!(office.idle_ticks <= watched.idle_ticks);
-    assert!(office.buildings >= watched.buildings && office.farms >= watched.farms);
-    assert!(office.trained >= watched.trained);
-    assert_eq!(office, run(false));
 }

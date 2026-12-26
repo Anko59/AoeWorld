@@ -91,7 +91,7 @@ fn only_recurring_rust_decisions_skip_private_waypoints() {
         observation::Seat {
             region,
             resources: None,
-            resident: Vec::new(),
+            resident: Default::default(),
         },
     )]);
     let changes = Changed::default();
@@ -137,6 +137,11 @@ fn a_large_view_keeps_private_waypoints_in_unit_order_across_worker_boundaries()
     let viewer = PlayerId(0);
     let expected = move_queues(&world, viewer, ids.iter().copied());
     assert_eq!(expected.len(), 4);
+    let units: Vec<_> = ids.iter().map(|&id| world.unit(id).unwrap()).collect();
+    let states: Vec<_> = units
+        .iter()
+        .map(|unit| economy::unit_state(&world, unit).for_viewer(viewer))
+        .collect();
     let views = [View {
         session_id: 1,
         subscription: Subscription {
@@ -163,6 +168,9 @@ fn a_large_view_keeps_private_waypoints_in_unit_order_across_worker_boundaries()
             let session = &built.sessions[0];
             assert_eq!(session.units.as_ref().unwrap().len(), ids.len());
             assert_eq!(session.move_queues.as_slice(), expected);
+            // A camera that jumps gets the same from its whole view.
+            let (whole, queues) = whole_units(&world, viewer, &units);
+            assert_eq!((whole, queues), (states.clone(), expected.clone()));
         });
     }
 }

@@ -1,6 +1,8 @@
-"""How AIs did from the very same starts, and against today's AI. The strength itself is `pick.Estimate`."""
+"""How AIs did from the very same starts, and against the old AI, and what their thinking costs. The strength itself is `pick.Estimate`."""
 
 import math
+
+from . import pick
 
 
 def starts(games):
@@ -76,3 +78,58 @@ def versus(games, anchor="reference", bad=False):
             "starts": sum(n for _, _, n in rows), "maps": len(rows),
         }
     return out
+
+
+# Thinking time never adds to strength, but it counts: each level has its own best AI. The levels are microseconds a decision
+# at two decisions a second. A game of 200 realms, one of them a player, must keep its ten ticks a second with one AI in all the
+# other seats: 199 light ones think with a quarter of one processor thread, middle ones with half, and the rest belongs to the
+# game. Heavy ones are for games with few of them; over HEAVY a duel already ends an AI.
+REALMS = 199
+LEVELS = {"light": 600, "middle": 1_200, "heavy": 25_000}
+HEAVY = LEVELS["heavy"]
+LIGHTER = 2 / 3  # of the time: so much less is a reason to keep a copy that is as strong
+
+
+def thinking(card, large, small):
+    """Writes on the card what its decisions cost: the middle one of its large games, and of its duels only before the first
+    large one. A duel says too much: there the winner soon has half of a map."""
+    costs = sorted(game["cpu_us"][seat] for game, seat in large or small)
+    cost, hz = costs[len(costs) // 2], card.get("decision_hz", 2.0)
+    # Beside its server load, measured by hand.
+    card["cost"] = {**card.get("cost", {}), "cpu_us_per_decision": cost, "thread_of_199": round(REALMS * hz * cost / 1e6, 3)}
+    card["weight"] = next((level for level, most in LEVELS.items() if cost * hz / 2 <= most), "heavy")
+
+
+def share(card):
+    """The part of one processor thread that 199 realms of this AI think with."""
+    return card.get("cost", {}).get("thread_of_199", 0)
+
+
+def judged(cards, estimate, draws):
+    """({id: its chances to be among the best five and the best of those that think no more than it}, [the ids of those]
+    for each level that has an AI). So a heavy AI ends no lighter one, and must itself be stronger than they are."""
+    odds, pools, pool = {}, [], []
+    for level in LEVELS:
+        if own := [c["id"] for c in cards if c.get("weight", "light") == level]:
+            pools.append(pool := [*pool, *own])
+            found = pick.chances(estimate, pool, draws)
+            odds |= {name: found[name] for name in own}
+    return odds, pools
+
+
+def best(league):
+    """{level: the strongest AI of it}; a level that has none is left out."""
+    by = {}
+    for name in league.living():
+        by.setdefault(league.cards[name].get("weight", "light"), []).append(name)
+    return {level: max(by[level], key=lambda name: league.rated(name)[0]) for level in LEVELS if level in by}
+
+
+def lighter(card, other):
+    """Whether it thinks clearly less than the other, both measured."""
+    return 0 < share(card) <= LIGHTER * share(other)
+
+
+def copied(original, card):
+    """Why a near-copy goes."""
+    return f"plays like {original['name']}{', which thinks less,' * lighter(original, card)} and is not clearly better"

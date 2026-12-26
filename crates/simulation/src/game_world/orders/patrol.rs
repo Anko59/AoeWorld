@@ -80,7 +80,11 @@ impl GameWorld {
             return;
         };
         self.cancel_patrol(id);
-        if crate::game_world::orders::diagnostics::near_goal(unit.position, destination)
+        // Friends at rest on the point, or a shore before it, end the leg beside it: he turns
+        // wherever his way led, unless it failed or never left home.
+        let home_already = crate::game_world::orders::diagnostics::near_goal(unit.position, home);
+        if self.movement_failure(id).is_none()
+            && !home_already
             && self.issue_attack_move(id, home).is_ok_and(|moving| moving)
         {
             self.combat.patrols.insert(id, [destination, home]);

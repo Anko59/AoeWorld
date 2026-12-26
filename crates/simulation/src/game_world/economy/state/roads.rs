@@ -7,16 +7,25 @@
 //! tile near them changes. They depend on the road tiles alone, so no route
 //! depends on who asked first.
 use super::blocked::BlockedTiles;
+use crate::game_world::visibility::TileHasher;
 use aoe_core::TileCoord;
 use aoe_map::straight_cost;
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap, HashMap};
-use std::sync::{Arc, PoisonError, RwLock};
+use std::hash::BuildHasherDefault;
+use std::sync::OnceLock;
+
+#[path = "roads/networks.rs"]
+mod networks;
+#[path = "roads/tests.rs"]
+#[cfg(test)]
+mod tests;
 
 /// Side of a cell, in tiles.
 pub(crate) const CELL: i32 = 8;
 /// Side of an area `areas` counts road tiles in: a whole number of cells.
 const AREA: i32 = 4 * CELL;
+const SIDE: i32 = AREA / CELL;
 
 /// A patch: its cell, and its place among the patches of that cell.
 pub(crate) type PatchKey = (TileCoord, u8);
@@ -34,8 +43,47 @@ pub(crate) struct Patch {
 #[derive(Debug, Default)]
 pub(crate) struct Roads {
     tiles: BlockedTiles,
-    areas: BTreeMap<TileCoord, u32>,
-    patches: RwLock<HashMap<TileCoord, Arc<Vec<Patch>>>>,
+    /// One bit per occupied cell, in row order within the area.
+    areas: BTreeMap<TileCoord, u16>,
+    cells: HashMap<TileCoord, RoadCell, BuildHasherDefault<TileHasher>>,
+    networks: aoe_map::FastMap<TileCoord, Network>,
+}
+
+/// A road can run through any number of neighbouring occupied cells, but
+/// never farther. Include diagonals and even cells whose tiles do not touch.
+/// This overestimate stays valid until a cell fills or empties.
+#[derive(Debug)]
+pub(crate) struct Network {
+    min: TileCoord,
+    max: TileCoord,
+    /// Least cell in coordinate order, independent of the order of edits.
+    pub(crate) first: TileCoord,
+    pub(crate) cells: Vec<TileCoord>,
+}
+
+impl Network {
+    /// Least possible distance off the road at one end of the journey.
+    pub(crate) fn distance(&self, tile: TileCoord) -> u64 {
+        let nearest = TileCoord::new(
+            tile.x.clamp(self.min.x, self.max.x),
+            tile.y.clamp(self.min.y, self.max.y),
+        );
+        straight_cost(tile, nearest)
+    }
+}
+
+/// Edits have exclusive access. Between them every worker can borrow the
+/// same patch slice without locking a map or counting references.
+#[derive(Debug, Default)]
+struct RoadCell {
+    count: u8,
+    network: TileCoord,
+    patches: OnceLock<Vec<Patch>>,
+}
+
+fn cell_bit(cell: TileCoord) -> u16 {
+    const _: () = assert!(SIDE * SIDE == u16::BITS as i32);
+    1 << (cell.y.rem_euclid(SIDE) * SIDE + cell.x.rem_euclid(SIDE))
 }
 
 pub(crate) fn cell_of(tile: TileCoord) -> TileCoord {
@@ -71,10 +119,16 @@ impl Roads {
         if !self.tiles.insert(tile) {
             return false;
         }
-        let count = self.areas.entry(area_of(tile)).or_default();
-        *count += 1;
-        let first = *count == 1;
-        self.changed(tile);
+        let cell = cell_of(tile);
+        let entry = self.cells.entry(cell).or_default();
+        entry.count += 1;
+        if entry.count == 1 {
+            self.join_networks(cell);
+        }
+        let mask = self.areas.entry(area_of(tile)).or_default();
+        let first = *mask == 0;
+        *mask |= cell_bit(cell);
+        self.changed(cell);
         first
     }
 
@@ -86,80 +140,137 @@ impl Roads {
 
     pub(crate) fn remove(&mut self, tile: &TileCoord) {
         if self.tiles.remove(tile) {
-            let area = area_of(*tile);
-            if let Some(count) = self.areas.get_mut(&area) {
-                *count -= 1;
-                if *count == 0 {
-                    self.areas.remove(&area);
+            let cell = cell_of(*tile);
+            if let Some(entry) = self.cells.get_mut(&cell) {
+                entry.count -= 1;
+            }
+            if self.cells.get(&cell).is_some_and(|entry| entry.count == 0)
+                && let Some(empty) = self.cells.remove(&cell)
+            {
+                self.split_network(empty.network, cell);
+                let area = area_of(*tile);
+                if let Some(mask) = self.areas.get_mut(&area) {
+                    *mask &= !cell_bit(cell);
+                    if *mask == 0 {
+                        self.areas.remove(&area);
+                    }
                 }
             }
-            self.changed(*tile);
+            self.changed(cell);
         }
     }
 
     /// A patch and its links read their own cell and those beside it.
-    fn changed(&mut self, tile: TileCoord) {
-        let patches = self
-            .patches
-            .get_mut()
-            .unwrap_or_else(PoisonError::into_inner);
-        if patches.is_empty() {
-            return;
-        }
-        let cell = cell_of(tile);
-        patches.remove(&cell);
-        for beside in around(cell) {
-            patches.remove(&beside);
+    fn changed(&mut self, cell: TileCoord) {
+        for key in std::iter::once(cell).chain(around(cell)) {
+            if let Some(entry) = self.cells.get_mut(&key) {
+                entry.patches.take();
+            }
         }
     }
 
-    /// The areas with a road tile that `keep` admits by their bounds: the
-    /// first tile and the side.
-    fn areas(&self, keep: impl Fn(TileCoord, i32) -> bool) -> impl Iterator<Item = TileCoord> {
+    /// Even getting to the first road tile has to fit in the walk.
+    fn entry_bounds(from: TileCoord, walk: u64) -> (TileCoord, TileCoord) {
+        let r = (walk / u64::from(aoe_map::ORTHOGONAL_COST)).min(i32::MAX as u64) as i32;
+        let low = area_of(TileCoord::new(
+            from.x.saturating_sub(r),
+            from.y.saturating_sub(r),
+        ));
+        let high = area_of(TileCoord::new(
+            from.x.saturating_add(r),
+            from.y.saturating_add(r),
+        ));
+        (low, high)
+    }
+
+    /// The areas with a road tile that `keep` admits by their bounds.
+    fn areas(
+        &self,
+        from: TileCoord,
+        walk: u64,
+        keep: impl Fn(TileCoord, i32) -> bool,
+    ) -> impl Iterator<Item = (TileCoord, u16)> {
+        let (low, high) = Self::entry_bounds(from, walk);
+        // TileCoord sorts by x first, then y.
         self.areas
-            .keys()
-            .map(|area| TileCoord::new(area.x * AREA, area.y * AREA))
-            .filter(move |&corner| keep(corner, AREA))
+            .range(low..=high)
+            .filter(move |(area, _)| (low.y..=high.y).contains(&area.y))
+            .map(|(area, &mask)| (TileCoord::new(area.x * AREA, area.y * AREA), mask))
+            .filter(move |&(corner, _)| keep(corner, AREA))
     }
 
-    pub(crate) fn any_area(&self, keep: impl Fn(TileCoord, i32) -> bool) -> bool {
-        self.areas(keep).next().is_some()
+    pub(crate) fn any_area(
+        &self,
+        from: TileCoord,
+        walk: u64,
+        keep: impl Fn(TileCoord, i32) -> bool,
+    ) -> bool {
+        self.areas(from, walk, keep).next().is_some()
     }
 
     /// The cells of those areas.
     pub(crate) fn cells(
         &self,
+        from: TileCoord,
+        walk: u64,
         keep: impl Fn(TileCoord, i32) -> bool,
     ) -> impl Iterator<Item = TileCoord> {
-        self.areas(keep).flat_map(|corner| {
+        self.areas(from, walk, keep).flat_map(|(corner, mut mask)| {
             let first = cell_of(corner);
-            (0..AREA / CELL).flat_map(move |y| {
-                (0..AREA / CELL).map(move |x| TileCoord::new(first.x + x, first.y + y))
+            std::iter::from_fn(move || {
+                if mask == 0 {
+                    return None;
+                }
+                let bit = mask.trailing_zeros() as i32;
+                mask &= mask - 1;
+                Some(TileCoord::new(first.x + bit % SIDE, first.y + bit / SIDE))
             })
         })
     }
 
+    /// On a short trip there may be fewer cells within walking distance
+    /// than there are networks in the world. Group just these possible
+    /// entrances by network. Subsequent links still see the entire road.
+    pub(crate) fn local_starts(
+        &self,
+        from: TileCoord,
+        walk: u64,
+        keep: impl Fn(TileCoord, i32) -> bool,
+    ) -> Option<aoe_map::FastMap<TileCoord, Vec<TileCoord>>> {
+        let (low, high) = Self::entry_bounds(from, walk);
+        let width = u64::from(low.x.abs_diff(high.x)) + 1;
+        let height = u64::from(low.y.abs_diff(high.y)) + 1;
+        if width * height * u64::from(u16::BITS) >= self.networks.len() as u64 {
+            return None;
+        }
+        let mut starts = aoe_map::FastMap::<_, Vec<_>>::default();
+        for cell in self.cells(from, walk, keep) {
+            let key = self.cells[&cell].network;
+            starts.entry(key).or_default().push(cell);
+        }
+        Some(starts)
+    }
+
+    /// Storage keys can depend on edit order. Compare networks by
+    /// `first` before using a key to fetch the cells.
+    pub(crate) fn networks(&self) -> &aoe_map::FastMap<TileCoord, Network> {
+        &self.networks
+    }
+
     /// The patches of `cell`.
-    pub(crate) fn patches(&self, cell: TileCoord) -> Arc<Vec<Patch>> {
-        let known = self
-            .patches
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(&cell)
-            .cloned();
-        known.unwrap_or_else(|| {
-            let made = Arc::new(self.make_patches(cell));
-            self.patches
-                .write()
-                .unwrap_or_else(PoisonError::into_inner)
-                .insert(cell, made.clone());
-            made
-        })
+    pub(crate) fn patches(&self, cell: TileCoord) -> &[Patch] {
+        let Some(entry) = self.cells.get(&cell) else {
+            return &[];
+        };
+        entry.patches.get_or_init(|| self.make_patches(cell))
     }
 
     /// The connected road tiles of `cell`, by their first tile in reading
     /// order, each with its tile nearest to the middle.
     fn groups(&self, cell: TileCoord) -> Vec<(TileCoord, Vec<TileCoord>)> {
+        if !self.cells.contains_key(&cell) {
+            return Vec::new();
+        }
         let corner = TileCoord::new(cell.x * CELL, cell.y * CELL);
         let middle = TileCoord::new(corner.x + CELL / 2, corner.y + CELL / 2);
         let mut left: BTreeSet<_> = (0..CELL * CELL)

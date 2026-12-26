@@ -1,6 +1,6 @@
 # Upgrade an older save
 
-This offline conversion reads snapshots 82 to 88 in save envelope 62 and writes
+This offline conversion reads every snapshot from 82 on in save envelope 62 and writes
 the current snapshot.
 The game accepts only its current format.
 
@@ -18,11 +18,13 @@ into the server's map-package `saves/` directory. The server still needs the
 original map package and terrain pages identified by the card's map hash.
 Use **Load Game** to start the match.
 
-The conversion reads the world type by type and gives each field added since
+The conversion reads the world type by type. It gives each field added since
 its empty value (war camps, orders to raise an army, the wood bill of a
-building and of a player). `NEW_FIELDS` in `save_upgrade/import/older.rs` lists
-them: a new snapshot version with a new field adds its line there. Snapshot 83
-only added cases after what 82 could hold and needs none. Farms keep the size they were laid in.
+building and of a player, who works for whom) and moves the codes of imported units up when built-in
+kinds were added before them (the Engineer, snapshot 89). `NEW_FIELDS` and `NEW_UNITS` in
+`save_upgrade/import/older.rs` list these changes: a new snapshot version with
+such a change adds its line there. Snapshot 83 only added cases after what 82
+could hold and needs none. Farms keep the size they were laid in.
 The command checks that the converted save is exactly as long as the original
 plus what it added, its listing counts and its statistics segments before
 publishing the new directory.

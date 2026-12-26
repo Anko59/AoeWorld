@@ -26,6 +26,10 @@ impl GameWorld {
         let Some(player) = self
             .building(farm)
             .filter(|b| b.kind == BuildingKind::Farm)
+            .filter(|_| {
+                self.unit(worker)
+                    .is_none_or(|u| u.kind != UnitKind::Engineer)
+            })
             .map(|b| b.player)
         else {
             return false;
@@ -141,6 +145,10 @@ impl GameWorld {
             let (player, kind, footprint) = completed[&building];
             let helpers = remaining.get_mut(&building).unwrap();
             *helpers -= 1;
+            if self.engineer_moves_on(builder, Some(kind), None) {
+                touched.push(builder);
+                continue;
+            }
             let farm = kind == BuildingKind::Farm;
             let own = farm && *helpers > 0 && self.has_own_trade(builder, building);
             // The villager its owner sent to lay this farm works it, not a
@@ -345,6 +353,33 @@ impl GameWorld {
 }
 
 impl GameWorld {
+    /// The site of a builder without a job was finished by others or removed
+    /// meanwhile. One that mended a Town Center does not turn to gathering.
+    pub(in crate::game_world) fn build_on_from_closed(
+        &mut self,
+        player: PlayerId,
+        builder: EntityId,
+        site: EntityId,
+    ) {
+        let finished = self
+            .building(site)
+            .filter(|b| b.player == player && b.kind != BuildingKind::TownCenter)
+            .map(|b| (b.kind, b.footprint));
+        let Some((kind, footprint)) = finished else {
+            self.leave_site(builder, site);
+            return;
+        };
+        let farm = kind == BuildingKind::Farm;
+        let own = farm && self.has_own_trade(builder, site);
+        let abroad = self.builds_abroad(builder, farm.then_some(footprint));
+        if !self.continue_foundation(builder, Some(kind), None) {
+            self.after_building(builder, player, site, kind, footprint);
+        } else if !own && !abroad {
+            self.remember_trade(builder, site, kind);
+        }
+        self.rest_after_building(builder);
+    }
+
     /// What a builder does next: farm its farm, gather beside a new camp,
     /// go back to the farm or camp it built before, or stand idle.
     pub(super) fn after_building(

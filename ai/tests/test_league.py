@@ -76,17 +76,44 @@ def test_places_follow_how_long_a_realm_lasted():
     assert games.places(line([], winners=[3])) == [2, 2, 2, 1], "a relic victory beats the living"
 
 
+def lived(minutes, **more):
+    """The fitness of a game whose realms held (soldiers, Villagers) at each of `minutes`, the last one at tick 900."""
+    out = line(**{"falls": [], **more})
+    row = lambda held: [{"alive": w + v > 0, "features": {"military": w}, "census": {"Villager": v}} for w, v in held]
+    first = 900 - 100 * (len(minutes) - 1)
+    out["result"]["series"] = [{"tick": first + 100 * i, "seats": row(held)} for i, held in enumerate(minutes)]
+    return games.fitness(out)
+
+
+def test_a_realm_that_fell_counts_by_how_strong_it_was_and_how_long():
+    even, none = [(100, 0)] * 4, (0, 0)
+    early = lived([even, [none] + [(100, 0)] * 3, *[[none] + [(100, 0)] * 3] * 8], falls=[(0, 100)])
+    late = lived([*[even] * 9, [none] + [(100, 0)] * 3], falls=[(0, 900)])
+    strong = lived([*[[(900, 0), *[(33, 0)] * 3]] * 9, [none] + [(100, 0)] * 3], falls=[(0, 900)])
+    assert 0 < early[0] < late[0] < strong[0] < strong[1], "longer is better, stronger is better, and they still stand"
+    assert early[0] == pytest.approx(0.5 * 0.5 / 10) and late[0] == pytest.approx(0.5 * 0.5 * 9 / 10)
+    # A rush that holds half of all until the middle and dies, against one that grows and holds that much at the end.
+    rush = lived([*[[(300, 0), *[(100, 0)] * 3]] * 5, *[[none, (300, 0), (100, 0), (100, 0)]] * 5], falls=[(0, 500)])
+    assert rush[0] < rush[2] < rush[1]
+
+
+def test_falling_never_pays_and_the_fallen_of_a_conquest_count_too():
+    beaten = [[(900, 0), *[(33, 0)] * 3]] * 8
+    stands = lived([*beaten, *[[(1, 0), *[(300, 0)] * 3]] * 2])
+    falls = lived([*beaten, *[[(0, 0), *[(300, 0)] * 3]] * 2], falls=[(0, 800)])
+    assert stands[0] >= falls[0] > 0.3, "what it held counts, whether its last Villager lives or not"
+    won = lived([[(100, 0)] * 4, [(300, 0), (100, 0), (0, 0), (0, 0)], [(300, 0)] + [(0, 0)] * 3], falls=[(1, 850), (2, 750), (3, 750)], winners=[0])
+    assert won[0] == 1 and won[1] > won[2] == won[3] > 0
+
+
 def test_fitness_is_the_conquest_or_the_root_of_the_share_of_all_strength():
     def ended(held, **more):
-        out = line(**{"falls": [], **more})
-        seats = [{"alive": w > 0, "features": {"military": w}, "census": {"Villager": v}} for w, v in held]
-        out["result"]["series"] = [{"tick": 900, "seats": seats}]
-        return games.fitness(out)
+        return lived([held], **more)
 
     held = [(900, 0), (0.1, 2), (3000, 0), (0, 0)]
     assert ended([(850, 1), (50, 1), (3000, 0), (0, 0)], falls=[(3, 300)]) == pytest.approx([0.4743, 0.1581, 0.866, 0])
     assert ended(held, falls=[(3, 300)], forfeits=[(2, 800)])[2] == 0, "a realm without its program is worth nothing"
-    assert ended(held, falls=[(3, 300)], winners=[1]) == [0, 1, 0, 0], "who has won has all, however small"
+    assert ended(held, falls=[(3, 300)], winners=[1])[1] == 1, "who has won has all, however small"
     assert ended(held, falls=[(3, 300), (1, 400), (2, 500)]) == [1, 0, 0, 0], "the last one standing too"
 
 
@@ -115,7 +142,7 @@ def test_league_games_fill_their_seats_and_the_page_gets_each_line_once(root):
     judge.refresh()
     first = game(["a", "reference"], [1, 2])
     judge.add(first)
-    assert first["notable"] == "a beats today's AI for the first time"
+    assert first["notable"] == "a beats the old AI for the first time"
     judge.add(game(["a", "reference"], [1, 2]))
     assert "notable" not in judge.games[-1]
     judge.refresh()
@@ -230,7 +257,7 @@ def test_every_ai_plays_every_start_of_a_final_once(root):
         judge.cards[name] = card(name)
     store.write(root / "final.json", {"ais": [*"abcd", "reference"], "series": [], "of_games": 75, "since": ""})
     specs = []
-    for _ in range(5):  # four and today's AI
+    for _ in range(5):  # four and the old AI
         specs.append(judge.next_game(specs + [{"purpose": "league", "series": "other"}] * 9))
     assert len({(s["series"], s["seed"], s["arena"]["name"]) for s in specs}) == 1
     for seat in range(20):
@@ -435,3 +462,10 @@ def test_a_game_stopped_from_outside_is_played_again_and_charged_to_nobody(root)
     assert work.games == [] and "played again" in (root / "log.txt").read_text()
     game.process.returncode = -9
     assert not game.interrupted()
+
+
+def test_a_league_that_goes_on_shows_the_built_in_ais_as_they_are_called_now(root):
+    store.save({**league.League().cards["reference"], "name": "Another name", "family": "another", "idea": "x", "style_games": 7})
+    now = league.League().cards["reference"]
+    assert (now["name"], now["family"], now["style_games"]) == ("The old AI", "old AI", 7)
+    assert store.candidates()["reference"] == now, "what the page reads"

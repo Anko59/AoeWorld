@@ -33,7 +33,7 @@ impl GameWorld {
         for unit in self.query(area).0 {
             if unit.hp > 0
                 && self.is_enemy(player, unit.player)
-                && super::super::general::role(unit.kind).is_some()
+                && self.soldier_role(unit.player, unit.kind).is_some()
                 && self.unit_visible_to(player, unit.id)
             {
                 standing &= !unit.moving;

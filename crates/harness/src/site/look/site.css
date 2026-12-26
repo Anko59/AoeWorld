@@ -36,6 +36,7 @@ header { display: flex; flex-direction: column; gap: 10px; }
 .lede { max-width: 62ch; color: var(--soft); }
 .note, .quiet, .empty { color: var(--soft); }
 .note { max-width: 74ch; font-size: 14px; }
+.credit { margin: 10px 0 0; font-size: 12px; }
 
 .site { display: flex; flex-direction: column; gap: 2px; margin-bottom: 14px; font-size: 15px; }
 .site ul { display: flex; gap: 0 20px; margin: 0; padding: 0; list-style: none; overflow-x: auto; scrollbar-width: none; }
@@ -130,12 +131,11 @@ input[type="search"] { font: inherit; min-height: 40px; padding: 6px 12px; color
 .graph { display: flex; flex-direction: column; gap: 6px; min-width: 0; --height: 170px; }
 .graph:focus-visible { outline-offset: 6px; }
 .large .graph { --height: 230px; }
-.graph figcaption { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 16px; align-items: start; }
+.graph figcaption { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(55%); gap: 0 16px; align-items: start; }
 .graph h3 { overflow-wrap: anywhere; }
 .graph small { display: block; font-size: 12px; line-height: 1.35; overflow-wrap: anywhere; }
 .graph .now { text-align: right; line-height: 1.3; font-variant-numeric: tabular-nums; }
 .graph .now b { display: block; font-size: 19px; }
-.graph .now small { white-space: nowrap; }
 .graph .plot { height: var(--height); min-height: 0; }
 .graph .axis { font-size: 11px; }
 .graph .place { fill: var(--soft); font-size: 11px; }

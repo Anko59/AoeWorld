@@ -212,16 +212,55 @@ fn native_interface(install: &Path) {
         &super::dds(),
     );
     theme::write(install, &png);
-    let mut cursor = vec![0; 4286];
-    cursor[..42].copy_from_slice(&[
-        0, 0, 2, 0, 1, 0, 32, 32, 0, 0, 0, 0, 0, 0, 168, 16, 0, 0, 22, 0, 0, 0, 40, 0, 0, 0, 32, 0,
-        0, 0, 64, 0, 0, 0, 1, 0, 32, 0, 0, 0, 0, 0,
-    ]);
-    cursor[62..66].copy_from_slice(&[21, 34, 55, 144]);
-    for file in ["action32x32.cur", "garrison32x32.cur"] {
-        write(
-            install.join("resources/_common/cursors").join(file),
-            &cursor,
-        );
+    for name in CURSORS {
+        for side in [32_u8, 48] {
+            write(
+                install
+                    .join("resources/_common/cursors")
+                    .join(format!("{name}{side}x{side}.cur")),
+                &cursor(side),
+            );
+        }
     }
+}
+
+const CURSORS: [&str; 24] = [
+    "default",
+    "action",
+    "attack",
+    "attack_move",
+    "patrol",
+    "hunt",
+    "gather",
+    "gather_meat",
+    "fish",
+    "chop",
+    "mine_gold",
+    "mine_stone",
+    "food",
+    "wood",
+    "gold",
+    "stone",
+    "build",
+    "repair",
+    "garrison",
+    "board",
+    "unboard",
+    "convert",
+    "flag",
+    "flare",
+];
+
+/// A square 32-bit cursor whose hot spot is (2, 3).
+fn cursor(side: u8) -> Vec<u8> {
+    let width = u32::from(side);
+    let body = width * width * 4 + width.div_ceil(32) * 4 * width;
+    let mut bytes = vec![0, 0, 2, 0, 1, 0, side, side, 0, 0, 2, 0, 3, 0];
+    for value in [40 + body, 22, 40, width, width * 2] {
+        bytes.extend(value.to_le_bytes());
+    }
+    bytes.extend([1, 0, 32, 0]);
+    bytes.resize(62 + body as usize, 0);
+    bytes[62..66].copy_from_slice(&[21, 34, 55, 144]);
+    bytes
 }

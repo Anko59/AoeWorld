@@ -32,7 +32,9 @@ async fn minute_is_appended_with_phase_costs_and_isolated_by_world() {
             88,
         );
     }
-    let end = Instant::now();
+    // The minute is half open: a coarse clock can give the last record and this
+    // moment the same instant, which would leave that record to the next minute.
+    let end = Instant::now() + Duration::from_millis(1);
     write_minute(&state, &active, start, end).await.unwrap();
     let path = directory(dir.path(), world).join("telemetry.jsonl");
     let first = std::fs::read_to_string(&path).unwrap();

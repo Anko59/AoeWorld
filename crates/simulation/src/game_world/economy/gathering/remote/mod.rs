@@ -16,6 +16,7 @@
 use super::*;
 use aoe_core::FIXED_SUBUNITS_PER_TILE;
 
+mod carried;
 mod destination;
 mod pace;
 mod snapshot;
@@ -75,6 +76,7 @@ impl GameWorld {
         sink: &mut impl FnMut(&PreparedResourceDepletion<'_>) -> bool,
         changed: &mut Vec<EntityId>,
     ) -> bool {
+        let _span = self.part_span("gather_remote");
         if self.vision.human_seats.is_empty() || self.economy.no_sleep || self.economy.no_trips {
             return false;
         }
@@ -93,6 +95,9 @@ impl GameWorld {
                 // reason to stop (an order, a person looking, no resource
                 // or drop-off) ends it.
                 let retime = self.trip_may_continue(index, task, &trip);
+                if !retime {
+                    self.carry_trip_work(id, index, &trip);
+                }
                 self.economy
                     .gatherers
                     .update_progress(&id, |task| task.remote = None);
@@ -150,16 +155,26 @@ impl GameWorld {
             let remaining = self.task_remaining(task).unwrap_or_default();
             let carried = trip.unit.carried.map_or(0, |cargo| cargo.amount);
             let fish = task.fish.is_some();
+            let map_node = task.farm.is_none() && !fish;
+            let wanted = trip.load.saturating_sub(carried).saturating_sub(trip.short);
             let (gathered, left) = self
                 .harvest(
                     trip.unit.player,
                     task.gather_source(trip.unit.kind),
                     task.target(),
                     remaining,
-                    trip.load.saturating_sub(carried).saturating_sub(trip.short),
+                    wanted,
                     sink,
                 )
                 .unwrap_or((0, remaining));
+            // The banked load has used its work. A tree that ran out under it
+            // still owes the rest.
+            let owed = if left == 0 && map_node {
+                wanted.saturating_sub(gathered)
+            } else {
+                0
+            };
+            self.set_trip_work(id, owed);
             let amount = carried + gathered;
             if amount > 0 {
                 let load = CarriedResource { kind, amount };
@@ -293,6 +308,9 @@ impl GameWorld {
             } else {
                 work
             };
+        // Work already done on an emptied tree is not done again.
+        let current_period =
+            current_period - self.carried_ticks(index, task).min(current_period - haul);
         let reservation = task.office_spot;
         let mut way_there = ahead;
         if task.phase == GatherPhase::Approaching {

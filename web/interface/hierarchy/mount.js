@@ -1,5 +1,5 @@
 import { mountPanel } from '/interface/menu/render.js';
-import { managerCard } from './card.js';
+import { managerCard, MENUS } from './card.js';
 import { generalManager, governorManager } from './sources.js';
 
 // Where the card shows: the selection centre (the panels report the selected manager here)
@@ -16,13 +16,22 @@ export function initManagerCard() {
 
 function paint() {
   if (!host) return;
-  const manager = [...reported.values()][0];
+  // A building can hold a Steward and a Governor: the Governor's board is its menu.
+  const manager = reported.get('Governor') ?? [...reported.values()][0];
   const key = JSON.stringify(manager ?? null);
   if (key === shown) return;
   shown = key;
   host.hidden = !manager;
   host.dataset.role = manager?.role ?? '';
   host.dataset.layout = manager?.chain ? 'board' : '';
+  // A Governor's Overview is a board filling the sheet (province.css).
+  const wide = manager?.role === 'Governor';
+  host.toggleAttribute('data-wide', wide);
+  document.getElementById('selection')?.toggleAttribute('data-board', wide);
+  // A role with its own menu takes the whole sheet (card.css).
+  const menu = MENUS.has(manager?.role);
+  host.toggleAttribute('data-menu', menu);
+  document.getElementById('selection')?.toggleAttribute('data-menu', menu);
   host.replaceChildren(...(manager ? [managerCard(manager, { size: 'full' })] : []));
 }
 

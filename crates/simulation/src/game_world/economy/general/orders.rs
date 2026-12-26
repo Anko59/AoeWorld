@@ -38,7 +38,7 @@ impl GameWorld {
                 self.economy.generals.manual.insert(id, self.tick.0);
             } else if self
                 .unit(id)
-                .is_some_and(|u| u.hp > 0 && role(u.kind).is_some())
+                .is_some_and(|u| u.hp > 0 && self.soldier_role(u.player, u.kind).is_some())
                 && self.vassal_controller(id).is_none()
             {
                 // Never in an army: it is detached all the same, so a General

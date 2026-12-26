@@ -48,13 +48,31 @@ export const player = (video) =>
     'aria-label': video.title,
   });
 
+const link = (href, text) => h('a', { href }, text);
+
+/** What the ground in the films is made from, as their licences ask (docs/geodata/licences.md). */
+export const credit = () =>
+  h(
+    'p',
+    { class: 'note credit' },
+    'Water and heights, simplified for the game: ETOPO 2022 (NOAA), Natural Earth, HydroLAKES and HydroRIVERS (HydroSHEDS). Plant cover, simplified: ',
+    link('https://doi.org/10.5281/zenodo.3526620', 'Potential biome v0.2'),
+    ' by Tomislav Hengl (Zenodo 3526620), ',
+    link('https://creativecommons.org/licenses/by-sa/4.0/', 'CC BY-SA 4.0'),
+    '. Place names: GeoNames. ',
+    link('https://github.com/Anko59/AoeWorld/blob/dev/docs/geodata/licences.md', 'Sources and licences'),
+    ', among them ',
+    link('https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0'),
+    '.',
+  );
+
 /** The film of a game in the game's own row, loaded once it is opened. */
 function film(game, data) {
   const video = filmOf(game, data);
   if (!video) return null;
   const open = (event) => {
     const box = event.currentTarget;
-    if (box.open && !box.querySelector('video')) box.append(player(video));
+    if (box.open && !box.querySelector('video')) box.append(player(video), credit());
   };
   return h('details', { class: 'film', ontoggle: open }, h('summary', {}, 'Watch the film'), video.title && h('p', {}, video.title));
 }
@@ -84,7 +102,7 @@ export function gameTable(games, data, focus) {
 }
 
 export function videoCards(videos, data) {
-  return h(
+  const cards = h(
     'div',
     { class: 'videos' },
     videos.map((video) => {
@@ -100,6 +118,7 @@ export function videoCards(videos, data) {
       );
     }),
   );
+  return [cards, credit()];
 }
 
 export function gamesView(data) {

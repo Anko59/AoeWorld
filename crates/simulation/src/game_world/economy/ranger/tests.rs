@@ -230,6 +230,48 @@ fn a_released_scout_beside_its_ranger_stays_the_players() {
 }
 
 #[test]
+fn after_a_load_a_released_scout_stays_the_players() {
+    let mut w = world();
+    let ranger = w.spawn_kind(P0, UnitKind::Ranger, at(40, 40)).unwrap();
+    let crew = scouts(&mut w, 2, 41, 41);
+    advance(&mut w, 5);
+    w.release_ranger_scouts(P0, &crew[..1]);
+    let snapshot = w.snapshot([0; 32]).unwrap();
+    let mut loaded = world();
+    loaded
+        .restore_snapshot(&snapshot, [0; 32], &|| false)
+        .unwrap();
+    advance(&mut loaded, 10);
+    assert_eq!(loaded.ranger_of(crew[0]), None);
+    assert_eq!(loaded.ranger_of(crew[1]), Some(ranger));
+}
+
+#[test]
+fn after_a_load_a_released_scout_inside_a_castle_stays_the_players() {
+    let mut w = world();
+    let castle = TileRect::from_xywh(44, 40, 4, 4);
+    let castle = w.insert_building(P0, BuildingKind::Castle, castle, true);
+    let castle = castle.unwrap();
+    let ranger = w.spawn_kind(P0, UnitKind::Ranger, at(40, 40)).unwrap();
+    let scout = scouts(&mut w, 1, 42, 41)[0];
+    advance(&mut w, 5);
+    assert_eq!(w.ranger_of(scout), Some(ranger));
+    w.release_ranger_scouts(P0, &[scout]);
+    w.issue_garrison(P0, scout, castle).unwrap();
+    advance(&mut w, 10);
+    assert!(w.unit(scout).is_none(), "it is not inside");
+    let snapshot = w.snapshot([0; 32]).unwrap();
+    let mut loaded = world();
+    loaded
+        .restore_snapshot(&snapshot, [0; 32], &|| false)
+        .unwrap();
+    loaded.issue_ungarrison(P0, castle, Some(scout)).unwrap();
+    advance(&mut loaded, 10);
+    assert!(loaded.unit(scout).is_some());
+    assert_eq!(loaded.ranger_of(scout), None);
+}
+
+#[test]
 fn the_rangers_death_frees_its_scouts() {
     let mut w = world();
     let ranger = w.spawn_kind(P0, UnitKind::Ranger, at(50, 50)).unwrap();

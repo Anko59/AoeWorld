@@ -184,6 +184,7 @@ impl GameWorld {
     /// since the last loop (this tick's earlier phases, the last tick's later
     /// phases and the commands between ticks).
     pub(super) fn wake_before_gathering(&mut self, changed: &[EntityId]) {
+        let _span = self.part_span("gather_wake");
         if self.economy.gatherers.is_empty() {
             // No job can consume these events. Drain them before a later job
             // starts, without fetching every changed unit's contact position.
@@ -272,5 +273,20 @@ impl GameWorld {
                 task.animal.and_then(|a| self.animal(a)),
             );
         }
+    }
+}
+
+impl Dozes {
+    pub(super) fn storage_bytes(&self) -> usize {
+        use crate::game_world::changes::memory::tree;
+        self.awake.storage_bytes()
+            + self.walking.storage_bytes()
+            + self.until.len() * size_of::<(u64, EntityId)>()
+            + tree(&self.by_target)
+            + self
+                .by_target
+                .values()
+                .map(|ids| ids.len() * size_of::<EntityId>())
+                .sum::<usize>()
     }
 }

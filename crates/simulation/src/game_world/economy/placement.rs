@@ -444,3 +444,4 @@ mod geometry;
 mod spawns;
 mod streets;
 pub(crate) use geometry::{adjacent, distance_squared, perimeter, position};
+pub(super) use geometry::{border_tiles, perimeter_tiles};

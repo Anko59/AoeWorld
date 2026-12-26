@@ -235,21 +235,22 @@ export function dotRows(label, rows) {
   });
 }
 
-/** Rating against decision cost (log scale). `dots`: `{ x, y, name, href, best }`; the best ones are named. */
+/** Rating against decision cost (log scale). `dots`: `{ x, y, error?, name, href, best }`; the best ones are named. */
 export function costChart(label, dots, formatX) {
   return figure(label, (width) => {
     const height = width < 520 ? 260 : 320;
     const logs = dots.map((dot) => Math.log10(dot.x));
     const [left, rightEnd] = range(logs, 0.08, 0.4);
-    const [low, high] = range(dots.map((dot) => dot.y), 0.1, 100);
+    const [low, high] = range(dots.flatMap((dot) => [dot.y - (dot.error ?? 0), dot.y + (dot.error ?? 0)]), 0.1, 100);
     const x = (value) => PAD.left + ((Math.log10(value) - left) / (rightEnd - left)) * (width - PAD.left - PAD.right);
     const y = (value) => PAD.top + ((high - value) / (high - low)) * (height - PAD.top - PAD.bottom);
     const marks = [];
     for (let power = Math.floor(left); power <= rightEnd; power += 1)
       for (const m of [1, 2, 5]) if (Math.log10(m) + power >= left && Math.log10(m) + power <= rightEnd) marks.push(m * 10 ** power);
     const tip = h('div', { class: 'tip', hidden: true });
+    const rating = (dot) => `${number(dot.y)}${dot.error > 0 ? ` ± ${number(dot.error)}` : ''}`;
     const show = (dot) => () => {
-      tip.replaceChildren(h('b', {}, `${number(dot.y)} at ${formatX(dot.x)}`), h('span', {}, dot.name));
+      tip.replaceChildren(h('b', {}, `${rating(dot)} at ${formatX(dot.x)}`), h('span', {}, dot.name));
       placeTip(tip, x(dot.x), y(dot.y), width);
     };
     const hide = () => {
@@ -280,7 +281,9 @@ export function costChart(label, dots, formatX) {
         .map((dot) =>
           s(
             'a',
-            { href: dot.href, 'aria-label': `${dot.name}, ${number(dot.y)}, ${formatX(dot.x)}`, onpointerenter: show(dot), onfocus: show(dot), onpointerleave: hide, onblur: hide },
+            { href: dot.href, 'aria-label': `${dot.name}, ${rating(dot)}, ${formatX(dot.x)}`, onpointerenter: show(dot), onfocus: show(dot), onpointerleave: hide, onblur: hide },
+            dot.error > 0 &&
+              s('line', { class: dot.best ? 'spread' : 'spread context', x1: x(dot.x), x2: x(dot.x), y1: y(dot.y - dot.error), y2: y(dot.y + dot.error) }),
             s('circle', { class: 'hit', r: 12, cx: x(dot.x), cy: y(dot.y) }),
             s('circle', { class: dot.best ? 'dot' : 'dot context', r: 5, fill: 'var(--series-1)', cx: x(dot.x), cy: y(dot.y) }),
           ),

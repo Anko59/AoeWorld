@@ -28,7 +28,7 @@ impl PreparedTerrain {
     }
 
     pub(crate) fn textured(art: &GameArt, surfaces: &[ProjectedSurfaceTriangle]) -> Self {
-        let streamed_cliffs = art.environment.iter().any(|c| c.unit_id == 264);
+        let streamed_cliffs = art.environment.get(264).is_some();
         let mut surfaces = surfaces.to_vec();
         // Share the material lookup across each run. Cliff packets contain
         // physical LRU addresses and must still resolve at submission.
@@ -67,6 +67,10 @@ impl PreparedTerrain {
 
     pub(crate) fn geometry(&self) -> &[ProjectedSurfaceTriangle] {
         &self.surfaces
+    }
+
+    pub(crate) fn has_streamed(&self) -> bool {
+        self.streamed_cliffs
     }
 
     pub(crate) fn streamed(&self, face: &ProjectedSurfaceTriangle) -> bool {

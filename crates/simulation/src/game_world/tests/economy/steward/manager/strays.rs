@@ -42,6 +42,7 @@ fn a_villager_idle_a_minute_outside_every_domain_is_taken_in_and_walks_to_its_st
     assert_eq!(w.steward_strays_adopted(), 1);
     let counts = w.counters();
     assert_eq!((counts["stray_searches"], counts["stray_misses"]), (1, 0));
+    assert_eq!(counts["stray_tiles"], 1, "the first tile will do");
     assert_eq!(counts["town_maps"], 1);
     assert!(
         w.economy
@@ -255,6 +256,8 @@ fn a_stray_separated_from_every_steward_by_an_unbroken_wall_is_not_sent_around_o
     let counts = w.counters();
     assert!(counts["stray_misses"] > 0);
     assert_eq!(counts["stray_searches"], counts["stray_misses"]);
+    // A search that finds nothing has tried every tile round the town.
+    assert!(counts["stray_tiles"] > 4 * counts["stray_searches"]);
     assert!(!w.economy.stewards.transfers.contains_key(&stray));
     let unit = w.unit(stray).unwrap();
     assert!(!unit.moving && unit.task != UnitTask::Moving);
@@ -406,7 +409,9 @@ fn detour_world() -> (GameWorld, EntityId, EntityId) {
 }
 
 mod loaned;
+mod misses;
 mod selection;
+mod together;
 
 fn long_detour(office: bool) -> (GameWorld, EntityId) {
     let (mut w, steward, _) = detour_world();

@@ -9,7 +9,8 @@ const NEAR_WINDOW: usize = 96;
 #[derive(Debug, Default)]
 pub(crate) struct IdleSpacing {
     cells: aoe_map::FastMap<u64, Cell>,
-    slots: Vec<usize>,
+    // Every cell slot fits in the same space as its unit ID.
+    slots: Vec<u32>,
     /// Idle units that may overlap a neighbour: set when a unit arrives, is
     /// born or is pushed beside them. A visit drains the set, so a settled
     /// crowd costs nothing and a stacked one costs work proportional to its
@@ -26,6 +27,14 @@ pub(crate) struct IdleSpacing {
     pub(crate) woken_visits: usize,
 }
 impl IdleSpacing {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        use crate::game_world::changes::memory::{hash, vector};
+        vector(&self.slots)
+            + hash(&self.cells)
+            + self.cells.values().map(|c| vector(&c.units)).sum::<usize>()
+            + self.dirty.iter().map(IdSet::storage_bytes).sum::<usize>()
+    }
+
     /// Schedule this identity for its next spacing phase.
     pub(crate) fn wake(&mut self, id: EntityId) {
         self.dirty[id.0 as usize % 4].insert(EntityId(id.0 / 4));
@@ -137,14 +146,14 @@ impl IdleSpacing {
     }
     fn place(&mut self, id: EntityId, tile: TileCoord) {
         let at = id.0 as usize;
-        if self.slots.get(at).is_some_and(|&slot| slot != usize::MAX) {
+        if self.slots.get(at).is_some_and(|&slot| slot != u32::MAX) {
             return;
         }
         if at >= self.slots.len() {
-            self.slots.resize(at + 1, usize::MAX);
+            self.slots.resize(at + 1, u32::MAX);
         }
         let cell = self.cells.entry(key(tile)).or_default();
-        self.slots[at] = cell.units.len();
+        self.slots[at] = cell.units.len() as u32;
         cell.units.push(id);
         if cell.units.len() != 1 {
             return;
@@ -170,19 +179,19 @@ impl IdleSpacing {
         let Some(&slot) = self
             .slots
             .get(id.0 as usize)
-            .filter(|&&slot| slot != usize::MAX)
+            .filter(|&&slot| slot != u32::MAX)
         else {
             return;
         };
         let Some(cell) = self.cells.get_mut(&key(tile)) else {
             return;
         };
-        if cell.units.get(slot) != Some(&id) {
+        if cell.units.get(slot as usize) != Some(&id) {
             return;
         }
-        cell.units.swap_remove(slot);
-        self.slots[id.0 as usize] = usize::MAX;
-        if let Some(displaced) = cell.units.get(slot) {
+        cell.units.swap_remove(slot as usize);
+        self.slots[id.0 as usize] = u32::MAX;
+        if let Some(displaced) = cell.units.get(slot as usize) {
             self.slots[displaced.0 as usize] = slot;
         }
         self.dirty[id.0 as usize % 4].remove(EntityId(id.0 / 4));
@@ -210,7 +219,7 @@ impl IdleSpacing {
     pub(crate) fn contains(&self, id: EntityId) -> bool {
         self.slots
             .get(id.0 as usize)
-            .is_some_and(|&slot| slot != usize::MAX)
+            .is_some_and(|&slot| slot != u32::MAX)
     }
 
     #[inline(never)] // a symbol of its own for the Callgrind stage counters

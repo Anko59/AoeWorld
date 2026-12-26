@@ -151,13 +151,15 @@ class Mutator:
             extra += (f"\nThis job may cost ${budget:.2f} in all, and every answer costs more the longer the talk gets. Write card.json "
                       "early, make few large changes, read only what you need, and `tool check` soon: the last version that was "
                       "READY is handed in when the money is used up. Every answer of the tool says what is left.\n")
+        play, stop = (briefs.PLAY, briefs.STOP) if job["plays"] else (briefs.NO_PLAY, briefs.NO_STOP)
         self.prompt = briefs.GUIDE.format(
-            title=job["title"], brief=job["brief"], plays=job["plays"], minutes=job["minutes"], extra=extra,
+            title=job["title"], brief=job["brief"], play=play.format(tool=TOOL, plays=job["plays"]), stop=stop, minutes=job["minutes"], extra=extra,
             engine=store.ENGINE / "src", tool=TOOL, candidates=store.CANDIDATES,
         )
         (self.dir / "BRIEF.md").write_text(self.prompt)
         self.started, self.waited, self.plays, self.checks = time.time(), 0.0, 0, 0
-        self.large, self.practice = 0, []  # games of 20 realms; what its games gave
+        self.large, self.named, self.practice = 0, 0, []  # games of 20 realms, against rivals it named; what its games gave
+        self.ran = {}  # the programs that went through a whole game, with that game
         store.write(self.dir / "job.json", {**job, "started_at": store.now()})
         self.out = open(self.dir / "agent.out", "wb")
         self.err = open(self.dir / "agent.err", "wb")
@@ -173,7 +175,7 @@ class Mutator:
         """A mutator that a crash or a shutdown ended: what it wrote is still in its directory."""
         self = cls.__new__(cls)
         self.job, self.dir, self.budget = info, store.WORK / info["id"], None
-        self.large, self.practice = 0, []
+        self.large, self.named, self.practice, self.ran = 0, 0, [], {}
         self.waited, self.plays, self.checks, self.early = 0.0, info.get("played", 0), info.get("checked", 0), True
         self.started = time.time() - info.get("seconds", 0)
         return self

@@ -7,6 +7,32 @@ fn at(x: i32, y: i32) -> WorldPosition {
 }
 
 #[test]
+fn an_unseen_enemy_chunk_needs_no_unit_reads_until_sight_reaches_it() {
+    let mut w = GameWorld::new(WorldConfig::new(128, 128, Seed(41)).unwrap()).unwrap();
+    let p = PlayerId(0);
+    let general = w.spawn_kind(p, UnitKind::General, at(40, 40)).unwrap();
+    let foe = w
+        .spawn_kind(PlayerId(1), UnitKind::Militia, at(65, 40))
+        .unwrap();
+    let chunk = aoe_core::ChunkCoord { x: 2, y: 1 };
+    assert!(!w.vision.sees_chunk(p, chunk));
+    let (_, scan, unseen) = w.general_survey(general).unwrap();
+    assert_eq!(unseen.units, 0);
+
+    let observer = w.spawn_kind(p, UnitKind::Militia, at(64, 40)).unwrap();
+    assert!(w.vision.sees_chunk(p, chunk));
+    assert!(w.unit_visible_to(p, foe));
+    let (_, seen_scan, seen) = w.general_survey(general).unwrap();
+    assert_eq!(scan, seen_scan);
+    assert!(seen.units > 0);
+    w.remove_unit(observer);
+    assert!(!w.vision.sees_chunk(p, chunk));
+    assert_eq!(w.general_survey(general).unwrap().2.units, 0);
+    w.set_fog_disabled(true);
+    assert!(w.vision.sees_chunk(p, aoe_core::ChunkCoord { x: 3, y: 3 }));
+}
+
+#[test]
 fn general_survey_only_sees_a_revealed_enemy_spy() {
     let mut w = GameWorld::new(WorldConfig::new(128, 128, Seed(2133)).unwrap()).unwrap();
     let general = w
@@ -214,7 +240,10 @@ fn the_general_compares_whole_files_and_their_wounds_but_orders_only_heads() {
             }
         }
         let army = &w.economy.generals.armies[&g];
-        assert_eq!(w.reinforcement_counts(g, army), [0, 0, 30, 0, 0]);
+        assert_eq!(
+            w.reinforcement_counts(g, PlayerId(0), army),
+            [0, 0, 30, 0, 0]
+        );
         let commander = w.unit(g).unwrap();
         let survey = survey::Survey {
             enemies,
@@ -271,6 +300,63 @@ fn recruitment_includes_both_the_infantry_in_a_file_and_prepaid_archers() {
         }
         let army = &w.economy.generals.armies[&g];
         assert_eq!(w.general_status(g).unwrap().counts, [10, 4, 0, 0, 0]);
-        assert_eq!(w.reinforcement_counts(g, army), [10, 5, 0, 0, 0]);
+        assert_eq!(
+            w.reinforcement_counts(g, PlayerId(0), army),
+            [10, 5, 0, 0, 0]
+        );
     }
+}
+
+#[test]
+fn the_survey_skips_friendly_ground_and_clips_enemy_cells_to_sight() {
+    use aoe_core::TileRect;
+    let mut w = GameWorld::new(WorldConfig::new(128, 128, Seed(92)).unwrap()).unwrap();
+    w.set_fog_disabled(true);
+    let general = w
+        .spawn_kind(PlayerId(0), UnitKind::General, at(60, 60))
+        .unwrap();
+    let house = |w: &mut GameWorld, owner, x, y| {
+        w.insert_building(
+            PlayerId(owner),
+            crate::BuildingKind::House,
+            TileRect::from_xywh(x, y, 2, 2),
+            true,
+        )
+        .unwrap()
+    };
+    house(&mut w, 0, 62, 62);
+    let (survey, _, visits) = w.general_survey(general).unwrap();
+    assert!(survey.buildings.is_empty());
+    assert_eq!(visits.tiles, 0);
+    // One tile inside, one tile outside, and another house wholly outside
+    // but in the very same indexed cell.
+    let right = house(&mut w, 1, 72, 60);
+    house(&mut w, 1, 75, 60);
+    let left = house(&mut w, 1, 47, 60);
+    let (survey, _, visits) = w.general_survey(general).unwrap();
+    assert_eq!(survey.buildings, [right, left]);
+    assert!(visits.tiles > 0 && visits.tiles < 625);
+}
+
+#[test]
+fn skipping_a_friendly_chunk_preserves_the_next_survey_offset() {
+    let mut w = GameWorld::new(WorldConfig::new(128, 128, Seed(94)).unwrap()).unwrap();
+    let general = w
+        .spawn_kind(PlayerId(0), UnitKind::General, at(62, 60))
+        .unwrap();
+    for _ in 0..1024 {
+        w.spawn_kind(PlayerId(0), UnitKind::Militia, at(60, 60))
+            .unwrap();
+    }
+    let enemy = w
+        .spawn_kind(PlayerId(1), UnitKind::Militia, at(65, 60))
+        .unwrap();
+    let (survey, scan, visits) = w.general_survey(general).unwrap();
+    assert!(survey.enemies.is_empty());
+    assert_eq!(scan.1, 1024);
+    assert_eq!(visits.units, 0);
+    w.economy.generals.armies.get_mut(&general).unwrap().scan = scan;
+    let (survey, scan, _) = w.general_survey(general).unwrap();
+    assert_eq!(scan, (0, 0));
+    assert_eq!(survey.enemies[0].id, enemy);
 }

@@ -47,6 +47,15 @@ impl GameWorld {
         self.units[index].state.stance = stance;
     }
 
+    /// The own stance of every soldier whose General changed it, for a save.
+    pub(crate) fn stances_before_generals(&self) -> IdMap<CombatStance> {
+        let armies = self.economy.generals.armies.values();
+        armies
+            .flat_map(|army| army.stances.iter().flatten())
+            .map(|saved| (saved.id, saved.original))
+            .collect()
+    }
+
     fn restore_stance(&mut self, saved: StanceOverride) {
         if let Some(&index) = self.lookup.get(&saved.id) {
             self.combat.quiet.wake(saved.id);

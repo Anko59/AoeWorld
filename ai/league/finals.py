@@ -13,8 +13,8 @@ def running():
 
 
 def start(league, count):
-    """The best `count` AIs and today's."""
-    # One proven better than today's AI over many starts comes back, also when it plays like another.
+    """The best `count` AIs and the old one."""
+    # One proven better than the old AI over many starts comes back, also when it plays like another.
     proven = {n for n, row in league.ahead.items() if row["starts"] >= league.KNOWN and (row["range"][0] or 0) > 0}
     able = [n for n, card in league.cards.items() if card["kind"] != "reference" and league.counts.get(n, {"games": 0})["games"] > 2
             and (card["state"] == "active" or (card["state"] == "duplicate" and n in proven))]
@@ -41,7 +41,7 @@ def due(league, row, running):
 
 
 def standing(league, row, rows):
-    """What its games alone say: {id: (chance to be the first, lead over today's AI, range of it)}. The ranges
+    """What its games alone say: {id: (chance to be the first, lead over the old AI, range of it)}. The ranges
     hold for all of its AIs together 95 times in 100."""
     # They are all of one kind, and only this kind is asked: how it differs from bigger games is not part of the answer.
     same = {kind: (*numbers[:3], 0.0) for kind, numbers in pick.SETTINGS.items()}
@@ -96,7 +96,7 @@ def result(league, row, rows, found):
         "chosen": f"The {len(ids)} best rated of the {row['chosen_from']} AIs that could play then; only games after that choice count.",
         "rule": f"It ends when one AI is the strongest with a chance of {SURE:.0%}, looked at after every {len(row['ais'])} games, which give each AI every start, once each map was played, or after "
                 f"{row['of_games']} games. Fitness: the conqueror of all has 1; at the time limit it is the square root of a realm's "
-                "share of the strength of all realms, 0 for one that is out. Ranges hold for all its AIs together 95 times in 100.",
+                f"share of the strength of all realms, or {games.LIVED:g} times the average of that over the whole game, if that is more, as for one that is out. Ranges hold for all its AIs together 95 times in 100.",
         "changes": row.get("changes", []),
         "all_starts": [
             {**line(n), "chance_first": round(found[n][0], 3), "own": mean(fits[n]), "today": mean(fits["reference"]),
