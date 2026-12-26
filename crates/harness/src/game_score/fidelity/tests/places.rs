@@ -7,7 +7,6 @@ use crate::game_score::fidelity::passage::narrowest;
 use crate::game_score::fidelity::scene::{dead, ordered, villagers};
 use crate::game_score::fidelity::whole::{self, Watch, agree};
 use aoe_core::TileRect;
-use aoe_map::ResourceKind;
 use aoe_simulation::{BuildingKind, StageBuilding};
 
 /// A village on open ground with 16 villagers or so and its Steward, led by the computer.
@@ -24,6 +23,23 @@ fn village(directory: &Path) -> (GameWorld, [u8; 32], TileCoord) {
     world.set_diplomacy_ai_seats(&[PlayerId(0)]);
     let content = *blake3::Hash::from_hex(&hash).unwrap().as_bytes();
     (world, content, at)
+}
+
+/// Finished buildings of the village, all at once.
+fn build(world: &mut GameWorld, kind: BuildingKind, at: impl Iterator<Item = TileRect>) {
+    let mut list = world.stage_list();
+    list.players.clear();
+    list.units.clear();
+    let player = PlayerId(0);
+    list.buildings = at
+        .map(|footprint| StageBuilding {
+            player,
+            kind,
+            footprint,
+        })
+        .collect();
+    let placed = world.apply_stage_list(&list).buildings_placed;
+    assert_eq!(placed, list.buildings.len(), "{kind:?}");
 }
 
 /// A town of any size.
@@ -110,26 +126,13 @@ fn an_attack_on_a_fortified_town_is_found_and_played_both_ways() {
     let dir = tempfile::tempdir().unwrap();
     let (mut world, content, at) = village(dir.path());
     world.seat_start_stewards();
-    let mut walls = world.stage_list();
-    walls.players.clear();
-    walls.units.clear();
-    walls.buildings = (0..6)
-        .map(|n| StageBuilding {
-            player: PlayerId(0),
-            kind: BuildingKind::PalisadeWall,
-            footprint: TileRect::from_xywh(at.x - 3 + n, at.y - 12, 1, 1),
-        })
-        .collect();
-    assert_eq!(world.apply_stage_list(&walls).buildings_placed, 6);
+    let walls = (0..6).map(|n| TileRect::from_xywh(at.x - 3 + n, at.y - 12, 1, 1));
+    build(&mut world, BuildingKind::PalisadeWall, walls);
     let enemy = PlayerId(1);
-    let men = stand(&mut world, enemy, TileCoord::new(at.x + 20, at.y), 40);
-    let to = centre(at);
-    world
-        .issue_formation_move(enemy, &men, Formation::Line, to, false, true)
-        .unwrap();
+    let men = stand(&mut world, enemy, TileCoord::new(at.x, at.y + 21), 40);
     let mut found = Vec::new();
-    for _ in 0..40 {
-        for _ in 0..20 {
+    for _ in 0..60 {
+        for _ in 0..5 {
             world.advance();
         }
         found = game(&world, content).moments(Kind::Siege, 5, 1);
@@ -263,10 +266,14 @@ fn a_whole_game_misses_no_delivery_and_no_death() {
     stand(&mut world, PlayerId(1), near, 1);
     let guards = TileCoord::new(near.x, near.y + 1);
     stand(&mut world, PlayerId(0), guards, 40);
-    let tree = world.nearest_resource(at, ResourceKind::Wood, 150, None);
-    let tree = tree.expect("a tree").id;
-    for man in villagers(&world, PlayerId(0)) {
-        world.issue_gather(PlayerId(0), man, tree).unwrap();
+    // No tree grows near it, so it lives on Farms.
+    let side = BuildingKind::Farm.rules().side;
+    let fields = (0..4).map(|n| TileRect::from_xywh(at.x - 8 + 4 * n, at.y - 13, side, side));
+    build(&mut world, BuildingKind::Farm, fields);
+    let farms = world.buildings().filter(|b| b.kind == BuildingKind::Farm);
+    let farms: Vec<_> = farms.map(|b| b.id).collect();
+    for (man, farm) in villagers(&world, PlayerId(0)).into_iter().zip(farms) {
+        world.issue_farm(PlayerId(0), man, farm).unwrap();
     }
     world.start_match_statistics(None);
     let mut watch = Watch::new(&world);
