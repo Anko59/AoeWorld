@@ -26,6 +26,7 @@ HEIGHTS = 0.1  # of a map's tiles must lie higher or lower than the most common 
 LIVED = 0.5  # of what a realm held on average over a game counts, where it holds less at the end
 LEAST_REALMS, ENDS = 8, 12  # that must be left at the end of a game for others to go on from it; how many ends are kept of a size
 LARGE = 50  # realms: such a game takes over an hour
+STOPS_MB, GOES_ON_MB = 4000, 5000  # of free memory: with less it stands still, and from so much on it starts or goes on
 PRACTICE = [stage for stage in STAGES if stage != "ffa50"]  # what an author may play: one of fifty takes too long
 FINAL_MINUTES = 150  # a final runs longer: it proves who is stronger, the ranking only sorts
 PATIENCE = 6 if store.ALONE else 1  # times the wall limit: a container on an old Mac took over ten times as long as the league's machine
@@ -225,6 +226,12 @@ def cheapest(entries):
     return min(entries, key=lambda entry: order(entry[0]))
 
 
+def waits(game, free):
+    """Whether a game of the largest size has to stand still for want of memory: it grows for hours, so it stops well before
+    the machine's guard ends anything (at 2.5 GB), and goes on only when there is plenty again."""
+    return STAGES[game.spec["stage"]]["seats"] >= LARGE and free < (GOES_ON_MB if game.frozen else STOPS_MB)
+
+
 def heights(relief):
     """The share of the tiles that do not lie on the most common level, the sea's or a plateau's."""
     return 1 - max(relief.values()) / sum(relief.values()) if relief else 0.0
@@ -271,7 +278,7 @@ def relief(arena):
     out.unlink(missing_ok=True)
     command = [str(store.ENGINE / "aoe-harness"), "ai-games", "--games", "1", "--seats", "2", "--ticks", str(60 * TICK_HZ), "--workers", "1", "--source-package",
                str(store.MAPS / f"{arena['package']}.json"), "--cut", ",".join(map(str, arena["cut"])), "--out", str(out)]
-    subprocess.run(capped("league-map.scope", STAGES["ffa20"]["memory"]) + command, capture_output=True, timeout=600)
+    subprocess.run(capped("league-map.scope", arena.get("memory", STAGES["ffa20"]["memory"])) + command, capture_output=True, timeout=600)
     return store.read(out, {}).get("cut", {}).get("relief", {})  # a map on which no game starts has none
 
 

@@ -100,7 +100,7 @@ carried through to the enemy's last building beats a clever detail.
 The only crates are `aoe-sdk` and `aoe-ai` (today's AI) and the standard library. No files, network, clocks, threads, unsafe
 or printing to standard output; `eprintln!` is shown to you after a game. An AI sees only what its realm
 sees. Decide deterministically. Thinking time counts, taken from large games at two decisions a second
-(half as many may take twice as long): up to 0.6 ms a decision an AI is light, up to 1.2 ms middle, up to 25 ms heavy, over that it is out. An AI is
+(half as many may take twice as long): up to 0.6 ms a decision an AI is light, up to 1.2 ms middle, above that heavy. More than 25 ms for one decision, however few there are, and it is out. An AI is
 judged against those that think no more than it does, so a heavier one must be stronger than the lighter ones; of two that play alike and as well, the lighter one stays. Today's AI takes 0.4 ms. One answer that takes more than 30 seconds, or a panic, loses the game at once. At most 100 orders per second of game time
 are accepted, so command groups and prefer standing orders.
 
