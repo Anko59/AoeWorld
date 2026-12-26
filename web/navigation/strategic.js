@@ -29,10 +29,15 @@ export function initStrategic(fog, actors) {
   // Something behind the picture changed: the next frame draws it again. Many
   // changes can arrive between two frames, and a redraw here for each of them
   // held the page for seconds. The game's own frame draws them all at once with
-  // its newest men; only when none comes for a while does the page draw itself.
+  // its newest men; the page draws itself only when the game has not for a while.
   const PATIENCE_MS = 250;
   let waiting = false, played = -Infinity;
-  const redraw = () => { if (previous === '' && lastState && !canvas.hidden) frame(lastState); };
+  const redraw = () => {
+    if (previous !== '' || !lastState || canvas.hidden) return;
+    // Only the game's own frames count as played.
+    const last = played;
+    frame(lastState); played = last;
+  };
   const changed = () => {
     modelRevision++; previous = '';
     if (waiting) return;
@@ -42,7 +47,7 @@ export function initStrategic(fog, actors) {
       if (previous === '' && left > 0) { setTimeout(look, left); return; }
       waiting = false; redraw();
     };
-    setTimeout(look, PATIENCE_MS);
+    requestAnimationFrame(look);
   };
   const layout = observeHud(initialScene, changed);
   const canvas = document.createElement('canvas');

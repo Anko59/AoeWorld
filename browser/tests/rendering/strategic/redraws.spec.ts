@@ -260,13 +260,18 @@ test("men who moved leave the ground as painted, and every change of the ground 
       await frames();
       return Number(far.dataset.redraws) - before;
     };
-    const pixels = () =>
-      Array.from(
-        far.getContext("2d")?.getImageData(0, 0, far.width, far.height).data ??
-          [],
-      );
-    const differs = (a: number[], b: number[]) =>
-      a.reduce((sum, value, at) => sum + Number(value !== b[at]), 0);
+    // One number for each pixel: comparing single bytes takes seconds.
+    const pixels = () => {
+      const picture = far
+        .getContext("2d")
+        ?.getImageData(0, 0, far.width, far.height);
+      return new Uint32Array(picture?.data.buffer ?? new ArrayBuffer(0));
+    };
+    const differs = (a: Uint32Array, b: Uint32Array) => {
+      let count = Math.abs(a.length - b.length);
+      for (let at = 0; at < a.length; at++) if (a[at] !== b[at]) count++;
+      return count;
+    };
     const realm = (from: number, colour: number) => {
       const rows: number[] = [];
       for (let y = 400; y < 600; y++) rows.push(from, y, from + 200, colour);
