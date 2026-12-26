@@ -76,7 +76,7 @@ impl GameWorld {
             return self.take_harvest(target, remaining, load, sink);
         }
         let stock = match target {
-            WorkTarget::Farm(farm) => self.farm_food_ready(farm)?,
+            WorkTarget::Farm(farm) => self.farm_food_ready(farm, load)?,
             _ => remaining,
         };
         if stock == 0 {
