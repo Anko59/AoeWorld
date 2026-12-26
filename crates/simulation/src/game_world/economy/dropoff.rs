@@ -1,5 +1,5 @@
 //! Which owned building a villager carrying a given resource returns to.
-use super::{BUILDING_RULES, placement::distance_squared};
+use super::BUILDING_RULES;
 use crate::{BuildingKind, GameWorld};
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect};
 use aoe_map::ResourceKind;
