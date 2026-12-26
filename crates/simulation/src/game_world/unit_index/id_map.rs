@@ -28,6 +28,28 @@ struct Page<V> {
 
 impl<V> Page<V> {
     #[inline]
+    fn insert(&mut self, at: usize, item: (EntityId, V)) {
+        // Large office records are usually alone in their page. Avoid
+        // allocating four of them together on the first insert. Ordinary
+        // small records still grow geometrically from the start.
+        if size_of::<(EntityId, V)>() >= 256 && self.items.len() < 2 {
+            self.items.reserve_exact(1);
+        }
+        self.items.insert(at, item);
+    }
+
+    #[inline]
+    fn release_large_buffer(&mut self) {
+        // ID ranges age out as units and buildings disappear. Bound the
+        // retained space per vacant page without reallocating small lists
+        // on every change of task. A bulk clear still reuses all pages.
+        debug_assert!(self.items.is_empty());
+        if self.items.capacity() * size_of::<(EntityId, V)>() >= 4096 {
+            self.items = Vec::new();
+        }
+    }
+
+    #[inline]
     fn rank(&self, bit: u32) -> usize {
         (self.mask & ((1u64 << bit) - 1)).count_ones() as usize
     }
@@ -180,7 +202,7 @@ impl<V> IdMap<V> {
             return Some(std::mem::replace(&mut page.items[at].1, value));
         }
         page.mask |= 1 << bit;
-        page.items.insert(at, (id, value));
+        page.insert(at, (id, value));
         self.low += 1;
         None
     }
@@ -199,11 +221,13 @@ impl<V> IdMap<V> {
         }
         let at = page.rank(bit);
         page.mask &= !(1 << bit);
+        let removed = page.items.remove(at);
         if page.mask == 0 {
             block.used &= !(1 << at_page);
+            page.release_large_buffer();
         }
         self.low -= 1;
-        Some(page.items.remove(at))
+        Some(removed)
     }
     pub(crate) fn retain(&mut self, mut keep: impl FnMut(&EntityId, &mut V) -> bool) {
         for block in self.blocks.iter_mut().flatten() {
@@ -223,6 +247,7 @@ impl<V> IdMap<V> {
                 self.low -= before - page.items.len();
                 if page.mask == 0 {
                     block.used &= !(1 << at);
+                    page.release_large_buffer();
                 }
             }
         }
@@ -244,7 +269,7 @@ impl<V> IdMap<V> {
         let slot = &mut block.pages[page];
         let at = slot.rank(bit);
         if !slot.holds(bit) {
-            slot.items.insert(at, (id, make()));
+            slot.insert(at, (id, make()));
             slot.mask |= 1 << bit;
             block.used |= 1 << page;
             self.low += 1;
