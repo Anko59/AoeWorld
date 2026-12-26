@@ -90,7 +90,7 @@ async fn a_server_without_a_secret_has_no_administration() {
 async fn the_history_of_every_realm_answers_what_is_asked_and_refuses_the_rest() {
     let server = server(villages(), true).await;
     let get = async |path: &str| request(&server, "GET", path, Some(SECRET), "").await;
-    let (status, body) = get("/admin/history?fields=population,food_rate&points=20").await;
+    let (status, body) = get("/admin/history?fields=population,food_rate,kills&points=20").await;
     assert_eq!(status, 200, "{body}");
     assert_eq!(body["hz"], 20);
     for realm in ["0", "1"] {

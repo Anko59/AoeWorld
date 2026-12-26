@@ -35,7 +35,7 @@ struct Asked {
     points: Option<usize>,
     top: Option<usize>,
     least: Option<u32>,
-    every: Option<u64>,
+    step: Option<u64>,
 }
 
 /// One reading of the journal.
@@ -107,11 +107,15 @@ enum Field {
     Rate(usize),
     /// Minutes of work of all villagers together.
     VillagerMinutes,
+    /// Every kill since the beginning, seen by the victim or not.
+    Kills,
 }
 
 fn field(name: &str) -> Option<Field> {
-    if name == "villager_minutes" {
-        return Some(Field::VillagerMinutes);
+    match name {
+        "villager_minutes" => return Some(Field::VillagerMinutes),
+        "kills" => return Some(Field::Kills),
+        _ => {}
     }
     let gauges = [
         ("food", 0),
@@ -143,6 +147,8 @@ fn value(window: &Window, field: Field) -> Value {
     match field {
         Field::Gauge(at) => json!(window.gauges[at].last[1]),
         Field::VillagerMinutes => json!(window.villager_ticks / u64::from(60 * REFERENCE_HZ)),
+        // Not in a realm's own series: `kills_at` tells them.
+        Field::Kills => Value::Null,
         Field::Rate(_) if window.measured_ticks == 0 => Value::Null,
         Field::Rate(at) => {
             let minutes = window.measured_ticks as f64 / f64::from(60 * REFERENCE_HZ);
@@ -171,10 +177,21 @@ fn realms_through_time(
         .values()
         .flat_map(|rows| rows.keys().copied())
         .collect();
+    let ticks: Vec<u64> = ticks.into_iter().collect();
+    let kills = if fields.values().any(|field| matches!(field, Field::Kills)) {
+        whole::kills_at(&reading.segments, &ticks)?
+    } else {
+        BTreeMap::new()
+    };
     let realms: Map<String, Value> = windows
         .iter()
         .map(|(player, rows)| {
             let series = fields.iter().map(|(name, field)| {
+                if matches!(field, Field::Kills) {
+                    let none = || vec![0; ticks.len()];
+                    let of = kills.get(&player.0).cloned().unwrap_or_else(none);
+                    return (name.clone(), json!(of));
+                }
                 let at = |tick| rows.get(tick).map_or(Value::Null, |row| value(row, *field));
                 (name.clone(), ticks.iter().map(at).collect())
             });
@@ -221,7 +238,20 @@ async fn minutes(
     headers: HeaderMap,
     Query(asked): Query<Asked>,
 ) -> Result<Response, Error> {
-    answer(state, headers, &asked, |reading| {
+    let fields = asked.fields.clone();
+    answer(state, headers, &asked, move |reading| {
+        // Without `fields` a record is told whole.
+        let wanted = |name: &str| {
+            let list = fields.as_deref();
+            name == "id" || list.is_none_or(|list| list.split(',').any(|field| field == name))
+        };
+        let told = |realm: &RealmMinute| {
+            let mut row = minute(realm);
+            if let Some(row) = row.as_object_mut() {
+                row.retain(|name, _| wanted(name));
+            }
+            row
+        };
         let rows = whole::minutes(
             &reading.segments,
             reading.from,
@@ -231,7 +261,7 @@ async fn minutes(
         let rows: Vec<Value> = rows
             .iter()
             .map(|(tick, realms)| {
-                let realms: Vec<Value> = realms.iter().map(minute).collect();
+                let realms: Vec<Value> = realms.iter().map(told).collect();
                 json!({"tick": tick, "realms": realms})
             })
             .collect();
@@ -264,10 +294,22 @@ async fn encounters(
     headers: HeaderMap,
     Query(asked): Query<Asked>,
 ) -> Result<Response, Error> {
-    let every = asked.every;
+    let step = asked.step;
     answer(state, headers, &asked, move |reading| {
-        let pairs = whole::kills(&reading.segments, reading.from, reading.until, every)?;
-        Ok(one("pairs", json!(pairs)))
+        let pairs = whole::kills(&reading.segments, reading.from, reading.until, step)?;
+        let pairs = pairs.iter().map(|(&(killer, victim), pair)| {
+            let mut row = json!([killer, victim, pair.units, pair.aboard]);
+            if let (Some(_), Some(row)) = (step, row.as_array_mut()) {
+                row.push(
+                    pair.steps
+                        .iter()
+                        .map(|(at, units)| json!([at, units]))
+                        .collect(),
+                );
+            }
+            row
+        });
+        Ok(one("pairs", pairs.collect()))
     })
     .await
 }

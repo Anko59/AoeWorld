@@ -101,11 +101,17 @@ fn true_kills_are_summed_over_the_time_asked_for() {
     }
     let segments = [(folder.path().to_owned(), 2 * STEP)];
     let end = 2 * STEP;
-    let sum = |from| whole::kills(&segments, from, end, None).unwrap();
-    assert_eq!(sum(0), [(end, 0, 1, 10, 4)], "seen by the seats or not");
-    assert_eq!(sum(end), [(end, 0, 1, 5, 2)]);
-    let steps = whole::kills(&segments, 0, end, Some(STEP)).unwrap();
-    assert_eq!(steps, [(STEP, 0, 1, 5, 2), (end, 0, 1, 5, 2)]);
+    let sum = |from, step| {
+        let mut pairs = whole::kills(&segments, from, end, step).unwrap();
+        pairs.remove(&(0, 1)).unwrap()
+    };
+    let all = sum(0, Some(STEP));
+    assert_eq!((all.units, all.aboard), (10, 4), "seen by the seats or not");
+    assert_eq!(all.steps, [(0, 5), (1, 5)].into());
+    let last = sum(end, None);
+    assert_eq!((last.units, last.steps.len()), (5, 0));
+    let through = whole::kills_at(&segments, &[0, STEP + 1, end]).unwrap();
+    assert_eq!(through[&0], [0, 5, 10]);
 }
 
 #[tokio::test]

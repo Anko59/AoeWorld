@@ -164,6 +164,8 @@ async fn table(service: &GameplayService) -> Result<Value, Error> {
             for player in players {
                 let id = PlayerId(player["id"].as_u64().unwrap_or_default() as u16);
                 player["name"] = json!(names.get(&id));
+                let rules = world.civilisation_rules(id);
+                player["civ"] = json!(rules.and_then(|rules| rules.name()));
                 player["score"] = json!(scores.get(&id));
                 player["surrendered_to"] = json!(world.surrendered_to(id).map(|by| by.0));
             }

@@ -101,28 +101,58 @@ fn rows<T: DeserializeOwned>(
     Ok(rows)
 }
 
-/// Who killed whom, summed over the whole time, or over each `every` ticks: the
-/// end of the span, killer, victim, units, and how many were aboard.
+/// How one realm fared against another.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(super) struct Pair {
+    pub units: u64,
+    pub aboard: u64,
+    /// Units killed in each step of the time asked for, the empty ones left out.
+    pub steps: BTreeMap<u64, u64>,
+}
+
+/// Every killer with every victim. A step ends with the tick that begins the next.
 pub(super) fn kills(
     segments: &Segments,
     from: u64,
     until: u64,
-    every: Option<u64>,
-) -> io::Result<Vec<(u64, u16, u16, u64, u64)>> {
-    let mut sums = BTreeMap::<(u64, u16, u16), (u64, u64)>::new();
+    step: Option<u64>,
+) -> io::Result<BTreeMap<(u16, u16), Pair>> {
+    let mut pairs = BTreeMap::<(u16, u16), Pair>::new();
     for (_, tick, row) in rows::<Vec<Kills>>(segments, "kills", from, until)? {
-        let span = every.map_or(until, |every| {
-            let every = every.max(1);
-            tick.div_ceil(every).saturating_mul(every).min(until)
-        });
         for (killer, victim, units, aboard) in row {
-            let sum = sums.entry((span, killer, victim)).or_default();
-            sum.0 += units;
-            sum.1 += aboard;
+            let pair = pairs.entry((killer, victim)).or_default();
+            pair.units += units;
+            pair.aboard += aboard;
+            if let Some(step) = step {
+                let step = tick.saturating_sub(1) / step.max(1);
+                *pair.steps.entry(step).or_default() += units;
+            }
         }
     }
-    let row = |((span, killer, victim), (units, aboard))| (span, killer, victim, units, aboard);
-    Ok(sums.into_iter().map(row).collect())
+    Ok(pairs)
+}
+
+/// Every realm's kills since the beginning, at each of `ticks` (in time order).
+pub(super) fn kills_at(segments: &Segments, ticks: &[u64]) -> io::Result<BTreeMap<u16, Vec<u64>>> {
+    let mut kills = BTreeMap::<u16, Vec<u64>>::new();
+    let Some(&until) = ticks.last() else {
+        return Ok(kills);
+    };
+    for (_, tick, row) in rows::<Vec<Kills>>(segments, "kills", 0, until)? {
+        let from = ticks.partition_point(|at| *at < tick);
+        for (killer, _, units, _) in row {
+            let realm = kills.entry(killer).or_insert_with(|| vec![0; ticks.len()]);
+            realm[from] += units;
+        }
+    }
+    for realm in kills.values_mut() {
+        let mut sum = 0;
+        for at in realm {
+            sum += *at;
+            *at = sum;
+        }
+    }
+    Ok(kills)
 }
 
 /// At most `points` records: neighbours are joined, the later one's state with
