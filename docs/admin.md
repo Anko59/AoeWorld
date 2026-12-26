@@ -42,10 +42,10 @@ with the game. Times are reference ticks, `hz` of them a second; `from` and
 
 | Path | Answer |
 | --- | --- |
-| `/admin/history?fields=a,b&points=120` | Every realm's figures through time, at most 256 `points`; `fields` are `food wood gold stone` (stock), `population population_cap villagers infantry ranged cavalry siege support army_value tiles land_ppm losses`, and `food_rate wood_rate gold_rate stone_rate`, brought home a minute. |
+| `/admin/history?fields=a,b&points=120` | Every realm's figures through time, at most 256 `points`; `fields` are `food wood gold stone` (stock), `population population_cap villagers infantry ranged cavalry siege support army_value tiles land_ppm losses villager_minutes` (worked since the point before), and `food_rate wood_rate gold_rate stone_rate`, brought home a minute. |
 | `/admin/minutes?points=120` | One record a minute of each realm: age, score, worth lost and destroyed since the record before, kills and losses since the beginning, units and buildings by kind (a number in `unit_kinds`, `building_kinds`), villagers by work (food, wood, gold, stone, building, idle, other), and to whom it surrendered. |
 | `/admin/land` | Each change of a province's holder as `[tick, province, holder or null]`: the realm whose Governor alone sits there, else the one with the most finished buildings. |
-| `/admin/encounters` | Who killed whom: `[killer, victim, units, of them aboard]`. |
+| `/admin/encounters` | Who killed whom: `[tick, killer, victim, units, of them aboard]`, summed over the whole time, or with `every=12000` over each ten minutes ending at `tick`. |
 | `/admin/battles?top=50&least=20` | The costliest fights with place, time and each side's losses, and those `running`. Deaths within the same or a neighbouring square of 48 tiles, with no pause over a minute, are one fight. |
 | `/admin/events` | Ages reached and realms that gave up, to the minute. |
 | `/admin/machine` | The [telemetry](#match-telemetry) rows of server and page. |

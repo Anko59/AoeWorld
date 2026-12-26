@@ -101,19 +101,28 @@ fn rows<T: DeserializeOwned>(
     Ok(rows)
 }
 
-pub(super) fn kills(segments: &Segments, from: u64, until: u64) -> io::Result<Vec<Kills>> {
-    let mut sums = BTreeMap::<(u16, u16), (u64, u64)>::new();
-    for (_, _, row) in rows::<Vec<Kills>>(segments, "kills", from, until)? {
+/// Who killed whom, summed over the whole time, or over each `every` ticks: the
+/// end of the span, killer, victim, units, and how many were aboard.
+pub(super) fn kills(
+    segments: &Segments,
+    from: u64,
+    until: u64,
+    every: Option<u64>,
+) -> io::Result<Vec<(u64, u16, u16, u64, u64)>> {
+    let mut sums = BTreeMap::<(u64, u16, u16), (u64, u64)>::new();
+    for (_, tick, row) in rows::<Vec<Kills>>(segments, "kills", from, until)? {
+        let span = every.map_or(until, |every| {
+            let every = every.max(1);
+            tick.div_ceil(every).saturating_mul(every).min(until)
+        });
         for (killer, victim, units, aboard) in row {
-            let sum = sums.entry((killer, victim)).or_default();
+            let sum = sums.entry((span, killer, victim)).or_default();
             sum.0 += units;
             sum.1 += aboard;
         }
     }
-    Ok(sums
-        .into_iter()
-        .map(|((killer, victim), (units, aboard))| (killer, victim, units, aboard))
-        .collect())
+    let row = |((span, killer, victim), (units, aboard))| (span, killer, victim, units, aboard);
+    Ok(sums.into_iter().map(row).collect())
 }
 
 /// At most `points` records: neighbours are joined, the later one's state with

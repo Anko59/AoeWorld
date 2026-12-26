@@ -100,9 +100,12 @@ fn true_kills_are_summed_over_the_time_asked_for() {
             .unwrap();
     }
     let segments = [(folder.path().to_owned(), 2 * STEP)];
-    let sum = |from| whole::kills(&segments, from, 2 * STEP).unwrap();
-    assert_eq!(sum(0), [(0, 1, 10, 4)], "seen by the seats or not");
-    assert_eq!(sum(2 * STEP), [(0, 1, 5, 2)]);
+    let end = 2 * STEP;
+    let sum = |from| whole::kills(&segments, from, end, None).unwrap();
+    assert_eq!(sum(0), [(end, 0, 1, 10, 4)], "seen by the seats or not");
+    assert_eq!(sum(end), [(end, 0, 1, 5, 2)]);
+    let steps = whole::kills(&segments, 0, end, Some(STEP)).unwrap();
+    assert_eq!(steps, [(STEP, 0, 1, 5, 2), (end, 0, 1, 5, 2)]);
 }
 
 #[tokio::test]

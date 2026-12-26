@@ -35,6 +35,7 @@ struct Asked {
     points: Option<usize>,
     top: Option<usize>,
     least: Option<u32>,
+    every: Option<u64>,
 }
 
 /// One reading of the journal.
@@ -104,9 +105,14 @@ enum Field {
     Gauge(usize),
     /// Resources brought home, a minute of the game.
     Rate(usize),
+    /// Minutes of work of all villagers together.
+    VillagerMinutes,
 }
 
 fn field(name: &str) -> Option<Field> {
+    if name == "villager_minutes" {
+        return Some(Field::VillagerMinutes);
+    }
     let gauges = [
         ("food", 0),
         ("wood", 1),
@@ -136,6 +142,7 @@ fn field(name: &str) -> Option<Field> {
 fn value(window: &Window, field: Field) -> Value {
     match field {
         Field::Gauge(at) => json!(window.gauges[at].last[1]),
+        Field::VillagerMinutes => json!(window.villager_ticks / u64::from(60 * REFERENCE_HZ)),
         Field::Rate(_) if window.measured_ticks == 0 => Value::Null,
         Field::Rate(at) => {
             let minutes = window.measured_ticks as f64 / f64::from(60 * REFERENCE_HZ);
@@ -257,8 +264,9 @@ async fn encounters(
     headers: HeaderMap,
     Query(asked): Query<Asked>,
 ) -> Result<Response, Error> {
-    answer(state, headers, &asked, |reading| {
-        let pairs = whole::kills(&reading.segments, reading.from, reading.until)?;
+    let every = asked.every;
+    answer(state, headers, &asked, move |reading| {
+        let pairs = whole::kills(&reading.segments, reading.from, reading.until, every)?;
         Ok(one("pairs", json!(pairs)))
     })
     .await
