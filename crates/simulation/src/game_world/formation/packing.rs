@@ -151,7 +151,7 @@ impl GameWorld {
         let shifts = group
             .members
             .iter()
-            .map(|m| path::distance(m.start_offset, group.file_slot(m.rank)) * slots::FILES_FORM);
+            .map(|m| path::distance(m.start_offset, group.file_slot(m.rank)) * slots::FORM);
         group.form_distance = shifts
             .max()
             .unwrap_or(0)

@@ -25,28 +25,21 @@ pub(super) fn class_of(stats: &UnitCombat) -> u8 {
 const MELEE_RANGE: u8 = 1;
 
 /// How much slower than the march a man shifts inside his army while it forms
-/// its ranks, and while it forms the files of a narrow place.
-const RANKS_FORM: i64 = 4;
-pub(super) const FILES_FORM: i64 = 2;
+/// its ranks or the files of a narrow place. Slower, those who change places
+/// stay inside each other for longer: at a quarter of the march 99 of 200 were
+/// at once, at half of it 84.
+pub(super) const FORM: i64 = 2;
 
 /// Where a man is on his way from `start` to `end` when the army has marched
 /// `forming` of the `distance` over which it forms. Everybody shifts at the
 /// same pace, faster only where the way is short. If all arrived together
 /// instead, ranks that change places would all cross the middle at once.
-fn shifted(
-    start: WorldPosition,
-    end: WorldPosition,
-    forming: i64,
-    distance: i64,
-    slower: i64,
-) -> WorldPosition {
+fn shifted(start: WorldPosition, end: WorldPosition, forming: i64, distance: i64) -> WorldPosition {
     if forming >= distance {
         return end;
     }
     let shift = path::distance(start, end).max(1);
-    let gone = (forming / slower)
-        .max(shift * forming / distance)
-        .min(shift);
+    let gone = (forming / FORM).max(shift * forming / distance).min(shift);
     let blend = |a: i32, b: i32| (i64::from(a) + i64::from(b - a) * gone / shift) as i32;
     WorldPosition::new(blend(start.x, end.x), blend(start.y, end.y))
 }
@@ -65,14 +58,7 @@ impl Group {
             return end;
         }
         let forming = (self.progress - self.form_start).clamp(0, self.form_distance);
-        let slower = if packed { FILES_FORM } else { RANKS_FORM };
-        shifted(
-            member.start_offset,
-            end,
-            forming,
-            self.form_distance,
-            slower,
-        )
+        shifted(member.start_offset, end, forming, self.form_distance)
     }
 
     /// The place of `rank` in the files of a narrow place.
@@ -95,13 +81,13 @@ impl Group {
             .ok()
     }
 
-    /// The way over which the ranks form: `RANKS_FORM` times the farthest
+    /// The way over which the ranks form: `FORM` times the farthest
     /// shift, and at most half of the way to the goal.
     pub(super) fn forming_distance(&self) -> i64 {
         let shifts = self
             .members
             .iter()
-            .map(|member| path::distance(member.start_offset, member.offset) * RANKS_FORM);
+            .map(|member| path::distance(member.start_offset, member.offset) * FORM);
         let half = path::distance(self.anchor, self.destination) / 2;
         shifts.max().unwrap_or(0).min(half)
     }
@@ -340,9 +326,9 @@ mod band_tests {
         });
         let ranks = ranks.collect::<Vec<_>>();
         let farthest = 9 * 768;
-        let distance = farthest * RANKS_FORM;
+        let distance = farthest * FORM;
         for forming in (0..=distance).step_by(256) {
-            let at = |&(start, end)| shifted(start, end, forming, distance, RANKS_FORM).y;
+            let at = |&(start, end)| shifted(start, end, forming, distance).y;
             let middle = ranks.iter().map(at).filter(|y| y.abs() < 200).count();
             assert!(
                 middle <= 2,
@@ -350,12 +336,12 @@ mod band_tests {
             );
         }
         let (start, end) = ranks[9];
-        assert_eq!(shifted(start, end, distance, distance, RANKS_FORM), end);
-        assert_eq!(shifted(start, end, 0, distance, RANKS_FORM), start);
+        assert_eq!(shifted(start, end, distance, distance), end);
+        assert_eq!(shifted(start, end, 0, distance), start);
         // On a short way everybody is still in his place at its end.
-        let near = shifted(start, end, 999, 1_000, RANKS_FORM);
+        let near = shifted(start, end, 999, 1_000);
         assert!((near.y - end.y).abs() < 10, "{near:?}");
-        assert_eq!(shifted(start, end, 0, 0, RANKS_FORM), end);
+        assert_eq!(shifted(start, end, 0, 0), end);
     }
     use crate::game_world::combat::UNIT_COMBAT;
 
