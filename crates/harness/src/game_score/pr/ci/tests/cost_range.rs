@@ -114,6 +114,24 @@ fn only_the_newest_twelve_games_make_the_range() {
 }
 
 #[test]
+fn the_range_starts_after_the_last_big_saving() {
+    let at = |total: &str| comment(&[part("late", "e5207581", total, "49,741", "")]);
+    let now = part("late", "e5207581", "328,000,000", "49,741", "");
+    let mut comments = vec![at("233,000,000 → 244,000,000"); 4];
+    comments.extend(vec![at("330,000,000 → 339,000,000"); 8]);
+    let text = head(&[("late", &now)], &comments);
+    assert!(
+        text.contains("above its recent range of 233.0 to 244.0 million** (4 pull"),
+        "{text}"
+    );
+    let few = head(&[("late", &now)], &comments[1..]);
+    assert!(
+        few.contains("too new to compare (3 games on map e5207581"),
+        "{few}"
+    );
+}
+
+#[test]
 fn a_stage_that_moved_with_dev_says_so_and_a_cheaper_one_is_no_warning() {
     let moved = head(&[("early", &early("24,900,000 → 25,000,000"))], &recent(4));
     assert!(moved.contains("above its recent range"), "{moved}");

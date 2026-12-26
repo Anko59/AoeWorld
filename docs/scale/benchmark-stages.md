@@ -198,6 +198,8 @@ they were compared with. They are read from the performance comments among the r
   when the stage was counted by phase on both sides, the phase that rose most.
 - Such a pull request is marked in its comment and does not widen the range of the next ones. Once merged it
   returns as their merge base: the first pull request on it reads "`dev` had moved before this change".
-- With fewer than four games on the map and size the stage is "too new to compare".
+- The range starts after the last big saving, where a merge base is more than 15 percent cheaper than the one
+  before it: beside the old level a stage that lost the saving again would look normal.
+- With fewer than four such games the stage is "too new to compare".
 
 It is information: it fails nothing and needs no explanation.

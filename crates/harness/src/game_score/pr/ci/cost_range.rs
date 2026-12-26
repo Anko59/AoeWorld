@@ -19,6 +19,10 @@ const FEW: usize = 4;
 /// and without this nearly every second pull request would stand out.
 const ASIDE: f64 = 0.02;
 
+/// A merge base this many times dearer than the next newer one lies before a big saving. The range
+/// starts after it: beside the old level, a stage that lost the saving again would look normal.
+const SAVING: f64 = 1.15;
+
 /// What one stage's part of a comment says about its cost.
 #[derive(Debug, PartialEq)]
 struct Costs {
@@ -97,8 +101,10 @@ fn part_of<'a>(body: &'a str, stage: &str) -> Option<&'a str> {
     Some(&rest[..end.into_iter().flatten().min().unwrap_or(rest.len())])
 }
 
-/// The newest pull requests that played `stage` on the map and at the size of `now`.
+/// The newest pull requests that played `stage` on the map and at the size of `now`, back to the
+/// last big saving.
 fn past(comments: &[String], stage: &str, now: &Costs) -> Vec<Game> {
+    let mut newer = f64::INFINITY;
     comments
         .iter()
         .filter_map(|body| {
@@ -112,6 +118,12 @@ fn past(comments: &[String], stage: &str, now: &Costs) -> Vec<Game> {
             game.costs.map == now.map && ratio.max(1.0 / ratio) < RESIZED
         })
         .take(LAST)
+        .take_while(|game| {
+            let level = game.costs.base.unwrap_or(newer);
+            let same = level <= newer * SAVING;
+            newer = level;
+            same
+        })
         .collect()
 }
 
@@ -175,7 +187,9 @@ pub(super) fn head(parts: &[(&str, &str)], comments: &[String]) -> String {
         let cost = millions(now.branch);
         if games.len() < FEW || counts.len() < FEW {
             others.push(format!(
-                "{stage} {cost} million, map {} at this size is too new to compare",
+                "{stage} {cost} million, too new to compare ({} games on map {} at this size since any \
+                 big saving)",
+                games.len(),
                 now.map
             ));
             continue;
