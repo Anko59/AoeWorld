@@ -44,6 +44,7 @@ impl GameplayService {
         let sessions = self.sessions.lock().await;
         usage.sessions_bytes = tree(&sessions);
         let mut queues = std::collections::BTreeSet::new();
+        let mut resources = std::collections::BTreeSet::new();
         for s in sessions.values() {
             let moves = &s.resident_move_queues;
             if queues.insert(std::sync::Arc::as_ptr(moves)) {
@@ -52,6 +53,9 @@ impl GameplayService {
                         .iter()
                         .map(|q| vector(&q.destinations) + vector(&q.order_ids))
                         .sum::<usize>();
+            }
+            if resources.insert(std::sync::Arc::as_ptr(&s.resident_resources)) {
+                usage.baselines_bytes += vector(&s.resident_resources);
             }
             usage.baselines_bytes += vector(&s.resident.units)
                 + tree(&s.resident_players)
@@ -62,7 +66,6 @@ impl GameplayService {
                     .sum::<usize>()
                 + vector(&s.resident_animals)
                 + vector(&s.resident_projectiles)
-                + vector(&s.resident_resources)
                 + s.resident_fog.as_ref().map_or(0, fog);
             usage.pending_bytes += deque(&s.pending_acks)
                 + deque(&s.acknowledgements)

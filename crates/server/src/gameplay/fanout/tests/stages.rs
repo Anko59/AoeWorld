@@ -91,7 +91,7 @@ fn only_recurring_rust_decisions_skip_private_waypoints() {
         observation::Seat {
             region,
             resources: None,
-            resident: Vec::new(),
+            resident: Default::default(),
         },
     )]);
     let changes = Changed::default();
