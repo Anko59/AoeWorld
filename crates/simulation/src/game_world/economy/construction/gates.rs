@@ -81,21 +81,26 @@ impl GameWorld {
             .filter(|b| b.is_complete())
             .map(|b| (b.id, b.player, b.footprint, b.gate_locked))
             .collect();
-        for (id, owner, rect, locked) in gates {
+        // Who stands at a gate is read on the workers: opening one moves nobody.
+        let world = &*self;
+        let wanted = crate::game_world::parallel::par_map_each(&gates, |gate| {
+            let &(_, owner, rect, locked) = gate;
+            let query = TileRect::new(
+                TileCoord::new((rect.min.x - 2).max(0), (rect.min.y - 2).max(0)),
+                TileCoord::new(
+                    (rect.max.x + 2).min(world.config.width_tiles),
+                    (rect.max.y + 2).min(world.config.height_tiles),
+                ),
+            );
+            world.gate_wanted_open(query, rect, (!locked).then_some(owner))
+        });
+        for ((id, _, rect, _), open) in gates.into_iter().zip(wanted) {
             if let Terrain::Map { overlay, .. } = &mut self.terrain
                 && overlay.blocks_tile(rect.min)
             {
                 overlay.remove_footprint(rect);
                 self.collision_opened(rect);
             }
-            let query = TileRect::new(
-                TileCoord::new((rect.min.x - 2).max(0), (rect.min.y - 2).max(0)),
-                TileCoord::new(
-                    (rect.max.x + 2).min(self.config.width_tiles),
-                    (rect.max.y + 2).min(self.config.height_tiles),
-                ),
-            );
-            let open = self.gate_wanted_open(query, rect, (!locked).then_some(owner));
             if open == self.economy.open_gates.contains(&id) {
                 continue;
             }
