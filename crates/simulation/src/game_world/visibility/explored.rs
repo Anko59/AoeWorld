@@ -8,6 +8,12 @@ use aoe_core::{PlayerId, TileCoord, TileRect};
 pub type ExploredChunks = Vec<((i32, i32), [u64; 16])>;
 
 impl GameWorld {
+    /// The explored tiles of one 32x32 chunk, a row in every word half; `None`
+    /// when `player` knows nothing of it.
+    pub(crate) fn explored_chunk(&self, player: PlayerId, chunk: (i32, i32)) -> Option<&[u64; 16]> {
+        self.vision.players.get(&player)?.explored.get(&chunk)
+    }
+
     /// Visit unexplored ground with one bitmap lookup per intersecting fog chunk.
     pub(crate) fn for_each_unexplored(
         &self,

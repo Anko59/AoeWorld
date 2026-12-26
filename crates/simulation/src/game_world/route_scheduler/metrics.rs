@@ -146,6 +146,12 @@ pub struct RouteMetrics {
     pub(crate) main_road_tiles: u64,
     pub(crate) restored_trips: u64,
     pub(crate) town_recalls: u64,
+    /// Regions read by scouts choosing where to ride, and the rides they chose.
+    pub(crate) scout_regions: u64,
+    pub(crate) scout_rides: u64,
+    /// Rides given up, and hits that sent a scout elsewhere.
+    pub(crate) scout_failures: u64,
+    pub(crate) scout_escapes: u64,
     /// Idle villagers outside every domain taken in by their nearest Steward.
     pub(crate) steward_strays_adopted: u64,
     /// Scheduled growth steps postponed because the site or its neighbours were occupied.

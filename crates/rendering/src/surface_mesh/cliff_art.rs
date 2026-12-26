@@ -36,9 +36,24 @@ fn native_variant(face: &ProjectedSurfaceTriangle) -> (usize, [f32; 4]) {
     variants[key as usize % variants.len()]
 }
 
+/// The cliff sheet of the ground above a wall. DE draws the snow and the desert
+/// cliff in the slots and outlines of the default one.
+fn native_faces<'a>(face: &ProjectedSurfaceTriangle, art: &'a GameArt) -> &'a [GameFrame] {
+    let ground = match face.material {
+        7 => &art.scenery.cliff_grounds[0],
+        3 | 21 => &art.scenery.cliff_grounds[1],
+        _ => &art.scenery.cliff_faces,
+    };
+    if ground.is_empty() {
+        &art.scenery.cliff_faces
+    } else {
+        ground
+    }
+}
+
 fn native_crop(face: &ProjectedSurfaceTriangle, art: &GameArt) -> Option<AtlasAddress> {
     let (slot, [left, top, right, bottom]) = native_variant(face);
-    let frame = art.resident_frame(*art.scenery.cliff_faces.get(slot)?)?;
+    let frame = art.resident_frame(*native_faces(face, art).get(slot)?)?;
     if !(right <= frame.size[0] && bottom <= frame.size[1]) {
         return None;
     }
@@ -150,10 +165,9 @@ pub fn scene_cliff_native_frames(art: &GameArt, faces: &[ProjectedSurfaceTriangl
     }
     #[cfg(feature = "frame-bench")]
     crate::frame_cost::add(crate::frame_cost::Counter::CliffFaces, faces.len());
-    let frames = &art.scenery.cliff_faces;
     let mut out = std::collections::BTreeSet::new();
     for face in faces.iter().filter(|f| f.skirt && f.tint == 13) {
-        if let Some(frame) = frames.get(native_variant(face).0)
+        if let Some(frame) = native_faces(face, art).get(native_variant(face).0)
             && frame.stream != 0
         {
             out.insert(frame.stream);
