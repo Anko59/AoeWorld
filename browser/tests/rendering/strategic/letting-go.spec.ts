@@ -335,10 +335,11 @@ test("foreign forces open only around the camera and survive a return to the map
     }
     units.forces(reports);
     reports.fill(0);
-    units.update([16 | BLOWS, 10, 50, 1, 50, 32, 10, 50, 1, 50], 1, 0);
+    // Half a tile beside the reports, so that the local cell opens alone.
+    units.update([16 | BLOWS, 10.5, 50, 1, 50, 32, 10.5, 50, 1, 50], 1, 0);
     const unseen = opened;
     // Use the same scratch item for a local mixed fight, then foreign men.
-    units.soldiers((x: number) => x === 10);
+    units.soldiers((x: number) => x === 10.5);
     const [far] = units.soldiers((x: number) => x === 4000);
     const sample = [
       opened,
