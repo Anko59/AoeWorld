@@ -103,6 +103,9 @@ impl MapChunkGenerator {
             |at| composition.rock_anchor(at),
             self.loose_rocks,
         )?;
+        let rocks = rocks.with_mountains(self.width_tiles, |at| {
+            Ok(self.loose_rocks && composition.mountain_anchor(at)?)
+        })?;
         for ly in 0..CHUNK_TILES {
             for lx in 0..CHUNK_TILES {
                 let position = TileCoord::new(
@@ -242,7 +245,7 @@ impl MapChunkGenerator {
         };
         let appearance = appearance(base, sample.density);
         let mut terrain = base;
-        let cover = self.ground_cover(position, base.geographic_height_centimeters, base.biome);
+        let cover = memo.cover(position, base)?;
         terrain.material = material(base, appearance.floor_strength, cover);
         // Shore band: appearance on land, a shallow rim in open water. It
         // never changes water kind, passability, heights or the shaped outline.
@@ -376,8 +379,11 @@ impl MapChunkGenerator {
             && dressing::allows_dressing(reserved)
         {
             let roll = memo.dressing_roll(position);
+            let mut variant = (roll >> 8) as u8;
             let family = if rock {
-                Some(DecorationFamily::Stone)
+                let (family, piece) = composition.pile(position, terrain, roll)?;
+                variant = piece.unwrap_or(variant);
+                family
             } else {
                 dressing::family(self, position, terrain, appearance, roll)
             };
@@ -385,7 +391,7 @@ impl MapChunkGenerator {
                 decoration = Some(LandscapeDecoration {
                     tile: position,
                     family,
-                    variant: (roll >> 8) as u8,
+                    variant,
                     orientation: ((roll >> 16) & 7) as u8,
                 });
             }

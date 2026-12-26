@@ -11,7 +11,11 @@ pub(super) struct Composition<'a, const N: usize, const W: usize> {
 }
 
 impl<const N: usize, const W: usize> Composition<'_, N, W> {
-    fn policy(&self, position: TileCoord, base: Tile) -> LandscapePolicy {
+    fn policy(
+        &self,
+        position: TileCoord,
+        base: Tile,
+    ) -> Result<LandscapePolicy, EnvironmentPageError> {
         let mut policy = (self.policy_at)(position, base);
         // Explicit temperate-summer model policy, not reconstructed climate
         // evidence. Keep all source heights/corners and passability intact.
@@ -25,15 +29,10 @@ impl<const N: usize, const W: usize> Composition<'_, N, W> {
             policy.support_per_thousand = 0;
         }
         // No forest on snow or bare rock, wherever the snow line is.
-        if policy.support_per_thousand <= 1000
-            && self
-                .generator
-                .ground_cover(position, base.geographic_height_centimeters, base.biome)
-                .is_some()
-        {
+        if policy.support_per_thousand <= 1000 && self.memo.cover(position, base)?.is_some() {
             policy.support_per_thousand = 0;
         }
-        policy
+        Ok(policy)
     }
 
     pub(super) fn reservations(
@@ -57,14 +56,45 @@ impl<const N: usize, const W: usize> Composition<'_, N, W> {
     ) -> Result<Option<(LandscapeSample, Tile)>, EnvironmentPageError> {
         let memo = self.memo;
         memo.landscape(at, || {
-            self.generator.evaluate_landscape_inner_with_base(
+            // The policy cannot fail in the evaluation: its error waits here.
+            let failed = std::cell::Cell::new(None);
+            let sample = self.generator.evaluate_landscape_inner_with_base(
                 at,
-                &|position, base| self.policy(position, base),
+                &|position, base| {
+                    self.policy(position, base).unwrap_or_else(|error| {
+                        failed.set(Some(error));
+                        (self.policy_at)(position, base)
+                    })
+                },
                 &|position| self.reservations(position),
                 self.cancelled,
                 memo,
-            )
+            )?;
+            failed.into_inner().map_or(Ok(sample), Err)
         })
+    }
+
+    pub(super) fn mountain_anchor(&self, at: TileCoord) -> Result<bool, EnvironmentPageError> {
+        dressing::mountain_anchor(
+            self.generator,
+            self.memo,
+            at,
+            &|at| self.sample(at),
+            &|at| self.reservations(at),
+        )
+    }
+
+    /// The summit whose mountain covers a tile.
+    pub(super) fn mountain_over(
+        &self,
+        position: TileCoord,
+    ) -> Result<Option<TileCoord>, EnvironmentPageError> {
+        for at in dressing::mountain_footprint(position) {
+            if self.mountain_anchor(at)? {
+                return Ok(Some(at));
+            }
+        }
+        Ok(None)
     }
 
     pub(super) fn rock_anchor(&self, at: TileCoord) -> Result<bool, EnvironmentPageError> {
@@ -75,6 +105,28 @@ impl<const N: usize, const W: usize> Composition<'_, N, W> {
             &|at| self.sample(at),
             &|at| self.reservations(at),
         )
+    }
+
+    /// What stands on the anchor of a pile, and which mountain piece it is. A
+    /// loose rock inside a mountain only blocks.
+    pub(super) fn pile(
+        &self,
+        position: TileCoord,
+        terrain: Tile,
+        roll: u64,
+    ) -> Result<(Option<DecorationFamily>, Option<u8>), EnvironmentPageError> {
+        use crate::terrain::relief::mountain_piece;
+        Ok(match self.mountain_over(position)? {
+            Some(summit) if summit == position => {
+                let piece = mountain_piece(terrain.material, terrain.biome, roll >> 8);
+                (Some(DecorationFamily::Mountain), Some(piece))
+            }
+            Some(_) => (None, None),
+            None if terrain.material == GroundMaterial::Snow => {
+                (Some(DecorationFamily::SnowStone), None)
+            }
+            None => (Some(DecorationFamily::Stone), None),
+        })
     }
 
     pub(super) fn rock_coverage(
@@ -118,6 +170,10 @@ impl<const N: usize, const W: usize> Composition<'_, N, W> {
                 memo.insert_rock(at, rock);
             }
         }
-        Ok(coverage)
+        if coverage.0 {
+            return Ok(coverage);
+        }
+        let mountain = self.mountain_over(position)?;
+        Ok((mountain == Some(position), coverage.1 || mountain.is_some()))
     }
 }

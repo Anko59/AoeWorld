@@ -50,6 +50,12 @@ const PLANT_UNITS: [i32; 17] = [
     1091, // bones: SKELA animal skeleton
 ];
 
+/// The DE mountains, in the order of their pieces.
+const MOUNTAIN_UNITS: [i32; 11] = [310, 311, 744, 745, 1041, 1042, 1043, 1044, 1045, 1046, 1047];
+const ROCK_UNIT: i32 = 623;
+/// Rocks with snow on them, for a pile on snowy ground.
+const SNOW_ROCK_UNIT: i32 = 2734;
+
 /// Map decoration families (after `aoe_map::DecorationFamily`) whose sprites
 /// stand tall enough to y-sort with units: shrubs, bushes and
 /// cacti. Every other plant family is flat ground cover.
@@ -60,6 +66,8 @@ pub fn scenery_units() -> impl Iterator<Item = i32> {
     TREE_UNITS
         .into_iter()
         .chain(PLANT_UNITS)
+        .chain(MOUNTAIN_UNITS)
+        .chain([ROCK_UNIT, SNOW_ROCK_UNIT])
         .filter(|&id| id >= 0)
 }
 
@@ -82,7 +90,12 @@ fn identity(r: SceneResource) -> Option<(i32, Option<u8>)> {
         3 => (102, None),
         SceneResource::CHOPPED_TREE => (tree, Some(0)),
         SceneResource::TREE_STUMP => (415, None),
-        SceneResource::ROCK => (623, None),
+        SceneResource::ROCK if r.visual_family == SceneResource::SNOWY => (SNOW_ROCK_UNIT, None),
+        SceneResource::ROCK => (ROCK_UNIT, None),
+        SceneResource::MOUNTAIN => (
+            MOUNTAIN_UNITS.get(usize::from(r.visual_variant)).copied()?,
+            None,
+        ),
         SceneResource::PLANT => (
             PLANT_UNITS
                 .get(usize::from(r.visual_family))

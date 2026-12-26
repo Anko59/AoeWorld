@@ -16,6 +16,17 @@ pub(super) fn rock_footprint(center: TileCoord) -> impl Iterator<Item = TileCoor
     })
 }
 
+/// A DE mountain blocks six by six tiles around a corner; ours stands on a
+/// tile and blocks the five by five that its rock covers.
+pub(super) const MOUNTAIN_REACH: i32 = 2;
+
+pub(super) fn mountain_footprint(center: TileCoord) -> impl Iterator<Item = TileCoord> {
+    (-MOUNTAIN_REACH..=MOUNTAIN_REACH).flat_map(move |dy| {
+        (-MOUNTAIN_REACH..=MOUNTAIN_REACH)
+            .map(move |dx| TileCoord::new(center.x + dx, center.y + dy))
+    })
+}
+
 const CHUNK_SIDE: usize = CHUNK_TILES as usize;
 const ANCHOR: u8 = 1;
 const COVERED: u8 = 2;
@@ -61,6 +72,37 @@ impl ChunkRocks {
         Ok(rocks)
     }
 
+    /// Stamps the mountains that reach into the chunk over its loose rocks.
+    pub(super) fn with_mountains(
+        mut self,
+        width: i32,
+        anchor: impl Fn(TileCoord) -> Result<bool, EnvironmentPageError>,
+    ) -> Result<Self, EnvironmentPageError> {
+        let halo = |start: i32| {
+            (start - MOUNTAIN_REACH).max(0)
+                ..start
+                    .saturating_add(CHUNK_TILES + MOUNTAIN_REACH)
+                    .min(width)
+        };
+        for y in halo(self.origin.y) {
+            for x in halo(self.origin.x) {
+                let at = TileCoord::new(x, y);
+                if !anchor(at)? {
+                    continue;
+                }
+                for tile in mountain_footprint(at) {
+                    if let Some(index) = self.index(tile) {
+                        self.flags[index] |= COVERED;
+                    }
+                }
+                if let Some(index) = self.index(at) {
+                    self.flags[index] |= ANCHOR;
+                }
+            }
+        }
+        Ok(self)
+    }
+
     fn index(&self, tile: TileCoord) -> Option<usize> {
         let x = tile.x.wrapping_sub(self.origin.x) as usize;
         let y = tile.y.wrapping_sub(self.origin.y) as usize;
@@ -104,7 +146,7 @@ pub(super) fn rock_anchor<const N: usize, const W: usize>(
         return Ok(false);
     }
     let scree = scree_at(generator, memo, position, base, roll)?;
-    let cover = generator.ground_cover(position, base.geographic_height_centimeters, base.biome);
+    let cover = memo.cover(position, base)?;
     let ordinary = |floor| {
         roll < generator.rock_per_thousand(
             position,
@@ -149,6 +191,41 @@ pub(super) fn rock_anchor<const N: usize, const W: usize>(
                 || neighbor.density.tree
                 || neighbor.density.opening != crate::landscape_patches::Opening::None)
         {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+/// Whether a mountain stands on the tile: a summit on open, dry, unreserved
+/// land that carries no field, tree or resource.
+pub(super) fn mountain_anchor<const N: usize, const W: usize>(
+    generator: &MapChunkGenerator,
+    memo: &memo::Memo<'_, N, W>,
+    position: TileCoord,
+    composed: &dyn Fn(TileCoord) -> Result<Option<(LandscapeSample, Tile)>, EnvironmentPageError>,
+    reserved_at: &dyn Fn(TileCoord) -> Result<Reservations, EnvironmentPageError>,
+) -> Result<bool, EnvironmentPageError> {
+    if !generator.landscape_in_bounds(position)
+        || !generator.summit_at(position, memo.cancelled())?
+    {
+        return Ok(false);
+    }
+    for at in mountain_footprint(position) {
+        let Some(tile) = memo.base(at)? else {
+            return Ok(false);
+        };
+        if !tile.passable
+            || tile.water != crate::WaterKind::None
+            || !allows_dressing(reserved_at(at)?)
+            || memo.resource(at, tile)?.is_some()
+        {
+            return Ok(false);
+        }
+        let Some((sample, _)) = composed(at)? else {
+            return Ok(false);
+        };
+        if !uncultivated(sample.historical_land_use) || sample.density.tree {
             return Ok(false);
         }
     }

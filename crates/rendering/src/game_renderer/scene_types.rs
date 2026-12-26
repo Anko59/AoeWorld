@@ -108,9 +108,13 @@ impl SceneResource {
     pub const CLIFF: u8 = 16;
     /// A loose rock; visual_variant selects its pile and size.
     pub const ROCK: u8 = 17;
+    /// `visual_family` of a loose rock that lies on snow.
+    pub const SNOWY: u8 = 8;
     /// Low plant or bones standing on its tile; `visual_family` is the map
     /// decoration family code. Never enters resource/depletion or movement state.
     pub const PLANT: u8 = 18;
+    /// A mountain on its summit; `visual_variant` is the DE piece, 0 to 10.
+    pub const MOUNTAIN: u8 = 19;
     pub const RALLY_FLAG: u8 = 21;
 }
 

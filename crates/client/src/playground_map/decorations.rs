@@ -108,7 +108,9 @@ pub(super) fn scenery(scene: &scene::PreparedScene) -> impl Iterator<Item = Scen
         let family = D::from_code(decoration.family)?;
         let (kind, visual_family) = match family {
             D::Cliff => (SceneResource::CLIFF, decoration.orientation),
+            D::SnowStone => (SceneResource::ROCK, SceneResource::SNOWY),
             D::Stone => (SceneResource::ROCK, decoration.orientation),
+            D::Mountain => (SceneResource::MOUNTAIN, 0),
             plant => (SceneResource::PLANT, plant as u8),
         };
         let [x, y] = decoration.position.map(|value| value.floor() as u64);
