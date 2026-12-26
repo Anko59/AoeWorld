@@ -27,6 +27,39 @@ pub(super) fn save(path: &Path) -> Result<Game, BoxError> {
     })
 }
 
+/// A stored stage list: what the computer players play on from.
+pub(super) struct Stage {
+    pub name: String,
+    /// Minutes the game had been played.
+    pub minute: u64,
+    pub start: SavedStart,
+}
+
+/// Ticks of a minute.
+pub(super) const MINUTE: u64 = 60 * aoe_server::Config::DEFAULT_SIM_HZ as u64;
+
+pub(super) fn list(path: &Path) -> Result<Stage, BoxError> {
+    let bytes = fs::read(path).map_err(|error| format!("{}: {error}", path.display()))?;
+    let stored: Stored = serde_json::from_slice(&bytes)?;
+    Ok(Stage {
+        name: format!("nightly game on {}, {} stage", stored.place, stored.stage),
+        minute: stored.tick / MINUTE,
+        start: SavedStart {
+            name: stored.stage,
+            source_hash: blake3::hash(&bytes).to_hex().to_string(),
+            map_hash: stored.package_hash,
+            list: stored.list,
+        },
+    })
+}
+
+/// The threads a whole game is played on.
+pub(super) fn runtime() -> std::io::Result<tokio::runtime::Runtime> {
+    tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+}
+
 /// The game of a stored stage list, `minutes` later.
 pub(super) fn stage(
     path: &Path,
@@ -34,30 +67,23 @@ pub(super) fn stage(
     minutes: u64,
     seed: u64,
 ) -> Result<Game, BoxError> {
-    let bytes = fs::read(path).map_err(|error| format!("{}: {error}", path.display()))?;
-    let stored: Stored = serde_json::from_slice(&bytes)?;
-    let start = SavedStart {
-        name: stored.stage.clone(),
-        source_hash: blake3::hash(&bytes).to_hex().to_string(),
-        map_hash: stored.package_hash.clone(),
-        list: stored.list,
-    };
-    let runtime = tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .build()?;
-    let minute = 60 * u64::from(aoe_server::Config::DEFAULT_SIM_HZ);
-    let world = runtime.block_on(async {
+    let Stage {
+        name,
+        minute,
+        start,
+    } = list(path)?;
+    let world = runtime()?.block_on(async {
         let started = HeadlessMatch::start_saved(&start, None, packages, seed, &[], false).await?;
-        for _ in 0..minutes * minute {
+        for _ in 0..minutes * MINUTE {
             started.game.tick().await?;
         }
         started.game.snapshot().await
     })?;
     Ok(Game {
-        name: format!("nightly game on {}, {} stage", stored.place, stored.stage),
+        name,
         // The clock starts again with a laid match.
-        minute: stored.tick / minute + minutes,
-        map: stored.package_hash,
+        minute: minute + minutes,
+        map: start.map_hash,
         people: Vec::new(),
         world,
         public: true,
