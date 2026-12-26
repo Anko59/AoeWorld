@@ -124,6 +124,7 @@ impl GameWorld {
                             && unit.kind == UnitKind::Villager =>
                     {
                         self.issue_farm(unit.player, id, target).is_ok()
+                            || self.farm_beside_taken(id, target)
                     }
                     Some(b) if unit.kind == UnitKind::Villager => {
                         let (kind, footprint) = (b.kind, b.footprint);
@@ -284,5 +285,6 @@ pub(crate) fn hash_rally(hash: &mut blake3::Hasher, rally: Option<RallyPoint>) {
     }
 }
 
+mod farms;
 #[cfg(test)]
 mod tests;
