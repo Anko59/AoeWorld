@@ -271,6 +271,21 @@ fn a_return_to_an_earlier_place_counts_as_a_move() {
 }
 
 #[test]
+fn a_visit_ends_with_another_map_or_another_size() {
+    let games = [
+        (Some(0), Some(148_000.0)),
+        (Some(0), None),
+        (Some(0), Some(150_000.0)),
+        (Some(0), Some(37_000.0)),
+        (Some(1), Some(37_000.0)),
+        (Some(0), Some(37_000.0)),
+        (None, None),
+    ];
+    let visits = game::visits(games.into_iter());
+    assert_eq!(visits, [0, 0, 0, 1, 2, 3, 4]);
+}
+
+#[test]
 fn a_tagged_merge_with_an_unknown_session_counts_under_its_model_and_the_unknown_share_shows() {
     use super::pages::delivery::{contributor, unknown_models};
     let old = row(json!({"author": "Anko59"}));
