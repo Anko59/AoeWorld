@@ -91,12 +91,66 @@ fn reusing_tile_expansions_preserves_every_offer_pop_and_traceback() {
             // arrivals had to be expanded again after a poll boundary.
             assert_eq!(a.dead.len(), 11 * 11);
             assert!(reference.settled > 2 * a.dead.len());
+            let (Paths::ByHeading(batch), Paths::ByHeading(single)) =
+                (&batched.paths, &reference.paths)
+            else {
+                panic!("an unweighted search keeps every heading");
+            };
             assert!(
-                batched
-                    .best
+                batch
                     .iter()
-                    .any(|(tile, seen)| { seen.expanded_at < reference.best[tile].expanded_at })
+                    .any(|(tile, seen)| seen.expanded_at < single[tile].expanded_at)
             );
+        }
+    }
+}
+
+#[test]
+fn weighted_search_remembers_the_first_parent_even_after_a_cheaper_turn() {
+    let mut w = GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
+    w.set_human_seats(&[PlayerId(1)]);
+    let mut net = pocket(false);
+    let view = View::new(&w, &mut net, Default::default());
+    let node = TileRect::from_xywh(104, 105, 2, 2);
+    let start = TileCoord::new(104, 104);
+    let mut search = Search::new(&view, &[start], node, 2);
+    let to = TileCoord::new(108, 104);
+    search.relax((to, 2), 7, (start, 4), true);
+    let before = (search.history, search.heap.len());
+    search.relax((to, 0), 2, (TileCoord::new(108, 105), 3), false);
+    search.relax((start, 1), 1, (to, 2), false);
+    assert_eq!((search.history, search.heap.len()), before);
+    let Paths::First(paths) = &search.paths else {
+        panic!("this seat uses weighted search");
+    };
+    assert_eq!(paths[&to], Some(((start, 4), true)));
+    assert_eq!(paths[&start], None);
+}
+
+#[test]
+fn weighted_polls_trace_the_bridge_or_mark_the_whole_pocket_dead() {
+    let mut w = GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
+    w.set_human_seats(&[PlayerId(1)]);
+    for bridge in [false, true] {
+        let mut net = pocket(bridge);
+        let mut view = View::new(&w, &mut net, Default::default());
+        let node = TileRect::from_xywh(104, 105, 2, 2);
+        let starts = [TileCoord::new(104, 104), TileCoord::new(105, 104)];
+        let mut search = Search::new(&view, &starts, node, 2);
+        let result = (0..2_000).find_map(|_| {
+            search.begin_poll();
+            search.step(&mut view)
+        });
+        assert_eq!(result, Some(bridge));
+        if bridge {
+            assert_eq!(
+                search.spans,
+                [(TileCoord::new(111, 106), TileCoord::new(117, 109))]
+            );
+            assert!(view.dead.is_empty());
+        } else {
+            assert_eq!(view.dead.len(), 11 * 11);
+            assert_eq!(search.settled, 11 * 11);
         }
     }
 }
