@@ -140,7 +140,7 @@ export function managerCard(manager, { size = 'full', onGo = send } = {}) {
   const board = size === 'full' && Boolean(manager.chain);
   if (board) card.dataset.layout = 'board';
   card.setAttribute('aria-label', `${manager.role} card`);
-  const face = portrait({ role: manager.role, image: portraitArt(manager.role), state: manager.state, badge: board || menu || (size === 'full' && Boolean(manager.superior)) });
+  const face = portrait({ role: manager.role, image: portraitArt(manager.role), state: manager.state, badge: board || (size === 'full' && Boolean(manager.superior)) });
   face.classList.add('mc-portrait');
   const heading = element('div', 'mc-heading');
   heading.append(element('h3', 'mc-title', titleOf(manager)));
