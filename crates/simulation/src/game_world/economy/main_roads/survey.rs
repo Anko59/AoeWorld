@@ -127,6 +127,9 @@ impl Survey {
         refused: &BTreeSet<TileCoord>,
         operations: usize,
     ) -> Option<Found> {
+        // Neighbours share most of their border. Read each building
+        // once here, but let the next poll see any changes along it.
+        let mut border = Lookup::default();
         for _ in 0..operations {
             if let Some(search) = &mut self.search {
                 match search.step(w, refused, &self.nets) {
@@ -138,7 +141,7 @@ impl Survey {
                         self.search = None;
                     }
                 }
-            } else if !self.trace(w) && !self.choose(w, refused) {
+            } else if !self.trace(w, &mut border) && !self.choose(w, refused) {
                 return Some(self.found(Vec::new()));
             }
         }
@@ -156,19 +159,30 @@ impl Survey {
     }
 
     /// One step along the standing roads; false once all are known.
-    fn trace(&mut self, w: &GameWorld) -> bool {
+    fn trace(&mut self, w: &GameWorld, border: &mut Lookup<RoadTile>) -> bool {
+        let player = self.player;
+        let mut read = |tile| {
+            *border
+                .entry(tile)
+                .or_insert_with(|| w.road_tile(player, tile))
+        };
         if let Some(tile) = self.stack.pop() {
             let net = self.nets.of[&tile];
             for (dx, dy) in STEPS {
                 let next = TileCoord::new(tile.x + dx, tile.y + dy);
-                if w.road_stands(self.player, next) && w.road_step(tile, next) {
-                    self.claim(w, net, next);
+                if self.nets.of.get(&next) == Some(&net) {
+                    continue;
+                }
+                let piece = read(next);
+                if piece.stands() && w.road_step(tile, next) {
+                    self.claim(net, next, piece);
                 }
             }
         } else if let Some(&(_, town)) = self.towns.get(self.town_at) {
             for tile in perimeter(town) {
-                if w.road_stands(self.player, tile) {
-                    self.claim(w, self.town_at, tile);
+                let piece = read(tile);
+                if piece.stands() {
+                    self.claim(self.town_at, tile, piece);
                 }
             }
             self.town_at += 1;
@@ -179,7 +193,7 @@ impl Survey {
                 && !self.nets.of.contains_key(&b.footprint.min)
             {
                 let net = self.nets.open();
-                self.claim(w, net, b.footprint.min);
+                self.claim(net, b.footprint.min, RoadTile::Standing);
             }
         } else {
             return false;
@@ -187,7 +201,7 @@ impl Survey {
         true
     }
 
-    fn claim(&mut self, w: &GameWorld, net: usize, tile: TileCoord) {
+    fn claim(&mut self, net: usize, tile: TileCoord, piece: RoadTile) {
         if let Some(&other) = self.nets.of.get(&tile) {
             self.nets.join(net, other);
             return;
@@ -197,11 +211,7 @@ impl Survey {
         self.stack.push(tile);
         // A foundation at a town is on some main road: see that it is built.
         if net < self.towns.len()
-            && let Some(id) = w.building_at_for(self.player, tile)
-            && w.economy
-                .buildings
-                .get(&id)
-                .is_some_and(|b| b.kind == BuildingKind::Road && !b.is_complete())
+            && let RoadTile::Foundation(id) = piece
         {
             self.sites.push(id);
         }
@@ -275,3 +285,7 @@ impl Survey {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/economy/main_roads/survey.rs"]
+mod tests;

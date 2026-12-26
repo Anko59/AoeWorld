@@ -193,7 +193,10 @@ impl Search {
         *self
             .ground
             .entry(tile)
-            .or_insert_with(|| w.road_fits(player, tile, refused) || w.road_stands(player, tile))
+            .or_insert_with(|| match w.road_tile(player, tile) {
+                RoadTile::Vacant => w.can_pave(player, tile, refused),
+                other => other.stands(),
+            })
     }
 
     /// The tiles to lay from `end` on the network back to the town.
@@ -201,7 +204,7 @@ impl Search {
         let mut way = Vec::new();
         let mut at = end;
         loop {
-            if !w.road_stands(self.player, at) {
+            if !w.road_tile(self.player, at).stands() {
                 way.push(at);
             }
             let net = nets.at(at);

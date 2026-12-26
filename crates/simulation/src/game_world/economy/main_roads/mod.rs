@@ -38,6 +38,21 @@ const REST: u64 = 600;
 /// time it took: ground that stays closed costs a twentieth of a search.
 const PATIENCE: u64 = 20;
 
+/// What a survey can use at a tile, including a site to staff.
+#[derive(Clone, Copy)]
+enum RoadTile {
+    Vacant,
+    Blocked,
+    Standing,
+    Foundation(EntityId),
+}
+
+impl RoadTile {
+    fn stands(self) -> bool {
+        matches!(self, Self::Standing | Self::Foundation(_))
+    }
+}
+
 /// Who lays a player's roads, what stock he leaves untouched, and how many
 /// tiles he keeps in work at once.
 #[derive(Clone, Copy, Debug)]
@@ -267,16 +282,24 @@ impl GameWorld {
     /// A finished road, bridge or gate of `player`, or a road foundation:
     /// ground a road may count on. So is a field, also while it is laid: a
     /// Steward lays them all round a town, so a road ends at its fields.
-    fn road_stands(&self, player: PlayerId, tile: TileCoord) -> bool {
-        self.building_at_for(player, tile)
-            .and_then(|id| self.economy.buildings.get(&id))
-            .is_some_and(|b| {
-                let crossing = b.kind == BuildingKind::Bridge || b.kind.is_gate();
-                b.player == player
-                    && b.hp > 0
-                    && (matches!(b.kind, BuildingKind::Road | BuildingKind::Farm)
-                        || (crossing && b.is_complete()))
-            })
+    fn road_tile(&self, player: PlayerId, tile: TileCoord) -> RoadTile {
+        let Some(id) = self.building_at_for(player, tile) else {
+            return RoadTile::Vacant;
+        };
+        let Some(b) = self.economy.buildings.get(&id) else {
+            return RoadTile::Blocked;
+        };
+        if b.player != player || b.hp == 0 {
+            return RoadTile::Blocked;
+        }
+        match b.kind {
+            BuildingKind::Road if !b.is_complete() => RoadTile::Foundation(id),
+            BuildingKind::Road | BuildingKind::Farm => RoadTile::Standing,
+            k if (k == BuildingKind::Bridge || k.is_gate()) && b.is_complete() => {
+                RoadTile::Standing
+            }
+            _ => RoadTile::Blocked,
+        }
     }
 
     /// The Vassal and the main road survey read the same physical
@@ -297,8 +320,11 @@ impl GameWorld {
 
     /// Open explored ground where a road foundation can be placed.
     fn road_fits(&self, player: PlayerId, tile: TileCoord, refused: &BTreeSet<TileCoord>) -> bool {
+        self.building_at_for(player, tile).is_none() && self.can_pave(player, tile, refused)
+    }
+
+    fn can_pave(&self, player: PlayerId, tile: TileCoord, refused: &BTreeSet<TileCoord>) -> bool {
         self.road_ground_open(tile)
-            && self.building_at_for(player, tile).is_none()
             && self.visibility(player, tile) != crate::TileVisibility::Unexplored
             && !refused.contains(&tile)
     }
