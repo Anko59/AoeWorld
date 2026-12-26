@@ -444,7 +444,7 @@ impl GameWorld {
         if self.economy.stewards.automatic {
             let why = if !expedition && !self.managed_target_allowed(id, position(node.tile)?) {
                 Some(Refusal::Outside)
-            } else if !self.walking_resource_reachable(id, node.tile) {
+            } else if self.walking_resource_refused(id, node.tile) {
                 Some(Refusal::Unreachable)
             } else if self.office_danger_at(player, node.tile) {
                 Some(Refusal::Danger)
