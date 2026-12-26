@@ -81,7 +81,7 @@ fn trees_require_a_family_and_other_resources_are_generic() {
         (resource + 16, 4),
         (resource + 17, 7),
         (resource + 21, 23),
-        (decoration + 8, 18),
+        (decoration + 8, 19),
     ] {
         let mut bad = bytes.clone();
         bad[offset] = value;

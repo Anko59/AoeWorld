@@ -71,7 +71,9 @@ pub(super) fn run(
         Command::BenchmarkNightlySummary { directory } => {
             game_score::stages::nightly::run_summary(&directory)?
         }
-        Command::BenchmarkReferenceData { freeze } => game_score::stages::reference::data(freeze)?,
+        Command::BenchmarkReferenceData { place, freeze } => {
+            game_score::stages::reference::data(&place, freeze)?
+        }
         Command::BenchmarkReference(options) => game_score::stages::reference::run(options)?,
         Command::NightArt { out } => game_score::stages::art::run(&out)?,
         Command::BenchmarkReferencePost => game_score::stages::reference::post()?,

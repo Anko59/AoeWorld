@@ -3,9 +3,11 @@
 //! rate proxy from latitude and elevation, kept in one function that a real
 //! climate field can replace. Both lines are perturbed by continuous
 //! world-anchored noise, so their edges are irregular and never follow a
-//! chunk, a source sample or a vegetation cell.
+//! chunk, a source sample or a vegetation cell. The land around a tile decides
+//! with its height: high plateaux are dry and stay open, crests keep their
+//! snow, and steep faces shed it.
 use super::{relief_key, smooth};
-use crate::{Biome, MapChunkGenerator, MapRequest};
+use crate::{Biome, EnvironmentPageError, MapChunkGenerator, MapRequest};
 use aoe_core::TileCoord;
 
 /// Latitude assumed for a map without a geographic request.
@@ -19,6 +21,26 @@ const LAPSE_PER_METER_TIMES_TEN: i64 = 65;
 /// Tundra vegetation is a second cold signal: its snow line is 150 m lower.
 const TUNDRA_LOWERING_CENTIMETERS: i64 = 15_000;
 const HIGHEST_SNOW_LINE: i64 = 520_000;
+/// Tiles from a tile to the corners that tell the shape of the land around it.
+const SURROUNDINGS_TILES: i32 = 8;
+/// Tiles over which the slope of a face is measured, each way.
+const FACE_TILES: i32 = 2;
+/// Height differences on the world map (1:1000) in centimetres: between the
+/// surroundings of a mountain, and across a face too steep to hold snow.
+const MOUNTAIN_SPREAD: i64 = 80_000;
+const STEEP_FACE: i64 = 45_000;
+/// Level ground raises its snow line by the height of that line over the one at
+/// 46°, up to `DRIEST_LIFT`: the plateaux of Tibet and the Andes are cold but dry.
+const DRY_FROM: i64 = 277_000;
+const DRIEST_LIFT: i64 = 150_000;
+/// On the ridges of the world map a tile counts higher by this share of its
+/// height over the drawn land around it, and lower in a valley: the snow
+/// follows the crests, not the source heights below them.
+const RIDGE_PER_CENT: i64 = 35;
+const MOST_RIDGE: i64 = 150_000;
+/// A drawn tile that falls this far from corner to corner, in centimetres, is
+/// a face: the steepest tenth of a high range.
+const RIDGE_FACE: i64 = 100_000;
 const MILLIMETERS_PER_DEGREE: i64 = 111_195_000;
 
 /// Estimated mean temperature of the warmest month in millidegrees Celsius:
@@ -92,13 +114,30 @@ impl MapChunkGenerator {
             .clamp(-HIGHEST_SNOW_LINE, HIGHEST_SNOW_LINE) as i32
     }
 
-    /// Snow above the noisy snow line, bare rock in the band below it.
+    /// A height difference of the world map at this map's scale. Real relief
+    /// grows with the square root of the distance, not in proportion to it.
+    fn at_scale(&self, world_centimeters: i64) -> i64 {
+        let Some(scale) = self.provider_compression.or_else(|| {
+            self.elevation
+                .as_ref()
+                .map(|elevation| elevation.compression)
+        }) else {
+            return world_centimeters;
+        };
+        let square = i128::from(world_centimeters).pow(2) * i128::from(scale.numerator)
+            / (1_000 * i128::from(scale.denominator.max(1)));
+        i64::try_from(square.max(1).isqrt()).unwrap_or(world_centimeters)
+    }
+
+    /// Snow above the noisy snow line, bare rock in the band below it and on
+    /// steep faces. Level high ground is dry and has a higher line.
     pub(crate) fn ground_cover(
         &self,
         tile: TileCoord,
         height_centimeters: i32,
         biome: Biome,
-    ) -> Option<Cover> {
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<Option<Cover>, EnvironmentPageError> {
         let lowering = if biome == Biome::Tundra {
             TUNDRA_LOWERING_CENTIMETERS
         } else {
@@ -108,15 +147,116 @@ impl MapChunkGenerator {
         let rock =
             snow - (ROCK_MILLICELSIUS - SNOW_MILLICELSIUS) * 1_000 / LAPSE_PER_METER_TIMES_TEN;
         let height = i64::from(height_centimeters);
-        // The noise moves a line by at most 384 m; skip it far below both.
-        if height < rock - 40_000 {
-            return None;
+        // The noise moves a line by at most 384 m, a ridge by `MOST_RIDGE`;
+        // skip both far below the lines.
+        let ridges = self.has_ridges();
+        if height < rock - 40_000 - if ridges { MOST_RIDGE } else { 0 } {
+            return Ok(None);
         }
-        if height + wander(self, tile, 0x736e_6f77) > snow {
-            return Some(Cover::Snow);
+        let mut land = self.land_around(tile, height, cancelled)?;
+        let height = if ridges {
+            height + self.ridge_around(tile, &mut land, cancelled)?
+        } else {
+            height
+        };
+        let level = MOUNTAIN_SPREAD - land.spread.min(MOUNTAIN_SPREAD);
+        let lift = (snow - DRY_FROM).clamp(0, DRIEST_LIFT) * level / MOUNTAIN_SPREAD;
+        if height + wander(self, tile, 0x736e_6f77) > snow + lift {
+            let bare = land.face > STEEP_FACE && !land.crest;
+            return Ok(Some(if bare { Cover::Rock } else { Cover::Snow }));
         }
-        (height + wander(self, tile, 0x726f_636b) > rock).then_some(Cover::Rock)
+        Ok((height + wander(self, tile, 0x726f_636b) > rock + lift).then_some(Cover::Rock))
     }
+
+    /// The shape of the land around a tile, its differences on the scale of
+    /// the world map. A map without relief is level everywhere.
+    fn land_around(
+        &self,
+        tile: TileCoord,
+        height: i64,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<Land, EnvironmentPageError> {
+        let at = |dx: i32, dy: i32| -> Result<i64, EnvironmentPageError> {
+            Ok(self
+                .corner_height(
+                    tile.x.saturating_add(dx),
+                    tile.y.saturating_add(dy),
+                    cancelled,
+                )?
+                .map_or(height, i64::from))
+        };
+        let (far, near) = (SURROUNDINGS_TILES, FACE_TILES);
+        let around = [at(far, 0)?, at(-far, 0)?, at(0, far)?, at(0, -far)?];
+        let (mut low, mut high) = (height, height);
+        for value in around {
+            low = low.min(value);
+            high = high.max(value);
+        }
+        let face = (at(near, 0)? - at(-near, 0)?)
+            .abs()
+            .max((at(0, near)? - at(0, -near)?).abs());
+        let mountain = self.at_scale(MOUNTAIN_SPREAD).max(1);
+        Ok(Land {
+            spread: (high - low).saturating_mul(MOUNTAIN_SPREAD) / mountain,
+            face: face.saturating_mul(MOUNTAIN_SPREAD) / mountain,
+            crest: 4 * height > around.iter().sum(),
+        })
+    }
+
+    /// What the ridges drawn on the world map change on a tile: its steepness,
+    /// whether it is a crest, and by how much the snow lies lower on it.
+    fn ridge_around(
+        &self,
+        tile: TileCoord,
+        land: &mut Land,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<i64, EnvironmentPageError> {
+        let at = |dx: i32, dy: i32| {
+            self.shaped_height(
+                tile.x.saturating_add(dx),
+                tile.y.saturating_add(dy),
+                cancelled,
+            )
+            .map(|height| height.unwrap_or(0))
+        };
+        let corners = [at(0, 0)?, at(1, 0)?, at(1, 1)?, at(0, 1)?];
+        let (low, high) = corners
+            .iter()
+            .fold((i64::MAX, i64::MIN), |(low, high), &v| {
+                (low.min(v), high.max(v))
+            });
+        let (far, near) = (SURROUNDINGS_TILES, SURROUNDINGS_TILES / 2);
+        let mut around = 0;
+        for (dx, dy) in [
+            (far, 0),
+            (-far, 0),
+            (0, far),
+            (0, -far),
+            (near, near),
+            (-near, near),
+            (near, -near),
+            (-near, -near),
+        ] {
+            around += at(dx, dy)?;
+        }
+        let rise = corners.iter().sum::<i64>() / 4 - around / 8;
+        land.crest = rise > 0;
+        land.face = if high - low >= RIDGE_FACE {
+            STEEP_FACE + 1
+        } else {
+            0
+        };
+        Ok((rise * RIDGE_PER_CENT / 100).clamp(-MOST_RIDGE, MOST_RIDGE))
+    }
+}
+
+struct Land {
+    /// Between the highest and the lowest ground around.
+    spread: i64,
+    /// Across the face the tile lies on.
+    face: i64,
+    /// Higher than the land around it on average.
+    crest: bool,
 }
 
 /// Three octaves (40, 13 and 5 tiles), centred on zero, in centimetres.
