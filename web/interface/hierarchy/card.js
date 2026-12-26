@@ -50,6 +50,8 @@ function countBar({ n, max, what }) {
 
 // The roles whose card is the whole bottom menu (card.css); the others keep the strip.
 export const MENUS = new Set(['General', 'Steward']);
+// Without its command line a Steward's card stays a strip: the Town Center keeps its queue and sliders.
+export const isMenu = manager => MENUS.has(manager?.role) && (manager.role === 'General' || Boolean(manager.chain));
 
 // The role's main order, the same button as in the command grid.
 function giveButton(command) {
@@ -136,7 +138,7 @@ export function managerCard(manager, { size = 'full', onGo = send } = {}) {
   const card = element('section', 'manager-card');
   card.dataset.size = size;
   card.dataset.role = manager.role;
-  const menu = size === 'full' && MENUS.has(manager.role);
+  const menu = size === 'full' && isMenu(manager);
   const board = size === 'full' && Boolean(manager.chain);
   if (board) card.dataset.layout = 'board';
   card.setAttribute('aria-label', `${manager.role} card`);
