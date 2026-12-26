@@ -410,3 +410,58 @@ fn description_reuse_preserves_original_advisory_yield_once() {
         "correctness"
     );
 }
+
+#[test]
+fn a_closed_second_issue_blocks_the_draft_and_each_open_one_gets_a_fresh_verdict() {
+    use crate::ship::ship_with;
+    let (world, mut options) = super::ci_alongside::setup();
+    let script = super::ci_alongside::GH.replace(
+        "case \"$1 $2\" in",
+        r#"case "$1 $2" in
+  'api --hostname')
+    case "$(cat)" in
+      *'"number":12'*) cat "$GH_DIR/first" ;;
+      *'"number":34'*) cat "$GH_DIR/second" ;;
+      *) exit 2 ;;
+    esac
+    exit 0 ;;"#,
+    );
+    world.script("gh", &script);
+    let answer = |file, state: &str, body: &str| {
+        world.answer(
+            file,
+            &serde_json::json!({"data":{"repository":{"issue":{
+                "state": state, "body": body, "issueType":{"name":"Task"},
+                "subIssuesSummary":{"total":0, "completed":0}
+            }}}})
+            .to_string(),
+        );
+    };
+    options.contributor = Some(Box::new(
+        Contributor::from_env(env(&[("SHIP_ISSUE", "12,34")])).unwrap(),
+    ));
+    answer("first", "OPEN", "");
+    answer("second", "CLOSED", "");
+    let err = ship_with(&world.root, &options, &|_, _, _, _, _| {
+        panic!("early review")
+    })
+    .unwrap_err();
+    assert!(err.to_string().contains("34 names a closed issue"), "{err}");
+    assert!(!world.calls().contains("pr create"));
+    answer("second", "OPEN", "");
+    options.title = Some("Fixes #56".into());
+    ship_with(&world.root, &options, &|root, tier, _, _, _| {
+        answer("second", "OPEN", "- [ ] another task");
+        Ok(graded(root, tier, 9))
+    })
+    .unwrap();
+    let body =
+        std::fs::read_to_string(world.temp.path().join("gh-answers/submitted-body")).unwrap();
+    assert!(body.ends_with("Closes #12\nRefs #34\n"), "{body}");
+    let calls = world.calls();
+    assert!(
+        calls.contains("See #56") && !calls.contains("Fixes #56"),
+        "{calls}"
+    );
+    assert!(calls.contains("Issue: #12, #34"), "{calls}");
+}
