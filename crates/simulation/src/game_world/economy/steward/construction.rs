@@ -250,7 +250,7 @@ impl GameWorld {
             if let Ok(id) = placed {
                 self.steward_site_cursor(s, cursor, 0);
                 if let Some(b) = self.building(id) {
-                    s.buildings.push(b.as_ref().into());
+                    s.buildings.push(b.into_owned());
                 }
                 return true;
             }
@@ -356,7 +356,7 @@ impl GameWorld {
         let candidates: Vec<_> = camps
             .iter()
             .filter(|b| {
-                b.queue_len == 0
+                b.production_queue.is_empty()
                     && camps.iter().any(|new| {
                         new.id > b.id
                             && s.home.connects(

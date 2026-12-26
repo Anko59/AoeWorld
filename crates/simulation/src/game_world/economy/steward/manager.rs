@@ -88,10 +88,29 @@ impl GameWorld {
         // is not among this pass's admitted domains. A transfer is settled on
         // its destination's visit: that domain claims or drops it then.
         let span = self.steward_span("steward_transfers");
-        if !self.economy.stewards.transfers.is_empty() {
-            let visited: IdList = ids.iter().copied().collect();
-            self.steward_arrivals(&visited, changed);
+        let visited: IdList = ids.iter().copied().collect();
+        let world = &*self;
+        let finished: Vec<_> = world
+            .economy
+            .stewards
+            .transfers
+            .destinations()
+            .filter(|&dest| !world.active_steward(dest) || visited.contains(&dest))
+            .flat_map(|dest| {
+                let inactive = !world.active_steward(dest);
+                world
+                    .economy
+                    .stewards
+                    .transfers
+                    .to(dest)
+                    .filter(move |&worker| inactive || world.steward_transfer_over(worker, dest))
+            })
+            .collect();
+        for worker in finished {
+            self.economy.stewards.transfers.remove(&worker);
         }
+        self.steward_arrivals(&visited, changed);
+        let mut incoming = self.economy.stewards.transfers.incoming();
         drop(span);
         let span = self.steward_span("steward_regions");
         self.steward_prepare_regions(&ids);
@@ -139,16 +158,16 @@ impl GameWorld {
                 .town_center
                 .and_then(|c| self.economy.buildings.get(&c))
                 .map(|b| (id, b.player));
-            let home = &self.economy.steward_homes[&id];
-            let released: Vec<_> = home
+            let workers: Vec<_> = self.economy.steward_homes[&id]
                 .workers
                 .iter()
-                .chain(&home.navy.ships)
+                .chain(self.economy.steward_homes[&id].navy.ships.iter())
                 .copied()
-                .filter(|&worker| self.steward_controller(worker) != Some(id))
                 .collect();
-            for worker in released {
-                self.release_steward_worker(worker);
+            for worker in workers {
+                if self.steward_controller(worker) != Some(id) {
+                    self.release_steward_worker(worker);
+                }
             }
             self.economy.stewards.visiting = None;
             self.recheck_steward_walk(id, changed);
@@ -194,9 +213,17 @@ impl GameWorld {
                 .skip(cap)
                 .collect();
             let span = self.steward_span("steward_send_away");
-            self.steward_send_away(id, &excess, &mut budget, &mut work, changed, None);
+            self.steward_send_away(
+                id,
+                &excess,
+                &mut budget,
+                &mut work,
+                &mut incoming,
+                changed,
+                None,
+            );
             let owner = snapshot.player;
-            self.steward_place_next_door(id, owner, &mut work, changed);
+            self.steward_place_next_door(id, owner, &mut work, &mut incoming, changed);
             drop(span);
             let span = self.steward_span("steward_adopt");
             self.steward_adopt(&snapshot);
@@ -269,15 +296,15 @@ impl GameWorld {
                 })
                 .collect();
             let vacancies = leaving.first().and_then(|&worker| {
-                self.steward_vacancies(id, worker, |town| {
-                    self.economy.stewards.transfers.incoming(town) + leaving.len()
-                })
+                let coming = |town| incoming.get(&town).copied().unwrap_or(0);
+                self.steward_vacancies(id, worker, |town| coming(town) + leaving.len())
             });
             let sent = self.steward_send_away(
                 id,
                 &leaving,
                 &mut budget,
                 &mut work,
+                &mut incoming,
                 changed,
                 vacancies.as_ref(),
             );
@@ -311,38 +338,25 @@ impl GameWorld {
     /// the destination then manages it like any villager above its cap and
     /// sends it on to a Steward with room, instead of leaving it unmanaged.
     fn steward_arrivals(&mut self, visited: &IdList, changed: &mut Vec<EntityId>) {
-        let transfers = &self.economy.stewards.transfers;
-        let mut finished = Vec::new();
-        let mut arrived = Vec::new();
-        // Both indices are ordered by id. Classify each transfer once and
-        // free ended reservations before claiming arrivals in that order.
-        for dest in transfers.destinations() {
-            if !self.active_steward(dest) {
-                finished.extend(transfers.to(dest));
-                continue;
-            }
-            if !visited.contains(&dest) {
-                continue;
-            }
-            let home = &self.economy.steward_homes[&dest];
-            for worker in transfers.to(dest) {
-                let Some(u) = self.unit(worker).filter(|u| u.hp > 0) else {
-                    finished.push(worker);
-                    continue;
-                };
-                if u.moving || u.planning {
-                    continue;
-                }
-                if home.owns(u.position) {
-                    arrived.push((worker, dest));
-                } else if !self.office_transfer_held(worker) {
-                    finished.push(worker);
-                }
-            }
-        }
-        for worker in finished {
-            self.economy.stewards.transfers.remove(&worker);
-        }
+        let world = &*self;
+        let arrived: Vec<_> = visited
+            .iter()
+            .flat_map(|&dest| {
+                world
+                    .economy
+                    .stewards
+                    .transfers
+                    .to(dest)
+                    .filter(move |&worker| {
+                        world.unit(worker).is_some_and(|u| {
+                            !u.moving
+                                && !u.planning
+                                && world.economy.steward_homes[&dest].owns(u.position)
+                        })
+                    })
+                    .map(move |worker| (worker, dest))
+            })
+            .collect();
         for (worker, dest) in arrived {
             self.economy.stewards.manual.remove(&worker);
             let kind = self
@@ -368,17 +382,12 @@ impl GameWorld {
             return;
         };
         let status = home.status;
-        // This card is telemetry. Publishing it does not change healing,
-        // construction or production and must not wake their timers.
         if let Some(entry) = self
-            .economy
-            .buildings
-            .get_mut(&town_center)
+            .building_mut(town_center)
             .and_then(|b| b.garrison.iter_mut().find(|g| g.unit.id == id))
             && entry.steward != Some(status)
         {
             entry.steward = Some(status);
-            self.mark_building_changed(town_center);
         }
     }
 }

@@ -16,9 +16,7 @@ pub(super) struct Positions {
     pub constrained: bool,
 }
 
-// Ground edits touch short row ranges, for every kind that works there.
-type Key = (i32, i32, u16);
-type Entries = BTreeMap<Key, Arc<Positions>>;
+type Entries = BTreeMap<(u16, TileCoord), Arc<Positions>>;
 
 /// Perimeters in use, in two generations of at most 4,096 entries each:
 /// a full current generation becomes the previous one, and a perimeter
@@ -32,7 +30,7 @@ struct Generations {
 }
 
 impl Generations {
-    fn get(&mut self, key: &Key) -> Option<Arc<Positions>> {
+    fn get(&mut self, key: &(u16, TileCoord)) -> Option<Arc<Positions>> {
         if let Some(points) = self.current.get(key) {
             return Some(Arc::clone(points));
         }
@@ -41,7 +39,7 @@ impl Generations {
         Some(points)
     }
 
-    fn insert(&mut self, key: Key, points: Arc<Positions>) {
+    fn insert(&mut self, key: (u16, TileCoord), points: Arc<Positions>) {
         // Bounds derived memory, as the single generation did; answers are
         // the same whatever the bound.
         if self.current.len() == 4096 {
@@ -50,30 +48,9 @@ impl Generations {
         self.current.insert(key, points);
     }
 
-    fn invalidate(&mut self, area: aoe_core::TileRect) {
-        // Perimeter bodies reach two tiles past the resource. Include
-        // both sides of every boundary, even across a map chunk seam.
-        let x0 = area.min.x.saturating_sub(2);
-        let x1 = area.max.x.saturating_add(1);
-        let y0 = area.min.y.saturating_sub(2);
-        let y1 = area.max.y.saturating_add(1);
-        for entries in [&mut self.current, &mut self.previous] {
-            if entries.is_empty() {
-                continue;
-            }
-            if i64::from(y1) - i64::from(y0) >= entries.len() as i64 {
-                // A long wall can span more rows than there are cached sites.
-                let band = (y0, i32::MIN, 0)..=(y1, i32::MAX, u16::MAX);
-                entries
-                    .extract_if(band, |&(_, x, _), _| (x0..=x1).contains(&x))
-                    .for_each(drop);
-            } else {
-                for y in y0..=y1 {
-                    let row = (y, x0, 0)..=(y, x1, u16::MAX);
-                    entries.extract_if(row, |_, _| true).for_each(drop);
-                }
-            }
-        }
+    fn retain(&mut self, keep: impl Fn(&(u16, TileCoord)) -> bool) {
+        self.current.retain(|key, _| keep(key));
+        self.previous.retain(|key, _| keep(key));
     }
 }
 
@@ -96,14 +73,26 @@ impl WorkPositions {
         *self.entries.get_mut().unwrap_or_else(|e| e.into_inner()) = Generations::default();
     }
 
-    /// Drops steps and work sites in reach of each ground edit.
+    /// Drops what depends on ground inside `areas`, in one scan.
     pub(crate) fn invalidate_all(&mut self, areas: &[aoe_core::TileRect]) {
-        let steps = self.steps.get_mut().unwrap_or_else(|e| e.into_inner());
-        let entries = self.entries.get_mut().unwrap_or_else(|e| e.into_inner());
         for &area in areas {
-            steps.invalidate(area);
-            entries.invalidate(area);
+            self.steps
+                .get_mut()
+                .unwrap_or_else(|e| e.into_inner())
+                .invalidate(area);
         }
+        // Perimeter bodies can touch the resource's neighbouring ground.
+        self.entries
+            .get_mut()
+            .unwrap_or_else(|e| e.into_inner())
+            .retain(|&(_, tile)| {
+                areas.iter().all(|area| {
+                    tile.x + 2 < area.min.x
+                        || tile.y + 2 < area.min.y
+                        || tile.x - 2 >= area.max.x
+                        || tile.y - 2 >= area.max.y
+                })
+            });
     }
 }
 
@@ -113,7 +102,7 @@ impl GameWorld {
         kind: UnitKind,
         target: TileCoord,
     ) -> Arc<Positions> {
-        let key = (target.y, target.x, kind as u16);
+        let key = (kind as u16, target);
         let mut entries = self
             .economy
             .work_positions
@@ -213,4 +202,42 @@ fn outer_work_candidates(kind: UnitKind, target: TileCoord) -> Vec<aoe_core::Wor
 }
 
 #[cfg(test)]
-mod tests;
+mod tests {
+    use super::*;
+
+    const GENERATION: usize = 4096;
+
+    fn points() -> Arc<Positions> {
+        Arc::new(Positions {
+            inner: Vec::new(),
+            outer: Vec::new(),
+            contact_tiles: Vec::new(),
+            constrained: false,
+        })
+    }
+
+    fn key(i: usize) -> (u16, TileCoord) {
+        (0, TileCoord::new(i as i32, 0))
+    }
+
+    #[test]
+    fn perimeters_in_use_survive_a_full_generation() {
+        let mut cache = Generations::default();
+        for i in 0..GENERATION {
+            cache.insert(key(i), points());
+        }
+        // The rollover keeps the full generation as the previous one.
+        cache.insert(key(GENERATION), points());
+        assert_eq!(cache.current.len(), 1);
+        assert!(cache.get(&key(7)).is_some(), "a used perimeter moves back");
+        for i in GENERATION + 1..2 * GENERATION {
+            cache.insert(key(i), points());
+        }
+        // A second rollover drops only what nobody asked for since.
+        assert!(cache.get(&key(7)).is_some());
+        assert!(cache.get(&key(8)).is_none());
+        assert!(cache.current.len() + cache.previous.len() <= 2 * GENERATION);
+        cache.retain(|&(_, tile)| tile.x != 7);
+        assert!(cache.get(&key(7)).is_none(), "ground edits reach both");
+    }
+}

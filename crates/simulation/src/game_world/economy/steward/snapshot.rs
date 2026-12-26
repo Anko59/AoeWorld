@@ -22,49 +22,13 @@ pub(super) struct BuildingScan {
     pub zone: Option<std::sync::Arc<super::territory::Regions>>,
 }
 
-/// The fields a town visit reads. The production and construction clocks
-/// project progress and hit points only. They never change these fields.
-/// Keep the lengths, without cloning queue items or garrisoned units.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) struct LocalBuilding {
-    pub id: EntityId,
-    pub kind: BuildingKind,
-    pub footprint: aoe_core::TileRect,
-    pub food_remaining: Option<u16>,
-    pub farm_reseeds: u8,
-    pub rally: Option<aoe_core::WorldPosition>,
-    pub queue_len: usize,
-    complete: bool,
-}
-
-impl From<&GameBuilding> for LocalBuilding {
-    fn from(b: &GameBuilding) -> Self {
-        Self {
-            id: b.id,
-            kind: b.kind,
-            footprint: b.footprint,
-            food_remaining: b.food_remaining,
-            farm_reseeds: b.farm_reseeds,
-            rally: b.rally_point.map(|r| r.position),
-            queue_len: b.production_queue.len(),
-            complete: b.is_complete(),
-        }
-    }
-}
-
-impl LocalBuilding {
-    pub(super) fn is_complete(&self) -> bool {
-        self.complete
-    }
-}
-
 pub(super) struct Snapshot {
     pub steward: EntityId,
     pub home: Home,
     pub player: PlayerId,
     pub units: Vec<GameUnit>,
     pub boats: Vec<GameUnit>,
-    pub buildings: Vec<LocalBuilding>,
+    pub buildings: Vec<GameBuilding>,
     pub complete: bool,
     pub villagers: usize,
     pub queued: usize,
@@ -101,15 +65,6 @@ fn coastal(kind: BuildingKind) -> bool {
 }
 
 impl Snapshot {
-    /// This visit's current count, once the builder census has run.
-    pub(super) fn builders_at(&self, site: EntityId) -> usize {
-        self.attendance
-            .as_ref()
-            .and_then(|counts| counts.get(&site))
-            .copied()
-            .unwrap_or_default()
-    }
-
     /// A job was given: builders, idle helpers and housing are read again.
     pub fn forget_jobs(&mut self) {
         (self.attendance, self.helpers, self.starting_village) = (None, None, None);
@@ -313,13 +268,12 @@ impl GameWorld {
     /// that movement stepped onto a new tile, join the domain owning it. The
     /// cost follows tile changes, never a scan of every changed unit.
     pub(in crate::game_world) fn steward_track_members(&mut self) {
+        let moved = std::mem::take(&mut self.economy.walking.moved);
         if self.economy.stewards.by_player.is_empty() {
-            // Without a domain there is nothing to join. Activation sweeps.
-            self.economy.walking.moved.clear();
+            // Without a domain there is nothing to join; activation sweeps.
             return;
         }
-        let mut moved = std::mem::take(&mut self.economy.walking.moved);
-        for id in moved.drain(..) {
+        for &id in &moved {
             let Some(&index) = self.lookup.get(&id) else {
                 continue;
             };
@@ -327,6 +281,9 @@ impl GameWorld {
             if u.hp == 0 || !matches!(u.kind, UnitKind::Villager | UnitKind::FishingShip) {
                 continue;
             }
+            let Some(domains) = self.economy.stewards.by_player.get(&u.player) else {
+                continue;
+            };
             // Applied during a census sweep too: a unit that steps past the
             // sweep's cursor is still placed by its own tile change.
             let tile = u.position.tile_floor();
@@ -339,12 +296,14 @@ impl GameWorld {
             {
                 continue;
             }
-            if self.economy.stewards.by_player.contains_key(&u.player) {
-                let owner = self.steward_residence(&u);
-                self.steward_set_member(id, owner, Some(tile));
-            }
+            let owner = domains.keys().copied().find(|d| {
+                self.economy
+                    .steward_homes
+                    .get(d)
+                    .is_some_and(|h| h.owns_resident(u.kind, u.position))
+            });
+            self.steward_set_member(id, owner, Some(tile));
         }
-        self.economy.walking.moved = moved;
     }
 }
 

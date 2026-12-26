@@ -52,14 +52,6 @@ impl Home {
             || self.owns_water(at),
             |walking| {
                 let tile = at.tile_floor();
-                // Region labels are built from the same clipped ownership
-                // raster. An owned resource or blocked tile may have no
-                // walking label, so only a positive label settles the query.
-                if self.regions.as_ref().is_some_and(|r| r.label(tile) != 0) {
-                    #[cfg(test)]
-                    assert!(walking.owns(self.id, tile), "stale region at {tile:?}");
-                    return true;
-                }
                 if let Some(owns) = self.owned.get(tile) {
                     #[cfg(test)]
                     assert_eq!(
@@ -131,43 +123,6 @@ impl Home {
     }
 }
 impl GameWorld {
-    /// A player publishes all its walking fields together. Unseating a
-    /// town clears them all. For boats and players using circles the
-    /// nearest active centre wins, with ties by id. Any closer rival of a
-    /// town in reach must also be in reach and their circles must overlap.
-    pub(super) fn steward_residence(&self, unit: &crate::GameUnit) -> Option<EntityId> {
-        let player = unit.player;
-        let domains = self.economy.stewards.by_player.get(&player)?;
-        let (&first, _) = domains.first_key_value()?;
-        let homes = &self.economy.steward_homes;
-        let home = homes.get(&first)?;
-        let owner = if domains.len() == 1 {
-            home.owns_resident(unit.kind, unit.position)
-                .then_some(first)
-        } else if unit.kind != UnitKind::FishingShip && home.walking.is_some() {
-            self.economy
-                .walking
-                .stewards
-                .owner(player, unit.position.tile_floor())
-        } else {
-            domains
-                .iter()
-                .map(|(&id, &center)| (d2(center, unit.position), id))
-                .min()
-                .map(|(_, id)| id)
-                .filter(|id| homes[id].contains(unit.position))
-        };
-        #[cfg(test)]
-        {
-            let expected = domains
-                .keys()
-                .copied()
-                .find(|id| homes[id].owns_resident(unit.kind, unit.position));
-            assert_eq!(owner, expected, "wrong steward after a tile change");
-        }
-        owner
-    }
-
     pub(super) fn refresh_steward_walk(&mut self) {
         let period = self.config.tick_hz;
         let seats = &self.vision.human_seats;

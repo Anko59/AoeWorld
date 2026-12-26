@@ -147,46 +147,27 @@ impl GameWorld {
             }
         }
         let old = std::mem::replace(&mut self.vision.watched_views, watched);
-        let unchanged = old == self.vision.watched_views;
-        let mut uncovered = Vec::new();
-        let mut added = false;
         for index in 0..self.vision.watched_views.len() {
             let view = self.vision.watched_views[index];
             // A file can enter the watch margin on a stationary camera.
-            // Spatial queries reject the entire rectangle if even one tile
-            // lies off the map. Clip the margin before taking pan strips.
-            let mut area = with_margin(view.region);
-            area.min.x = area.min.x.max(0);
-            area.min.y = area.min.y.max(0);
-            area.max.x = area.max.x.min(self.config.width_tiles);
-            area.max.y = area.max.y.min(self.config.height_tiles);
-            if area.min.x >= area.max.x || area.min.y >= area.max.y {
+            self.deploy_view(with_margin(view.region));
+            if old.contains(&view) {
                 continue;
             }
-            self.deploy_view(area);
-            if unchanged || old.contains(&view) {
-                continue;
-            }
-            added = true;
             // What was watched already is awake: a camera that slides wakes
             // only the strips it uncovers.
-            let mut fresh = vec![area];
+            let mut fresh = vec![with_margin(view.region)];
             for before in &old {
                 fresh = without(&fresh, with_margin(before.region));
             }
             for &strip in &fresh {
                 self.wake_formations_in_view(strip);
             }
-            uncovered.extend(fresh);
-        }
-        if added {
-            // The complete new set of cameras is already installed. Check
-            // each parked journey once even when several players pan.
-            self.wake_trips_in_view(&uncovered);
+            self.wake_trips_in_view(&fresh);
             self.reveal_commutes();
         }
         for view in old {
-            if unchanged || self.vision.watched_views.contains(&view) {
+            if self.vision.watched_views.contains(&view) {
                 continue;
             }
             let zoomed_out = views

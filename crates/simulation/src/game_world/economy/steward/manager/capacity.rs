@@ -3,6 +3,7 @@
 //! Steward has not been able to take on.
 use super::*;
 use crate::STEWARD_RULES;
+use crate::game_world::IdMap;
 use aoe_map::RegionReachability;
 
 /// Fields that fit round a new Mill, camp or Town Center.
@@ -34,39 +35,20 @@ impl GameWorld {
         let sites = home.building_scan.known.iter();
         // Towers and Castles are not among the sites a pass reads, but
         // whoever shelters there comes back out to this domain.
-        let player = home.player;
-        let occupied = &self.economy.occupied_garrisons;
-        let local = |site: &EntityId| {
+        let shelters = self.economy.occupied_garrisons.iter().filter(|&site| {
             !home.building_scan.known.contains(site)
                 && self
                     .economy
                     .buildings
                     .get(site)
-                    .is_some_and(|b| b.player == player && home.covers(b.footprint, 0))
-        };
-        // One player's shelter kinds, including imported garrisons. The
-        // occupied list alone walks every realm for every place inquiry.
-        let shelters = self
-            .economy
-            .dropoffs
-            .range((player, crate::BuildingKind::TownCenter)..)
-            .take_while(|((owner, _), _)| *owner == player)
-            .filter(|((_, kind), _)| kind.garrison_capacity() > 0 || kind.is_imported())
-            .flat_map(|(_, ids)| ids)
-            .filter(|&site| occupied.contains(site) && local(site));
-        #[cfg(test)]
-        {
-            let mut found: Vec<_> = shelters.clone().copied().collect();
-            found.sort_unstable();
-            let all: Vec<_> = occupied.iter().copied().filter(local).collect();
-            assert_eq!(found, all, "an occupied shelter is missing from its realm");
-        }
+                    .is_some_and(|b| b.player == home.player && home.covers(b.footprint, 0))
+        });
         let inside = sites
             .chain(shelters)
             .filter_map(|site| self.economy.buildings.get(site));
         here.count()
             + away.count()
-            + offices.transfers.incoming(id)
+            + offices.transfers.to(id).count()
             + inside
                 .map(|b| {
                     let queued = b.queued_units().filter(|&k| k == UnitKind::Villager);
@@ -137,16 +119,18 @@ impl GameWorld {
         from: EntityId,
         player: PlayerId,
         work: &mut StewardWork,
+        incoming: &mut IdMap<usize>,
         changed: &mut Vec<EntityId>,
     ) -> Vec<EntityId> {
         let mut waiting: Vec<_> = self
             .steward_unplaced(&self.economy.steward_homes[&from])
             .collect();
         waiting.retain(|&worker| {
-            let Some((dest, center)) = self.steward_place_for(player, from, worker) else {
+            let Some((dest, center)) = self.steward_place_for(player, from, worker, incoming)
+            else {
                 return true;
             };
-            let sent = self.steward_start_transfer(worker, dest, center, changed);
+            let sent = self.steward_start_transfer(worker, dest, center, incoming, changed);
             work.order(Errand::Transfer, sent);
             if sent {
                 // Moved once: it is not passed on again until it has worked.
@@ -162,6 +146,7 @@ impl GameWorld {
         player: PlayerId,
         from: EntityId,
         worker: EntityId,
+        incoming: &IdMap<usize>,
     ) -> Option<(EntityId, WorldPosition)> {
         let at = self.unit(worker)?.position;
         let towns = self.economy.stewards.by_player.get(&player)?;
@@ -172,7 +157,7 @@ impl GameWorld {
                 id != from && self.steward_neighbours(from, id) && !self.steward_lacks_work(id)
             });
         self.nearest_walkable_steward(player, at, near, |id| {
-            self.steward_can_receive(id, self.economy.stewards.transfers.incoming(id))
+            self.steward_can_receive(id, incoming.get(&id).copied().unwrap_or(0))
         })
     }
 

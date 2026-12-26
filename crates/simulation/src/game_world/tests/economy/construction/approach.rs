@@ -313,26 +313,3 @@ fn watching_a_commute_restores_the_route_before_arrival() {
     assert_eq!(w.route_metrics.commute_fallbacks, 1);
     assert!(w.movement_order(id).is_some());
 }
-
-#[test]
-fn the_second_camera_in_a_batch_can_wake_a_commute() {
-    let (mut w, id, _) = commuting_builder();
-    let (due, _) = w.economy.commuting[&id];
-    w.advance();
-    w.advance();
-    let camera = |x, player| crate::HumanView {
-        player,
-        unit_zoom: true,
-        region: aoe_core::TileRect::from_xywh(x, 98, 8, 8),
-    };
-    let views = [
-        camera(4, crate::HumanView::SEES_ALL),
-        camera(95, PlayerId(1)),
-    ];
-    w.set_human_views(&views);
-    w.set_human_views(&views);
-    w.advance();
-    assert!(w.tick.0 < due);
-    assert!(!w.economy.commuting.contains_key(&id));
-    assert_eq!(w.route_metrics.commute_fallbacks, 1);
-}

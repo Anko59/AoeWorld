@@ -18,11 +18,9 @@ use aoe_core::FIXED_SUBUNITS_PER_TILE;
 
 mod destination;
 mod pace;
-mod sites;
 mod snapshot;
 mod spots;
 pub(crate) use pace::WalkPace;
-pub(super) use sites::WorkSites;
 pub(crate) use spots::ParkedSpots;
 
 /// An unwatched gatherer's trips: when the next load is banked, and what

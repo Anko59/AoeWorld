@@ -177,6 +177,18 @@ impl GameWorld {
         })
     }
 
+    /// A transfer to a visited `dest` that ended: its villager died, or stopped
+    /// outside the domain.
+    pub(super) fn steward_transfer_over(&self, worker: EntityId, dest: EntityId) -> bool {
+        self.unit(worker).is_none_or(|u| {
+            u.hp == 0
+                || (!u.moving
+                    && !u.planning
+                    && !self.office_transfer_held(u.id)
+                    && !self.economy.steward_homes[&dest].owns(u.position))
+        })
+    }
+
     /// A due domain is visited when its full visit is due, its zone or census
     /// needs work, or one of its villagers or boats waits for work now; its
     /// other turns cost this look alone (#978).

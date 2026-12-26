@@ -15,10 +15,6 @@ pub(crate) enum WorkTarget {
 }
 
 impl GatherTask {
-    fn trip_site(&self) -> Option<TileCoord> {
-        self.remote.is_some().then_some(self.tile)
-    }
-
     pub(super) fn target(&self) -> WorkTarget {
         if let Some(animal) = self.animal {
             WorkTarget::Animal(animal)
@@ -68,20 +64,11 @@ pub(crate) struct Gatherers {
     tasks: crate::game_world::changes::Reports<GatherTask>,
     members: HashMap<u64, u64, BuildHasherDefault<CellHasher>>,
     targets: HashMap<WorkTarget, usize, BuildHasherDefault<CellHasher>>,
-    /// The other end of the worker-position index, for cameras over a job.
-    pub(super) sites: super::remote::WorkSites,
     pub(super) dozes: super::dozing::Dozes,
     pub(super) parked: super::remote::ParkedSpots,
 }
 
 impl Gatherers {
-    pub(super) fn sleeping_task(
-        &mut self,
-        id: EntityId,
-    ) -> Option<(&GatherTask, &mut super::dozing::Dozes)> {
-        Some((self.tasks.get(&id)?, &mut self.dozes))
-    }
-
     pub(crate) fn take_changes(&mut self) -> IdTree {
         self.tasks.take_changes()
     }
@@ -123,9 +110,7 @@ impl Gatherers {
     /// Change a task's progress fields; its target and membership stay.
     pub(super) fn update_progress(&mut self, id: &EntityId, change: impl FnOnce(&mut GatherTask)) {
         if let Some(task) = self.tasks.get_mut(id) {
-            let old = task.trip_site();
             change(task);
-            self.sites.replace(*id, old, task.trip_site());
         }
     }
 
@@ -144,10 +129,7 @@ impl Gatherers {
     pub(crate) fn insert(&mut self, id: EntityId, task: GatherTask) -> Option<GatherTask> {
         let target = task.target();
         let spot = task.office_spot;
-        let site = task.trip_site();
         let old = self.tasks.insert(id, task);
-        self.sites
-            .replace(id, old.as_ref().and_then(GatherTask::trip_site), site);
         self.parked
             .replace(old.as_ref().and_then(|t| t.office_spot), spot);
         self.on_insert(id, old.as_ref());
@@ -179,7 +161,6 @@ impl Gatherers {
 
     pub(crate) fn remove(&mut self, id: &EntityId) -> Option<GatherTask> {
         let task = self.tasks.remove(id)?;
-        self.sites.replace(*id, task.trip_site(), None);
         self.parked.replace(task.office_spot, None);
         self.on_remove(*id, &task);
         let word = u64::from(id.0) >> 6;

@@ -13,10 +13,10 @@ const REVERSE_PROBES: usize = (crate::MAX_ROUTE_PLANNER_WORK / 16 / CHUNK_WORK) 
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(super) struct Reverse {
+    pub(super) reached: BTreeSet<Component>,
     pub(super) rejected: BTreeSet<Component>,
     frontier: Frontier,
-    /// The keys are exactly the components reached in reverse.
-    pub(super) next: Tree,
+    next: BTreeMap<Component, Option<Component>>,
     pub(super) join: Option<Component>,
     // Each scanned chunk contributes its best remaining tile. Rejection
     // only has to reopen the chunk whose candidate was removed.
@@ -26,9 +26,11 @@ pub(super) struct Reverse {
 
 impl Reverse {
     pub(super) fn len(&self) -> usize {
-        // The planner charges one reached label and one successor per
-        // entry, regardless of how the two are stored.
-        2 * self.next.len() + self.frontier.len() + self.rejected.len() + self.candidates.len()
+        self.reached.len()
+            + self.frontier.len()
+            + self.rejected.len()
+            + self.next.len()
+            + self.candidates.len()
     }
 
     pub(super) fn update_hash(&self, hash: &mut blake3::Hasher) {
@@ -40,31 +42,26 @@ impl Reverse {
             hash.update(&y.to_le_bytes());
             hash.update(&x.to_le_bytes());
         }
-        let label = |hash: &mut blake3::Hasher, ((x, y), label): Component| {
-            hash.update(&x.to_le_bytes());
-            hash.update(&y.to_le_bytes());
-            hash.update(&label.to_le_bytes());
-        };
-        hash.update(&(self.next.len() as u64).to_le_bytes());
-        let mut next: Vec<_> = self.next.iter().collect();
-        next.sort_unstable_by_key(|&(component, _)| *component);
-        for &(component, _) in &next {
-            label(hash, *component);
-        }
-        hash.update(&(self.rejected.len() as u64).to_le_bytes());
-        for &component in &self.rejected {
-            label(hash, component);
+        for group in [&self.reached, &self.rejected] {
+            hash.update(&(group.len() as u64).to_le_bytes());
+            for &((x, y), label) in group {
+                hash.update(&x.to_le_bytes());
+                hash.update(&y.to_le_bytes());
+                hash.update(&label.to_le_bytes());
+            }
         }
         hash.update(&(self.frontier.len() as u64).to_le_bytes());
         let parent = |hash: &mut blake3::Hasher, item: Option<Component>| {
             hash.update(&[u8::from(item.is_some())]);
-            if let Some(component) = item {
-                label(hash, component);
+            if let Some(((x, y), label)) = item {
+                hash.update(&x.to_le_bytes());
+                hash.update(&y.to_le_bytes());
+                hash.update(&label.to_le_bytes());
             }
         };
         parent(hash, self.join);
         hash.update(&(self.next.len() as u64).to_le_bytes());
-        for (&key, &value) in next {
+        for (&key, &value) in &self.next {
             parent(hash, Some(key));
             parent(hash, value);
         }
@@ -155,7 +152,6 @@ impl Resolution {
         generator: &MapChunkGenerator,
         end: TileCoord,
         cancelled: &dyn Fn() -> bool,
-        mut entered: impl FnMut(Component, usize),
     ) -> Result<Vec<TileCoord>> {
         let join = self.reverse.join.or(self.best_component);
         let mut path = Vec::new();
@@ -185,7 +181,6 @@ impl Resolution {
                     .first_tile(other)
                     .ok_or(EnvironmentPageError::Invalid)?;
                 via.push(grid::tile(to, at));
-                entered(pair[1], via.len());
                 continue;
             }
             let there = ground.component_graph(to)?;
@@ -199,15 +194,10 @@ impl Resolution {
                 })
                 .min_by_key(|p| (squared_distance(p.cross, end), p.tile, p.cross))
                 .ok_or(EnvironmentPageError::Invalid)?;
-            // The previous entrance can also be the departure tile.
-            // Each crossing itself enters a different component.
-            if via.last() != Some(&p.tile) {
-                via.push(p.tile);
-            }
-            via.push(p.cross);
-            entered(pair[1], via.len());
+            via.extend([p.tile, p.cross]);
         }
         // The final walk within the destination component is per order.
+        via.dedup();
         Ok(via)
     }
 
@@ -240,7 +230,7 @@ impl Resolution {
         // Pausing this frontier does not establish a disconnection.
         if self.reverse.turn
             && !self.heap.is_empty()
-            && self.reverse.next.len() + self.reverse.rejected.len() < REVERSE_PROBES
+            && self.reverse.reached.len() + self.reverse.rejected.len() < REVERSE_PROBES
         {
             self.reverse
                 .frontier
@@ -251,23 +241,20 @@ impl Resolution {
         }
     }
 
-    pub(super) fn walk_component(
-        &mut self,
-        ground: &Ground<'_>,
-        settled: &mut Settled,
-    ) -> Result<()> {
+    pub(super) fn walk_component(&mut self, ground: &Ground<'_>) -> Result<()> {
         if self.incoming_key().is_none() {
             self.reverse.turn = true;
-            return self.component_step(ground, &mut settled.forward);
+            return self.component_step(ground);
         }
         self.reverse.turn = false;
         if let Some((_, entry, next)) = self.reverse.frontier.pop_first() {
-            self.incoming_step(ground, &mut settled.reverse, entry, next)?;
+            self.incoming_step(ground, entry, next)?;
         }
         if self.reverse.frontier.is_empty() && self.outcome.is_none() {
             self.reverse
                 .rejected
-                .extend(self.reverse.next.drain().map(|(key, _)| key));
+                .extend(std::mem::take(&mut self.reverse.reached));
+            self.reverse.next.clear();
             let key = chunk_of(self.candidate);
             self.geometric
                 .insert((squared_distance(self.candidate, self.destination), key));
@@ -279,7 +266,6 @@ impl Resolution {
     fn incoming_step(
         &mut self,
         ground: &Ground<'_>,
-        closed: &mut Closed,
         entry: TileCoord,
         next: Option<Component>,
     ) -> Result<()> {
@@ -287,26 +273,24 @@ impl Resolution {
         if !self.atlas.contains(key) {
             return Ok(());
         }
-        if closed.contains(key) {
-            debug_assert!(
-                self.reverse.next.contains_key(&(key, 1))
-                    || self.reverse.rejected.contains(&(key, 1))
-            );
-            return Ok(());
-        }
         let chunk = ground.component_graph(key)?;
         let label = chunk.label(grid::index(entry));
         let component = (key, label);
-        if label == 0 || self.reverse.rejected.contains(&component) {
+        if label == 0
+            || self.reverse.rejected.contains(&component)
+            || !self.reverse.reached.insert(component)
+        {
             return Ok(());
         }
-        let Entry::Vacant(slot) = self.reverse.next.entry(component) else {
-            return Ok(());
-        };
-        slot.insert(next);
-        closed.remember(key, chunk.components());
+        self.reverse.next.insert(component, next);
         if self.parents.contains_key(&component) {
             self.reverse.join = Some(component);
+            self.atlas.remember(
+                &self.parents,
+                Some(component),
+                self.destination,
+                self.candidate,
+            );
             self.outcome = Some(ResolutionOutcome::Destination(Some(self.candidate)));
             return Ok(());
         }

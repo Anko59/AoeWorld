@@ -224,17 +224,9 @@ impl GameWorld {
         };
         // Hundreds of sites may be posted at once: they share their realm's
         // roster, which follows every villager a foundation displaces.
-        // A crew may have lost a member since rosters were prepared.
-        // Read just this neighbourhood. It cannot stand in for the whole
-        // pass if another site also needs a late replacement.
-        let local;
-        let roster = match rosters.get(&player) {
-            Some(shared) => shared,
-            None => {
-                local = self.read_roster(player, &[(footprint, works)]);
-                &local
-            }
-        };
+        let roster = rosters
+            .entry(player)
+            .or_insert_with(|| self.hiring_roster(player));
         self.route_metrics.crew_searches += 1;
         let vacancy = Vacancy {
             footprint,

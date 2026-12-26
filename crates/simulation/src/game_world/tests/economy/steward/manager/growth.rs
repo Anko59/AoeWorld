@@ -371,7 +371,7 @@ fn a_villager_over_the_limit_goes_next_door_and_to_work_only() {
     let tile = |x, y| WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap();
     let dest = |w: &GameWorld| {
         let from = tile(102, 106);
-        w.steward_with_room(PlayerId(0), a, from, None)
+        w.steward_with_room(PlayerId(0), a, from, &Default::default(), None)
             .map(|(id, _)| id)
     };
     assert_eq!(dest(&w), Some(b));

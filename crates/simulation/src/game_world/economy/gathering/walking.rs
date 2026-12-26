@@ -25,10 +25,6 @@ fn contact_tiles(at: TileCoord) -> impl Iterator<Item = TileCoord> {
 }
 
 impl Walks {
-    pub(super) fn has_contacts(&self) -> bool {
-        !self.tiles.is_empty()
-    }
-
     fn subscribe(&mut self, id: EntityId, at: TileCoord, add: bool) {
         for tile in contact_tiles(at) {
             // A changed subscription must receive the next event even when
