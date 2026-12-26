@@ -51,6 +51,7 @@ pub(crate) struct FastStep {
     /// What the unit then observes, if that is new.
     sight: Option<Sight>,
     member: Option<super::formation::Motion>,
+    sidestep: Option<Box<avoidance::Sidestep>>,
 }
 
 /// A mover's step, or else the body that stopped it, if one did.
@@ -357,6 +358,7 @@ impl GameWorld {
             pops,
             keeps_moving,
             member: None,
+            sidestep: None,
         })
     }
 

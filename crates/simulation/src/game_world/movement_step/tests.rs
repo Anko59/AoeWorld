@@ -92,6 +92,7 @@ fn a_motion_commit_without_displacement_wakes_idle_acquisition() {
             bucket: w.units[index].bucket,
             sight: None,
             member: None,
+            sidestep: None,
         };
         assert!(w.apply_step_full(proposal, &mut Vec::new(), &mut Vec::new()));
         w.advance_combat(&mut Vec::new());
