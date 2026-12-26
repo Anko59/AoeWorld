@@ -169,3 +169,35 @@ fn regrouped_soldiers_keep_the_formation_the_player_chose() {
         Formation::Flank
     );
 }
+
+/// Half of an unseen army stands beyond a line of the grid that sorts who comes
+/// back together. Both halves go to the places their army had, not to two
+/// blocks about one marker.
+#[test]
+fn an_army_that_comes_back_in_two_parts_keeps_its_own_places() {
+    let mut w = world();
+    w.set_human_seats(&[PlayerId(5)]);
+    let player = PlayerId(0);
+    let marker = w.shared_waypoint(at(150, 48), true);
+    let mut ready = Vec::new();
+    for n in 0..24 {
+        let id = w
+            .spawn_militia(player, at(40 + n % 4, 42 + n / 4 * 2))
+            .unwrap();
+        let place = at(149 + n % 4, 42 + n / 4 * 2);
+        ready.push((id, Resume::new(place, marker)));
+    }
+    w.resume_marches(ready.clone(), &mut Vec::new());
+    assert_eq!(w.route_metrics.reformed_groups, 2);
+    assert_eq!(w.route_metrics.reformed_units, 24);
+    for (id, resume) in &ready {
+        assert_eq!(w.formation_destination_slot(*id), Some(resume.slot));
+    }
+    for _ in 0..4000 {
+        w.advance();
+    }
+    for (id, resume) in ready {
+        let stands = w.unit(id).unwrap().position;
+        assert!(path::distance(stands, resume.slot) <= 1024, "{id:?}");
+    }
+}
