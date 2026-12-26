@@ -1,10 +1,13 @@
-//! Instructions counted by Callgrind in a short slice of every measured window (#1109, step 4b).
+//! Instructions counted by Callgrind in a few ticks of every measured window (#1109, step 4b).
 //!
 //! Wall time on a shared runner is noise; an instruction count is not. A scenario is played once
 //! more, at one worker, under `valgrind --tool=callgrind` with instrumentation off. Valgrind runs
 //! the code about seven times slower even then, and a counted tick about fifty times slower
-//! (measured on a late game, 2026-11-30). So only the first `slice` ticks of each window are
-//! counted, the ticks alone: the observer and the person between them are not.
+//! (measured on a late game, 2026-11-30). So only `slice` ticks of each window are counted, the
+//! ticks alone: the observer and the person between them are not. They are `STRIDE` ticks apart.
+//! Until 2026-12-26 they lay side by side, two seconds of a game, and caught a burst of work whole
+//! or not at all: on one map's late stage `dev` went from 244M to 328M instructions a tick while
+//! the 600 ticks of the window took about the same time.
 //!
 //! Every thread counts (#1109 step 10). The tick does its work on the runtime's blocking threads
 //! and the rayon pool, not on the thread that runs the loop. Until 2026-12-03 only the loop's
@@ -28,8 +31,11 @@ use std::{
 /// What one window's slice cost, as the report keeps it in `cost.counted`.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(super) struct Counted {
-    /// Ticks counted, from the window's first.
+    /// Ticks counted.
     pub slice_ticks: u64,
+    /// Ticks from the first counted one to the last, both included.
+    #[serde(default)]
+    pub over_ticks: u64,
     /// Every thread.
     pub instructions: u64,
     pub per_tick: u64,
@@ -49,6 +55,17 @@ pub(super) struct Counted {
     pub functions: Vec<FunctionCost>,
 }
 
+/// From one counted tick to the next. Prime to 4, 5, 10 and 20, the beats of the game's recurring
+/// work, so that 20 counted ticks meet each beat as often as 20 ticks in a row do.
+const STRIDE: u64 = 11;
+
+/// Ticks a slice of `slice` counted ticks spans, from its first to its last.
+pub(super) fn span(slice: u64) -> u64 {
+    slice
+        .checked_sub(1)
+        .map_or(0, |further| further * STRIDE + 1)
+}
+
 /// The child's side: which ticks it counts. A counted child counts one window: the one whose
 /// slice ends where the child stops.
 pub(super) struct Slices {
@@ -65,7 +82,7 @@ impl Slices {
         Self {
             starts: from_ticks
                 .into_iter()
-                .filter(|from| slice > 0 && from + slice == stop)
+                .filter(|from| slice > 0 && from + span(slice) == stop)
                 .collect(),
             slice,
             open: None,
@@ -79,12 +96,19 @@ impl Slices {
         self.open.is_none() && self.starts.contains(&(n - 1))
     }
 
-    /// Before tick `n`: a slice may open; instrumentation, which every thread shares, goes on.
+    /// Whether tick `n` of the open slice is one that counts.
+    fn counts(&self, n: u64) -> bool {
+        self.open
+            .is_some_and(|from| (n - 1 - from).is_multiple_of(STRIDE))
+    }
+
+    /// Before tick `n`: a slice may open; for a tick that counts, instrumentation, which every
+    /// thread shares, goes on.
     pub(super) fn before(&mut self, n: u64) {
         if self.opens(n) {
             self.open = Some(n - 1);
         }
-        if self.open.is_some() && self.live {
+        if self.counts(n) && self.live {
             callgrind::start_instrumentation();
         }
     }
@@ -94,10 +118,10 @@ impl Slices {
         let Some(from) = self.open else {
             return;
         };
-        if self.live {
+        if self.counts(n) && self.live {
             callgrind::stop_instrumentation();
         }
-        if n == from + self.slice {
+        if n == from + span(self.slice) {
             self.open = None;
         }
     }
@@ -200,7 +224,7 @@ pub(super) fn run(
             .map(|span| (span.id, span.from)),
     );
     for from in starts {
-        let stop = from + slice;
+        let stop = from + span(slice);
         if stop > plan.ticks {
             continue;
         }
@@ -215,7 +239,7 @@ pub(super) fn run(
             workers: 1,
             count_slice: slice,
             ticks: if snapshot.is_some() {
-                RESETTLE + slice
+                RESETTLE + span(slice)
             } else {
                 stop
             },
@@ -302,7 +326,7 @@ pub(super) fn count(
             let Some(counted) = counts.get(&window.from_tick) else {
                 continue;
             };
-            let ticks = slice.min(window.to_tick - window.from_tick).max(1);
+            let ticks = slice.max(1);
             let per_tick = counted.all / ticks;
             let (phases, functions) = counted
                 .profile
@@ -312,6 +336,7 @@ pub(super) fn count(
                 .unwrap_or_default();
             window.cost.counted = Some(Counted {
                 slice_ticks: ticks,
+                over_ticks: span(ticks),
                 instructions: counted.all,
                 per_tick,
                 per_tick_main: Some(counted.main / ticks),
@@ -351,9 +376,9 @@ mod tests {
             path,
             Path::new("/c/stage-late-run-0-workers-1-w1200.snapshot")
         );
-        let stop = RESETTLE + 20;
+        let stop = RESETTLE + span(20);
         assert_eq!(
-            Slices::new([stop - 20], 20, stop).starts,
+            Slices::new([stop - span(20)], 20, stop).starts,
             BTreeSet::from([RESETTLE])
         );
     }
@@ -374,26 +399,48 @@ mod tests {
     #[test]
     fn a_child_counts_only_the_window_whose_slice_ends_where_it_stops() {
         assert!(Slices::new([0, 600], 0, 20).starts.is_empty());
-        assert_eq!(Slices::new([0, 600], 20, 620).starts, BTreeSet::from([600]));
-        assert_eq!(Slices::new([0, 600], 20, 20).starts, BTreeSet::from([0]));
+        assert_eq!(Slices::new([0, 600], 20, 810).starts, BTreeSet::from([600]));
+        assert_eq!(Slices::new([0, 600], 20, 210).starts, BTreeSet::from([0]));
         assert!(Slices::new([0, 600], 20, 1800).starts.is_empty());
     }
 
     #[test]
-    fn a_slice_opens_at_its_window_first_tick_and_closes_after_its_length() {
+    fn a_slice_opens_at_its_window_first_tick_and_closes_after_its_last_counted_one() {
         // Outside Valgrind the client requests do nothing: the sequence alone is checked.
         let mut slices = Slices {
             live: false,
-            ..Slices::new([0, 600], 20, 620)
+            ..Slices::new([0, 600], 20, 810)
         };
         assert!(!slices.opens(1), "window 0 is another child's");
         assert!(slices.opens(601));
-        for n in 601..=620 {
+        let mut counted = Vec::new();
+        for n in 601..=810 {
             slices.before(n);
             assert_eq!(slices.open, Some(600), "tick {n}");
+            if slices.counts(n) {
+                counted.push(n);
+            }
             slices.after(n);
         }
-        assert!(slices.open.is_none(), "closed after 20 ticks");
-        assert!(!slices.opens(621));
+        assert!(slices.open.is_none(), "closed after the last counted tick");
+        assert!(!slices.opens(811));
+        assert_eq!(counted.len(), 20);
+        assert_eq!((counted[0], counted[1], counted[19]), (601, 612, 810));
+    }
+
+    #[test]
+    fn the_counted_ticks_meet_every_beat_of_the_game_equally_often() {
+        for beat in [2, 4, 5, 10, 20] {
+            let mut met = vec![0; beat as usize];
+            for nth in 0..20 {
+                met[(nth * STRIDE % beat) as usize] += 1;
+            }
+            assert!(met.iter().all(|&n| n == 20 / beat), "beat {beat}: {met:?}");
+        }
+    }
+
+    #[test]
+    fn a_slice_spans_its_ticks_and_the_steps_between_them() {
+        assert_eq!((span(0), span(1), span(2), span(20)), (0, 1, 12, 210));
     }
 }

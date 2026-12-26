@@ -8,6 +8,7 @@
 //! Informational. The job fails only on a fault: the game crashed, or two runs of one game played
 //! different games. A number that moved never fails it. Everything around the game (the reference,
 //! the comment) is soft: a failure there is one line in the log.
+mod by_function;
 pub(crate) mod join;
 mod limits;
 mod reference;
@@ -318,6 +319,10 @@ pub fn run(options: Options) -> Result<(), BoxError> {
                 }
                 if run.stage.as_ref().is_some_and(|stage| stage.asked) {
                     functions = function_summary(&entry.report);
+                    let base = run.base_key.as_deref();
+                    if let Some(base) = base.and_then(|key| cache::load(&results, key)) {
+                        eprint!("{}", by_function::changes(&base.report, &entry.report));
+                    }
                 }
                 // The entry a push to `dev` leaves is the one it played itself, not one it found.
                 if context.is_reference() && !known {

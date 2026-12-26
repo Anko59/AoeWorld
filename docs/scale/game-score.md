@@ -116,10 +116,11 @@ Owner, 2026-11-30: "I don't see instruction counts, just tick speed, which is
 known to be unreliable on shared runners" (#1109, step 4b). With
 `--count-slice <ticks>`, every scenario is played once more per window at one
 worker, under `valgrind --tool=callgrind` with instrumentation off
-(`game_score/counted.rs`). Each play stops where its window's first `<ticks>`
-ticks end and counts those ticks alone: instrumentation, which every thread
-shares, is on during each tick and off between them (the observer, the scripted
-person). At the end Callgrind writes one file per thread, added up.
+(`game_score/counted.rs`, whose header says why every eleventh tick). Each play
+counts `<ticks>` ticks of its window, 11 apart: instrumentation, which every
+thread shares, is on during those and off between them. At the end Callgrind
+writes one file per thread, added up. Until 2026-12-26 the counted ticks lay
+side by side: counts from before do not compare.
 
 **Every thread since 2026-12-03 (#1109 step 10).** The tick works on the
 runtime's blocking threads and the rayon pool, not on the thread that runs the
@@ -140,7 +141,7 @@ The window then holds:
   ([phases](phases.md));
 - `cost.counted.per_tick_per_unit`, per unit alive at the window's end, so
   that a game that does more is not read as a regression;
-- the total and the slice length, hidden.
+- the total, the ticks counted and the ticks they span, hidden.
 
 `--count-twice` counts every slice in a second, separate play (`again`), and
 the comment says how many windows gave the same count. The CI job counts 20

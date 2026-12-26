@@ -105,7 +105,7 @@ pub(crate) fn cost(site: &Site, sheet: &mut Sheet) -> String {
         html = r#"<p class="empty">No daily count yet.</p>"#.into();
     }
     format!(
-        r#"<p class="note">Once a day CI counts instructions on all three stages, on every thread, over the first 20 ticks of the measured window, and splits them by part of the tick. Millions of instructions per tick; the share is of the latest day. A day on another place is a different game.</p>{}{html}"#,
+        r#"<p class="note">Once a day CI counts instructions on all three stages, on every thread, in 20 ticks of the measured window that lie 11 apart, and splits them by part of the tick. Millions of instructions per tick; the share is of the latest day. A day on another place is a different game.</p>{}{html}"#,
         settings(true)
     )
 }
