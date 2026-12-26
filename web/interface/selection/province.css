@@ -48,29 +48,42 @@
 .mc-count { display: flex; align-items: center; gap: 5px; min-width: 0; white-space: nowrap; font-size: 12px; }
 .mc-count b { font-size: 16px; }
 .mc-bar { flex: 1; min-width: 20px; height: 7px; background: #8c735066; }
-.mc-bar i { display: block; height: 100%; background: var(--player-colour, #3465d9); }
+.mc-bar i { display: block; height: 100%; background: var(--board-colour, var(--player-colour, #3f66c8)); }
+.mc-up { display: flex; align-items: center; gap: 5px; min-width: 0; margin-top: auto; padding-top: 4px; border-top: var(--rule); font-size: 12px; white-space: nowrap; }
+.mc-up svg { width: 22px; height: 22px; flex: none; }
+.mc-up small { overflow: hidden; text-overflow: ellipsis; }
+.mc-up button { height: 20px; padding: 0 6px; font: 700 11px/1.1 var(--font-body); cursor: pointer; }
+.mc-up .mc-give { margin-left: auto; }
 #bottom-panel #selection[data-board][data-view=overview]:not([data-minimized], #_, :has(> #selection-content:is([data-card=building], [data-card=vassal]))):has(#province-view:not([hidden])) {
   --identity: clamp(190px, 30%, 258px);
+  /* The owner's colour, muted as the boards have it. */
+  --board-colour: color-mix(in oklab, var(--player-colour, #3f66c8) 62%, #8e9aa6);
   position: relative; grid-template: "sheet" minmax(0, 1fr) / minmax(0, 1fr);
 
   & > #selection-content { grid-area: sheet; position: relative; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); column-gap: 12px; box-sizing: border-box; height: 100%; padding-left: calc(var(--identity) + 20px); zoom: 1; }
   & > #selection-content:has(> #steward-controls:not([hidden])) { grid-template-columns: minmax(0, 1fr) minmax(150px, 200px); }
   & > #selection-content > #steward-controls:not([hidden]) { grid-area: 1 / 2; }
-  & > #selection-content > #province-view:not([hidden]) { grid-area: 1 / 1; height: 100%; align-content: stretch; }
+  & > #selection-content > #province-view:not([hidden]) { grid-area: 1 / 1; height: calc(100% - 10px); align-content: stretch; }
   /* The Governor's switch sits on the board's head row. */
-  & > #selection-content > #governor-panel { position: absolute; z-index: 1; top: 0; right: 230px; width: auto; max-height: 30px; padding: 0; border: 0; background: none; box-shadow: none; }
+  & > #selection-content > #governor-panel { position: absolute; z-index: 1; top: 0; right: 160px; width: auto; max-height: 30px; padding: 0; border: 0; background: none; box-shadow: none; }
   & #governor-status { display: none; }
+  & #governor-card-switch, & #governor-switch, & .mc-up button, & #province-view .plank { border: 1px solid #2a1c0e; background: var(--ui-plank-normal, #5a3f22) center / 100% 100% no-repeat; color: var(--cream, #f4e6c4); text-shadow: var(--carved, 0 1px 1px #000); }
+  & .seat.vassal { border-color: var(--board-colour); }
+  & #province-head .ord { box-shadow: inset 0 -2px var(--board-colour); }
+  & > #selection-top #selection-tabs button { border: 0 !important; background: none !important; box-shadow: none; }
+  & > #selection-top #selection-tabs button[aria-selected=true] { box-shadow: inset 0 -2px var(--board-colour); }
+  & > #selection-top #selection-size:not(:hover, :focus-visible) { opacity: 0; }
   & > #selection-top { position: absolute; z-index: 1; top: 25px; right: 90px; height: 28px; }
   & > #selection-top #selection-chips { display: none; }
   /* Health and record stay at the foot of the identity column; the card names the manager. */
-  & > #selection-heading { display: block; position: absolute; z-index: 1; left: 22px; bottom: 14px; width: var(--identity); border: 0; padding: 0; }
+  & > #selection-heading { display: block; position: absolute; z-index: 1; left: 22px; bottom: 22px; width: var(--identity); border: 0; padding: 0; }
   & #selection-identity { display: block; }
   & #selection-identity :is(#selection-portrait, #selection-text > :not(#unit-hp)) { display: none; }
   & #selection-record { display: grid; margin: 0; border: 0; padding: 0; }
 
-  & #manager-card[data-wide] { display: block; position: absolute; inset: 0 auto 0 0; width: var(--identity); max-height: none; grid-column: auto; grid-row: auto; overflow: hidden; }
+  & #manager-card[data-wide] { display: block; position: absolute; inset: 0 auto 10px 0; width: var(--identity); max-height: none; grid-column: auto; grid-row: auto; overflow: hidden; }
   & #manager-card[data-wide] .manager-card { --mc-portrait: 70px; display: flex; flex-direction: column; gap: 6px; height: 100%; border: 0; padding: 0 0 36px; font-size: 13px; }
-  & #manager-card[data-wide] .manager-card > :not(.mc-header, .mc-count, .mc-go) { display: none; }
+  & #manager-card[data-wide] .manager-card > :not(.mc-header, .mc-count, .mc-go, .mc-up) { display: none; }
   & #manager-card[data-wide] .mc-header { align-items: flex-start; gap: 12px; }
   & #manager-card[data-wide] .mc-title { font-size: 19px; line-height: 1.1; white-space: normal; -webkit-line-clamp: 2; }
   & #manager-card[data-wide] .mc-role { font-size: 12px; -webkit-line-clamp: 2; }
@@ -97,5 +110,5 @@
 }
 @media (min-width: 1600px) {
   #bottom-panel #selection[data-board][data-board][data-view=overview]:not([data-minimized], #_) > #selection-top { top: 38px; }
-  #bottom-panel #selection[data-board][data-board][data-view=overview]:not([data-minimized], #_) > #selection-heading { bottom: 18px; }
+  #bottom-panel #selection[data-board][data-board][data-view=overview]:not([data-minimized], #_) > #selection-heading { bottom: 26px; }
 }

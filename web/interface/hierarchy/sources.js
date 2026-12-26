@@ -27,6 +27,7 @@ export function governorManager(data, label = '') {
     report: label ? { text: label } : null,
     under, go: first ? { building: first.id } : undefined,
     count: { n: seated.length, max: Math.max(data.capacity, seated.length), what: 'Stewards' },
+    give: 'governor-found-town', superior: { role: 'King', name: 'King', sub: 'you' },
   };
 }
 
