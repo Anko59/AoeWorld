@@ -152,6 +152,9 @@ impl Entrances {
 pub(super) struct Steps {
     outgoing: Entrances,
     incoming: Entrances,
+    /// Labels reachable from a boundary portal, following directed links.
+    /// Most chunks have one component and need no extra allocation.
+    entered: Box<[bool]>,
 }
 
 impl Steps {
@@ -181,8 +184,18 @@ impl Steps {
                 add(&mut incoming, to, grid::tile(key, at));
             }
         }
+        let mut entered = if graph.components() > 1 {
+            vec![false; outgoing.len()]
+        } else {
+            Vec::new()
+        };
         for portal in graph.portals() {
             let label = graph.label(grid::index(portal.tile));
+            if label != 0
+                && let Some(slot) = entered.get_mut(usize::from(label))
+            {
+                *slot = true;
+            }
             // A one-way portal has a positive outgoing entry at the source
             // and a zero-cost incoming entry at the destination.
             if portal.crossing_cost > 0 {
@@ -192,14 +205,67 @@ impl Steps {
                 add(&mut incoming, label, portal.cross);
             }
         }
-        Self {
+        let mut steps = Self {
             outgoing: Entrances::pack(outgoing),
             incoming: Entrances::pack(incoming),
+            entered: Box::default(),
+        };
+        if !entered.is_empty() {
+            if graph.links().next().is_some() {
+                let seeds = (1..=graph.components())
+                    .filter(|&label| entered[usize::from(label)])
+                    .collect();
+                steps.follow_links(graph, key, &mut entered, seeds);
+            }
+            steps.entered = entered.into();
+        }
+        steps
+    }
+
+    fn follow_links(
+        &self,
+        graph: &ComponentGraph<'_>,
+        key: Key,
+        entered: &mut [bool],
+        mut seeds: Vec<u16>,
+    ) {
+        while let Some(label) = seeds.pop() {
+            // Local links come before crossings in each list.
+            for &tile in self.outgoing(label) {
+                if !inside(key, tile) {
+                    break;
+                }
+                let next = graph.label(grid::index(tile));
+                if !std::mem::replace(&mut entered[usize::from(next)], true) {
+                    seeds.push(next);
+                }
+            }
         }
     }
 }
 
 impl ComponentGraph<'_> {
+    /// Local islands cannot be entered unless the search starts there.
+    /// In that case include just the extra directed successors of the start.
+    pub(super) fn entered(&self, key: Key, origin: u16) -> std::borrow::Cow<'_, [bool]> {
+        use std::borrow::Cow;
+        if self.components() <= 1 {
+            return if origin != 0 || self.portals().next().is_some() {
+                Cow::Borrowed(&[false, true])
+            } else {
+                Cow::Borrowed(&[false, false])
+            };
+        }
+        let steps = self.steps(key);
+        if origin == 0 || steps.entered[usize::from(origin)] {
+            return Cow::Borrowed(&steps.entered);
+        }
+        let mut entered = steps.entered.to_vec();
+        entered[usize::from(origin)] = true;
+        steps.follow_links(self, key, &mut entered, vec![origin]);
+        Cow::Owned(entered)
+    }
+
     pub(super) fn steps(&self, key: Key) -> &Steps {
         let cell = match self {
             Self::Packed(_, steps) => steps,

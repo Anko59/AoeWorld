@@ -71,12 +71,30 @@ struct Land {
     since: Option<u64>,
     used: AtomicU64,
     /// The reached components by chunk, and how many they are.
-    members: FastMap<Key, Vec<u16>>,
+    members: FastMap<Key, Members>,
     size: usize,
     /// Tiles a member steps onto that are still to be looked at.
     open: Vec<TileCoord>,
     /// The nearest member tile to each goal asked for.
     shores: Mutex<FastMap<TileCoord, Shore>>,
+}
+
+/// A single component is by far the common case. Once it is reached,
+/// all later entrances into this chunk can be skipped without reading
+/// its graph. Redraw removes the entire entry before any change is used.
+#[derive(Debug)]
+enum Members {
+    Only,
+    Several(Vec<u16>),
+}
+
+impl Members {
+    fn labels(&self) -> &[u16] {
+        match self {
+            Self::Only => &[1],
+            Self::Several(labels) => labels,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -117,7 +135,7 @@ impl Land {
     fn holds(&self, (key, label): Component) -> bool {
         self.members
             .get(&key)
-            .is_some_and(|labels| labels.contains(&label))
+            .is_some_and(|m| m.labels().contains(&label))
     }
 
     /// Takes the members out of the changed chunks and looks again at every
@@ -125,8 +143,8 @@ impl Land {
     fn redraw(&mut self, ground: &Ground<'_>, changed: &[Key]) -> Result<()> {
         let mut redrawn = Vec::new();
         for key in changed {
-            if let Some(labels) = self.members.remove(key) {
-                self.size -= labels.len();
+            if let Some(members) = self.members.remove(key) {
+                self.size -= members.labels().len();
                 redrawn.push(*key);
             }
         }
@@ -138,11 +156,11 @@ impl Land {
             let around = (-1..=1).flat_map(|dy| (-1..=1).map(move |dx| (dx, dy)));
             for (dx, dy) in around {
                 let beside = (key.0 + dx, key.1 + dy);
-                let Some(labels) = self.members.get(&beside) else {
+                let Some(members) = self.members.get(&beside) else {
                     continue;
                 };
                 let chunk = ground.component_graph(beside)?;
-                for &label in labels {
+                for &label in members.labels() {
                     let steps = chunk.steps(beside).outgoing(label);
                     self.open
                         .extend(steps.iter().filter(|&&tile| inside(key, tile)));
@@ -156,21 +174,39 @@ impl Land {
     /// Follows the open steps, over at most `left` more components.
     fn grow(&mut self, ground: &Ground<'_>, left: &mut usize) -> Result<()> {
         let mut joined = Vec::new();
+        let side = ground.generator.navigation_chunk_side();
         while *left > 0
             && let Some(tile) = self.open.pop()
         {
-            let Some((key, label)) = place(ground, tile)? else {
-                continue;
-            };
-            let labels = self.members.entry(key).or_default();
-            if labels.contains(&label) {
+            let key = chunk_of(tile);
+            if !(0..side).contains(&key.0) || !(0..side).contains(&key.1) {
                 continue;
             }
-            labels.push(label);
+            let present = self.members.get_mut(&key);
+            if matches!(present, Some(Members::Only)) {
+                continue;
+            }
+            let chunk = ground.component_graph(key)?;
+            let label = chunk.label(grid::index(tile));
+            if label == 0 {
+                continue;
+            }
+            if let Some(Members::Several(labels)) = present {
+                if labels.contains(&label) {
+                    continue;
+                }
+                labels.push(label);
+            } else {
+                let first = if chunk.components() == 1 {
+                    Members::Only
+                } else {
+                    Members::Several(vec![label])
+                };
+                self.members.insert(key, first);
+            }
             self.size += 1;
             joined.push(key);
             *left -= 1;
-            let chunk = ground.component_graph(key)?;
             self.open.extend(chunk.steps(key).outgoing(label));
         }
         self.forget_shores(&joined);
@@ -179,6 +215,9 @@ impl Land {
 
     /// Only a chunk that changed can hold a nearer tile than the kept one.
     fn forget_shores(&mut self, changed: &[Key]) {
+        if changed.is_empty() {
+            return;
+        }
         let shores = self.shores.get_mut().unwrap_or_else(|e| e.into_inner());
         shores.retain(|&goal, shore| {
             changed
@@ -215,11 +254,12 @@ impl Land {
                 let edge = dy.abs() == ring;
                 for dx in (-ring..=ring).step_by(if edge { 1 } else { 2 * ring as usize }) {
                     let key = (centre.0 + dx, centre.1 + dy);
-                    if !self.members.contains_key(&key) {
+                    let Some(members) = self.members.get(&key) else {
                         continue;
-                    }
+                    };
                     let chunk = ground.component_graph(key)?;
-                    let member = |tile| self.holds((key, chunk.label(grid::index(tile))));
+                    let labels = members.labels();
+                    let member = |tile| labels.contains(&chunk.label(grid::index(tile)));
                     best = nearest_in_chunk(key, goal, best, member).unwrap_or(best);
                 }
             }
@@ -262,23 +302,27 @@ impl Kept {
     /// Brings the lands to today's ground, then walks the missing ones, one
     /// after the other: most starts of a tick lie on the land of the first.
     fn refresh(&mut self, ground: &Ground<'_>, tick: u64) -> Result<()> {
-        if let Some(older) = self.ground.take() {
+        if let Some(older) = self.ground.take()
+            && older.navigation_stamp() != ground.overlay.navigation_stamp()
+        {
             let changed = ground.overlay.graphs_changed_since(&older);
             for land in &mut self.lands {
                 land.redraw(ground, &changed)?;
             }
         }
         let mut left = GROWTH;
-        loop {
-            for land in &mut self.lands {
+        // Each existing land needs one turn, however many new starts
+        // were requested. Finish it before starting another one.
+        for land in &mut self.lands {
+            if !land.whole() {
                 land.grow(ground, &mut left)?;
-                if land.whole() {
-                    land.since.get_or_insert(tick);
-                }
             }
-            if !self.lands.iter().all(Land::whole) {
-                break;
+            if land.whole() {
+                land.since.get_or_insert(tick);
             }
+        }
+        let mut complete = self.lands.iter().all(Land::whole);
+        while complete {
             let Some((tile, start)) = self.starts.pop_first() else {
                 break;
             };
@@ -291,7 +335,11 @@ impl Kept {
             if known.is_some_and(|since| !start.split || since > Some(start.tick)) {
                 continue;
             }
-            self.lands.push(Land::new(tile, tick));
+            let mut land = Land::new(tile, tick);
+            land.grow(ground, &mut left)?;
+            complete = land.whole();
+            land.since = complete.then_some(tick);
+            self.lands.push(land);
         }
         self.tick = tick;
         self.ground = Some(ground.overlay.navigation_snapshot());

@@ -7,6 +7,8 @@ mod resolution;
 pub(crate) use resolution::{CHUNK_WORK, Resolution, ResolutionOutcome};
 
 type Component = (Key, u16);
+/// Parent lookup is on every step. Only hashing needs a canonical order.
+type Tree = crate::FastMap<Component, Option<Component>>;
 type Query = (Component, TileCoord);
 /// Squared distance to a destination, then y and x: the order of endpoints.
 pub(super) type Rank = (i64, i32, i32);
@@ -120,7 +122,7 @@ impl Atlas {
 
     fn remember(
         &self,
-        parents: &BTreeMap<Component, Option<Component>>,
+        parents: &Tree,
         mut at: Option<Component>,
         destination: TileCoord,
         endpoint: TileCoord,
@@ -163,7 +165,12 @@ impl Atlas {
         let mut resolution = Resolution::new(Arc::clone(self), origin, destination);
         loop {
             match resolution.poll(generator, &mut 65_536, None, cancelled)? {
-                Some(ResolutionOutcome::Destination(target)) => return Ok(target),
+                Some(ResolutionOutcome::Destination(target)) => {
+                    if let Some(tile) = target {
+                        resolution.remember_endpoint(tile);
+                    }
+                    return Ok(target);
+                }
                 Some(ResolutionOutcome::Bounded) => return Err(EnvironmentPageError::Unavailable),
                 None => {}
             }

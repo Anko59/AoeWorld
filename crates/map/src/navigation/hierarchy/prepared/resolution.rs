@@ -6,6 +6,7 @@ mod backward;
 #[path = "frontier/mod.rs"]
 mod frontier;
 use frontier::Frontier;
+use std::collections::hash_map::Entry;
 
 pub(crate) const CHUNK_WORK: u32 = grid::CELLS as u32;
 
@@ -31,7 +32,7 @@ pub(crate) struct Resolution {
     geometric: BTreeSet<(i64, Key)>,
     geometric_seen: BTreeSet<Key>,
     heap: Frontier,
-    parents: BTreeMap<Component, Option<Component>>,
+    parents: Tree,
     best: Rank,
     best_component: Option<Component>,
     reverse: Box<backward::Reverse>,
@@ -89,7 +90,7 @@ impl Resolution {
             )]),
             geometric_seen: BTreeSet::from([key]),
             heap: Frontier::default(),
-            parents: BTreeMap::new(),
+            parents: Tree::default(),
             best: (squared_distance(origin, destination), origin.y, origin.x),
             best_component: None,
             reverse: Box::default(),
@@ -290,26 +291,17 @@ impl Resolution {
         // choosing an endpoint, including when the requested tile is blocked.
         // Keep incoming-only portals and follow directed local links; never
         // assume a one-way drop can be traversed backwards.
-        let mut entered = BTreeSet::new();
-        if inside(key, self.origin) {
-            entered.insert(chunk.label(grid::index(self.origin)));
+        let origin = if inside(key, self.origin) {
+            chunk.label(grid::index(self.origin))
+        } else {
+            0
+        };
+        let mut entered = chunk.entered(key, origin);
+        for &(_, label) in self.reverse.rejected.range((key, 0)..=(key, u16::MAX)) {
+            entered.to_mut()[usize::from(label)] = false;
         }
-        entered.extend(chunk.portals().map(|p| chunk.label(grid::index(p.tile))));
-        let mut successors: BTreeMap<u16, Vec<u16>> = BTreeMap::new();
-        for (from, to) in chunk.links() {
-            successors.entry(from).or_default().push(to);
-        }
-        let mut frontier: Vec<_> = entered.iter().copied().collect();
-        while let Some(from) = frontier.pop() {
-            for &to in successors.get(&from).into_iter().flatten() {
-                if entered.insert(to) {
-                    frontier.push(to);
-                }
-            }
-        }
-        entered.retain(|&label| !self.reverse.rejected.contains(&(key, label)));
         let reached = self.best;
-        if self.improve_endpoint(key, &chunk, |label| label != 0 && entered.contains(&label)) {
+        if self.improve_endpoint(key, &chunk, |label| entered[usize::from(label)]) {
             self.reverse.candidates.insert(self.best);
             self.best = reached;
         }
@@ -325,11 +317,21 @@ impl Resolution {
         Ok(())
     }
 
+    /// Only direct destination lookups consult this cache. Corridor and
+    /// incremental searches already keep their own results and never read
+    /// it. Avoid writing a second copy of every path under the atlas lock.
+    pub(super) fn remember_endpoint(&self, result: TileCoord) {
+        self.atlas.remember(
+            &self.parents,
+            self.reverse.join.or(self.best_component),
+            self.destination,
+            result,
+        );
+    }
+
     fn component_step(&mut self, ground: &Ground<'_>) -> Result<()> {
         let Some((_, entry, parent)) = self.heap.pop_first() else {
             let result = TileCoord::new(self.best.2, self.best.1);
-            self.atlas
-                .remember(&self.parents, self.best_component, self.destination, result);
             self.outcome = Some(ResolutionOutcome::Destination(Some(result)));
             return Ok(());
         };
@@ -341,20 +343,17 @@ impl Resolution {
         let label = chunk.label(grid::index(entry));
         debug_assert!(label <= chunk.components());
         let component = (key, label);
-        if label == 0 || self.parents.contains_key(&component) {
+        if label == 0 {
             return Ok(());
         }
-        self.parents.insert(component, parent);
-        if self.reverse.reached.contains(&component)
+        let Entry::Vacant(slot) = self.parents.entry(component) else {
+            return Ok(());
+        };
+        slot.insert(parent);
+        if self.reverse.next.contains_key(&component)
             || (inside(key, self.candidate) && chunk.label(grid::index(self.candidate)) == label)
         {
             self.reverse.join = Some(component);
-            self.atlas.remember(
-                &self.parents,
-                Some(component),
-                self.destination,
-                self.candidate,
-            );
             self.outcome = Some(ResolutionOutcome::Destination(Some(self.candidate)));
             return Ok(());
         }
@@ -421,7 +420,9 @@ impl Resolution {
             hash_component(hash, parent);
         }
         hash.update(&(self.parents.len() as u64).to_le_bytes());
-        for (component, parent) in &self.parents {
+        let mut parents: Vec<_> = self.parents.iter().collect();
+        parents.sort_unstable_by_key(|&(component, _)| *component);
+        for (component, parent) in parents {
             hash_component(hash, Some(*component));
             hash_component(hash, *parent);
         }

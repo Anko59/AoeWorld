@@ -72,6 +72,32 @@ fn check_steps(graph: &graph::ComponentGraph<'_>, key: Key) {
         assert_eq!(steps.incoming(label), incoming);
     }
     assert!(steps.outgoing(graph.components() + 1).is_empty());
+
+    // Compare the shared boundary closure and origin-specific additions
+    // with an independent walk of the original directed links.
+    for origin in 0..=graph.components() {
+        let mut expected = std::collections::BTreeSet::new();
+        if origin != 0 {
+            expected.insert(origin);
+        }
+        expected.extend(graph.portals().map(|p| graph.label(grid::index(p.tile))));
+        loop {
+            let before = expected.len();
+            for (from, to) in graph.links() {
+                if expected.contains(&from) {
+                    expected.insert(to);
+                }
+            }
+            if before == expected.len() {
+                break;
+            }
+        }
+        let entered = graph.entered(key, origin);
+        assert!(!entered[0]);
+        for label in 1..=graph.components() {
+            assert_eq!(entered[usize::from(label)], expected.contains(&label));
+        }
+    }
 }
 
 fn bridge_updates_static_navigation(packed: bool) {

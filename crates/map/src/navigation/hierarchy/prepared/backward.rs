@@ -13,10 +13,10 @@ const REVERSE_PROBES: usize = (crate::MAX_ROUTE_PLANNER_WORK / 16 / CHUNK_WORK) 
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(super) struct Reverse {
-    pub(super) reached: BTreeSet<Component>,
     pub(super) rejected: BTreeSet<Component>,
     frontier: Frontier,
-    next: BTreeMap<Component, Option<Component>>,
+    /// The keys are exactly the components reached in reverse.
+    pub(super) next: Tree,
     pub(super) join: Option<Component>,
     // Each scanned chunk contributes its best remaining tile. Rejection
     // only has to reopen the chunk whose candidate was removed.
@@ -26,11 +26,9 @@ pub(super) struct Reverse {
 
 impl Reverse {
     pub(super) fn len(&self) -> usize {
-        self.reached.len()
-            + self.frontier.len()
-            + self.rejected.len()
-            + self.next.len()
-            + self.candidates.len()
+        // The planner charges one reached label and one successor per
+        // entry, regardless of how the two are stored.
+        2 * self.next.len() + self.frontier.len() + self.rejected.len() + self.candidates.len()
     }
 
     pub(super) fn update_hash(&self, hash: &mut blake3::Hasher) {
@@ -42,26 +40,31 @@ impl Reverse {
             hash.update(&y.to_le_bytes());
             hash.update(&x.to_le_bytes());
         }
-        for group in [&self.reached, &self.rejected] {
-            hash.update(&(group.len() as u64).to_le_bytes());
-            for &((x, y), label) in group {
-                hash.update(&x.to_le_bytes());
-                hash.update(&y.to_le_bytes());
-                hash.update(&label.to_le_bytes());
-            }
+        let label = |hash: &mut blake3::Hasher, ((x, y), label): Component| {
+            hash.update(&x.to_le_bytes());
+            hash.update(&y.to_le_bytes());
+            hash.update(&label.to_le_bytes());
+        };
+        hash.update(&(self.next.len() as u64).to_le_bytes());
+        let mut next: Vec<_> = self.next.iter().collect();
+        next.sort_unstable_by_key(|&(component, _)| *component);
+        for &(component, _) in &next {
+            label(hash, *component);
+        }
+        hash.update(&(self.rejected.len() as u64).to_le_bytes());
+        for &component in &self.rejected {
+            label(hash, component);
         }
         hash.update(&(self.frontier.len() as u64).to_le_bytes());
         let parent = |hash: &mut blake3::Hasher, item: Option<Component>| {
             hash.update(&[u8::from(item.is_some())]);
-            if let Some(((x, y), label)) = item {
-                hash.update(&x.to_le_bytes());
-                hash.update(&y.to_le_bytes());
-                hash.update(&label.to_le_bytes());
+            if let Some(component) = item {
+                label(hash, component);
             }
         };
         parent(hash, self.join);
         hash.update(&(self.next.len() as u64).to_le_bytes());
-        for (&key, &value) in &self.next {
+        for (&key, &value) in next {
             parent(hash, Some(key));
             parent(hash, value);
         }
@@ -230,7 +233,7 @@ impl Resolution {
         // Pausing this frontier does not establish a disconnection.
         if self.reverse.turn
             && !self.heap.is_empty()
-            && self.reverse.reached.len() + self.reverse.rejected.len() < REVERSE_PROBES
+            && self.reverse.next.len() + self.reverse.rejected.len() < REVERSE_PROBES
         {
             self.reverse
                 .frontier
@@ -253,8 +256,7 @@ impl Resolution {
         if self.reverse.frontier.is_empty() && self.outcome.is_none() {
             self.reverse
                 .rejected
-                .extend(std::mem::take(&mut self.reverse.reached));
-            self.reverse.next.clear();
+                .extend(self.reverse.next.drain().map(|(key, _)| key));
             let key = chunk_of(self.candidate);
             self.geometric
                 .insert((squared_distance(self.candidate, self.destination), key));
@@ -276,21 +278,15 @@ impl Resolution {
         let chunk = ground.component_graph(key)?;
         let label = chunk.label(grid::index(entry));
         let component = (key, label);
-        if label == 0
-            || self.reverse.rejected.contains(&component)
-            || !self.reverse.reached.insert(component)
-        {
+        if label == 0 || self.reverse.rejected.contains(&component) {
             return Ok(());
         }
-        self.reverse.next.insert(component, next);
+        let Entry::Vacant(slot) = self.reverse.next.entry(component) else {
+            return Ok(());
+        };
+        slot.insert(next);
         if self.parents.contains_key(&component) {
             self.reverse.join = Some(component);
-            self.atlas.remember(
-                &self.parents,
-                Some(component),
-                self.destination,
-                self.candidate,
-            );
             self.outcome = Some(ResolutionOutcome::Destination(Some(self.candidate)));
             return Ok(());
         }
