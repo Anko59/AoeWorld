@@ -44,8 +44,11 @@ fn selected_of(client: &Client, fits: fn(UnitKind) -> bool) -> Vec<EntityId> {
 #[inline(never)]
 pub(super) fn completed(client: &Client) -> u32 {
     super::own_buildings(client, owner(client))
-        .filter(|b| !b.kind.is_imported() && b.construction == ConstructionState::Complete)
-        .fold(0, |mask, b| mask | (1 << b.kind as u8))
+        .filter(|b| b.construction == ConstructionState::Complete)
+        // Only the first 32 sites can be prerequisites in a research rule.
+        .fold(0, |mask, b| {
+            mask | 1_u32.checked_shl(b.kind as u32).unwrap_or(0)
+        })
 }
 
 #[inline(never)]
@@ -161,13 +164,7 @@ fn fits(
     footprint: TileRect,
     near: &[&aoe_protocol::GameplayBuildingState],
 ) -> bool {
-    let shoreline = kind == BuildingKind::Dock
-        || (kind.is_imported()
-            && building_ui::content::native_roster().is_some_and(|native| {
-                aoe_simulation::BuildingKind::from_code(kind as u8)
-                    .and_then(|kind| native.owner()?.building(kind))
-                    .is_some_and(|row| row.shoreline)
-            }));
+    let shoreline = building_ui::rules(kind).shoreline;
     if super::relics::ground(client)
         .iter()
         .any(|relic| footprint.contains(relic.position.tile_floor()))

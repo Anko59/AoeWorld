@@ -17,15 +17,6 @@ pub(crate) struct UnitTally {
     pub(crate) kills: BTreeMap<UnitKind, u32>,
 }
 
-/// The name a selection reports for a victim kind; an imported one is its code.
-pub(super) fn unit_kind_name(kind: UnitKind) -> String {
-    if kind.is_imported() {
-        (kind as u16).to_string()
-    } else {
-        format!("{kind:?}")
-    }
-}
-
 impl GameWorld {
     /// Quarters of hit points one hit took from `target` and gave to `attacker`.
     pub(crate) fn tally_damage(&mut self, attacker: EntityId, target: EntityId, quarters: u32) {

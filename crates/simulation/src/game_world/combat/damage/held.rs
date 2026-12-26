@@ -2,7 +2,7 @@
 //! class bonuses, research and elevation, struck without a projectile and
 //! folded `blows` at a time, through the ordinary hit, death and statistics.
 use super::blast::BlastImpact;
-use super::{HitPower, TargetClasses, Weapon, native};
+use super::{HitPower, TargetClasses, Weapon};
 use crate::GameWorld;
 use crate::game_world::combat::{table, unit_combat};
 use aoe_core::{EntityId, PlayerId};
@@ -154,20 +154,24 @@ impl GameWorld {
             &[]
         };
         if !effects.is_empty() {
-            armour.melee_armour =
-                native::effective_class(effects, Armour(4), researched, armour.melee_armour)
-                    .clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16;
-            armour.pierce_armour = native::effective_class(
-                effects,
-                Armour(3),
-                researched,
-                armour.pierce_armour.min(i16::MAX as u16) as i16,
-            )
-            .clamp(0, i32::from(u16::MAX)) as u16;
+            let terms = crate::civilisation::DamageEffects::projected(effects, researched);
+            armour.melee_armour = terms
+                .class(Armour(4), armour.melee_armour, None)
+                .clamp(i32::from(i16::MIN), i32::from(i16::MAX))
+                as i16;
+            armour.pierce_armour = terms
+                .class(
+                    Armour(3),
+                    armour.pierce_armour.min(i16::MAX as u16) as i16,
+                    None,
+                )
+                .clamp(0, i32::from(u16::MAX)) as u16;
         }
         let masonry = self.building_has_masonry(&building);
-        let (research_melee, research_pierce) =
-            crate::game_world::research::building_armour_bonus(building.kind, researched);
+        let (research_melee, research_pierce) = crate::game_world::research::building_armour_bonus(
+            building.kind,
+            self.building_modifiers(building.player, building.kind, researched),
+        );
         let melee = armour
             .melee_armour
             .saturating_add(i16::from(masonry) + research_melee);

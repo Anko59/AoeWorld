@@ -18,6 +18,17 @@ macro_rules! define_unit_kinds {
         }
         $crate::serialise_economy_kind!(UnitKind: u16; $($builtin,)* $($land,)* $($naval,)*);
 
+        // A streamed report can write the same actor key without making
+        // a temporary String for every unit on the map.
+        impl std::fmt::Display for UnitKind {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                match *self {
+                    $(Self::$builtin => f.write_str(stringify!($builtin)),)*
+                    _ => write!(f, "NativeUnit{}", *self as u16),
+                }
+            }
+        }
+
         impl UnitKind {
             pub const ALL: [Self; 74] = [$(Self::$builtin,)*];
             pub const CODES: [Self; 418] = [$(Self::$builtin,)* $(Self::$land,)* $(Self::$naval,)*];
@@ -27,17 +38,43 @@ macro_rules! define_unit_kinds {
 
             /// Food per game minute, from the same base prices as the combat table.
             pub const fn food_upkeep_weight(self) -> u32 {
-                const WEIGHTS: [u32; UnitKind::ALL.len()] = $crate::unit_roster!(upkeep);
-                if !self.needs_food_upkeep() {
-                    return 0;
-                }
-                WEIGHTS[self.combat_base() as usize]
+                // Upkeep is a public census contract. Materialise the
+                // documented rate of each domain once for all peers.
+                const WEIGHTS: [u32; UnitKind::COUNT] = {
+                    let prices: [u32; UnitKind::ALL.len()] = $crate::unit_roster!(upkeep);
+                    let mut rows = [0; UnitKind::COUNT];
+                    let mut i = 0;
+                    while i < rows.len() {
+                        let kind = UnitKind::CODES[i];
+                        if kind.needs_food_upkeep() {
+                            rows[i] = if i < prices.len() {
+                                prices[i]
+                            } else if kind.is_naval() {
+                                prices[UnitKind::Galley as usize]
+                            } else {
+                                prices[UnitKind::Militia as usize]
+                            };
+                        }
+                        i += 1;
+                    }
+                    rows
+                };
+                WEIGHTS[self as usize]
             }
 
             /// The project's class for games without a seat profile.
             pub const fn default_class(self) -> Option<i16> {
                 const CLASSES: [Option<i16>; UnitKind::ALL.len()] = $crate::unit_roster!(classes);
                 if (self as usize) < CLASSES.len() { CLASSES[self as usize] } else { None }
+            }
+
+            /// A peer without the seat data checks the domain. The authority
+            /// checks the actual class before granting the command.
+            pub const fn may_lead_squad(self) -> bool {
+                match self {
+                    $(Self::$land => true,)*
+                    _ => self.class(self.default_class()).squad().is_some(),
+                }
             }
 
             pub const fn class(self, dat: Option<i16>) -> $crate::UnitClass {
@@ -48,17 +85,6 @@ macro_rules! define_unit_kinds {
                         Some(class) => $crate::UnitClass::from_dat(class),
                         None => $crate::UnitClass::Other,
                     },
-                }
-            }
-
-            /// Built-in combat row supplying base stats and training terms.
-            pub const fn combat_base(self) -> Self {
-                if self.is_imported_naval() {
-                    Self::Galley
-                } else if self.is_imported() {
-                    Self::Militia
-                } else {
-                    self
                 }
             }
 
@@ -131,10 +157,7 @@ macro_rules! define_unit_kinds {
 
             /// Stable key shared by selection records and browser portraits.
             pub fn actor_key(self) -> String {
-                match self {
-                    $(Self::$builtin => stringify!($builtin).to_owned(),)*
-                    _ => format!("NativeUnit{}", self as u16),
-                }
+                self.to_string()
             }
 
             pub fn from_code(code: u16) -> Option<Self> {
@@ -142,11 +165,13 @@ macro_rules! define_unit_kinds {
             }
 
             pub const fn is_naval(self) -> bool {
-                matches!(self.default_class(), Some(2 | 20..=22)) || self.is_imported_naval()
+                matches!(self.default_class(), Some(2 | 20..=22)) || matches!(self, $(Self::$naval)|*)
             }
 
-            pub const fn is_imported_naval(self) -> bool {
-                self as usize >= Self::ALL.len() + Self::IMPORTED_LAND.len()
+            /// Known training locations without a seat. A peer can only
+            /// reject a producer if both ends have public definitions.
+            pub fn public_trainers(self) -> Option<&'static [BuildingKind]> {
+                $crate::unit_roster!(trainers self)
             }
         }
     };

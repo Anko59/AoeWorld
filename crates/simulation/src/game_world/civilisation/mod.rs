@@ -1,4 +1,4 @@
-//! Integer baseline and availability for the fixed gameplay kinds a seat uses.
+//! Integer baselines and availability for the whole seat catalogue.
 use crate::{Age, BuildingAttack, BuildingKind, GameWorld, Stockpile, Tech, UnitCombat, UnitKind};
 use aoe_core::PlayerId;
 use serde::{Deserialize, Serialize};
@@ -13,8 +13,11 @@ pub(crate) use team_stats::TeamStats;
 mod damage;
 mod durability;
 mod imported;
+pub(crate) use imported::{DamageEffects, line_roots, resolve};
 mod prices;
 mod rewards;
+mod roster;
+pub use roster::{BuildingBinding, BuildingUpgrade, UnitBinding};
 mod team_stats;
 mod throughput;
 mod traits;
@@ -73,12 +76,13 @@ impl ResearchBaseline {
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
 pub struct CivilisationRules {
     id: u16,
+    roster: roster::Roster,
     bonuses: bonuses::Bonuses,
     units: Vec<Option<UnitCombat>>,
     buildings: Vec<Option<BuildingBaseline>>,
     techs: Vec<Option<ResearchBaseline>>,
-    unavailable_units: u128,
-    unavailable_buildings: u64,
+    available_units: [u64; UnitKind::COUNT.div_ceil(64)],
+    available_buildings: u64,
     unavailable_techs: u128,
     unit_damage: BTreeMap<UnitKind, NativeDamage>,
     building_damage: BTreeMap<BuildingKind, NativeDamage>,
@@ -97,14 +101,19 @@ pub struct CivilisationRules {
 
 impl CivilisationRules {
     pub fn new(id: u16) -> Self {
+        let mut available_units = [0; UnitKind::COUNT.div_ceil(64)];
+        for kind in UnitKind::ALL {
+            available_units[kind as usize / 64] |= 1_u64 << (kind as usize % 64);
+        }
         Self {
             id,
+            roster: Default::default(),
             bonuses: bonuses::Bonuses::default(),
             units: vec![None; crate::UNIT_COMBAT.len()],
             buildings: vec![None; crate::BUILDING_RULES.len()],
             techs: vec![None; crate::TECH_RULES.len()],
-            unavailable_units: 0,
-            unavailable_buildings: 0,
+            available_units,
+            available_buildings: (1_u64 << BuildingKind::ALL.len()) - 1,
             unavailable_techs: 0,
             unit_damage: BTreeMap::new(),
             building_damage: BTreeMap::new(),
@@ -172,10 +181,12 @@ impl CivilisationRules {
     }
 
     pub fn add_imported_unit(&mut self, unit: ImportedUnit) {
+        self.set_unit_available(unit.combat.kind, true);
         self.imported_units.insert(unit.combat.kind, unit);
     }
 
     pub fn add_imported_building(&mut self, kind: BuildingKind, building: ImportedBuilding) {
+        self.set_building_available(kind, true);
         self.imported_buildings.insert(kind, building);
     }
 
@@ -185,37 +196,6 @@ impl CivilisationRules {
 
     pub fn imported_unit(&self, kind: UnitKind) -> Option<&ImportedUnit> {
         self.imported_units.get(&kind)
-    }
-
-    /// A native unit with a Castle training site, including its upgrades.
-    pub fn is_castle_unit(&self, kind: UnitKind) -> bool {
-        self.imported_unit(kind).is_some_and(|row| {
-            row.training_sites
-                .iter()
-                .any(|site| site.building == BuildingKind::Castle)
-        })
-    }
-
-    /// The Castle actor of each unique unit, including its alternate-site copy.
-    /// Companion DAT rows share a name and age but keep their own training and combat data.
-    pub fn castle_unit_families(&self) -> BTreeMap<UnitKind, UnitKind> {
-        let castle: BTreeMap<_, _> = self
-            .imported_units()
-            .filter(|unit| self.is_castle_unit(unit.combat.kind))
-            .map(|unit| ((unit.name.as_str(), unit.age), unit.combat.kind))
-            .collect();
-        self.imported_units()
-            .filter(|unit| !unit.training_sites.is_empty())
-            .filter_map(|unit| {
-                let kind = unit.combat.kind;
-                let primary = if self.is_castle_unit(kind) {
-                    kind
-                } else {
-                    *castle.get(&(unit.name.as_str(), unit.age))?
-                };
-                Some((kind, primary))
-            })
-            .collect()
     }
 
     pub fn imported_building(&self, kind: BuildingKind) -> Option<&ImportedBuilding> {
@@ -256,19 +236,15 @@ impl CivilisationRules {
         }
     }
 
-    pub(crate) fn triggered_upgrades(&self) -> &[TriggeredUpgrade] {
-        &self.triggered_upgrades
-    }
-
     pub fn set_unit_available(&mut self, kind: UnitKind, available: bool) {
-        let bit: u128 = 1 << kind as u8;
-        self.unavailable_units = (self.unavailable_units & !bit) | (u128::from(!available) * bit);
+        let word = &mut self.available_units[kind as usize / 64];
+        let bit = 1_u64 << (kind as usize % 64);
+        *word = (*word & !bit) | (u64::from(available) * bit);
     }
 
     pub fn set_building_available(&mut self, kind: BuildingKind, available: bool) {
-        let bit = 1 << kind as u8;
-        self.unavailable_buildings =
-            (self.unavailable_buildings & !bit) | (u64::from(!available) * bit);
+        let bit = 1_u64 << kind as usize;
+        self.available_buildings = (self.available_buildings & !bit) | (u64::from(available) * bit);
     }
 
     pub fn set_tech_available(&mut self, tech: Tech, available: bool) {
@@ -277,17 +253,11 @@ impl CivilisationRules {
     }
 
     pub fn unit_available(&self, kind: UnitKind) -> bool {
-        if kind.is_imported() {
-            return self.imported_units.contains_key(&kind);
-        }
-        self.unavailable_units & (1_u128 << kind as u8) == 0
+        self.available_units[kind as usize / 64] & (1_u64 << (kind as usize % 64)) != 0
     }
 
     pub fn building_available(&self, kind: BuildingKind) -> bool {
-        if kind.is_imported() {
-            return self.imported_buildings.contains_key(&kind);
-        }
-        self.unavailable_buildings & (1 << kind as u8) == 0
+        self.available_buildings & (1_u64 << kind as usize) != 0
     }
 
     pub fn tech_available(&self, tech: Tech) -> bool {
@@ -321,18 +291,18 @@ impl CivilisationRules {
 
     /// A native override of the public unit baseline.
     pub fn unit(&self, kind: UnitKind) -> Option<&UnitCombat> {
-        if kind.is_imported() {
-            return self.imported_unit(kind).map(|unit| &unit.combat);
-        }
-        self.units[kind as usize].as_ref()
+        self.units.get(kind as usize).map_or_else(
+            || self.imported_unit(kind).map(|row| &row.combat),
+            Option::as_ref,
+        )
     }
 
     /// A native override of the public building baseline.
     pub fn building(&self, kind: BuildingKind) -> Option<BuildingBaseline> {
-        if kind.is_imported() {
-            return self.imported_building(kind).map(|row| row.baseline);
-        }
-        self.buildings[kind as usize]
+        self.buildings.get(kind as usize).map_or_else(
+            || self.imported_building(kind).map(|row| row.baseline),
+            |row| *row,
+        )
     }
 
     /// A native override of the public research baseline.
@@ -352,7 +322,10 @@ impl CivilisationRules {
     }
 
     fn valid(&self) -> bool {
-        self.bonuses.valid(self.id)
+        self.roster.valid()
+            && self.availability_valid()
+            && TriggeredUpgrade::acyclic(self.replacements())
+            && self.bonuses.valid(self.id)
             && self.prices.valid()
             && self.combat_rewards.valid()
             && self.creation_effects.values().all(|effects| {
@@ -453,6 +426,8 @@ pub(crate) struct SeatRules {
     pub(super) rules: CivilisationRules,
     pub(super) digest: [u8; 32],
     pub(super) automatic_research: Vec<Tech>,
+    pub(super) classes: Box<[i16]>,
+    pub(super) armed: [u64; UnitKind::COUNT.div_ceil(64)],
     pub(super) queues: Vec<Vec<UnitKind>>,
     pub(super) military_sites: Vec<BuildingKind>,
     pub(super) castle_unique_units: BTreeSet<UnitKind>,

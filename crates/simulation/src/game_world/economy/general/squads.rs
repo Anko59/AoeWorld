@@ -27,13 +27,26 @@ impl GameWorld {
     /// Include prepaid soldiers before admitting another body. Reservations
     /// fill existing offices first, then consume one of the ten free offices.
     pub(crate) fn army_has_room(&self, army: &Army, player: PlayerId, kind: UnitKind) -> bool {
+        self.army_has_class_room(army, player, self.unit_class(player, kind))
+    }
+
+    pub(super) fn army_has_class_room(
+        &self,
+        army: &Army,
+        player: PlayerId,
+        class: aoe_core::UnitClass,
+    ) -> bool {
         let mut offices: Vec<_> = army
             .squads
             .iter()
             .map(|s| (s.arm, s.members.len()))
             .collect();
-        for kind in army.pending.values().copied().chain([kind]) {
-            let Some(arm) = self.squad_arm(player, kind) else {
+        let pending = army
+            .pending
+            .values()
+            .map(|&kind| self.unit_class(player, kind));
+        for candidate in pending.chain([class]) {
+            let Some(arm) = candidate.squad() else {
                 return false;
             };
             if let Some((_, size)) = offices

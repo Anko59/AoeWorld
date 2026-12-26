@@ -288,16 +288,15 @@ impl GameWorld {
         if unit.player != player {
             return Err(EconomyError::NotOwner);
         }
-        if unit.holds_relic
-            || (unit_combat(unit.kind).attack == 0 && unit.kind != crate::UnitKind::Monk)
-        {
+        let stats = self.base_unit_stats(unit.player, unit.kind);
+        if unit.holds_relic || (stats.attack == 0 && unit.kind != crate::UnitKind::Monk) {
             return Err(EconomyError::WrongUnitKind);
         }
         let goal = self
             .attack_goal(target, player)
             .filter(|_| {
                 id != target
-                    && (unit_combat(unit.kind).attack_kind != DamageKind::Pierce
+                    && (stats.attack_kind != DamageKind::Pierce
                         || self.target_visible_to(player, target))
             })
             .ok_or(EconomyError::InvalidTarget)?;

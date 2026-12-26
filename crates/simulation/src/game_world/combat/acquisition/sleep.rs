@@ -351,7 +351,7 @@ impl GameWorld {
         let Some(u) = self.unit(id) else {
             return;
         };
-        if !super::autonomous_kind(u.kind)
+        if !self.autonomous_kind(u.player, u.kind)
             || u.hp == 0
             || u.auto_scout
             || u.stance == aoe_core::CombatStance::NoAttack

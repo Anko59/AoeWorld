@@ -76,7 +76,8 @@ fn save(client: &mut Client, index: u32, name: String, sites: &[i32]) -> bool {
 }
 
 /// The player's colour, then for every kind by code: its size, its picture
-/// along x and along y, and whether it can be built already.
+/// along x and along y, and its status. -1 excludes it from camps, 0
+/// reserves a place for later and 1 allows placement immediately.
 fn kinds(client: &Client) -> Vec<i32> {
     let own = owner(client);
     let [red, green, blue] =
@@ -88,12 +89,20 @@ fn kinds(client: &Client) -> Vec<i32> {
         player.map_or(aoe_protocol::Age::Dark, |p| p.age),
         completed(client),
     );
-    for kind in BuildingKind::ALL {
+    for kind in BuildingKind::CODES {
+        if shape(kind as u8).is_none() {
+            values.extend([0, 0, 0, 0, -1]);
+            continue;
+        }
         let [side, depth] = compound::size(kind);
         let picture =
             |turned| map::scene::building_picture(owner(client), kind, age, [side, depth], turned);
-        let open = shape(kind as u8).is_some()
-            && building_ui::availability::unlocked(kind, completed, age);
+        let open = building_ui::availability::unlocked(
+            kind,
+            completed,
+            age,
+            player.map_or(0, |p| p.researched),
+        );
         values.extend([side, depth, picture(false), picture(true), i32::from(open)]);
     }
     values

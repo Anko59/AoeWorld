@@ -8,11 +8,9 @@ use aoe_protocol::{
 };
 
 /// Market id (-1 none), wood/food/stone prices, then per technology code its
-/// availability code and the building that would research it (-1 none), then
-/// per unit kind (`UnitKind` order) the best availability code over all owned
-/// buildings that can train it: 1 when one could train it now, 11 when no owned
-/// building can. One candidate per building kind keeps the research part bounded
-/// by the technology table, not by how many buildings a kingdom owns.
+/// availability code and the building that would research it (-1 none). One
+/// candidate per building kind keeps it bounded by the technology table, not by
+/// how many buildings a kingdom owns.
 pub(super) fn report<'a>(
     buildings: impl IntoIterator<Item = &'a GameplayBuildingState>,
     player: Option<&GameplayPlayerState>,
@@ -22,11 +20,6 @@ pub(super) fn report<'a>(
     let mut market = None;
     let mut researching: aoe_protocol::TechMask = 0;
     let mut candidate: [Option<&GameplayBuildingState>; 256] = [None; 256];
-    // For completed owned sites, training depends only on the kind (including
-    // imported kinds), a full queue and an existing or queued Steward.
-    // Research still considers each actual queue and building id below.
-    let mut seen = [[[false; 2]; 2]; 256];
-    let mut producers = Vec::new();
     for b in buildings {
         if b.player != owner || b.hp == 0 {
             continue;
@@ -36,13 +29,6 @@ pub(super) fn report<'a>(
         }
         if b.construction != ConstructionState::Complete {
             continue;
-        }
-        let full = b.production_queue.len() >= aoe_protocol::MAX_PRODUCTION_QUEUE;
-        let steward = production::has_steward(b);
-        let known = &mut seen[b.kind as usize][usize::from(full)][usize::from(steward)];
-        if !*known {
-            producers.push((b, steward));
-            *known = true;
         }
         if b.kind == BuildingKind::Market && market.is_none() {
             market = Some(b.id);
@@ -72,41 +58,59 @@ pub(super) fn report<'a>(
         }
     }
     v.extend_from_slice(research.as_flattened());
-    for kind in UnitKind::ALL {
-        v.push(unit_code(&producers, player, owner, kind));
-    }
     v
 }
 
+/// Every unit of the seat that an owned building trains, built in or imported,
+/// as `(kind, availability)`: 1 when a building could train it now, else the
+/// best reason. Units no owned building trains, or that an upgrade replaced,
+/// are left out.
+pub(super) fn units<'a>(
+    buildings: impl IntoIterator<Item = &'a GameplayBuildingState>,
+    player: Option<&GameplayPlayerState>,
+    owner: PlayerId,
+) -> Vec<(UnitKind, u8)> {
+    // Training depends only on the kind of a completed building, a full queue
+    // and an existing or queued Steward: one building of each sort answers.
+    let mut seen = [[[false; 2]; 2]; aoe_protocol::BuildingKind::CODES.len()];
+    let mut producers = Vec::new();
+    for b in buildings {
+        if b.player != owner || b.hp == 0 || b.construction != ConstructionState::Complete {
+            continue;
+        }
+        let full = b.production_queue.len() >= aoe_protocol::MAX_PRODUCTION_QUEUE;
+        let steward = production::has_steward(b);
+        let known = &mut seen[b.kind as usize][usize::from(full)][usize::from(steward)];
+        if !std::mem::replace(known, true) {
+            producers.push((b, steward));
+        }
+    }
+    building_ui::content::training_kinds()
+        .into_iter()
+        .filter_map(|kind| Some((kind, unit_code(&producers, player, owner, kind)?)))
+        .collect()
+}
+
+/// The best answer of the buildings that train `kind`, `None` when none does.
 fn unit_code(
     producers: &[(&GameplayBuildingState, bool)],
     player: Option<&GameplayPlayerState>,
     owner: PlayerId,
     kind: UnitKind,
-) -> f64 {
-    use availability::Availability::{Construction, Ready, Requirement, Unavailable};
-    let mut best: Option<(bool, bool, u8)> = None;
+) -> Option<u8> {
+    use availability::Availability::{Ready, Unavailable};
+    let mut best: Option<u8> = None;
     for &(b, steward) in producers {
-        let code = if kind == UnitKind::Steward && steward {
-            availability::Availability::Unavailable
-        } else {
-            availability::training(b, player, owner, kind)
-        };
-        if matches!(code, Ready) {
-            return Ready.number();
-        }
-        if !building_ui::rules(b.kind).trains(kind as u16) {
+        if kind == UnitKind::Steward && steward {
             continue;
         }
-        // Prefer a reason that names the real obstacle over "unavailable" or "still building".
-        let rank = (
-            matches!(code, Unavailable),
-            matches!(code, Construction),
-            code as u8,
-        );
-        best = Some(best.map_or(rank, |old| old.min(rank)));
+        match availability::training(b, player, owner, kind) {
+            Ready => return Some(Ready as u8),
+            Unavailable => {}
+            code => best = Some(best.map_or(code as u8, |old| old.min(code as u8))),
+        }
     }
-    best.map_or(Requirement.number(), |(_, _, code)| f64::from(code))
+    best
 }
 
 #[inline(never)]
@@ -119,6 +123,13 @@ pub(in super::super) fn commerce(client: &Client) -> Vec<f64> {
         owner,
         construction::completed(client),
     )
+}
+
+/// The units on offer to the viewer in the far view's menu.
+pub(super) fn offered(client: &Client) -> Vec<(UnitKind, u8)> {
+    let owner = owner(client);
+    let player = client.village.players.iter().find(|p| p.player == owner);
+    units(super::own_buildings(client, owner), player, owner)
 }
 
 /// Right-clicking a complete Market or Dock, own or allied, with Trade Carts or

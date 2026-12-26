@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{SavedFormationRoute, SavedRoute};
 
-pub const WORLD_SNAPSHOT_VERSION: u16 = 91;
+pub const WORLD_SNAPSHOT_VERSION: u16 = 93;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldSnapshot {
@@ -219,7 +219,7 @@ pub struct BuildingRecord {
     pub production_queue: Vec<ProductionEntry>,
     pub last_production_id: u64,
     /// The General that reserved the front training entry, and its bought kind.
-    pub general_recruit: Option<(EntityId, crate::UnitKind)>,
+    pub general_recruit: Option<EntityId>,
     pub last_hit: Option<HitRecord>,
     pub work_done: u64,
     pub work_total: u64,

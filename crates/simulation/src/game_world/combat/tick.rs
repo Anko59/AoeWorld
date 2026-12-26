@@ -222,7 +222,7 @@ impl GameWorld {
             && distance <= range * range
             && !self.approaching_melee_slot(index)
             && ((stats.attack_kind != super::DamageKind::Pierce
-                && !unit.kind.is_imported()
+                && self.unit_projectile(unit.player, unit.kind).is_none()
                 && !unit.kind.is_artillery()
                 && !unit.kind.is_cannon_ship())
                 || self.firing_target_visible(unit.player, id, attacker.target))
@@ -271,10 +271,7 @@ impl GameWorld {
             return;
         }
         if (stats.attack_kind == super::DamageKind::Pierce
-            || (before.kind.is_imported()
-                && self
-                    .imported_unit_stats(before.player, before.kind)
-                    .is_some_and(|row| row.projectile.is_some()))
+            || self.unit_projectile(before.player, before.kind).is_some()
             || before.kind.is_artillery()
             || before.kind.is_cannon_ship())
             && !self.firing_target_visible(before.player, id, attacker.target)
@@ -429,11 +426,7 @@ impl GameWorld {
             return;
         }
         let player = self.units[attacker_index].state.player;
-        if stats.kind.is_imported()
-            && self
-                .imported_unit_stats(player, stats.kind)
-                .is_some_and(|row| row.projectile.is_some())
-        {
+        if self.unit_projectile(player, stats.kind).is_some() {
             self.launch_projectile(
                 attacker_id,
                 target,

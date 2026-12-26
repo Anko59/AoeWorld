@@ -21,6 +21,10 @@ test("the far roster lists only units an owned producer can train now", async ({
     grid.getByRole("button", { name, exact: true });
   await expect(cell("Militia")).toBeVisible();
   await expect(cell("Villager")).toBeVisible();
+  await expect(grid.locator(".far-group")).toHaveText([
+    "Infantry",
+    "Villagers",
+  ]);
   for (const name of ["Archer", "Galley", "Fishing Ship", "Man-at-Arms"])
     await expect(cell(name)).toHaveCount(0);
 

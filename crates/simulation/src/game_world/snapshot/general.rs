@@ -88,21 +88,19 @@ impl GameWorld {
     ) {
         let owners = self.restored_general_owners(units);
         for record in records {
-            let Some((general, kind)) = record.general_recruit else {
+            let Some(general) = record.general_recruit else {
                 continue;
             };
             let Some(&owner) = owners.get(&general) else {
                 continue;
             };
-            if !self.building(record.id).is_some_and(|b| {
-                b.player == owner
-                    && b.hp > 0
-                    && b.is_complete()
-                    && b.training_head()
-                        .is_some_and(|entry| entry.kind.unit() == Some(kind))
-            }) {
+            let Some(kind) = self
+                .building(record.id)
+                .filter(|b| b.player == owner && b.hp > 0 && b.is_complete())
+                .and_then(|b| b.training_head()?.kind.unit())
+            else {
                 continue;
-            }
+            };
             let room = self
                 .economy
                 .generals
@@ -116,10 +114,7 @@ impl GameWorld {
                 continue;
             };
             army.pending.insert(record.id, kind);
-            self.economy
-                .generals
-                .recruits
-                .insert(record.id, (general, kind));
+            self.economy.generals.recruits.insert(record.id, general);
         }
     }
 

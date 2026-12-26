@@ -27,48 +27,6 @@ pub struct GarrisonedUnit {
 }
 
 impl BuildingKind {
-    pub const fn garrison_capacity(self) -> u8 {
-        match self {
-            Self::TownCenter => 15,
-            Self::Castle => 20,
-            Self::Wonder => 6,
-            Self::WatchTower | Self::GuardTower | Self::Keep => 5,
-            _ => 0,
-        }
-    }
-    pub const fn admits(self, unit: UnitKind) -> bool {
-        // Council seats sit in the Palace (the Wonder) and nowhere else; it holds nothing else.
-        if matches!(self, Self::Wonder) || unit.is_councillor() {
-            return matches!(self, Self::Wonder) && unit.is_councillor();
-        }
-        (!matches!(unit, UnitKind::Steward) || matches!(self, Self::TownCenter))
-            && (!matches!(unit, UnitKind::Governor)
-                || matches!(self, Self::TownCenter | Self::Castle))
-            && !unit.is_naval()
-            && !unit.is_trader()
-            && self.garrison_capacity() > 0
-            && (matches!(self, Self::Castle)
-                || matches!(
-                    unit,
-                    UnitKind::Villager
-                        | UnitKind::Engineer
-                        | UnitKind::Steward
-                        | UnitKind::Governor
-                        | UnitKind::Militia
-                        | UnitKind::ManAtArms
-                        | UnitKind::Spearman
-                        | UnitKind::Archer
-                        | UnitKind::Skirmisher
-                        | UnitKind::LongSwordsman
-                        | UnitKind::Pikeman
-                        | UnitKind::Crossbowman
-                        | UnitKind::EliteSkirmisher
-                        | UnitKind::TwoHandedSwordsman
-                        | UnitKind::Champion
-                        | UnitKind::Halberdier
-                        | UnitKind::Arbalester
-                ))
-    }
     pub(crate) fn heal_seconds(self) -> u64 {
         if self == Self::Castle { 5 } else { 10 }
     }
@@ -116,16 +74,10 @@ impl GameWorld {
         if actor.holds_relic && shelter.kind == BuildingKind::Monastery {
             return self.issue_deposit_relic(player, unit, building);
         }
-        let admitted = if shelter.kind.is_imported() {
-            self.building_garrison_capacity(&shelter) > 0
-                && !actor.kind.is_naval()
-                && !actor.kind.is_trader()
-                && actor.kind != UnitKind::Steward
-                && actor.kind != UnitKind::Governor
-                && !actor.kind.is_councillor()
-        } else {
-            shelter.kind.admits(actor.kind)
-        };
+        let admitted = self.building_garrison_capacity(&shelter) > 0
+            && shelter
+                .kind
+                .admits_class(actor.kind, self.unit_class(player, actor.kind));
         if actor.holds_relic || !admitted {
             return Err(EconomyError::WrongUnitKind);
         }

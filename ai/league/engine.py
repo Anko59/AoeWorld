@@ -11,7 +11,12 @@ from . import games, store
 
 REPLAY_SECONDS = 600  # for a recorded hour: 7,200 decisions of the 25 ms an AI may compute take three minutes
 REPOSITORY = Path(__file__).resolve().parents[2]
-READ_BY_BUILDS = ["web/interface/menu/units.js", "web/interface/menu/buildings.js", "web/interface/hierarchy/titles.js"]
+READ_BY_BUILDS = [
+    "web/interface/menu/units.js",
+    "web/interface/menu/buildings.js",
+    "web/interface/menu/classes.js",
+    "web/interface/hierarchy/titles.js",
+]
 
 
 def git(*words):

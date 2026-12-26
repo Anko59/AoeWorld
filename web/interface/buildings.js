@@ -3,7 +3,7 @@ import { set, attribute } from '/interface/dom/update.js';
 import { transportLoads } from '/interface/navy/indicators.js';
 import { artReady } from '/interface/ui-art.js';
 import { combatStatistics } from '/interface/combat-statistics.js';
-import { buildableKinds, buildingKinds, installNative, listTechs, names, techCodes,trainingKinds, updateNativePrices } from './menu/catalog.js';
+import { buildingCodes, buildingKinds, installNative, listTechs, names, techCodes, unitKind } from './menu/catalog.js';
 import { camp as warCamp, onCamps } from './menu/camp.js';
 import { describeCommands } from './menu/commands.js';
 import { onRoleChange, roleCommands, roleSignature } from './menu/roles.js';
@@ -11,7 +11,7 @@ import { selectionCentre } from './selection/centre.js';
 import { byId, commandGrid, renderFields, show, text } from './menu/render.js';
 import { shelterRows } from './menu/production.js';
 
-const buildCount = buildableKinds.length;
+const buildCount = buildingCodes;
 const buildStart = 6 + techCodes, foundationCount = buildStart + buildCount;
 const ageNames = ['Dark', 'Feudal', 'Castle', 'Imperial'];
 
@@ -22,33 +22,38 @@ function readCatalog(values, research) {
     at += size;
     return row;
   };
-  const buildings = buildingKinds.map(() => {
-    const [age, buildable, required, population, dropOff] = next(5);
-    const cost = next(4), [attack, minRange, range] = next(3);
-    return { age, buildable: buildable === 1, requires: required < 0 ? undefined : required, population, dropOff, cost, attack, minRange, range };
-  });
-  const units = trainingKinds.map(() => {
-    const [formation, stance, ...cost] = next(7), eats = cost.pop();
-    return { formation: formation === 1, stance: stance === 1, cost, eats };
-  });
+  const buildings = [], units = [], unitRules = {};
+  const [sites] = next(1);
+  for (let i = 0; i < sites; i++) {
+    const [code, cell, age, buildable, required, population, dropOff] = next(7);
+    const cost = next(4), [attack, minRange, range, damage] = next(4);
+    buildings[code] = { cell, age, buildable: buildable === 1, requires: required < 0 ? undefined : required,
+      population, dropOff, cost, attack, minRange, range, damage };
+  }
+  const [count] = next(1);
+  for (let i = 0; i < count; i++) {
+    const [code, formation, stance, ...cost] = next(8), eats = cost.pop();
+    units[code] = { formation: formation === 1, stance: stance === 1, cost, eats };
+    unitRules[unitKind(code)] = units[code];
+  }
   // `techs` is by code, as research availability and queues name them.
   const list = listTechs(research), techs = [];
   for (const tech of list) techs[tech.index] = tech;
-  return { buildings, list, techs, units, unitRules: Object.fromEntries(trainingKinds.map((kind, index) => [kind, units[index]])) };
+  return { buildings, list, techs, units, unitRules };
 }
 
 function readBuildingState(v, tower) {
   const [age, kind, hp, maxHp, progress, food] = v;
   const current = v[foundationCount] ?? 0;
   const from = foundationCount + 1;
-  const train = from + current * 3, market = train + trainingKinds.length + 1;
+  const train = from + current * 3, market = train + 3 * v[train] + 2;
   const reseed = market + 15;
   return {
     age, kind, tower: Array.from(tower), hp, maxHp, progress, food,
     researchAvailability: Array.from(v.subarray(6, buildStart)),
     build: v.subarray(buildStart, foundationCount),
     foundations: v.subarray(from, train),
-    training: Array.from(v.subarray(train, market - 1)),
+    training: Array.from(v.subarray(train + 1, market - 1)),
     primary: v[market - 1],
     market: buildingKinds[kind] === 'Market' && progress >= 1000 ? v.subarray(market, reseed) : null,
     reseed: buildingKinds[kind] === 'Mill' ? { count: v[reseed], add: v[reseed + 1] === 1, remove: v[reseed + 2] === 1, cost: v[reseed + 3] } : null,
@@ -80,7 +85,7 @@ export function initBuildings() {
   }
   let page = 'closed', commandPage = 0, formation = 0, selectionKey = '';
   let selection = { selected: [], queue: null, trainingRows: [] }, resource = null;
-  let state, rules, previewScene, lastPreview, rendered = '', callback, native = [], plan = '';
+  let state, rules, previewScene, lastPreview, rendered = '', callback, plan = '';
   const dispatch = (order, shift) => {
     if (Array.isArray(order)) {
       const [action, code, lots] = order;
@@ -165,8 +170,6 @@ export function initBuildings() {
       rendered = '';
     },
     nativeCatalog(rows) { installNative(rows); rendered = ''; },
-    nativeActions(rows) { native = Array.from(rows); },
-    nativePrices(rows) { updateNativePrices(rows); rendered = ''; },
     selection(value) { selection = value; },
     resource(value) { resource = value; },
     bind(send) { callback = send; this.command = send; },
@@ -185,7 +188,7 @@ export function initBuildings() {
       // The WASM slice expires when this callback returns. Keyboard and button
       // actions redraw from this small, browser-owned snapshot.
       const { foundations, transport, ...panel } = readBuildingState(values.slice(), tower);
-      state = { ...panel, native };
+      state = panel;
       window.aoeNavigation?.strategic?.building?.ready(state.build);
       text('age-name', ['I', 'II', 'III', 'IV'][state.age] + '  ' + ageNames[state.age] + ' Age');
       const age = byId('age');

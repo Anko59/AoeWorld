@@ -71,10 +71,9 @@ impl GameWorld {
                 Some((at, strength))
             })
             .collect();
-        let strength = |u: GameUnit| {
-            let s = self.base_unit_stats(u.player, u.kind);
-            u64::from(u.hp) * u64::from(s.attack.max(1)) * 200
-                / u64::from(s.attack_period_centiseconds.max(1))
+        let strength = |unit: GameUnit| {
+            self.base_unit_stats(unit.player, unit.kind)
+                .strength_at(unit.hp)
         };
         let mut files = FileSupport::default();
         if !survey.enemies.is_empty() || !survey.buildings.is_empty() {

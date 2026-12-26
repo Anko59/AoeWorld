@@ -1,9 +1,6 @@
 //! Install seat rules and apply their public baselines to the world.
-use super::{
-    BuildingBaseline, CivilisationError, CivilisationRules, ImportedUnit, ResearchBaseline,
-    SeatRules,
-};
-use crate::{Age, BuildingKind, GameWorld, Stockpile, Tech, UnitCombat, UnitKind};
+use super::{CivilisationError, CivilisationRules, ResearchBaseline, SeatRules};
+use crate::{BuildingKind, GameWorld, Stockpile, Tech, UnitKind};
 use aoe_core::PlayerId;
 
 impl GameWorld {
@@ -41,24 +38,32 @@ impl GameWorld {
             .civilisations
             .resize_with(self.economy.civilisations.len().max(index + 1), || None);
         let catalog = super::Catalogue(Some(&rules));
-        let mut military_sites = Vec::new();
-        let queues = BuildingKind::CODES
-            .iter()
-            .map(|&building| {
-                let mut queue = Vec::new();
-                for entry in catalog.queue(building) {
-                    if entry.class.soldier_role().is_some()
-                        && military_sites.last() != Some(&building)
-                    {
-                        military_sites.push(building);
-                    }
-                    queue.push(entry.kind);
+        let mut queues = vec![Vec::new(); BuildingKind::CODES.len()];
+        let mut armed = [0; UnitKind::COUNT.div_ceil(64)];
+        let mut classes = vec![-1; UnitKind::COUNT].into_boxed_slice();
+        let mut military = [false; BuildingKind::CODES.len()];
+        for entry in catalog.units() {
+            let code = entry.kind as usize;
+            classes[code] = entry.dat_class.unwrap_or(-1);
+            if entry.combat.attack > 0 {
+                armed[code / 64] |= 1_u64 << (code % 64);
+            }
+            for site in entry.sites {
+                let index = site.building as usize;
+                if !queues[index].contains(&entry.kind) {
+                    queues[index].push(entry.kind);
                 }
-                queue
-            })
+                military[index] |= entry.class.soldier_role().is_some();
+            }
+        }
+        let military_sites = BuildingKind::CODES
+            .into_iter()
+            .filter(|&b| military[b as usize])
             .collect();
         self.economy.civilisations[index] = Some(SeatRules {
             queues,
+            armed,
+            classes,
             military_sites,
             castle_unique_units: rules.castle_unit_families().into_keys().collect(),
             trait_stats: rules.trait_stats(),
@@ -103,51 +108,6 @@ impl GameWorld {
             .map_or(&[], |seat| seat.automatic_research.as_slice())
     }
 
-    pub(crate) fn base_unit_stats(&self, player: PlayerId, kind: UnitKind) -> &UnitCombat {
-        if kind.is_imported() {
-            return self
-                .imported_unit_stats(player, kind)
-                .map_or_else(|| crate::unit_combat(kind), |row| &row.combat);
-        }
-        self.civilisation_rules(player)
-            .and_then(|rules| rules.unit(kind))
-            .unwrap_or_else(|| crate::unit_combat(kind))
-    }
-
-    /// Converted units retain their unit identity even if the receiving
-    /// civilisation cannot produce that line itself.
-    pub(crate) fn imported_unit_stats(
-        &self,
-        player: PlayerId,
-        kind: UnitKind,
-    ) -> Option<&ImportedUnit> {
-        self.imported_unit_with_research(player, kind, 0)
-            .map(|(row, _)| row)
-    }
-
-    /// Converted units retain their roster stats. Only shared built-in research
-    /// applies to foreign kinds, since imported technology slots can name
-    /// different technologies in different civilisations.
-    pub(crate) fn imported_unit_with_research(
-        &self,
-        player: PlayerId,
-        kind: UnitKind,
-        researched: u128,
-    ) -> Option<(&ImportedUnit, u128)> {
-        if let Some(row) = self
-            .civilisation_rules(player)
-            .and_then(|profile| profile.imported_unit(kind))
-        {
-            return Some((row, researched));
-        }
-        self.economy
-            .civilisations
-            .iter()
-            .flatten()
-            .find_map(|seat| seat.rules.imported_unit(kind))
-            .map(|row| (row, researched & super::imported::BUILT_IN_TECHS))
-    }
-
     pub(crate) fn upgrade_unit_kind(
         &self,
         player: PlayerId,
@@ -158,19 +118,6 @@ impl GameWorld {
             || kind.upgraded(researched),
             |profile| profile.upgrade_unit(kind, researched),
         )
-    }
-
-    pub(crate) fn building_baseline(
-        &self,
-        player: PlayerId,
-        kind: BuildingKind,
-    ) -> Option<BuildingBaseline> {
-        if kind.is_imported() {
-            return self
-                .imported_building_stats(player, kind)
-                .map(|row| row.baseline);
-        }
-        self.civilisation_rules(player)?.building(kind)
     }
 
     pub(crate) fn building_footprint(&self, player: PlayerId, kind: BuildingKind) -> [i32; 2] {
@@ -199,32 +146,6 @@ impl GameWorld {
                 .map_or(0, |state| state.researched);
             rules.prices().price(target, researched, cost)
         })
-    }
-
-    pub(crate) fn building_age_stats(
-        &self,
-        player: PlayerId,
-        kind: BuildingKind,
-        age: Age,
-    ) -> (u16, u8) {
-        if kind.is_imported()
-            && let Some(base) = self.building_baseline(player, kind)
-        {
-            return (base.hp, base.los);
-        }
-        let (hp, los) = kind.age_stats(age);
-        let Some(rules) = self.civilisation_rules(player) else {
-            return (hp, los);
-        };
-        let Some(base) = rules.building(kind) else {
-            return (hp, los);
-        };
-        let (generic_hp, generic_los) = kind.age_stats(kind.rules().age);
-        let hp_delta = rules.building_age_hp_delta(kind, i64::from(hp) - i64::from(generic_hp));
-        (
-            (i64::from(base.hp) + hp_delta).clamp(1, 60_000) as u16,
-            (i32::from(los) + i32::from(base.los) - i32::from(generic_los)).clamp(0, 64) as u8,
-        )
     }
 
     pub(crate) fn research_baseline(&self, player: PlayerId, tech: Tech) -> ResearchBaseline {

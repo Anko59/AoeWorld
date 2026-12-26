@@ -43,15 +43,18 @@ impl Slots {
                     TreeKind::Building if imported_building(node) => {
                         buildings.insert(node.id);
                     }
-                    TreeKind::Unit if imported_unit(civ, node) => {
+                    TreeKind::Unit if imported_unit(node) => {
                         let row = civ.objects.get(&node.id).ok_or_else(|| {
                             format!("civilisation {} has no native unit {}", civ.id, node.id)
                         })?;
-                        let naval = row
-                            .locations
-                            .iter()
-                            .any(|l| matches!(l.building, 45 | 1189))
-                            || node.building.is_some_and(|id| matches!(id, 45 | 1189));
+                        let naval = matches!(row.unit_class, 2 | 20..=22)
+                            || row
+                                .locations
+                                .iter()
+                                .any(|l| matches!(l.building, 45 | 1189 | 2119 | 2172))
+                            || node
+                                .building
+                                .is_some_and(|id| matches!(id, 45 | 1189 | 2119 | 2172));
                         units
                             .entry(node.id)
                             .and_modify(|at| *at |= naval)
@@ -97,20 +100,14 @@ impl Slots {
     }
 }
 
-pub(super) fn imported_unit(civ: &Civilisation, node: &CivilisationTreeNode) -> bool {
+pub(super) fn imported_unit(node: &CivilisationTreeNode) -> bool {
     built_in_unit(node.id).is_none()
-        && (civ.era == "base"
-            || matches!(
-                node.node_type.as_deref(),
-                Some("UniqueUnit" | "RegionalUnit")
-            ))
 }
 
 pub(super) fn imported_building(node: &CivilisationTreeNode) -> bool {
-    matches!(
-        node.node_type.as_deref(),
-        Some("UniqueBuilding" | "RegionalBuilding")
-    ) && !bindings::BUILDINGS.iter().any(|&(_, id)| id == node.id)
+    // The foundation and finished town centre have one construction order.
+    node.id != bindings::TOWN_CENTER_CONSTRUCTION
+        && !bindings::BUILDINGS.iter().any(|&(_, id)| id == node.id)
 }
 
 fn built_in_unit(id: u16) -> Option<UnitKind> {

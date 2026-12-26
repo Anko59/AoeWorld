@@ -6,9 +6,11 @@ use serde::{Deserialize, Serialize};
 mod browser;
 mod building;
 mod catalogue;
+mod source;
 pub use building::BuildingEntry;
-pub(crate) use catalogue::resolve;
 pub use catalogue::{Catalogue, UnitEntry};
+pub(crate) use catalogue::{line_roots, resolve};
+pub(crate) use source::DamageEffects;
 pub(crate) mod effects;
 pub use browser::{NativeBrowserBuilding, NativeBrowserContent, NativeBrowserSeat};
 pub use effects::{NativeStatChange, NativeUnitEffect, NativeUnitStat};
@@ -98,6 +100,9 @@ impl crate::GameWorld {
         player: aoe_core::PlayerId,
         kind: BuildingKind,
     ) -> Option<&ImportedBuilding> {
+        if !kind.is_imported() {
+            return None;
+        }
         self.civilisation_rules(player)
             .and_then(|profile| profile.imported_building(kind))
             .or_else(|| {
@@ -134,17 +139,18 @@ impl crate::GameWorld {
 }
 
 impl crate::GameWorld {
-    pub(crate) fn imported_unit_sight(
+    pub(crate) fn unit_sight_override(
         &self,
         player: aoe_core::PlayerId,
         kind: UnitKind,
         researched: u128,
-    ) -> u8 {
-        self.imported_unit_with_research(player, kind, researched)
-            .map_or_else(
-                || crate::unit_combat(kind).los,
-                |(row, known)| effects::line_of_sight(row.combat.los, &row.stat_effects, known),
-            )
+    ) -> Option<u8> {
+        let (row, known) = self.imported_unit_with_research(player, kind, researched)?;
+        Some(effects::line_of_sight(
+            row.combat.los,
+            &row.stat_effects,
+            known,
+        ))
     }
 
     pub(crate) fn native_attack_ranges(
@@ -212,6 +218,7 @@ impl crate::GameWorld {
         player: aoe_core::PlayerId,
         kind: BuildingKind,
     ) -> Option<&super::NativeDamage> {
+        let kind = self.site_actor(player, kind);
         let current = self
             .civilisation_rules(player)
             .and_then(|rules| rules.building_damage(kind));

@@ -1,5 +1,5 @@
 import { camp, camps, campPrice, campSizes, campTitle, onCamps, ownPrice, ownTitle } from '/interface/menu/camp.js';
-import { buildableKinds, names } from '/interface/menu/catalog.js';
+import { buildingKind, names, onNativeCatalog } from '/interface/menu/catalog.js';
 import { entityIcon, icon } from '/interface/ui-art.js';
 import { iconGrid } from '/navigation/cockpit/grid.js';
 
@@ -12,15 +12,28 @@ export function initFarBuilding(panel) {
   form.setAttribute('aria-label', 'Build from kingdom view');
   form.innerHTML = `<div class="far-slot"></div><p role="status" class="far-status">${prompt}</p>`;
   panel.append(form);
-  const buildable = buildableKinds;
-  const count = buildable.length;
-  const grid = iconGrid('Building type', buildable.map((kind, id) => ({ id, label: names[kind], art: entityIcon(kind) })), id => {
+  let buildable = [], rules, grid = iconGrid('Building type', [], pick);
+  function pick(id) {
     window.aoeNavigation?.production?.reset();
-    window.aoeBuildings?.command(0, (id + count - 1) % count);
+    window.aoeBuildings?.command(27, id);
     chosen = id; group = ownGroup = -1; mark();
     status.textContent = 'Click a clear site · the selected villagers build, or else nearby ones · Esc or right-click cancels.';
     document.getElementById('scene')?.focus();
-  });
+  }
+  function bind() {
+    rules = window.aoeBuildings?.buildings;
+    buildable = [];
+    rules?.forEach((row, id) => {
+      if (!row.buildable) return;
+      const kind = buildingKind(id);
+      buildable.push({ id, label: names[kind] ?? kind, art: entityIcon(kind) });
+    });
+    const updated = iconGrid('Building type', buildable, pick);
+    grid.grid.replaceWith(updated.grid);
+    grid = updated;
+    mark();
+  }
+  onNativeCatalog(() => { rules = undefined; });
   const campGrid = iconGrid('War camp', camps.map(([label, kinds], id) =>
     ({ id, label, art: id === 0 ? icon('commands', 'military', 'soldier') : entityIcon(kinds[0]) })), id => {
     window.aoeNavigation?.production?.reset();
@@ -69,7 +82,7 @@ export function initFarBuilding(panel) {
   document.body.append(svg);
   let visible = false, state = [], signature = '', chosen = -1, group = -1, ownGroup = -1;
   const mark = () => {
-    buildable.forEach((_, id) => grid.set(id, { selected: id === chosen }));
+    buildable.forEach(({ id }) => grid.set(id, { selected: id === chosen }));
     camps.forEach((_, id) => campGrid.set(id, { selected: id === group }));
     camp.own.forEach((_, index) => ownRow.children[index]?.setAttribute('aria-pressed', String(index === ownGroup)));
     sizes.querySelectorAll('button').forEach(chip => chip.setAttribute('aria-pressed', String(Number(chip.textContent) === camp.size)));
@@ -93,9 +106,10 @@ export function initFarBuilding(panel) {
   return {
     ready(values) {
       state = Array.from(values);
-      buildable.forEach((kind, id) => {
-        const ok = state[(id + count - 1) % count] === 1;
-        grid.set(id, { enabled: ok, title: `${names[kind]}${ok ? '' : ' · needs resources, the required age and prerequisite buildings'}` });
+      if (rules !== window.aoeBuildings?.buildings) bind();
+      buildable.forEach(({ id, label }) => {
+        const ok = state[id] === 1;
+        grid.set(id, { enabled: ok, title: `${label}${ok ? '' : ' · needs resources, the required age and prerequisite buildings'}` });
       });
       priceCamps();
     },

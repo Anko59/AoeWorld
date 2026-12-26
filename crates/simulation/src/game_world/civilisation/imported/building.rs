@@ -18,23 +18,31 @@ pub struct BuildingEntry<'a> {
     pub accepts: [bool; 4],
     pub shoreline: bool,
     pub garrison: u8,
-    pub attacks: bool,
+    pub attack: Option<crate::BuildingAttack>,
+    pub upkeep_wood: u32,
+    pub button: u8,
 }
 
 impl<'a> Catalogue<'a> {
     /// An existing structure may survive a change of owner even when the new
     /// owner cannot build another. Its services do not depend on buildability.
     pub fn building(self, kind: BuildingKind) -> Option<BuildingEntry<'a>> {
+        let binding = self.0.and_then(|rules| rules.building_binding(kind));
+        let button = binding.map_or(0, |row| row.button);
         let available = self.0.is_none_or(|rules| rules.building_available(kind));
         if let Some(row) = self.0.and_then(|rules| rules.imported_building(kind)) {
             return Some(BuildingEntry {
+                button,
                 kind,
                 name: &row.name,
                 portrait: Some(row.native_id),
                 age: row.age,
                 required: row.required,
                 requires: None,
-                buildable: available,
+                buildable: available
+                    && self.0.is_none_or(|rules| {
+                        !rules.building_upgrades().iter().any(|step| step.to == kind)
+                    }),
                 footprint: row.baseline.footprint.map(i32::from),
                 cost: row.baseline.cost,
                 hp: row.baseline.hp,
@@ -42,16 +50,22 @@ impl<'a> Catalogue<'a> {
                 accepts: row.accepts,
                 shoreline: row.shoreline,
                 garrison: row.garrison.min(20),
-                attacks: row.baseline.attack.is_some(),
+                attack: row.baseline.attack,
+                upkeep_wood: if row.accepts.contains(&true) {
+                    0
+                } else {
+                    row.baseline.cost.wood
+                },
             });
         }
         let rule = crate::BUILDING_RULES.get(kind as usize)?;
         let base = self.0.and_then(|rules| rules.building(kind));
         let (name, portrait) = kind.identity()?;
         Some(BuildingEntry {
+            button,
             kind,
-            name,
-            portrait,
+            name: binding.map_or(name, |row| row.name.as_str()),
+            portrait: binding.map(|row| row.native_id).or(portrait),
             age: rule.age,
             required: None,
             requires: rule.requires,
@@ -65,10 +79,12 @@ impl<'a> Catalogue<'a> {
             accepts: rule.accepts,
             shoreline: kind == BuildingKind::Dock,
             garrison: kind.garrison_capacity(),
-            attacks: base.map_or_else(
-                || crate::building_combat(kind).attack.is_some(),
-                |base| base.attack.is_some(),
-            ),
+            upkeep_wood: if kind.is_free_of_upkeep() {
+                0
+            } else {
+                base.map_or(rule.cost, |base| base.cost).wood
+            },
+            attack: base.map_or_else(|| crate::building_combat(kind).attack, |base| base.attack),
         })
     }
 

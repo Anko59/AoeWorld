@@ -178,6 +178,40 @@ impl GameWorld {
         })
     }
 
+    fn refresh_upgraded_sites(&mut self, player: PlayerId, tech: Tech, researched: u128) {
+        let Some(rules) = self.civilisation_rules(player) else {
+            return;
+        };
+        if !rules.building_upgrades().iter().any(|row| row.tech == tech) {
+            return;
+        }
+        let sites: Vec<_> = rules
+            .building_upgrades()
+            .iter()
+            .filter(|row| row.tech == tech)
+            .map(|row| row.from)
+            .collect();
+        for kind in sites {
+            let Some(actor) = self.building_baseline(player, kind) else {
+                continue;
+            };
+            let hp = self.building_hp_with_research(player, kind, actor.hp, researched);
+            let Some(ids) = self.economy.dropoffs.get(&(player, kind)) else {
+                continue;
+            };
+            for id in ids {
+                if let Some(site) = self.economy.buildings.get_mut(id) {
+                    super::generic_effects::refresh_hit_points(site, hp);
+                    site.los = actor.los;
+                    self.vision.dirty_buildings.insert(*id);
+                    if site.is_complete() && actor.attack.is_some() {
+                        self.combat.tower_ready.entry(*id).or_insert(0);
+                    }
+                }
+            }
+        }
+    }
+
     fn apply_research_completion(
         &mut self,
         player: PlayerId,
@@ -212,29 +246,16 @@ impl GameWorld {
                 self.refresh_personal_queue_time(player, id, researched & !tech.bit(), researched);
             }
         }
-        self.refresh_imported_research(player, tech, researched, changed);
+        self.refresh_upgraded_sites(player, tech, researched);
         if tech.is_imported() {
-            let upgrades = self
-                .civilisation_rules(player)
-                .and_then(|rules| rules.imported_research(tech))
-                .map(|row| row.upgrades.clone())
-                .unwrap_or_default();
-            for upgrade in upgrades {
-                self.upgrade_units(player, upgrade.from, upgrade.to, changed);
-                self.upgrade_sheltered_line(player, upgrade.from, upgrade.to);
-            }
-            self.apply_triggered_upgrades(player, tech, changed);
-            self.refresh_stock_unit_effects(player, tech, changed);
+            self.apply_unit_replacements(player, tech, changed);
+            self.refresh_unit_effects(player, tech, changed);
             self.note_wounded_of(player, tech);
             self.refresh_native_building_hp(player, tech, researched);
             return;
         }
         match tech.rules().effect {
-            TechEffect::UpgradeShips(pairs) => {
-                for &(from, to) in pairs {
-                    self.upgrade_units(player, from, to, changed);
-                }
-            }
+            TechEffect::UpgradeUnits(_) => {}
             TechEffect::UpgradeBuilding { from, to } => {
                 self.upgrade_buildings(player, from, to);
             }
@@ -267,12 +288,6 @@ impl GameWorld {
                     changed.push(unit.id);
                 }
             }
-            TechEffect::UpgradeUnit { from, to } => {
-                self.upgrade_units(player, from, to, changed);
-            }
-            TechEffect::UpgradeMilitia => {
-                self.upgrade_units(player, UnitKind::Militia, UnitKind::ManAtArms, changed);
-            }
             TechEffect::GatherRate { .. }
             | TechEffect::FarmFood(_)
             | TechEffect::FarmFoodAndCarry { .. }
@@ -297,23 +312,19 @@ impl GameWorld {
                         old_los,
                     )
                 };
-                let age_stats = crate::BUILDING_RULES.map(|row| stats(row.kind));
-                let imported_stats: std::collections::BTreeMap<_, _> = self
-                    .civilisation_rules(player)
-                    .into_iter()
-                    .flat_map(|rules| rules.imported_buildings())
-                    .map(|(kind, _)| (kind, stats(kind)))
-                    .collect();
+                let mut age_stats = [None; crate::BuildingKind::CODES.len()];
+                for row in
+                    crate::civilisation::Catalogue(self.civilisation_rules(player)).buildings()
+                {
+                    age_stats[row.kind as usize] = Some(stats(row.kind));
+                }
                 for id in self.player_building_ids(player) {
                     let Some(building) = self.economy.buildings.get_mut(&id) else {
                         continue;
                     };
                     building.age = age;
                     self.vision.dirty_buildings.insert(id);
-                    let Some(&(hp, los, old_los)) = age_stats
-                        .get(building.kind as usize)
-                        .or_else(|| imported_stats.get(&building.kind))
-                    else {
+                    let Some((hp, los, old_los)) = age_stats[building.kind as usize] else {
                         continue;
                     };
                     super::generic_effects::refresh_hit_points(building, hp);
@@ -330,6 +341,12 @@ impl GameWorld {
             }
             TechEffect::VillagerBonus { hp, .. } => {
                 // Damage already taken is kept: both values rise together.
+                self.refresh_sheltered_units(player, |unit| {
+                    if unit.kind == UnitKind::Villager {
+                        unit.hp = unit.hp.saturating_add(hp);
+                        unit.max_hp = unit.max_hp.saturating_add(hp);
+                    }
+                });
                 let touched = self.units.matching(player, |unit| {
                     unit.kind == UnitKind::Villager && unit.hp > 0
                 });
@@ -346,9 +363,8 @@ impl GameWorld {
             TechEffect::Rule(RuleEffect::ConstructionRate) => self.speed_up_construction(player),
             _ => {}
         }
-        self.upgrade_garrisoned_units(player, tech);
-        self.apply_triggered_upgrades(player, tech, changed);
-        self.refresh_stock_unit_effects(player, tech, changed);
+        self.apply_unit_replacements(player, tech, changed);
+        self.refresh_unit_effects(player, tech, changed);
         self.note_wounded_of(player, tech);
         if matches!(
             tech,

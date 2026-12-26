@@ -1,51 +1,7 @@
-use crate::{GameWorld, Tech, TechEffect, UnitKind};
+use crate::GameWorld;
 use aoe_core::PlayerId;
 
 impl GameWorld {
-    pub(crate) fn upgrade_garrisoned_units(&mut self, player: PlayerId, tech: Tech) {
-        let effect = tech.rules().effect;
-        let pair = match effect {
-            TechEffect::UpgradeMilitia => Some((UnitKind::Militia, UnitKind::ManAtArms)),
-            TechEffect::UpgradeUnit { from, to } => Some((from, to)),
-            _ => None,
-        };
-        if let Some((from, to)) = pair {
-            self.upgrade_sheltered_line(player, from, to);
-        }
-        if let TechEffect::VillagerBonus { hp, .. } = effect {
-            self.refresh_sheltered_units(player, |u| {
-                if u.kind == UnitKind::Villager {
-                    u.hp = u.hp.saturating_add(hp);
-                    u.max_hp = u.max_hp.saturating_add(hp);
-                }
-            });
-        }
-    }
-
-    pub(crate) fn upgrade_sheltered_line(
-        &mut self,
-        player: PlayerId,
-        from: UnitKind,
-        to: UnitKind,
-    ) {
-        if self
-            .civilisation_rules(player)
-            .is_some_and(|rules| !rules.unit_available(to))
-        {
-            return;
-        }
-        let maximum = self.unit_max_hit_points(player, to);
-        let mut upgraded = 0;
-        self.refresh_sheltered_units(player, |u| {
-            if u.kind == from {
-                u.kind = to;
-                crate::civilisation::set_unit_max_hp(u, maximum);
-                upgraded += 1;
-            }
-        });
-        self.change_unit_census(player, Some(from), Some(to), upgraded);
-    }
-
     pub(crate) fn refresh_sheltered_units(
         &mut self,
         player: PlayerId,

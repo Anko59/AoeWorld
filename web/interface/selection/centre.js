@@ -1,4 +1,4 @@
-import { buildingKinds, isBuilding, nativeEntry, unitCommandRules } from '../menu/catalog.js';
+import { buildingRule, isBuilding, unitCommandRules } from '../menu/catalog.js';
 import { describeBuilding, describeSelection } from '../menu/selection.js';
 import { byId, selectionCard } from '../menu/render.js';
 import { productionRows } from '../menu/production.js';
@@ -113,7 +113,7 @@ function paint() {
 // The resources the owned selection cost to replace, summed over its four kinds.
 function actorCost(kind, rules) {
   if (!isBuilding(kind)) return unitCommandRules(kind, rules.unitRules)?.cost;
-  return (rules.buildings[buildingKinds.indexOf(kind)] ?? nativeEntry(1, Number(kind.slice(14))))?.cost;
+  return buildingRule(kind, rules.buildings)?.cost;
 }
 
 function selectionValue(selected, rules) {

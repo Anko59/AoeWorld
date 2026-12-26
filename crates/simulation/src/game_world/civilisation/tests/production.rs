@@ -172,7 +172,14 @@ fn imported_unit_uses_each_training_sites_time_and_elite_research() {
     assert_eq!(seat.unit(base).unwrap().combat, combat);
     assert_eq!(seat.unit(elite).unwrap().required, Some(upgrade));
     assert_eq!(seat.research[0].0, upgrade);
-    assert_eq!(seat.unit(base).unwrap().superseded_by, upgrade.bit());
+    let replacement = seat
+        .replacements
+        .iter()
+        .find(|r| r.upgrade.from == base)
+        .unwrap();
+    assert_eq!(replacement.upgrade.to, elite);
+    assert!(!replacement.requirement.met(0));
+    assert!(replacement.requirement.met(upgrade.bit()));
     world
         .initialize_village(player, TileCoord::new(30, 30))
         .unwrap();

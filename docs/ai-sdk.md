@@ -274,12 +274,12 @@ count before adding another entry.
   Rust AI views also include fog-visible hostile units within the defence
   radius of each completed Town Center. Terrain, fog and wildlife follow the
   subscribed region.
-* **Rules tables.** `trainable(building)` lists the roster. `training_options(building, age, researched)`
-  applies current age, prerequisites and unit-line upgrades. `unit_profile(kind)` gives the
-  base line, age and combat roles. `unit_counter_bonus` and `unit_building_bonus` give
-  base class bonuses. `technologies()` includes prerequisites, line upgrades, unit unlocks
-  and scoped stat improvements. `building_cost`, `unit_cost` and `tech_cost` give base costs;
-  `build_seconds`, `building_size` and `building_requires` give construction rules.
+* **Rules tables.** For a seated roster use Python `Catalogue(rules, native)` or Rust
+  `rules::Catalogue::decode(&rules, &native)`. Fetch both byte bodies from
+  `/civilisations/match/{rules|native}/{world}/{primary}` for the same seat.
+  `trainable(site)` lists its roster. `training_options(site, age, researched)` gives active
+  ranks. `unit(kind)` gives name, portrait and a profile with class, line and full-health strength.
+  `current(kind, researched)` resolves a rank. `train_place` and `build_place` return card positions.
 
 `world.land_route(x, y, tx, ty)` searches explored terrain and ignores temporary occupancy.
 `None` means the exact explored terrain does not prove a connection. Rivers, cliff edges and

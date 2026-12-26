@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 
 use aoe_simulation::{
     self as sim,
-    civilisation::{CivilisationRules, PriceTarget, unit_production_price},
+    civilisation::{Catalogue, CivilisationRules, PriceTarget, unit_production_price},
 };
 
 use super::{
@@ -29,29 +29,17 @@ pub struct Civilisation {
 impl Civilisation {
     pub fn from_rules(rules: CivilisationRules) -> Self {
         let castle_families = rules.castle_unit_families();
-        let units = unit_profiles(&rules, &castle_families);
+        let units = unit_profiles(&rules);
         let castle_units = castle_families.into_keys().map(public_unit).collect();
         let mut training = BTreeMap::new();
-        for building in BuildingKind::ALL.into_iter().chain(
-            rules
-                .imported_buildings()
-                .filter_map(|(kind, _)| BuildingKind::from_code(kind as u8)),
-        ) {
-            if !rules.building_available(native_building(building)) {
-                continue;
-            }
-            let kinds: Vec<_> = sim::trainable_units(native_building(building))
-                .iter()
-                .copied()
-                .chain(rules.imported_units().filter_map(|row| {
-                    row.training_sites
-                        .iter()
-                        .any(|site| site.building == native_building(building))
-                        .then_some(row.combat.kind)
-                }))
-                .collect();
+        let catalogue = Catalogue(Some(&rules));
+        for site in catalogue
+            .buildings()
+            .filter(|row| rules.building_available(row.kind))
+        {
+            let kinds: Vec<_> = catalogue.queue(site.kind).map(|row| row.kind).collect();
             if !kinds.is_empty() {
-                training.insert(building, kinds);
+                training.insert(BuildingKind::CODES[site.kind as usize], kinds);
             }
         }
         let mut technologies = planning_technologies();
@@ -67,30 +55,21 @@ impl Civilisation {
                     units.get(&unit).map_or(unit, |(profile, _)| profile.line)
                 })
                 .collect();
-            let unlocks = rules
-                .imported_units()
+            let unlocks = catalogue
+                .units()
                 .filter(|unit| {
                     unit.required == Some(native_tech(tech))
                         || unit
-                            .training_sites
+                            .sites
                             .iter()
                             .any(|site| site.required == Some(native_tech(tech)))
                 })
                 .map(|unit| public_unit(unit.combat.kind))
                 .collect();
-            let mut improves: Vec<_> = rules
-                .imported_units()
-                .filter(|unit| {
-                    unit.stat_effects
-                        .iter()
-                        .any(|e| e.tech == native_tech(tech))
-                })
-                .map(|unit| public_unit(unit.combat.kind))
-                .chain(
-                    rules
-                        .stock_blast_targets(native_tech(tech))
-                        .map(public_unit),
-                )
+            let mut improves: Vec<_> = catalogue
+                .units()
+                .filter(|unit| unit.effects.iter().any(|e| e.tech == native_tech(tech)))
+                .map(|unit| public_unit(unit.kind))
                 .collect();
             let mut economic = false;
             for target in rules.prices().targets_for(native_tech(tech)) {
@@ -204,6 +183,15 @@ impl Civilisation {
             )
     }
 
+    /// The public row, including its name, portrait, producers and card buttons.
+    pub fn unit(&self, kind: UnitKind) -> Option<sim::civilisation::UnitEntry<'_>> {
+        Catalogue(Some(&self.rules)).unit(native_unit(kind))
+    }
+
+    pub fn building(&self, kind: BuildingKind) -> Option<sim::civilisation::BuildingEntry<'_>> {
+        Catalogue(Some(&self.rules)).building(native_building(kind))
+    }
+
     pub fn unit_profile(&self, kind: UnitKind) -> Option<UnitProfile> {
         self.units.get(&kind).map(|(profile, _)| *profile)
     }
@@ -260,24 +248,12 @@ impl Civilisation {
         age: sim::Age,
         researched: u128,
     ) -> bool {
-        let has = |tech: sim::Tech| researched & tech.bit() != 0;
-        if let Some(unit) = self.rules.imported_unit(kind) {
-            return unit.age <= age
-                && unit.combat.training.is_some()
-                && unit.required.is_none_or(has)
-                && unit
-                    .counted_prerequisites
-                    .is_none_or(|req| req.met(researched))
-                && unit
-                    .training_sites
-                    .iter()
-                    .find(|site| site.building == building)
-                    .is_some_and(|site| site.required.is_none_or(has));
-        }
-        sim::trainable_units(building).contains(&kind)
-            && kind.required_age() <= age
-            && kind.required_tech().is_none_or(has)
-            && (kind != sim::UnitKind::WarGalley || has(sim::Tech::WarGalley))
+        Catalogue(Some(&self.rules)).unit(kind).is_some_and(|row| {
+            row.age <= age
+                && row
+                    .site(building)
+                    .is_some_and(|site| row.unlocked(site, researched))
+        })
     }
 }
 
@@ -318,44 +294,17 @@ fn planning_technologies() -> Vec<Technology> {
     .clone()
 }
 
-fn unit_profiles(
-    rules: &CivilisationRules,
-    castle_families: &BTreeMap<sim::UnitKind, sim::UnitKind>,
-) -> BTreeMap<UnitKind, (UnitProfile, [f64; 4])> {
-    let available = |kind: sim::UnitKind| rules.unit_available(kind);
-    let mut families = BTreeMap::new();
-    for kind in sim::UnitKind::ALL
-        .into_iter()
-        .filter(|&kind| available(kind))
-    {
-        let last = rules.upgrade_unit(kind, u128::MAX);
-        families
-            .entry(last)
-            .or_insert_with(|| super::production::line(kind));
-    }
-    let kinds = sim::UnitKind::ALL
-        .into_iter()
-        .chain(rules.imported_units().map(|unit| unit.combat.kind))
-        .filter(|&kind| available(kind));
-    kinds
-        .map(|kind| {
-            let imported = rules.imported_unit(kind);
+fn unit_profiles(rules: &CivilisationRules) -> BTreeMap<UnitKind, (UnitProfile, [f64; 4])> {
+    let catalogue = Catalogue(Some(rules));
+    let lines = rules.production_lines();
+    catalogue
+        .units()
+        .map(|row| {
+            let kind = row.kind;
             let unit = public_unit(kind);
-            let canonical = castle_families.get(&kind).copied().unwrap_or(kind);
-            let last = rules.upgrade_unit(canonical, u128::MAX);
-            let line = *families
-                .entry(last)
-                .or_insert_with(|| public_unit(canonical));
-            let stats = rules.unit(kind).unwrap_or_else(|| sim::unit_combat(kind));
-            let profile = UnitProfile {
-                line,
-                age: public_age(imported.map_or_else(|| kind.required_age(), |row| row.age)),
-                armed: stats.attack > 0,
-                range: stats.range,
-                min_range: stats.min_range,
-                naval: kind.is_naval(),
-                siege: kind.is_siege(),
-            };
+            let line = public_unit(lines[kind as usize]);
+            let stats = row.combat;
+            let profile = UnitProfile::from_combat(line, row.class, public_age(row.age), stats);
             let mut mask = 0;
             let advantage = [
                 None,
@@ -365,10 +314,11 @@ fn unit_profiles(
             ]
             .map(|age| {
                 mask |= age.map_or(0, sim::Tech::bit);
-                if kind.is_imported() || !profile.armed {
-                    0.0
+                if profile.armed {
+                    let baseline = sim::UNIT_COMBAT.get(kind as usize).unwrap_or(stats);
+                    advantage(rules.passive_combat(kind, mask), *baseline)
                 } else {
-                    advantage(rules.passive_combat(kind, mask), *sim::unit_combat(kind))
+                    0.0
                 }
             });
             (unit, (profile, advantage))

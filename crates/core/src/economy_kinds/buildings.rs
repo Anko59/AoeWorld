@@ -5,56 +5,7 @@ macro_rules! define_building_kinds {
         $crate::define_building_kinds!(@with [$crate::define_building_kinds] [@kinds]);
     };
     (@with [$($callback:tt)+] [$($arguments:tt)*]) => {
-        $($callback)+!($($arguments)*
-            [
-                TownCenter,
-                House,
-                LumberCamp,
-                MiningCamp,
-                Mill,
-                Farm,
-                Barracks,
-                PalisadeWall,
-                Outpost,
-                Dock,
-                ArcheryRange,
-                Stable,
-                Blacksmith,
-                Market,
-                WatchTower,
-                PalisadeGate,
-                Castle,
-                Monastery,
-                University,
-                SiegeWorkshop,
-                Bridge,
-                StoneWall,
-                StoneGate,
-                Road,
-                Wonder,
-                FishTrap,
-                GuardTower,
-                Keep,
-            ]
-            [
-                Imported000,
-                Imported001,
-                Imported002,
-                Imported003,
-                Imported004,
-                Imported005,
-                Imported006,
-                Imported007,
-                Imported008,
-                Imported009,
-                Imported010,
-                Imported011,
-                Imported012,
-                Imported013,
-                Imported014,
-                Imported015,
-            ]
-        );
+        $crate::unit_roster!(building_kinds [$($callback)+] [$($arguments)*]);
     };
     (@kinds [$($builtin:ident,)*] [$($imported:ident,)*]) => {
         #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
@@ -64,6 +15,17 @@ macro_rules! define_building_kinds {
             $($imported,)*
         }
         $crate::serialise_economy_kind!(BuildingKind: u8; $($builtin,)* $($imported,)*);
+
+        // A streamed report can write the same actor key without making
+        // a temporary String for every unit on the map.
+        impl std::fmt::Display for BuildingKind {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                match *self {
+                    $(Self::$builtin => f.write_str(stringify!($builtin)),)*
+                    _ => write!(f, "NativeBuilding{}", *self as u16),
+                }
+            }
+        }
 
         impl BuildingKind {
             pub const ALL: [Self; 28] = [$(Self::$builtin,)*];
@@ -76,6 +38,48 @@ macro_rules! define_building_kinds {
 
             pub const fn is_imported(self) -> bool {
                 self as usize >= Self::ALL.len()
+            }
+
+            /// Protocol upper bound when a seat supplies a building's services.
+            pub const fn garrison_capacity(self) -> u8 {
+                match self {
+                    Self::TownCenter => 15,
+                    Self::Castle => 20,
+                    Self::Wonder => 6,
+                    Self::WatchTower | Self::GuardTower | Self::Keep => 5,
+                    $(Self::$imported => 20,)*
+                    _ => 0,
+                }
+            }
+
+            pub const fn admits(self, unit: UnitKind) -> bool {
+                // Without a seat, accept any class that could use this
+                // shelter. Orders always check the actual class.
+                self.admits_class(unit, unit.class(unit.default_class()))
+                    || (unit.default_class().is_none() && unit.may_lead_squad() && self.admits_class(unit, $crate::UnitClass::Infantry))
+            }
+
+            pub const fn admits_class(self, unit: UnitKind, class: $crate::UnitClass) -> bool {
+                if matches!(self, Self::Wonder) || unit.is_councillor() {
+                    return matches!(self, Self::Wonder) && unit.is_councillor();
+                }
+                (!matches!(unit, UnitKind::Steward) || matches!(self, Self::TownCenter))
+                    && (!matches!(unit, UnitKind::Governor)
+                        || matches!(self, Self::TownCenter | Self::Castle))
+                    && !unit.is_naval() && !matches!(unit, UnitKind::TradeCart | UnitKind::TradeCog)
+                    && self.garrison_capacity() > 0
+                    && (matches!(self, Self::Castle $(| Self::$imported)*)
+                        || unit.builds() || matches!(unit, UnitKind::Steward | UnitKind::Governor)
+                        || (matches!(class, $crate::UnitClass::Infantry | $crate::UnitClass::Ranged)
+                            && !matches!(unit, UnitKind::CavalryArcher | UnitKind::HeavyCavalryArcher | UnitKind::HandCannoneer))
+                    )
+            }
+
+            /// The wire validates every fixed pair it knows. Other producer
+            /// locations are resolved with the authoritative seat catalogue.
+            pub fn may_train(self, unit: UnitKind) -> bool {
+                self.identity().is_none() ||
+                    unit.public_trainers().is_none_or(|places| places.contains(&self))
             }
 
             pub fn identity(self) -> Option<(&'static str, Option<u16>)> {
@@ -102,10 +106,7 @@ macro_rules! define_building_kinds {
 
             /// Stable key shared by selection records and browser portraits.
             pub fn actor_key(self) -> String {
-                match self {
-                    $(Self::$builtin => stringify!($builtin).to_owned(),)*
-                    _ => format!("NativeBuilding{}", self as u16),
-                }
+                self.to_string()
             }
 
             pub fn from_code(code: u8) -> Option<Self> {

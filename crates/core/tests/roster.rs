@@ -22,7 +22,7 @@ fn the_complete_command_space_round_trips_without_narrowing() {
         assert_eq!(kind as u16, code);
         assert_eq!(
             kind.is_naval(),
-            matches!(kind.default_class(), Some(2 | 20..=22)) || index >= 393
+            matches!(kind.default_class(), Some(2 | 20..=22)) || index >= 394
         );
     }
 }

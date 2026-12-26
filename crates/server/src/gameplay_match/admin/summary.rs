@@ -21,10 +21,10 @@ fn occupants(
 }
 
 /// Arrays this long have no `Default`, so the zero value is explicit.
-struct UnitCounts([usize; aoe_simulation::UNIT_COMBAT.len()]);
-impl Default for UnitCounts {
+struct Counts<const N: usize>([usize; N]);
+impl<const N: usize> Default for Counts<N> {
     fn default() -> Self {
-        Self([0; aoe_simulation::UNIT_COMBAT.len()])
+        Self([0; N])
     }
 }
 
@@ -57,9 +57,9 @@ struct Player {
     #[serde(skip)]
     marching_soldiers: usize,
     #[serde(skip)]
-    unit_counts: UnitCounts,
+    unit_counts: Counts<{ UnitKind::COUNT }>,
     #[serde(skip)]
-    building_counts: [usize; aoe_simulation::BUILDING_RULES.len()],
+    building_counts: Counts<{ BuildingKind::CODES.len() }>,
 }
 
 fn position(at: WorldPosition) -> Value {
@@ -182,24 +182,17 @@ pub(super) fn match_state(world: &GameWorld, seats: &[SlotInfo], tick_hz: u32) -
             player.idle_villagers += 1;
         }
         if !sheltered
-            && !matches!(
-                unit.kind,
-                UnitKind::Villager
-                    | UnitKind::Scout
-                    | UnitKind::FishingShip
-                    | UnitKind::TransportShip
-                    | UnitKind::Steward
-                    | UnitKind::Vassal
-                    | UnitKind::TradeCart
-                    | UnitKind::TradeCog
-            )
+            && world
+                .unit_class(unit.player, unit.kind)
+                .soldier_role()
+                .is_some()
             && (unit.moving || unit.planning)
             && unit.task != UnitTask::Attacking
         {
             player.marching_soldiers += size;
         }
         player.activities[unit_activity(&unit)] += size;
-        if !matches!(unit.kind, UnitKind::Villager | UnitKind::FishingShip) {
+        if world.army_class(unit.player, unit.kind).is_some() {
             player.army_sum.0 += i64::from(at.x) * size as i64;
             player.army_sum.1 += i64::from(at.y) * size as i64;
             player.army_sum.2 += size;
@@ -211,7 +204,7 @@ pub(super) fn match_state(world: &GameWorld, seats: &[SlotInfo], tick_hz: u32) -
             kind: "ai",
             ..Player::default()
         });
-        if let Some(count) = player.building_counts.get_mut(building.kind as usize) {
+        if let Some(count) = player.building_counts.0.get_mut(building.kind as usize) {
             *count += 1;
         }
         if building.kind == BuildingKind::TownCenter {
@@ -224,16 +217,23 @@ pub(super) fn match_state(world: &GameWorld, seats: &[SlotInfo], tick_hz: u32) -
     for (id, player) in &mut players {
         // Format each occupied kind once per player, rather than allocating
         // a temporary String for every entity while holding the world lock.
-        for rule in aoe_simulation::UNIT_COMBAT {
-            let count = player.unit_counts.0[rule.kind as usize];
+        let catalogue = aoe_simulation::civilisation::Catalogue(world.civilisation_rules(*id));
+        for kind in UnitKind::CODES {
+            let count = player.unit_counts.0[kind as usize];
             if count > 0 {
-                player.units.insert(format!("{:?}", rule.kind), count);
+                let name = catalogue
+                    .unit(kind)
+                    .map_or_else(|| kind.actor_key(), |row| row.name.to_owned());
+                *player.units.entry(name).or_default() += count;
             }
         }
-        for rule in aoe_simulation::BUILDING_RULES {
-            let count = player.building_counts[rule.kind as usize];
+        for kind in BuildingKind::CODES {
+            let count = player.building_counts.0[kind as usize];
             if count > 0 {
-                player.buildings.insert(format!("{:?}", rule.kind), count);
+                let name = catalogue
+                    .building(kind)
+                    .map_or_else(|| kind.actor_key(), |row| row.name.to_owned());
+                *player.buildings.entry(name).or_default() += count;
             }
         }
         player.status = if player.population == 0 && player.buildings.is_empty() {
@@ -323,7 +323,7 @@ pub(super) fn player_state(
     for unit in units {
         if total >= offset && entities.len() < limit {
             entities.push(
-                json!({"id":unit.id.0,"category":"unit","kind":format!("{:?}",unit.kind),
+                json!({"id":unit.id.0,"category":"unit","kind":unit.kind.actor_key(),
                 "position":position(unit.position),"task":format!("{:?}",unit.task)}),
             );
         }
@@ -331,8 +331,10 @@ pub(super) fn player_state(
     }
     for building in buildings {
         if total >= offset && entities.len() < limit {
-            entities.push(json!({"id":building.id.0,"category":"building","kind":format!("{:?}",building.kind),
-                "position":center(building.footprint),"task":format!("{:?}",building.state)}));
+            entities.push(
+                json!({"id":building.id.0,"category":"building","kind":building.kind.actor_key(),
+                "position":center(building.footprint),"task":format!("{:?}",building.state)}),
+            );
         }
         total += 1;
     }

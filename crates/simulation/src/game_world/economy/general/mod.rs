@@ -47,6 +47,7 @@ pub struct GeneralWork {
 pub(crate) struct Army {
     pub castle: Option<EntityId>,
     pub home: WorldPosition,
+    /// Cached queue heads for fast capacity and composition checks.
     pub pending: IdMap<UnitKind>,
     pub members: IdList,
     pub squads: Vec<squads::Squad>,
@@ -80,7 +81,7 @@ pub(crate) struct Manager {
     pub armies: crate::game_world::changes::Reports<Army>,
     pub controlled: crate::game_world::changes::Reports<EntityId>,
     // Only an empty building queue can be reserved. Its front is the recruit.
-    pub recruits: IdMap<(EntityId, UnitKind)>,
+    pub recruits: IdMap<EntityId>,
     /// Soldiers the player ordered directly, with the tick of that order.
     /// Creation censuses exclude them; ordinary General orders never readmit them.
     pub manual: IdMap<u64>,

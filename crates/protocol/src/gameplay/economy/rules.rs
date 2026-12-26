@@ -32,17 +32,12 @@ fn valid_research(player: &GameplayPlayerState) -> bool {
 }
 
 fn upkeep_bound(player: &GameplayPlayerState) -> u32 {
-    let mut remaining = player.population_used;
-    let mut bill = 0_u32;
-    for (kind, count) in UnitKind::ALL.into_iter().zip(player.unit_counts) {
-        remaining = remaining.saturating_sub(count);
-        bill = bill.saturating_add(count.saturating_mul(kind.food_upkeep_weight()));
-    }
-    // Imported units count towards population but have no wire census slots.
-    let imported = UnitKind::ImportedLand000
-        .food_upkeep_weight()
-        .max(UnitKind::ImportedNaval000.food_upkeep_weight());
-    bill.saturating_add(remaining.saturating_mul(imported))
+    UnitKind::CODES
+        .iter()
+        .zip(&player.unit_counts)
+        .fold(0_u32, |bill, (kind, &count)| {
+            bill.saturating_add(count.saturating_mul(kind.food_upkeep_weight()))
+        })
 }
 
 /// The first rule `player` breaks.
@@ -100,8 +95,7 @@ fn rally_rule(building: &GameplayBuildingState) -> Option<&'static str> {
 
 /// Whether `building` may train `unit`.
 fn trains(building: BuildingKind, unit: UnitKind) -> bool {
-    let queue: &[UnitKind] = aoe_core::unit_roster!(queue building);
-    unit.is_imported() || queue.contains(&unit)
+    building.may_train(unit)
 }
 
 /// The first rule `building` breaks.
@@ -141,15 +135,15 @@ pub(crate) fn building_rule(building: &GameplayBuildingState) -> Option<&'static
         // A gate in a wall line of constant x (a vertical gate, laid by the
         // Vassal's walls) is the same 4x1 footprint transposed.
         let (w, h) = (building.footprint.width(), building.footprint.height());
-        let (side, depth) = (building.kind.side(), building.kind.depth());
         building.bridge_span.is_none()
-            && if building.kind.is_imported() {
-                (1..=8).contains(&w) && (1..=8).contains(&h)
-            } else {
+            && if let Some(side) = building.kind.fixed_side() {
+                let depth = building.kind.depth();
                 // DAT 199 is a one-tile trap.
                 (w == side && h == depth)
                     || (building.kind == BuildingKind::FishTrap && (w, h) == (1, 1))
                     || (building.kind.is_gate() && w == depth && h == side)
+            } else {
+                (1..=8).contains(&w) && (1..=8).contains(&h)
             }
     };
     if !footprint_ok {
@@ -231,12 +225,7 @@ pub(crate) fn unit_rule(unit: &UnitState) -> Option<&'static str> {
     let alive = unit.hp > 0;
     // Seat-defined land classes are checked by the simulation when it
     // promotes a soldier. The wire has no seat catalogue.
-    if unit.sergeant
-        && (unit.kind.is_naval()
-            || !unit.kind.is_imported()
-                && crate::SquadKind::for_class(unit.kind.class(unit.kind.default_class()))
-                    .is_none())
-    {
+    if unit.sergeant && !unit.kind.may_lead_squad() {
         return Some("unit.sergeant");
     }
     if unit

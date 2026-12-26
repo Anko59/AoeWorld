@@ -2,7 +2,7 @@ use super::{
     Age, BuildingKind, CivilisationRules, GameWorld, NativeUnitEffect, NativeUnitStat, PlayerId,
     Stockpile, Tech, UnitCombat, UnitKind, imported,
 };
-use aoe_core::{DiplomaticStance, EntityId};
+use aoe_core::DiplomaticStance;
 use aoe_map::ResourceKind;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -151,21 +151,6 @@ impl CivilisationRules {
         }
     }
 
-    pub fn stock_blast_targets(&self, tech: Tech) -> impl Iterator<Item = UnitKind> + '_ {
-        self.bonuses
-            .stock_unit_effects
-            .iter()
-            .filter_map(move |(&kind, effects)| {
-                (self.unit_available(kind)
-                    && effects.iter().any(|effect| {
-                        effect.tech == tech
-                            && (effect.stat.changes_blast()
-                                || effect.stat == NativeUnitStat::Accuracy)
-                    }))
-                .then_some(kind)
-            })
-    }
-
     /// Native work rate with this civilisation's own bonuses, in parts per 10,000.
     pub fn own_gather_multiplier(&self, source: GatherSource) -> u32 {
         let index = source.index();
@@ -178,24 +163,14 @@ impl CivilisationRules {
     /// Public baseline with passive age effects. Researched combat upgrades
     /// other than the age transitions are supplied separately by the player.
     pub fn passive_combat(&self, kind: UnitKind, age_techs: u128) -> UnitCombat {
-        let base = self
-            .unit(kind)
-            .copied()
-            .unwrap_or(*crate::unit_combat(kind));
-        let effects = self.imported_unit(kind).map_or_else(
+        super::Catalogue(Some(self)).unit(kind).map_or_else(
             || {
-                self.bonuses
-                    .stock_unit_effects
-                    .get(&kind)
-                    .map_or(&[][..], Vec::as_slice)
+                self.unit(kind)
+                    .copied()
+                    .unwrap_or_else(|| *crate::unit_combat(kind))
             },
-            |unit| unit.stat_effects.as_slice(),
-        );
-        if kind.is_imported() {
-            imported::effects::project(base, effects, age_techs)
-        } else {
-            imported::effects::project_stock(base, effects, age_techs)
-        }
+            |entry| entry.combat_at(age_techs),
+        )
     }
 }
 
@@ -298,61 +273,6 @@ impl GameWorld {
             return base;
         }
         imported::effects::line_of_sight(base, effects, researched)
-    }
-
-    /// Refresh existing units when research changes their maximum health or sight.
-    pub(crate) fn refresh_stock_unit_effects(
-        &mut self,
-        player: PlayerId,
-        tech: Tech,
-        changed: &mut Vec<EntityId>,
-    ) {
-        let Some(profile) = self.civilisation_rules(player) else {
-            return;
-        };
-        let mut current = [0; crate::UNIT_COMBAT.len()];
-        let mut sight = [false; crate::UNIT_COMBAT.len()];
-        let mut affected = [false; crate::UNIT_COMBAT.len()];
-        for (&kind, effects) in &profile.bonuses.stock_unit_effects {
-            for effect in effects.iter().filter(|effect| effect.tech == tech) {
-                affected[kind as usize] = true;
-                match effect.stat {
-                    NativeUnitStat::HitPoints => {
-                        current[kind as usize] = self.unit_max_hit_points(player, kind)
-                    }
-                    NativeUnitStat::LineOfSight => sight[kind as usize] = true,
-                    _ => {}
-                }
-            }
-        }
-        let health_changed = current.iter().any(|&hp| hp != 0);
-        if !affected.contains(&true) {
-            return;
-        }
-        let apply = |unit: &mut crate::GameUnit| {
-            let maximum = current.get(unit.kind as usize).copied().unwrap_or_default();
-            if maximum != 0 && unit.hp != 0 && unit.max_hp != maximum {
-                super::set_unit_max_hp(unit, maximum);
-            }
-        };
-        let mut vision = Vec::new();
-        let touched = self.units.matching(player, |unit| {
-            unit.hp != 0 && affected.get(unit.kind as usize) == Some(&true)
-        });
-        for at in touched {
-            let unit = &mut self.units[at].state;
-            apply(unit);
-            if sight[unit.kind as usize] {
-                vision.push(unit.id);
-            }
-            changed.push(unit.id);
-        }
-        if health_changed {
-            self.refresh_sheltered_units(player, apply);
-        }
-        for id in vision {
-            self.update_unit_vision(id);
-        }
     }
 
     pub fn civilisation_id(&self, player: PlayerId) -> Option<u16> {

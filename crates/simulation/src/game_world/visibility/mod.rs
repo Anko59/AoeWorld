@@ -341,27 +341,12 @@ impl GameWorld {
             return None;
         }
         let researched = economy.map_or(0, |p| p.researched);
-        let los = match u.kind {
-            kind if kind.is_imported() => self.imported_unit_sight(u.player, kind, researched),
-            UnitKind::Scout if self.civilisation_rules(u.player).is_none() => {
-                if researched & super::Tech::CastleAge.bit() != 0 {
-                    8
-                } else if researched & super::Tech::FeudalAge.bit() != 0 {
-                    6
-                } else {
-                    4
-                }
-            }
-            kind => {
-                let base = super::combat::military::researched_los(
-                    kind,
-                    self.base_unit_stats(u.player, kind).los,
-                    economy.is_some_and(|p| p.age >= super::Age::Feudal),
-                    researched,
-                );
-                self.stock_unit_sight(u.player, kind, researched, base)
-            }
-        };
+        let los = self.researched_sight(
+            u.player,
+            u.kind,
+            economy.is_some_and(|p| p.age >= super::Age::Feudal),
+            researched,
+        );
         Some((
             u.player,
             u.position.tile_floor(),
