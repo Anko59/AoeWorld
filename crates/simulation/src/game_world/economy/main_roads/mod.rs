@@ -261,7 +261,7 @@ impl GameWorld {
             let mut asked = BTreeSet::new();
             let mut tiles = Vec::new();
             for tile in rects.iter().flat_map(|&rect| perimeter(rect)) {
-                if self.tile_passable(tile)
+                if self.cached_tile_passable(tile)
                     && let Some(ground) = self.land_ground(bucket, tile)
                     && asked.insert(ground)
                 {

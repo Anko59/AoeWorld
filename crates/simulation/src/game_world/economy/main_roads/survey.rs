@@ -240,10 +240,7 @@ impl Survey {
         if !w.towns_connect(self.player, town, &others) {
             self.closed.insert(source);
             self.apart.push(id);
-        } else if others
-            .iter()
-            .any(|other| w.vassal_paves(self.player, town.min, other.min))
-        {
+        } else if w.vassal_paves(self.player, town.min, &others) {
             // A Vassal is about to join both to his castle.
             self.closed.insert(source);
             self.blocked = true;

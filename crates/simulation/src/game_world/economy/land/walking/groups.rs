@@ -41,6 +41,18 @@ struct Group {
 }
 
 impl Groups {
+    /// Membership changes immediately at seating and removal, even
+    /// while a group's walking field is still waiting for its refresh.
+    pub(in super::super::super) fn holders(
+        &self,
+        player: PlayerId,
+    ) -> impl Iterator<Item = EntityId> + '_ {
+        self.0
+            .get(&Self::key(player))
+            .into_iter()
+            .flat_map(|group| group.sources.keys().copied())
+    }
+
     /// Every office of every group, in group and office order.
     pub(super) fn source_rects(&self) -> impl Iterator<Item = TileRect> + '_ {
         self.0
