@@ -133,7 +133,7 @@ are retained through the final stop check to avoid repeating that cold build.
 
 ## PR #750 review fixes F1–F3
 
-`tests/economy/vassal/replan.rs` covers a staffed foundation that stalls (F1),
+`tests/economy/vassal/replan.rs` covers a tower foundation under a foreign unit (F1),
 a raid from a new side (F2), and a refused building placement (F3), each while
 the road job is pending. All three failed against `b7aae95c0995` before the
 production fix. They now pass, including relocation of the refused foundation
