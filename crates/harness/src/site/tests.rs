@@ -227,7 +227,7 @@ fn the_build_writes_every_page_and_the_history_and_passes_its_own_guard() {
     }
     let index = fs::read_to_string(out.join("index.html")).unwrap();
     assert!(index.contains("<b>4,000</b> units at its end"), "{index}");
-    assert!(index.contains("pannonia, 179,432 units"), "{index}");
+    assert!(index.contains("pannonia, 179k units"), "{index}");
     assert!(out.join("data/stage_rows.jsonl").is_file());
     // An earlier output is replaced; anything else is never deleted.
     super::write(&site, &data, &out).unwrap();
