@@ -155,6 +155,7 @@ impl Resolution {
         generator: &MapChunkGenerator,
         end: TileCoord,
         cancelled: &dyn Fn() -> bool,
+        mut entered: impl FnMut(Component, usize),
     ) -> Result<Vec<TileCoord>> {
         let join = self.reverse.join.or(self.best_component);
         let mut path = Vec::new();
@@ -184,6 +185,7 @@ impl Resolution {
                     .first_tile(other)
                     .ok_or(EnvironmentPageError::Invalid)?;
                 via.push(grid::tile(to, at));
+                entered(pair[1], via.len());
                 continue;
             }
             let there = ground.component_graph(to)?;
@@ -197,10 +199,15 @@ impl Resolution {
                 })
                 .min_by_key(|p| (squared_distance(p.cross, end), p.tile, p.cross))
                 .ok_or(EnvironmentPageError::Invalid)?;
-            via.extend([p.tile, p.cross]);
+            // The previous entrance can also be the departure tile.
+            // Each crossing itself enters a different component.
+            if via.last() != Some(&p.tile) {
+                via.push(p.tile);
+            }
+            via.push(p.cross);
+            entered(pair[1], via.len());
         }
         // The final walk within the destination component is per order.
-        via.dedup();
         Ok(via)
     }
 

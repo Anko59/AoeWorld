@@ -6,41 +6,23 @@ use std::collections::BTreeMap;
 
 #[path = "corridor/lands.rs"]
 mod lands;
+#[path = "corridor/road.rs"]
+mod road;
 #[path = "corridor/tests.rs"]
 #[cfg(test)]
 mod tests;
 use lands::{Lands, Reach};
-
-#[derive(Clone, Debug)]
-struct Guide {
-    stamp: [u8; 32],
-    read: Arc<[(Key, [u8; 32])]>,
-    via: Arc<[TileCoord]>,
-    first: usize,
-    end: Option<TileCoord>,
-    partial: bool,
-}
+use road::{Guide, Road};
 
 #[derive(Debug)]
 enum Held {
     Guide(Guide),
     Work(Box<Work>),
-    /// On the next request after this tick, solve on that tick's ground.
-    Retry(u64),
-}
-
-impl Guide {
-    fn remaining(&self) -> &[TileCoord] {
-        &self.via[self.first..]
-    }
-
-    fn valid(&self, overlay: &ResourceOverlay) -> bool {
-        self.stamp == overlay.navigation_stamp()
-            || self
-                .read
-                .iter()
-                .all(|&(key, stamp)| overlay.navigation_key(key) == stamp)
-    }
+    /// Resume after this tick, with a new proof on the current ground.
+    Retry {
+        tick: u64,
+        slice: u32,
+    },
 }
 
 type Slot = Arc<Mutex<Option<Held>>>;
@@ -98,14 +80,8 @@ impl Corridors {
             return;
         };
         rest.sort_by(|a, b| {
-            (a.0, a.1, a.2.partial, a.2.remaining(), a.2.end, &a.2.read).cmp(&(
-                b.0,
-                b.1,
-                b.2.partial,
-                b.2.remaining(),
-                b.2.end,
-                &b.2.read,
-            ))
+            let order = (a.0, a.1).cmp(&(b.0, b.1));
+            order.then_with(|| a.2.compare(&b.2))
         });
         for (query, tick, guide) in rest.drain(..) {
             slots.entry(query).or_insert_with(|| {
@@ -113,37 +89,6 @@ impl Corridors {
                 (tick, Arc::new(Mutex::new(Some(Held::Guide(guide)))))
             });
         }
-    }
-
-    /// Keeps the rest of `guide` for the components it passes through.
-    fn hand_on(&self, ground: &Ground<'_>, query: Query, tick: u64, guide: &Guide) -> Result<()> {
-        if guide.partial || guide.end != Some(query.1) {
-            return Ok(());
-        }
-        let mut found = Vec::new();
-        // A road names where it comes into a component and where it leaves
-        // it: the rest begins behind the first of the two.
-        let mut inside = query.0;
-        for (at, &tile) in guide.via.iter().enumerate() {
-            let key = chunk_of(tile);
-            let label = ground.component_graph(key)?.label(grid::index(tile));
-            if label == 0 || (key, label) == inside {
-                continue;
-            }
-            inside = (key, label);
-            found.push((
-                ((key, label), query.1, query.2),
-                tick,
-                Guide {
-                    first: at + 1,
-                    ..guide.clone()
-                },
-            ));
-        }
-        if let Ok(mut rest) = self.tails.lock() {
-            rest.extend(found);
-        }
-        Ok(())
     }
 
     fn slot(&self, query: Query, tick: u64) -> Result<Slot> {
@@ -228,25 +173,33 @@ impl PortalAnswers {
             let mut cached = slot.lock().map_err(|_| EnvironmentPageError::Unavailable)?;
             let known = matches!(&*cached, Some(Held::Guide(g)) if g.valid(overlay));
             if !known {
-                let retry = matches!(&*cached, Some(Held::Retry(_)));
-                if matches!(&*cached, Some(Held::Retry(last)) if *last == tick) {
+                if matches!(&*cached, Some(Held::Retry { tick: last, .. }) if *last == tick) {
                     return Ok(None);
                 }
                 let mut work = match cached.take() {
                     // A synchronous probe has no later tick on which to
                     // retry a frontier built before a terrain edit.
                     Some(Held::Work(work)) if tick != 0 => work,
-                    _ => {
+                    old => {
                         let origin = representative(&chunk, key, label)?;
-                        Box::new(Work::new(
+                        let mut work = Box::new(Work::new(
                             generator,
                             overlay,
                             origin,
                             destination,
                             cancelled,
-                        )?)
+                        )?);
+                        if let Some(Held::Retry { slice, .. }) = old {
+                            work.retry_slice = slice;
+                        }
+                        work
                     }
                 };
+                let allowance = work.retry_slice.max(SLICE);
+                // The first retry costs no more than the first attempt.
+                // Only repeated invalidations of a finished proof earn a
+                // larger slice, so continuous edits cannot starve a march.
+                let next_slice = work.retry_slice.saturating_mul(2).max(SLICE);
                 let found = if look == Look::Scout {
                     Some(work.scout(generator, 48 * grid::CELLS as u32, cancelled)?)
                 } else {
@@ -255,9 +208,8 @@ impl PortalAnswers {
                     work.tick = tick;
                     let found = if waits {
                         None
-                    } else if retry || tick == 0 {
-                        // Do not let repeated edits starve a long detour or a
-                        // negative proof. This overlay stands until we finish.
+                    } else if tick == 0 {
+                        // A synchronous probe has no later tick.
                         loop {
                             if let Some(guide) =
                                 work.advance(generator, u32::MAX, look, cancelled)?
@@ -266,7 +218,7 @@ impl PortalAnswers {
                             }
                         }
                     } else {
-                        work.advance(generator, SLICE, look, cancelled)?
+                        work.advance(generator, allowance, look, cancelled)?
                     };
                     if found.is_none() {
                         *cached = Some(Held::Work(work));
@@ -278,7 +230,7 @@ impl PortalAnswers {
                     None => !known,
                     // No way inside one land: it has split, if this proof
                     // is about today's ground.
-                    Some(guide) => {
+                    Some(Road { guide, .. }) => {
                         !guide.partial
                             && guide.end != Some(destination)
                             && (!known || guide.valid(overlay))
@@ -290,19 +242,21 @@ impl PortalAnswers {
                     let start = representative(&chunk, key, label)?;
                     self.corridors.lands.walk_from(start, tick, known);
                 }
-                let Some(guide) = found else {
+                let Some(road) = found else {
                     return Ok(None);
                 };
                 // A proof can span an edit. Restart only if the answer
                 // depends on changed ground. Defer the retry so every
                 // worker using this overlay sees the same pending result.
-                if !guide.valid(overlay) {
-                    *cached = Some(Held::Retry(tick));
+                if !road.guide.valid(overlay) {
+                    *cached = Some(Held::Retry {
+                        tick,
+                        slice: next_slice,
+                    });
                     return Ok(None);
                 }
-                self.corridors
-                    .hand_on(&ground, ((key, label), destination, look), tick, &guide)?;
-                *cached = Some(Held::Guide(guide));
+                self.corridors.hand_on(destination, look, tick, &road);
+                *cached = Some(Held::Guide(road.guide));
             }
             let Some(Held::Guide(guide)) = &mut *cached else {
                 return Err(EnvironmentPageError::Unavailable);
@@ -339,6 +293,8 @@ struct Work {
     goal: TileCoord,
     checkpoint: usize,
     left: u32,
+    /// Zero on the initial attempt.
+    retry_slice: u32,
     /// The last tick it was carried on: once a tick, by whoever asks first,
     /// so every asker of that tick gets the same answer.
     tick: u64,
@@ -374,6 +330,7 @@ impl Work {
             goal,
             checkpoint: 0,
             left: checkpoint(0),
+            retry_slice: 0,
             tick: 0,
         })
     }
@@ -385,7 +342,7 @@ impl Work {
         mut slice: u32,
         look: Look,
         cancelled: &dyn Fn() -> bool,
-    ) -> Result<Option<Guide>> {
+    ) -> Result<Option<Road>> {
         loop {
             let granted = self.left.min(slice);
             let mut budget = granted;
@@ -423,7 +380,7 @@ impl Work {
         generator: &MapChunkGenerator,
         mut allowance: u32,
         cancelled: &dyn Fn() -> bool,
-    ) -> Result<Guide> {
+    ) -> Result<Road> {
         match self
             .proof
             .poll(generator, &mut allowance, None, cancelled)?
@@ -441,41 +398,5 @@ impl Work {
                 self.guide(generator, front, true, cancelled)
             }
         }
-    }
-
-    fn guide(
-        &self,
-        generator: &MapChunkGenerator,
-        end: Option<TileCoord>,
-        partial: bool,
-        cancelled: &dyn Fn() -> bool,
-    ) -> Result<Guide> {
-        let proof = &self.proof;
-        let via = match end {
-            Some(tile) => proof.entrances(generator, tile, cancelled)?,
-            None => Vec::new(),
-        };
-        // A road is good while the chunks it crosses stand. Ground that opened
-        // elsewhere may offer a shorter one: the next march finds it.
-        let crossed: std::collections::BTreeSet<Key> = via
-            .iter()
-            .chain(&end)
-            .chain([&self.origin])
-            .map(|&at| chunk_of(at))
-            .collect();
-        // For a nearest reachable endpoint we also need the negative
-        // proof. An edit off the path can reopen the actual destination.
-        let road = end == Some(self.goal) && !partial;
-        Ok(Guide {
-            stamp: proof.overlay().navigation_stamp(),
-            read: proof
-                .witnesses()
-                .filter(|(key, _)| !road || crossed.contains(key))
-                .collect(),
-            via: via.into(),
-            first: 0,
-            end,
-            partial,
-        })
     }
 }

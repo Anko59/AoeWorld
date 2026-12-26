@@ -83,7 +83,8 @@ fn a_scout_without_enough_ground_never_claims_a_blocked_goal() {
     let prefix = Work::new(&terrain, &overlay, from, goal, &|| false)
         .unwrap()
         .scout(&terrain, 1, &|| false)
-        .unwrap();
+        .unwrap()
+        .guide;
     assert!(prefix.partial);
     assert!(prefix.end.is_none());
     assert!(prefix.via.is_empty());
@@ -117,7 +118,8 @@ fn the_forward_tree_can_guide_an_actual_leg_before_the_goal_is_proved() {
     let prefix = Work::new(&terrain, &overlay, from, goal, &|| false)
         .unwrap()
         .scout(&terrain, 8 * grid::CELLS as u32, &|| false)
-        .unwrap();
+        .unwrap()
+        .guide;
     assert!(prefix.partial);
     let at = prefix.end.unwrap();
     assert!(at.x >= 32 && at.x < 256);
@@ -126,7 +128,8 @@ fn the_forward_tree_can_guide_an_actual_leg_before_the_goal_is_proved() {
     let full = Work::new(&terrain, &overlay, from, goal, &|| false)
         .unwrap()
         .scout(&terrain, u32::MAX, &|| false)
-        .unwrap();
+        .unwrap()
+        .guide;
     assert_eq!(full.end, Some(goal));
     assert!(!full.partial);
     assert!(full.via.contains(&TileCoord::new(256, 64)));
@@ -257,7 +260,7 @@ fn a_scout_does_not_send_a_column_into_the_strip_behind_a_chunk_seam() {
     );
     let tile = work.proof.advance_front().expect("the next chunk is open");
     assert_eq!(tile.x, 33);
-    let prefix = work.scout(&terrain, 0, &|| false).unwrap();
+    let prefix = work.scout(&terrain, 0, &|| false).unwrap().guide;
     assert!(prefix.partial);
     assert_eq!(prefix.end, None);
     assert!(prefix.via.is_empty());
@@ -334,4 +337,84 @@ fn a_march_past_a_dead_end_waits_for_the_whole_road() {
     assert!(!partial);
     assert!(road.contains(&TileCoord::new(1_024, 1_900)));
     assert_eq!(road.last(), Some(&goal));
+}
+
+#[test]
+fn the_shared_road_to_the_shore_notices_a_gate_opening_far_from_it() {
+    let terrain = flat_terrain_with_water_wall(256, -1, 0);
+    let mut overlay = ResourceOverlay::default();
+    let gate = TileRect::from_xywh(160, 192, 1, 1);
+    for part in [
+        TileRect::from_xywh(160, 0, 1, 192),
+        gate,
+        TileRect::from_xywh(160, 193, 1, 63),
+    ] {
+        overlay.add_footprint(part).unwrap();
+    }
+    let answers = PortalAnswers::default();
+    let goal = TileCoord::new(208, 16);
+    let from = TileCoord::new(4, 17);
+    let ask = |map: &ResourceOverlay, at, tick| {
+        answers
+            .corridor(&terrain, map, at, goal, (tick, Look::Whole), &|| false)
+            .unwrap()
+            .unwrap()
+    };
+    let (path, partial) = ask(&overlay, from, 1);
+    assert!(!partial);
+    assert_eq!(path.last(), Some(&TileCoord::new(159, 16)));
+    let at = path.iter().position(|&tile| chunk_of(tile).0 == 1).unwrap();
+    answers.corridors.expire(0);
+    let count = answers.corridors.slots.lock().unwrap().len();
+    assert!(count > 1, "the nearest shore was shared");
+    overlay
+        .add_footprint(TileRect::from_xywh(234, 237, 1, 1))
+        .unwrap();
+    let (tail, partial) = ask(&overlay, path[at], 2);
+    assert!(!partial);
+    assert_eq!(tail, path[at + 1..]);
+    assert_eq!(answers.corridors.slots.lock().unwrap().len(), count);
+    overlay.remove_footprint(gate);
+    let (open, partial) = ask(&overlay, path[at], 3);
+    assert!(!partial);
+    assert_eq!(open.last(), Some(&goal));
+    assert!(open.contains(&gate.min));
+}
+
+#[test]
+fn a_long_proof_after_an_edit_still_runs_in_slices() {
+    // At least 17 by 32 chunks must be ruled out. No prepared land to
+    // short-circuit the second search.
+    let terrain = flat_terrain_with_water_wall(1024, -1, 0);
+    let mut overlay = ResourceOverlay::default();
+    overlay
+        .add_footprint(TileRect::from_xywh(543, 0, 1, 1024))
+        .unwrap();
+    let answers = PortalAnswers::default();
+    let from = TileCoord::new(528, 16);
+    let goal = TileCoord::new(912, 16);
+    let ask = |map: &ResourceOverlay, tick| {
+        answers
+            .corridor(&terrain, map, from, goal, (tick, Look::Whole), &|| false)
+            .unwrap()
+    };
+    assert!(ask(&overlay, 1).is_none());
+    overlay
+        .add_footprint(TileRect::from_xywh(10, 900, 1, 1))
+        .unwrap();
+    let retry = (2..=8)
+        .find(|&tick| {
+            assert!(ask(&overlay, tick).is_none());
+            let slots = answers.corridors.slots.lock().unwrap();
+            let held = slots.values().next().unwrap().1.lock().unwrap();
+            matches!(&*held, Some(Held::Retry { .. }))
+        })
+        .expect("an off-path edit invalidated the negative proof");
+    assert!(ask(&overlay, retry).is_none());
+    assert!(ask(&overlay, retry + 1).is_none());
+    let (path, partial) = (retry + 2..=retry + 8)
+        .find_map(|tick| ask(&overlay, tick))
+        .expect("the retry makes progress each tick");
+    assert!(!partial);
+    assert_eq!(path.last(), Some(&TileCoord::new(542, 16)));
 }
