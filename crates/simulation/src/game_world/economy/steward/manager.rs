@@ -322,7 +322,8 @@ impl GameWorld {
                 }
             }
             self.economy.stewards.relocated.extend(sent);
-            self.adjourn_town(id, true);
+            let audit = self.next_audit(id, budget.unfinished);
+            self.adjourn_town(id, audit);
             drop(span);
             let _span = self.steward_span("steward_publish");
             queued.insert(snapshot.player, snapshot.global_queued);

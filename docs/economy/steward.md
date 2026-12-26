@@ -67,6 +67,11 @@ food is short, or housing is full. The Steward builds Houses before population
 plus queued training fills the player's space, including when its workers are
 already busy.
 
+**Towns nobody watches.** With no player looking, an AI town's full visit comes
+every 25 to 35 seconds instead of every three. It comes after three seconds when
+the last one laid a foundation or ran out of orders for work that waits, and at
+once when a house or a drop-off is finished, because the next one waited for it.
+
 **Containment.** A Steward only gives a villager a job (resource, Farm, foundation,
 new building site, replacement target) when a walk exists that stays inside its
 own territory. Static ground (water, cliffs, bridges) of the territory is labelled
