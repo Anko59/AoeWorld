@@ -66,7 +66,9 @@ pub(crate) struct Units {
     /// Each player's slots keyed by unit id, so one player's technology visits
     /// only that player's units. Kept by `push` and `swap_remove`; a unit
     /// changes owner only by leaving the store and re-entering it.
-    owned: BTreeMap<PlayerId, IdMap<usize>>,
+    // IDs of different realms interleave. A world-sized page table per
+    // owner used to allocate a 2 KiB block for even one unit in 4096.
+    owned: BTreeMap<PlayerId, BTreeMap<EntityId, usize>>,
 }
 
 impl Deref for Units {

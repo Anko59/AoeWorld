@@ -12,7 +12,7 @@ impl GameWorld {
             .players
             .get(&player)
             .into_iter()
-            .flat_map(|v| v.remembered.values())
+            .flat_map(|v| v.remembered.values().map(Box::as_ref))
             .filter(move |b| b.player != player)
     }
     pub(crate) fn clip_land_span(
@@ -194,19 +194,26 @@ impl GameWorld {
             self.current_sighting(player, id)
                 .map(|b| (cell(b.footprint), b.player))
         };
-        let mut sites = live.or(known).map_or_else(Vec::new, |buildings| {
-            buildings.par_filter_map(|id, b| {
-                if b.player != player && b.is_unstarted() {
-                    return None;
-                }
-                let newer = (pending && dirty.contains(&id)).then(|| latest(id));
-                Some(
-                    newer
-                        .flatten()
-                        .unwrap_or_else(|| (cell(b.footprint), b.player)),
-                )
-            })
-        });
+        let project = |id, b: &crate::GameBuilding| {
+            if b.player != player && b.is_unstarted() {
+                return None;
+            }
+            let newer = (pending && dirty.contains(&id)).then(|| latest(id));
+            Some(
+                newer
+                    .flatten()
+                    .unwrap_or_else(|| (cell(b.footprint), b.player)),
+            )
+        };
+        let mut sites = if let Some(buildings) = live {
+            buildings.par_filter_map(project)
+        } else {
+            known
+                .into_iter()
+                .flatten()
+                .filter_map(|(&id, b)| project(id, b))
+                .collect()
+        };
         // A newly watched site may not yet have a row in memory.
         if pending {
             let unknown = dirty

@@ -2,7 +2,7 @@
 use crate::game_world::{IdList, IdMap, IdTree};
 use crate::{GameUnit, GameWorld, UnitKind};
 use aoe_core::{EntityId, PlayerId, WorldPosition};
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 mod decisions;
 mod fight;
 mod hash;
@@ -47,7 +47,7 @@ pub struct GeneralWork {
 pub(crate) struct Army {
     pub castle: Option<EntityId>,
     pub home: WorldPosition,
-    pub pending: IdMap<UnitKind>,
+    pub pending: BTreeMap<EntityId, UnitKind>,
     pub members: IdList,
     pub squads: Vec<squads::Squad>,
     /// Stable facing across intermediate legs toward the retained destination.
@@ -149,7 +149,7 @@ impl GameWorld {
             Army {
                 castle,
                 home,
-                pending: IdMap::new(),
+                pending: BTreeMap::new(),
                 members: IdList::new(),
                 squads: Vec::new(),
                 layout: None,

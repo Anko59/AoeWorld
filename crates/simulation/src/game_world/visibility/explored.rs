@@ -107,7 +107,7 @@ impl GameWorld {
                                 .get(&building.id)
                                 .is_some_and(|watched| watched.watchers.contains(&viewer)))
                 })
-                .map(BuildingRecord::from)
+                .map(|building| BuildingRecord::from(building.as_ref()))
                 .collect();
             (!buildings.is_empty()).then(|| BuildingMemoryRecord {
                 viewer,
@@ -126,7 +126,7 @@ impl GameWorld {
             for sighting in &record.buildings {
                 vision
                     .remembered
-                    .insert(sighting.id, sighting.last_sighting());
+                    .insert(sighting.id, Box::new(sighting.last_sighting()));
                 vision.changed.insert(sighting.id);
             }
             for id in &record.ghosts {

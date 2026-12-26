@@ -102,7 +102,7 @@ fn repeated_haunt_replaces_its_footprint_without_duplicate_or_stale_tile_entries
     let id = building.id;
     let old = building.footprint;
     let mut vision = PlayerVision::default();
-    vision.remembered.insert(id, building);
+    vision.remembered.insert(id, Box::new(building));
     for _ in 0..3 {
         vision.haunt(id, old);
     }
@@ -394,4 +394,29 @@ fn a_hole_cut_from_a_view_leaves_each_other_tile_once() {
             }
         }
     }
+}
+
+#[test]
+fn crowded_sight_keeps_exact_counts_across_the_byte_boundary() {
+    let mut vision = PlayerVision::default();
+    let a = TileCoord::new(31, 31);
+    let b = TileCoord::new(0, 0);
+    for n in 0..70_000 {
+        assert_eq!(vision.raise_visible(a), n == 0);
+        if n < 256 {
+            assert_eq!(vision.raise_visible(b), n == 0);
+        }
+    }
+    assert_eq!(vision.visible_tiles, 2);
+    for n in 1..=256 {
+        assert_eq!(vision.lower_visible(b), n == 256);
+    }
+    assert!(!vision.lower_visible(b));
+    assert_eq!(vision.visible_tiles, 1);
+    for n in 1..=70_000 {
+        assert_eq!(vision.state(a), super::TileVisibility::Visible);
+        assert_eq!(vision.lower_visible(a), n == 70_000);
+    }
+    assert_eq!(vision.visible_tiles, 0);
+    assert!(vision.visible.is_empty());
 }

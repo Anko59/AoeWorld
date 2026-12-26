@@ -117,7 +117,7 @@ impl Home {
 pub(crate) struct Manager {
     pub(crate) active: IdTree,
     /// Active domains per player with their centres; derived from `active`.
-    pub(super) by_player: BTreeMap<PlayerId, IdMap<WorldPosition>>,
+    pub(super) by_player: BTreeMap<PlayerId, BTreeMap<EntityId, WorldPosition>>,
     /// Every home per player, seated or not; derived from `steward_homes`.
     pub(super) homes: BTreeMap<PlayerId, IdList>,
     pub(crate) controlled: crate::game_world::changes::Reports<(EntityId, ResourceKind)>,

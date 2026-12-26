@@ -32,7 +32,7 @@ impl GameWorld {
             .players
             .get(&player)
             .into_iter()
-            .flat_map(|vision| vision.remembered.values().cloned())
+            .flat_map(|vision| vision.remembered.values().map(Box::as_ref).cloned())
             .collect();
         for &id in &self.vision.dirty_buildings {
             let Some(building) = self.current_sighting(player, id) else {
@@ -62,7 +62,12 @@ impl GameWorld {
 
     /// What `player` remembers of a building: its last observation.
     pub fn remembered_building(&self, player: PlayerId, id: EntityId) -> Option<&GameBuilding> {
-        self.vision.players.get(&player)?.remembered.get(&id)
+        self.vision
+            .players
+            .get(&player)?
+            .remembered
+            .get(&id)
+            .map(Box::as_ref)
     }
 
     /// `take_remembered_building_changes` for the players `take` accepts;
@@ -188,10 +193,19 @@ impl GameWorld {
                     .queues
                     .project(economy.construction.project(building));
                 // Only a differing snapshot is a change.
-                if vision.remembered.get(id) != Some(now.as_ref()) {
-                    vision.changed.insert(*id);
-                    vision.remembered.insert(*id, now.into_owned());
+                use std::collections::btree_map::Entry;
+                match vision.remembered.entry(*id) {
+                    Entry::Occupied(mut held) => {
+                        if held.get().as_ref() == now.as_ref() {
+                            continue;
+                        }
+                        **held.get_mut() = now.into_owned();
+                    }
+                    Entry::Vacant(slot) => {
+                        slot.insert(Box::new(now.into_owned()));
+                    }
                 }
+                vision.changed.insert(*id);
             }
         };
         // Each player writes only its own memory, so they go side by side.
@@ -223,7 +237,7 @@ impl GameWorld {
             for player in &watched.watchers {
                 if let Some(vision) = self.vision.players.get(player) {
                     assert_eq!(
-                        vision.remembered.get(id),
+                        vision.remembered.get(id).map(Box::as_ref),
                         Some(building.as_ref()),
                         "building {id:?} changed without building_mut (player {player:?})"
                     );

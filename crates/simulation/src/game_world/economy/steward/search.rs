@@ -1,10 +1,10 @@
 //! Incremental domain discovery. One block costs one ordinary search token.
 use super::super::gathering::{BLOCK_TILES, ResourceSearchWork};
 use super::{Errand, STEWARD_RULES, StewardWork, rules::Budget, snapshot::Snapshot};
-use crate::game_world::IdMap;
 use crate::{GameWorld, Terrain, TileVisibility};
 use aoe_core::{EntityId, WorldPosition};
 use aoe_map::{ObjectKind, ResourceKind, ResourceNode};
+use std::collections::BTreeMap;
 
 mod expedition;
 mod grove;
@@ -28,7 +28,7 @@ pub(super) struct Search {
     dropoff_after: [Option<EntityId>; 4],
     /// At most 100 worker contexts, including prospective idle jobs. A failed
     /// admission never consumes a managed slot; eviction protects managed jobs.
-    refused: IdMap<[Option<u64>; 4]>,
+    refused: BTreeMap<EntityId, [Option<u64>; 4]>,
 }
 
 impl Search {

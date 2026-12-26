@@ -1,7 +1,7 @@
 //! Per-player sight storage: exploration bitsets, dense visible counters and
 //! the strategic overview. No allocation or iteration depends on map area.
 use super::TileVisibility;
-use crate::game_world::{IdList, IdMap};
+use crate::game_world::IdList;
 use aoe_core::{EntityId, TileCoord, TileRect};
 use std::collections::{BTreeMap, HashMap, VecDeque};
 
@@ -20,14 +20,16 @@ pub(super) struct PlayerVision {
     // an ordered tree on every sight change and query.
     pub(super) visible: HashMap<(i32, i32), VisibleChunk, Tiles>,
     pub(super) visible_tiles: usize,
-    pub(super) remembered: IdMap<crate::GameBuilding>,
+    // A player's sightings are scattered across the whole ID space. Keep
+    // one record per sighting, with only pointers in spare tree slots.
+    pub(super) remembered: BTreeMap<EntityId, Box<crate::GameBuilding>>,
     /// Buildings whose entry in `remembered` was added, changed or dropped
     /// since a consumer last took the list. Never hashed.
     pub(super) changed: IdList,
     /// Remembered buildings that no longer exist, by footprint tile. Seeing
     /// any of those tiles again ends the memory. Derived; never hashed.
     pub(super) ghost_tiles: aoe_map::FastMap<TileCoord, Vec<EntityId>>,
-    pub(super) ghost_sites: IdMap<TileRect>,
+    pub(super) ghost_sites: BTreeMap<EntityId, TileRect>,
     pub(super) ghost_order: VecDeque<EntityId>,
     pub(super) tile_work: u64,
     pub(super) overview: Overview,
@@ -50,7 +52,10 @@ pub(super) struct PlayerVision {
 
 #[derive(Debug)]
 pub(super) struct VisibleChunk {
-    pub(super) counts: Box<[u32]>,
+    // Visibility reads only need to distinguish zero from nonzero. Even a
+    // stack of thousands keeps that test to one byte and one load.
+    pub(super) counts: Box<[u8; 1024]>,
+    excess: Option<Box<[u32; 1024]>>,
     occupied: usize,
 }
 
@@ -228,9 +233,14 @@ impl PlayerVision {
     pub(super) fn raise_visible(&mut self, tile: TileCoord) -> bool {
         let (chunk, index) = counter_index(tile);
         let counters = self.visible.entry(chunk).or_insert_with(|| VisibleChunk {
-            counts: vec![0; 1024].into_boxed_slice(),
+            counts: Box::new([0; 1024]),
+            excess: None,
             occupied: 0,
         });
+        if counters.counts[index] == u8::MAX {
+            counters.excess.get_or_insert_with(|| Box::new([0; 1024]))[index] += 1;
+            return false;
+        }
         counters.counts[index] += 1;
         let fresh = counters.counts[index] == 1;
         if fresh {
@@ -248,6 +258,13 @@ impl PlayerVision {
             return false;
         };
         if counters.counts[index] == 0 {
+            return false;
+        }
+        if counters.counts[index] == u8::MAX
+            && let Some(excess) = &mut counters.excess
+            && excess[index] != 0
+        {
+            excess[index] -= 1;
             return false;
         }
         counters.counts[index] -= 1;
