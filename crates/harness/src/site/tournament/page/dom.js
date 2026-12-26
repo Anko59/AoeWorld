@@ -52,7 +52,7 @@ export const dollars = (value) => {
   return value > 0 && value < 0.01 ? 'under $0.01' : `$${value.toFixed(2)}`;
 };
 export const times = (value) => `${value.toFixed(2)}×`;
-/** Work on the server against today's AI, whole and for each unit. */
+/** Work on the server against the game's old AI, whole and for each unit. */
 export const load = (ai) => {
   if (!known(ai.server_load)) return 'not measured yet';
   return `${times(ai.server_load)}${known(ai.server_load_per_unit) ? `, ${times(ai.server_load_per_unit)} per unit` : ''}`;

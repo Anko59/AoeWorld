@@ -122,7 +122,7 @@ export function profileView(data) {
         kin('Rewritten from', ai.parents, data),
         kin('Its descendants', children, data),
         facts(ai, place, data),
-        h('p', { class: 'note' }, `Originality: 0% plays like another AI, 100% has nothing in common with any. Tokens leave out the cached ones.${anyone(data.ais, 'server_load') ? ' Server load: the work its play causes on the server; 1 is today’s AI.' : ''}`),
+        h('p', { class: 'note' }, `Originality: 0% plays like another AI, 100% has nothing in common with any. Tokens leave out the cached ones.${anyone(data.ais, 'server_load') ? ` Server load: the work its play causes on the server; 1 is ${OLD_AI}.` : ''}`),
       ),
       ai.curve.length > 1
         ? section(

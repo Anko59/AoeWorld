@@ -1,4 +1,4 @@
-// The final of a round: its best AIs against today's AI from the very same
+// The final of a round: its best AIs against the game's old AI from the very same
 // starting places. The tournament settles who is stronger; this repeats it.
 import { OLD_AI, h, known, number, plural, seconds, section, table, when } from './dom.js';
 import { aiLink } from './shields.js';
