@@ -15,7 +15,7 @@ ARMY = {
     "siege": "Ram Mangonel Onager Scorpion Trebuchet Bombard SiegeTower Petard",
     "navy": "Galley War Fire Demolition Galleon Longboat Turtle Caravel Carrack",
     "faith": "Monk Missionary",
-    "unique": "Imported",  # a civilisation's own units
+    "unique": "NativeUnit",  # a civilisation's own units
 }
 # Finer: what a commander would tell apart. The first line that names a unit has it.
 LINES = {
@@ -23,7 +23,7 @@ LINES = {
     "guns": "HandCannoneer Slinger", "swords": "Militia ManAtArms LongSwordsman TwoHandedSwordsman Champion",
     "spears": "Spearman Pikeman Halberdier", "eagles": "Eagle", "light_horse": "ScoutCavalry LightCavalry Hussar",
     "knights": "Knight Cavalier Paladin", "camels": "Camel", "lancers": "Lancer", "rams": "Ram",
-    "engines": "Mangonel Onager Scorpion Trebuchet Bombard SiegeTower Petard", "ships": ARMY["navy"], "monks": ARMY["faith"], "own": "Imported",
+    "engines": "Mangonel Onager Scorpion Trebuchet Bombard SiegeTower Petard", "ships": ARMY["navy"], "monks": ARMY["faith"], "own": ARMY["unique"],
 }
 PARTS = ((0, 30), (30, 60), (60, 90))  # minutes, each looked at alone
 COUNTED = "Villager Farm TownCenter Castle Market Dock Monastery".split()

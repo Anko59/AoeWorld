@@ -181,3 +181,24 @@ fn a_closed_file_and_its_wounded_soldier_count_in_the_table_and_result() {
     assert!(power[0] > 0.);
     assert_eq!(power[0], power[1]);
 }
+
+#[test]
+fn the_summary_uses_command_keys_for_units_and_buildings() {
+    let mut world = GameWorld::new(WorldConfig::new(128, 128, Seed(13)).unwrap()).unwrap();
+    let player = PlayerId(0);
+    world
+        .place_town_center(player, TileCoord::new(20, 20))
+        .unwrap();
+    let at = WorldPosition::from_tile_center(TileCoord::new(64, 64)).unwrap();
+    let scout = world.spawn_kind(player, UnitKind::Scout, at).unwrap();
+    let slot = SlotInfo {
+        player,
+        primary_unit_id: scout,
+        human: true,
+        token: aoe_protocol::ResumeToken([0; 24]),
+    };
+    let summary = match_state(&world, &[slot], 10);
+    let seat = &summary["players"][0];
+    assert_eq!(seat["units"]["Scout"], 1);
+    assert_eq!(seat["buildings"]["TownCenter"], 1);
+}

@@ -29,10 +29,7 @@ pub(super) const RULES: [TechRules; 19] = [
         cost(150, 0, 65, 0),
         40,
         TechRequirement::Technology(Tech::ManAtArms),
-        TechEffect::UpgradeUnit {
-            from: crate::UnitKind::ManAtArms,
-            to: crate::UnitKind::LongSwordsman,
-        },
+        TechEffect::UpgradeUnits(&[(crate::UnitKind::ManAtArms, crate::UnitKind::LongSwordsman)]),
     ),
     castle(
         Tech::Pikeman,
@@ -40,10 +37,7 @@ pub(super) const RULES: [TechRules; 19] = [
         cost(160, 0, 90, 0),
         35,
         TechRequirement::None,
-        TechEffect::UpgradeUnit {
-            from: crate::UnitKind::Spearman,
-            to: crate::UnitKind::Pikeman,
-        },
+        TechEffect::UpgradeUnits(&[(crate::UnitKind::Spearman, crate::UnitKind::Pikeman)]),
     ),
     castle(
         Tech::Crossbowman,
@@ -51,10 +45,7 @@ pub(super) const RULES: [TechRules; 19] = [
         cost(175, 0, 100, 0),
         35,
         TechRequirement::None,
-        TechEffect::UpgradeUnit {
-            from: crate::UnitKind::Archer,
-            to: crate::UnitKind::Crossbowman,
-        },
+        TechEffect::UpgradeUnits(&[(crate::UnitKind::Archer, crate::UnitKind::Crossbowman)]),
     ),
     castle(
         Tech::EliteSkirmisher,
@@ -62,10 +53,10 @@ pub(super) const RULES: [TechRules; 19] = [
         cost(0, 230, 130, 0),
         50,
         TechRequirement::None,
-        TechEffect::UpgradeUnit {
-            from: crate::UnitKind::Skirmisher,
-            to: crate::UnitKind::EliteSkirmisher,
-        },
+        TechEffect::UpgradeUnits(&[(
+            crate::UnitKind::Skirmisher,
+            crate::UnitKind::EliteSkirmisher,
+        )]),
     ),
     castle(
         Tech::LightCavalry,
@@ -73,10 +64,7 @@ pub(super) const RULES: [TechRules; 19] = [
         cost(150, 0, 50, 0),
         45,
         TechRequirement::None,
-        TechEffect::UpgradeUnit {
-            from: crate::UnitKind::Scout,
-            to: crate::UnitKind::LightCavalry,
-        },
+        TechEffect::UpgradeUnits(&[(crate::UnitKind::Scout, crate::UnitKind::LightCavalry)]),
     ),
     castle(
         Tech::HandCart,

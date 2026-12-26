@@ -40,9 +40,7 @@ fn describe(rule: &TechRules) -> String {
     use TechEffect::*;
     match rule.effect {
         Rule(effect) => rule_effect(rule.tech, effect),
-        UpgradeMilitia => upgrade(UnitKind::Militia, UnitKind::ManAtArms),
-        UpgradeUnit { from, to } => upgrade(from, to),
-        UpgradeShips(pairs) => pairs
+        UpgradeUnits(pairs) => pairs
             .iter()
             .map(|&(from, to)| upgrade(from, to))
             .collect::<Vec<_>>()

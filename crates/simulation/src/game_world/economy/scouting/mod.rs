@@ -95,32 +95,14 @@ impl UnitKind {
             )
     }
     pub fn is_cavalry(self) -> bool {
-        matches!(
-            self,
-            Self::Scout
-                | Self::Knight
-                | Self::LightCavalry
-                | Self::Cavalier
-                | Self::Paladin
-                | Self::Hussar
-                | Self::CamelRider
-                | Self::HeavyCamelRider
-                | Self::CavalryArcher
-                | Self::HeavyCavalryArcher
-        )
+        matches!(self.default_class(), Some(12 | 36 | 47))
     }
 }
 
 impl GameWorld {
-    /// Whether `player`'s `kind` may explore automatically: built-in kinds by
-    /// their line, imported kinds by the DAT class of their own rules.
+    /// A mounted unit uses the same class after conversion.
     pub fn can_auto_scout(&self, player: PlayerId, kind: UnitKind) -> bool {
-        if kind.is_imported() {
-            self.imported_unit_stats(player, kind)
-                .is_some_and(|row| row.is_cavalry())
-        } else {
-            kind.can_auto_scout()
-        }
+        kind.can_auto_scout() || matches!(self.dat_class(player, kind), Some(12 | 36 | 47))
     }
 
     /// Toggle one living cavalry unit. Manual movement, combat and Stop cancel it.
