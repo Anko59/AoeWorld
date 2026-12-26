@@ -122,8 +122,7 @@ impl GameWorld {
             && d.pending.is_none()
             && !self.works_paused(d);
         let has_soldiers = !d.soldiers.is_empty();
-        work.deficits
-            .sort_unstable_by_key(|d| (d.site.after_bridge(), d.site.tier, d.index));
+        work.order_preview();
         let Some(d) = self.economy.vassals.domains.get_mut(&id) else {
             return;
         };

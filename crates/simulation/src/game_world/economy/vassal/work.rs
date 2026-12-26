@@ -1,5 +1,10 @@
 //! Foundation progress reported by the castle, independent of who builds it.
 use super::{plan::Site, *};
+
+#[cfg(test)]
+#[path = "../../tests/economy/vassal/planning/preview.rs"]
+mod tests;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct VassalJob {
     pub kind: BuildingKind,
@@ -45,6 +50,22 @@ pub(super) struct Workload {
     total: usize,
     fortifications: [[u16; 2]; 3],
     road_tiles_left: u16,
+}
+
+impl Workload {
+    /// Only the next job and the panel read this order. Construction
+    /// ranks every deficit independently, breaking ties by plan index.
+    pub(super) fn order_preview(&mut self) {
+        let order = |d: &Deficit| (d.site.after_bridge(), d.site.tier, d.index);
+        let visible = VassalJobs::default().recent.len();
+        let all = self.deficits.as_mut_slice();
+        let preview = if all.len() > visible {
+            all.select_nth_unstable_by_key(visible, order).0
+        } else {
+            all
+        };
+        preview.sort_unstable_by_key(order);
+    }
 }
 
 impl GameWorld {
