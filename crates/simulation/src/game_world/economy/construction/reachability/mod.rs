@@ -2,6 +2,8 @@
 
 use super::*;
 use crate::GameWorldError;
+use crate::game_world::movement_step::slots::squared;
+use aoe_core::WorldPosition;
 use aoe_map::LandBucket;
 
 const NEARBY_VILLAGER_TILES: i32 = 16;
@@ -113,126 +115,62 @@ impl GameWorld {
         Err(GameWorldError::Unreachable.into())
     }
 
-    /// The route reserves a tile centre, but a worker can arrive beside
-    /// that point. A bystander at the centre need not overlap the worker.
-    /// Keep the centre reserved for coordinated Vassal works.
-    pub(super) fn builder_contact_free(&self, index: usize, target: EntityId) -> bool {
-        let actor = &self.units[index];
-        let unit = &actor.state;
-        let free = self.arrival_position_free(index);
-        if free
-            && !self
-                .economy
-                .dispatch
-                .sites
-                .get(&target)
-                .is_some_and(Option::is_some)
-        {
-            return true;
-        }
-        (actor.order.is_none() || free) && !self.work_spot_busy(unit.position.tile_floor(), unit.id)
+    /// How many bodies of `kind` fit round `footprint`.
+    pub(super) fn site_room(&self, kind: UnitKind, footprint: TileRect) -> usize {
+        self.work_places(kind, footprint).inner.len()
     }
 
-    /// Is there a walkable contact beside `footprint` that no worker holds or
-    /// is walking to? A builder sent to a site without one would push at a
-    /// worker for as long as that worker builds.
-    pub(super) fn foundation_has_free_contact(
-        &self,
-        builder: EntityId,
-        footprint: TileRect,
-    ) -> bool {
-        perimeter(footprint)
-            .into_iter()
-            .any(|tile| self.tile_passable(tile) && !self.work_spot_busy(tile, builder))
+    /// Nobody stands at `at` or is on the way to it.
+    fn work_place_free(&self, id: EntityId, at: WorldPosition) -> bool {
+        !self.destination_point_reserved(at, id)
+            && self
+                .lookup
+                .get(&id)
+                .is_some_and(|&index| !self.position_occupied(index, at, true))
     }
 
-    /// A builder beside the site whose ordered contact, or the tile it stands
-    /// on, is held by another builder of the site takes the nearest free contact instead of pushing
-    /// at the worker. Managers and walkers on a contact never trigger this.
-    pub(super) fn shuffle_to_free_contact(
-        &mut self,
-        id: EntityId,
-        footprint: TileRect,
-        held: &std::collections::BTreeSet<TileCoord>,
-    ) {
+    /// Is there a place beside `footprint` that no body holds or is walking
+    /// to? A builder sent to a site without one would push at a worker for as
+    /// long as that worker builds.
+    pub(super) fn foundation_has_free_place(&self, builder: EntityId, footprint: TileRect) -> bool {
+        self.unit(builder).is_some_and(|unit| {
+            self.work_places(unit.kind, footprint)
+                .inner
+                .iter()
+                .any(|&at| self.work_place_free(builder, at))
+        })
+    }
+
+    /// A builder beside the site whose place somebody took meanwhile walks to
+    /// the nearest free one instead of pushing at the worker.
+    pub(super) fn shuffle_to_free_place(&mut self, id: EntityId, footprint: TileRect) {
         let Some(&index) = self.lookup.get(&id) else {
             return;
         };
-        let Some(order) = self.units[index].order else {
+        let stored = &self.units[index];
+        let Some(goal) = stored.order.map(|order| order.destination) else {
             return;
         };
-        // A Vassal's works reserve their own spots.
-        if self
-            .economy
-            .builders
-            .get(&id)
-            .and_then(|t| self.economy.dispatch.sites.get(&t.building))
-            .is_some_and(Option::is_some)
-        {
-            return;
-        }
-        let here = self.units[index].state.position.tile_floor();
-        let goal = order.destination.tile_floor();
-        let taken = |tile: TileCoord| held.contains(&tile) || self.economy.builders.holds(tile);
-        // A held contact is only a reason to move once the work approach is
-        // stalled (twice the wait for the friendly squeeze, as in
+        // A taken place is only a reason to move once the approach is stalled
+        // (twice the wait for the friendly squeeze, as in
         // `stalled_work_approach`); re-check every 16 blocked ticks so a
         // builder is never re-routed each tick.
         let step = self.config.reference_ticks_per_tick();
         let stalled = 2 * crate::game_world::movement_step::settling::PASS_AFTER_TICKS;
-        let stuck = (taken(here) || taken(goal))
-            && self.units[index].obstruction.is_some_and(|o| {
-                o.blocked >= stalled && o.blocked / 16 != o.blocked.saturating_sub(step) / 16
-            });
-        if !adjacent(footprint, here) || !stuck {
-            return;
-        }
-        // Only other builders of this site reserve a contact against it: an
-        // idle manager or walker on the tile is asked to step off.
-        let target = self.economy.builders.get(&id).map(|t| t.building);
-        let reserved: std::collections::BTreeSet<TileCoord> = self
-            .economy
-            .builders
-            .awake
-            .iter()
-            .filter(|other| **other != id)
-            .filter(|other| self.economy.builders.get(other).map(|t| t.building) == target)
-            .filter_map(|other| self.movement_order(*other))
-            .map(|order| order.destination.tile_floor())
-            .collect();
-        let mut free = perimeter(footprint)
-            .into_iter()
-            .filter(|tile| {
-                *tile != goal
-                    && !taken(*tile)
-                    && !reserved.contains(tile)
-                    && self.tile_passable(*tile)
-            })
-            .collect::<Vec<_>>();
-        free.sort_by_key(|tile| (distance_squared(here, *tile), tile.y, tile.x));
-        let player = self.units[index].state.player;
-        let Ok(bucket) = villager_bucket() else {
-            return;
-        };
-        let mut tried = 0;
-        for tile in free {
-            if !matches!(self.land_reachable(player, bucket, here, tile), Ok(true)) {
-                continue;
-            }
-            if let Ok(at) = position(tile)
-                && self.issue_commute(id, at).is_ok()
-            {
-                return;
-            }
-            tried += 1;
-            if tried == APPROACH_TILE_TRIES {
-                return;
-            }
+        let stuck = stored.obstruction.is_some_and(|o| {
+            o.blocked >= stalled && o.blocked / 16 != o.blocked.saturating_sub(step) / 16
+        });
+        if stuck
+            && adjacent(footprint, stored.state.position.tile_floor())
+            && !self.work_place_free(id, goal)
+            && self.foundation_has_free_place(id, footprint)
+        {
+            let _ = self.approach_building(id, footprint, 0);
         }
     }
 
-    /// Walk to a reachable contact beside `footprint`. Rotate the choices
-    /// when a previous attempt could not use its point.
+    /// Walk to a reachable place beside `footprint`, a free one first. Rotate
+    /// the choices when a previous attempt could not use its place.
     pub(super) fn approach_building(
         &mut self,
         id: EntityId,
@@ -242,41 +180,39 @@ impl GameWorld {
         let unit = self.unit(id).ok_or(GameWorldError::UnknownEntity)?;
         let origin = self.route_origin(unit.kind, unit.position).tile_floor();
         let ship = unit.kind == UnitKind::FishingShip;
-        let mut candidates = perimeter(footprint);
-        candidates.retain(|tile| {
-            if ship {
-                self.unit_tile_passable(UnitKind::FishingShip, *tile, &|| false)
-                    .unwrap_or(false)
-            } else {
-                self.tile_passable(*tile)
-            }
-        });
-        candidates.sort_by_key(|tile| {
-            (
-                self.work_spot_busy(*tile, id),
-                distance_squared(origin, *tile),
-                tile.y,
-                tile.x,
-            )
-        });
+        let mut places = self.work_places(unit.kind, footprint).inner.clone();
+        places.sort_unstable_by_key(|&at| (squared(unit.position, at), at.y, at.x));
+        let (mut candidates, taken): (Vec<_>, Vec<_>) = places
+            .into_iter()
+            .partition(|&at| self.work_place_free(id, at));
+        candidates.extend(taken);
         if !candidates.is_empty() {
             let by = skip % candidates.len();
             candidates.rotate_left(by);
         }
         let mut failure = GameWorldError::Unreachable;
-        // Unreachable contact points use no movement attempts.
+        // Unreachable tiles use no movement attempts, and are proved once.
         let bucket = villager_bucket()?;
+        let mut reached = std::collections::BTreeMap::new();
         let mut tried = 0;
-        for tile in candidates {
-            if !ship && !self.land_reachable(unit.player, bucket, origin, tile)? {
+        for at in candidates {
+            let tile = at.tile_floor();
+            let open = match reached.get(&tile) {
+                Some(&open) => open,
+                None => ship || self.land_reachable(unit.player, bucket, origin, tile)?,
+            };
+            reached.insert(tile, open);
+            if !open {
                 continue;
             }
             tried += 1;
-            match self.issue_commute(id, position(tile)?) {
+            match self.issue_commute(id, at) {
                 Ok(_) => return Ok(()),
                 Err(error @ GameWorldError::Environment(_)) => return Err(error),
                 Err(error) => failure = error,
             }
+            // Its neighbours on the tile would be refused the same way.
+            reached.insert(tile, false);
             if tried == APPROACH_TILE_TRIES {
                 break;
             }

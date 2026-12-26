@@ -10,8 +10,17 @@ pub(crate) fn squared(a: WorldPosition, b: WorldPosition) -> i64 {
 
 /// Equal steps around an expanded rectangle. The small corner stand-off is
 /// inside the villager's 0.1-tile work reach; ship work reach covers its bow.
-/// Even the largest building has fewer than 64 candidates.
+/// Attackers of a building use at most 16 a side.
 pub(crate) fn perimeter_positions(rect: TileRect, kind: UnitKind) -> Vec<WorldPosition> {
+    spaced_positions(rect, kind, 16)
+}
+
+/// Work places round a resource or a building: as many as bodies fit, however long the side.
+pub(crate) fn work_ring(rect: TileRect, kind: UnitKind) -> Vec<WorldPosition> {
+    spaced_positions(rect, kind, i32::MAX)
+}
+
+fn spaced_positions(rect: TileRect, kind: UnitKind, most: i32) -> Vec<WorldPosition> {
     let r = kind.collision_radius() + 8;
     let min = WorldPosition::new(rect.min.x * 1024 - r, rect.min.y * 1024 - r);
     let max = WorldPosition::new(rect.max.x * 1024 + r, rect.max.y * 1024 + r);
@@ -24,7 +33,7 @@ pub(crate) fn perimeter_positions(rect: TileRect, kind: UnitKind) -> Vec<WorldPo
         (WorldPosition::new(min.x, max.y), min),
     ] {
         let length = (to.x - from.x).abs().max((to.y - from.y).abs());
-        let count = (length / spacing).clamp(1, 16);
+        let count = (length / spacing).clamp(1, most);
         for n in 0..count {
             points.push(WorldPosition::new(
                 from.x + (to.x - from.x) * n / count,
@@ -41,13 +50,8 @@ pub(crate) fn footprint_distance_squared(at: WorldPosition, rect: TileRect) -> i
     squared(at, WorldPosition::new(x, y))
 }
 
-pub(crate) fn within_work_reach(
-    kind: UnitKind,
-    at: WorldPosition,
-    tile: aoe_core::TileCoord,
-) -> bool {
+pub(crate) fn within_work_reach(kind: UnitKind, at: WorldPosition, rect: TileRect) -> bool {
     let range = i64::from(kind.collision_radius() + if kind.is_naval() { 256 } else { 104 });
-    let rect = TileRect::from_xywh(tile.x, tile.y, 1, 1);
     !rect.contains(at.tile_floor()) && footprint_distance_squared(at, rect) <= range * range
 }
 
@@ -99,10 +103,13 @@ impl GameWorld {
             && self.body_position_clear(kind, at)
     }
 
+    /// Does `id` touch `rect`, a resource's tile or a building's footprint, with its tools?
+    pub(crate) fn at_work_place(&self, id: EntityId, rect: TileRect) -> bool {
+        self.unit(id)
+            .is_some_and(|unit| within_work_reach(unit.kind, unit.position, rect))
+    }
+
     pub(crate) fn at_work_position(&self, id: EntityId, tile: aoe_core::TileCoord) -> bool {
-        let Some(unit) = self.unit(id) else {
-            return false;
-        };
-        within_work_reach(unit.kind, unit.position, tile)
+        self.at_work_place(id, TileRect::from_xywh(tile.x, tile.y, 1, 1))
     }
 }

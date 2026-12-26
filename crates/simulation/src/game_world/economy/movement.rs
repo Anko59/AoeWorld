@@ -294,6 +294,22 @@ impl GameWorld {
         id: aoe_core::EntityId,
         at: aoe_core::WorldPosition,
     ) -> bool {
+        // Builders keep touching their site, as gatherers their resource.
+        if let Some(unit) = self.unit(id)
+            && matches!(
+                unit.task,
+                super::UnitTask::Building | super::UnitTask::Seeding
+            )
+            && let Some(job) = self.economy.builders.get(&id)
+            && let Some(site) = self.building(job.building)
+            && !crate::game_world::movement_step::slots::within_work_reach(
+                unit.kind,
+                at,
+                site.footprint,
+            )
+        {
+            return false;
+        }
         self.economy.gatherers.get(&id).is_none_or(|task| {
             if task.phase != super::GatherPhase::Gathering || task.farm.is_some() {
                 return true;
@@ -314,16 +330,8 @@ impl GameWorld {
     pub(crate) fn work_separation_clear(&self, id: aoe_core::EntityId, tile: TileCoord) -> bool {
         let unit = self.unit(id);
         if unit.is_some_and(|u| u.position.tile_floor() != tile)
-            && (self.economy.gatherers.contains_key(&id) || self.economy.builders.contains_key(&id))
+            && self.economy.gatherers.contains_key(&id)
             && self.work_spot_busy(tile, id)
-        {
-            return false;
-        }
-        if unit
-            .is_some_and(|u| matches!(u.task, super::UnitTask::Building | super::UnitTask::Seeding))
-            && let Some(job) = self.economy.builders.get(&id)
-            && let Some(building) = self.building(job.building)
-            && !super::placement::adjacent(building.footprint, tile)
         {
             return false;
         }

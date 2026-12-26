@@ -200,8 +200,11 @@ impl GameWorld {
             let limit = if budgeted {
                 self.automatic_builder_limit(&building)
             } else {
-                // Ordinary crews can work from corners too (see adjacent).
-                self.builder_slots(&building) + if works.is_some() { 0 } else { 4 }
+                // An ordinary crew is as large as its bodies fit round the site.
+                match works {
+                    Some(_) => self.builder_slots(&building),
+                    None => self.site_room(unit.kind, footprint),
+                }
             };
             // Its farmer sows a spent farm again and stays on it. No cost
             // stands on such a farm, and nobody gathers round it.
@@ -216,7 +219,7 @@ impl GameWorld {
                 || sown
                 || self.economy.builders.assigned_count(target) >= limit
                 || self.foreign_foundation_blocker(target)
-                || !self.foundation_has_free_contact(builder, footprint)
+                || !self.foundation_has_free_place(builder, footprint)
                 || steward.is_some_and(|id| {
                     let home = &self.economy.steward_homes[&id];
                     home.cuts_off(from, footprint) || (lent && !home.connects(from, footprint))

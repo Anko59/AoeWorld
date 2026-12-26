@@ -3,6 +3,8 @@
 use super::*;
 use aoe_core::{Seed, WorldConfig};
 
+mod places;
+
 #[test]
 fn paid_foundation_clears_friendly_bystanders_while_every_builder_is_busy() {
     let mut world = GameWorld::new(WorldConfig::new(64, 64, Seed(1)).unwrap()).unwrap();
@@ -256,11 +258,10 @@ fn a_finishing_builder_skips_a_foundation_whose_contacts_are_all_held() {
             false,
         )
         .unwrap();
-    // A worker stands on every contact tile of the nearer foundation.
-    for tile in perimeter(full_rect) {
-        world
-            .spawn_villager(player, position(tile).unwrap())
-            .unwrap();
+    // A worker stands on every place round the nearer foundation.
+    let places = world.work_places(UnitKind::Villager, full_rect);
+    for &at in &places.inner {
+        world.spawn_villager(player, at).unwrap();
     }
     let worker = world
         .spawn_villager(player, position(TileCoord::new(16, 18)).unwrap())
