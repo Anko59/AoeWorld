@@ -155,7 +155,7 @@ button.mc-link { cursor: pointer; }
   & > #selection-top #selection-tabs button { border: 0 !important; background: none !important; box-shadow: none; }
   & > #selection-top #selection-tabs button[aria-selected=true] { box-shadow: inset 0 -2px var(--board-colour); }
   & > #selection-top #selection-size:not(:hover, :focus-visible) { opacity: 0; }
-  & .mc-go, & .mc-up-go, & .mc-give { border: 1px solid #2a1c0e; background: var(--ui-plank-normal, #5a3f22) center / 100% 100% no-repeat; color: var(--cream, #f4e6c4); text-shadow: var(--carved, 0 1px 1px #000); }
+  & .mc-go, & .mc-up-go, & .mc-give { border: 1px solid #2a1c0e; background: var(--ui-plank-normal, none) center / 100% 100% no-repeat, #8c73504c; color: var(--cream, #f4e6c4); text-shadow: var(--carved, 0 1px 1px #000); }
   & #manager-card { position: absolute; inset: 0 0 10px; width: auto; max-height: none; grid-column: auto; grid-row: auto; overflow: hidden; display: block; }
   /* Health and record stay at the foot of the identity column; the card names the manager. */
   & > #selection-heading { display: block; position: absolute; z-index: 1; left: 22px; bottom: 22px; width: var(--identity); border: 0; padding: 0; }
@@ -233,7 +233,8 @@ button.mc-link { cursor: pointer; }
   #manager-card[data-menu] :is(.mc-role, .mc-name) { font-size: 11px; }
   #manager-card[data-menu] .mc-header { gap: 8px; }
   #manager-card[data-menu] .mc-order { gap: 4px; padding-right: 170px; }
-  #manager-card[data-menu] .mc-chip { display: none; }
+  /* The source of the order waits in Details; a warning or a held order still shows. */
+  #manager-card[data-menu] .mc-chip[data-held=false] { display: none; }
   #manager-card[data-menu] .mc-give { font-size: 10px; padding: 0 6px; }
   #manager-card[data-menu] .mc-under { gap: 3px; }
   #manager-card[data-menu] .mc-tile { padding: 1px 2px; font-size: 11px; }
@@ -242,6 +243,8 @@ button.mc-link { cursor: pointer; }
   #manager-card[data-menu] .mc-tile { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-content: center; justify-items: center; gap: 1px 2px; }
   #manager-card[data-menu] .mc-tile :is(.mc-pips, small) { grid-column: 1 / -1; }
   #manager-card[data-menu] .mc-tile small { font-size: 9px; }
+  /* A warning takes the line the hidden command line leaves free. */
+  #manager-card[data-menu][data-role=General] .mc-chip:not([data-held]) { display: block; position: absolute; top: 34px; left: calc(var(--identity, 258px) + 20px); }
   /* The command line repeats the superior at the foot; the report waits in Details. */
   #manager-card[data-menu][data-role=General] :is(.mc-report, .mc-chain) { display: none; }
   #manager-card[data-menu][data-role=General] .mc-count { margin-top: 6px; }
