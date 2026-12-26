@@ -10,6 +10,8 @@ const files = new URL(
   import.meta.url,
 );
 const site = "http://localhost:4173/";
+const CREDIT =
+  "Potential biome v0.2 by Tomislav Hengl (Zenodo 3526620), CC BY-SA 4.0";
 const types: Record<string, string> = {
   html: "text/html",
   js: "text/javascript",
@@ -215,6 +217,12 @@ test("the AI tournament page leaves out what nobody has and tells a final from t
   const player = film.locator("video");
   await expect(player).toHaveAttribute("poster", still);
   await expect(player).toHaveAttribute("preload", "none");
+  // The ground is made from open data: its makers stand under every film.
+  await expect(view.locator(".videos + .credit")).toContainText(CREDIT);
+  await expect(film.locator(".credit a", { hasText: "BY-SA" })).toHaveAttribute(
+    "href",
+    "https://creativecommons.org/licenses/by-sa/4.0/",
+  );
 });
 
 test("the AI tournament page explains the grading that holds and marks when it changed", async ({
@@ -337,6 +345,7 @@ for (const width of [375, 1440])
     const film = page.locator("#newest video");
     await expect(film).toHaveAttribute("src", results.videos[1]?.url ?? "");
     await expect(film).toHaveAttribute("poster", still);
+    await expect(page.locator("#newest .credit")).toContainText(CREDIT);
     expect(await faults(page)).toEqual([]);
     // Nothing of a film is loaded before somebody plays it.
     expect(asked.filter((url) => url.includes("/assets/film"))).toEqual([]);

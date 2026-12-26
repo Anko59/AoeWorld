@@ -6,7 +6,6 @@ use super::{PlayerVision, TileVisibility, Vision};
 use crate::GameWorld;
 use crate::game_world::IdMap;
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect};
-use std::collections::BTreeSet;
 
 /// The players currently seeing a live building. The owner is always one of
 /// them, so owned destruction is known immediately.
@@ -14,7 +13,65 @@ use std::collections::BTreeSet;
 pub(super) struct Watched {
     pub(super) owner: PlayerId,
     pub(super) footprint: TileRect,
-    pub(super) watchers: BTreeSet<PlayerId>,
+    pub(super) watchers: Watchers,
+}
+
+/// The owner always watches. Keep the usual single viewer in the record,
+/// and allocate a sorted slice only when another player sees the building.
+#[derive(Debug)]
+pub(super) enum Watchers {
+    One([PlayerId; 1]),
+    Several(Vec<PlayerId>),
+}
+
+impl Watchers {
+    pub(super) fn iter(&self) -> std::slice::Iter<'_, PlayerId> {
+        self.players().iter()
+    }
+
+    fn players(&self) -> &[PlayerId] {
+        match self {
+            Self::One(one) => one,
+            Self::Several(players) => players,
+        }
+    }
+
+    pub(super) fn contains(&self, player: &PlayerId) -> bool {
+        self.players().binary_search(player).is_ok()
+    }
+
+    pub(super) fn insert(&mut self, player: PlayerId) -> bool {
+        let Err(at) = self.players().binary_search(&player) else {
+            return false;
+        };
+        match self {
+            Self::One([owner]) => {
+                let mut pair = vec![*owner, *owner];
+                pair[at] = player;
+                *self = Self::Several(pair);
+            }
+            Self::Several(players) => players.insert(at, player),
+        }
+        true
+    }
+
+    pub(super) fn remove(&mut self, player: &PlayerId) {
+        if let Self::Several(players) = self
+            && let Ok(at) = players.binary_search(player)
+        {
+            players.remove(at);
+            if players.len() == 1 {
+                *self = Self::One([players[0]]);
+            }
+        }
+    }
+
+    pub(super) fn storage_bytes(&self) -> usize {
+        match self {
+            Self::One(_) => 0,
+            Self::Several(players) => crate::game_world::changes::memory::vector(players),
+        }
+    }
 }
 
 /// One building-watch event of a sight change. Applied to the shared index
@@ -88,10 +145,7 @@ impl Vision {
                 }
             }
             Watch::Loss { building, hidden } => {
-                if hidden
-                    && let Some(watched) = self.building_watchers.get_mut(&building)
-                    && watched.watchers.contains(&player)
-                {
+                if hidden && let Some(watched) = self.building_watchers.get_mut(&building) {
                     watched.watchers.remove(&player);
                 }
             }
@@ -224,7 +278,7 @@ impl GameWorld {
             return;
         }
         self.vision.players.entry(player).or_default();
-        let mut watchers = BTreeSet::from([player]);
+        let mut watchers = Watchers::One([player]);
         let mut asked = 0;
         if !private {
             // Counts with the question itself, so none is asked uncounted.

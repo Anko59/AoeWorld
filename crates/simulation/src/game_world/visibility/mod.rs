@@ -226,7 +226,7 @@ impl GameWorld {
         self.vision
             .players
             .get(&player)
-            .map_or_else(Vec::new, |v| v.overview.states().collect())
+            .map_or_else(Vec::new, |v| v.overview.states())
     }
 
     /// Whether `player`'s fog view of `rect` (tiles and overview) may differ

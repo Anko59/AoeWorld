@@ -48,9 +48,9 @@ export function exploreBorders(blocks, explored) {
 
 // `matrix` places the sample grid. The lines are placed before they are
 // stroked, so they are as wide in every direction.
-export function paintBorders(context, matrix, blocks, scale) {
+export function paintBorders(context, matrix, blocks, scale, part) {
   const lines = new Path2D();
-  for (const { path, box, shown } of blocks) if (shown && touches(matrix, box, context.canvas, 2 / scale)) lines.addPath(path, matrix);
+  for (const { path, box, shown } of blocks) if (shown && touches(matrix, box, context.canvas, 2 / scale, part)) lines.addPath(path, matrix);
   context.save();
   context.setTransform(1, 0, 0, 1, 0, 0);
   context.lineJoin = 'round';

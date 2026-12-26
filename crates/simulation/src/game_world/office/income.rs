@@ -68,3 +68,9 @@ impl Economy {
         }
     }
 }
+
+impl OfficeIncome {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        self.sites.storage_bytes() + crate::game_world::changes::memory::tree(&self.districts)
+    }
+}

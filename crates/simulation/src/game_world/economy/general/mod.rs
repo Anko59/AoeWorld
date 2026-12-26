@@ -2,7 +2,7 @@
 use crate::game_world::{IdList, IdMap, IdTree};
 use crate::{GameUnit, GameWorld, UnitKind};
 use aoe_core::{EntityId, PlayerId, WorldPosition};
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 mod decisions;
 mod fight;
 mod hash;
@@ -48,7 +48,7 @@ pub(crate) struct Army {
     pub castle: Option<EntityId>,
     pub home: WorldPosition,
     /// Cached queue heads for fast capacity and composition checks.
-    pub pending: IdMap<UnitKind>,
+    pub pending: BTreeMap<EntityId, UnitKind>,
     pub members: IdList,
     pub squads: Vec<squads::Squad>,
     /// Stable facing across intermediate legs toward the retained destination.
@@ -128,7 +128,7 @@ impl GameWorld {
             Army {
                 castle,
                 home,
-                pending: IdMap::new(),
+                pending: BTreeMap::new(),
                 members: IdList::new(),
                 squads: Vec::new(),
                 layout: None,
@@ -319,5 +319,15 @@ impl GameWorld {
         ));
         self.record_order_decisions(work.orders as u64);
         self.economy.generals.work = work;
+    }
+}
+
+impl Manager {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        self.armies.storage_bytes()
+            + self.controlled.storage_bytes()
+            + self.recruits.storage_bytes()
+            + self.manual.storage_bytes()
+            + self.appearance_changes.storage_bytes()
     }
 }

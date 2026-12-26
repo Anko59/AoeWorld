@@ -125,3 +125,22 @@ fn shared_selection_slots_stay_connected_and_queue_the_original_click() {
         );
     }
 }
+
+#[test]
+fn idle_storage_keeps_the_displaced_body_and_reuses_vacant_slots() {
+    let tile = TileCoord::new(1, 2);
+    let mut idle = IdleSpacing::default();
+    let first = EntityId(17);
+    let last = EntityId(70_000);
+    assert_eq!(idle.storage_bytes(), 0);
+    idle.insert(first, tile);
+    idle.insert(last, tile);
+    assert!(idle.storage_bytes() >= 70_001 * size_of::<u32>());
+    idle.remove(first, tile);
+    assert!(!idle.contains(first));
+    assert!(idle.contains(last));
+    idle.remove(last, tile);
+    assert!(!idle.contains(last));
+    idle.insert(last, tile);
+    assert!(idle.contains(last));
+}

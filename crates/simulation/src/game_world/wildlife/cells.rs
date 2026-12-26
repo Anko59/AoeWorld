@@ -1,8 +1,12 @@
 //! The 8-tile cells that mirror every unit, for the animals' and the
 //! fighters' looks at who stands near.
-use super::{Wildlife, cell, cell_of, unit_key};
+use super::{CELL_TILES, Wildlife, cell, cell_of, unit_key};
+use crate::game_world::formation::look_chunks;
 use crate::{GameUnit, GameWorld, UnitKind};
-use aoe_core::{EntityId, PlayerId, TileCoord, TileRect, WorldPosition};
+use aoe_core::{EntityId, PlayerId, SPATIAL_CHUNK_TILES, TileCoord, TileRect, WorldPosition};
+
+/// Cells along one side of a spatial chunk.
+const CHUNK_CELLS: i32 = SPATIAL_CHUNK_TILES / CELL_TILES;
 
 /// A live unit mirrored into the wildlife cell grid, so animals can find
 /// nearby units through point lookups instead of scanning the population.
@@ -53,7 +57,8 @@ impl CellUnits {
 
 impl GameWorld {
     /// Calls `f` with every living body of a player hostile to `viewer` on
-    /// the tiles of `area`, cell by cell, until it returns true.
+    /// the tiles of `area`, until it returns true. A chunk without a hostile
+    /// body is passed over on the chunk census, its cells unread.
     pub(in crate::game_world) fn enemy_bodies_in(
         &self,
         viewer: PlayerId,
@@ -67,22 +72,31 @@ impl GameWorld {
             cell_of(area.min),
             cell_of(TileCoord::new(area.max.x - 1, area.max.y - 1)),
         );
-        for y in first.1..=last.1 {
-            for x in first.0..=last.0 {
-                let Some(cell) = self.wildlife.unit_cells.get(&unit_key((x, y))) else {
-                    continue;
-                };
-                if cell.holds_only(viewer) {
-                    continue;
-                }
-                for u in &cell.units {
-                    if u.player != viewer
-                        && u.alive
-                        && area.contains(u.position.tile_floor())
-                        && self.is_enemy(viewer, u.player)
-                        && f(u)
-                    {
-                        return true;
+        // The cells of one chunk within the span, along one axis.
+        let within = |chunk: i32, first: i32, last: i32| {
+            first.max(chunk * CHUNK_CELLS)..=last.min((chunk + 1) * CHUNK_CELLS - 1)
+        };
+        for chunk in look_chunks(area, SPATIAL_CHUNK_TILES) {
+            if !self.enemies_present(&self.chunks.presence, chunk, viewer) {
+                continue;
+            }
+            for y in within(chunk.y, first.1, last.1) {
+                for x in within(chunk.x, first.0, last.0) {
+                    let Some(cell) = self.wildlife.unit_cells.get(&unit_key((x, y))) else {
+                        continue;
+                    };
+                    if cell.holds_only(viewer) {
+                        continue;
+                    }
+                    for u in &cell.units {
+                        if u.player != viewer
+                            && u.alive
+                            && area.contains(u.position.tile_floor())
+                            && self.is_enemy(viewer, u.player)
+                            && f(u)
+                        {
+                            return true;
+                        }
                     }
                 }
             }
@@ -234,3 +248,29 @@ impl GameWorld {
 
 #[cfg(test)]
 mod tests;
+
+impl Wildlife {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        use crate::game_world::IdList;
+        use crate::game_world::changes::memory::{hash, set, tree, vector};
+        self.animals.storage_bytes()
+            + self.recovery.storage_bytes()
+            + tree(&self.cells)
+            + self
+                .cells
+                .values()
+                .map(IdList::storage_bytes)
+                .sum::<usize>()
+            + self.engaged.storage_bytes()
+            + hash(&self.unit_cells)
+            + self
+                .unit_cells
+                .values()
+                .map(|cell| vector(&cell.units))
+                .sum::<usize>()
+            + self.hunts.storage_bytes()
+            + set(&self.due)
+            + self.carcass_patches.storage_bytes()
+            + self.wakes.storage_bytes()
+    }
+}

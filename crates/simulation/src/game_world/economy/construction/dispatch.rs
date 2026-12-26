@@ -325,3 +325,13 @@ impl GameWorld {
         (admitted, borrowed)
     }
 }
+
+impl ConstructionDispatch {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        self.sites.storage_bytes()
+            + self.lent.storage_bytes()
+            + self.hired.storage_bytes()
+            + self.loaned.storage_bytes()
+            + self.parked.storage_bytes()
+    }
+}

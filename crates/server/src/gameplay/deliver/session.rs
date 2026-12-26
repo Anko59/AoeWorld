@@ -61,6 +61,8 @@ pub(crate) struct Session {
     pub(crate) vision_revision: Option<u64>,
     /// The fog view the client holds; an unchanged rebuild is not resent.
     pub(crate) resident_fog: Option<aoe_protocol::FogState>,
+    /// Rust seats consume whole observations and need only the last send tick.
+    pub(in crate::gameplay) ai_fog_tick: Option<Tick>,
     /// Set when the building baseline can no longer be advanced by change
     /// lists alone (a new point of view, fog switched).
     pub(crate) rebuild_buildings: bool,
@@ -68,7 +70,7 @@ pub(crate) struct Session {
     /// Set for a seat on the headless driver: its order budget refills by game
     /// ticks (the last one it was refilled on), not by the wall clock.
     pub(crate) command_tick: Option<u64>,
-    pub(crate) resident_resources: Vec<aoe_protocol::ResourceAmount>,
+    pub(crate) resident_resources: Arc<Vec<aoe_protocol::ResourceAmount>>,
 }
 
 impl Session {
@@ -115,7 +117,7 @@ impl Session {
         self.vision_revision = None;
         self.resource_revision = None;
         self.resource_vision_revision = None;
-        self.resident_resources = Vec::new();
+        self.resident_resources = Arc::default();
         self.resident_land = None;
     }
 }

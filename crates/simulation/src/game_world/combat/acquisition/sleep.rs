@@ -13,6 +13,8 @@ use crate::{GameUnit, GameWorld};
 use aoe_core::{ChunkCoord, EntityId, PlayerId, TileRect};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
+mod storage;
+
 #[derive(Debug)]
 struct Sleep {
     /// The chunks of an exact proof; a roaming one is filed by its home.

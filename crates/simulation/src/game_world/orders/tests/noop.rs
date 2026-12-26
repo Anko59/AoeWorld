@@ -99,3 +99,24 @@ fn repeated_goal_orders_replay_with_one_and_four_workers() {
     };
     assert_eq!(run(1), run(4));
 }
+
+#[test]
+fn shared_order_locations_preserve_the_original_issuer_file_and_line() {
+    let mut w = world();
+    let id = w.spawn_unit(PlayerId(0), at(20, 20)).unwrap();
+    let goal = at(100, 20);
+    assert_eq!(w.retained_memory_bytes()["order_diagnostics"], 0);
+    w.issue_move(id, goal).unwrap();
+    w.with_order_issuer(OrderIssuer::Steward, |w| {
+        let first = line!() + 1;
+        w.demand_accepted(id, goal);
+        let second = line!() + 1;
+        w.demand_attempt(id, goal);
+        let source = format!("steward -> steward | {0}:{first} -> {0}:{second}", file!());
+        assert_eq!(w.order_redundancy_sources()[&source].near_reissues, 1);
+    });
+    assert!(w.retained_memory_bytes()["order_diagnostics"] > 0);
+    assert_eq!(w.last_order_tick(id), Some(w.tick().0));
+    w.forget_order_demand(id);
+    assert_eq!(w.last_order_tick(id), None);
+}

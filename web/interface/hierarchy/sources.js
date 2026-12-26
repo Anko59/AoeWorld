@@ -27,7 +27,7 @@ export function governorManager(data, label = '') {
     report: label ? { text: label } : null,
     under, go: first ? { building: first.id } : undefined,
     count: { n: seated.length, max: Math.max(data.capacity, seated.length), what: 'Stewards' },
-    give: 'governor-found-town', superior: { role: 'King', name: 'King', sub: 'you' },
+    give: 'governor-found-town', giveAtFoot: true, superior: { role: 'King', name: 'King', sub: 'you' },
   };
 }
 
@@ -55,6 +55,8 @@ export function generalManager(values) {
       { name: plural(squads, 'squad'), sub: plural(army, 'soldier') },
     ],
     under, go: { unit: id },
+    count: { n: squads, max: 10, what: `squads · ${plural(army, 'soldier')}` },
+    give: 'general-attack',
   };
 }
 

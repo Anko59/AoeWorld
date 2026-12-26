@@ -335,3 +335,14 @@ impl GameWorld {
         self.combat.records.live.contains_key(&(id, owner))
     }
 }
+
+impl CombatRecords {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        use crate::game_world::changes::memory::{hash, vector};
+        hash(&self.live)
+            + hash(&self.pending)
+            + hash(&self.summaries)
+            + self.tallies.storage_bytes()
+            + vector(&self.born)
+    }
+}
