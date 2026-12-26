@@ -171,7 +171,7 @@ def test_games_go_on_from_the_ends_of_others(judge, tmp_path):
     known = {kind: {"games": 9} for kind in pick.SETTINGS if kind != "ffa20-60-save"}
     chance = random.Random(1)
     assert pick.next_setting(judge.gains, known, set(pick.SETTINGS), chance, 1) == "ffa20-60-save", "each kind is played once before it is judged"
-    judge.setting = lambda number, big: ("ffa20", 60, games.ends("ffa20"))
+    judge.setting = lambda number, big: ("ffa20-60-save", games.ends("ffa20"))
     store.write(store.ROOT / "series.json", [])
     judge.basis[pick.BIGGEST]["games"] = pick.KNOWN
     spec = judge.next_game([])
@@ -186,3 +186,19 @@ def test_games_go_on_from_the_ends_of_others(judge, tmp_path):
     assert [s["arena"]["save"]["file"] for s in judge.open_series()] == ["s0001-01.end"]
     store.write(store.ENGINE / "engine.json", {"commit": "another engine"})
     assert judge.open_series() == [], "only the engine that wrote an end goes on from it: the series is over, nobody is blamed"
+
+
+def test_a_setting_with_more_room_has_its_own_maps_and_its_own_numbers(judge):
+    judge.weigh()
+    assert "ffa20-90-wide" not in {judge.setting(n, True)[0] for n in range(1, 40)}, "it has no maps yet"
+    judge.arenas["ffa20-wide"] = [{"name": "Wide Valley", "package": "x", "cut": [0, 0, 960, 960], "wide": True}]
+    judge.basis = {kind: {"games": 9} for kind in pick.SETTINGS if kind != "ffa20-90-wide"}
+    assert judge.setting(1, True) == ("ffa20-90-wide", judge.arenas["ffa20-wide"])
+    judge.setting = lambda number, big: ("ffa20-90-wide", judge.arenas["ffa20-wide"])
+    judge.weigh()
+    judge.basis[pick.BIGGEST]["games"] = pick.KNOWN
+    spec = judge.next_game([])
+    assert (spec["stage"], spec["minutes"], spec["arena"]["name"], len(spec["seats"])) == ("ffa20", 90, "Wide Valley", 20)
+    assert pick.setting({"stage": "ffa20", "planned": 90, "wide": True}) == "ffa20-90-wide"
+    assert pick.setting({"stage": "ffa20", "planned": 90, "wide": False}) == "ffa20-90"
+    assert [pick.pool(kind) for kind in ("ffa20-90-wide", "ffa50-60-save", "ffa20-90")] == ["ffa20-wide", "ffa50-save", "ffa20"]
