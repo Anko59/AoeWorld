@@ -41,6 +41,9 @@ nix = { version = "0.32", features = ["signal", "process", "fs", "time", "poll"]
 [target.'cfg(target_os = "linux")'.dependencies]
 perf-event2 = "=0.7.4"
 
+[target.'cfg(all(target_os = "linux", target_env = "gnu"))'.dependencies]
+malloc-info = "=0.1.3"
+
 [dev-dependencies]
 gungraun = { version = "=0.19.4", features = ["client_requests"] }
 tokio-tungstenite = "0.29"

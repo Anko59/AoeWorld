@@ -1,0 +1,137 @@
+//! The authenticated performance report can walk the retained world.
+//! Keep those walks and process measurements out of tick and health probes.
+use super::GameplayService;
+use std::collections::{BTreeMap, VecDeque};
+
+pub(crate) fn vector<T>(values: &Vec<T>) -> usize {
+    values.capacity() * size_of::<T>()
+}
+
+pub(crate) fn deque<T>(values: &VecDeque<T>) -> usize {
+    values.capacity() * size_of::<T>()
+}
+
+pub(crate) fn tree<K, V>(values: &BTreeMap<K, V>) -> usize {
+    values.len() * (size_of::<K>() + size_of::<V>())
+}
+
+pub(crate) fn fog(state: &aoe_protocol::FogState) -> usize {
+    vector(&state.tiles) + vector(&state.overview)
+}
+
+#[derive(Default, serde::Serialize)]
+struct Delivery {
+    sessions_bytes: usize,
+    baselines_bytes: usize,
+    pending_bytes: usize,
+    pending_commands: usize,
+    pending_acks: usize,
+    pending_minimaps: usize,
+    queued_messages: usize,
+    /// None while a broadcast holds the frame. Never clone the Arc here.
+    shared_frame_bytes: Option<usize>,
+}
+
+impl GameplayService {
+    async fn delivery_storage(&self) -> Delivery {
+        let mut usage = Delivery {
+            shared_frame_bytes: self
+                .fanout_probe
+                .with_last_frame(|frame| frame.storage_bytes()),
+            ..Default::default()
+        };
+        let sessions = self.sessions.lock().await;
+        usage.sessions_bytes = tree(&sessions);
+        for s in sessions.values() {
+            usage.baselines_bytes += vector(&s.resident.units)
+                + tree(&s.resident_players)
+                + tree(&s.resident_buildings)
+                + vector(&s.resident_animals)
+                + vector(&s.resident_projectiles)
+                + vector(&s.resident_resources)
+                + s.resident_fog.as_ref().map_or(0, fog);
+            usage.pending_bytes += deque(&s.pending_acks)
+                + deque(&s.acknowledgements)
+                + deque(&s.subscription_times)
+                + deque(&s.pending);
+            usage.pending_commands += s.pending.len();
+            usage.pending_acks += s.pending_acks.len();
+            usage.pending_minimaps += usize::from(s.pending_minimap.is_some());
+            usage.queued_messages += s.sender.max_capacity() - s.sender.capacity();
+        }
+        usage
+    }
+}
+
+#[derive(serde::Serialize)]
+pub(crate) struct AdminMemory {
+    #[serde(flatten)]
+    base: super::MemoryUsage,
+    simulation_bytes: BTreeMap<&'static str, usize>,
+    delivery: Delivery,
+    initial_terrain_bytes: usize,
+    terrain_cache_bytes: usize,
+    resource_journal_bytes: usize,
+    history_recent_bytes: usize,
+    ai_mirror_bytes: usize,
+    ai_terrain_bytes: usize,
+    ai_observations: usize,
+    ai_observation_bytes: usize,
+    /// Sum of the measured owners, excluding mapped snapshots. Includes
+    /// spare capacity and may exceed anonymous RSS on a sparse world.
+    accounted_heap_bytes: usize,
+    process: Option<super::process::Process>,
+}
+
+impl GameplayService {
+    pub(crate) async fn admin_memory(&self, terrain_cache_bytes: usize) -> AdminMemory {
+        let mut simulation_bytes = BTreeMap::new();
+        let base = self.sample_memory(Some(&mut simulation_bytes)).await;
+        let delivery = self.delivery_storage().await;
+        let initial_terrain_bytes = self.initial_terrain_bytes();
+        let resource_journal_bytes = self
+            .resource_journal
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .storage_bytes();
+        let history_recent_bytes = self.history.recent_bytes();
+        let (ai_mirror_bytes, ai_terrain_bytes) = self.ai_seats.mirror_storage();
+        let (ai_observations, ai_observation_bytes) = self.ai_seats.observation_storage();
+        let accounted_heap_bytes = simulation_bytes.values().sum::<usize>()
+            + delivery.sessions_bytes
+            + delivery.baselines_bytes
+            + delivery.pending_bytes
+            + delivery.shared_frame_bytes.unwrap_or_default()
+            + terrain_cache_bytes
+            + initial_terrain_bytes
+            + resource_journal_bytes
+            + history_recent_bytes
+            + ai_mirror_bytes
+            + ai_terrain_bytes
+            + ai_observation_bytes
+            + base.walk_cache.retained_bytes
+            + base.portal_cache.retained_bytes
+            + base.resource_cache.retained_bytes
+            + base.route_cache.retained_bytes;
+        // No world, session or terrain lock held across the allocator call.
+        let process = tokio::task::spawn_blocking(super::process::sample)
+            .await
+            .ok()
+            .flatten();
+        AdminMemory {
+            base,
+            simulation_bytes,
+            delivery,
+            initial_terrain_bytes,
+            terrain_cache_bytes,
+            resource_journal_bytes,
+            history_recent_bytes,
+            ai_observations,
+            ai_observation_bytes,
+            ai_mirror_bytes,
+            ai_terrain_bytes,
+            accounted_heap_bytes,
+            process,
+        }
+    }
+}

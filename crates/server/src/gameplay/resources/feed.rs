@@ -293,3 +293,9 @@ fn snapshot_frames(state: ResourceState) -> Vec<ResourceState> {
 #[path = "feed/tests.rs"]
 #[cfg(test)]
 mod tests;
+
+impl Journal {
+    pub(in crate::gameplay) fn storage_bytes(&self) -> usize {
+        crate::gameplay::probe::memory::deque(&self.changes)
+    }
+}

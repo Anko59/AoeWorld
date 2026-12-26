@@ -95,10 +95,11 @@ async fn perf(State(state): State<AppState>, headers: HeaderMap) -> Result<Json<
     report["clients"] = state.client_perf.lock().await.recent(service.world_id());
     report["rust_ai"] = service.rust_ai_perf();
     report["kingdom_history"] = service.history.diagnostics();
+    let terrain = state.terrain_cache.lock().await.usage();
     report["gameplay_memory"] =
-        serde_json::to_value(service.memory_usage().await).map_err(internal)?;
-    report["terrain_cache"] =
-        serde_json::to_value(state.terrain_cache.lock().await.usage()).map_err(internal)?;
+        serde_json::to_value(service.admin_memory(terrain.resident_bytes).await)
+            .map_err(internal)?;
+    report["terrain_cache"] = serde_json::to_value(terrain).map_err(internal)?;
     report["snapshot_store"] =
         serde_json::to_value(crate::map_store::navigation::snapshot_usage()).map_err(internal)?;
     Ok(Json(report))

@@ -37,23 +37,39 @@ pub(crate) struct AppliedOrder {
     pub order: String,
 }
 
+struct SeatStats {
+    counters: std::collections::BTreeMap<String, u64>,
+    mirror_bytes: usize,
+}
+
 /// Decisions made and the CPU they cost on the AI workers.
 #[derive(Default)]
 pub(super) struct Stats {
     decisions: AtomicU64,
     cpu_nanos: AtomicU64,
     /// Each seat's own counters (the Python AI's `board.stats`), by session.
-    seats:
-        std::sync::Mutex<std::collections::BTreeMap<u64, std::collections::BTreeMap<String, u64>>>,
+    seats: std::sync::Mutex<std::collections::BTreeMap<u64, SeatStats>>,
 }
 
 impl Stats {
     /// Keeps the latest counters of a seat's brain, for `/admin/perf`.
-    pub(super) fn counters(&self, session: u64, stats: &std::collections::BTreeMap<String, u64>) {
+    pub(super) fn counters(
+        &self,
+        session: u64,
+        stats: &std::collections::BTreeMap<String, u64>,
+        world: &aoe_sdk::World,
+    ) {
+        let mirror_bytes = world.mirror_storage_bytes();
         self.seats
             .lock()
             .unwrap_or_else(|error| error.into_inner())
-            .insert(session, stats.clone());
+            .insert(
+                session,
+                SeatStats {
+                    counters: stats.clone(),
+                    mirror_bytes,
+                },
+            );
     }
     pub(super) fn record(&self, cpu: std::time::Duration) {
         self.decisions.fetch_add(1, Ordering::Relaxed);
@@ -71,6 +87,8 @@ pub(crate) struct AiSeats {
     /// Keep the log when the headless driver requests it.
     record_orders: AtomicBool,
     stats: Arc<Stats>,
+    /// Weak so a retired worker pool releases its catalog immediately.
+    pub(crate) terrain_bytes: std::sync::Mutex<std::sync::Weak<std::sync::atomic::AtomicUsize>>,
     /// The latest observation built for each seat, by session, until the
     /// seat's next decision takes it.
     observations: std::sync::Mutex<std::collections::BTreeMap<u64, aoe_sdk::Observation>>,
@@ -129,6 +147,15 @@ impl AiSeats {
             .unwrap_or_else(|error| error.into_inner())
             .remove(&session);
         drop(self.take(session));
+        if let Some(stats) = self
+            .stats
+            .seats
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get_mut(&session)
+        {
+            stats.mirror_bytes = 0;
+        }
     }
 
     pub(crate) fn take(&self, session: u64) -> Option<aoe_sdk::Observation> {
@@ -160,7 +187,7 @@ impl AiSeats {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .values()
-            .filter_map(|stats| stats.get(COUNTER_ATTACKS_LAUNCHED))
+            .filter_map(|stats| stats.counters.get(COUNTER_ATTACKS_LAUNCHED))
             .sum()
     }
 }
@@ -208,7 +235,7 @@ impl GameplayService {
                 "join": no_wait,
                 "settle": no_wait,
             },
-            "seats": stats.seats.lock().unwrap_or_else(|error| error.into_inner()).values().collect::<Vec<_>>(),
+            "seats": stats.seats.lock().unwrap_or_else(|error| error.into_inner()).values().map(|s| &s.counters).collect::<Vec<_>>(),
         })
     }
 }
@@ -232,5 +259,47 @@ pub(crate) async fn play_ai_seats(state: &AppState, runtime: AiRuntime) -> usize
         count
     } else {
         gameplay.seat_ai(state).await
+    }
+}
+
+impl AiSeats {
+    /// Last completed decision per seat, plus one public terrain catalog.
+    pub(crate) fn mirror_storage(&self) -> (usize, usize) {
+        let terrain = self
+            .terrain_bytes
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .upgrade()
+            .map_or(0, |bytes| bytes.load(Ordering::Relaxed));
+        let mirrors = self
+            .stats
+            .seats
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .values()
+            .map(|s| s.mirror_bytes)
+            .sum();
+        (mirrors, terrain)
+    }
+
+    /// Only pending observations here. Once taken they belong to the seat.
+    pub(crate) fn observation_storage(&self) -> (usize, usize) {
+        use crate::gameplay::probe::memory::{fog, tree, vector};
+        let held = self.observations.lock().unwrap_or_else(|e| e.into_inner());
+        let mut bytes = tree(&held);
+        for view in held.values() {
+            bytes += vector(&view.units)
+                + vector(&view.buildings)
+                + vector(&view.building_removals)
+                + vector(&view.players)
+                + vector(&view.move_queues)
+                + vector(&view.animals)
+                + vector(&view.projectiles)
+                + view.fog.as_ref().map_or(0, fog);
+            if let Some(aoe_sdk::ResourceObservation::Changes(changes)) = &view.resources {
+                bytes += vector(changes);
+            }
+        }
+        (held.len(), bytes)
     }
 }

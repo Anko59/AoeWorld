@@ -87,18 +87,22 @@ impl ChunkSource {
             content_hash: part_key(&key.content_hash, part),
             ..key
         };
-        if let Some(chunk) = self.cache.lock().await.get(&kept) {
+        let cached = self.cache.lock().await.lookup(&kept);
+        if let Some(chunk) = cached.and_then(terrain_cache::Payload::expand) {
             return Ok(chunk);
         }
         if let Some(chunk) = game.initial_terrain_chunk(&key) {
             return Ok(chunk);
         }
-        let chunk = self
+        let (chunk, stored) = self
             .prepare(game, &key, Some(human), |scene| {
-                CompactChunk::encode(scene).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
+                let chunk =
+                    CompactChunk::encode(scene).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+                let stored = terrain_cache::Payload::new(chunk.clone());
+                Ok((chunk, stored))
             })
             .await?;
-        self.cache.lock().await.insert(kept, chunk.clone());
+        self.cache.lock().await.store(kept, stored);
         Ok(chunk)
     }
 
@@ -191,6 +195,7 @@ impl ChunkSource {
 pub(crate) struct SeatTerrain {
     source: ChunkSource,
     navigation: Option<([u8; 32], aoe_map::NavigationTarget)>,
+    bytes: Arc<std::sync::atomic::AtomicUsize>,
     observed: Arc<Mutex<BTreeMap<terrain_cache::Key, Arc<TerrainObservation>>>>,
 }
 
@@ -204,7 +209,14 @@ impl SeatTerrain {
             }
             _ => None,
         };
+        let bytes = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        *game
+            .ai_seats
+            .terrain_bytes
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = Arc::downgrade(&bytes);
         Self {
+            bytes,
             source: ChunkSource::new(state),
             navigation,
             observed: Arc::default(),
@@ -247,7 +259,11 @@ impl SeatTerrain {
         let mut observed = self.observed.lock().await;
         Ok(observed
             .entry(key)
-            .or_insert_with(|| Arc::new(chunk))
+            .or_insert_with(|| {
+                self.bytes
+                    .fetch_add(chunk.storage_bytes(), std::sync::atomic::Ordering::Relaxed);
+                Arc::new(chunk)
+            })
             .clone())
     }
 }

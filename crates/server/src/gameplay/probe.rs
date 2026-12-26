@@ -1,4 +1,8 @@
 //! Wall-clock cost of the last tick's fan-out, for the scale benchmark.
+#[path = "probe/memory.rs"]
+pub(crate) mod memory;
+#[path = "probe/process.rs"]
+mod process;
 use super::GameplayService;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
@@ -167,6 +171,13 @@ impl GameplayService {
     }
 
     pub(crate) async fn memory_usage(&self) -> MemoryUsage {
+        self.sample_memory(None).await
+    }
+
+    async fn sample_memory(
+        &self,
+        detail: Option<&mut std::collections::BTreeMap<&'static str, usize>>,
+    ) -> MemoryUsage {
         let worlds = WORLDS
             .lock()
             .unwrap_or_else(|error| error.into_inner())
@@ -177,6 +188,9 @@ impl GameplayService {
         // while, and the next tick stands behind everyone who holds the world.
         let sessions = self.sessions.lock().await.len();
         let world = self.world.read().await;
+        if let Some(detail) = detail {
+            *detail = world.retained_memory_bytes();
+        }
         let mut usage = MemoryUsage {
             worlds,
             world_references: std::sync::Arc::strong_count(&self.world),
