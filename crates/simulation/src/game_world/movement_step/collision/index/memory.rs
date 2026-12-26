@@ -2,7 +2,7 @@ use super::CollisionIndex;
 
 impl CollisionIndex {
     pub(crate) fn storage_bytes(&self) -> usize {
-        use crate::game_world::changes::memory::{hash, vector};
+        use crate::game_world::changes::memory::vector;
         let mut bytes =
             vector(&self.slots) + vector(&self.indices) + self.land_counts.0.storage_bytes();
         for cells in &self.cells {
@@ -16,7 +16,7 @@ impl CollisionIndex {
             + self
                 .stamps
                 .iter()
-                .map(|s| hash(&s.tiles) + vector(&s.bodies))
+                .map(super::Stamps::storage_bytes)
                 .sum::<usize>()
     }
 }

@@ -17,6 +17,11 @@ pub(super) struct Stamps {
 }
 
 impl Stamps {
+    pub(super) fn storage_bytes(&self) -> usize {
+        use crate::game_world::changes::memory::{hash, vector};
+        hash(&self.tiles) + vector(&self.bodies)
+    }
+
     fn clear(&mut self) {
         self.tiles.clear();
         self.bodies.clear();
