@@ -3,6 +3,12 @@ use super::*;
 use crate::game_world::economy::road_pace;
 
 impl GameWorld {
+    /// Group members proposed a step since the world began.
+    pub(crate) fn members_steered(&self) -> u64 {
+        self.agenda
+            .visited(crate::game_world::agenda::Phase::Member)
+    }
+
     /// Every member's earned distance is at most ceil(1.5 * pace), capped
     /// at 512. Integer direction rounding adds less than one subunit; two
     /// extra subunits make the ordered-batch separation certificate strict.

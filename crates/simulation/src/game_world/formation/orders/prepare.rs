@@ -212,7 +212,10 @@ impl GameWorld {
         let members = ids
             .iter()
             .copied()
-            .map(|id| Member::new(id, origin, destination))
+            .map(|id| {
+                let stands = self.units[self.lookup[&id]].state.position;
+                Member::new(id, stands, destination)
+            })
             .collect();
         let group = Group {
             column_since: None,

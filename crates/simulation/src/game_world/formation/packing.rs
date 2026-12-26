@@ -76,26 +76,22 @@ impl GameWorld {
         // window. Preserve the decision across later clearance changes.
         group.long_files |= count > 32 && count.div_ceil(files.max(1)) > 16;
         let (x, y) = (i64::from(heading.x), i64::from(heading.y));
-        let length = (x * x + y * y).isqrt().max(1);
         let mut positions = Vec::with_capacity(count);
         for (at, member) in group.members.iter_mut().enumerate() {
             self.group_work.members(1);
             let p = self.units[self.lookup[&member.id]].state.position;
             member.progress = group.path.relocate(p, &mut member.cursor);
             member.detour_progress = member.progress;
-            if files >= count {
-                let (dx, dy) = (
-                    i64::from(p.x - group.anchor.x),
-                    i64::from(p.y - group.anchor.y),
-                );
-                member.start_offset = WorldPosition::new(
-                    ((-y * dx + x * dy) / length) as i32,
-                    ((x * dx + y * dy) / length) as i32,
-                );
-            } else if group.long_files {
+            if group.long_files || files >= count {
                 let (point, tangent) = group
                     .path
                     .corridor_point(member.progress, &mut member.cursor);
+                // Without a road the block keeps its own direction.
+                let tangent = if group.path.points.len() < 2 {
+                    heading
+                } else {
+                    tangent
+                };
                 let (dx, dy) = (i64::from(p.x - point.x), i64::from(p.y - point.y));
                 let (tx, ty) = (i64::from(tangent.x), i64::from(tangent.y));
                 let length = (tx * tx + ty * ty).isqrt().max(1);
@@ -115,13 +111,7 @@ impl GameWorld {
             // Re-form from the bodies leaving the pass, not the old spawn
             // offsets. No abrupt return to the full layout at the exit.
             group.form_start = group.progress;
-            group.form_distance = group
-                .members
-                .iter()
-                .map(|m| path::distance(m.start_offset, m.offset) * 4)
-                .max()
-                .unwrap_or(0)
-                .min(path::distance(group.anchor, group.destination) / 2);
+            group.form_distance = group.forming_distance();
             return;
         }
         // Files take members in lateral order, so a narrowing block only

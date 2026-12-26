@@ -13,6 +13,7 @@ mod landing;
 mod lane;
 mod parking;
 mod ride;
+pub(super) mod road;
 mod room;
 mod speed;
 mod stride;
@@ -24,12 +25,6 @@ pub(crate) use ride::Rides;
 const HOLD: i64 = 2 * 1024;
 
 impl GameWorld {
-    /// Group members proposed a step since the world began.
-    pub(crate) fn members_steered(&self) -> u64 {
-        self.agenda
-            .visited(crate::game_world::agenda::Phase::Member)
-    }
-
     #[inline(never)] // a symbol of its own for the Callgrind stage counters
     pub(crate) fn advance_formations(
         &mut self,
@@ -249,6 +244,7 @@ impl GameWorld {
         let final_heading = WorldPosition::new(end.x - before.x, end.y - before.y);
         let final_length = path::distance(before, end).max(1);
         let static_area = group.static_area;
+        let frame = road::Frame::new(group, rotation);
         for at in 0..group.members.len() {
             let offset = group.slot_offset(&group.members[at]);
             let member = &mut group.members[at];
@@ -365,7 +361,7 @@ impl GameWorld {
                 && member.following_corridor
                 && end == group.destination
                 && member.progress >= group.path.end() + goal_along.min(0) - 1024;
-            let ideal = rotation.oriented(group.anchor, offset);
+            let ideal = frame.place(&group.path, offset, member.cursor);
             // A faster member can already be ahead when the corridor opens.
             // Release it too: below we remove the backward component and let
             // the rank catch up while it spreads sideways.
@@ -455,7 +451,7 @@ impl GameWorld {
             {
                 // Keep advancing while forming; an ahead member may move
                 // laterally but never walks back just to assemble its row.
-                let (x, y) = (i64::from(heading.x), i64::from(heading.y));
+                let (x, y) = (i64::from(next_heading.x), i64::from(next_heading.y));
                 let length = (x * x + y * y).max(1);
                 let dot = i64::from(member.target.x - unit.position.x) * x
                     + i64::from(member.target.y - unit.position.y) * y;

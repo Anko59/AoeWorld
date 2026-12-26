@@ -2,6 +2,7 @@
 use super::*;
 use aoe_core::Formation;
 
+mod forward;
 mod ranks;
 
 #[test]

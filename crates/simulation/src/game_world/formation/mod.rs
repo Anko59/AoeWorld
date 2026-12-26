@@ -106,16 +106,17 @@ pub(crate) struct Member {
 }
 
 impl Member {
-    /// A member aiming at `goal`, before its slot is laid out.
-    fn new(id: EntityId, origin: WorldPosition, goal: WorldPosition) -> Self {
+    /// A member standing at `stands` and aiming at `goal`, before its slot is
+    /// laid out. While the army waits for its road he stays where he is.
+    fn new(id: EntityId, stands: WorldPosition, goal: WorldPosition) -> Self {
         Self {
             id,
             offset: WorldPosition::new(0, 0),
             start_offset: WorldPosition::new(0, 0),
             goal,
-            target: origin,
-            center: origin,
-            ideal: origin,
+            target: stands,
+            center: stands,
+            ideal: stands,
             target_progress: 0,
             carry: 0,
             rank: 0,
@@ -282,7 +283,12 @@ impl GameWorld {
         Some(if group.anchor == group.destination {
             member.goal
         } else {
-            layout::oriented(group.anchor, member.offset, group.heading)
+            let block = layout::Rotation::new(group.heading);
+            steering::road::Frame::new(group, block).place(
+                &group.path,
+                member.offset,
+                member.cursor,
+            )
         })
     }
 

@@ -301,7 +301,6 @@ impl GameWorld {
             .copied()
             .unwrap_or(order.waypoint);
         if !(front_near_end || path::distance(anchor, end) < PREFETCH_DISTANCE)
-            || path::distance(order.origin, order.destination) < 30 * 1024
             || self.units[index].route.len() >= 64
             || !self.units[index]
                 .planner
@@ -332,11 +331,16 @@ impl GameWorld {
             || group.path.points.last()
                 != Some(self.units[index].route.back().unwrap_or(&order.waypoint))
         {
+            // The first stretch, or one after the army stood without a road.
+            let new_road = group.path.end() <= group.progress || group.progress == group.form_start;
             group.path.continue_from(
                 group.progress,
                 group.anchor,
                 std::iter::once(order.waypoint).chain(self.units[index].route.iter().copied()),
             );
+            if new_road {
+                self.join_road(group);
+            }
         }
         group.path.point(group.progress, &mut group.path_cursor);
     }

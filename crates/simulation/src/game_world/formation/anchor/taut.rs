@@ -45,7 +45,24 @@ impl GameWorld {
             .collect::<Vec<_>>();
         let mut budget = 4096 + 128 * group.members.len() as i64;
         let (pushed, roomy) = self.roomy_vertices(kind, group.anchor, &original, &mut budget);
-        let points = self.pull_taut(kind, group.anchor, &original, &pushed, &roomy, &mut budget)?;
+        let wide = self.pull_taut(kind, group.anchor, &original, &pushed, &roomy, &mut budget);
+        let points = if wide.as_ref().is_some_and(|points| points.len() == 1) {
+            wide
+        } else {
+            // Room beside the road is worth a twentieth of the way, no more:
+            // men walk round a tree or a house, the army does not go round.
+            let bare = vec![0; original.len()];
+            let mut budget = 4096 + 128 * group.members.len() as i64;
+            let short =
+                self.pull_taut(kind, group.anchor, &original, &original, &bare, &mut budget);
+            match (wide, short) {
+                (Some(wide), Some(short)) => {
+                    let (long, least) = (length(group.anchor, &wide), length(group.anchor, &short));
+                    Some(if least * 20 < long * 19 { short } else { wide })
+                }
+                (wide, short) => wide.or(short),
+            }
+        }?;
         if points
             .iter()
             .map(|&(_, point)| point)
@@ -249,6 +266,14 @@ impl GameWorld {
         }
         true
     }
+}
+
+fn length(from: WorldPosition, points: &[(usize, WorldPosition)]) -> i64 {
+    let mut at = from;
+    points
+        .iter()
+        .map(|&(_, to)| path::distance(std::mem::replace(&mut at, to), to))
+        .sum()
 }
 
 #[cfg(test)]

@@ -66,6 +66,17 @@ impl Group {
             .ok()
     }
 
+    /// The way over which the ranks form: four times the farthest shift, and
+    /// at most half of the way to the goal.
+    pub(super) fn forming_distance(&self) -> i64 {
+        let shifts = self
+            .members
+            .iter()
+            .map(|member| path::distance(member.start_offset, member.offset) * 4);
+        let half = path::distance(self.anchor, self.destination) / 2;
+        shifts.max().unwrap_or(0).min(half)
+    }
+
     pub(super) fn forget_departures(&mut self) {
         self.long_files &= self.members.len() > 32;
         self.packing_files = self.members.len();
@@ -146,26 +157,9 @@ impl GameWorld {
             })
     }
 
-    /// Each member's place along the group's path, from where it stands.
-    /// `start_offset.y` is its distance along the heading from the anchor.
-    pub(super) fn project_members(&self, group: &mut Group) {
-        for at in 0..group.members.len() {
-            self.project_member(group, at);
-        }
-    }
-
-    pub(super) fn project_member(&self, group: &mut Group, at: usize) {
-        let member = &mut group.members[at];
-        let position = self.units[self.lookup[&member.id]].state.position;
-        let along = i64::from(member.start_offset.y);
-        member.cursor = group.path.cursor_at(group.progress + along);
-        member.progress = group.path.project(position, &mut member.cursor);
-        member.detour_progress = member.progress;
-    }
-
     pub(super) fn assign_group_slots(&self, group: &mut Group) {
         self.layout_group_slots(group);
-        self.project_members(group);
+        self.join_road(group);
     }
 
     pub(super) fn layout_group_slots(&self, group: &mut Group) {
@@ -196,13 +190,7 @@ impl GameWorld {
         self.give_places(group, assignments, ground, given, &mut grounds);
         group.forget_departures();
         group.form_start = group.progress;
-        group.form_distance = group
-            .members
-            .iter()
-            .map(|member| path::distance(member.start_offset, member.offset) * 4)
-            .max()
-            .unwrap_or(0)
-            .min(path::distance(group.anchor, group.destination) / 2);
+        group.form_distance = group.forming_distance();
         group.half_width = group
             .members
             .iter()
