@@ -137,6 +137,40 @@ impl MapChunkGenerator {
             .transpose()
     }
 
+    /// How far the drawn land of a high range rises toward the south-east, in
+    /// geographic centimetres per tile, measured `reach` tiles each way. `None`
+    /// below the foothills and on maps without drawn ridges.
+    pub fn ridge_rise(
+        &self,
+        tile: TileCoord,
+        reach: i32,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<Option<i64>, EnvironmentPageError> {
+        if let Some(cut) = &self.cut {
+            return cut
+                .global(tile)
+                .map_or(Ok(None), |at| cut.source.ridge_rise(at, reach, cancelled));
+        }
+        if !self.has_ridges()
+            || self
+                .corner_height(tile.x, tile.y, cancelled)?
+                .is_none_or(|height| ridge_strength(height) == 0)
+        {
+            return Ok(None);
+        }
+        let reach = reach.max(1);
+        let at = |dx: i32, dy: i32| {
+            self.shaped_height(
+                tile.x.saturating_add(dx),
+                tile.y.saturating_add(dy),
+                cancelled,
+            )
+            .map(|height| height.unwrap_or(0))
+        };
+        let rise = at(reach, 0)? - at(-reach, 0)? + at(0, reach)? - at(0, -reach)?;
+        Ok(Some(rise / (2 * i64::from(reach))))
+    }
+
     /// Whether the tile holds a summit. Most tiles end at the first neighbours.
     pub(crate) fn summit_at(
         &self,

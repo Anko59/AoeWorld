@@ -84,6 +84,8 @@ axis, two zero bytes and one byte per sample: terrain class (grass, dry grass,
 forest, soil, sand, rock, snow, ice, shore, river, lake, ocean, cropland, pasture)
 in the low nibble and north-west relief shade in the high nibble, at most
 262,152 bytes.
+On the world map the shade of a high range comes from its drawn ridges at each
+sample; elsewhere from the source relief, smoothed over the source facets.
 One raster is generated at a time off the async runtime within 30 seconds, a fine
 one on four bounded workers and a coarse one on a thread of its own,
 never partially, and the eight most recent rasters are cached. Coarse and fine
