@@ -58,9 +58,10 @@ Every play also prints wall milliseconds per tick by server phase to its log
 (`play::print_phases`), first for the ticks in which the restored game settles,
 then for the measured ones. Read the second list: the settling ticks restart
 every AI, office and route. Names nest, so they do not add up. The parts of the
-offices' turn and of the marching columns (`STEWARD_SPANS`, `COLUMN_SPANS`) are
-timed in these headless games only. A part that runs on several workers sums
-their time.
+offices' turn, of the marching columns, of combat and of gathering
+(`STEWARD_SPANS`, `COLUMN_SPANS`, `COMBAT_SPANS`, `GATHER_SPANS`) are timed in
+these headless games only. The `combat` phase holds garrisons and surrender. A
+part that runs on several workers sums their time.
 
 The Stewards' orders are counted by kind, sent and refused
 (`counters.steward_sent_*`, `counters.steward_refused_*`), and their refused

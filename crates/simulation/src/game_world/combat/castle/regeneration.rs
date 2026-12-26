@@ -36,6 +36,7 @@ impl GameWorld {
         &mut self,
         changed: &mut Vec<EntityId>,
     ) {
+        let _span = self.part_span("combat_regeneration");
         let hz = u64::from(self.config.tick_hz).max(1);
         if !self.tick.0.is_multiple_of(hz) {
             return;

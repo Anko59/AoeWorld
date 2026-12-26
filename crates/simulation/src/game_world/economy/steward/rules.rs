@@ -178,7 +178,7 @@ impl StewardSettings {
 /// Inclusive spans of the `steward_economy` phase, timed in a replay and a
 /// headless game and never on a live server: first each kind of office, then
 /// the parts of a Steward or Vassal pass.
-pub const STEWARD_SPANS: [&str; 50] = [
+pub const STEWARD_SPANS: [&str; 51] = [
     "generals_look",
     "office_safety",
     "vassals",
@@ -191,6 +191,7 @@ pub const STEWARD_SPANS: [&str; 50] = [
     "steward_apply_view",
     "steward_gather_check",
     "steward_strays",
+    "steward_stray_search",
     "steward_due",
     "steward_queues",
     "steward_publish",

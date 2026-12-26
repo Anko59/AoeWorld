@@ -112,6 +112,7 @@ impl GameWorld {
     /// The held-battle step of the combat phase: dissolve what became
     /// watched, fold new unwatched engagements, resolve the rounds due.
     pub(crate) fn advance_held_battles(&mut self, changed: &mut Vec<EntityId>) {
+        let _span = self.part_span("combat_held");
         if self.vision.human_seats.is_empty() {
             let all: Vec<_> = self.combat.held.battles.keys().copied().collect();
             for battle in all {

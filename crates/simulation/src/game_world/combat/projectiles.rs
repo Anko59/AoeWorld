@@ -268,6 +268,7 @@ impl GameWorld {
         true
     }
     pub(super) fn advance_projectiles(&mut self, changed: &mut Vec<EntityId>) {
+        let _span = self.part_span("combat_projectiles");
         debug_assert_eq!(self.combat.impacts.len(), self.combat.projectiles.len());
         let mut due = Vec::new();
         while let Some(&(impact, id)) = self.combat.impacts.first()
