@@ -257,6 +257,8 @@ fn turned(enemy: Enemy) -> u64 {
     let mut come = unit.position;
     come.x += world.walked(&unit, gone) as i32;
     let goal = world.attack_goal(next, us).unwrap();
+    // The next enemy may be on his way to him by now.
+    let goal = world.met(man, next, goal);
     let (_, range) = world.native_attack_ranges(us, &world.unit_state_stats(&unit));
     let left = goal.distance_squared(come).isqrt();
     let arrival = gone + world.closing_ticks(&unit, next, left, range);
@@ -275,4 +277,30 @@ fn who_turns_on_his_way_starts_from_where_he_has_come_to() {
     assert!(turned(Enemy::HeadOn) <= 1);
     assert!(turned(Enemy::Turns) <= 1);
     assert!(turned(Enemy::House) <= 1);
+}
+
+/// The walk of a man who joins later used to end where his enemy was when the
+/// fight began: he covered the ground his enemy had come to meet the others.
+#[test]
+fn who_joins_later_meets_his_enemy_where_he_stands_by_then() {
+    let (us, them) = (PlayerId(0), PlayerId(1));
+    let walk = |later: u64| {
+        let mut world = unwatched();
+        let first = world.spawn_militia(us, at(100, 100)).unwrap();
+        let enemy = world.spawn_militia(them, at(109, 100)).unwrap();
+        let second = world.spawn_militia(us, at(100, 101)).unwrap();
+        world.issue_attack(us, first, enemy).unwrap();
+        world.issue_attack(them, enemy, first).unwrap();
+        assert!(world.hold_clash(&[first], &[enemy]));
+        world.tick.0 += later;
+        world.issue_attack(us, second, enemy).unwrap();
+        assert!(world.hold_clash(&[second], &[enemy]));
+        let held = &world.combat.held;
+        let from = |id: EntityId| held.battles[&held.members[&id]].members[&id].from;
+        (from(first), from(second) - later)
+    };
+    let (first, second) = walk(0);
+    // The enemy comes half of the way, for the second man as for the first.
+    assert!(second.abs_diff(first) * 5 <= first, "{first}, {second}");
+    assert_eq!(walk(first / 2).1, second);
 }
