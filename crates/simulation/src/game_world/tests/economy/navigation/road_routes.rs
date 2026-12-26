@@ -93,6 +93,31 @@ fn a_company_gains_from_a_road_what_a_walker_gains() {
 }
 
 #[test]
+fn pricing_a_long_road_never_discards_the_first_paid_column_step() {
+    let mut w = land(Some(60), false);
+    let ids: Vec<_> = (0..12)
+        .map(|i| {
+            let at = centre(20 + i % 3, 58 + i / 3);
+            w.spawn_kind(PlayerId(0), UnitKind::Militia, at).unwrap()
+        })
+        .collect();
+    let goal = centre(220, 60);
+    w.issue_formation_move(PlayerId(0), &ids, Formation::Line, goal, false, false)
+        .unwrap();
+    // Enough to pay for a leg, less than the tiles in the road.
+    for _ in 0..40 {
+        w.fast_route_budget = Some(64);
+        w.advance();
+        if w.formations.columns[8] != 0 {
+            break;
+        }
+    }
+    assert!(w.formations.columns[9] > 64, "the road was priced");
+    assert_eq!(w.formations.columns[1], 1, "the column moved");
+    assert_eq!(w.formations.columns[4], 0, "no second tactical search");
+}
+
+#[test]
 fn nobody_watching_changes_nothing_about_what_a_road_gives() {
     let gain = |run: fn(Option<i32>, bool) -> (u64, u64), watched| {
         run(Some(60), watched).0 * 1_000 / run(None, watched).0

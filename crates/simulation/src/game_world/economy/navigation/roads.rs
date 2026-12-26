@@ -46,7 +46,9 @@ pub(super) fn roads_near(roads: &Roads, from: TileCoord, to: TileCoord, detour: 
     let walk = straight_cost(from, to);
     !roads.is_empty()
         && walk >= SHORTEST_TILES * u64::from(aoe_map::ORTHOGONAL_COST)
-        && roads.any_area(|corner, side| within(from, to, detour * walk, corner, side))
+        && roads.any_area(from, detour * walk, |corner, side| {
+            within(from, to, detour * walk, corner, side)
+        })
 }
 
 impl RoadSearch<'_> {
@@ -88,10 +90,9 @@ impl RoadSearch<'_> {
         let mut best = BTreeMap::<PatchKey, (u64, Option<PatchKey>)>::new();
         let mut queue = BinaryHeap::new();
         let ahead = |at| road_cost(straight_cost(at, self.to));
-        for cell in self
-            .roads
-            .cells(|corner, side| within(self.from, self.to, walk, corner, side))
-        {
+        for cell in self.roads.cells(self.from, walk, |corner, side| {
+            within(self.from, self.to, walk, corner, side)
+        }) {
             for (i, patch) in (0u8..).zip(self.roads.patches(cell).iter()) {
                 let cost = straight_cost(self.from, patch.at);
                 if cost + ahead(patch.at) < walk {

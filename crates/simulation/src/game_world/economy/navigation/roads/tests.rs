@@ -97,3 +97,32 @@ fn a_removed_tile_opens_a_gap_and_a_new_one_closes_it() {
     roads.insert(at(60, 20));
     assert_eq!(way(&roads, from, to, &|_, _| true), Some(whole));
 }
+
+#[test]
+fn the_road_index_lists_only_populated_cells_and_forgets_the_last_tile() {
+    let mut roads = Roads::default();
+    let cells = |roads: &Roads| {
+        roads
+            .cells(at(31, 31), 10 * 1024, |_, _| true)
+            .collect::<Vec<_>>()
+    };
+    assert!(roads.insert(at(31, 31)));
+    assert!(!roads.insert(at(30, 30)));
+    assert!(!roads.insert(at(8, 24)));
+    assert!(roads.insert(at(32, 32)));
+    assert!(roads.insert(at(4096, 32)));
+    assert!(roads.insert(at(32, 4096)));
+    assert_eq!(cells(&roads), [at(1, 3), at(3, 3), at(4, 4)]);
+    assert_eq!(roads.patches(at(3, 3))[0].links.len(), 1);
+    roads.remove(&at(32, 32));
+    assert!(roads.patches(at(3, 3))[0].links.is_empty());
+    roads.remove(&at(31, 31));
+    assert_eq!(cells(&roads), [at(1, 3), at(3, 3)]);
+    roads.remove(&at(30, 30));
+    assert_eq!(cells(&roads), [at(1, 3)]);
+    roads.remove(&at(8, 24));
+    assert!(cells(&roads).is_empty());
+    assert!(roads.insert(at(31, 31)));
+    assert!(roads.insert(at(32, 32)));
+    assert_eq!(roads.patches(at(3, 3))[0].links.len(), 1);
+}

@@ -122,9 +122,7 @@ impl GameWorld {
                     .back()
                     .is_none_or(|&end| path::distance(end, goal) >= start)
                 {
-                    let budget = self
-                        .fast_route_allowance()
-                        .saturating_sub(planner.work() - planner.road_work());
+                    let budget = self.fast_route_allowance().saturating_sub(step.walk_work);
                     let leg = self.poll_world_route_planner(
                         &mut planner,
                         budget,
@@ -134,6 +132,7 @@ impl GameWorld {
                     );
                     step.limited = planner.scout_limited();
                     step.work = planner.work();
+                    step.walk_work = step.work.saturating_sub(planner.road_work());
                     let aoe_map::RoutePlannerPoll::Path(path) = leg else {
                         if !route.is_empty() {
                             break;
