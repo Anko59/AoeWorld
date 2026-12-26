@@ -1,11 +1,13 @@
 //! Fine collision cells complement the wildlife index. Normal cells are exact;
-//! overfull spawn cells admit outward escape, but never new arrivals.
+//! overfull cells admit outward escape and a march that goes on beyond them,
+//! but never new arrivals (`crowd.rs`).
 use crate::{GameWorld, UnitKind, UnitTask};
 use aoe_core::WorldPosition;
 
 mod around;
 #[path = "collision/bridge.rs"]
 mod bridge;
+mod crowd;
 mod index;
 mod oracle;
 mod terrain;
@@ -254,6 +256,8 @@ impl GameWorld {
             None => (midpoint, reach, window),
         };
         let mut asked = None;
+        // The crowd of friends the step is let through, while its bodies are asked.
+        let through = std::cell::Cell::new(None);
         let clear = !self.collisions.blocked_in_with(
             index::BodyQuery {
                 at,
@@ -282,7 +286,12 @@ impl GameWorld {
                     narrow_water,
                     blocked,
                 } = *policy.get_or_insert_with(|| self.sweep_policy(index, from, unit));
-                if file && other.player == unit.player {
+                if other.player == unit.player
+                    && (file
+                        || through
+                            .get()
+                            .is_some_and(|crowd| crowd == other.position.tile_floor()))
+                {
                     return false;
                 }
                 // Members of one formation stand a slot apart by construction
@@ -312,7 +321,9 @@ impl GameWorld {
                     padding > 0 || {
                         let x = i64::from(other.position.x) - i64::from(to.x);
                         let y = i64::from(other.position.y) - i64::from(to.y);
-                        !repairing_spawn && x * x + y * y < start
+                        !repairing_spawn
+                            && x * x + y * y < start
+                            && !(soft && self.leaves_friend(index, other))
                     }
                 } else if dot <= 0 {
                     false
@@ -341,8 +352,12 @@ impl GameWorld {
             },
             |tile| {
                 // More than 32 centres in one tile cannot form a separated packing
-                // even for infantry. Treat it as a compressed spawn region: an
-                // actor inside may escape radially; external traffic must route round.
+                // even for infantry. An actor inside may escape radially and one
+                // marching on passes its own friends; nobody else gets in.
+                if !stationary && self.marches_through(index, tile) {
+                    through.set(Some(tile));
+                    return false;
+                }
                 let cx = i64::from(tile.x) * 1024 + 512;
                 let cy = i64::from(tile.y) * 1024 + 512;
                 let x = i64::from(from.x) - cx;
