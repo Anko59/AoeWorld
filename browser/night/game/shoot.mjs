@@ -1,7 +1,7 @@
-/* global console, document, fetch, performance, setInterval, clearInterval, setTimeout, window */
+/* global console, document, fetch, performance, setInterval, clearInterval, clearTimeout, setTimeout, window */
 // Films the kept moments of the night in the real client, with its interface (docs/scale/nightly-film.md):
-//   node night/game/shoot.mjs <folder of the stages> <folder of the map packages> <out>
-// The way of the tournament's films: the whole map, pictures each twice as near, then the ground.
+//   node night/game/shoot.mjs <folder of the stages> <folder of the map packages> <out> [start of the job]
+// The way of the tournament's films: the whole map, pictures each three times as near, then the ground.
 // Every moment has a server of its own. The log is public: it says counts and times, never a name or a path.
 import { chromium } from "@playwright/test";
 import { Buffer } from "node:buffer";
@@ -12,16 +12,16 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { read } from "../story.js";
 import { best, FEW, forest, inView, men, seconds, steady } from "./fights.js";
-import { LEAST, plan, said } from "./plan.js";
+import { LEAST, next, plan, said } from "./plan.js";
 
-const [stages, packages, out] = process.argv.slice(2);
+const [stages, packages, out, start] = process.argv.slice(2);
 const root = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
   "../../..",
 );
 const PORT = 8_391;
 const HOST = `http://127.0.0.1:${PORT}`;
-const [W, H] = [1600, 900];
+const [W, H] = [1280, 720]; // as large as the film: a runner draws every pixel in software
 /// The zoom on the ground, and the part of the real speed the game runs at there: a runner draws in
 /// software, so it films in slow motion and the cut plays it at the game's own speed.
 const GROUND = 0.75;
@@ -29,8 +29,13 @@ const SLOW = 0.25;
 /// Seconds of the game filmed of one moment.
 const SECONDS = 8;
 /// Seconds of the game in which the best of a battle is looked for, and the steps.
-const LOOK = 120;
+const LOOK = 60;
 const STEP = 5;
+/// Minutes after the start of the job when no scene begins any more, and when the one being filmed is
+/// given up: GitHub ends the job after 350, and the cut and the upload come after this.
+const [LAST_START, STOP] = [200, 260];
+/// How much wider each picture of the way down is than the next one.
+const WIDER = 3;
 /// Tiles round the middle of a battle in which its fights are.
 const REACH = 72;
 const HIDE =
@@ -40,6 +45,8 @@ const NO_PAUSE = "#game-paused { visibility: hidden !important }";
 const NO_CLOCK =
   '#game-clock, #spectator [data-part="time"] { visibility: hidden !important }';
 const began = Date.now();
+/// Minutes since the job began: its first step wrote down the second.
+const minutes = () => (Date.now() - (Number(start) * 1000 || began)) / 60_000;
 const say = (text) =>
   console.log(`${Math.round((Date.now() - began) / 1000)} s: ${text}`);
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -113,7 +120,7 @@ async function battle(scene, trees) {
   for (let step = 0; ; step++) {
     const one = best(now.fights, scene.realms, scene, REACH, trees);
     if (one && !(found?.worth >= one.worth)) found = { ...one, tick: now.tick };
-    if (found?.worth >= 80 * (1 - step / 22) || step * STEP >= LOOK) break;
+    if (found?.worth >= 80 * (1 - step / 11) || step * STEP >= LOOK) break;
     now = await reach(from + (step + 1) * STEP * now.tick_hz);
   }
   if (!found) throw new Error("nobody fights any more");
@@ -261,8 +268,13 @@ async function shoot(browser, scene, folder, pack) {
     const views = [
       { x: middle, y: middle, zoom: whole, name: "whole", interface: "map" },
     ];
-    for (let zoom = GROUND; zoom > whole * 1.5; zoom /= 2)
-      views.splice(1, 0, { x: place.x, y: place.y, zoom, name: `z${zoom}` });
+    for (let zoom = GROUND; zoom > whole * 1.5; zoom /= WIDER)
+      views.splice(1, 0, {
+        x: place.x,
+        y: place.y,
+        zoom,
+        name: `z${zoom.toFixed(4)}`,
+      });
     for (const view of views) {
       // A page that stopped while it loaded is opened once more.
       const page = await look(browser, scene, view, folder).catch(() =>
@@ -311,12 +323,35 @@ say(
 );
 const [made, failed] = [new Map(), new Set()];
 let story;
+/// The film of the scenes that are done, in time order, as soon as they are enough: whatever ends the
+/// filming, these can be cut.
+async function save() {
+  const scenes = story.scenes
+    .filter(({ folder }) => made.has(folder))
+    .map((scene) => ({ ...scene, ...made.get(scene.folder) }));
+  if (scenes.length < LEAST) return;
+  const file = path.join(out, "film.json");
+  const film = JSON.stringify({ ...story, scenes, size: [W, H] });
+  await fs.writeFile(`${file}.new`, film);
+  await fs.rename(`${file}.new`, file);
+}
 const beat = setInterval(() => say("filming"), 300_000);
+const stop = setTimeout(
+  () => {
+    say("the time is up in the middle of a scene");
+    process.exit(made.size < LEAST ? 1 : 0);
+  },
+  Math.max(0, STOP - minutes()) * 60_000,
+);
 try {
   for (;;) {
     story = plan(notes, moments, failed);
-    const scene = story.scenes.find(({ folder }) => !made.has(folder));
+    const scene = next(story.scenes, made);
     if (!scene) break;
+    if (minutes() > LAST_START) {
+      say("the time is up: the film is made of the scenes it has");
+      break;
+    }
     const at = made.size + failed.size;
     const folder = path.join(out, String(at));
     await fs.mkdir(folder);
@@ -325,6 +360,7 @@ try {
         ...(await shoot(browser, scene, folder, pack)),
         at,
       });
+      await save();
       say(`scene ${at + 1} (${scene.kind}) is filmed`);
     } catch (error) {
       failed.add(scene.folder);
@@ -336,15 +372,7 @@ try {
   }
 } finally {
   clearInterval(beat);
+  clearTimeout(stop);
   await browser.close();
 }
-const scenes = story.scenes.map((scene) => ({
-  ...scene,
-  ...made.get(scene.folder),
-}));
-if (scenes.length < LEAST)
-  throw new Error(`only ${scenes.length} scenes: no film`);
-await fs.writeFile(
-  path.join(out, "film.json"),
-  JSON.stringify({ ...story, scenes, size: [W, H] }),
-);
+if (made.size < LEAST) throw new Error(`only ${made.size} scenes: no film`);

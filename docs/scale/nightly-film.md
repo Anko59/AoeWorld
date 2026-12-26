@@ -55,15 +55,19 @@ films of the tournament. The drawn film above goes away when the first one is up
 2. **The choice.** `browser/night/game/plan.js` takes up to seven of them: the start,
    up to three battles, the winner on its way up, and the end. For one that cannot be
    filmed it takes another.
-3. **The fight.** A server looks through two minutes of a battle in steps of five
+3. **The fight.** A server looks through one minute of a battle in steps of five
    seconds for the largest fight between two realms at war, by its smaller side and
    rather in the open than behind trees (`fights.js`). When the pictures end and one
    side is gone from them, the battle is not shown.
 4. **The filming.** The job `game-film` runs `make night-game-film`. A server shows
    each saved moment as a recording without new orders, and `shoot.mjs` takes the
-   whole map, pictures each twice as near, and eight seconds on the ground. A runner
+   whole map, pictures each three times as near, and eight seconds on the ground. A runner
    draws in software, so the game and the page's clock run at a quarter of the speed
    there; the film plays them at the game's own speed.
+   The start, the end and the battles come first, and each finished scene is saved at
+   once. 200 minutes after the start of the job no scene begins any more, at 260 the
+   one being filmed is given up, and the film is made of those it has, at least three.
+   With fewer the drawn film stays, and the page says that it is drawn.
 5. **The cut.** `cut.js` puts it together with the pacing of the tournament's films.
    When anything fails, the job says why and the last film stays, with its date.
 

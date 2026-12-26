@@ -173,6 +173,8 @@ jobs:
     timeout-minutes: 350
     environment: night-art
     steps:
+      # The filming ends by this, long before the job is ended.
+      - run: echo "NIGHT_FILM_BEGAN=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: { ref: "${{ needs.plan.outputs.sha }}", persist-credentials: false }
       - uses: ./.github/actions/docker-setup
@@ -210,6 +212,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 350
     steps:
+      # The filming ends by this, long before the job is ended.
+      - run: echo "NIGHT_FILM_BEGAN=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: { persist-credentials: false }
       - uses: ./.github/actions/docker-setup

@@ -99,3 +99,13 @@ export function plan({ head, notes }, moments, failed = new Set()) {
     scenes,
   };
 }
+
+/// What is filmed first when the time may run out: the start, the end, the battles, then the rest.
+const FIRST = ["start", "end", "battle", "rise"];
+
+/// The scene to film next, or none when all are `made`.
+export function next(scenes, made) {
+  return scenes
+    .filter(({ folder }) => !made.has(folder))
+    .toSorted((a, b) => FIRST.indexOf(a.kind) - FIRST.indexOf(b.kind))[0];
+}
