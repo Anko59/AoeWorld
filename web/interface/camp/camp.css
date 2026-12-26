@@ -66,6 +66,7 @@
 #camp-editor canvas { display: block; width: 100%; height: var(--plan); touch-action: none; border: 1px solid var(--rule, #a48149); background: #5f7f3c; }
 #camp-editor .camp-tools { margin-top: 6px; }
 #camp-editor .camp-tools span { font-size: 13px; opacity: .8; }
+#camp-editor .camp-tools b { color: var(--urgent, #b3301c); }
 #camp-editor aside { max-height: calc(var(--plan) + 44px); overflow: auto; }
 #camp-editor aside dl { display: grid; grid-template-columns: 28px 1fr; gap: 4px 8px; align-items: center; margin: 0 0 14px; font-size: 17px; font-weight: 700; }
 #camp-editor aside dt .art-icon { display: block; width: 26px; height: 26px; }
