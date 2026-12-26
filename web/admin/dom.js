@@ -1,0 +1,64 @@
+// Small helpers of the overseer's page: elements, numbers and game time.
+const SVG = 'http://www.w3.org/2000/svg';
+
+function fill(node, attributes, children) {
+  for (const [name, value] of Object.entries(attributes ?? {})) {
+    if (value === undefined || value === null || value === false) continue;
+    if (name.startsWith('on')) node.addEventListener(name.slice(2), value);
+    else node.setAttribute(name, value === true ? '' : String(value));
+  }
+  for (const child of children.flat(Infinity)) {
+    if (child === undefined || child === null || child === false) continue;
+    node.append(child instanceof Node ? child : String(child));
+  }
+  return node;
+}
+
+export const h = (tag, attributes, ...children) => fill(document.createElement(tag), attributes, children);
+export const s = (tag, attributes, ...children) => fill(document.createElementNS(SVG, tag), attributes, children);
+
+const grouped = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
+export const whole = value => (value == null ? '–' : grouped.format(value));
+
+/** 1,234 stays; 12,345 is 12.3k; 4,100,000 is 4.1M. */
+export function short(value) {
+  if (value == null) return '–';
+  const size = Math.abs(value);
+  if (size >= 1e6) return `${+(value / 1e6).toFixed(size >= 1e7 ? 0 : 1)}M`;
+  if (size >= 1e4) return `${+(value / 1e3).toFixed(size >= 1e5 ? 0 : 1)}k`;
+  return grouped.format(value);
+}
+
+/** Minutes of game time as 3:54. */
+export const clock = minutes => `${Math.floor(minutes / 60)}:${String(Math.floor(minutes % 60)).padStart(2, '0')}`;
+export const sum = list => list.reduce((total, value) => total + (value ?? 0), 0);
+/** `part` of `all` in hundredths; nothing of nothing is nothing. */
+export const percent = (part, all) => (all ? (100 * part) / all : 0);
+export const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
+
+/** A round number at or above `value`, for the top of an axis. */
+export function ceiling(value) {
+  if (!(value > 0)) return 1;
+  const base = 10 ** Math.floor(Math.log10(value));
+  return base * [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find(step => value <= base * step * 1.0001);
+}
+
+/** What a display says at a moment that has nothing to show. */
+export const nothing = text => h('p', { class: 'nothing' }, text);
+
+export const panel = (title, note, ...content) =>
+  h('section', { class: 'panel' }, h('header', {}, h('h2', {}, title), note && h('p', {}, note)), ...content);
+
+/** A place for a drawing that is drawn again whenever its size changes. */
+export function plot(draw, name = '') {
+  const box = h('div', { class: `plot ${name}` });
+  let size = '';
+  const paint = () => {
+    const { clientWidth: width, clientHeight: height } = box;
+    if (!width || !height || size === `${width}x${height}`) return;
+    size = `${width}x${height}`;
+    box.replaceChildren(draw(width, height));
+  };
+  new ResizeObserver(paint).observe(box);
+  return box;
+}
