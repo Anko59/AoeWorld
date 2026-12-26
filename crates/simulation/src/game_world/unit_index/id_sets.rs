@@ -168,19 +168,6 @@ impl IdTree {
     pub(crate) fn range(&self, range: impl RangeBounds<EntityId>) -> KeyRange<'_> {
         KeyRange(self.0.range(range))
     }
-    /// The ids in either set, in ascending order.
-    pub(crate) fn union<'a>(&'a self, other: &'a Self) -> impl Iterator<Item = &'a EntityId> + 'a {
-        let (mut a, mut b) = (self.iter().peekable(), other.iter().peekable());
-        std::iter::from_fn(move || match (a.peek(), b.peek()) {
-            (Some(x), Some(y)) if x == y => {
-                b.next();
-                a.next()
-            }
-            (Some(x), Some(y)) if x < y => a.next(),
-            (_, Some(_)) => b.next(),
-            _ => a.next(),
-        })
-    }
     pub(crate) fn append(&mut self, other: &mut Self) {
         self.0.append(&mut other.0);
     }
