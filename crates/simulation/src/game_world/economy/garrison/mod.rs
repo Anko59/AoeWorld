@@ -27,48 +27,6 @@ pub struct GarrisonedUnit {
 }
 
 impl BuildingKind {
-    pub const fn garrison_capacity(self) -> u8 {
-        match self {
-            Self::TownCenter => 15,
-            Self::Castle => 20,
-            Self::Wonder => 6,
-            Self::WatchTower | Self::GuardTower | Self::Keep => 5,
-            _ => 0,
-        }
-    }
-    pub const fn admits(self, unit: UnitKind) -> bool {
-        // Council seats sit in the Palace (the Wonder) and nowhere else; it holds nothing else.
-        if matches!(self, Self::Wonder) || unit.is_councillor() {
-            return matches!(self, Self::Wonder) && unit.is_councillor();
-        }
-        (!matches!(unit, UnitKind::Steward) || matches!(self, Self::TownCenter))
-            && (!matches!(unit, UnitKind::Governor)
-                || matches!(self, Self::TownCenter | Self::Castle))
-            && !unit.is_naval()
-            && !unit.is_trader()
-            && self.garrison_capacity() > 0
-            && (matches!(self, Self::Castle)
-                || matches!(
-                    unit,
-                    UnitKind::Villager
-                        | UnitKind::Engineer
-                        | UnitKind::Steward
-                        | UnitKind::Governor
-                        | UnitKind::Militia
-                        | UnitKind::ManAtArms
-                        | UnitKind::Spearman
-                        | UnitKind::Archer
-                        | UnitKind::Skirmisher
-                        | UnitKind::LongSwordsman
-                        | UnitKind::Pikeman
-                        | UnitKind::Crossbowman
-                        | UnitKind::EliteSkirmisher
-                        | UnitKind::TwoHandedSwordsman
-                        | UnitKind::Champion
-                        | UnitKind::Halberdier
-                        | UnitKind::Arbalester
-                ))
-    }
     pub(crate) fn heal_seconds(self) -> u64 {
         if self == Self::Castle { 5 } else { 10 }
     }
@@ -116,16 +74,10 @@ impl GameWorld {
         if actor.holds_relic && shelter.kind == BuildingKind::Monastery {
             return self.issue_deposit_relic(player, unit, building);
         }
-        let admitted = if shelter.kind.is_imported() {
-            self.building_garrison_capacity(&shelter) > 0
-                && !actor.kind.is_naval()
-                && !actor.kind.is_trader()
-                && actor.kind != UnitKind::Steward
-                && actor.kind != UnitKind::Governor
-                && !actor.kind.is_councillor()
-        } else {
-            shelter.kind.admits(actor.kind)
-        };
+        let admitted = self.building_garrison_capacity(&shelter) > 0
+            && shelter
+                .kind
+                .admits_class(actor.kind, self.unit_class(player, actor.kind));
         if actor.holds_relic || !admitted {
             return Err(EconomyError::WrongUnitKind);
         }
@@ -242,6 +194,14 @@ impl GameWorld {
         Err(error)
     }
 
+    /// The shelter will not take this unit: it stays where it is, free.
+    fn drop_garrison_order(&mut self, id: EntityId, changed: &mut Vec<EntityId>) {
+        self.cancel_garrison_order(id);
+        if self.rest_if_order_gone(id) {
+            changed.push(id);
+        }
+    }
+
     pub(crate) fn advance_garrisons(&mut self, changed: &mut Vec<EntityId>) {
         let _span = self.part_span("combat_garrisons");
         let orders: Vec<_> = self
@@ -259,14 +219,14 @@ impl GameWorld {
                 .building(building)
                 .filter(|b| b.hp > 0 && b.is_complete() && b.player == unit.player)
             else {
-                self.cancel_garrison_order(id);
+                self.drop_garrison_order(id, changed);
                 continue;
             };
             if !adjacent(shelter.footprint, unit.position.tile_floor())
                 && !shelter.footprint.contains(unit.position.tile_floor())
             {
                 if !unit.moving && !unit.planning {
-                    self.cancel_garrison_order(id);
+                    self.drop_garrison_order(id, changed);
                 }
                 continue;
             }
@@ -279,7 +239,7 @@ impl GameWorld {
                     .and_then(|province| self.province_governor(unit.player, province))
                     .is_some_and(|sitting| sitting != id)
             {
-                self.cancel_garrison_order(id);
+                self.drop_garrison_order(id, changed);
                 continue;
             }
             let dropoff = shelter.kind;

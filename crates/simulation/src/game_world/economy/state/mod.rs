@@ -7,6 +7,7 @@ use crate::game_world::{IdList, IdMap, IdTree};
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect};
 use std::collections::{BTreeMap, BTreeSet};
 mod blocked;
+mod buildings;
 mod census;
 mod income;
 mod land;
@@ -123,12 +124,14 @@ pub(crate) struct Economy {
     /// events that change them. Not hashed and not snapshotted.
     pub(crate) diffusion: crate::game_world::research::DiffusionCache,
     pub(crate) income: BTreeMap<PlayerId, income::Income>,
-    pub(crate) buildings: IdMap<GameBuilding>,
+    pub(crate) buildings: buildings::Buildings,
     pub(crate) farm_production: IdMap<farm::FarmProduction>,
     // Derived ordered worksets; building queues remain the canonical state.
     pub(crate) queues: super::training::timers::QueueTimers,
     pub(crate) active_training: IdTree,
     pub(crate) active_research: IdTree,
+    /// All waiting and active units, including those behind research.
+    pub(crate) queued_units: BTreeMap<PlayerId, usize>,
     pub(crate) queued_technologies: BTreeSet<(PlayerId, u8)>,
     /// Every building per player and kind, ascending by id: drop-off
     /// candidates and requirements read one player's buildings
@@ -149,7 +152,6 @@ pub(crate) struct Economy {
     pub(crate) trade: IdMap<super::trade::TradeRun>,
     pub(crate) scouts: IdMap<scouting::AutoScout>,
     pub(crate) scout_searches: IdTree,
-    pub(crate) scout_cursor: Option<EntityId>,
     pub(crate) gatherers: gathering::Gatherers,
     /// Only for the counter `steward_gather_repeats`. Never hashed or saved.
     pub(crate) gather_refusals: gathering::RefusedPairs,

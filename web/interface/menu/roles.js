@@ -2,7 +2,7 @@
 // manages; the grid then shows that role's orders in place of the unit commands. An order that
 // names a place arms Rust's targeting (action 31): the next click on the map sends it.
 import { id as slug } from './catalog.js';
-import { appendNativeCommands } from './commands.js';
+import { placeOverflow } from './commands.js';
 
 const roles = new Map();
 let changed = () => {}, last = '';
@@ -101,7 +101,7 @@ export function roleCommands(card, commands, page, view) {
   const steward = roles.get('Steward');
   if (card.kind !== 'TownCenter' || !steward) return commands;
   if (page === 'focus') return focusPage(steward.focus);
-  return appendNativeCommands(commands, [
+  return placeOverflow(commands, [
     focusOrder('', ''),
     order('steward-train-toggle', steward.training ? 'Steward: stop training' : 'Steward: train villagers',
       steward.training ? art('stop', 'stop') : ['entity', 'TownCenter'], steward.toggle, '', '', { pressed: String(steward.training) }),

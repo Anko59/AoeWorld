@@ -74,6 +74,19 @@ pub(crate) struct Held {
 }
 
 impl Held {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        use crate::game_world::changes::memory::{tree, vector};
+        self.members.storage_bytes()
+            + self.no_clash.storage_bytes()
+            + tree(&self.places)
+            + tree(&self.battles)
+            + self
+                .battles
+                .values()
+                .map(|b| tree(&b.members) + vector(&b.places))
+                .sum::<usize>()
+    }
+
     pub(crate) fn holds(&self, id: EntityId) -> bool {
         !self.members.is_empty() && self.members.contains_key(&id)
     }
@@ -307,7 +320,7 @@ impl GameWorld {
             || unit.kind == crate::UnitKind::Villager
             || !held_weapon(unit.kind)
             || unit.stance == aoe_core::CombatStance::NoAttack
-            || super::unit_combat(unit.kind).attack == 0
+            || !self.armed(unit.player, unit.kind)
         {
             return None;
         }

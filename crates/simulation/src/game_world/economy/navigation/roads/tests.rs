@@ -128,6 +128,50 @@ fn the_road_index_lists_only_populated_cells_and_forgets_the_last_tile() {
 }
 
 #[test]
+fn local_entries_match_the_whole_network_including_ties_and_a_blocked_crossing() {
+    let mut roads = Roads::default();
+    for y in [16, 32] {
+        line(&mut roads, at(0, y), at(240, y));
+    }
+    let (from, to) = (at(10, 24), at(66, 24));
+    let walk = straight_cost(from, to);
+    let local = |roads: &Roads| {
+        roads.local_starts(from, walk, |corner, side| {
+            within(from, to, walk, corner, side)
+        })
+    };
+    let ask = |roads: &Roads, closed: bool| {
+        RoadSearch {
+            roads,
+            from,
+            to,
+            clear: &|a, b| !closed || a.y != 16 || a.x.max(b.x) != 40,
+        }
+        .way(walk)
+    };
+    assert!(local(&roads).is_none());
+    let open = ask(&roads, false);
+    let blocked = ask(&roads, true);
+    assert_eq!(open.0.as_ref().unwrap().turns[0].y, 16);
+    assert_eq!(blocked.0.as_ref().unwrap().turns[0].y, 32);
+
+    // Enough isolated roads for the area index to be the cheaper start.
+    // The local entrances still lead into the two full networks.
+    for i in 0..512 {
+        roads.insert(at(512 + 24 * (i % 32), 512 + 24 * (i / 32)));
+    }
+    let entries = local(&roads).unwrap();
+    assert_eq!(entries.len(), 2);
+    // Both rows enter the first two areas. The third area, at x = 64,
+    // is still possible on the upper row, which spans the origin's y.
+    let mut counts = entries.values().map(Vec::len).collect::<Vec<_>>();
+    counts.sort_unstable();
+    assert_eq!(counts, [8, 12]);
+    assert_eq!(ask(&roads, false), open);
+    assert_eq!(ask(&roads, true), blocked);
+}
+
+#[test]
 fn distant_broken_roads_cost_no_patch_visits_until_the_gaps_close() {
     // All these roads are close enough for a walker who could stay at road
     // speed to the goal. None comes close to paying for its own approach.

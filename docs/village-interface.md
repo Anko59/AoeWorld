@@ -191,13 +191,22 @@ building with red ground under it is refused locally. Escape or
 right-click cancels placement. Right-click a foundation to resume construction,
 or a completed Farm to assign its first selected villager as farmer.
 
+With a Farm chosen, hold **Shift** over an own Town Center or Mill: the preview jumps to
+the best free place around it, by the rule Stewards use (`crates/core/src/fields`). Each
+click lays one farm and the next place follows; red says that no room is left.
+
 **War camps.** One click lays out a group of ordinary buildings, each with its own
 building order; what does not fit is left out and the rest stands as drawn. The game's
 own camp mixes the military buildings with a house for each, 5 to 100 at a time.
 **Edit war camp** (villager card, or Build in the far view) opens a ground plan where a
 player puts down any land building, drags walls and roads, sets gates into them, moves,
-takes away and turns. The plan shows the total price and what still lacks its age: those
-buildings are left out until they can be built. Up to 32 named camps are kept with the
+takes away and turns. A drag moves the building under it, or the ground, also while a
+building is chosen; the arrow keys and the right button move the ground too, and the wheel
+zooms at the cursor. Between a building that is placed, moved or chosen and its neighbours
+the plan writes the free tiles, red where units cannot pass: one tile is enough for all of
+them (`crates/core/src/camp/gaps.rs`). Opened, the plan shows the whole camp. It
+tells the price of what can be built now and, apart, what still lacks its age and what that
+adds: those buildings are left out until they can be built. Up to 32 named camps are kept with the
 match and its saves, not in the browser. **R** turns the armed camp as a whole.
 
 Building selection shows hit points, construction and queue progress, Farm

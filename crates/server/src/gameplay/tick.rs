@@ -252,14 +252,10 @@ impl GameplayService {
                         let marks = session
                             .resource_revision
                             .zip(session.resource_vision_revision);
-                        let resident = if marks.is_some() {
-                            session.resident_resources.clone()
-                        } else {
-                            Vec::new()
-                        };
-                        held.insert(*id, (marks, resident));
+                        // Keep the baseline alive across the worker handoff.
+                        held.insert(*id, (marks, session.resident_resources.clone()));
                         // A stale fog mask would mark a remembered building as live.
-                        let told = session.resident_fog.as_ref().map(|f| f.tick.0);
+                        let told = session.ai_fog_tick.map(|t| t.0);
                         let lost = seen
                             .vision
                             .is_some_and(|v| world.lost_building_since(seen.viewer, v));
@@ -329,10 +325,10 @@ impl GameplayService {
         let mut marks: BTreeMap<u64, Marks> = observed
             .iter_mut()
             .map(|taken| {
-                let fog = taken.observation.fog.clone();
+                let fog_tick = taken.observation.fog.as_ref().map(|fog| fog.tick);
                 (
                     taken.session,
-                    (taken.vision, taken.resources, fog, taken.known.take()),
+                    (taken.vision, taken.resources, fog_tick, taken.known.take()),
                 )
             })
             .collect();
@@ -350,15 +346,15 @@ impl GameplayService {
         self.fanout_probe.keep_frame(built.frame.clone());
         for (id, session) in sessions.iter_mut().filter(|(_, s)| s.rust_ai) {
             // Built whole above, or kept as changes from now on.
-            if let Some((vision, resources, fog, known)) = marks.remove(id) {
-                if fog.is_some() {
+            if let Some((vision, resources, fog_tick, known)) = marks.remove(id) {
+                if fog_tick.is_some() {
                     // Held only as far as fog was sent, or the next due send
                     // would see no change.
                     session.vision_revision = Some(vision);
-                    session.resident_fog = fog;
+                    session.ai_fog_tick = fog_tick;
                 }
                 if let Some(known) = known {
-                    session.resident_resources = known;
+                    session.resident_resources = std::sync::Arc::new(known);
                 }
                 session.resource_vision_revision = resources.map(|(_, vision)| vision);
                 session.resource_revision = resources.map(|(revision, _)| revision);

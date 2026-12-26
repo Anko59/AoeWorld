@@ -1,12 +1,11 @@
 //! One agenda of wakes (#1524 W1). A unit or group nothing touches is not
 //! visited: work comes from an active list or from here. Each entry is due at
-//! a tick, in a phase, for a key (a unit, or a group's leader), with the
-//! generation the key had when it was scheduled. Scheduling again or
-//! cancelling bumps the generation, so a stale entry is skipped when it falls
-//! due and nothing is ever deleted from the middle. Ticks within `WHEEL` of
-//! the phase's next drain sit in a ring of buckets; later ones wait in an
-//! ordered overflow. A drain returns its keys in id order, so the same build
-//! wakes the same keys at any worker count.
+//! a tick, in a phase, for a key (a unit, or a group's leader). The deadline
+//! table is authoritative. Each bucket needs only the key. Cancellation
+//! clears its deadline, and the first bucket that finds it due consumes it.
+//! Ticks within `WHEEL` of the phase's next drain sit in a ring of buckets.
+//! Later ones wait in an ordered overflow. A drain returns its keys in id
+//! order, so the same build wakes the same keys at any worker count.
 //!
 //! Derived state, never hashed or saved: a restore reissues every order, and
 //! whatever schedules a key schedules it again then.
@@ -39,22 +38,14 @@ pub(crate) enum Phase {
 }
 const PHASES: usize = 4;
 
-#[derive(Clone, Copy, Debug)]
-struct Entry {
-    key: EntityId,
-    generation: u32,
-}
-
 #[derive(Debug, Default)]
 struct Wheel {
     /// `ring[t % WHEEL]` holds the entries due at tick `t`, for
     /// `next <= t < next + WHEEL`.
-    ring: Vec<Vec<Entry>>,
-    overflow: BTreeMap<u64, Vec<Entry>>,
+    ring: Vec<Vec<EntityId>>,
+    overflow: BTreeMap<u64, Vec<EntityId>>,
     /// The next tick to drain.
     next: u64,
-    /// By key: the generation of its live entry.
-    generation: Vec<u32>,
     /// By key: the tick its live entry is due, `u64::MAX` when none.
     due: Vec<u64>,
     pending: usize,
@@ -63,13 +54,15 @@ struct Wheel {
 }
 
 impl Wheel {
-    /// `entry`, if it is still its key's live wake and due by `tick`.
-    fn wake(&mut self, entry: Entry, tick: u64, out: &mut Vec<EntityId>) {
-        let at = entry.key.0 as usize;
-        if self.generation[at] == entry.generation && self.due[at] <= tick {
-            self.due[at] = u64::MAX;
+    /// A drain takes every bucket through `tick` before returning, with
+    /// no intervening edits. An older copy may consume a new deadline
+    /// only when both fall in this drain. All later copies then see MAX.
+    fn wake(&mut self, key: EntityId, tick: u64, out: &mut Vec<EntityId>) {
+        let due = &mut self.due[key.0 as usize];
+        if *due != u64::MAX && *due <= tick {
+            *due = u64::MAX;
             self.pending -= 1;
-            out.push(entry.key);
+            out.push(key);
         }
     }
 }
@@ -90,22 +83,19 @@ impl Agenda {
         let at = key.0 as usize;
         if at >= wheel.due.len() {
             wheel.due.resize(at + 1, u64::MAX);
-            wheel.generation.resize(at + 1, 0);
+        }
+        let tick = tick.max(wheel.next);
+        if wheel.due[at] == tick {
+            return;
         }
         if wheel.due[at] == u64::MAX {
             wheel.pending += 1;
         }
-        let tick = tick.max(wheel.next);
-        wheel.generation[at] = wheel.generation[at].wrapping_add(1);
         wheel.due[at] = tick;
-        let entry = Entry {
-            key,
-            generation: wheel.generation[at],
-        };
         if tick < wheel.next + WHEEL {
-            wheel.ring[(tick % WHEEL) as usize].push(entry);
+            wheel.ring[(tick % WHEEL) as usize].push(key);
         } else {
-            wheel.overflow.entry(tick).or_default().push(entry);
+            wheel.overflow.entry(tick).or_default().push(key);
         }
     }
 
@@ -115,7 +105,6 @@ impl Agenda {
         let at = key.0 as usize;
         if wheel.due.get(at).is_some_and(|&due| due != u64::MAX) {
             wheel.due[at] = u64::MAX;
-            wheel.generation[at] = wheel.generation[at].wrapping_add(1);
             wheel.pending -= 1;
         }
     }
@@ -172,6 +161,24 @@ impl Agenda {
         }
         out[start..].sort_unstable();
         out.len() > start
+    }
+
+    pub(crate) fn storage_bytes(&self) -> usize {
+        use super::changes::memory::{tree, vector};
+        self.wheels
+            .iter()
+            .map(|wheel| {
+                vector(&wheel.due)
+                    + vector(&wheel.ring)
+                    + tree(&wheel.overflow)
+                    + wheel
+                        .ring
+                        .iter()
+                        .chain(wheel.overflow.values())
+                        .map(vector)
+                        .sum::<usize>()
+            })
+            .sum()
     }
 
     /// Keys asleep in `phase`.

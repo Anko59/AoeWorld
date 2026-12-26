@@ -17,7 +17,7 @@ impl GameWorld {
         check_short_detour: bool,
     ) -> Option<EntityId> {
         let unit = self.unit(id)?;
-        if unit.kind.is_naval() || crate::unit_combat(unit.kind).attack == 0 {
+        if unit.kind.is_naval() || !self.armed(unit.player, unit.kind) {
             return None;
         }
         let (approach, blocker) = self.direct_blocker(unit.player, unit.position, goal.centre())?;

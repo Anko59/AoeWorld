@@ -415,3 +415,22 @@ fn office_contact_matches_a_walked_approach_when_the_view_leaves() {
     task.office_spot = Some((spot, 500));
     assert_eq!(task.office_contact(), contact);
 }
+
+#[test]
+fn memory_sample_includes_job_storage_without_taking_reservations_or_dirty_ids() {
+    let (mut game, node) = resource_mainland();
+    let player = PlayerId(0);
+    let at = TileCoord::new(node.tile.x - 1, node.tile.y);
+    let id = game.spawn_villager(player, position(at).unwrap()).unwrap();
+    let before = game.retained_memory_bytes();
+    game.issue_gather(player, id, node.id).unwrap();
+    let after = game.retained_memory_bytes();
+    assert!(after["gatherers"] >= before["gatherers"] + size_of::<GatherTask>());
+    assert_eq!(
+        game.economy
+            .gatherers
+            .count_target(WorkTarget::Node(node.id)),
+        1
+    );
+    assert!(game.economy.gatherers.take_changes().contains(&id));
+}

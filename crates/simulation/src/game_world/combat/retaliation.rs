@@ -11,6 +11,11 @@ impl GameWorld {
         changed: &mut Vec<EntityId>,
     ) {
         let unit = self.units[index].state;
+        if unit.auto_scout && unit.hp > 0 {
+            self.scout_leaves(unit.id, attacker);
+            changed.push(unit.id);
+            return;
+        }
         // An attack-move member hit on the march fights back instead of
         // walking on; the same rule for one unit, a formation and an army.
         let marching = self.offensive_continuation(unit.id).is_some()
@@ -68,6 +73,25 @@ impl GameWorld {
             self.begin_autonomous_attack(unit.id, attacker, unit.position);
         }
         changed.push(unit.id);
+    }
+
+    /// A scout neither fights nor stops for a hit: it rides on by another way.
+    fn scout_leaves(&mut self, id: EntityId, attacker: EntityId) {
+        let Some(unit) = self.unit(id) else {
+            return;
+        };
+        let Some(goal) = self.attack_order_goal(attacker, unit.player, true) else {
+            return;
+        };
+        let danger = match goal {
+            Goal::Unit(at, _) => at.tile_floor(),
+            Goal::Building(area) => {
+                TileCoord::new((area.min.x + area.max.x) / 2, (area.min.y + area.max.y) / 2)
+            }
+        };
+        if !self.scout_hit(id, danger) {
+            self.flee_from(id, goal);
+        }
     }
 
     /// Eight local escape endpoints, with ordinary bounded movement planning.

@@ -35,14 +35,35 @@ impl GameWorld {
         let sites = home.building_scan.known.iter();
         // Towers and Castles are not among the sites a pass reads, but
         // whoever shelters there comes back out to this domain.
-        let shelters = self.economy.occupied_garrisons.iter().filter(|&site| {
+        let occupied = &self.economy.occupied_garrisons;
+        let local = |site: &EntityId| {
             !home.building_scan.known.contains(site)
                 && self
                     .economy
                     .buildings
                     .get(site)
                     .is_some_and(|b| b.player == home.player && home.covers(b.footprint, 0))
-        });
+        };
+        // The building index changes hands with the building. Check only
+        // this realm's shelter kinds, including custom ones from the SDK.
+        let shelters = self
+            .economy
+            .dropoffs
+            .range((home.player, BuildingKind::TownCenter)..)
+            .take_while(|((owner, _), _)| *owner == home.player)
+            .filter(|((_, kind), _)| kind.garrison_capacity() > 0 || kind.is_imported())
+            .flat_map(|(_, ids)| ids)
+            .filter(|&site| occupied.contains(site) && local(site));
+        #[cfg(test)]
+        {
+            let mut found: Vec<_> = shelters.clone().copied().collect();
+            found.sort_unstable();
+            let all: Vec<_> = occupied.iter().copied().filter(local).collect();
+            assert_eq!(
+                found, all,
+                "occupied shelters diverged from the realm index"
+            );
+        }
         let inside = sites
             .chain(shelters)
             .filter_map(|site| self.economy.buildings.get(site));
@@ -81,6 +102,28 @@ impl GameWorld {
         self.economy.steward_homes.get(&id).is_some_and(|home| {
             home.workers.len() + reserved < home.cap()
                 && (home.realm_office || self.steward_places(id) < home.cap())
+        })
+    }
+
+    /// Whether a Steward has this villager, or one with a free place on its
+    /// roster will find the villager in its domain and take it on.
+    pub(in crate::game_world) fn steward_employs(
+        &self,
+        player: PlayerId,
+        worker: EntityId,
+    ) -> bool {
+        let offices = &self.economy.stewards;
+        if offices.controlled.contains_key(&worker) || offices.transfers.contains_key(&worker) {
+            return true;
+        }
+        let Some(at) = self.unit(worker).map(|u| u.position) else {
+            return false;
+        };
+        offices.by_player.get(&player).is_some_and(|towns| {
+            towns
+                .keys()
+                .filter_map(|id| self.economy.steward_homes.get(id))
+                .any(|home| home.contains(at) && home.workers.len() < home.cap())
         })
     }
 

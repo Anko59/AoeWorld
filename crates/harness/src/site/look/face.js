@@ -1,7 +1,7 @@
 // The first page's game: the newest film of the tournament and its strongest AI,
 // from the same results as the tournament's page. Without them nothing shows.
 import { h, SOURCE } from './ai/dom.js';
-import { player } from './ai/games.js';
+import { credit, player } from './ai/games.js';
 import { ranked } from './ai/ranking.js';
 import { setFamilies, shield } from './ai/shields.js';
 
@@ -15,7 +15,7 @@ try {
   const { families, videos } = data;
   setFamilies(families);
   const newest = videos.find((video) => video.picture);
-  if (newest) film.replaceChildren(player(newest), h('figcaption', {}, `${newest === videos[0] ? 'Newest film. ' : ''}${newest.title}`));
+  if (newest) film.replaceChildren(player(newest), h('figcaption', {}, `${newest === videos[0] ? 'Newest film. ' : ''}${newest.title}`, credit()));
   else film.remove();
   // The AI at the top of the tournament page, by its rule: the surest rating, not the highest.
   const [first] = ranked(data);

@@ -48,6 +48,20 @@ pub(super) fn part_of(
     part.map_or(Ok(generator.clone()), |rect| generator.cut(rect))
 }
 
+/// The generator that answers for the ground of a game: the package's own, over
+/// its source pages where it has some, or the recorded `part` of it.
+pub(super) fn ground_generator(
+    package: &MapPackage,
+    provider: Option<Arc<map_store::PageResidency>>,
+    part: Option<TileRect>,
+) -> Result<MapChunkGenerator, StatusCode> {
+    let generator = match provider {
+        Some(provider) => landscape_worker(package, provider)?,
+        None => package.generator(),
+    };
+    part_of(generator, part).map_err(|_| StatusCode::NOT_FOUND)
+}
+
 /// What the caches keep `part` of map `hash` under.
 pub(super) fn part_key(hash: &str, part: Option<TileRect>) -> String {
     part.map_or_else(
@@ -87,18 +101,22 @@ impl ChunkSource {
             content_hash: part_key(&key.content_hash, part),
             ..key
         };
-        if let Some(chunk) = self.cache.lock().await.get(&kept) {
+        let cached = self.cache.lock().await.lookup(&kept);
+        if let Some(chunk) = cached.and_then(terrain_cache::Payload::expand) {
             return Ok(chunk);
         }
         if let Some(chunk) = game.initial_terrain_chunk(&key) {
             return Ok(chunk);
         }
-        let chunk = self
+        let (chunk, stored) = self
             .prepare(game, &key, Some(human), |scene| {
-                CompactChunk::encode(scene).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
+                let chunk =
+                    CompactChunk::encode(scene).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+                let stored = terrain_cache::Payload::new(chunk.clone());
+                Ok((chunk, stored))
             })
             .await?;
-        self.cache.lock().await.insert(kept, chunk.clone());
+        self.cache.lock().await.store(kept, stored);
         Ok(chunk)
     }
 
@@ -130,12 +148,7 @@ impl ChunkSource {
             .map_err(|_| StatusCode::NOT_FOUND)?;
         let part = game.recorded_part(&package.content_hash);
         let work = move || {
-            let generator = if let Some(provider) = provider {
-                landscape_worker(&package, provider)?
-            } else {
-                package.generator()
-            };
-            let generator = part_of(generator, part).map_err(|_| StatusCode::NOT_FOUND)?;
+            let generator = ground_generator(&package, provider, part)?;
             let scene = generator
                 .landscape_chunk_with_cancel(x, y, &|| cancelled.load(Ordering::Acquire))
                 .map_err(|_| StatusCode::NOT_FOUND)?;
@@ -191,6 +204,7 @@ impl ChunkSource {
 pub(crate) struct SeatTerrain {
     source: ChunkSource,
     navigation: Option<([u8; 32], aoe_map::NavigationTarget)>,
+    bytes: Arc<std::sync::atomic::AtomicUsize>,
     observed: Arc<Mutex<BTreeMap<terrain_cache::Key, Arc<TerrainObservation>>>>,
 }
 
@@ -205,6 +219,7 @@ impl SeatTerrain {
             _ => None,
         };
         Self {
+            bytes: game.ai_seats.terrain_counter(),
             source: ChunkSource::new(state),
             navigation,
             observed: Arc::default(),
@@ -247,7 +262,15 @@ impl SeatTerrain {
         let mut observed = self.observed.lock().await;
         Ok(observed
             .entry(key)
-            .or_insert_with(|| Arc::new(chunk))
+            .or_insert_with_key(|key| {
+                let bytes = chunk.storage_bytes()
+                    + size_of::<terrain_cache::Key>()
+                    + key.content_hash.capacity()
+                    + size_of::<Arc<TerrainObservation>>()
+                    + 2 * size_of::<usize>();
+                self.bytes.fetch_add(bytes, Ordering::Relaxed);
+                Arc::new(chunk)
+            })
             .clone())
     }
 }

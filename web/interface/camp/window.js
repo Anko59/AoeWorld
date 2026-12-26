@@ -1,6 +1,6 @@
 import { entityIcon, icon } from '/interface/ui-art.js';
-import { buildingKinds, names } from '/interface/menu/catalog.js';
-import { camp, campsChanged, siteKinds, sitesCost } from '/interface/menu/camp.js';
+import { buildingCodes, buildingKind, names, price } from '/interface/menu/catalog.js';
+import { camp, campsChanged, kindsCost, siteKinds } from '/interface/menu/camp.js';
 import { campPlan } from '/interface/camp/plan.js';
 
 // The window in which a player lays out war camps. A camp is a list of kind,
@@ -14,8 +14,12 @@ const resources = ['food', 'wood', 'gold', 'stone'];
 // The buildings an army needs come first.
 const first = ['Barracks', 'ArcheryRange', 'Stable', 'SiegeWorkshop', 'House', 'Blacksmith', 'Monastery', 'Castle', 'WatchTower',
   'StoneWall', 'StoneGate', 'PalisadeWall', 'PalisadeGate', 'University', 'Market'];
-const without = new Set(['Dock', 'FishTrap', 'Bridge', 'GuardTower', 'Keep']);
-const palette = [...first, ...buildingKinds.filter(kind => !first.includes(kind) && !without.has(kind))];
+const rank = code => {
+  const pos = first.indexOf(buildingKind(code));
+  return pos < 0 ? first.length : pos;
+};
+
+const arrows = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
 const markup = `
   <header><h2 id="camp-title">Edit war camp</h2><button class="button-icon" type="button" data-do="close" aria-label="Close war camp" title="Close"><span aria-hidden="true">×</span></button></header>
@@ -27,8 +31,9 @@ const markup = `
     <section class="camp-ground"><canvas aria-label="Ground plan of the camp" tabindex="0"></canvas>
       <div class="camp-tools"><button type="button" data-do="undo">Undo</button><button type="button" data-do="take">Take away</button>
         <button type="button" data-do="gate">Turn gate</button><button type="button" data-do="turn">Turn camp</button>
-        <span>Drag moves a building or the ground · right-click takes away · wheel zooms</span></div></section>
-    <aside><h3>Total price</h3><dl></dl><h3>In this camp</h3><ul></ul><p class="camp-later"></p></aside>
+        <span>Drag moves a building or the ground, also with the arrow keys or the right button · right-click takes away · wheel zooms<br>
+          Numbers are the free tiles between buildings: <b>red</b> where units cannot pass, one tile is enough</span></div></section>
+    <aside><h3>Price now</h3><dl></dl><h3>In this camp</h3><ul></ul><p class="camp-later"></p></aside>
   </div>
   <p class="camp-status" role="status"></p>
   <footer><span><button type="button" data-do="default">Back to default</button> <button type="button" data-do="remove">Remove this camp</button></span>
@@ -53,12 +58,19 @@ export function initCamps() {
   function describe() {
     const rules = window.aoeBuildings?.buildings, codes = siteKinds(sites), counts = new Map();
     for (const code of codes) counts.set(code, (counts.get(code) ?? 0) + 1);
-    const cost = rules ? sitesCost(rules, sites) : [0, 0, 0, 0];
+    // As the button that places the camp: what is left out now is not in the price.
+    const costs = open => rules ? kindsCost(rules, codes.filter(code => kinds[code].open === open)) : [0, 0, 0, 0];
+    const cost = costs(true), rest = price(costs(false));
     find('dl').innerHTML = cost.map((amount, at) => amount
       ? `<dt>${icon('resources', resources[at], resources[at])}</dt><dd>${amount.toLocaleString('en')} ${resources[at]}</dd>` : '').join('') || '<dd>Nothing yet</dd>';
-    find('ul').innerHTML = [...counts].map(([code, count]) => `<li>${count} × ${names[buildingKinds[code]]}</li>`).join('');
-    const later = [...counts.keys()].filter(code => !kinds[code].open).map(code => `${names[buildingKinds[code]]} (${needs(code)})`);
-    find('.camp-later').textContent = later.length ? `Left out until you can build them: ${later.join(', ')}.` : '';
+    find('ul').replaceChildren(...[...counts].map(([code, count]) => {
+      const row = document.createElement('li');
+      row.textContent = `${count} × ${names[buildingKind(code)]}`;
+      return row;
+    }));
+    const later = [...counts.keys()].filter(code => !kinds[code].open).map(code => `${names[buildingKind(code)]} (${needs(code)})`);
+    find('.camp-later').textContent = later.length ? `Left out until you can build them: ${later.join(', ')}.${
+      rest ? ` Not in the price: ${rest} more.` : ''}` : '';
     button('undo').disabled = !past.length;
     button('remove').hidden = index >= camp.own.length;
     button('save').disabled = button('place').disabled = !sites.length || waiting !== null;
@@ -67,12 +79,12 @@ export function initCamps() {
   function needs(code) {
     const rule = window.aoeBuildings?.buildings?.[code];
     if (!rule) return '';
-    return rule.requires === undefined ? ages[rule.age] : `${ages[rule.age]}, ${names[buildingKinds[rule.requires]]}`;
+    return rule.requires === undefined ? ages[rule.age] : `${ages[rule.age]}, ${names[buildingKind(rule.requires)]}`;
   }
   function chosen() {
     const site = plan.chosen();
     button('take').disabled = !site;
-    button('gate').disabled = !site || !buildingKinds[site[0]].endsWith('Gate');
+    button('gate').disabled = !site || !buildingKind(site[0]).endsWith('Gate');
   }
   function pick(code) {
     tool = tool === code ? null : code;
@@ -138,7 +150,8 @@ export function initCamps() {
     dialog = document.createElement('dialog');
     dialog.id = 'camp-editor'; dialog.setAttribute('aria-labelledby', 'camp-title'); dialog.innerHTML = markup;
     document.body.append(dialog);
-    plan = campPlan(find('canvas'), { step, choose: () => queueMicrotask(chosen) });
+    plan = campPlan(find('canvas'), { step, choose: () => queueMicrotask(chosen),
+      gaps: (others, site) => wasm.camp_gaps(Int32Array.from(others), Int32Array.from(site)) });
     for (const node of dialog.querySelectorAll('[data-do]')) node.addEventListener('click', () => actions[node.dataset.do]());
     const list = find('.camp-palette'), more = () => { button('more').hidden = list.scrollTop + list.clientHeight >= list.scrollHeight - 4; };
     list.addEventListener('scroll', more); new ResizeObserver(more).observe(list);
@@ -147,16 +160,27 @@ export function initCamps() {
       event.stopPropagation();
       if (event.target.matches('input')) return;
       if (event.key === 'Escape' && tool !== null) { event.preventDefault(); pick(tool); }
+      else if (arrows[event.key]) { event.preventDefault(); plan.pan(...arrows[event.key]); }
       else if (event.key === 'Delete' || event.key === 'Backspace') actions.take();
       else if (event.key.toLowerCase() === 'r') actions[button('gate').disabled ? 'turn' : 'gate']();
       else if (event.key.toLowerCase() === 'z' && (event.ctrlKey || event.metaKey) && past.length) actions.undo();
     });
   }
   function drawPalette() {
-    find('.camp-palette').replaceChildren(...palette.map(kind => {
-      const code = buildingKinds.indexOf(kind), cell = document.createElement('button');
+    const palette = kinds.flatMap(({ allowed }, code) => allowed ? [code] : [])
+      .sort((a, b) => rank(a) - rank(b));
+    find('.camp-palette').replaceChildren(...palette.map(code => {
+      const kind = buildingKind(code), cell = document.createElement('button');
       cell.type = 'button'; cell.dataset.kind = String(code); cell.setAttribute('aria-pressed', String(code === tool));
-      cell.innerHTML = `${entityIcon(kind)}<span>${names[kind]}</span>${kinds[code].open ? '' : `<small>${needs(code)}</small>`}`;
+      cell.innerHTML = entityIcon(kind);
+      const label = document.createElement('span');
+      label.textContent = names[kind];
+      cell.append(label);
+      if (!kinds[code].open) {
+        const note = document.createElement('small');
+        note.textContent = needs(code);
+        cell.append(note);
+      }
       cell.title = kinds[code].open ? names[kind] : `${names[kind]} · needs ${needs(code)}`;
       cell.toggleAttribute('data-later', !kinds[code].open);
       cell.addEventListener('click', () => pick(code));
@@ -196,9 +220,10 @@ export function initCamps() {
       if (!dialog) build();
       window.dispatchEvent(new Event('blur'));
       const [colour, ...values] = known();
-      kinds = buildingKinds.map((kind, code) => {
+      kinds = Array.from({ length: buildingCodes }, (_, code) => {
+        const kind = buildingKind(code);
         const [side, depth, picture, turned, open] = values.slice(code * 5, code * 5 + 5);
-        return { side, depth, picture, turned, open: open === 1, line: kind.endsWith('Wall') || kind === 'Road' };
+        return { side, depth, picture, turned, allowed: open >= 0, open: open === 1, line: kind.endsWith('Wall') || kind === 'Road' };
       });
       tool = null;
       drawPalette();

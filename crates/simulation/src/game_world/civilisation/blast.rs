@@ -1,4 +1,4 @@
-use super::{NativeUnitEffect, NativeUnitStat, native_stat_value};
+use super::{NativeUnitStat, native_stat_value};
 use crate::{GameWorld, UnitKind};
 use aoe_core::PlayerId;
 use serde::{Deserialize, Serialize};
@@ -54,7 +54,8 @@ impl GameWorld {
         researched: u128,
     ) -> Option<NativeBlast> {
         let mut blast = self.unit_damage_profile(player, kind)?.blast;
-        let (effects, researched, _) = self.damage_effects(player, kind, researched);
+        let terms = self.damage_effects(player, kind, researched);
+        let (effects, researched) = (terms.changes, terms.researched);
         let value = |stat, base| native_stat_value(effects, stat, researched, base);
         blast.radius_hundredths = value(
             NativeUnitStat::BlastRadius,
@@ -84,7 +85,8 @@ impl GameWorld {
             .unit_damage_profile(player, kind)
             .and_then(|row| row.accuracy)
             .map_or(fallback, u64::from);
-        let (effects, researched, _) = self.damage_effects(player, kind, researched);
+        let terms = self.damage_effects(player, kind, researched);
+        let (effects, researched) = (terms.changes, terms.researched);
         (native_stat_value(
             effects,
             NativeUnitStat::Accuracy,
@@ -92,21 +94,5 @@ impl GameWorld {
             base as i64 * 100,
         ) / 100)
             .clamp(0, 100) as u64
-    }
-
-    pub(crate) fn damage_effects(
-        &self,
-        player: PlayerId,
-        kind: UnitKind,
-        researched: u128,
-    ) -> (&[NativeUnitEffect], u128, bool) {
-        if kind.is_imported() {
-            self.imported_unit_with_research(player, kind, researched)
-                .map_or((&[], 0, false), |(row, known)| {
-                    (&row.stat_effects, known, true)
-                })
-        } else {
-            (self.stock_unit_effects(player, kind), researched, false)
-        }
     }
 }

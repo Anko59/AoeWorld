@@ -50,7 +50,7 @@ pub use projectiles::{ProjectileKind, ProjectileState};
 pub use resources::{MAX_RESOURCE_CACHE, MAX_RESOURCE_CHANGES, ResourceAmount, ResourceState};
 pub use wildlife::*;
 
-pub const VERSION: u16 = 71;
+pub const VERSION: u16 = 74;
 pub const MAX_OFFICE_ZONE_CHUNKS: usize = 64;
 /// Coordinates in 32-tile chunks, then one row of x bits per local y.
 pub type OfficeZoneChunk = (TileCoord, [u32; 32]);
@@ -172,19 +172,14 @@ impl SquadKind {
     pub const fn capacity(self) -> u8 {
         [20, 15, 10, 5][self as usize]
     }
-    pub const fn for_unit(kind: UnitKind) -> Option<Self> {
-        use UnitKind::*;
-        Some(match kind {
-            Militia | ManAtArms | LongSwordsman | Spearman | Pikeman | TwoHandedSwordsman
-            | Champion | Halberdier => Self::Infantry,
-            Archer | Crossbowman | Arbalester | Skirmisher | EliteSkirmisher | HandCannoneer
-            | CavalryArcher | HeavyCavalryArcher => Self::Archers,
-            Knight | Cavalier | Paladin | Scout | LightCavalry | Hussar | CamelRider
-            | HeavyCamelRider => Self::Cavalry,
-            Mangonel | Onager | SiegeOnager | BatteringRam | CappedRam | SiegeRam | Scorpion
-            | HeavyScorpion | BombardCannon | Trebuchet | TrebuchetUnpacked | Petard => Self::Siege,
-            _ => return None,
-        })
+    pub const fn for_class(class: aoe_core::UnitClass) -> Option<Self> {
+        match class.squad() {
+            Some(0) => Some(Self::Infantry),
+            Some(1) => Some(Self::Archers),
+            Some(2) => Some(Self::Cavalry),
+            Some(3) => Some(Self::Siege),
+            _ => None,
+        }
     }
 }
 

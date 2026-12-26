@@ -1,4 +1,4 @@
-use aoe_map::{ELEVATION_LEVEL_CENTIMETERS, EnvironmentPage, Ratio};
+use aoe_map::{ELEVATION_LEVEL_CENTIMETERS, EnvironmentPage, MapRequest, Ratio};
 
 /// Lowest and highest geographic height of the pages one opening scan decoded:
 /// every level-zero elevation sample and every modeled water surface. Overview
@@ -33,14 +33,12 @@ impl HeightRange {
         }
     }
 
-    /// The range in game height levels, or `None` when no height was scanned.
-    /// Quantisation never reverses an order, so the lowest and highest heights
-    /// have the lowest and highest levels.
-    pub(super) fn levels(&self, compression: Ratio) -> Option<(i16, i16)> {
+    /// Enclose the sampled levels and the relief added by terrain composition.
+    pub(super) fn levels(&self, request: MapRequest) -> Option<(i16, i16)> {
         (self.minimum <= self.maximum).then(|| {
             (
-                quantize_height(self.minimum, compression),
-                quantize_height(self.maximum, compression),
+                quantize_height(self.minimum, request.compression),
+                request.maximum_surface_level(quantize_height(self.maximum, request.compression)),
             )
         })
     }

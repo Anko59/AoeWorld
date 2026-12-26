@@ -1,23 +1,17 @@
 use aoe_protocol::UnitKind;
 
+/// Only occupied kinds consume space, even with a large seat catalogue.
+#[derive(Default)]
 pub(crate) struct ArmyKinds {
-    counts: [u16; UnitKind::ALL.len()],
+    counts: Vec<(UnitKind, u16)>,
     total: u16,
-}
-
-impl Default for ArmyKinds {
-    fn default() -> Self {
-        Self {
-            counts: [0; UnitKind::ALL.len()],
-            total: 0,
-        }
-    }
 }
 
 impl ArmyKinds {
     pub(crate) fn add(&mut self, kind: UnitKind) {
-        if let Some(count) = self.counts.get_mut(kind as usize) {
-            *count += 1;
+        match self.counts.binary_search_by_key(&kind, |row| row.0) {
+            Ok(index) => self.counts[index].1 += 1,
+            Err(index) => self.counts.insert(index, (kind, 1)),
         }
         self.total += 1;
     }
@@ -26,9 +20,10 @@ impl ArmyKinds {
         if size == 0 || self.total != size {
             return None;
         }
-        UnitKind::ALL
-            .into_iter()
+        self.counts
+            .iter()
             .rev()
-            .max_by_key(|kind| self.counts[*kind as usize])
+            .max_by_key(|row| row.1)
+            .map(|row| row.0)
     }
 }

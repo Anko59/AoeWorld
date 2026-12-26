@@ -106,7 +106,8 @@ impl GameWorld {
         base: u16,
         researched: u128,
     ) -> u16 {
-        let hp = crate::game_world::research::building_hp_from_base(kind, base, researched);
+        let bonuses = self.building_modifiers(player, kind, researched);
+        let hp = crate::game_world::research::building_hp_from_base(kind, base, bonuses);
         if researched == 0 {
             return hp;
         }

@@ -176,10 +176,9 @@ pub(super) fn research_buttons(civ: &Civilisation, rules: &CivilisationRules) ->
     built_in
         .chain(imported)
         .filter_map(|(tech, id, site)| {
-            let dat_site = bindings::BUILDINGS
-                .iter()
-                .find_map(|&(kind, id)| (kind == site).then_some(id))
-                .or_else(|| rules.imported_building(site).map(|row| row.native_id));
+            let dat_site = aoe_simulation::civilisation::Catalogue(Some(rules))
+                .building(site)
+                .and_then(|row| row.portrait);
             let locations = &civ.research.get(&id)?.locations;
             let location = locations
                 .iter()

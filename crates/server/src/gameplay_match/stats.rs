@@ -132,6 +132,7 @@ struct Inner {
     /// Sequence number of the oldest kept record.
     first: u64,
     records: VecDeque<TickRecord>,
+    extra_phase_bytes: usize,
     times: VecDeque<std::time::Instant>,
     missed: u64,
 }
@@ -151,6 +152,13 @@ pub(crate) struct StatsPage {
 }
 
 impl TickStats {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        let inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        inner.records.capacity() * size_of::<TickRecord>()
+            + inner.times.capacity() * size_of::<std::time::Instant>()
+            + inner.extra_phase_bytes
+    }
+
     /// Records a finished tick. `total` is the whole tick (orders, simulation
     /// and fan-out), `late` how long after its schedule it started.
     pub(crate) fn record(
@@ -174,6 +182,7 @@ impl TickStats {
             inner.world_id = world_id;
             inner.first += inner.records.len() as u64;
             inner.records.clear();
+            inner.extra_phase_bytes = 0;
             inner.times.clear();
         }
         inner.missed += u64::from(missed);
@@ -186,6 +195,7 @@ impl TickStats {
                 "slow gameplay tick");
         }
         inner.times.push_back(std::time::Instant::now());
+        inner.extra_phase_bytes += phases.extra_bytes();
         inner.records.push_back(TickRecord(
             tick,
             total.as_micros() as u64,
@@ -198,7 +208,9 @@ impl TickStats {
             phases,
         ));
         if inner.records.len() > MAX_RECORDS {
-            inner.records.pop_front();
+            if let Some(record) = inner.records.pop_front() {
+                inner.extra_phase_bytes -= record.8.extra_bytes();
+            }
             inner.times.pop_front();
             inner.first += 1;
         }

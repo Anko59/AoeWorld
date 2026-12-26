@@ -128,37 +128,51 @@ available cores. The job writes `spread.json` beside the lists with the hash of 
 list it was measured on, and its comment says which spread it used; otherwise a number is judged at
 the unmeasured 25%.
 
-## Frozen England reference
+## The frozen late games
 
-The December 2 England match reached tick 216,000 with 67,658 units. That late
-list is the reference through December 19. Its source revision, map hash and
-expected unit count are in `gates/benchmark/reference.json`. The list and the
-matching map belong in the private draft release `benchmark-pool`.
-[Nightly run 46920042827](https://github.com/Anko59/AoeWorld/actions/runs/46920042827)
+The nightly game changes its place every day and starts from what the code of
+that day made of it, so its cost says little from one night to the next: on
+26 December 2026 the owner's game of 300,000 units cost four times what it did
+four days before, and the counts of the pull requests between them had shown
+8 % at most. So late games are also kept as they stood and replayed every night. Only the code changes.
 
-The nightly workflow plays the list on `dev`, including nights when the
-rotating game has a cache hit. Row 1 uses the scripted person's normal view.
-Row 2 tells the simulation the person watches the whole map while keeping the
-same camera, orders and delivery. A manual run can request rows 3 and 4 with
-`reference_probes`. For scheduled runs, set the `AOE_REFERENCE_PROBES`
-repository variable to `true`. Those rows keep unwatched units still, then
-also stop the economy of unwatched land.
+| Place | Units | Played on | Rows a night |
+|---|---|---|---|
+| england | 67,658 | [2 December](https://github.com/Anko59/AoeWorld/actions/runs/46920042827) | 1 and 2 |
+| pannonia | 179,432 | [23 December](https://github.com/Anko59/AoeWorld/actions/runs/51277381301) | 1 |
+
+`gates/benchmark/reference.json` pins each one's source revision, map hash and
+unit count. The lists and their maps lie in the private draft release
+`benchmark-pool`.
+
+The `reference` job of the nightly workflow plays them on `dev`, one after the
+other, also on nights when the rotating game has a cache hit. Row 1 uses the
+scripted person's normal view. Row 2 tells the simulation the person watches
+the whole map while keeping the same camera, orders and delivery. A manual run
+can request rows 3 and 4 with `reference_probes`. For scheduled runs, set the
+`AOE_REFERENCE_PROBES` repository variable to `true`. Those rows keep
+unwatched units still, then also stop the economy of unwatched land.
 
 Each row plays the same list at one and four workers for determinism and
 counts the measure window at one worker. The run summary contains phase and
 function costs from the line-table build. The reference reports an error if
-that profile is missing. The daily instruction counts on #978 link back to
-the run.
-The reference job follows the browser and spread jobs, using one runner.
+that profile is missing.
 
-To capture the first reference, dispatch `benchmark-nightly.yml` on `dev`
-with `freeze_reference=true`. That run restores the exact source cache and
-verifies the list against the pin and its draft map before uploading. The
-capture has its own workflow group and uses one runner for capture and replay
-in sequence. Dispatch it while the rotating night has at most one runner
-active. Each scheduled replay fetches its copy from the draft release.
+Every night adds a comment for each game to #978. A hidden line in it keeps
+the numbers; the [site](../site.md) draws them. **When row 1 costs a tenth more
+than on the cheapest of the seven nights before, the job fails** and the
+comment names the two commits to look between. Slow growth is caught the same
+way. A cost that was meant becomes the normal one after seven nights: there is
+no baseline to edit.
 
-When a map package version changes, rebuild England from its original map
+To freeze another game, add its pin, give the key of its cache entry to the
+`freeze-reference` job and dispatch `benchmark-nightly.yml` on `dev` with
+`freeze_reference=true` while the cache still holds the game (seven days).
+That run verifies the list against the pin and its draft map before uploading,
+and refuses to replace an uploaded list. The capture has its own workflow
+group and one runner. Then add the place to the matrix of the `reference` job.
+
+When a map package version changes, rebuild the place from its original map
 recipe with `make benchmark-pool`. Check that the tile grid and positions
 match, update the list's package hash and the pin, and replace the list in
 the draft with the matching map beside it. When a named unit or building is

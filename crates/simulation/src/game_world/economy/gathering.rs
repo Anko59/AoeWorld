@@ -60,7 +60,7 @@ impl GameWorld {
         }
         let player = self.unit(id).ok_or(EconomyError::UnknownEntity)?.player;
         let full = !self.animal_has_work_slot(a.id, a.kind, id);
-        let unreachable = !full && !self.walking_resource_reachable(id, a.position.tile_floor());
+        let unreachable = !full && self.walking_resource_refused(id, a.position.tile_floor());
         if full || unreachable || !self.resource_has_work_spot(id, a.position.tile_floor()) {
             // A full carcass frees a slot in time; one this hunter cannot
             // walk to never will, so the hunt ends instead of being retried.
@@ -250,7 +250,7 @@ impl GameWorld {
         if task.farm.is_some()
             && !unit.kind.is_naval()
             && self.gather_traffic_blocked(unit.id)
-            && self.walking_resource_reachable(unit.id, task.tile)
+            && !self.walking_resource_refused(unit.id, task.tile)
         {
             self.wait_for_gather_approach(task);
             return true;
@@ -275,7 +275,7 @@ impl GameWorld {
         }
         // A certified worksite with nearby traffic can still clear.
         if self.gather_traffic_blocked(unit.id)
-            && self.walking_resource_reachable(unit.id, failed)
+            && !self.walking_resource_refused(unit.id, failed)
             && self.queue_resource_approach(unit.id, failed)
         {
             return true;
@@ -434,9 +434,14 @@ impl GameWorld {
             return true;
         }
         let rate = self.gather_tick_rate(index, task);
-        task.credits += rate;
         // Millionths retain stacked 1.15 * 1.15 = 1.3225 exactly.
         let threshold = u64::from(self.config.tick_hz) * 1_000_000;
+        // Work kept from an emptied node shortens the trip that starts on the
+        // next visit. In view no trip starts, and it would come as a burst.
+        if task.credits > threshold && (self.watched_tile(tile) || self.watched_tile(task.tile)) {
+            task.credits %= threshold;
+        }
+        task.credits += rate;
         if task.credits < threshold {
             return true;
         }

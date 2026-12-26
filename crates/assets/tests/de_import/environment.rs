@@ -42,7 +42,7 @@ fn real_terrain_directory_and_every_native_resource_are_resolvable() {
                 fs::read(root.join("resources/_common/drs/graphics").join(file)).unwrap(),
             )
             .unwrap();
-            if id == 264 {
+            if [264, 1858, 1849].contains(&id) {
                 assert_eq!(
                     (p.frames, p.angles, decoder.len()),
                     (1, 25, 24),

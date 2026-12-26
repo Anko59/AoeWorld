@@ -54,8 +54,9 @@ environment reads are isolated in
 Before fetching geographic terrain, the client requests the package's verified
 minimum and maximum game heights. The server takes them from source elevation
 and modeled water while it opens and checks the package's pages, and keeps the
-result with that opened package. Bilinear interpolation stays inside those
-source bounds. The client projects the resulting height interval into a narrow
+result with that opened package. Bilinear interpolation stays inside the
+source bounds. For the whole world the ceiling includes eight possible extra
+levels of ridge relief. The client projects that interval into a narrow
 viewport strip instead of exploring the world square. Compact height probes
 let it discard off-screen candidates without repeatedly downloading them, and
 visible relief takes priority during eviction. Decoded terrain remains capped
@@ -83,6 +84,8 @@ axis, two zero bytes and one byte per sample: terrain class (grass, dry grass,
 forest, soil, sand, rock, snow, ice, shore, river, lake, ocean, cropland, pasture)
 in the low nibble and north-west relief shade in the high nibble, at most
 262,152 bytes.
+On the world map the shade of a high range comes from its drawn ridges at each
+sample; elsewhere from the source relief, smoothed over the source facets.
 One raster is generated at a time off the async runtime within 30 seconds, a fine
 one on four bounded workers and a coarse one on a thread of its own,
 never partially, and the eight most recent rasters are cached. Coarse and fine

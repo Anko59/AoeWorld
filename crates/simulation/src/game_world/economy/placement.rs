@@ -195,17 +195,9 @@ impl GameWorld {
 
     /// Population space one finished building of `kind` gives `player`.
     pub(crate) fn housing_support(&self, player: PlayerId, kind: BuildingKind) -> u16 {
-        if kind.is_imported() {
-            self.civilisation_rules(player)
-                .and_then(|rules| {
-                    rules
-                        .imported_buildings()
-                        .find(|&(imported, _)| imported == kind)
-                })
-                .map_or(0, |(_, row)| row.population_support)
-        } else {
-            super::buildings::BUILDING_RULES[kind as usize].population_support
-        }
+        crate::civilisation::Catalogue(self.civilisation_rules(player))
+            .building(kind)
+            .map_or(0, |row| row.population_support)
     }
 
     /// A building of `kind` became finished (`added`) or a finished one left
@@ -242,16 +234,9 @@ impl GameWorld {
         // Only the player's own buildings of the kinds that house people,
         // through the per-kind index: walls, roads and farms (most of a big
         // kingdom) were summed at zero on every placement.
-        let built_in = super::buildings::BUILDING_RULES
-            .iter()
-            .map(|rules| (rules.kind, rules.population_support));
-        let imported = self
-            .civilisation_rules(player)
-            .into_iter()
-            .flat_map(|rules| rules.imported_buildings())
-            .map(|(kind, row)| (kind, row.population_support));
-        let cap = built_in
-            .chain(imported)
+        let cap = crate::civilisation::Catalogue(self.civilisation_rules(player))
+            .buildings()
+            .map(|row| (row.kind, row.population_support))
             .filter(|&(_, capacity)| capacity > 0)
             .flat_map(|(kind, capacity)| {
                 self.player_buildings_of(player, kind)
@@ -444,3 +429,4 @@ mod geometry;
 mod spawns;
 mod streets;
 pub(crate) use geometry::{adjacent, distance_squared, perimeter, position};
+pub(super) use geometry::{border_tiles, perimeter_tiles};

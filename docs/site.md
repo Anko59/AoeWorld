@@ -19,7 +19,7 @@ nothing from another place (but the AI tournament's and the first one, which rea
 
 | Page | Shows |
 |---|---|
-| Today | are we getting better: four figures with their movement (server work for one unit, the browser's download, units alive, pushes that pass CI), the largest steps with what was merged at each, what moved most this week, then the key rows on the three stages with their like-for-like change and the places of the nightly game |
+| Today | are we getting better: four figures with their movement (server work for one unit, the browser's download, units alive, pushes that pass CI), the largest steps with what was merged at each, what the frozen late games cost from night to night, what moved most this week, then the key rows on the three stages with their like-for-like change and the places of the nightly game |
 | Early, Middle, Late game | the important rows of `gates/benchmark/rows.json` large, the others folded by theme, those that never moved in one table, and the rows with no history on that stage |
 | Cost by part | instructions per tick by part of the tick, from the daily run, per stage |
 | Browser | the client bundle and the browser counters on `dev` |
@@ -30,7 +30,7 @@ nothing from another place (but the AI tournament's and the first one, which rea
 | AI tournament | the AIs that coding agents write and how they fare ([below](#the-ai-tournament)) |
 | Contributors | per agent runtime and model, and per human: merged pull requests, sessions, lines, grades, reverts; the share of merges whose trailer says `Agent-Model: unknown` |
 
-"Like for like" is the change inside each stretch of one place, multiplied
+"Like for like" is the change inside each stretch of one place and size, multiplied
 over the stretches: a new place is a different game, so a change across a
 place change means nothing. It is left out when a stretch starts at zero or,
 for counts, under 20.
@@ -62,9 +62,15 @@ place and pull request. The reader chooses a period, and on the stage pages:
   difference between the places until they are played again.
 - **Per 1,000 units.** Divides a count of the whole game by the units alive.
 
-The change beside a number is always on one scale: the middle of the last three
-games of the period against the middle of its first three. Plain names, units and
-themes stand in `plain.rs`; a tracked row without one shows its own label.
+As measured, a line breaks where the map changes and where the units alive change
+by half or more from one game to the next (another size of the stage). The break
+carries the new place's name; the newest is always named, an older one where it fits.
+
+The change beside a number compares only the latest stretch between two such breaks:
+the middle of its last three games against the middle of its first three, with the
+place it holds for. After a move it says that the place is too new until the
+fourth. Zeros and counts under 20 give no percent. The first page's list of the week
+multiplies the changes of all visits of four games or more. Plain names, units and themes stand in `plain.rs`; a tracked row without one shows its own label.
 
 ## The history
 
@@ -72,7 +78,8 @@ The `site-data` branch holds one JSON-lines file per source under `data/`,
 one row per line, each with a key: `stage_rows` (`id`: commit and stage),
 `ci_runs` (`run`), `ci_jobs` (`id`: day and job), `client_rows` (`id`: commit
 and metric), `daily_counts` (`id`: day, stage and part), `pulls` and `notes`
-(both `number`), and `unseen` (`id`: commit and scenario). A new row replaces the stored row with the same key; rows are
+(both `number`), `unseen` (`id`: commit and scenario), and `nights` (`id`: run and
+place). A new row replaces the stored row with the same key; rows are
 kept in time order. The tracked rows and the places are derived at build time
 from `gates/benchmark/rows.json` and `gates/benchmark/pool.json`.
 
@@ -101,6 +108,7 @@ token can write contents (to push `site-data`) and read the rest.
 | `notes` | pull requests into any branch, changed since a day before the newest row: the part of the description for people, its attachments, and the files of the merge commit | all of them when nothing is stored |
 | `data/stills/` | the first 4 MB of each attached video without a still picture, newest first | no new batch after four minutes; the next run goes on |
 | `unseen` | the artifacts named `fidelity` (`fidelity.json`) of any workflow's run on `dev`, never of a pull request or a fork | created since a day before the newest row; a scenario that breaks a bound is said and left out |
+| `nights` | the nightly workflow's own comments on [#978](https://github.com/Anko59/AoeWorld/issues/978) with a hidden `late-game-night` line ([the frozen late games](scale/benchmark-stages.md#the-frozen-late-games)) | updated since two days before the newest row |
 
 An empty history is seeded once from the assets of the draft release
 `site-backfill` (the first metrics page's files); a published release of that
@@ -204,7 +212,8 @@ minutes old.
   a `game` also stands in that game's own row, where it loads when it is opened.
   The two newest stand on top of the ranking. A film with a `picture` (its still, also an attachment) loads nothing until
   it is played; one without loads its first picture. These films are never on GitHub Pages, whose size and traffic are limited;
-  only the one [film of the nightly game](scale/nightly-film.md) is, about 3 MB.
+  only the one [film of the nightly game](scale/nightly-film.md) is, at most 12 MB.
+  Under the films stand the makers of the ground they show ([licences](geodata/licences.md)).
 
 `browser/tests/tooling/ai-page.spec.ts` opens every view of the page at 375, 768 and 1440 px with long names and
 a deep descent, and fails when two texts overlap or one is cut off. It runs on

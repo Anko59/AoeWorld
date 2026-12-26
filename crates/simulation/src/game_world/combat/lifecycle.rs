@@ -310,33 +310,7 @@ impl GameWorld {
             economy.population_used = economy.population_used.saturating_sub(1);
         }
         self.wake_player_training(player);
-        let die_millis = match self.units[index].state.kind {
-            kind if kind.is_imported() => self
-                .imported_unit_stats(player, kind)
-                .and_then(|row| row.death_millis)
-                .map_or(1000, u64::from),
-            crate::UnitKind::Villager | crate::UnitKind::Engineer => 1500_u64,
-            crate::UnitKind::Scout => 1900,
-            crate::UnitKind::Militia => 1000,
-            crate::UnitKind::ManAtArms => 1100,
-            crate::UnitKind::Archer | crate::UnitKind::Skirmisher | crate::UnitKind::Spearman => {
-                1000
-            }
-            kind if kind.is_naval() => 0,
-            crate::UnitKind::Knight
-            | crate::UnitKind::LightCavalry
-            | crate::UnitKind::Cavalier
-            | crate::UnitKind::Paladin
-            | crate::UnitKind::Hussar
-            | crate::UnitKind::CamelRider
-            | crate::UnitKind::HeavyCamelRider
-            | crate::UnitKind::CavalryArcher
-            | crate::UnitKind::HeavyCavalryArcher => 1850,
-            crate::UnitKind::BatteringRam
-            | crate::UnitKind::CappedRam
-            | crate::UnitKind::SiegeRam => 1200,
-            _ => 1000,
-        };
+        let die_millis = self.death_duration(player, self.units[index].state.kind);
         let die_ticks = (u64::from(self.config.tick_hz) * die_millis).div_ceil(1000);
         let due = self.tick.0.saturating_add(
             die_ticks + u64::from(self.config.tick_hz) * u64::from(super::CORPSE_SECONDS),

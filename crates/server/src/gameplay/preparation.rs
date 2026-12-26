@@ -209,7 +209,8 @@ impl super::GameplayService {
         &self,
         key: &crate::terrain_cache::Key,
     ) -> Option<aoe_map::CompactChunk> {
-        self.preparation.terrain_cache.lock().ok()?.get(key)
+        let cached = self.preparation.terrain_cache.lock().ok()?.lookup(key)?;
+        cached.expand()
     }
 
     pub(crate) fn cancel_preparation(&self) {
@@ -307,4 +308,15 @@ fn selection_center(
         unit,
         aoe_core::WorldPosition::new((x / count) as i32, (y / count) as i32),
     ))
+}
+
+impl super::GameplayService {
+    pub(super) fn initial_terrain_bytes(&self) -> usize {
+        self.preparation
+            .terrain_cache
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .usage()
+            .resident_bytes
+    }
 }

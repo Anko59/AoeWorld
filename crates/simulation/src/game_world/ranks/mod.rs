@@ -363,3 +363,14 @@ impl GameWorld {
         }
     }
 }
+
+impl Ranks {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        use crate::game_world::changes::memory::{set, vector};
+        vector(&self.slots)
+            + set(&self.primary)
+            + vector(&self.files)
+            + self.files.iter().map(vector).sum::<usize>()
+            + vector(&self.free)
+    }
+}

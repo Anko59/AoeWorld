@@ -303,9 +303,8 @@ for (const available of [false, true]) {
     // Rust emits for a Barracks. A queue must never inherit Villager art.
     await page.evaluate(async () => {
       const catalogPath = "/interface/menu/catalog.js";
-      const { buildingKinds, techCodes, trainingKinds } = await import(
-        catalogPath
-      );
+      const { buildingCodes, buildingKinds, techCodes, trainingKinds } =
+        await import(catalogPath);
       const buildings = Reflect.get(window, "aoeBuildings") as {
         selection(state: {
           selected: {
@@ -332,9 +331,7 @@ for (const available of [false, true]) {
         numeric(values: Float64Array, status: string): void;
       };
       hud.numeric = () => {};
-      const values = new Float64Array(
-        32 + techCodes + buildingKinds.length + trainingKinds.length,
-      );
+      const values = new Float64Array(32 + techCodes + buildingCodes);
       values.set([0, buildingKinds.indexOf("Barracks"), 1000, 1000, 1000, -1]);
       const militia = trainingKinds.indexOf("Militia");
       buildings.selection({
