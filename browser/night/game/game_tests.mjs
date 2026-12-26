@@ -11,7 +11,7 @@ import {
   pictures,
 } from "./cut.js";
 import { best, forest, inView, seconds, steady } from "./fights.js";
-import { plan, said } from "./plan.js";
+import { next, plan, said } from "./plan.js";
 
 const head = {
   name: "Testland",
@@ -164,6 +164,16 @@ test("the winner's place among the realms is told as it was then", () => {
   assert.equal(rises.length, 5);
   assert.match(rises[0], /Birch is number 2 of 3 realms, with 85 people\.$/);
   assert.match(rises.at(-1), /Birch is the strongest of 2 realms/);
+});
+
+test("the start, the end and the battles are filmed before the rest", () => {
+  const { scenes } = plan({ head, notes }, [...hours, fight(90_000, 30)]);
+  const made = new Set();
+  const kinds = [];
+  for (let one; (one = next(scenes, made)); made.add(one.folder))
+    kinds.push(one.kind);
+  assert.equal(kinds.length, scenes.length);
+  assert.deepEqual(kinds.slice(0, 4), ["start", "end", "battle", "rise"]);
 });
 
 test("a night without a battle, or cut short, still has its scenes", () => {

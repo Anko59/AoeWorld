@@ -100,7 +100,10 @@ fn exposed() -> Vec<String> {
             crate::game_score::profile::PHASES
                 .iter()
                 .map(|(phase, _)| (*phase).to_owned())
-                .chain([crate::game_score::profile::OTHER.to_owned()])
+                .chain([
+                    crate::game_score::profile::OTHER.to_owned(),
+                    crate::game_score::profile::LIBRARY.to_owned(),
+                ])
                 .map(|phase| (phase, 0))
                 .collect(),
         ),

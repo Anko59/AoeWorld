@@ -4,6 +4,7 @@
 //! the place-change index ("list"), and the like-for-like change, the change
 //! inside each stretch of one place multiplied over the stretches.
 use super::store::Row;
+use crate::game_score::stages::RESIZED;
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -218,9 +219,6 @@ pub(crate) fn stretches(
         })
         .collect()
 }
-
-/// Units alive that differ this much from one game to the next: another size of stage.
-const RESIZED: f64 = 1.5;
 
 /// The visit of each game, in time order, from its map and the units alive. A
 /// visit ends when the map changes or the stage gets another size: numbers

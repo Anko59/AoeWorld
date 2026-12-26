@@ -62,10 +62,18 @@ export function generalManager(values) {
 }
 
 // label: "role · crew · report · order" as the Abbot and Ranger panels receive it.
+// The main order of the crew heroes that have their own menu (card.js MENUS).
+const GIVE = { Abbot: 'abbot-attach-general' };
 export function crewManager(role, label, held) {
   const [, crew, report, order] = label.split(' · ');
   return {
-    role, seat: 'in the field', area: crew || '',
+    role, seat: 'in the field', area: crew || '', give: GIVE[role],
+    // The command line shows him between the King and his crew.
+    ...(GIVE[role] && { chain: [
+      { role: 'King', name: 'King', sub: 'you' },
+      { role, name: role, sub: 'in the field', current: true },
+      ...(crew ? [{ name: crew, sub: 'their crew' }] : []),
+    ] }),
     order: { text: order || '', held, source: held || !order ? '' : 'from the King' },
     report: report ? { text: report } : null,
   };

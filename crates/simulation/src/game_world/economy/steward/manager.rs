@@ -119,6 +119,9 @@ impl GameWorld {
         let mut preparing = Vec::new();
         let visit_by = self.tick.0 + self.config.ticks(crate::STEWARD_RULES.full_visit_ticks);
         for (office, id) in seated {
+            let home = self.economy.steward_homes.get(&id);
+            let called = home.is_some_and(|h| self.tick.0 < h.visit_by && self.wood_has_come(h));
+            self.route_metrics.town_recalls += u64::from(called);
             if let Some(home) = self.economy.steward_homes.get_mut(&id) {
                 home.visit_by = visit_by;
                 if home.walking.is_none()
@@ -316,7 +319,7 @@ impl GameWorld {
             }
             self.economy.stewards.relocated.extend(sent);
             let audit = self.next_audit(id, budget.unfinished);
-            self.adjourn_town(id, audit);
+            self.adjourn_town(id, audit, budget.wood_for);
             drop(span);
             let _span = self.steward_span("steward_publish");
             self.steward_publish_status(id, snapshot.villagers, wait);
@@ -330,6 +333,10 @@ impl GameWorld {
     fn steward_work_done(&mut self, work: StewardWork) {
         let totals = self.route_metrics.steward_errands.as_flattened_mut();
         for (total, count) in totals.iter_mut().zip(work.errands.as_flattened()) {
+            *total += *count as u64;
+        }
+        let totals = self.route_metrics.steward_refusals.as_flattened_mut();
+        for (total, count) in totals.iter_mut().zip(work.refusals.as_flattened()) {
             *total += *count as u64;
         }
         self.economy.stewards.work = work;
