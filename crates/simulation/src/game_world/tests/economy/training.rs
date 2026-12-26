@@ -257,6 +257,7 @@ fn rally_rejects_invalid_targets_atomically() {
 }
 
 mod army;
+mod camp_rally;
 mod housing_cap;
 mod mixed;
 mod population;

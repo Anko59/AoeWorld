@@ -1,7 +1,7 @@
 //! A gather point on a tree or a mine that is used up when a villager comes out.
 use super::*;
 
-fn distance(a: TileCoord, b: TileCoord) -> i32 {
+pub(super) fn distance(a: TileCoord, b: TileCoord) -> i32 {
     (a.x - b.x).pow(2) + (a.y - b.y).pow(2)
 }
 
@@ -30,7 +30,7 @@ pub(in crate::game_world::tests::economy) fn spend_around(
     use_up(world, old.tile, old.kind);
 }
 
-fn use_up(world: &mut GameWorld, around: TileCoord, kind: ResourceKind) {
+pub(super) fn use_up(world: &mut GameWorld, around: TileCoord, kind: ResourceKind) {
     while let Some(near) = world.nearest_resource(around, kind, 10, None) {
         let left = world.resource_remaining(near.id).unwrap();
         let Terrain::Map { generator, overlay } = &mut world.terrain else {
@@ -41,7 +41,7 @@ fn use_up(world: &mut GameWorld, around: TileCoord, kind: ResourceKind) {
 }
 
 /// A village whose gather point is on a node of `kind`.
-fn rallied(kind: ResourceKind) -> (GameWorld, EntityId, ResourceNode) {
+pub(super) fn rallied(kind: ResourceKind) -> (GameWorld, EntityId, ResourceNode) {
     let (package, pages, water) = fixture::flat_fixture(false);
     let mut world =
         GameWorld::from_prepared_map(package, pages, water, Vec::new(), Vec::new()).unwrap();
@@ -61,7 +61,7 @@ fn rallied(kind: ResourceKind) -> (GameWorld, EntityId, ResourceNode) {
     (world, center, old)
 }
 
-fn train(world: &mut GameWorld, center: EntityId) -> EntityId {
+pub(super) fn train(world: &mut GameWorld, center: EntityId) -> EntityId {
     let last = world.units().map(|u| u.id).max();
     world
         .issue_train(PlayerId(0), center, UnitKind::Villager)

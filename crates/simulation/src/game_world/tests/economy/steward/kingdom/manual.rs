@@ -158,3 +158,34 @@ fn a_new_villager_at_a_spent_gather_point_waits_for_the_steward() {
     assert!(employed, "never employed");
     assert_eq!(w.gather_work().farther_trees, 0, "a second order");
 }
+
+/// The gather point is on a finished camp: the Steward alone employs the newcomer.
+#[test]
+fn a_new_villager_at_a_finished_camp_waits_for_the_steward() {
+    let (mut w, steward, workers, _) = wood_realm(1);
+    reserves(&mut w, 30_000, 0, 30_000, 30_000);
+    let town_center = w.steward_town_center(steward).unwrap();
+    let camp = w
+        .player_buildings_of(PlayerId(0), BuildingKind::LumberCamp)
+        .next()
+        .unwrap()
+        .id;
+    w.issue_set_rally(PlayerId(0), town_center, crate::RallyTarget::Building(camp))
+        .unwrap();
+    w.issue_train(PlayerId(0), town_center, UnitKind::Villager)
+        .unwrap();
+    for _ in 0..3_000 {
+        w.advance();
+        let new = w
+            .units()
+            .find(|u| u.kind == UnitKind::Villager && !workers.contains(&u.id));
+        let Some(new) = new.map(|u| u.id) else {
+            continue;
+        };
+        if w.steward_controller(new) == Some(steward) {
+            return;
+        }
+        assert!(!w.economy.gatherers.contains_key(&new), "a second order");
+    }
+    panic!("never employed");
+}

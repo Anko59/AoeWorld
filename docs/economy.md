@@ -111,12 +111,11 @@ either a unit kind or a technology. Call `client.cancel_production(building,
 entry_id)` for one entry, or set `batch=True` to remove up to five matching
 waiting units. `queue_length` counts both kinds.
 
-New workers follow the production building's rally point. An exhausted resource
-node falls back to the nearest node of the same object kind within ten tiles
-(for a tree, then to the trees a woodcutter at work would go on to, within
-twenty), then uses ordinary gather admission and its work-slot reservations. Animal
-rallies retain their food profession after the carcass disappears and search
-the same bounded wildlife cells; shepherds and hunters do not switch professions.
+New workers follow the building's rally point. At a used-up node they take the nearest
+of its kind within ten tiles (trees: twenty, as woodcutters do), by ordinary admission
+and work slots. At an own finished camp or mill they do what its builders do next, unless
+a Steward employs them. After a carcass is gone, animal rallies keep their food job and
+search the same bounded wildlife cells; shepherds and hunters do not switch professions.
 
 Gather, Train, Research and CancelProduction share Move's
 bounded per-session/global command queue, sequencing and role checks. Snapshot
