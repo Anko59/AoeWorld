@@ -119,6 +119,8 @@
     & .seat > :not(.seat-face) { grid-column: 2; }
   }
 }
+/* Details is the town table alone: the identity card would push it out of reach. */
+#bottom-panel #selection[data-board][data-view=details] #selection-content:has(> #province-view:not([hidden])) > #manager-card[data-wide] { display: none; }
 @media (min-width: 1600px) {
   #bottom-panel #selection[data-board][data-board][data-view=overview]:not([data-minimized], #_):has(#province-view:not([hidden])):not(:has(#steward-controls:not([hidden]))) > #selection-top { top: 38px; }
   #bottom-panel #selection[data-board][data-board][data-view=overview]:not([data-minimized], #_):has(#province-view:not([hidden])):not(:has(#steward-controls:not([hidden]))) > #selection-heading { bottom: 26px; }
