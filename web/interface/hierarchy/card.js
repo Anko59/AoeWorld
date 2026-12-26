@@ -8,8 +8,9 @@ import { portrait } from './portrait.js';
 //   order { text, source, held, progress }, report { time, text },
 //   under [{ role, label, go, squad { kind, size, capacity, state } }], go,
 //   chain [{ role, name, sub, current, go }], chips [text]
-// With a chain the full card is a board filling the sheet: command line, order, report and
-// the force as tiles (#2009).
+// The full card is a board filling the sheet (card.css): a 258px identity column (portrait,
+// count { n, max, what }, the superior from the chain), then the order with its `give`
+// command, the command line, the report and the force as tiles (#2009).
 // `go` is { building: id } (camera + select) or { unit: id } (select); sources.js builds them.
 // The heading uses the owner's civilisation title (civ-titles.js: an Earl, a Strategos, a
 // Daimyo); the role line below keeps the generic role so the function is always readable.
@@ -59,6 +60,43 @@ function commandLine(chain, onGo) {
   return line;
 }
 
+// How full the office or force is, as a bar in the player colour.
+function countBar({ n, max, what }) {
+  const row = element('div', 'mc-count');
+  const bar = element('span', 'mc-bar');
+  const full = element('i');
+  full.style.width = `${Math.min(100, max ? n * 100 / max : 0)}%`;
+  bar.append(full);
+  row.append(element('b', '', String(n)), element('span', '', `/ ${max} ${what}`), bar);
+  return row;
+}
+
+// The link above this manager in the command line, with a jump to them.
+function superior(chain, onGo) {
+  const link = chain[chain.findIndex(entry => entry.current) - 1];
+  if (!link) return null;
+  const row = element('div', 'mc-up');
+  row.append('↑');
+  if (link.role) row.insertAdjacentHTML('beforeend', entityIcon(link.role));
+  row.append(element('b', '', ownTitle(link.name)), element('small', '', link.sub));
+  if (link.go) {
+    const go = element('button', 'mc-up-go', 'Go');
+    go.type = 'button';
+    go.title = `Show the ${link.name}`;
+    go.addEventListener('click', () => onGo(link.go));
+    row.append(go);
+  }
+  return row;
+}
+
+// The role's main order, the same button as in the command grid.
+function giveButton(command) {
+  const give = element('button', 'mc-give', 'Give order on map');
+  give.type = 'button';
+  give.addEventListener('click', () => document.getElementById(command)?.click());
+  return give;
+}
+
 // A squad tile: its unit, how many, ten pips of strength and what it is doing.
 function squadTile(button, squad) {
   button.classList.add('mc-tile');
@@ -84,8 +122,9 @@ export function managerCard(manager, { size = 'full', onGo = send } = {}) {
   const card = element('section', 'manager-card');
   card.dataset.size = size;
   card.dataset.role = manager.role;
-  const board = size === 'full' && Boolean(manager.chain);
+  const board = size === 'full';
   if (board) card.dataset.layout = 'board';
+  if (manager.chain) card.dataset.chain = 'true';
   card.setAttribute('aria-label', `${manager.role} card`);
   const face = portrait({ role: manager.role, image: portraitArt(manager.role), state: manager.state, badge: board });
   face.classList.add('mc-portrait');
@@ -100,6 +139,9 @@ export function managerCard(manager, { size = 'full', onGo = send } = {}) {
   const counts = [manager.area, manager.headcount, manager.limit].filter(Boolean);
   if (counts.length) card.append(element('p', 'mc-area', counts.join(' · ')));
   card.append(element('hr', 'mc-rule'));
+  if (board && manager.count) card.append(countBar(manager.count));
+  const up = board && manager.chain ? superior(manager.chain, onGo) : null;
+  if (up) card.append(up);
 
   const order = manager.order;
   const line = element('p', 'mc-order');
@@ -114,8 +156,9 @@ export function managerCard(manager, { size = 'full', onGo = send } = {}) {
     line.append(chip);
   }
   for (const text of manager.chips ?? []) line.append(element('span', 'mc-chip', text));
+  if (board && manager.give) line.append(giveButton(manager.give));
   card.append(line);
-  if (board) card.append(commandLine(manager.chain, onGo));
+  if (board && manager.chain) card.append(commandLine(manager.chain, onGo));
 
   const report = element('p', 'mc-report');
   report.append(element('span', 'mc-label', 'Last report'));

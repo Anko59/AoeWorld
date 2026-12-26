@@ -22,7 +22,9 @@ function paint() {
   shown = key;
   host.hidden = !manager;
   host.dataset.role = manager?.role ?? '';
-  host.dataset.layout = manager?.chain ? 'board' : '';
+  host.dataset.layout = manager ? 'board' : '';
+  host.dataset.chain = String(Boolean(manager?.chain));
+  document.getElementById('selection')?.toggleAttribute('data-board', Boolean(manager));
   host.replaceChildren(...(manager ? [managerCard(manager, { size: 'full' })] : []));
 }
 

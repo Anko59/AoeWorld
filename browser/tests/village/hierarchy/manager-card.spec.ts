@@ -101,11 +101,6 @@ test("a seated Governor shows the whole card without order buttons", async ({
 }) => {
   await fixture(page);
   await report(page, "reportGovernor", JSON.stringify(province), "Report");
-  // Overview stays the province board; the card shows in Details.
-  await expect(page.locator("#manager-card")).toBeHidden();
-  await page.evaluate(() =>
-    document.getElementById("selection")?.setAttribute("data-view", "details"),
-  );
   await expect(page.locator("#manager-card")).toBeVisible();
   const card = page.locator("#manager-card .manager-card");
   await expect(card.locator(".mc-title")).toHaveText("Governor of Province 2");
@@ -128,8 +123,8 @@ test("a seated Governor shows the whole card without order buttons", async ({
   await expect(card.locator(".mc-chip")).toHaveText("from the King");
   await expect(card.locator(".mc-report")).toContainText("Report");
   await expect(card.locator(".mc-sub")).toHaveCount(3);
-  // Information only: the portraits of the managers below and one Go.
-  await expect(card.locator("button")).toHaveCount(4);
+  // The portraits of the managers below, one Go and the way into the main order.
+  await expect(card.locator("button")).toHaveCount(5);
   await expect(card.getByRole("button", { name: "Go" })).toHaveCount(1);
   await card.getByRole("button", { name: "Go" }).click();
   await card.locator(".mc-sub").nth(2).click();
@@ -281,11 +276,10 @@ test("a crew hero shows its chain, order and report once, in the card", async ({
   for (const field of ["chain", "order", "report"]) {
     await expect(page.locator(`#ranger-${field}`)).toBeHidden();
   }
-  // Details hides the card, so the older lines show the hero's state there.
+  // Details keeps the identity column, and the older lines show the hero's state there.
   await page
     .locator("#selection")
     .evaluate((node) => node.setAttribute("data-view", "details"));
-  await expect(page.locator("#manager-card .manager-card")).toBeHidden();
   await expect(page.locator("#ranger-order")).toBeVisible();
   await expect(page.locator("#ranger-report")).toBeVisible();
 });
