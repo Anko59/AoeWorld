@@ -151,54 +151,128 @@ fn six_of_its_size_stand_round_a_man_and_fewer_where_his_comrades_stand() {
     assert_eq!(beside(&ring, own, 9), 0);
 }
 
-/// Nine men meet one who stands beside a house: six fight him, the others
-/// go for the house. They used to wait until he had fallen.
+/// Ten men meet one who stands beside a house: six fight him, the others go
+/// for the house, and come back to him as the first fall. They used to wait,
+/// then to stay on the house until it fell. Who was ordered onto it stays.
 #[test]
-fn who_finds_no_ground_beside_a_man_goes_for_the_house() {
+fn who_finds_no_ground_beside_a_man_goes_for_the_house_until_there_is_some() {
     let mut world = unwatched();
     let man = world.spawn_militia(PlayerId(1), at(100, 100)).unwrap();
+    let index = world.lookup[&man];
+    world.units[index].state.hp = 1_000;
     let house = TileRect::from_xywh(100, 102, 2, 2);
     let house = world
         .insert_building(PlayerId(1), BuildingKind::House, house, true)
         .unwrap();
-    let men: Vec<_> = (0..9)
+    let men: Vec<_> = (0..10)
         .map(|n| {
             world
                 .spawn_militia(PlayerId(0), at(98 - n / 5, 98 + n % 5))
                 .unwrap()
         })
         .collect();
+    world.issue_attack(PlayerId(0), men[9], house).unwrap();
     assert!(world.hold_clash(&men, &[man, house]));
     let period = world.config.ticks(super::super::ROUND_TICKS);
-    for tick in 1..=period {
-        world.tick.0 = tick;
-        world.resolve_due_rounds(&mut Vec::new());
-    }
-    let against = |target| {
-        let on = men.iter().filter_map(|&id| world.unit(id)?.attack_target);
-        on.filter(|&on| on == target).count()
+    let round = |world: &mut GameWorld| {
+        for _ in 0..period {
+            world.tick.0 += 1;
+            world.resolve_due_rounds(&mut Vec::new());
+        }
+        let on = |target| -> Vec<EntityId> {
+            let living = men.iter().filter_map(|&id| world.unit(id));
+            let on = living.filter(|u| u.hp > 0 && u.attack_target == Some(target));
+            on.map(|u| u.id).collect()
+        };
+        (on(man), on(house))
     };
-    assert_eq!((against(man), against(house)), (6, 3));
+    let (front, razing) = round(&mut world);
+    assert_eq!((front.len(), razing.len()), (6, 4));
+    let fall = |world: &mut GameWorld, id: EntityId| {
+        let index = world.lookup[&id];
+        world.units[index].state.hp = 0;
+    };
+    fall(&mut world, front[0]);
+    let (now, razing) = round(&mut world);
+    assert_eq!((now.len(), razing.len()), (6, 3));
+    for &id in &front[1..] {
+        fall(&mut world, id);
+    }
+    let (now, razing) = round(&mut world);
+    assert_eq!((now.len(), razing), (3, vec![men[9]]));
 }
 
-/// Two men march at each other. One who turns to another enemy has walked
-/// only his own part of the way between them.
-#[test]
-fn a_marcher_who_turns_has_walked_only_his_own_part() {
+enum Enemy {
+    /// He marches at the man who comes for him, and falls.
+    HeadOn,
+    /// He turns to the man who comes for him when his own enemy has fallen.
+    Turns,
+    House,
+}
+
+/// A man on his way to one enemy is sent to another: by how many ticks his
+/// arrival misses that of one who starts where he has come to by then.
+fn turned(enemy: Enemy) -> u64 {
+    let (us, them) = (PlayerId(0), PlayerId(1));
     let mut world = unwatched();
-    let a = world.spawn_militia(PlayerId(0), at(100, 100)).unwrap();
-    let b = world.spawn_militia(PlayerId(1), at(108, 100)).unwrap();
-    assert!(world.hold_clash(&[a], &[b]));
-    let (a, b) = (world.unit(a).unwrap(), world.unit(b).unwrap());
-    let (_, range) = world.native_attack_ranges(a.player, &world.unit_state_stats(&a));
-    let whole = i64::from(b.position.x - a.position.x);
-    let walk = world.closing_ticks(&a, b.id, whole, range);
-    assert_eq!(world.come_to(&a, &b, range, walk), a.position);
-    let met = world.come_to(&a, &b, range, 0);
-    let half = (whole - range) / 2;
-    let come = i64::from(met.x - a.position.x);
-    assert!(
-        (come - half).abs() <= 64,
-        "came {come}, half the way is {half}"
-    );
+    let man = world.spawn_militia(us, at(100, 100)).unwrap();
+    let next = world.spawn_militia(them, at(100, 111)).unwrap();
+    let first = if matches!(enemy, Enemy::House) {
+        let house = TileRect::from_xywh(108, 99, 2, 2);
+        world
+            .insert_building(them, BuildingKind::House, house, true)
+            .unwrap()
+    } else {
+        world.spawn_militia(them, at(108, 100)).unwrap()
+    };
+    world.issue_attack(us, man, first).unwrap();
+    let mut side = vec![man];
+    if matches!(enemy, Enemy::Turns) {
+        side.push(world.spawn_militia(us, at(109, 100)).unwrap());
+    }
+    assert!(world.hold_clash(&side, &[first, next]));
+    let held = &world.combat.held;
+    let battle = held.members[&man];
+    let mut member = held.battles[&battle].members[&man];
+    let gone = member.from / 4;
+    assert!(gone > 5);
+    world.tick.0 = gone;
+    match enemy {
+        Enemy::HeadOn => {
+            let index = world.lookup[&first];
+            world.units[index].state.hp = 0;
+            world.units[index].state.death_tick = Some(world.tick);
+            world.combat.attackers.remove(&first);
+        }
+        Enemy::Turns => {
+            let attacker = world.combat.attackers.get_mut(&first).unwrap();
+            assert_eq!(attacker.target, side[1]);
+            attacker.target = man;
+        }
+        Enemy::House => {
+            world.remove_building(first);
+        }
+    }
+    let unit = world.unit(man).unwrap();
+    let mut come = unit.position;
+    come.x += world.walked(&unit, gone) as i32;
+    let goal = world.attack_goal(next, us).unwrap();
+    let (_, range) = world.native_attack_ranges(us, &world.unit_state_stats(&unit));
+    let left = goal.distance_squared(come).isqrt();
+    let arrival = gone + world.closing_ticks(&unit, next, left, range);
+    world.replace_target(battle, man, next, goal, &mut member);
+    // A second turn on the same spot starts from the same place.
+    let again = member.from;
+    world.replace_target(battle, man, next, goal, &mut member);
+    assert!(again.abs_diff(member.from) <= 1);
+    again.abs_diff(arrival)
+}
+
+/// Whoever turns to another enemy has walked his own part of the way, whether
+/// or not the first walked towards him, then or now.
+#[test]
+fn who_turns_on_his_way_starts_from_where_he_has_come_to() {
+    assert!(turned(Enemy::HeadOn) <= 1);
+    assert!(turned(Enemy::Turns) <= 1);
+    assert!(turned(Enemy::House) <= 1);
 }

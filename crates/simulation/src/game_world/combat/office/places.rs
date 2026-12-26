@@ -30,7 +30,7 @@ pub(super) struct Places {
     /// here man by man: it must not read its own men or full enemies again.
     open: Vec<(PlayerId, Cells)>,
     /// The buildings of the battle: round those there is room for everybody.
-    buildings: Vec<u32>,
+    buildings: Cells,
 }
 
 /// An enemy, the way to it, and how many of a file found ground beside it.
@@ -109,11 +109,12 @@ impl GameWorld {
             left,
             least: least.unwrap_or(1),
             open: Vec::new(),
-            buildings: Vec::new(),
+            buildings: Cells::default(),
         };
         for (k, body) in field.bodies.iter().enumerate() {
             if body.building {
-                places.buildings.push(k as u32);
+                let near = places.buildings.entry(key(cell(body.at))).or_default();
+                near.push(k as u32);
                 continue;
             }
             if places.full(k) {
@@ -172,7 +173,9 @@ impl GameWorld {
     /// Finds every hand weapon ground beside its enemy, or beside the next
     /// one that has some. Who struck last round keeps his place, the others
     /// take what is left in the order they arrive. Returns how many men of
-    /// each fighter's file strike; none of those who wait for a place.
+    /// each fighter's file strike; none of those who wait for a place. Who
+    /// strikes a building leaves it for a man with ground beside him, as when
+    /// he is watched, unless he was ordered onto it.
     pub(super) fn stand_beside(
         &self,
         field: &Field,
@@ -185,22 +188,35 @@ impl GameWorld {
             let (id, member) = fighters[i];
             let unit = self.unit(id)?;
             let radius = self.hand_radius(&unit)?;
-            Some((unit, radius, member.charge >= self.strike_period(&unit)))
+            let (target, new) = picks[i]?;
+            let razing = field
+                .index(target)
+                .is_some_and(|k| field.bodies[k].building);
+            let free = new.is_some()
+                || (self.combat.attackers.get(&id)).is_some_and(|a| a.origin.is_some());
+            let waited = member.charge >= self.strike_period(&unit);
+            Some((unit, radius, waited, razing && free))
         });
         let mut striking: Vec<u64> = fighters.iter().map(|&(id, _)| self.men(id)).collect();
         let now = self.tick.0;
         let mut turns: Vec<_> = (0..fighters.len())
             .filter_map(|i| {
-                let (unit, radius, waited) = hands[i]?;
+                let (unit, radius, waited, razing) = hands[i]?;
                 let (_, new) = picks[i]?;
                 let (id, member) = fighters[i];
                 let last = waited || new.is_some() || member.from > now;
-                Some(((last, member.from, id), i, unit, radius))
+                let turn = u8::from(last).max(2 * u8::from(razing));
+                Some(((turn, member.from, id), i, unit, radius, razing))
             })
             .collect();
         turns.sort_unstable_by_key(|turn| turn.0);
-        for (_, i, unit, radius) in turns {
+        for (_, i, unit, radius, razing) in turns {
             let men = striking[i];
+            if razing && let Some((target, goal)) = self.open_man(field, places, &unit, true) {
+                picks[i] = Some((target, Some(goal)));
+                striking[i] = places.take(field, target, radius, men);
+                continue;
+            }
             striking[i] = picks[i].map_or(0, |(target, _)| places.take(field, target, radius, men));
             if striking[i] == 0
                 && let Some((target, goal, placed)) = self.open_enemy(field, places, &unit, men)
@@ -222,18 +238,35 @@ impl GameWorld {
         unit: &GameUnit,
         men: u64,
     ) -> Option<Placed> {
+        if let Some((target, goal)) = self.open_man(field, places, unit, false) {
+            let placed = places.take(field, target, unit.kind.collision_radius(), men);
+            return Some((target, goal, placed));
+        }
+        self.open_building(field, places, unit, men)
+    }
+
+    /// The nearest enemy unit with ground beside it that `unit` has a clear
+    /// way to; of the very `nearest` alone if asked so, as a watched soldier
+    /// on a building looks: a wall hides all behind it, one look each.
+    fn open_man(
+        &self,
+        field: &Field,
+        places: &Places,
+        unit: &GameUnit,
+        nearest: bool,
+    ) -> Option<(EntityId, Goal)> {
         let foes: Vec<usize> = (0..places.open.len())
             .filter(|&n| {
                 let (player, cells) = &places.open[n];
                 !cells.is_empty() && self.is_enemy(unit.player, *player)
             })
             .collect();
-        let radius = unit.kind.collision_radius();
         if foes.is_empty() {
-            return self.open_building(field, places, unit, men);
+            return None;
         }
+        let radius = unit.kind.collision_radius();
         let home = cell(unit.position);
-        let mut nearest: BinaryHeap<Reverse<(i64, EntityId, usize)>> = BinaryHeap::new();
+        let mut near: BinaryHeap<Reverse<(i64, EntityId, usize)>> = BinaryHeap::new();
         for ring in 0..=RINGS + 1 {
             // Nothing in this ring or beyond is nearer than `proved`.
             let proved = if ring > RINGS {
@@ -241,15 +274,16 @@ impl GameWorld {
             } else {
                 i64::from((ring - 1).max(0) * CELL).pow(2)
             };
-            while let Some(&Reverse((near, target, k))) = nearest.peek()
-                && near <= proved
+            while let Some(&Reverse((away, target, k))) = near.peek()
+                && away <= proved
             {
-                nearest.pop();
-                if self.field_target(field, &field.bodies[k], unit.player)
-                    && let Some(goal) = self.held_goal(unit, target)
-                {
-                    let placed = places.take(field, target, radius, men);
-                    return Some((target, goal, placed));
+                near.pop();
+                if !self.field_target(field, &field.bodies[k], unit.player) {
+                    continue;
+                }
+                let goal = self.held_goal(unit, target);
+                if goal.is_some() || nearest {
+                    return goal.map(|goal| (target, goal));
                 }
             }
             if ring > RINGS {
@@ -261,12 +295,12 @@ impl GameWorld {
                     let k = k as usize;
                     if places.left[k] >= share(radius, places.radii[k]) {
                         let b = &field.bodies[k];
-                        nearest.push(Reverse((squared(b.at, unit.position), b.id, k)));
+                        near.push(Reverse((squared(b.at, unit.position), b.id, k)));
                     }
                 }
             }
         }
-        self.open_building(field, places, unit, men)
+        None
     }
 
     /// The nearest enemy building `unit` has a clear way to.
@@ -277,8 +311,16 @@ impl GameWorld {
         unit: &GameUnit,
         men: u64,
     ) -> Option<Placed> {
-        let bodies = places.buildings.iter().map(|&k| &field.bodies[k as usize]);
-        let mut near: Vec<_> = bodies
+        if places.buildings.is_empty() {
+            return None;
+        }
+        // One ring more than for men: its wall is nearer than its middle.
+        let home = cell(unit.position);
+        let near = (0..=RINGS + 1).flat_map(|ring| field_ring(home, ring));
+        let near = near.filter_map(|at| places.buildings.get(&key(at)));
+        let mut near: Vec<_> = near
+            .flatten()
+            .map(|&k| &field.bodies[k as usize])
             .filter(|b| self.is_enemy(unit.player, b.player))
             .map(|b| (squared(b.at, unit.position), b.id))
             .collect();

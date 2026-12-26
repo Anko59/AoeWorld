@@ -202,6 +202,26 @@ impl GameWorld {
         walk
     }
 
+    /// How far `unit` itself walks until it and `target`, `distance` apart,
+    /// are in reach. Of two who march at each other each walks his own part.
+    pub(super) fn own_way(
+        &self,
+        unit: &crate::GameUnit,
+        target: EntityId,
+        distance: i64,
+        range: i64,
+    ) -> i64 {
+        let walk = self.closing_ticks(unit, target, distance, range);
+        self.walked(unit, walk).min((distance - range).max(0))
+    }
+
+    /// How far `unit` walks in `ticks`.
+    pub(super) fn walked(&self, unit: &crate::GameUnit, ticks: u64) -> i64 {
+        let (speed, per) = self.movement_speed(unit.kind, unit.player);
+        let far = ticks.saturating_mul(speed).checked_div(per).unwrap_or(0);
+        i64::try_from(far).unwrap_or(i64::MAX)
+    }
+
     pub(crate) fn field_approach_waiting(&self, id: EntityId) -> bool {
         self.agenda
             .due(crate::game_world::agenda::Phase::Mover, id)
