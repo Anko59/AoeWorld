@@ -267,17 +267,25 @@ impl GameWorld {
             }));
         }
         // Men who come out of a gap abreast each have another house nearest.
-        // They break one together and march on, instead of two at half the pace.
+        // They break one together and march on, instead of two at half the
+        // pace. A comrade's house is known also to him who cannot see it.
         let begun = begun.get_or_insert_with(|| self.houses_begun(army.player, looker.tile));
-        let mut together = seen
-            .iter()
-            .filter(|&&(obstacle, _, enemy)| !obstacle && begun.contains(&enemy))
-            .copied()
-            .collect::<Vec<_>>();
+        let mut together = if seen.is_empty() {
+            Vec::new()
+        } else {
+            begun
+                .iter()
+                .filter_map(|&house| {
+                    let goal = Goal::Building(self.building(house)?.footprint);
+                    Some((false, goal.distance_squared(unit.position), house))
+                })
+                .collect()
+        };
         let target = self
             .reachable_group_contact(refusals, looker.id, &mut together)
             .or_else(|| self.reachable_group_contact(refusals, looker.id, seen))?;
-        if !begun.contains(&target) {
+        let house = self.building(target);
+        if house.is_some_and(|b| !b.kind.is_obstacle_target()) && !begun.contains(&target) {
             begun.push(target);
         }
         Some(target)
@@ -297,8 +305,9 @@ impl GameWorld {
                     continue;
                 }
                 let unit = &self.units[self.lookup[&id]].state;
-                let target = unit.attack_target.filter(|t| !self.lookup.contains_key(t));
-                if let Some(target) = target
+                if let Some(target) = unit.attack_target
+                    && let Some(house) = self.building(target)
+                    && !house.kind.is_obstacle_target()
                     && area.contains(unit.position.tile_floor())
                     && !begun.contains(&target)
                 {
