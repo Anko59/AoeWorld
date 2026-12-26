@@ -217,23 +217,16 @@ pub(super) fn match_state(world: &GameWorld, seats: &[SlotInfo], tick_hz: u32) -
     for (id, player) in &mut players {
         // Format each occupied kind once per player, rather than allocating
         // a temporary String for every entity while holding the world lock.
-        let catalogue = aoe_simulation::civilisation::Catalogue(world.civilisation_rules(*id));
         for kind in UnitKind::CODES {
             let count = player.unit_counts.0[kind as usize];
             if count > 0 {
-                let name = catalogue
-                    .unit(kind)
-                    .map_or_else(|| kind.actor_key(), |row| row.name.to_owned());
-                *player.units.entry(name).or_default() += count;
+                player.units.insert(kind.actor_key(), count);
             }
         }
         for kind in BuildingKind::CODES {
             let count = player.building_counts.0[kind as usize];
             if count > 0 {
-                let name = catalogue
-                    .building(kind)
-                    .map_or_else(|| kind.actor_key(), |row| row.name.to_owned());
-                *player.buildings.entry(name).or_default() += count;
+                player.buildings.insert(kind.actor_key(), count);
             }
         }
         player.status = if player.population == 0 && player.buildings.is_empty() {

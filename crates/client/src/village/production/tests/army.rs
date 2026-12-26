@@ -97,3 +97,26 @@ fn the_menu_groups_units_by_class_and_keeps_every_one() {
         ]
     );
 }
+
+#[wasm_bindgen_test]
+fn an_alternate_producer_keeps_its_own_code_in_the_army_mix() {
+    use crate::building_ui::content;
+    use aoe_simulation as sim;
+    // Give two producers a common line, as for the Castle and Krepost.
+    let mut menu = sim::BrowserContent::decode(&sim::browser_content_for(None)).unwrap();
+    let other = UnitKind::Knight;
+    menu.units[other as usize].line = sim::UnitKind::Militia;
+    let old = content::replace_seat_rules(Some(std::sync::Arc::new(menu)));
+    let parts = [UnitKind::Militia as u32, 1, other as u32, 1];
+    let men = quote(&player(), 20, &parts);
+    content::replace_seat_rules(old);
+    assert_eq!(
+        men[6..],
+        [
+            f64::from(UnitKind::Militia as u16),
+            10.0,
+            f64::from(other as u16),
+            10.0
+        ]
+    );
+}

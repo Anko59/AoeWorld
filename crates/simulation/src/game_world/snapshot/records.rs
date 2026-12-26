@@ -218,7 +218,7 @@ pub struct BuildingRecord {
     pub bridge_span: Option<aoe_core::BridgeSpan>,
     pub production_queue: Vec<ProductionEntry>,
     pub last_production_id: u64,
-    /// The General that reserved the front training entry, and its bought kind.
+    /// The General who reserved the queue head. The entry holds its current unit kind.
     pub general_recruit: Option<EntityId>,
     pub last_hit: Option<HitRecord>,
     pub work_done: u64,

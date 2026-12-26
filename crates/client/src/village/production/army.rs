@@ -54,7 +54,20 @@ pub(crate) fn offer(client: &Client) {
 /// upgrades change it, and so does a new match that lacks those of the last.
 fn current(kind: UnitKind, researched: u128) -> UnitKind {
     use crate::building_ui::content;
-    content::current(content::line(kind), researched)
+    // A Castle and a Krepost share a line but train distinct actors. Follow
+    // the selected actor's own upgrades before considering a saved mix from
+    // a match in which the player had already researched a later rank.
+    let rank = content::current(kind, researched);
+    let code = aoe_simulation::UnitKind::CODES[rank as usize];
+    if content::menu_rules().unit(code).is_some_and(|row| {
+        row.sites
+            .iter()
+            .any(|site| row.trainable_at(site.building, researched))
+    }) {
+        rank
+    } else {
+        content::current(content::line(kind), researched)
+    }
 }
 
 /// The men of each kind for `total` and the parts the page shows. Two kinds
