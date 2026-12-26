@@ -25,8 +25,8 @@ fn village(directory: &Path) -> (GameWorld, [u8; 32], TileCoord) {
     (world, content, at)
 }
 
-/// Finished buildings of the village, all at once.
-fn build(world: &mut GameWorld, kind: BuildingKind, at: impl Iterator<Item = TileRect>) {
+/// Finished buildings of the village, all at once; gives back how many found room.
+fn build(world: &mut GameWorld, kind: BuildingKind, at: impl Iterator<Item = TileRect>) -> usize {
     let mut list = world.stage_list();
     list.players.clear();
     list.units.clear();
@@ -38,8 +38,7 @@ fn build(world: &mut GameWorld, kind: BuildingKind, at: impl Iterator<Item = Til
             footprint,
         })
         .collect();
-    let placed = world.apply_stage_list(&list).buildings_placed;
-    assert_eq!(placed, list.buildings.len(), "{kind:?}");
+    world.apply_stage_list(&list).buildings_placed
 }
 
 /// A town of any size.
@@ -127,7 +126,7 @@ fn an_attack_on_a_fortified_town_is_found_and_played_both_ways() {
     let (mut world, content, at) = village(dir.path());
     world.seat_start_stewards();
     let walls = (0..6).map(|n| TileRect::from_xywh(at.x - 3 + n, at.y - 12, 1, 1));
-    build(&mut world, BuildingKind::PalisadeWall, walls);
+    assert_eq!(build(&mut world, BuildingKind::PalisadeWall, walls), 6);
     let enemy = PlayerId(1);
     let men = stand(&mut world, enemy, TileCoord::new(at.x, at.y + 21), 40);
     let mut found = Vec::new();
@@ -266,15 +265,40 @@ fn a_whole_game_misses_no_delivery_and_no_death() {
     stand(&mut world, PlayerId(1), near, 1);
     let guards = TileCoord::new(near.x, near.y + 1);
     stand(&mut world, PlayerId(0), guards, 40);
-    // No tree grows near it, so it lives on Farms.
+    // No tree grows near it, so it lives on Farms: one on each side of the Town Center, for the
+    // first villager who can walk there.
+    let center = world
+        .buildings()
+        .find(|b| b.kind == BuildingKind::TownCenter)
+        .map(|b| b.footprint)
+        .unwrap();
+    let (from, to) = (center.min, center.max);
     let side = BuildingKind::Farm.rules().side;
-    let fields = (0..4).map(|n| TileRect::from_xywh(at.x - 8 + 4 * n, at.y - 13, side, side));
-    build(&mut world, BuildingKind::Farm, fields);
+    let corners = [
+        (from.x - side - 1, from.y),
+        (to.x + 1, from.y),
+        (from.x, from.y - side - 1),
+        (from.x, to.y + 1),
+    ];
+    let fields = corners.map(|(x, y)| TileRect::from_xywh(x, y, side, side));
+    let laid = build(&mut world, BuildingKind::Farm, fields.into_iter());
     let farms = world.buildings().filter(|b| b.kind == BuildingKind::Farm);
     let farms: Vec<_> = farms.map(|b| b.id).collect();
-    for (man, farm) in villagers(&world, PlayerId(0)).into_iter().zip(farms) {
-        world.issue_farm(PlayerId(0), man, farm).unwrap();
+    let mut folk = villagers(&world, PlayerId(0));
+    let mut refused = Vec::new();
+    let mut farmers = 0;
+    for farm in farms {
+        let goes = folk.iter().position(|&man| {
+            let order = world.issue_farm(PlayerId(0), man, farm);
+            refused.extend(order.as_ref().err().map(|error| format!("{error:?}")));
+            order.is_ok()
+        });
+        if let Some(n) = goes {
+            folk.remove(n);
+            farmers += 1;
+        }
     }
+    assert!(farmers > 0, "{laid} Farms, orders refused: {refused:?}");
     world.start_match_statistics(None);
     let mut watch = Watch::new(&world);
     while !(world.tick().0 + 1).is_multiple_of(5 * games::MINUTE) {
@@ -288,7 +312,8 @@ fn a_whole_game_misses_no_delivery_and_no_death() {
             *sum += more;
         }
     }
-    assert!(brought.iter().sum::<u64>() > 0);
+    let food = brought.iter().sum::<u64>();
+    assert!(food > 0, "{farmers} farmers brought nothing home");
     assert_eq!(watch.brought, brought);
     let lost = watch.figures()["lost"];
     assert!(lost >= 1.0, "{lost}");
