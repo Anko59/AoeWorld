@@ -193,9 +193,11 @@ fn restoring_units_looks_at_no_training_queue() {
     assert!(report.units >= 4, "{report:?}");
     assert_eq!(restored.building(center).unwrap().production_queue.len(), 1);
     assert_eq!(restored.economy.tick_work.training_reads, 0);
+    assert_eq!(restored.economy.queued_units[&PlayerId(0)], 1);
     // The queue is awake: it trains on from where it was saved.
     for _ in 0..600 {
         restored.advance();
     }
     assert_eq!(restored.building(center).unwrap().production_queue.len(), 0);
+    assert!(restored.economy.queued_units.is_empty());
 }

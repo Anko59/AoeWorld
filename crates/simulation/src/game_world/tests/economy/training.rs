@@ -293,3 +293,35 @@ fn roster_links_every_queue_to_the_combat_row_for_its_wire_code() {
         }
     }
 }
+
+#[test]
+fn queued_population_counts_units_behind_research_until_cancelled_or_lost() {
+    let (mut world, _, center) = village();
+    let owner = PlayerId(0);
+    super::buildings::set_stock(&mut world, 1000, 1000, 1000, 1000);
+    world
+        .issue_research(owner, center, crate::Tech::Loom)
+        .unwrap();
+    assert!(world.economy.queued_units.is_empty());
+    for n in 1..=7 {
+        world
+            .issue_train(owner, center, UnitKind::Villager)
+            .unwrap();
+        assert_eq!(world.economy.queued_units[&owner], n);
+    }
+    let queue = world
+        .building(center)
+        .unwrap()
+        .into_owned()
+        .production_queue;
+    world
+        .issue_cancel_production(owner, center, queue[1].id, true)
+        .unwrap();
+    assert_eq!(world.economy.queued_units[&owner], 2);
+    world
+        .issue_cancel_production(owner, center, queue[0].id, false)
+        .unwrap();
+    assert_eq!(world.economy.queued_units[&owner], 2);
+    world.remove_building(center);
+    assert!(world.economy.queued_units.is_empty());
+}

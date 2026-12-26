@@ -70,11 +70,7 @@ impl GameWorld {
             paid,
         });
         let starts = site.production_queue.len() == 1;
-        if let ProductionKind::Technology(tech) = kind {
-            self.economy
-                .queued_technologies
-                .insert((player, tech as u8));
-        }
+        self.reserve_production(player, kind);
         self.mark_building_changed(building);
         if starts {
             self.start_production_head(building);
@@ -165,6 +161,17 @@ impl GameWorld {
         self.mark_building_changed(building);
     }
 
+    pub(crate) fn reserve_production(&mut self, player: PlayerId, kind: ProductionKind) {
+        match kind {
+            ProductionKind::Unit(_) => *self.economy.queued_units.entry(player).or_default() += 1,
+            ProductionKind::Technology(tech) => {
+                self.economy
+                    .queued_technologies
+                    .insert((player, tech as u8));
+            }
+        }
+    }
+
     pub(crate) fn release_production_reservation(
         &mut self,
         player: PlayerId,
@@ -174,6 +181,22 @@ impl GameWorld {
             self.economy
                 .queued_technologies
                 .remove(&(player, tech as u8));
+        } else {
+            self.release_queued_units(player, 1);
+        }
+    }
+
+    pub(crate) fn release_queued_units(&mut self, player: PlayerId, count: usize) {
+        if count == 0 {
+            return;
+        }
+        let queues = &mut self.economy.queued_units;
+        let total = queues.get(&player).copied().unwrap_or_default();
+        debug_assert!(total >= count);
+        if total > count {
+            queues.insert(player, total - count);
+        } else {
+            queues.remove(&player);
         }
     }
 }

@@ -15,7 +15,7 @@ use super::{Errand, StewardStatus, StewardWait, StewardWork, rules::Budget, snap
 use crate::game_world::IdList;
 use crate::{BuildingKind, GameWorld, UnitKind, VILLAGE_RULES};
 use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, PlayerId, WorldPosition};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 /// Villagers a Steward keeps queued at each Town Center it trains at.
 const TOWN_CENTER_QUEUE: usize = 2;
@@ -182,21 +182,6 @@ impl GameWorld {
             self.steward_read_view(view)
         });
         drop(span);
-        // Count each live queue once for the whole batch. A Prefect's accepted
-        // orders add to that realm's count before the next office applies.
-        let span = self.steward_span("steward_queues");
-        let mut queued = BTreeMap::<_, usize>::new();
-        if !views.is_empty() {
-            for building in self
-                .economy
-                .active_training
-                .union(&self.economy.active_research)
-                .filter_map(|id| self.economy.buildings.get(id))
-            {
-                *queued.entry(building.player).or_default() += building.queued_units().count();
-            }
-        }
-        drop(span);
         for view in views {
             let orders_before = work.orders;
             let span = self.steward_span("steward_apply_view");
@@ -205,7 +190,15 @@ impl GameWorld {
             let Some(mut snapshot) = applied else {
                 continue;
             };
-            snapshot.global_queued = queued.get(&snapshot.player).copied().unwrap_or_default();
+            // Visits apply in order. Earlier hires already count against housing.
+            let span = self.steward_span("steward_queues");
+            snapshot.global_queued = self
+                .economy
+                .queued_units
+                .get(&snapshot.player)
+                .copied()
+                .unwrap_or_default();
+            drop(span);
             let id = snapshot.steward;
             work.domains += 1;
             let mut budget = Budget::default();
@@ -325,7 +318,6 @@ impl GameWorld {
             self.adjourn_town(id, audit);
             drop(span);
             let _span = self.steward_span("steward_publish");
-            queued.insert(snapshot.player, snapshot.global_queued);
             self.steward_publish_status(id, snapshot.villagers, wait);
             self.economy.stewards.ordering = None;
             self.economy.stewards.visiting = None;
