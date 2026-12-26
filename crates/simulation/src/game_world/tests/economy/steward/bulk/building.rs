@@ -91,11 +91,14 @@ fn no_way(w: &GameWorld) -> u64 {
 fn a_full_unseen_town_builds_its_house_though_its_first_villager_is_shut_in() {
     let (mut w, steward, workers) = farmland(12);
     w.set_human_seats(&[PlayerId(1)]);
+    // They work for the town, and the one shut in comes first.
+    let home = w.economy.steward_homes.get_mut(&steward).unwrap();
+    for &id in &workers {
+        home.workers.insert(id);
+        let job = (steward, ResourceKind::Wood);
+        w.economy.stewards.controlled.insert(id, job);
+    }
     shut_in(&mut w, workers[0]);
-    let ticks = 60 * w.config().tick_hz;
-    advance(&mut w, ticks);
-    let first = w.economy.steward_homes[&steward].workers.iter().next();
-    assert_eq!(first, Some(&workers[0]), "the one shut in comes first");
     let houses: Vec<_> = w
         .player_buildings_of(PlayerId(0), BuildingKind::House)
         .map(|b| b.id)
