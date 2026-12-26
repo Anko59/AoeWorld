@@ -109,9 +109,9 @@ impl GameWorld {
         if enabled {
             self.choose_works_repair(id, player, center);
         }
-        let sites = self.vassal_plan(id);
+        self.vassal_plan(id);
         let d = &self.economy.vassals.domains[&id];
-        let mut work = self.vassal_workload(d, &sites);
+        let mut work = self.vassal_workload(d, &d.plan);
         work.repairs = self
             .active_works_repairs(id)
             .filter_map(|site| self.building(site).map(|b| (site, super::work::job(&b))))
@@ -122,13 +122,12 @@ impl GameWorld {
             && d.pending.is_none()
             && !self.works_paused(d);
         let has_soldiers = !d.soldiers.is_empty();
-        work.deficits
-            .sort_unstable_by_key(|(index, site)| (site.after_bridge(), site.tier, *index));
+        work.order_preview();
         let Some(d) = self.economy.vassals.domains.get_mut(&id) else {
             return;
         };
         d.status.developed = developed;
-        d.status.next = work.deficits.first().map(|(_, site)| site.kind);
+        d.status.next = work.deficits.first().map(|d| d.site.kind);
         d.status.wait = if !enabled {
             VassalWait::Paused
         } else if developed {
@@ -147,7 +146,7 @@ impl GameWorld {
                 }
             }
             self.observe_vassal_progress(id, &work);
-            self.vassal_build(id, &sites, &work, march_goals);
+            self.vassal_build(id, &work, march_goals);
         }
         self.publish_vassal_work(id, work);
     }
@@ -175,7 +174,6 @@ impl GameWorld {
     fn vassal_build(
         &mut self,
         id: EntityId,
-        sites: &[plan::Site],
         work: &super::work::Workload,
         march_goals: Option<&BTreeSet<TileCoord>>,
     ) {
@@ -203,7 +201,9 @@ impl GameWorld {
         // shut the villagers in or out (#1063).
         let ring = settings.ring_radius();
         let on_ring = |t: TileCoord| (t.x - anchor.x).abs().max((t.y - anchor.y).abs()) == ring;
-        let gate_due = sites
+        let site_count = d.plan.len();
+        let gate_due = d
+            .plan
             .iter()
             .filter(|site| site.kind.is_gate() && on_ring(site.tile) && self.gate_due(d, site))
             .map(|site| site.tier)
@@ -244,13 +244,13 @@ impl GameWorld {
             .deficits
             .iter()
             .copied()
-            .filter_map(|(index, site)| {
+            .filter_map(|deficit| {
+                let (index, site, occupied) = (deficit.index, deficit.site, deficit.occupied);
                 if d.refused.contains_key(&site.tile)
                     || super::office::blocks_march(site, march_goals)
                 {
                     return None;
                 }
-                let occupied = self.building_at_for(player, site.tile).is_some();
                 let replacement = occupied && self.replaces_own(player, &site);
                 // Upgrading a standing piece opens no line and is not held.
                 if !replacement && held(&site) {
@@ -276,11 +276,16 @@ impl GameWorld {
             })
             .collect();
         let mut placed = BTreeSet::new();
-        let mut resurvey = false;
+        // Candidates and the cursor refer to the plan at inspection.
+        // Only a new bridge beside ours can change it during this visit.
+        let mut replaced: Option<Vec<plan::Site>> = None;
         while open < limit {
             let Some(std::cmp::Reverse(Priority { index: i, .. })) = candidates.pop() else {
                 break;
             };
+            let sites = replaced
+                .as_ref()
+                .unwrap_or_else(|| &self.economy.vassals.domains[&id].plan);
             let site = sites[i];
             let plan::Site {
                 kind,
@@ -289,7 +294,7 @@ impl GameWorld {
                 ..
             } = site;
             let network = matches!(kind, BuildingKind::Road | BuildingKind::Bridge);
-            if placed.contains(&tile) || (network && resurvey) {
+            if placed.contains(&tile) || (network && replaced.is_some()) {
                 continue;
             }
             // A neighbour may have gone up since the plan was drawn, and a
@@ -307,10 +312,10 @@ impl GameWorld {
                 && self.bridge_crowded(player, span, sites)
             {
                 if let Some(d) = self.economy.vassals.domains.get_mut(&id) {
+                    replaced = Some(d.plan.clone());
                     d.plan
                         .retain(|s| !matches!(s.kind, BuildingKind::Road | BuildingKind::Bridge));
                 }
-                resurvey = true;
                 self.route_metrics.bridges_reused += 1;
                 self.resurvey_vassal_roads(id);
                 continue;
@@ -340,7 +345,7 @@ impl GameWorld {
                 }
             }
             if let Some(d) = self.economy.vassals.domains.get_mut(&id) {
-                d.cursor = (i + run.len()) % sites.len();
+                d.cursor = (i + run.len()) % site_count;
             }
             let n = run.len() as u32;
             let cost = kind.rules().cost;

@@ -203,8 +203,8 @@ impl GameWorld {
                     detected,
                     decision,
                 } => {
-                    work.unit_visits += visits;
-                    work.building_visits += 625;
+                    work.unit_visits += visits.units;
+                    work.building_visits += visits.tiles;
                     let Some(army) = self.economy.generals.armies.get_mut(&unit.id) else {
                         continue;
                     };
@@ -328,7 +328,7 @@ enum Tactics {
     March,
     Survey {
         scan: (usize, usize),
-        visits: usize,
+        visits: super::survey::Visits,
         detected: Option<aoe_core::TileCoord>,
         decision: Option<DecisionJob<DecisionView, Decision>>,
     },
