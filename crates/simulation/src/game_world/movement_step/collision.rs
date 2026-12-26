@@ -25,6 +25,8 @@ const HARD_OTHER: i64 = 100;
 struct SweepPolicy {
     file: bool,
     soft: bool,
+    /// Held up long enough to pass friends at rest (`crowd.rs`).
+    held_up: bool,
     work_squeeze: bool,
     /// A work approach whose granted squeeze still did not move it.
     stalled_work: bool,
@@ -281,6 +283,7 @@ impl GameWorld {
                 let SweepPolicy {
                     file,
                     soft,
+                    held_up,
                     work_squeeze,
                     stalled_work,
                     narrow_water,
@@ -321,9 +324,7 @@ impl GameWorld {
                     padding > 0 || {
                         let x = i64::from(other.position.x) - i64::from(to.x);
                         let y = i64::from(other.position.y) - i64::from(to.y);
-                        !repairing_spawn
-                            && x * x + y * y < start
-                            && !(soft && self.leaves_friend(index, other))
+                        !repairing_spawn && x * x + y * y < start
                     }
                 } else if dot <= 0 {
                     false
@@ -335,20 +336,25 @@ impl GameWorld {
                     let cross = i128::from(x) * i128::from(dy) - i128::from(y) * i128::from(dx);
                     cross * cross < i128::from(r * r) * i128::from(length)
                 };
-                hit && !(blocked >= 16
-                    && unit.task == UnitTask::Moving
-                    && other.task == UnitTask::Moving
-                    && other.player == unit.player
-                    && !other.kind.is_naval()
-                    && !unit.kind.is_naval()
-                    && (self.units[self.collisions.unit_index(id)].formation
-                        != self.units[index].formation
-                        || self.units[index].formation.is_none())
-                    && self
-                        .deck_heading(self.collisions.unit_index(id))
-                        .is_some_and(|(x, y)| x * dx + y * dy < 0)
-                    && *narrow.get_or_insert_with(|| self.passing_lane(index, from, blocked))
-                    && self.passing_lane(self.collisions.unit_index(id), other.position, u16::MAX))
+                hit && !(held_up && self.leaves_friend(index, other))
+                    && !(blocked >= 16
+                        && unit.task == UnitTask::Moving
+                        && other.task == UnitTask::Moving
+                        && other.player == unit.player
+                        && !other.kind.is_naval()
+                        && !unit.kind.is_naval()
+                        && (self.units[self.collisions.unit_index(id)].formation
+                            != self.units[index].formation
+                            || self.units[index].formation.is_none())
+                        && self
+                            .deck_heading(self.collisions.unit_index(id))
+                            .is_some_and(|(x, y)| x * dx + y * dy < 0)
+                        && *narrow.get_or_insert_with(|| self.passing_lane(index, from, blocked))
+                        && self.passing_lane(
+                            self.collisions.unit_index(id),
+                            other.position,
+                            u16::MAX,
+                        ))
             },
             |tile| {
                 // More than 32 centres in one tile cannot form a separated packing
@@ -409,6 +415,7 @@ impl GameWorld {
         // passing clearance as an independent mover. Group membership must not
         // make parked friendly bodies an unbreakable wall.
         let obstruction = self.units[index].obstruction;
+        let held_up = attack.is_none() && obstruction.is_some_and(|o| o.pass_until > self.tick.0);
         let soft = crowded
             || (attack.is_none()
                 && obstruction.is_some_and(|o| {
@@ -456,6 +463,7 @@ impl GameWorld {
         SweepPolicy {
             file: file.is_some() || alone,
             soft,
+            held_up,
             work_squeeze,
             stalled_work,
             narrow_water,

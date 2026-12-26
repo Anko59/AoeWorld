@@ -56,3 +56,34 @@ fn a_company_passes_a_pile_of_comrades_at_rest() {
         .collect();
     assert_eq!(sent_east(&mut w, &men), Ok(()));
 }
+
+/// Late men reach the free places in the middle of comrades who stand closer than a body is wide.
+#[test]
+fn late_men_reach_their_places_among_comrades_at_rest() {
+    let mut w = wide_world();
+    let goal = center(100, 100);
+    for (x, y) in (-6..=6).flat_map(|x| (-6..=6).map(move |y| (x, y))) {
+        if x < -1 || x > 1 || y < -1 || y > 1 {
+            let at = WorldPosition::new(goal.x + 450 * x, goal.y + 450 * y);
+            w.spawn_kind(PlayerId(0), UnitKind::Militia, at).unwrap();
+        }
+    }
+    let men = [98, 102].map(|y| {
+        w.spawn_kind(PlayerId(0), UnitKind::Militia, center(70, y))
+            .unwrap()
+    });
+    w.issue_formation_move(PlayerId(0), &men, Formation::Line, goal, false, false)
+        .unwrap();
+    for _ in 0..120 * u64::from(w.config().tick_hz) {
+        w.advance();
+    }
+    for id in men {
+        let (at, place) = (w.unit(id).unwrap(), w.formation_destination_slot(id));
+        assert!(
+            !at.moving,
+            "still on his way: {}",
+            w.formation_member_status(id)
+        );
+        assert_eq!(place, Some(at.position));
+    }
+}

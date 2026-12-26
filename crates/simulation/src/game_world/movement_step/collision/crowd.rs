@@ -1,19 +1,18 @@
-//! Friends who stand closer than bodies fit are no wall to a soldier on the
-//! march: he passes them, but his place is never among them. As a wall they held
-//! whole armies in the crowd they were gathered in, and every army behind (#1669).
+//! Friends at rest are no wall to an army on the march: a soldier they hold up
+//! passes them, but his place is never among them. As a wall they held whole
+//! armies in the crowd they were gathered in, and every army behind (#1669).
 use crate::{GameUnit, GameWorld, UnitTask};
 use aoe_core::{TileCoord, WorldPosition};
 
 impl GameWorld {
-    /// Where the march of the unit at `index` ends for it, if it marches.
+    /// The place in its army that the unit at `index` marches to, if it does.
+    /// One who walks alone finds his way round others, as before.
     fn march_end(&self, index: usize) -> Option<WorldPosition> {
-        let stored = &self.units[index];
-        let unit = &stored.state;
+        let unit = &self.units[index].state;
         if unit.task != UnitTask::Moving || unit.attack_target.is_some() || unit.kind.is_naval() {
             return None;
         }
         self.formation_destination_slot(unit.id)
-            .or_else(|| stored.order.map(|order| order.destination))
     }
 
     /// Whether the unit at `index` marches on beyond the overfull `tile` and
@@ -25,8 +24,10 @@ impl GameWorld {
             && self.collisions.crowd_of(tile, player)
     }
 
-    /// Whether `other`, whom the marching unit at `index` already overlaps, is
-    /// a friend at rest it walks away from in the end: its place is elsewhere.
+    /// Whether `other` is a friend at rest whom the marching unit at `index`
+    /// leaves behind: its place is elsewhere. A crowd at rest spreads out, so
+    /// the tiles round it are full too, though none counts as overfull. Asked
+    /// only of a soldier who has been held up for a while.
     pub(super) fn leaves_friend(&self, index: usize, other: &GameUnit) -> bool {
         let unit = &self.units[index].state;
         let apart = i64::from(unit.kind.collision_radius() + other.kind.collision_radius());
