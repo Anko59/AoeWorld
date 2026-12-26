@@ -2,7 +2,7 @@
 //! fighter turns its banked weapon time into blows on its target, and a
 //! battle with nobody left to strike ends.
 use super::members::towards;
-use super::{Member, ROUND_TICKS};
+use super::{Member, ROUND_TICKS, Way};
 use crate::GameWorld;
 use crate::game_world::combat::tick::Goal;
 use aoe_core::EntityId;
@@ -166,7 +166,7 @@ impl GameWorld {
                     };
                     strength = placed;
                     self.replace_target(battle, id, next, goal, &mut ready);
-                    member.stands = ready.stands;
+                    member.way = ready.way;
                     if ready.from > now {
                         break;
                     }
@@ -264,7 +264,8 @@ impl GameWorld {
         field: &super::field::Field,
     ) -> Option<(EntityId, Goal)> {
         let unit = self.unit(id)?;
-        let next = self.field_enemy(field, unit.player, unit.position, unit.kind.is_ram())?;
+        let at = field.stands(&unit);
+        let next = self.field_enemy(field, unit.player, at, unit.kind.is_ram())?;
         let goal = self.held_goal(&unit, next)?;
         Some((next, goal))
     }
@@ -287,12 +288,15 @@ impl GameWorld {
         // stands beside him already costs no second march.
         let now = self.tick.0;
         let walking = member.from > now;
-        let at = self.come_to(&unit, member.stands, member.from.saturating_sub(now));
+        let at = self.come_to(&unit, member.way, member.from.saturating_sub(now));
         let met = self.met(id, next, goal);
         let distance = met.distance_squared(at).isqrt();
         let walk = self.closing_ticks(&unit, next, distance, range);
         let own = self.own_way(&unit, next, distance, range);
-        member.stands = towards(at, met.centre(), own);
+        member.way = Way {
+            out: at,
+            stands: towards(at, met.centre(), own),
+        };
         if walk > 0 || walking {
             // He turns when his enemy falls. One who leaves a living enemy or
             // a house that stands turns as he arrives, or now if he has been
@@ -334,7 +338,7 @@ impl GameWorld {
                 if member.from > self.tick.0 {
                     entry.members.insert(id, *member);
                 } else if let Some(kept) = entry.members.get_mut(&id) {
-                    kept.stands = member.stands;
+                    kept.way = member.way;
                 }
             }
         }
