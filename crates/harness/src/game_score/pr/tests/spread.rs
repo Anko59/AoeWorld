@@ -175,6 +175,40 @@ fn every_judged_number_of_every_named_window_is_measured_and_the_whole_run_is_no
 }
 
 #[test]
+fn the_wider_of_two_ranges_counts_and_the_usual_spread_stays() {
+    let path = "planning.stuck";
+    let night = Entry {
+        median: 100.0,
+        mad_percent: 4.0,
+        min: 70.0,
+        max: 100.0,
+    };
+    let games = |counts: [u64; 3]| {
+        counts.map(|stuck| {
+            let mut report = standard();
+            set(
+                &mut report,
+                "late",
+                "late",
+                "service.planning.stuck",
+                json!(stuck),
+            );
+            report
+        })
+    };
+    let tolerance = |counts| {
+        let wider = only(path, night)
+            .or_wider(&games(counts))
+            .expect("a spread");
+        wider.tolerance("late", "late", path)
+    };
+    let percent = 8.0;
+    let min_move = |min_move| Tolerance { percent, min_move };
+    assert_eq!(tolerance([200, 210, 220]), min_move(30.0), "the night's");
+    assert_eq!(tolerance([200, 210, 900]), min_move(700.0), "these games'");
+}
+
+#[test]
 fn fewer_than_three_seeds_say_nothing_about_a_spread() {
     assert!(measure(&seeds(&[970, 972]), measured()).is_err());
 }

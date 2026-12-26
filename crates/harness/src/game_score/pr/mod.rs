@@ -356,27 +356,28 @@ fn execute(run: &Run, runner: &dyn Runner, spread: &spread::Spread) -> Result<Ou
     };
     notes.push(rows::counted_note(base.as_ref(), branch.as_ref()));
     let (declarations, unreadable) = declare::parse(&run.description);
-    let judge = |base: Option<&Value>, played: Option<&Value>, seeds: &str| {
-        let diffs = played.map_or_else(Vec::new, |played| compare::compare(base, played));
-        let verdicts = verdict::verdicts(&verdict::Facts {
-            branch: played,
-            crash: crash.as_deref(),
-            diffs: &diffs,
-            declarations: &declarations,
-            unreadable: &unreadable,
-            spread,
-            seeds,
-        });
-        (diffs, verdicts)
-    };
-    let (mut diffs, mut verdicts) = judge(base.as_ref(), branch.as_ref(), "one seed");
+    let judge =
+        |base: Option<&Value>, played: Option<&Value>, seeds: &str, spread: &spread::Spread| {
+            let diffs = played.map_or_else(Vec::new, |played| compare::compare(base, played));
+            let verdicts = verdict::verdicts(&verdict::Facts {
+                branch: played,
+                crash: crash.as_deref(),
+                diffs: &diffs,
+                declarations: &declarations,
+                unreadable: &unreadable,
+                spread,
+                seeds,
+            });
+            (diffs, verdicts)
+        };
+    let (mut diffs, mut verdicts) = judge(base.as_ref(), branch.as_ref(), "one seed", spread);
     if let (Some(first_base), Some(first)) = (&base, &branch)
         && ci::seeds::wanted(run, &verdicts)
     {
-        match ci::seeds::replay(run, runner, (first_base, first)) {
-            Ok((base, branch)) => {
+        match ci::seeds::replay(run, runner, (first_base, first), spread) {
+            Ok((base, branch, spread)) => {
                 notes.push(ci::seeds::note(&verdicts));
-                (diffs, verdicts) = judge(Some(&base), Some(&branch), ci::seeds::PLAYED);
+                (diffs, verdicts) = judge(Some(&base), Some(&branch), ci::seeds::PLAYED, &spread);
             }
             Err(error) => notes.push(format!("judged at one seed: no other was played ({error})")),
         }

@@ -165,6 +165,27 @@ impl Spread {
         (spread, line)
     }
 
+    /// This spread with the wider of two ranges for each number: its own, and the one that `games`
+    /// show, the merge base's very code at several seeds. Some numbers follow a single unit, such
+    /// as the longest wait for a route: about 7 ticks in most games and 1,239 in one of five. The
+    /// seeds measured at night may all miss that.
+    pub(super) fn or_wider(&self, games: &[Value]) -> Result<Spread, BoxError> {
+        let seen = measure(games, self.measured.clone())?;
+        let mut wider = self.clone();
+        for (scenario, windows) in &mut wider.scenarios {
+            for (window, numbers) in windows {
+                for (path, entry) in numbers {
+                    if let Some(seen) = seen.entry(scenario, window, path)
+                        && seen.range() > entry.range()
+                    {
+                        (entry.min, entry.max) = (seen.min, seen.max);
+                    }
+                }
+            }
+        }
+        Ok(wider)
+    }
+
     pub(super) fn entry(&self, scenario: &str, window: &str, path: &str) -> Option<&Entry> {
         self.scenarios.get(scenario)?.get(window)?.get(path)
     }
