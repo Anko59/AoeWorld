@@ -47,3 +47,15 @@ fn the_two_actor_catalogues_never_share_a_key() {
         );
     }
 }
+
+/// No menu, selection or counter may show a group called "Other".
+#[test]
+fn every_built_in_unit_has_a_class_of_its_own() {
+    for kind in UnitKind::ALL {
+        assert_ne!(
+            kind.class(kind.default_class()),
+            aoe_core::UnitClass::Other,
+            "{kind:?}"
+        );
+    }
+}

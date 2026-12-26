@@ -98,9 +98,9 @@ pub fn building_required_age(kind: BuildingKind) -> crate::Age {
 
 /// Units a completed building of this kind can train.
 pub fn trainable(building: BuildingKind) -> Vec<UnitKind> {
-    sim::civilisation::Catalogue(None)
-        .queue(native_building(building))
-        .map(|row| public_unit(row.kind))
+    sim::trainable_units(native_building(building))
+        .iter()
+        .map(|&unit| public_unit(unit))
         .collect()
 }
 

@@ -21,10 +21,14 @@ test("the far roster lists only units an owned producer can train now", async ({
     grid.getByRole("button", { name, exact: true });
   await expect(cell("Militia")).toBeVisible();
   await expect(cell("Villager")).toBeVisible();
+  // The Town Center's officers wait for the Castle Age.
   await expect(grid.locator(".far-group")).toHaveText([
     "Infantry",
     "Villagers",
+    "Officers",
   ]);
+  for (const name of ["Steward", "Governor"])
+    await expect(cell(name)).toBeDisabled();
   for (const name of ["Archer", "Galley", "Fishing Ship", "Man-at-Arms"])
     await expect(cell(name)).toHaveCount(0);
 

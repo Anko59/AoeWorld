@@ -81,6 +81,11 @@ macro_rules! define_unit_kinds {
                 match self {
                     Self::LightCavalry | Self::Hussar => $crate::UnitClass::Scout,
                     Self::Abbot => $crate::UnitClass::Monk,
+                    Self::Vassal | Self::General | Self::Steward | Self::Governor
+                    | Self::Ranger | Self::Captain | Self::Merchant | Self::Pioneer
+                    | Self::Spy | Self::Chancellor | Self::Marshal | Self::Admiral
+                    | Self::Spymaster | Self::HighChaplain | Self::MasterOfCoin
+                    | Self::Engineer => $crate::UnitClass::Officer,
                     _ => match dat {
                         Some(class) => $crate::UnitClass::from_dat(class),
                         None => $crate::UnitClass::Other,

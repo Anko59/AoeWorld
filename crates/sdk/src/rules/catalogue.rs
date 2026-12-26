@@ -56,14 +56,25 @@ impl Catalogue {
     }
 
     pub fn trainable(&self, site: BuildingKind) -> Vec<UnitKind> {
-        let Some(site) = self.menu.building(native_building(site)) else {
+        let building = native_building(site);
+        let Some(site) = self.menu.building(building) else {
             return Vec::new();
         };
-        self.menu
+        // The building's own button order first, as `rules::trainable` lists
+        // it; units only this seat has follow by code.
+        let common = aoe_simulation::trainable_units(building);
+        let mut kinds: Vec<_> = self
+            .menu
             .training_kinds()
             .filter(|&kind| site.trains(kind as u16))
-            .map(public_unit)
-            .collect()
+            .collect();
+        kinds.sort_by_key(|kind| {
+            common
+                .iter()
+                .position(|unit| unit == kind)
+                .unwrap_or(common.len())
+        });
+        kinds.into_iter().map(public_unit).collect()
     }
 
     pub fn training_options(

@@ -11,6 +11,7 @@ pub enum UnitClass {
     Monk,
     Ship,
     Trade,
+    Officer,
     Other,
 }
 

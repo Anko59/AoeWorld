@@ -61,7 +61,7 @@ const native = [new Map(), new Map()];
 const datClasses = new Map(classes.flatMap(([, label, codes]) => codes.map(code => [code, label])));
 export const classOrder = [...new Set(classes.map(([, label]) => label))];
 const defaultProfiles = new Map(units.map(row => [row[1], {
-  label: datClasses.get(row[13]) ?? (row[1] === 'Abbot' ? 'Monks' : 'Other'), period: row[9][0],
+  label: datClasses.get(row[13]) ?? (row[1] === 'Abbot' ? 'Monks' : row[13] === null ? 'Officers' : 'Other'), period: row[9][0],
 }]));
 const profiles = new Map(defaultProfiles);
 export const unitClass = kind => profiles.get(kind)?.label ?? 'Other';

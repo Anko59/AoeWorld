@@ -9,5 +9,6 @@ export default [
   ["Monk", "Monks", [18]],
   ["Villager", "Villagers", [4]],
   ["Trade", "Trade", [19]],
+  ["Officer", "Officers", []],
   ["Other", "Other", []]
 ];
