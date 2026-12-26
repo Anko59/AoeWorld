@@ -184,6 +184,22 @@ impl GameWorld {
         self.resource_way(id, target, |_| true) == RegionReachability::Unreachable
     }
 
+    /// For a site taken in place of `site`, where the worker was sent: a long
+    /// way round will do only if the way to `site` was one too.
+    pub(crate) fn walking_resource_in_place_of(
+        &self,
+        id: EntityId,
+        site: TileCoord,
+        target: TileCoord,
+    ) -> bool {
+        match self.resource_way(id, target, |_| true) {
+            RegionReachability::Unknown => {
+                self.resource_way(id, site, |_| true) == RegionReachability::Unknown
+            }
+            way => way.is_reachable(),
+        }
+    }
+
     pub(in super::super) fn walking_resource_reachable_in(
         &self,
         id: EntityId,

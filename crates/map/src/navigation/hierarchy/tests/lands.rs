@@ -273,3 +273,29 @@ fn a_search_that_runs_out_still_tells_another_land_apart() {
     );
     assert_eq!(regions.stats().searched, 0);
 }
+
+/// A deck shares its region with the bank it leads from, and not the bank's
+/// land: what is kept for the bank may not answer for it.
+#[test]
+fn a_kept_refusal_says_nothing_about_a_bridge_deck_in_the_same_region() {
+    use crate::RegionReachability::{Unknown, Unreachable};
+    let terrain = prepared(|| flat_terrain_with_water_wall(64, 32, -1), true);
+    let mut overlay = ResourceOverlay::default();
+    // It ends in the river.
+    let (bank, end) = (TileCoord::new(30, 40), TileCoord::new(32, 40));
+    let span = aoe_core::BridgeSpan::new(bank, end).unwrap();
+    overlay.add_bridge(span).unwrap();
+    let (near, deck) = (TileCoord::new(28, 40), TileCoord::new(31, 40));
+    let far = TileCoord::new(36, 42);
+    let ground = MapRegionGround::new(&terrain, &overlay, &|| false);
+    assert!(ground.on_deck(deck) && !ground.on_deck(near));
+    let cold = Regions::new(64, 64, LandBucket::Small).reachable_bounded(&ground, 1, deck, far, 1);
+    assert_eq!(cold, Unknown);
+
+    let mut regions = Regions::new(64, 64, LandBucket::Small);
+    assert_eq!(
+        regions.reachable_bounded(&ground, 1, near, far, 1),
+        Unreachable
+    );
+    assert_eq!(regions.reachable_bounded(&ground, 1, deck, far, 1), cold);
+}

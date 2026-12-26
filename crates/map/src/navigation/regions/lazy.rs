@@ -198,7 +198,11 @@ impl Regions {
             return Some(false);
         };
         let query = Query(player, start, goal);
-        if self.proofs.get_steps(query) == Some((false, u32::MAX)) {
+        // Kept for these two regions by other tiles. A deck in one of them is
+        // an open question to the lands, whatever is kept.
+        if self.proofs.get_steps(query) == Some((false, u32::MAX))
+            && ![from, to].iter().any(|&tile| ground.on_deck(tile))
+        {
             return Some(false);
         }
         // Most ways are short, so the lands are asked only when none was found.

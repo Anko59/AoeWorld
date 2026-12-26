@@ -1,5 +1,6 @@
 //! A way round so long that no step may read all of it (#2434).
 use super::*;
+use aoe_map::{ResourceKind, ResourceNode};
 
 /// What one question reads at most.
 const SHORT: u64 = 64;
@@ -80,4 +81,57 @@ fn a_tree_over_a_long_way_round_is_no_choice_but_still_a_valid_order() {
         }
     }
     assert_eq!(tree(&mut world), (false, true), "a closed ring round it");
+}
+
+/// Trees and gold are held by the map, and this one is wide enough.
+fn far_site(kind: ResourceKind, neighbours: i32) -> (GameWorld, Vec<ResourceNode>) {
+    let mut world = crate::game_world::tests::far_orders::wide_world();
+    world.set_fog_disabled(true);
+    for y in 0..3_000 {
+        block(&mut world, 80, y);
+    }
+    let Terrain::Map { generator, overlay } = &mut world.terrain else {
+        unreachable!()
+    };
+    let nodes = (0..=neighbours)
+        .map(|n| ResourceNode::starting(TileCoord::new(100 + 2 * n, 10), kind).unwrap())
+        .inspect(|&node| overlay.insert_starting_resource(generator, node).unwrap())
+        .collect();
+    (world, nodes)
+}
+
+#[test]
+fn one_miner_too_many_takes_the_next_gold_over_a_long_way_round_too() {
+    let (mut world, gold) = far_site(ResourceKind::Gold, 1);
+    let targets: Vec<_> = (0..=crate::game_world::economy::GOLD_MINERS_PER_TILE)
+        .map(|n| {
+            let miner = world
+                .spawn_kind(PlayerId(0), UnitKind::Villager, at(60, 4 + 2 * n as i32))
+                .unwrap();
+            assert!(!world.walking_resource_reachable(miner, gold[1].tile));
+            world.issue_gather(PlayerId(0), miner, gold[0].id).unwrap();
+            world.gather_target(miner)
+        })
+        .collect();
+    let (last, first) = targets.split_last().unwrap();
+    assert!(first.iter().all(|&target| target == Some(gold[0].id)));
+    assert_eq!(*last, Some(gold[1].id));
+}
+
+/// The line between the ends is short, so a trip timed by it would pass
+/// through the wall.
+#[test]
+fn a_long_way_round_is_never_a_timed_trip() {
+    for (end, timed) in [(100, true), (3_000, false)] {
+        let mut world = walled(end);
+        world.set_human_seats(&[PlayerId(1)]);
+        world.set_unwatched_trips(true);
+        let worker = world
+            .spawn_kind(PlayerId(0), UnitKind::Villager, at(60, 10))
+            .unwrap();
+        let (order, read) = reading(&mut world, |w| w.issue_commute(worker, at(100, 10)));
+        assert!(order.is_ok(), "{order:?}");
+        assert!(read <= 2 * SHORT, "{read}");
+        assert_eq!(world.economy.commuting.contains_key(&worker), timed);
+    }
 }

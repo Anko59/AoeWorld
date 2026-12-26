@@ -196,7 +196,7 @@ impl GameWorld {
         }
         let mut choices = candidates
             .into_iter()
-            .filter(|node| self.walking_resource_reachable(id, node.tile))
+            .filter(|node| self.walking_resource_in_place_of(id, center, node.tile))
             // A blocked worker asks again every few seconds: it looks at eight.
             .take(if direct { 8 } else { usize::MAX })
             .filter_map(|node| {
