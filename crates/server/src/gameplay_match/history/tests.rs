@@ -235,3 +235,22 @@ fn economy_row_reports_the_ticks_its_rates_divide_by() {
     assert_eq!(json["rate"][1], 30.0 * 1200.0 / 100.0);
     assert_eq!(json["productivity"][1], 20.0 * 1200.0 / 400.0);
 }
+
+#[test]
+fn a_flushed_copy_of_many_small_files_is_whole_and_reports_a_file_it_cannot_open() {
+    let (source, target) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let seat = source.path().join("seat");
+    std::fs::create_dir(&seat).unwrap();
+    for n in 0..200 {
+        std::fs::write(seat.join(n.to_string()), n.to_string()).unwrap();
+    }
+    let out = target.path().join("copy");
+    seal::copy(source.path(), &out, true).unwrap();
+    for n in 0..200 {
+        let text = std::fs::read_to_string(out.join("seat").join(n.to_string())).unwrap();
+        assert_eq!(text, n.to_string());
+    }
+    let mut paths: Vec<_> = (0..200).map(|n| seat.join(n.to_string())).collect();
+    paths.push(seat.join("missing"));
+    assert!(seal::flush(&paths).is_err());
+}

@@ -188,13 +188,20 @@ impl GameWorld {
         let span = self.steward_span("steward_queues");
         let mut queued = BTreeMap::<_, usize>::new();
         if !views.is_empty() {
-            for building in self
-                .economy
-                .active_training
-                .union(&self.economy.active_research)
-                .filter_map(|id| self.economy.buildings.get(id))
-            {
-                *queued.entry(building.player).or_default() += building.queued_units().count();
+            let economy = &self.economy;
+            let count = |id| {
+                let building = economy.buildings.get(&id)?;
+                Some((building.player, building.queued_units().count()))
+            };
+            let training = economy.active_training.par_filter_map(count);
+            // A building that does both is counted once.
+            let research = economy.active_research.par_filter_map(|id| {
+                (!economy.active_training.contains(&id))
+                    .then(|| count(id))
+                    .flatten()
+            });
+            for (player, units) in training.into_iter().chain(research) {
+                *queued.entry(player).or_default() += units;
             }
         }
         drop(span);
