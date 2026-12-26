@@ -433,9 +433,14 @@ impl GameWorld {
             return true;
         }
         let rate = self.gather_tick_rate(index, task);
-        task.credits += rate;
         // Millionths retain stacked 1.15 * 1.15 = 1.3225 exactly.
         let threshold = u64::from(self.config.tick_hz) * 1_000_000;
+        // Work kept from an emptied node shortens the trip that starts on the
+        // next visit. In view no trip starts, and it would come as a burst.
+        if task.credits > threshold && (self.watched_tile(tile) || self.watched_tile(task.tile)) {
+            task.credits %= threshold;
+        }
+        task.credits += rate;
         if task.credits < threshold {
             return true;
         }
