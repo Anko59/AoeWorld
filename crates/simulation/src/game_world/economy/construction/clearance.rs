@@ -8,6 +8,7 @@
 //! inside its own foundation is placed on the nearest free work tile.
 use super::{BuildingKind, perimeter, position};
 use crate::GameWorld;
+use crate::game_world::movement_step::slots::squared;
 use aoe_core::{EntityId, TileCoord, TileRect, WorldPosition};
 use std::collections::BTreeSet;
 
@@ -216,36 +217,41 @@ impl GameWorld {
             })
             .collect::<Vec<_>>();
         let mut taken = BTreeSet::new();
-        for unit in &inside {
+        let mut blocked = None;
+        for unit in inside {
             // Another site's builder is moved only when truly inside: one
             // working at this footprint's edge keeps its own work spot.
             if !self.yields_foundation(owner, unit.player) {
+                blocked = Some(Obstruction::Foreign);
                 continue;
             }
             let Some(tile) = self.exit_tile(unit.id, footprint, &taken, true) else {
                 self.route_metrics.no_way_off_foundation += 1;
+                blocked.get_or_insert(Obstruction::Clearing);
                 continue;
             };
             taken.insert(tile);
-            let Ok(at) = position(tile) else { continue };
-            if unit.task != crate::UnitTask::Moving {
+            let Ok(at) = position(tile) else {
+                blocked.get_or_insert(Obstruction::Clearing);
+                continue;
+            };
+            // A waiting rank can look idle. Only its carrier owns an order.
+            let index = self.lookup[&unit.id];
+            let stored = &self.units[index];
+            let marching = stored.order.is_some() || stored.formation.is_some();
+            if !marching && unit.task != crate::UnitTask::Moving {
                 self.stop_gathering(unit.id);
                 self.cancel_attack(unit.id);
-                if let Some(&index) = self.lookup.get(&unit.id) {
-                    self.stop_movement(index);
-                }
+                self.stop_movement(index);
             }
-            self.slide_toward(unit.id, at, footprint);
+            // A plan stays walkable until the crew starts work. Give it the
+            // site on the last step out, before the next march steps back in.
+            if !self.slide_toward(index, at, footprint, marching) {
+                blocked.get_or_insert(Obstruction::Clearing);
+            }
             changed.push(unit.id);
         }
-        if inside
-            .iter()
-            .any(|u| !self.yields_foundation(owner, u.player))
-        {
-            Some(Obstruction::Foreign)
-        } else {
-            (!inside.is_empty()).then_some(Obstruction::Clearing)
-        }
+        blocked
     }
 
     /// The foundation or its crew is gone: whoever was stepping off it is free.
@@ -343,42 +349,65 @@ impl GameWorld {
     /// One walking step toward `to`, ignoring the blocked footprint the unit
     /// stands in: the route planner and collision step cannot start on a
     /// blocked tile, and the way out is a few tiles straight across it.
-    fn slide_toward(&mut self, id: EntityId, to: WorldPosition, footprint: TileRect) {
-        let Some(&index) = self.lookup.get(&id) else {
-            return;
-        };
-        let from = self.units[index].state.position;
-        let (dx, dy) = (
-            i64::from(to.x) - i64::from(from.x),
-            i64::from(to.y) - i64::from(from.y),
-        );
-        let distance = (dx * dx + dy * dy).isqrt();
+    fn slide_toward(
+        &mut self,
+        index: usize,
+        to: WorldPosition,
+        footprint: TileRect,
+        marching: bool,
+    ) -> bool {
         let step = (i64::from(self.config.move_speed_subunits_per_tick)
             / i64::try_from(self.config.move_speed_subunits_per_tick_denominator)
                 .unwrap_or(1)
                 .max(1))
         .max(1);
-        let next = if distance <= step {
-            to
+        let before = self.units[index].state;
+        let from = before.position;
+        // Movement went first. Replace a step against the exit, or the two
+        // walks can cancel each other forever. A fast rider can move farther
+        // than a clearance step. Do not rewind a stride across several tiles.
+        let previous = before.previous_position;
+        let start = if marching
+            && previous != from
+            && squared(previous, from) <= 1024 * 1024
+            && squared(previous, to) < squared(from, to)
+        {
+            previous
         } else {
-            WorldPosition::new(
-                (i64::from(from.x) + dx * step / distance) as i32,
-                (i64::from(from.y) + dy * step / distance) as i32,
-            )
+            from
         };
-        let previous = from.tile_floor();
+        let next = crate::game_world::formation::group_step(start, to, step as i32);
         let unit = &mut self.units[index];
         unit.state.previous_position = from;
         unit.state.position = next;
-        unit.state.facing = crate::game_world::facing_for(dx, dy, unit.state.facing);
+        unit.state.facing = crate::game_world::facing_for(
+            i64::from(to.x - from.x),
+            i64::from(to.y - from.y),
+            before.facing,
+        );
         let clear = !overlaps(footprint, &unit.state);
-        unit.state.moving = !clear;
-        unit.state.task = if clear {
-            crate::UnitTask::Idle
-        } else {
-            crate::UnitTask::Moving
-        };
-        self.track_clearance(index, previous);
+        if !marching {
+            unit.state.moving = !clear;
+            unit.state.task = if clear {
+                crate::UnitTask::Idle
+            } else {
+                crate::UnitTask::Moving
+            };
+        } else if !before.planning
+            && unit.formation != Some(before.id)
+            && let Some(order) = &mut unit.order
+        {
+            // A body resumes from where it stepped aside. The carrier's
+            // route instead belongs to the anchor, which did not move.
+            order.origin = next;
+            order.travelled = 0;
+            order.segment_length = crate::game_path::segment_length(
+                i64::from(order.waypoint.x - next.x),
+                i64::from(order.waypoint.y - next.y),
+            );
+        }
+        self.track_clearance(index, from.tile_floor());
+        clear
     }
 
     /// The living units of `query(rect)`, read from the 1-tile collision
