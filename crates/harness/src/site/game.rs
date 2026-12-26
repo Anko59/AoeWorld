@@ -220,7 +220,7 @@ pub(crate) fn stretches(
 }
 
 /// Units alive that differ this much from one game to the next: another size of stage.
-const RESIZED: f64 = 1.5;
+pub(crate) const RESIZED: f64 = 1.5;
 
 /// The visit of each game, in time order, from its map and the units alive. A
 /// visit ends when the map changes or the stage gets another size: numbers

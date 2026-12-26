@@ -185,3 +185,19 @@ current format), writes the list to a directory of its own per game, and prints 
 command in full. The list keeps players,
 finished buildings and units, not the AIs' thinking, so the AIs start again from what they own,
 as in every stage game. Lists stay outside Git: they lie on a map that is never public.
+
+## The cost against recent pull requests
+
+The verdict judges no cost when the game is a different one, so a dearer stage could pass unsaid. The
+section therefore opens with each stage's instructions per tick against a range
+(`crates/harness/src/game_score/pr/ci/cost_range.rs`): the counts of the last 12 pull requests that played
+the stage on the same map at the same size (units alive within a factor of 1.5), and of the `dev` commits
+they were compared with. They are read from the performance comments among the repository's last 300 comments.
+
+- A count more than 2 percent outside the range stands first, with the range, the merge base's count and,
+  when the stage was counted by phase on both sides, the phase that rose most.
+- Such a pull request is marked in its comment and does not widen the range of the next ones. Once merged it
+  returns as their merge base: the first pull request on it reads "`dev` had moved before this change".
+- With fewer than four games on the map and size the stage is "too new to compare".
+
+It is information: it fails nothing and needs no explanation.
