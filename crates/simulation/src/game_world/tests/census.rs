@@ -166,3 +166,24 @@ fn minimap_sites_match_live_sightings_and_remember_unseen_losses() {
     w.set_fog_disabled(true);
     assert_eq!(check(&w, other), 0);
 }
+
+#[test]
+fn the_watch_margin_still_deploys_files_at_the_map_edges() {
+    for (corner, head_tile) in [(0, 12), (248, 243)] {
+        let mut w = world();
+        let owner = PlayerId(0);
+        w.set_fog_disabled(true);
+        w.set_human_seats(&[owner]);
+        let at = WorldPosition::from_tile_center(TileCoord::new(head_tile, head_tile)).unwrap();
+        let head = w.spawn_militia(owner, at).unwrap();
+        w.ranks.size = 10;
+        w.enlist(head, 3).unwrap();
+        w.set_human_views(&[crate::HumanView {
+            player: owner,
+            region: TileRect::from_xywh(corner, corner, 8, 8),
+            unit_zoom: true,
+        }]);
+        assert_eq!(w.ranks.count(head), 0);
+        assert_eq!(w.units().len(), 4);
+    }
+}
