@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { clock, read, schedule, story } from "./story.js";
+import { clock, read, story } from "./story.js";
 
 /// A game of three realms in ten-minute notes: the first falls, the second wins.
 function game() {
@@ -58,14 +58,6 @@ test("the story tells who leads, who falls and the largest fight, in their order
     "Oakwick is the strongest. 2 of 3 realms still stand, with 119 people.",
   );
   assert.equal(told.name(2), "Realm 3");
-});
-
-test("a sentence waits until the one before it was read, and none is told after the end", () => {
-  const lines = [{ at: 0 }, { at: 1 }, { at: 9 }, { at: 9 }];
-  assert.deepEqual(
-    schedule(lines, 12, 4).map((line) => line.from),
-    [0, 4, 9],
-  );
 });
 
 test("a torn last note is left out and a torn one in the middle is an error", () => {

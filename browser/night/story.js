@@ -2,7 +2,7 @@
 // and one sentence at a time. Every sentence is a fact of the notes.
 export const TICKS_A_MINUTE = 600;
 /// Before this minute the order of the realms is noise.
-const SETTLED = 20;
+export const SETTLED = 20;
 /// A lead shorter than this, in minutes, is not told.
 const LASTS = 10;
 const CAST = 5;
@@ -147,19 +147,9 @@ export function story({ head, notes }) {
     score,
     name,
     lines,
+    leads: lead,
     title: head.name,
     under: `The game of ${head.day}: ${all} computer players, ${clock(notes[last].tick)} hours of play`,
     close: `${name(first)} is the strongest. ${stand} of ${all} realms still stand, with ${people.toLocaleString("en")} people.`,
   };
-}
-
-/// The sentence shown at a note: the newest one, but each stays long enough to
-/// be read before the next one takes its place.
-export function schedule(lines, notes, shown) {
-  const out = [];
-  for (const line of lines) {
-    const from = Math.max(line.at, out.length ? out.at(-1).from + shown : 0);
-    if (from < notes) out.push({ ...line, from });
-  }
-  return out;
 }

@@ -7,29 +7,47 @@ import {
   MINIMAP_HEADER_BYTES,
   decodeMinimap,
 } from "/web/minimap.js";
-import { clock, read, schedule, story } from "./story.js";
+import { clash, crowd, field, groups } from "./battle.js";
+import { apart, near } from "./sides.js";
+import {
+  DIM,
+  GOLD,
+  HEIGHT,
+  TEXT,
+  WIDTH,
+  css,
+  film,
+  label,
+  light,
+  panel,
+  pen,
+  write,
+} from "./brush.js";
+import {
+  APART,
+  CLOSE,
+  RATE,
+  TITLE,
+  pictures,
+  sentences,
+  view,
+} from "./camera.js";
+import { close, stops } from "./stops.js";
+import { clock, read, story } from "./story.js";
 
-export const WIDTH = 1280;
-export const HEIGHT = 720;
-export const RATE = 25;
-const TITLE = 3 * RATE;
-const PLAY = 64 * RATE;
-const CLOSE = 6 * RATE;
-export const PICTURES = TITLE + PLAY + CLOSE;
-
-const GOLD = "#ffe2a0";
-const TEXT = "#fff0cd";
-const DIM = "#c8bca0";
-const PANEL = "rgba(16,13,9,.82)";
-const RIM = "rgba(150,118,62,.9)";
+const OPENING = TITLE * RATE;
+/// A sentence of the whole map stays this many seconds.
+const READ = 4;
+/// A battle fills the frame with about this many tiles; a square has 16.
+const TILES = 88;
+const SQUARE = 16;
+/// The middle of the frame that chart and count leave free.
+const FREE = [WIDTH / 2 + 110, HEIGHT / 2 - 10];
 /// The map as a diamond, as in the game: its middle, half its width and height.
 const MIDDLE = [WIDTH / 2 + 20, HEIGHT / 2];
 const HALF = [612, 344];
 
-const canvas = document.querySelector("canvas");
-const pen = canvas.getContext("2d");
-let film;
-
+/// Where a place of the map lies on the picture of the whole map.
 const place = (x, y, side) => [
   MIDDLE[0] + ((x - y) / side) * HALF[0],
   MIDDLE[1] + ((x + y) / side - 1) * HALF[1],
@@ -80,6 +98,8 @@ class Holdings {
     this.colours = colours;
     this.owner = new Int32Array(columns * columns).fill(-1);
     this.next = 0;
+    /// The houses near each watched battle: a note names them only when they changed.
+    this.houses = new Map();
     this.picture = new OffscreenCanvas(columns, columns);
   }
   to(notes, at) {
@@ -89,6 +109,8 @@ class Holdings {
       const note = notes[this.next];
       if (note.whole) this.owner.fill(-1);
       for (const [cell, owner] of note.land) this.owner[cell] = owner;
+      for (const { square, houses } of note.near ?? [])
+        if (houses) this.houses.set(square, houses);
     }
     const image = new ImageData(this.columns, this.columns);
     for (const [cell, owner] of this.owner.entries())
@@ -97,74 +119,108 @@ class Holdings {
   }
 }
 
-const css = (colour, alpha = 1) => `rgba(${colour.join(",")},${alpha})`;
-/// A realm's colour, light enough to read on the dark panel.
-const light = (colour) =>
-  colour.map((value) => Math.min(255, Math.round(70 + value * 0.75)));
-
-function panel(x, y, width, height) {
-  pen.beginPath();
-  pen.roundRect(x, y, width, height, 8);
-  pen.fillStyle = PANEL;
-  pen.fill();
-  pen.lineWidth = 1.5;
-  pen.strokeStyle = RIM;
-  pen.stroke();
-}
-
-function write(
-  text,
-  x,
-  y,
-  size,
-  colour,
-  { bold = false, align = "left", font = "Libertine" } = {},
-) {
-  pen.font = `${bold ? "bold " : ""}${size}px ${font}`;
-  pen.textAlign = align;
-  pen.textBaseline = "middle";
-  pen.fillStyle = colour;
-  pen.fillText(text, x, y);
-}
-
-function map(at, u) {
+/// The map as the camera `eye` sees it; from `down` on, armies are crowds.
+function map(at, part, eye, down, n, stop) {
   const { notes, head, holdings, picture, colours } = film;
   const note = notes[at];
   const middle = (cell) => [
     (cell % head.columns) + 0.5,
     Math.floor(cell / head.columns) + 0.5,
   ];
+  const on = (x, y) => {
+    const [left, top] = place(x, y, head.columns);
+    return [
+      eye.to[0] + (left - eye.x) * eye.zoom,
+      eye.to[1] + (top - eye.y) * eye.zoom,
+    ];
+  };
+  const inside = ([x, y]) =>
+    x > -90 && y > -90 && x < WIDTH + 90 && y < HEIGHT + 90;
   pen.fillStyle = "#15120d";
   pen.fillRect(0, 0, WIDTH, HEIGHT);
   pen.imageSmoothingEnabled = true;
-  lay(picture);
   holdings.to(notes, at);
-  pen.save();
+  const seen = (draw) => {
+    pen.save();
+    pen.translate(...eye.to);
+    pen.scale(eye.zoom, eye.zoom);
+    pen.translate(-eye.x, -eye.y);
+    draw();
+    pen.restore();
+  };
+  seen(() => lay(picture));
   // Towns grow and break off square by square: a little blur makes ground of them.
-  pen.filter = "blur(2.5px)";
-  lay(holdings.picture, 0.8);
+  pen.save();
+  pen.filter = `blur(${2.5 * eye.zoom ** 0.8}px)`;
+  seen(() => lay(holdings.picture, 0.8 - 0.35 * down));
   pen.restore();
-  for (const [cell, owner, men] of note.men) {
-    const [x, y] = place(...middle(cell), head.columns);
-    const size = Math.min(7, 0.9 + Math.sqrt(men) * 0.42);
-    pen.beginPath();
-    pen.arc(x, y, size, 0, 7);
-    pen.fillStyle = css(light(colours[owner]));
-    pen.fill();
-    pen.lineWidth = 0.8;
-    pen.strokeStyle = "rgba(0,0,0,.7)";
-    pen.stroke();
+  const crowds = Math.max(0, Math.min(1, down * 2.5 - 0.9));
+  const fights = note.fights.filter(([, men]) => men >= 6);
+  if (crowds < 1) {
+    pen.save();
+    pen.globalAlpha = 1 - crowds;
+    const large = eye.zoom ** 0.5;
+    for (const [cell, owner, men] of note.men) {
+      const [x, y] = on(...middle(cell));
+      pen.beginPath();
+      pen.arc(x, y, Math.min(7, 0.9 + Math.sqrt(men) * 0.42) * large, 0, 7);
+      pen.fillStyle = css(light(colours[owner]));
+      pen.fill();
+      pen.lineWidth = 0.8;
+      pen.strokeStyle = "rgba(0,0,0,.7)";
+      pen.stroke();
+    }
+    for (const [cell, men] of fights) {
+      const [x, y] = on(...middle(cell));
+      pen.beginPath();
+      pen.arc(x, y, Math.min(22, 5 + Math.sqrt(men) * 1.1) * large, 0, 7);
+      pen.lineWidth = 2;
+      pen.strokeStyle = `rgba(255,${120 + 60 * Math.sin(n * 0.5)},40,.85)`;
+      pen.stroke();
+    }
+    pen.restore();
   }
-  for (const [cell, men] of note.fights) {
-    if (men < 6) continue;
-    const [x, y] = place(...middle(cell), head.columns);
-    const size = Math.min(22, 5 + Math.sqrt(men) * 1.1);
-    pen.beginPath();
-    pen.arc(x, y, size, 0, 7);
-    pen.lineWidth = 2;
-    pen.strokeStyle = `rgba(255,${120 + 60 * Math.sin(u * 900)},40,.85)`;
-    pen.stroke();
+  if (crowds > 0) {
+    pen.save();
+    pen.globalAlpha = crowds;
+    const { columns } = head;
+    if (stop?.battle)
+      stop.colours ??= apart(Math.min(stop.at, notes.length - 1), stop);
+    const from = {
+      on,
+      columns,
+      colours: stop?.colours ?? colours,
+      zoom: Math.min(9, eye.zoom),
+      n,
+    };
+    // Where the game noted every man, he is drawn; elsewhere a crowd stands for the men.
+    const now = stop && close(note, stop.cell, columns);
+    const known = (cell) => {
+      if (!now) return false;
+      const [x, y] = middle(cell);
+      const [a, b] = middle(now.square);
+      return (Math.abs(x - a) + Math.abs(y - b)) * SQUARE <= 40;
+    };
+    for (const group of groups(notes, at, part))
+      if (!known(group.cell) && inside(on(...middle(group.cell))))
+        crowd(group, from);
+    for (const [cell, men] of fights)
+      if (!known(cell) && inside(on(...middle(cell)))) clash(cell, men, from);
+    if (now)
+      field(
+        now,
+        close(notes[at + 1], stop.cell, columns),
+        holdings.houses.get(now.square) ?? [],
+        part,
+        {
+          ...from,
+          tile: (x, y) => on(x / SQUARE, y / SQUARE),
+          size: eye.zoom * (HALF[0] / columns / SQUARE),
+        },
+      );
+    pen.restore();
   }
+  return on;
 }
 
 /// The names of the story's realms, on their ground.
@@ -189,17 +245,7 @@ function names(at) {
     )
       top += 4;
     taken.push([left, top]);
-    pen.lineWidth = 4;
-    pen.strokeStyle = "rgba(10,8,5,.85)";
-    pen.font = "bold 19px Libertine";
-    pen.textAlign = "center";
-    pen.textBaseline = "middle";
-    pen.lineJoin = "round";
-    pen.strokeText(told.name(realm), left, top);
-    write(told.name(realm), left, top, 19, css(light(colours[realm])), {
-      bold: true,
-      align: "center",
-    });
+    label(told.name(realm), left, top, 19, css(light(colours[realm])));
   }
 }
 
@@ -297,22 +343,53 @@ function title(u) {
 
 /// Draws picture `n` of the film; pictures come in order.
 export function draw(n) {
-  const last = film.notes.length - 1;
-  const played = n - TITLE;
-  const u = Math.max(0, Math.min(1, played / (PLAY - 1)));
-  const at = Math.round(u * last);
-  map(at, n / PICTURES);
-  if (played < 0) return title(n / TITLE);
-  names(at);
-  chart(at);
+  const { notes, play, lines, told } = film;
+  const played = n - OPENING;
+  const picture = play[Math.max(0, Math.min(play.length - 1, played))];
+  const whole = played < 0 || played >= play.length;
+  const at = Math.floor(whole ? Math.round(picture.at) : picture.at);
+  const eye = view(whole ? { near: 0 } : picture, MIDDLE, picture.stop?.target);
+  const down = whole ? 0 : picture.near;
+  const on = map(at, picture.at - at, eye, down, n, picture.stop);
+  if (played < 0) return title(n / OPENING);
+  if (down < 0.4) {
+    pen.save();
+    pen.globalAlpha = 1 - down * 2.5;
+    names(at);
+    pen.restore();
+  }
+  if (down > 0.6 && picture.stop) near(at, picture.stop, on, down * 2.5 - 1.5);
+  chart(Math.min(at, notes.length - 1));
   count(at);
-  if (played >= PLAY) return sentence(film.told.close, (played - PLAY) / 8);
-  const said = film.lines.findLast((line) => line.from <= at);
-  if (!said) return;
-  // It fades in, stays seven seconds and leaves the map alone again.
-  const seconds = (((at - said.from) / last) * PLAY) / RATE;
-  if (seconds < 7)
-    sentence(said.text, Math.min(seconds * 3 + 0.1, (7 - seconds) * 2));
+  if (played >= play.length)
+    return sentence(told.close, (played - play.length) / 8);
+  if (picture.said)
+    return sentence(
+      picture.stop.text,
+      Math.min(picture.said * 3, picture.left * 3),
+    );
+  const said = lines.findLast((line) => line.from <= played);
+  if (said && played < said.to)
+    sentence(
+      said.text,
+      Math.min((played - said.from) / 8 + 0.1, (said.to - played) / 8),
+    );
+}
+
+/// The stops with the part of the picture the camera goes to.
+function targets(all, columns) {
+  return all.map((stop) => {
+    const [x, y] = place(
+      (stop.cell % columns) + 0.5,
+      Math.floor(stop.cell / columns) + 0.5,
+      columns,
+    );
+    // A realm without a battle is shown with its ground round it.
+    const zoom = stop.battle
+      ? (columns * SQUARE) / TILES
+      : Math.max(3, Math.min(9, 70 / (stop.reach + 5)));
+    return { ...stop, target: { x, y, zoom, free: FREE } };
+  });
 }
 
 export async function start() {
@@ -330,26 +407,39 @@ export async function start() {
       line.reduce((a, b) => Math.max(a, b), 1),
     ),
   );
-  film = {
+  const last = notes.length - 1;
+  const goes = targets(stops({ head, notes }, told, APART), head.columns);
+  // Who the camera goes to belongs into the chart.
+  for (const { realm } of goes)
+    if (realm !== undefined && !told.cast.includes(realm))
+      told.cast.push(realm);
+  const play = pictures(goes, last);
+  const largest = goes.find((stop) => stop.largest);
+  // What a stop tells is not told twice.
+  const lines = told.lines.filter(
+    (line) =>
+      !(line.fight !== undefined && largest) &&
+      !goes.some((stop) => stop.text === line.text),
+  );
+  Object.assign(film, {
     head,
     notes,
     told,
     most,
+    play,
     colours: head.colours,
     picture: land(head.land),
     holdings: new Holdings(head.columns, head.colours),
-    // A sentence stays four seconds at least.
-    lines: schedule(
-      told.lines,
-      notes.length,
-      Math.ceil(((notes.length - 1) * 4 * RATE) / PLAY),
-    ),
-  };
+    lines: sentences(lines, play, READ),
+  });
+  const still = largest
+    ? play.findIndex((picture) => picture.stop === largest && picture.said > 2)
+    : Math.round(play.length * 0.8);
   return {
     name: head.name,
     day: head.day,
     under: told.under,
-    pictures: PICTURES,
-    still: TITLE + Math.round(PLAY * 0.8),
+    pictures: OPENING + play.length + CLOSE * RATE,
+    still: OPENING + still,
   };
 }

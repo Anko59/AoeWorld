@@ -2,6 +2,8 @@
 //! (docs/scale/nightly-film.md). A note says who holds which square of the map, where soldiers
 //! stand and fight, and how strong each realm is; it holds no original art and no single unit. The
 //! file starts with one line about the game and its land, then has one line a note.
+mod near;
+
 use super::Result;
 use aoe_core::PlayerId;
 use aoe_server::HeadlessMatch;
@@ -30,6 +32,7 @@ pub(super) struct Notes {
     /// Who held each square at the last note; a note says only what changed.
     held: BTreeMap<i32, u16>,
     scores: Scores,
+    near: near::Near,
     spent: Duration,
     count: u64,
 }
@@ -71,6 +74,7 @@ impl Notes {
             columns,
             held: BTreeMap::new(),
             scores,
+            near: near::Near::default(),
             spent: Duration::ZERO,
             count: 0,
         };
@@ -95,12 +99,20 @@ impl Notes {
             return Ok(());
         }
         let began = Instant::now();
-        let mut seen = game
+        let (columns, near) = (self.columns, &mut self.near);
+        let (mut seen, close) = game
             .gameplay()
-            .inspect_scale_world(|world| Seen::of(world, self.columns))
+            .inspect_scale_world(|world| {
+                let seen = Seen::of(world, columns);
+                near.choose(&seen, columns, tick);
+                (seen, near.note(world, columns))
+            })
             .await;
         self.scores.go_on(&mut seen.realms);
-        let note = seen.note(tick, self.count == 0, &self.held);
+        let mut note = seen.note(tick, self.count == 0, &self.held);
+        if !close.is_empty() {
+            note["near"] = Value::Array(close);
+        }
         self.held = seen.held;
         self.line(&note)?;
         self.count += 1;
