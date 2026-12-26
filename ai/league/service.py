@@ -17,7 +17,7 @@ from .store import free_memory, guest
 MIN_FREE_MB = {"frozen": 3000, "game": 3300, "big": games.GOES_ON_MB, "build": 4500, "mutator": 3400, "extra": 5000}
 SURE_PLACES = 5  # more games than this only while memory is plenty; the youngest end when it gets short
 MIN_DISK_MB = 12000
-KEPT_FREE = 2  # places ranked games, half an hour each, leave for the mutators' checks and practice
+KEPT_FREE = 2  # places ranked games leave for practice games, when `plays` allows any
 LEAST_USD = 0.25  # with less left, one dear answer could go over the limit
 CHECK_MINUTES = 10  # of game time, the real game in a mutator's own check
 SETTLE_SECONDS = 10  # until the memory of a game that was given up shows as free
@@ -115,7 +115,7 @@ class Service:
         awake, frozen = ([entry for entry in self.games if bool(entry[0].frozen) == still] for still in (False, True))
         if len(awake) > SURE_PLACES and free_memory() < MIN_FREE_MB["frozen"]:  # one a step, then look again
             self.give_up(awake, "memory is short")
-        while len(awake) > self.workers:
+        while len(awake) > self.workers + any(entry[0].spec["id"].endswith("-check") for entry in awake):  # see `room`
             entry = awake.pop()
             if entry[0].spec["purpose"] == "league":
                 entry[0].freeze()
@@ -292,7 +292,7 @@ class Service:
             self.beside(asked, told)
             return
         if words[0] == "play" and mutator.plays >= mutator.job["plays"]:
-            mutator.answer("You have used all your games. Finish card.json and NOTES.md.")
+            mutator.answer(practice.USED if mutator.plays else practice.NONE)
             return
         if wrong := build.problems(source):
             mutator.answer(wrong)
@@ -325,7 +325,7 @@ class Service:
         if wrong := practice.refused(self.league, mutator, stage, rivals):
             mutator.answer(wrong)
             return
-        if not self.room("game", practice=True):
+        if not self.room("game", check=checking, practice=not checking):
             mutator.serving = "waiting"
             return
         me, mutator.serving = mutator.job["id"], None
@@ -370,7 +370,8 @@ class Service:
 
     # ----- starting work --------------------------------------------------------------------
 
-    def room(self, kind, practice=False):
+    def room(self, kind, practice=False, check=False):
+        """Whether one more may start. A build or an author's check may take one place more: none waits for a ranked game to end."""
         if kind == "build" and self.builds:  # one compile at a time: each takes up to 3 GB
             return False
         used = len(self.games) + 2 * len(self.builds)
@@ -378,7 +379,7 @@ class Service:
         if practice and self.workers > 1 and not any(game.spec["purpose"] == "league" for game, _ in self.games):
             used += 1
         need = max(MIN_FREE_MB[kind], MIN_FREE_MB["extra"] if used >= SURE_PLACES else 0)
-        return used < self.workers and free_memory() > need
+        return used < (self.workers and self.workers + (check or kind == "build")) and free_memory() > need
 
     def start(self, spec, after=None, extra=None):
         self.games.append((games.Game(spec, {**self.league.cards, **(extra or {})}), after))
@@ -392,7 +393,7 @@ class Service:
         while self.room("game"):
             running = [g.spec for g, _ in self.games if g.spec["purpose"] != "practice"]
             ranked = sum(spec["purpose"] == "league" for spec in running)
-            full = ranked >= max(1, self.workers - (KEPT_FREE if self.mutators else 0)) or any(g.spec.get("stage") == "ffa50" and g.frozen for g, _ in self.games)
+            full = ranked >= max(1, self.workers - (KEPT_FREE if self.mutators and settings["plays"] else 0)) or any(g.spec.get("stage") == "ffa50" and g.frozen for g, _ in self.games)
             if not (spec := self.league.next_trial(running) or (None if full else self.league.next_game(running, settings["large"] and free_memory() > MIN_FREE_MB["big"]))):
                 break
             self.start(spec)

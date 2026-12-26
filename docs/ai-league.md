@@ -25,7 +25,7 @@ background service uses:
 | `stop` | ends it for good |
 | `set leave=7500` | somebody needs that many MB: all games and builds are given up as soon as less is free, and nothing starts until `leave=0` |
 | `set large=0` | no new game of 50 realms starts until `large=1`: for a day with many pauses, in which none of them would reach its end. The page says that they are off |
-| `set workers=6 beside=2 mutators=3 minutes=60 plays=12` | games at once, games at once while a game server runs on the machine, mutators at once, their time and practice games |
+| `set workers=6 beside=2 mutators=3 minutes=60 plays=12` | games at once, games at once while a game server runs on the machine, mutators at once, their time and practice games: with `plays=0` there are none, and all places go to ranked games |
 
 It keeps 3 GB of memory and 12 GB of disk free for others, gives each game one processor and a memory
 limit, and runs below everything else in priority. When it sees an `aoe-server` process, such as the

@@ -88,14 +88,19 @@ def test_ranked_games_leave_places_for_the_mutators_at_work(monkeypatch):
     monkeypatch.setattr(service, "free_memory", lambda: 9000)
     monkeypatch.setattr(service.shutil, "disk_usage", lambda path: SimpleNamespace(free=1 << 40))
     # With two places the authors would otherwise take both, and no ranked game ever started.
-    for places, at_work, ranked in ((7, [object()] * 4, 7 - service.KEPT_FREE), (7, [], 7), (2, [object()] * 3, 1), (1, [object()], 1)):
+    for places, at_work, plays, ranked in (
+        (7, [object()] * 4, 12, 7 - service.KEPT_FREE), (7, [], 12, 7), (2, [object()] * 3, 12, 1), (1, [object()], 12, 1), (5, [object()] * 4, 0, 5),
+    ):
         busy = service.Service.__new__(service.Service)
         busy.games, busy.builds, busy.mutators, busy.workers, busy.guest = [], [], at_work, places, False
         busy.basics = lambda: True
         busy.league = SimpleNamespace(next_trial=lambda running: None, next_game=lambda running, big: {"purpose": "league"})
         busy.start = lambda spec, busy=busy: busy.games.append((SimpleNamespace(spec=spec), None))
-        busy.launch({"mutators": 0, "large": 1})
+        busy.launch({"mutators": 0, "large": 1, "plays": plays})
         assert len(busy.games) == ranked
+    assert busy.room("game", check=True) and busy.room("build") and not busy.room("game"), "an author waits for no ranked game to end"
+    busy.builds.append(None)
+    assert not busy.room("game", check=True), "one place more, not two"
 
 
 def test_practice_leaves_the_last_place_to_a_ranked_game(monkeypatch):
@@ -287,3 +292,17 @@ def test_more_than_five_games_only_while_memory_is_plenty(root, monkeypatch):
     free[0] = 4000
     room.games.pop()
     assert room.room("game"), "five need no more than any game"
+
+
+def test_an_authors_check_goes_on_beside_a_full_house(monkeypatch):
+    room, ended = service.Service.__new__(service.Service), []
+    game = lambda name, purpose: (SimpleNamespace(spec={"id": name, "purpose": purpose, "stage": "ffa20"}, frozen=None, played=lambda: 60), None)
+    room.games = [game("s1", "league"), game("s2", "league"), game("m1-check", "practice")]
+    room.builds, room.guest, room.seen, room.looked, room.note, room.drop = [], False, 0.0, 0.0, lambda text: None, lambda work: ended.append(work.spec["id"])
+    monkeypatch.setattr(service, "guest", lambda: False)
+    monkeypatch.setattr(service, "free_memory", lambda: 9000)
+    room.width({"workers": 2, "beside": 0})
+    assert not ended
+    room.games.append(game("m2-1", "practice"))
+    room.width({"workers": 2, "beside": 0})
+    assert ended == ["m2-1"]

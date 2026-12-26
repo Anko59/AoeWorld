@@ -166,10 +166,10 @@ def test_while_a_game_of_fifty_waits_for_memory_no_other_ranked_one_starts(monke
     monkeypatch.setattr(room, "basics", lambda: True)
     monkeypatch.setattr(service.shutil, "disk_usage", lambda path: SimpleNamespace(free=1 << 50))
     monkeypatch.setattr(service, "free_memory", lambda: 4900)
-    room.launch({"mutators": 0, "large": 1})
+    room.launch({"mutators": 0, "plays": 0, "large": 1})
     assert not asked and room.big, "and the page does not call such games off while there is one"
     big.frozen = None
-    room.launch({"mutators": 0, "large": 1})
+    room.launch({"mutators": 0, "plays": 0, "large": 1})
     assert len(asked) == 1
 
 
@@ -216,6 +216,6 @@ def test_no_game_of_fifty_starts_while_it_would_not_reach_its_end(monkeypatch):
     monkeypatch.setattr(service.shutil, "disk_usage", lambda path: SimpleNamespace(free=1 << 50))
     for free, large in ((9000, 1), (4000, 1), (9000, 0)):
         monkeypatch.setattr(service, "free_memory", lambda: free)
-        room.launch({"mutators": 0, "large": large})
+        room.launch({"mutators": 0, "plays": 0, "large": large})
         assert bool(room.big) == bool(asked[-1]), "the page says when they are off, or nobody would see it"
     assert [bool(big) for big in asked] == [True, False, False]

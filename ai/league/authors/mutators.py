@@ -151,8 +151,9 @@ class Mutator:
             extra += (f"\nThis job may cost ${budget:.2f} in all, and every answer costs more the longer the talk gets. Write card.json "
                       "early, make few large changes, read only what you need, and `tool check` soon: the last version that was "
                       "READY is handed in when the money is used up. Every answer of the tool says what is left.\n")
+        play, stop = (briefs.PLAY, briefs.STOP) if job["plays"] else (briefs.NO_PLAY, briefs.NO_STOP)
         self.prompt = briefs.GUIDE.format(
-            title=job["title"], brief=job["brief"], plays=job["plays"], minutes=job["minutes"], extra=extra,
+            title=job["title"], brief=job["brief"], play=play.format(tool=TOOL, plays=job["plays"]), stop=stop, minutes=job["minutes"], extra=extra,
             engine=store.ENGINE / "src", tool=TOOL, candidates=store.CANDIDATES,
         )
         (self.dir / "BRIEF.md").write_text(self.prompt)
