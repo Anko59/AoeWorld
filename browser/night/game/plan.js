@@ -86,6 +86,8 @@ export function plan({ head, notes }, moments, failed = new Set()) {
       clock: one.clock === one.tick,
       x,
       y,
+      // The realm whose age, people and stores the bar at the top shows.
+      shown: fighting[0] ?? first,
       realms: fighting,
       names: fighting.map(name),
       say,
