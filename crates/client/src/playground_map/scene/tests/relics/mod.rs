@@ -61,7 +61,7 @@ async fn placement_preview_rejects_a_relic_on_the_interior_tile() {
         population_used: 1,
         population_cap: 5,
         recent_deliveries: [0; 4],
-        unit_counts: [0; UnitKind::ALL.len()],
+        unit_counts: [0; UnitKind::COUNT],
         held_tiles: 0,
         held_share_ppm: 0,
         food_upkeep_per_minute: 0,

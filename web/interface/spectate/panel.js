@@ -185,6 +185,9 @@ export function initSpectator() {
       const response = await fetch('/spectate', { headers: controller() });
       if (!response.ok) { set(part('note'), 'textContent', await response.text()); return; }
       state = await response.json();
+      // The server ends the connection to show a recorded game at an earlier moment: a watcher has no
+      // place to lose, so the page connects again by itself (`connection_label` in the client).
+      if (document.getElementById('connection')?.textContent.endsWith('reconnecting')) document.getElementById('reconnect')?.click();
       if (root.dataset.following === 'false' && !film) following = fight = null;
       moveCamera();
       draw();

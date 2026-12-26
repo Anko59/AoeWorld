@@ -20,8 +20,8 @@ mod status;
 mod territory;
 mod watchdog;
 pub(crate) use manager::IdleClock;
-pub(crate) use rules::ERRANDS;
 use rules::Errand;
+pub(crate) use rules::{ERRANDS, ORDER_REFUSALS};
 pub use rules::{STEWARD_RULES, STEWARD_SPANS, StewardRules, StewardSettings, StewardWork};
 pub use status::{StewardStatus, StewardWait};
 pub use watchdog::STEWARD_STALL_SECONDS;
@@ -60,6 +60,8 @@ pub(crate) struct Home {
     pub(crate) visit_by: u64,
     /// Next broad review. A workforce change may call for hiring sooner.
     pub(in crate::game_world) council_at: u64,
+    /// The wood in store that brings it forward: a building waits for it.
+    wood_for: Option<u32>,
     /// Next common retry for unemployed villagers, and whether the
     /// treasury could not buy a field when they last tried.
     labour: Option<(u64, bool)>,
@@ -125,7 +127,7 @@ impl Home {
 pub(crate) struct Manager {
     pub(crate) active: IdTree,
     /// Active domains per player with their centres; derived from `active`.
-    pub(super) by_player: BTreeMap<PlayerId, IdMap<WorldPosition>>,
+    pub(super) by_player: BTreeMap<PlayerId, BTreeMap<EntityId, WorldPosition>>,
     /// Every home per player, seated or not; derived from `steward_homes`.
     pub(super) homes: BTreeMap<PlayerId, IdList>,
     pub(crate) controlled: crate::game_world::changes::Reports<(EntityId, ResourceKind)>,
@@ -194,6 +196,7 @@ impl GameWorld {
                 rebalance_after: 0,
                 visit_by: 0,
                 council_at: 0,
+                wood_for: None,
                 labour: None,
                 rebalance_cursor: None,
                 assigned_at: BTreeMap::new(),
@@ -414,5 +417,38 @@ impl GameWorld {
 
     pub fn steward_work(&self) -> StewardWork {
         self.economy.stewards.work
+    }
+}
+
+impl Home {
+    /// Walking fields are shared with the zone cache, which counts them once.
+    pub(crate) fn storage_bytes(&self) -> usize {
+        use crate::game_world::changes::memory::{tree, vector};
+        vector(&self.rivals)
+            + (self.workers.len() + self.members.len()) * size_of::<EntityId>()
+            + tree(&self.unemployed)
+            + tree(&self.assigned_at)
+            + tree(&self.repair_sites)
+            + tree(&self.held_jobs)
+            + tree(&self.stalls)
+            + self.resources.storage_bytes()
+            + self.regions.as_ref().map_or(0, |r| r.storage_bytes())
+            + self.owned.storage_bytes()
+    }
+}
+
+impl Manager {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        use crate::game_world::changes::memory::tree;
+        self.active.storage_bytes()
+            + tree(&self.by_player)
+            + self.by_player.values().map(tree).sum::<usize>()
+            + self.controlled.storage_bytes()
+            + self.refusal_owners.storage_bytes()
+            + self.manual.storage_bytes()
+            + self.office_transfers.storage_bytes()
+            + self.relocated.storage_bytes()
+            + self.member_of.storage_bytes()
+            + self.sites.storage_bytes()
     }
 }

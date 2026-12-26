@@ -5,6 +5,7 @@ use crate::game_world::movement_step::{
     slots::{squared, within_work_reach},
 };
 use aoe_core::FIXED_SUBUNITS_PER_TILE;
+use aoe_map::RegionReachability;
 use std::collections::BTreeMap;
 
 impl GameWorld {
@@ -97,7 +98,7 @@ impl GameWorld {
                 true
             }
             Err(EconomyError::Movement(GameWorldError::Unreachable))
-                if !self.walking_resource_reachable(id, task.tile) =>
+                if self.walking_resource_refused(id, task.tile) =>
             {
                 self.set_movement_error(index, Some(GameWorldError::Unreachable));
                 task.phase = GatherPhase::Approaching;
@@ -171,8 +172,32 @@ impl GameWorld {
 
     /// A resource's tile is often blocked. Certify a contact point from the
     /// worker's current position, ignoring traffic that can clear on arrival.
+    /// For a choice among sites: one that is only reached by a long way round
+    /// is passed over.
     pub(crate) fn walking_resource_reachable(&self, id: EntityId, target: TileCoord) -> bool {
         self.walking_resource_reachable_in(id, target, |_| true)
+    }
+
+    /// For the site a worker was sent to: no walk leads there. A long way
+    /// round is no refusal, its route is proved in slices as it is walked.
+    pub(crate) fn walking_resource_refused(&self, id: EntityId, target: TileCoord) -> bool {
+        self.resource_way(id, target, |_| true) == RegionReachability::Unreachable
+    }
+
+    /// For a site taken in place of `site`, where the worker was sent: a long
+    /// way round will do only if the way to `site` was one too.
+    pub(crate) fn walking_resource_in_place_of(
+        &self,
+        id: EntityId,
+        site: TileCoord,
+        target: TileCoord,
+    ) -> bool {
+        match self.resource_way(id, target, |_| true) {
+            RegionReachability::Unknown => {
+                self.resource_way(id, site, |_| true) == RegionReachability::Unknown
+            }
+            way => way.is_reachable(),
+        }
     }
 
     pub(in super::super) fn walking_resource_reachable_in(
@@ -181,29 +206,55 @@ impl GameWorld {
         target: TileCoord,
         accepts_contact: impl Fn(TileCoord) -> bool,
     ) -> bool {
+        self.resource_way(id, target, accepts_contact)
+            .is_reachable()
+    }
+
+    /// What one short search of the land says about the walk to `target`.
+    /// Asked to the end, a single tree over a long way round read a whole
+    /// continent within one step (#2434).
+    fn resource_way(
+        &self,
+        id: EntityId,
+        target: TileCoord,
+        accepts_contact: impl Fn(TileCoord) -> bool,
+    ) -> RegionReachability {
+        use RegionReachability::{Connected, Unknown, Unreachable};
         let Some(unit) = self.unit(id) else {
-            return false;
+            return Unreachable;
         };
         if unit.kind.is_naval() {
-            return true;
+            return Connected;
         }
         let Some(bucket) = aoe_map::LandBucket::for_radius(unit.kind.collision_radius()) else {
-            return false;
+            return Unreachable;
         };
         let from = self.route_origin(unit.kind, unit.position).tile_floor();
         if accepts_contact(from)
             && self.at_work_position(id, target)
             && self.interaction_static_clear(unit.kind, unit.position)
         {
-            return true;
+            return Connected;
         }
         let points = self.static_work_positions(unit.kind, target);
-        points.contact_tiles.iter().copied().any(|tile| {
-            accepts_contact(tile)
-                && self
-                    .land_reachable(unit.player, bucket, from, tile)
-                    .unwrap_or(false)
-        })
+        let mut way = Unreachable;
+        // Contacts on one piece of ground share their answer.
+        let mut asked = Vec::new();
+        for &tile in &points.contact_tiles {
+            let Some(ground) = self.land_ground(bucket, tile) else {
+                continue;
+            };
+            if asked.contains(&ground) || !accepts_contact(tile) {
+                continue;
+            }
+            match self.land_reachable_bounded(unit.player, bucket, from, tile) {
+                Ok(answer) if answer.is_reachable() => return Connected,
+                Ok(Unknown) => way = Unknown,
+                _ => {}
+            }
+            asked.push(ground);
+        }
+        way
     }
 
     fn walking_contact_reachable(
@@ -217,13 +268,13 @@ impl GameWorld {
         }
         *checked.entry(at.tile_floor()).or_insert_with(|| {
             aoe_map::LandBucket::for_radius(unit.kind.collision_radius()).is_some_and(|bucket| {
-                self.land_reachable(
+                self.land_reachable_bounded(
                     unit.player,
                     bucket,
                     self.route_origin(unit.kind, unit.position).tile_floor(),
                     at.tile_floor(),
                 )
-                .unwrap_or(false)
+                .is_ok_and(|way| way != RegionReachability::Unreachable)
             })
         })
     }
@@ -234,16 +285,26 @@ impl GameWorld {
         id: EntityId,
         target: TileCoord,
     ) -> Option<aoe_core::WorldPosition> {
+        self.ranked_work_spots(id, target).map(|(first, _)| first)
+    }
+
+    /// Keep the free positions for an immediate move to the chosen resource.
+    pub(super) fn ranked_work_spots(
+        &self,
+        id: EntityId,
+        target: TileCoord,
+    ) -> Option<(aoe_core::WorldPosition, Vec<aoe_core::WorldPosition>)> {
         let unit = self.unit(id)?;
         let points = self.resource_work_positions(id, target);
-        points
+        let first = points
             .iter()
             .copied()
             .find(|&at| self.interaction_line_clear(unit.kind, unit.position, at))
-            .or_else(|| points.first().copied())
+            .or_else(|| points.first().copied())?;
+        Some((first, points))
     }
 
-    fn resource_work_positions(
+    pub(super) fn resource_work_positions(
         &self,
         id: EntityId,
         target: TileCoord,
@@ -352,23 +413,23 @@ impl GameWorld {
         id: EntityId,
         target: TileCoord,
     ) -> Result<(), EconomyError> {
-        self.approach_resource_in(id, target, self.economy.stewards.automatic)
+        let candidates = self.resource_work_positions(id, target);
+        self.approach_work_spots(id, &candidates, self.economy.stewards.automatic)
     }
 
-    pub(super) fn approach_resource_in(
+    pub(super) fn approach_work_spots(
         &mut self,
         id: EntityId,
-        target: TileCoord,
+        candidates: &[aoe_core::WorldPosition],
         check_reach: bool,
     ) -> Result<(), EconomyError> {
-        let candidates = self.resource_work_positions(id, target);
         let Some(unit) = self.unit(id) else {
             return Err(GameWorldError::Unreachable.into());
         };
         let mut failure = GameWorldError::Unreachable;
         let mut checked = BTreeMap::new();
         for direct in [true, false] {
-            for &at in &candidates {
+            for &at in candidates {
                 if self.interaction_line_clear(unit.kind, unit.position, at) != direct {
                     continue;
                 }

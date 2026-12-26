@@ -1,8 +1,8 @@
 //! Find a workable plot in irregular clearings. Farms can share ground with
 //! their owner's own units.
 use super::{
-    Budget, BuildingKind, EntityId, Errand, FARM_DROPOFF_DISTANCE_SQUARED, FarmSite, GameWorld,
-    Snapshot, StewardWork, TileCoord, TileRect, farm_centre,
+    Budget, BuildingKind, EntityId, Errand, FarmSite, GameWorld, Snapshot, StewardWork, TileCoord,
+    TileRect, farm_centre,
 };
 
 impl GameWorld {
@@ -18,11 +18,10 @@ impl GameWorld {
         work: &mut StewardWork,
     ) -> bool {
         let [fw, fh] = self.building_footprint(s.player, BuildingKind::Farm);
-        let range = FARM_DROPOFF_DISTANCE_SQUARED.isqrt() as i32 + 1;
-        let width = (depot.width() + 2 * range).min(31);
-        let height = (depot.height() + 2 * range).min(31);
-        let x = depot.min.x - range - fw / 2;
-        let y = depot.min.y - range - fh / 2;
+        let corners = aoe_core::field_corners(depot, [fw, fh]);
+        let (x, y) = (corners.min.x, corners.min.y);
+        let width = corners.width().min(31);
+        let height = corners.height().min(31);
         let mut clear = [(1_u32 << width) - 1; 32];
         for b in &s.buildings {
             let r = b.footprint;
@@ -45,9 +44,7 @@ impl GameWorld {
                 let i = bits.trailing_zeros() as i32;
                 bits &= bits - 1;
                 let corner = TileCoord::new(x + i, y + j);
-                let centre = TileCoord::new(corner.x + fw / 2, corner.y + fh / 2);
-                let distance = crate::game_world::economy::dropoff::ring_distance(depot, centre);
-                if distance <= FARM_DROPOFF_DISTANCE_SQUARED {
+                if let Some(distance) = aoe_core::field_distance(depot, [fw, fh], corner) {
                     choices.push((distance, corner.y, corner.x));
                 }
             }
@@ -148,12 +145,12 @@ impl GameWorld {
         if !rect.valid(self.config.width_tiles, self.config.height_tiles)
             || self.building_at_for(s.player, farm_centre(rect)).is_some()
             || !s.home.covers(rect, 0)
-            || !self.steward_site_walkable(worker, rect, s)
             || self.closes_street(s.player, kind, rect)
             || self.validate_explored_footprint(s.player, rect).is_err()
             || self
                 .validate_building_placement(s.player, kind, tile)
                 .is_err()
+            || !self.steward_can_walk(worker, rect, &s.home, &mut s.no_way)
         {
             return FarmSite::Never;
         }
@@ -169,6 +166,7 @@ impl GameWorld {
             return FarmSite::Later;
         }
         let placed = self.issue_build(s.player, &[worker], kind, tile, false);
+        work.founded(&placed);
         budget.order(work, Errand::Build, placed.is_ok());
         if let Ok(id) = placed {
             if let Some(building) = self.building(id) {

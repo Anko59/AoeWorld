@@ -28,6 +28,8 @@ test("a followed army or fight is shown through the eyes of a player who sees it
     route.fulfill({
       contentType: "text/html",
       body: `<button id="see-everything" aria-pressed="false"></button>
+        <span id="connection">connected</span>
+        <button id="reconnect" onclick="this.dataset.clicks = Number(this.dataset.clicks || 0) + 1; document.getElementById('connection').textContent = 'connecting'"></button>
         <aside id="spectator" hidden data-player="1">
           ${["pause", "slower", "faster", "fights"].map((name) => `<button data-part="${name}"></button>`).join("")}
           ${["time", "speed", "clock", "note"].map((name) => `<span data-part="${name}"></span>`).join("")}
@@ -79,4 +81,14 @@ test("a followed army or fight is shown through the eyes of a player who sees it
   await panel.locator('[data-part="army"]').selectOption("40");
   await expect(panel).toHaveAttribute("data-x", "300");
   await expect(panel).toHaveAttribute("data-player", "1");
+
+  // A connection the server ended is made again, once.
+  const reconnect = page.locator("#reconnect");
+  await expect(reconnect).not.toHaveAttribute("data-clicks", /./);
+  await page.evaluate(() => {
+    const status = document.getElementById("connection");
+    if (status) status.textContent = "map changed; reconnecting";
+  });
+  await expect(reconnect).toHaveAttribute("data-clicks", "1");
+  await expect(page.locator("#connection")).toHaveText("connecting");
 });

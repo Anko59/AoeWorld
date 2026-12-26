@@ -1,5 +1,6 @@
-import { buildingKinds, isBuilding, nativeEntry, unitCommandRules } from '../menu/catalog.js';
+import { buildingRule, isBuilding, unitCommandRules } from '../menu/catalog.js';
 import { describeBuilding, describeSelection } from '../menu/selection.js';
+import { scoutTask } from '../menu/commands.js';
 import { byId, selectionCard } from '../menu/render.js';
 import { productionRows } from '../menu/production.js';
 import { renderVillagerJobs, villagerSelection } from './jobs.js';
@@ -113,7 +114,7 @@ function paint() {
 // The resources the owned selection cost to replace, summed over its four kinds.
 function actorCost(kind, rules) {
   if (!isBuilding(kind)) return unitCommandRules(kind, rules.unitRules)?.cost;
-  return (rules.buildings[buildingKinds.indexOf(kind)] ?? nativeEntry(1, Number(kind.slice(14))))?.cost;
+  return buildingRule(kind, rules.buildings)?.cost;
 }
 
 function selectionValue(selected, rules) {
@@ -190,6 +191,7 @@ export function selectionCentre(send) {
     if (card.building && card.count === 1) {
       card.load = describeBuilding(card, rules.buildings[state.kind], state.tower, snapshot.upkeep);
     }
+    card.task = scoutTask(card, state);
     if (state.cargo !== null) card.load = state.cargo + '/5 passengers';
     identity(card, selected, kind => actorCost(kind, rules)?.reduce((sum, amount) => sum + amount, 0));
     const report = byId('group-report');

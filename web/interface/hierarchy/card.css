@@ -28,65 +28,65 @@
 .mc-sub .art-icon { width: 100%; height: 100%; }
 .mc-go { justify-self: end; min-height: 22px; padding: 1px 12px; border: 1px solid var(--rule); background: transparent; color: var(--ink); font: 700 12px/1.1 var(--font-body); cursor: pointer; }
 /* Out of flow: the card fills column 1 of the centre and scrolls, so it never stretches the panel. */
-#selection-content:has(#manager-card:not([hidden])) { position: relative; }
-#manager-card { grid-column: 1; min-width: 0; min-height: 0; overflow: auto; }
-#manager-card:not([data-role=Governor]) { position: absolute; inset: 0 auto 0 0; width: calc(100% - 242px); }
-#manager-card[data-role=Governor] { max-height: 180px; }
+#selection-content:has(#manager-card:where(:not([data-menu])):not([hidden])) { position: relative; }
+#manager-card:where(:not([data-menu])) { grid-column: 1; min-width: 0; min-height: 0; overflow: auto; }
+#manager-card:where(:not([data-menu])):not([data-role=Governor]) { position: absolute; inset: 0 auto 0 0; width: calc(100% - 242px); }
+#manager-card:where(:not([data-menu]))[data-role=Governor] { max-height: 180px; }
 /* In the short selection centre the card is a dense two-column strip (the full 104px layout
    needs the bottom-menu board's own room); the compact fields stay, the under row shows four. */
-#manager-card .manager-card {
+#manager-card:where(:not([data-menu])) .manager-card {
   --mc-portrait: 30px; width: 100%; height: 100%; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; row-gap: 0;
   border: 1px solid var(--rule); padding: 2px 6px; font-size: 11px; line-height: 1.2;
 }
-#manager-card .manager-card > :not(.mc-under, .mc-go) { grid-column: 1; min-width: 0; overflow: hidden; }
-#manager-card :is(.mc-role, .mc-title, .mc-text) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
-#manager-card :is(.mc-order, .mc-report) { display: flex; align-items: baseline; gap: 4px; }
-#manager-card :is(.mc-label, .mc-progress) { flex: none; margin: 0; }
-#manager-card .mc-chip { flex: 0 1 auto; max-width: 45%; margin: 0; }
-#manager-card .mc-text { flex: 1 1 0; min-width: 0; }
-#manager-card .mc-order .mc-text { -webkit-line-clamp: 2; }
-#manager-card .mc-chip { white-space: normal; }
-#manager-card .mc-title { font-size: 13px; }
-#manager-card .mc-role { font-size: 11px; }
-#manager-card .mc-name, #manager-card .mc-rule { display: none; }
-#manager-card .mc-under { grid-column: 2; grid-row: 1 / span 2; flex-wrap: wrap; width: 62px; margin: 0; align-content: start; }
-#manager-card .mc-sub { width: 28px; height: 28px; }
-#manager-card .mc-sub:nth-child(n + 5) { display: none; }
-#manager-card .mc-go { grid-column: 2; grid-row: 3; min-height: 18px; padding: 0 8px; font-size: 11px; }
+#manager-card:where(:not([data-menu])) .manager-card > :not(.mc-under, .mc-go) { grid-column: 1; min-width: 0; overflow: hidden; }
+#manager-card:where(:not([data-menu])) :is(.mc-role, .mc-title, .mc-text) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
+#manager-card:where(:not([data-menu])) :is(.mc-order, .mc-report) { display: flex; align-items: baseline; gap: 4px; }
+#manager-card:where(:not([data-menu])) :is(.mc-label, .mc-progress) { flex: none; margin: 0; }
+#manager-card:where(:not([data-menu])) .mc-chip { flex: 0 1 auto; max-width: 45%; margin: 0; }
+#manager-card:where(:not([data-menu])) .mc-text { flex: 1 1 0; min-width: 0; }
+#manager-card:where(:not([data-menu])) .mc-order .mc-text { -webkit-line-clamp: 2; }
+#manager-card:where(:not([data-menu])) .mc-chip { white-space: normal; }
+#manager-card:where(:not([data-menu])) .mc-title { font-size: 13px; }
+#manager-card:where(:not([data-menu])) .mc-role { font-size: 11px; }
+#manager-card:where(:not([data-menu])) .mc-name, #manager-card:where(:not([data-menu])) .mc-rule { display: none; }
+#manager-card:where(:not([data-menu])) .mc-under { grid-column: 2; grid-row: 1 / span 2; flex-wrap: wrap; width: 62px; margin: 0; align-content: start; }
+#manager-card:where(:not([data-menu])) .mc-sub { width: 28px; height: 28px; }
+#manager-card:where(:not([data-menu])) .mc-sub:nth-child(n + 5) { display: none; }
+#manager-card:where(:not([data-menu])) .mc-go { grid-column: 2; grid-row: 3; min-height: 18px; padding: 0 8px; font-size: 11px; }
 #selection[data-minimized] #manager-card { display: none; }
 /* The card is the Overview of a selected manager; Details keeps the province table. */
-#selection[data-view=details] #manager-card:not([data-role=Governor]) { display: none; }
+#selection[data-view=details] #manager-card:where(:not([data-menu])):not([data-role=Governor]) { display: none; }
 /* Where the card shows (Overview), the older manager lines it replaces are hidden; Details keeps them. */
 /* A selected building keeps its own panel (queue, garrison) in the centre: no card there, so its lines stay. */
-#selection-content:has(> #building-panel:not([hidden])) #manager-card:not([data-role=Governor], [data-layout=board]) { display: none; }
+#selection-content:has(> #building-panel:not([hidden])) #manager-card:where(:not([data-menu])):not([data-role=Governor], [data-layout=board]) { display: none; }
 /* A seated Steward's board is its Town Center's Overview; Details keeps the building's panel and the sliders.
    A province's seat keeps the Governor's board. */
-#selection-content:has(> #governor-panel:not([hidden])) #manager-card[data-role=Steward] { display: none; }
-#bottom-panel #selection:not([data-view=details], [data-minimized]) #selection-content:not(:has(> #governor-panel:not([hidden]))):has(> #manager-card[data-role=Steward][data-layout=board]:not([hidden])) > :is(#building-panel, #steward-controls) { display: none; }
+#selection-content:has(> #governor-panel:not([hidden])) #manager-card:where(:not([data-menu]))[data-role=Steward] { display: none; }
+#bottom-panel #selection:not([data-view=details], [data-minimized]) #selection-content:not(:has(> #governor-panel:not([hidden]))):has(> #manager-card:where(:not([data-menu]))[data-role=Steward][data-layout=board]:not([hidden])) > :is(#building-panel, #steward-controls) { display: none; }
 /* The native menu's General, Abbot and Ranger panels leave no room for a card below 1600px: there the
    old lines stay and the card hides. Wider, a General's panel takes the second column and the card the first. */
 @media (max-width: 1599px) {
-  #bottom-panel[data-frame=native] #selection-content:has(> :is(#abbot-panel, #ranger-panel):not([hidden])) #manager-card { display: none; }
+  #bottom-panel[data-frame=native] #selection-content:has(> :is(#abbot-panel, #ranger-panel):not([hidden])) #manager-card:where(:not([data-menu])) { display: none; }
   #selection:not([data-view=details]) #selection-content:not(:has(> #building-panel:not([hidden])), #bottom-panel[data-frame=native] #selection-content:has(> :is(#general-panel, #abbot-panel, #ranger-panel):not([hidden]))) [data-carded=true] { display: none; }
 }
 @media (min-width: 1600px) {
   #selection:not([data-view=details], [data-minimized]) #selection-content:not(:has(> #building-panel:not([hidden]))) [data-carded=true] { display: none; }
 }
 /* A Governor's Overview stays the province board (#2015); its card sits under the town table in Details. */
-#selection[data-view=overview] #manager-card[data-role=Governor] { display: none; }
-#manager-card[data-role=Governor] { grid-row: auto; }
+#selection[data-view=overview] #manager-card:where(:not([data-menu]))[data-role=Governor] { display: none; }
+#manager-card:where(:not([data-menu]))[data-role=Governor] { grid-row: auto; }
 #manager-hover { position: fixed; z-index: 30; pointer-events: none; }
 
 /* The board (#2009): a General's Overview is the whole sheet, its panel is Details. */
-#selection:not([data-view=details]) #manager-card[data-layout=board] { position: static; width: auto; grid-column: 1 / -1; align-self: stretch; }
-#bottom-panel #selection:not([data-view=details], [data-minimized]) #selection-content:has(> #manager-card[data-layout=board]:not([hidden])) > #general-panel { display: none; }
-#manager-card .manager-card[data-layout=board] { display: flex; flex-direction: column; gap: 3px; border: 0; padding: 0 4px; font-size: 12px; }
-#manager-card .manager-card[data-layout=board] > :is(.mc-header, .mc-area, .mc-rule, .mc-go) { display: none; }
-#manager-card .manager-card[data-layout=board] > * { flex: none; }
-#manager-card [data-layout=board] .mc-order .mc-text { flex: 0 1 auto; text-transform: capitalize; font-weight: 700; }
-#manager-card [data-layout=board] .mc-order .mc-label { display: none; }
-#manager-card [data-layout=board] .mc-order { gap: 6px; padding: 1px 8px; }
-#manager-card [data-layout=board] .mc-report .mc-text { font-style: italic; }
+#selection:not([data-view=details]) #manager-card:where(:not([data-menu]))[data-layout=board] { position: static; width: auto; grid-column: 1 / -1; align-self: stretch; }
+#bottom-panel #selection:not([data-view=details], [data-minimized]) #selection-content:has(> #manager-card:where(:not([data-menu]))[data-layout=board]:not([hidden])) > #general-panel { display: none; }
+#manager-card:where(:not([data-menu])) .manager-card[data-layout=board] { display: flex; flex-direction: column; gap: 3px; border: 0; padding: 0 4px; font-size: 12px; }
+#manager-card:where(:not([data-menu])) .manager-card[data-layout=board] > :is(.mc-header, .mc-area, .mc-rule, .mc-go) { display: none; }
+#manager-card:where(:not([data-menu])) .manager-card[data-layout=board] > * { flex: none; }
+#manager-card:where(:not([data-menu])) [data-layout=board] .mc-order .mc-text { flex: 0 1 auto; text-transform: capitalize; font-weight: 700; }
+#manager-card:where(:not([data-menu])) [data-layout=board] .mc-order .mc-label { display: none; }
+#manager-card:where(:not([data-menu])) [data-layout=board] .mc-order { gap: 6px; padding: 1px 8px; }
+#manager-card:where(:not([data-menu])) [data-layout=board] .mc-report .mc-text { font-style: italic; }
 .mc-chain { display: flex; align-items: center; margin: 0; padding: 2px 4px; list-style: none; border-block: 1px solid #8c735055; }
 .mc-chain li { display: flex; align-items: center; min-width: 0; }
 .mc-chain li + li::before { content: '›'; margin: 0 6px; color: var(--ink-soft); }
@@ -97,46 +97,197 @@ button.mc-link { cursor: pointer; }
 .mc-words { display: grid; line-height: 1.1; }
 .mc-words b { font: var(--heading-weight) 12px/1.15 var(--font-heading); }
 .mc-words small { font-size: 10px; color: var(--ink-soft); }
-#manager-card [data-layout=board] .mc-under { display: grid; grid-template-columns: repeat(10, minmax(0, 76px)); gap: 4px; width: auto; margin: 0; }
-#manager-card [data-layout=board] .mc-tile { display: grid; justify-items: center; gap: 1px; width: auto; height: auto; padding: 2px; border: 1px solid #8c735055; background: transparent; color: var(--ink); font: 12px/1.1 var(--font-body); }
-#manager-card [data-layout=board] .mc-tile:nth-child(n + 5) { display: grid; }
-#manager-card [data-layout=board] .mc-tile .art-icon { width: 30px; height: 30px; }
-#manager-card [data-layout=board] .mc-tile small { font-size: 10px; color: var(--ink-soft); }
-#manager-card [data-layout=board] .mc-tile.mc-crew .mc-label { margin: 0; }
-#manager-card [data-layout=board] .mc-tile.mc-crew b { font-size: 16px; line-height: 1; }
+#manager-card:where(:not([data-menu])) [data-layout=board] .mc-under { display: grid; grid-template-columns: repeat(10, minmax(0, 76px)); gap: 4px; width: auto; margin: 0; }
+#manager-card:where(:not([data-menu])) [data-layout=board] .mc-tile { display: grid; justify-items: center; gap: 1px; width: auto; height: auto; padding: 2px; border: 1px solid #8c735055; background: transparent; color: var(--ink); font: 12px/1.1 var(--font-body); }
+#manager-card:where(:not([data-menu])) [data-layout=board] .mc-tile:nth-child(n + 5) { display: grid; }
+#manager-card:where(:not([data-menu])) [data-layout=board] .mc-tile .art-icon { width: 30px; height: 30px; }
+#manager-card:where(:not([data-menu])) [data-layout=board] .mc-tile small { font-size: 10px; color: var(--ink-soft); }
+#manager-card:where(:not([data-menu])) [data-layout=board] .mc-tile.mc-crew .mc-label { margin: 0; }
+#manager-card:where(:not([data-menu])) [data-layout=board] .mc-tile.mc-crew b { font-size: 16px; line-height: 1; }
 .mc-pips { display: grid; grid-template-columns: repeat(10, 1fr); gap: 1px; width: 100%; height: 4px; }
 .mc-pips i { background: #8c735055; }
 .mc-pips i.on { background: var(--player-colour, #3465d9); }
 .mc-tile[data-state=retreating] .mc-pips i.on { background: var(--ink-soft); }
 /* The board already says the command line and the General's state. */
-#bottom-panel #selection:not([data-view=details], [data-minimized]):has(#manager-card[data-layout=board]:not([hidden])) :is(#general-chain, #steward-status) { display: none; }
-#bottom-panel #selection:not([data-view=details], [data-minimized]) #selection-content:has(> #manager-card[data-layout=board]:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
+#bottom-panel #selection:not([data-view=details], [data-minimized]):has(#manager-card:where(:not([data-menu]))[data-layout=board]:not([hidden])) :is(#general-chain, #steward-status) { display: none; }
+#bottom-panel #selection:not([data-view=details], [data-minimized]) #selection-content:has(> #manager-card:where(:not([data-menu]))[data-layout=board]:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
 /* A short sheet (below 1600px wide): the report moves to Details and a tile is one row. */
 @media (max-width: 1599px) {
-  #manager-card .manager-card[data-layout=board] { gap: 1px; font-size: 11px; line-height: 1.15; }
-  #manager-card .manager-card[data-layout=board]:not([data-role=Steward]) > .mc-report { display: none; }
+  #manager-card:where(:not([data-menu])) .manager-card[data-layout=board] { gap: 1px; font-size: 11px; line-height: 1.15; }
+  #manager-card:where(:not([data-menu])) .manager-card[data-layout=board]:not([data-role=Steward]) > .mc-report { display: none; }
   .mc-chain { padding: 0 2px; border: 0; }
   .mc-chain li + li::before { margin: 0 3px; }
   .mc-link { gap: 3px; padding: 0 3px; }
   .mc-link .art-icon { width: 16px; height: 16px; }
   .mc-words { display: flex; align-items: baseline; gap: 3px; }
-  #manager-card [data-layout=board] .mc-under { grid-template-columns: repeat(5, minmax(0, 76px)); gap: 2px; }
-  #manager-card [data-layout=board] .mc-tile { grid-template-columns: 18px minmax(0, 1fr); align-items: center; column-gap: 3px; padding: 1px 2px; }
-  #manager-card [data-layout=board] .mc-tile .art-icon { grid-row: 1 / span 2; width: 18px; height: 18px; }
-  #manager-card [data-layout=board] .mc-tile b { line-height: 1; }
-  #manager-card [data-layout=board] .mc-tile small { display: none; }
-  #manager-card [data-layout=board] .mc-tile.mc-crew { display: flex; justify-content: center; align-items: baseline; }
-  #manager-card [data-layout=board] .mc-tile.mc-crew b { font-size: 12px; }
-  #manager-card [data-layout=board] .mc-tile.mc-crew:not(:has(b)) small { display: inline; }
+  #manager-card:where(:not([data-menu])) [data-layout=board] .mc-under { grid-template-columns: repeat(5, minmax(0, 76px)); gap: 2px; }
+  #manager-card:where(:not([data-menu])) [data-layout=board] .mc-tile { grid-template-columns: 18px minmax(0, 1fr); align-items: center; column-gap: 3px; padding: 1px 2px; }
+  #manager-card:where(:not([data-menu])) [data-layout=board] .mc-tile .art-icon { grid-row: 1 / span 2; width: 18px; height: 18px; }
+  #manager-card:where(:not([data-menu])) [data-layout=board] .mc-tile b { line-height: 1; }
+  #manager-card:where(:not([data-menu])) [data-layout=board] .mc-tile small { display: none; }
+  #manager-card:where(:not([data-menu])) [data-layout=board] .mc-tile.mc-crew { display: flex; justify-content: center; align-items: baseline; }
+  #manager-card:where(:not([data-menu])) [data-layout=board] .mc-tile.mc-crew b { font-size: 12px; }
+  #manager-card:where(:not([data-menu])) [data-layout=board] .mc-tile.mc-crew:not(:has(b)) small { display: inline; }
   .mc-pips { height: 3px; }
 }
 /* The narrowest sheet keeps the names of the command line only. */
 @media (max-width: 1300px) {
-  #manager-card .mc-words small { display: none; }
+  #manager-card:where(:not([data-menu])) .mc-words small { display: none; }
   .mc-chain li + li::before { margin: 0 2px; }
   .mc-link { gap: 2px; padding: 0 2px; }
   .mc-link .art-icon { display: none; }
-  #manager-card [data-layout=board] .mc-order .mc-text { flex: none; }
+  #manager-card:where(:not([data-menu])) [data-layout=board] .mc-order .mc-text { flex: none; }
+}
+
+/* The managers' bottom menu, from the design boards (H03 for the General): the whole sheet
+   between the command grid and the minimap. A 258px identity column, then the content to the
+   right edge. card.js names the roles that have it; mount.js sets data-menu. */
+#bottom-panel #selection[data-menu][data-view]:not([data-minimized], #_, :has(> #selection-content:is([data-card=building], [data-card=vassal]))) {
+  --identity: clamp(190px, 30%, 258px);
+  /* The owner's colour, muted as the boards have it. */
+  --board-colour: color-mix(in oklab, var(--player-colour, #3f66c8) 62%, #8e9aa6);
+  position: relative; grid-template: "sheet" minmax(0, 1fr) / minmax(0, 1fr);
+
+  & > #selection-content { grid-area: sheet; position: relative; box-sizing: border-box; height: 100%; padding-left: calc(var(--identity) + 20px); zoom: 1; }
+  /* The tabs keep their place at the top right; the card says the orders. */
+  & > #selection-top { position: absolute; z-index: 1; top: 25px; right: 90px; height: 28px; }
+  & > #selection-top #selection-chips { display: none; }
+  & > #selection-top #selection-tabs button { border: 0 !important; background: none !important; box-shadow: none; }
+  & > #selection-top #selection-tabs button[aria-selected=true] { box-shadow: inset 0 -2px var(--board-colour); }
+  & > #selection-top #selection-size:not(:hover, :focus-visible) { opacity: 0; }
+  & .mc-go, & .mc-up-go, & .mc-give { border: 1px solid #2a1c0e; background: var(--ui-plank-normal, none) center / 100% 100% no-repeat, #8c73504c; color: var(--cream, #f4e6c4); text-shadow: var(--carved, 0 1px 1px #000); }
+  & #manager-card { position: absolute; inset: 0 0 10px; width: auto; max-height: none; grid-column: auto; grid-row: auto; overflow: hidden; display: block; }
+  /* Health and record stay at the foot of the identity column; the card names the manager. */
+  & > #selection-heading { display: block; position: absolute; z-index: 1; left: 22px; bottom: 22px; width: var(--identity); border: 0; padding: 0; }
+  & #selection-identity { display: block; }
+  & #selection-identity :is(#selection-portrait, #selection-text > :not(#unit-hp)) { display: none; }
+  & #selection-record { display: grid; margin: 0; border: 0; padding: 0; }
+  & #selection-heading > :is(#general-chain, #steward-status) { display: none; }
+  & .manager-card > :is(.mc-up, .mc-go) { margin-bottom: 36px; }
+
+  /* The command line stands for the old panels in Overview. */
+  &[data-view=overview] #selection-content > :not(#manager-card) { display: none; }
+
+  /* Details has no card row to share with the tabs: its panel starts below them. */
+  &[data-view=details] > #selection-content { padding-top: 24px; }
+
+  /* Beside Details only the identity column stays. */
+  &[data-view=details] #manager-card {
+    right: auto; width: var(--identity);
+    & .manager-card { grid-template: "head" auto "count" auto "." minmax(0, 1fr) "up" auto / minmax(0, 1fr); background: none; }
+    & :is(.mc-order, .mc-chain, .mc-report, .mc-under) { display: none; }
+  }
+}
+@media (min-width: 1600px) {
+  #bottom-panel #selection[data-menu][data-menu][data-view]:not([data-minimized], #_) > #selection-top { top: 38px; }
+  #bottom-panel #selection[data-menu][data-menu][data-view]:not([data-minimized], #_) > #selection-heading { bottom: 26px; }
+}
+#manager-card[data-menu] .manager-card {
+  --mc-portrait: 70px; width: 100%; height: 100%; border: 0; padding: 0; display: grid; gap: 4px 20px;
+  grid-template:
+    "head order" 30px
+    "head chain" auto
+    "count report" auto
+    ". under" minmax(0, 1fr)
+    "up under" auto / var(--identity, 258px) minmax(0, 1fr);
+  font-size: 13px; line-height: 1.2;
+  /* The rule between the identity column and the content. */
+  background: linear-gradient(#8c735066, #8c735066) calc(var(--identity, 258px) + 9px) 0 / 1px 100% no-repeat;
+}
+#manager-card[data-menu] .manager-card > :is(.mc-area, .mc-rule) { display: none; }
+/* Without a superior to show, the manager's own Go takes that place; else the command line has it. */
+#manager-card[data-menu] .manager-card > .mc-go { grid-area: up; justify-self: start; align-self: end; }
+#manager-card[data-menu] .manager-card:has(> .mc-up) > .mc-go { display: none; }
+#manager-card[data-menu] .mc-header { grid-area: head; align-items: flex-start; gap: 12px; min-height: 0; }
+#manager-card[data-menu] .mc-heading { display: flex; flex-direction: column; }
+#manager-card[data-menu] .mc-role { order: -1; font-size: 12px; }
+#manager-card[data-menu] .mc-title { font-size: 19px; line-height: 1.1; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+#manager-card[data-menu] .mc-name { display: block; }
+#manager-card[data-menu] .mc-count { grid-area: count; }
+#manager-card[data-menu] .mc-bar { background: #8c73504c; }
+#manager-card[data-menu] .mc-up { grid-area: up; margin-top: 0; color: var(--ink-soft); }
+#manager-card[data-menu] .mc-up b { color: var(--ink); }
+#manager-card[data-menu] .mc-up-go { margin-left: auto; }
+/* The top row ends before the tabs. */
+#manager-card[data-menu] .mc-order { grid-area: order; display: flex; align-items: center; gap: 8px; min-width: 0; padding-right: 200px; white-space: nowrap; }
+#manager-card[data-menu] :is(.mc-order .mc-label, .mc-progress) { display: none; }
+#manager-card[data-menu] .mc-order .mc-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 700; padding: 2px 9px; border: 1px solid #8c7350; border-radius: 14px; background: #fbf0d64c; box-shadow: inset 0 -2px var(--board-colour, var(--player-colour, #3f66c8)); }
+#manager-card[data-menu] .mc-order .mc-text::first-letter { text-transform: uppercase; }
+#manager-card[data-menu] .mc-chip { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; margin: 0; padding: 2px 8px; border-color: #8c7350; }
+#manager-card[data-menu] .mc-chip[data-held=true] { border-style: dashed; border-color: var(--important); }
+.mc-give { flex: none; margin-left: auto; height: 26px; padding: 0 10px; font: 700 12px/1.1 var(--font-body); cursor: pointer; }
+#manager-card[data-menu] .mc-chain { grid-area: chain; min-width: 0; padding: 4px 6px; border: 1px solid #8c735044; background: #fbf0d64c; }
+#manager-card[data-menu] .mc-link svg { width: 24px; height: 24px; flex: none; }
+/* Without imported art a drawn icon stands in the picture's place and keeps its size. */
+#manager-card[data-menu] .mc-link .art-icon svg { width: 100%; height: 100%; }
+#manager-card[data-menu] .portrait-ground { background-color: #efdfbc4c; }
+#manager-card[data-menu] .mc-report { grid-area: report; display: flex; align-items: baseline; gap: 6px; min-width: 0; white-space: nowrap; }
+#manager-card[data-menu] .mc-report .mc-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-style: italic; }
+#manager-card[data-menu] .mc-under { grid-area: under; display: grid; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; width: 100%; min-height: 0; margin: 0; }
+#manager-card[data-menu] .mc-sub:not(.mc-tile) { width: auto; max-width: 64px; height: 48px; }
+#manager-card[data-menu] .mc-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; min-height: 0; overflow: hidden; width: auto; height: auto; padding: 3px 4px; border: 1px solid #8c735055; background: #fbf0d64c; color: var(--ink); font: 13px/1.1 var(--font-body); }
+#manager-card[data-menu] .mc-tile .art-icon { flex: none; width: 34px; height: 34px; }
+#manager-card[data-menu] .mc-tile small { font-size: 11px; color: var(--ink-soft); }
+#manager-card[data-menu] .mc-tile.mc-crew { align-items: flex-start; justify-content: flex-start; padding: 6px 10px; border-top: 3px solid #8c7350; }
+#manager-card[data-menu] .mc-crew[data-crew=food] { border-top-color: #c0462f; }
+#manager-card[data-menu] .mc-crew[data-crew=wood] { border-top-color: #7a5a32; }
+#manager-card[data-menu] .mc-crew[data-crew=gold] { border-top-color: #d9a441; }
+#manager-card[data-menu] .mc-crew[data-crew=stone] { border-top-color: #8d8f94; }
+#manager-card[data-menu] .mc-tile.mc-crew b { font-size: 22px; }
+#manager-card[data-menu] .mc-crew .mc-label { margin: 0; text-transform: uppercase; }
+#manager-card[data-menu] .mc-pips { flex: none; height: 4px; }
+#manager-card[data-menu] .mc-pips i.on { background: var(--board-colour, var(--player-colour, #3f66c8)); }
+#manager-card[data-menu] .mc-tile[data-state=retreating] .mc-pips i.on { background: var(--ink-soft); }
+
+/* A narrower screen: the same layout with a shorter sheet. */
+@media (max-width: 1599px) {
+  #manager-card[data-menu] .manager-card { --mc-portrait: 48px; gap: 2px 20px; font-size: 11px; grid-template-rows: 28px auto auto minmax(0, 1fr) auto; }
+  #manager-card[data-menu] .mc-title { font-size: 15px; }
+  #manager-card[data-menu] :is(.mc-role, .mc-name) { font-size: 11px; }
+  #manager-card[data-menu] .mc-header { gap: 8px; }
+  #manager-card[data-menu] .mc-order { gap: 4px; padding-right: 170px; }
+  /* The source of the order waits in Details; a warning or a held order still shows. */
+  #manager-card[data-menu] .mc-chip[data-held=false] { display: none; }
+  #manager-card[data-menu] .mc-give { min-height: 0; height: 24px; font-size: 10px; padding: 0 6px; }
+  #manager-card[data-menu] .mc-under { gap: 3px; }
+  #manager-card[data-menu] .mc-tile { padding: 1px 2px; font-size: 11px; }
+  #manager-card[data-menu] .mc-tile .art-icon { width: 22px; height: 22px; }
+  /* A squad in the short sheet: picture and number side by side, so strength and state still show. */
+  #manager-card[data-menu] .mc-tile { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-content: center; justify-items: center; gap: 1px 2px; }
+  #manager-card[data-menu] .mc-tile :is(.mc-pips, small) { grid-column: 1 / -1; }
+  #manager-card[data-menu] .mc-tile small { font-size: 9px; }
+  /* Name and number share a line, so the share wanted stays inside the short sheet. */
+  #manager-card[data-menu] .mc-tile.mc-crew { display: flex; flex-flow: row wrap; align-content: flex-start; align-items: baseline; column-gap: 4px; padding: 1px 4px; }
+  #manager-card[data-menu] .mc-tile.mc-crew b { font-size: 14px; }
+  #manager-card[data-menu] .mc-tile.mc-crew small { flex-basis: 100%; text-align: left; font-size: 10px; }
+  #manager-card[data-menu]:not([data-role=General]) .mc-role { font-size: 10px; }
+  #manager-card[data-menu]:not([data-role=General]) .mc-words small { display: none; }
+  #manager-card[data-menu]:not([data-role=General]) .mc-chain { padding: 1px 3px; }
+  #manager-card[data-menu]:not([data-role=General]) .mc-chain li + li::before { margin: 0 3px; }
+  #manager-card[data-menu]:not([data-role=General]) .mc-link { gap: 3px; min-height: 0; height: 22px; padding: 0 3px; }
+  #manager-card[data-menu]:not([data-role=General]) .mc-link svg { width: 16px; height: 16px; }
+  /* A warning takes the line the hidden command line leaves free. */
+  #manager-card[data-menu][data-role=General] .mc-chip:not([data-held]) { display: block; position: absolute; top: 34px; left: calc(var(--identity, 258px) + 20px); }
+  /* The command line repeats the superior at the foot; the report waits in Details. */
+  #manager-card[data-menu][data-role=General] :is(.mc-report, .mc-chain) { display: none; }
+  #manager-card[data-menu][data-role=General] .mc-count { margin-top: 6px; }
+  #manager-card[data-menu] .mc-pips { height: 3px; }
+}
+
+/* A short sheet has no room beside the tabs for an Abbot's or a Ranger's order: it, the command line
+   and the report each move one row down, into the room a General's squads take. */
+@media (max-width: 1599px) {
+  #manager-card[data-menu]:is([data-role=Abbot], [data-role=Ranger]) .mc-order { grid-area: 2 / 2; flex-wrap: wrap; row-gap: 3px; padding-right: 0; }
+  #manager-card[data-menu]:is([data-role=Abbot], [data-role=Ranger]) .mc-chain { grid-area: 3 / 2; }
+  #manager-card[data-menu]:is([data-role=Abbot], [data-role=Ranger]) .mc-report { grid-area: 4 / 2; align-self: start; }
+}
+
+/* The shortest sheet: ten squads stand in two rows, and the order button takes
+   the warning's line, so that the order itself can still be read. */
+@media (max-width: 1365px) {
+  #manager-card[data-menu][data-role=General] .mc-under { grid-auto-flow: row; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); }
+  #manager-card[data-menu][data-role=General] .mc-tile small { display: none; }
+  #manager-card[data-menu][data-role=General] .mc-give { position: absolute; top: 32px; right: 0; }
 }
 
 /* Soldiers of a General: who they march with, one line under their name. */

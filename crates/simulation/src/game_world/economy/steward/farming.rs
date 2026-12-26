@@ -7,7 +7,7 @@ use super::{
     snapshot::Snapshot,
 };
 use crate::{BuildingKind, GameWorld};
-use aoe_core::{EntityId, TileCoord, TileRect};
+use aoe_core::{EntityId, TileCoord, TileRect, field_slot, ring_cells, ring_margin};
 use aoe_map::ResourceKind;
 use std::collections::BTreeSet;
 
@@ -17,18 +17,6 @@ fn farm_centre(footprint: TileRect) -> TileCoord {
         footprint.min.x + footprint.width() / 2,
         footprint.min.y + footprint.height() / 2,
     )
-}
-
-/// Farm-sized cells needed to cover `extent` tiles: the ceiling of extent / pitch.
-fn ring_cells(extent: i32, pitch: i32) -> i32 {
-    (extent + pitch - 1) / pitch
-}
-
-/// How far the farm grid starts before a drop-off of `extent` tiles, so that
-/// the ring stands evenly round it. A grid that starts at the building's corner
-/// leaves the far corner fields of a Mill out of the delivery distance.
-fn ring_margin(extent: i32, pitch: i32) -> i32 {
-    (ring_cells(extent, pitch) * pitch - extent) / 2
 }
 
 impl GameWorld {
@@ -98,7 +86,7 @@ impl GameWorld {
         if let Some(home) = self.economy.steward_homes.get_mut(&s.steward) {
             home.repair_sites.retain(|farm, _| retained.contains(farm));
         }
-        let idle_builders: Vec<_> = if targets.is_empty() {
+        let mut idle_builders: Vec<_> = if targets.is_empty() {
             Vec::new()
         } else {
             s.units
@@ -134,7 +122,7 @@ impl GameWorld {
             if self.steward_mill_for_farm(builder, FarmRepairSite { farm, near }, s, budget, work) {
                 self.claim_steward_worker(s.steward, builder, ResourceKind::Food);
                 changed.push(builder);
-                break;
+                idle_builders.retain(|&(id, _)| id != builder);
             }
         }
     }
@@ -179,25 +167,23 @@ impl GameWorld {
                     && !self.farm_kept(b.id, worker)
                     && s.avoid
                         .is_none_or(|a| !a.avoid_tile.is_some_and(|t| b.footprint.contains(t)))
-                    && s.home.connects(from, b.footprint)
             })
             .map(|b| {
                 (
                     super::super::dropoff::ring_distance(b.footprint, from),
                     b.id,
-                    b.footprint.min,
+                    b.footprint,
                 )
             })
             .collect();
-        farms.sort_unstable_by_key(|b| (b.0, b.1));
-        farms.truncate(8);
-        farms.sort_by_key(|b| (self.steward_crosses_water(from, b.2), b.0, b.1));
-        for (_, farm, _) in farms {
-            if budget.order(
-                work,
-                Errand::Farm,
-                self.issue_farm(s.player, worker, farm).is_ok(),
-            ) {
+        farms.sort_by_cached_key(|b| (self.steward_crosses_water(from, b.2.min), b.0, b.1));
+        for (_, farm, rect) in farms {
+            if !self.steward_can_walk(worker, rect, &s.home, &mut s.no_way) {
+                continue;
+            }
+            let sent = self.issue_farm(s.player, worker, farm);
+            work.farmed(&sent);
+            if budget.order(work, Errand::Farm, sent.is_ok()) {
                 return true;
             }
         }
@@ -356,22 +342,11 @@ impl GameWorld {
                 continue;
             }
             let (kind, tile) = if candidate < farm_slots {
-                let rect = anchors[candidate / 16].1;
-                // Farm cells tile the anchor's ring at the farm's own pitch.
-                let columns = ring_cells(rect.width(), fw) + 2;
-                let rows = ring_cells(rect.height(), fd) + 2;
-                let slot = (candidate % 16) as i32;
-                let (x, y) = (slot % columns, slot / columns);
-                if y >= rows || (x > 0 && x < columns - 1 && y > 0 && y < rows - 1) {
+                let depot = anchors[candidate / 16].1;
+                let Some(tile) = field_slot(depot, [fw, fd], candidate % 16) else {
                     continue;
-                }
-                (
-                    BuildingKind::Farm,
-                    TileCoord::new(
-                        rect.min.x - ring_margin(rect.width(), fw) + (x - 1) * fw,
-                        rect.min.y - ring_margin(rect.height(), fd) + (y - 1) * fd,
-                    ),
-                )
+                };
+                (BuildingKind::Farm, tile)
             } else {
                 let offset = candidate - farm_slots;
                 let rect = anchors[offset / 8].1;

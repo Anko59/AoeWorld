@@ -66,9 +66,14 @@ impl GameWorld {
         unit: EntityId,
         intent: ShelterIntent,
     ) {
+        // The Steward finds the next job for whoever it has or can take on.
+        let employed = self.steward_employs(player, unit);
         match intent.work {
             Some(Work::Gather(node)) => {
-                let _ = self.issue_gather(player, unit, node);
+                let refused = self.issue_gather(player, unit, node).is_err();
+                if refused && !employed {
+                    self.gather_on_from_spent(unit, node);
+                }
             }
             Some(Work::Farm(farm)) => {
                 let _ = self.issue_farm(player, unit, farm);
@@ -77,7 +82,13 @@ impl GameWorld {
                 let _ = self.issue_hunt(player, &[unit], animal);
             }
             Some(Work::Build(building)) => {
-                let _ = self.issue_construct(player, &[unit], building);
+                let closed = matches!(
+                    self.issue_construct(player, &[unit], building),
+                    Err(EconomyError::AlreadyComplete | EconomyError::UnknownEntity)
+                );
+                if closed && !employed {
+                    self.build_on_from_closed(player, unit, building);
+                }
             }
             None => {}
         }

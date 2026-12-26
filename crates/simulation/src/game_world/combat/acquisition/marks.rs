@@ -15,6 +15,10 @@ pub(crate) struct Marks {
 }
 
 impl Marks {
+    pub(crate) fn storage_bytes(&self) -> usize {
+        crate::game_world::changes::memory::vector(&self.words)
+    }
+
     #[inline]
     pub(super) fn word(&self, first: usize) -> u64 {
         self.words.get(first / 64).copied().unwrap_or(0)

@@ -221,6 +221,7 @@
     "tests/village/input/carry.play.spec.ts",
     "tests/village/input/cursors.play.spec.ts",
     "tests/village/input/depleted-placement.play.spec.ts",
+    "tests/village/input/farms/around.play.spec.ts",
     "tests/village/input/garrison.play.spec.ts",
     "tests/village/input/groups.play.spec.ts",
     "tests/village/input/hotkeys.play.spec.ts",

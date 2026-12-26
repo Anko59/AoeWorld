@@ -6,6 +6,9 @@ use crate::{GameWorld, GameWorldError, Terrain};
 use aoe_core::{PlayerId, TileCoord, TileRect};
 use aoe_map::{LandBucket, MapRegionGround, RegionChunk, RegionGround, RegionTile, Regions};
 
+mod noted;
+pub(crate) use noted::NoWay;
+
 /// A bounded optional witness can cover a modest detour around a chunk wall.
 /// Longer questions remain with the ordinary resumable route planner.
 const REGION_PROOF_NODES: u32 = 64;
@@ -13,7 +16,7 @@ const REGION_PROOF_NODES: u32 = 64;
 /// search actually failed. Routine nearby and successful orders use 64.
 const REFUSAL_PROOF_NODES: u32 = 256;
 
-struct Ground<'a> {
+pub(super) struct Ground<'a> {
     world: &'a GameWorld,
     terrain: Option<MapRegionGround<'a>>,
 }
@@ -110,6 +113,12 @@ impl RegionGround for Ground<'_> {
             .is_some_and(|ground| ground.apart(from, to))
     }
 
+    fn on_deck(&self, tile: TileCoord) -> bool {
+        self.terrain
+            .as_ref()
+            .is_some_and(|ground| ground.on_deck(tile))
+    }
+
     fn gate_owner(&self, gate: u32) -> u32 {
         self.world
             .economy
@@ -162,7 +171,7 @@ impl GameWorld {
         }
     }
 
-    fn with_regions<R>(
+    pub(super) fn with_regions<R>(
         &self,
         bucket: LandBucket,
         read: impl FnOnce(&mut Regions, &Ground<'_>) -> R,
@@ -335,6 +344,9 @@ impl GameWorld {
     ) -> aoe_map::RegionReachability {
         self.with_regions(bucket, |regions, ground| {
             let player = u32::from(player.0);
+            if regions.walk_refused(player, from, to, self.tick.0) {
+                return aoe_map::RegionReachability::Unreachable;
+            }
             if regions.short_walk_witness(ground, player, from, to) {
                 return aoe_map::RegionReachability::Connected;
             }

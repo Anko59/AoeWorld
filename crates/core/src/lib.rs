@@ -31,9 +31,15 @@ pub use diplomacy::{
     DiplomacyEntry, DiplomacyLog, DiplomacyMessage, DiplomacyNotice, MAX_DIPLOMACY_LOG,
     ResourceKind,
 };
+pub use economy_kinds::UnitClass;
 mod coordinates;
 mod tile_line;
 pub use combat::{CombatStance, DiplomaticStance};
+mod fields;
+pub use fields::{
+    FIELD_DELIVERY_SQUARED, field_corners, field_distance, field_places, field_slot, ring_cells,
+    ring_distance, ring_margin,
+};
 mod formation;
 pub use formation::{Formation, MAX_FORMATION_MEMBERS};
 mod projection;

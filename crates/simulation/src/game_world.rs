@@ -58,7 +58,7 @@ mod resources;
 pub(crate) mod snapshot;
 pub use snapshot::{RestoreReport, SnapshotError, WORLD_SNAPSHOT_VERSION, WorldSnapshot};
 mod route_scheduler;
-pub(crate) use route_scheduler::Pass;
+pub(crate) use route_scheduler::{NoWay, Pass};
 mod spacing;
 pub use {spacing::SelectionSlots, unit_index::IdList};
 mod spawning;
@@ -216,7 +216,9 @@ pub struct GameWorld {
     pub(crate) collisions: movement_step::CollisionIndex,
     /// Derived clearance valid only while one sequential mover owns the turn.
     pub(crate) work_approach_clearance: Option<(EntityId, WorldPosition, bool)>,
-    pub(crate) melee_traffic_clearance: Option<(EntityId, WorldPosition, bool)>,
+    /// Counted by the first of its sweeps that asks (`cache_work_approach`).
+    pub(crate) melee_traffic_clearance:
+        Option<(EntityId, WorldPosition, std::sync::OnceLock<bool>)>,
     pub(crate) formations: formation::Formations,
     pub(crate) move_queues: IdMap<PlayerMoveQueue>,
     pub(crate) waypoint_order: u32,

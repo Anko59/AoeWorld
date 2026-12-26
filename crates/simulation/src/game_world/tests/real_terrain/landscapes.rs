@@ -109,8 +109,9 @@ fn run(case: &str, count: usize, limit: u32) {
                 "crossing" => (3278, 1933, 2842097),
                 "bridge" => (479, 354, 12365),
                 "siege" => (1556, 867, 33972),
-                // Asking the last stopper first saves 51 comparisons (#2434).
-                "gap" => (580, 512, 8857),
+                // Asking the last stopper first saves 51 comparisons, asking an
+                // applied step only about bodies written since 1,091 (#2434).
+                "gap" => (580, 512, 7766),
                 _ => unreachable!(),
             };
             assert_eq!(

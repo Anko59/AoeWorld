@@ -1,16 +1,11 @@
 import units from './units.js';
+import buildings from './buildings.js';
+import classes from './classes.js';
 import managerIcons from './manager-icons.js';
 // The metadata follows protocol order. Rules and eligibility arrive from the game.
 const words = text => text.trim().split(/\s+/);
 export const trainingKinds = units.map(([, kind]) => kind);
-export const buildingKinds = words(`
-  TownCenter House LumberCamp MiningCamp Mill Farm Barracks PalisadeWall Outpost
-  Dock ArcheryRange Stable Blacksmith Market WatchTower PalisadeGate Castle
-  Monastery University SiegeWorkshop Bridge StoneWall StoneGate Road Wonder FishTrap
-  GuardTower Keep
-`);
-// Upgraded towers have selection cards but no foundation commands.
-export const buildableKinds = buildingKinds.filter(kind => kind !== 'GuardTower' && kind !== 'Keep');
+export const buildingKinds = buildings.map(([, kind]) => kind);
 export const techKinds = words(`
   Loom TownWatch FeudalAge DoubleBitAxe HorseCollar GoldMining StoneMining
   Wheelbarrow ManAtArms Forging ScaleMailArmor ScaleBardingArmor Fletching
@@ -33,70 +28,60 @@ export const techKinds = words(`
 export const portraitIds = {
   ...Object.fromEntries(units.map(([, kind, , portrait]) => [kind, portrait])),
   ...managerIcons,
-  TownCenter: 109,
-  House: 70,
-  LumberCamp: 562,
-  MiningCamp: 584,
-  Mill: 68,
-  Farm: 50,
-  Barracks: 12,
-  PalisadeWall: 72,
-  Outpost: 598,
-  Dock: 45,
-  ArcheryRange: 87,
-  Stable: 101,
-  Blacksmith: 103,
-  Market: 84,
-  WatchTower: 79,
-  GuardTower: 234,
-  Keep: 235,
-  FishTrap: 199,
-  PalisadeGate: 792,
-  StoneWall: 117,
-  StoneGate: 487,
+  ...Object.fromEntries(buildings.map(([, kind, , portrait]) => [kind, portrait])),
   Sheep: 594,
   Deer: 65,
   Boar: 48,
   Wolf: 126,
-  Castle: 82,
-  Monastery: 104,
-  University: 209,
-  SiegeWorkshop: 49,
-  Wonder: 276,
 };
 export const techIds = [22,8,101,202,14,55,278,213,222,67,74,81,199,211,102,207,197,100,98,254,249,280,68,76,82,200,212,13,203,182,50,93,322,34,103,217,264,429,237,209,265,428,96,255,257,75,77,80,201,219,12,221,279,215,602,875,437,436,435,39,51,377,380,608,194,140,63,46,45,252,231,441,438,233,230,319,316,439,315,379,321,408,48,15,17,23,54,906,65,374,375,373,908,907,909,910,35,905,244,376,47,218,236,239,320];
 
 const readable = kind => kind.replace(/([a-z])([A-Z])/g, '$1 $2');
 export const id = kind => readable(kind).toLowerCase().replaceAll(' ', '-');
 export const names = {
-  ...Object.fromEntries([...buildingKinds, ...techKinds].map(kind => [kind, readable(kind)])),
+  ...Object.fromEntries(techKinds.map(kind => [kind, readable(kind)])),
+  ...Object.fromEntries(buildings.map(([, kind, name]) => [kind, name])),
   ...Object.fromEntries(units.map(([, kind, name]) => [kind, name])),
   Spies: 'Spies/Treason', DoubleBitAxe: 'Double-Bit Axe',
-  Wonder: 'Palace',
   Sheep: 'Sheep', Deer: 'Deer', Boar: 'Boar', Wolf: 'Wolf',
 };
+export const FARM_TIP = 'hold Shift over a Town Center or Mill to lay farms around it';
 export const buildingNames = buildingKinds.map(kind => names[kind]);
 export const techName = kind => kind === 'WarGalley' ? 'Medium Warships' : names[kind];
 
-// The native HUD sends protocol unit kinds, then buildings and wildlife.
-export const actorKinds = [...trainingKinds, ...buildingKinds, 'Sheep', 'Deer', 'Boar', 'Wolf', 'Relic'];
+// All command codes precede the five non-production actors.
+export const unitCodes = trainingKinds.length + 320 + 24;
+export const buildingCodes = buildingKinds.length + 16;
+const wildlife = ['Sheep', 'Deer', 'Boar', 'Wolf', 'Relic'];
 
 export const price = amounts => amounts.map((amount, index) =>
   amount ? amount + ' ' + ['food', 'wood', 'gold', 'stone'][index] : '').filter(Boolean).join(' · ');
 
-// Imported units and buildings by code. Technologies are in the one list below.
+// Actor metadata by command code for the civilisations in the match.
 const native = [new Map(), new Map()];
+const datClasses = new Map(classes.flatMap(([, label, codes]) => codes.map(code => [code, label])));
+export const classOrder = [...new Set(classes.map(([, label]) => label))];
+const defaultProfiles = new Map(units.map(row => [row[1], {
+  label: datClasses.get(row[13]) ?? (row[1] === 'Abbot' ? 'Monks' : row[13] === null ? 'Officers' : 'Other'), period: row[9][0],
+}]));
+const profiles = new Map(defaultProfiles);
+export const unitClass = kind => profiles.get(kind)?.label ?? 'Other';
+export const unitPeriod = kind => (profiles.get(kind)?.period ?? 0) / 100;
 const nativeKind = (group, code) => ['NativeUnit', 'NativeBuilding'][group] + code;
 export const unitKind = code => trainingKinds[code] ?? nativeKind(0, code);
 export const buildingKind = code => buildingKinds[code] ?? nativeKind(1, code);
-export const actorKind = code => code >= 1280 ? buildingKind(code - 1280) :
-  code >= 1024 ? unitKind(code - 1024) : actorKinds[code];
-export const isBuilding = kind => buildingKinds.includes(kind) || kind?.startsWith('NativeBuilding');
-export const isUnit = kind => trainingKinds.includes(kind) || kind?.startsWith('NativeUnit');
-// Command rules for any unit: the game derives them from its combat data.
-export const unitCommandRules = (kind, unitRules) => unitRules[kind] ??
-  (kind?.startsWith('NativeUnit') ? native[0].get(Number(kind.slice(10))) : undefined);
-export const nativeEntry = (group, code) => native[group].get(code);
+export const actorKind = code => code < unitCodes ? unitKind(code)
+  : code < unitCodes + buildingCodes ? buildingKind(code - unitCodes)
+  : wildlife[code - unitCodes - buildingCodes];
+const commandCodes = (count, name) => new Map(Array.from({ length: count }, (_, code) => [name(code), code]));
+const structures = commandCodes(buildingCodes, buildingKind);
+const actors = commandCodes(unitCodes, unitKind);
+export const buildingCode = kind => structures.get(kind);
+export const isBuilding = kind => structures.has(kind);
+export const isUnit = kind => actors.has(kind);
+export const knownBuilding = code => names[buildingKind(code)] !== undefined;
+export const buildingRule = (kind, rules) => rules[structures.get(kind)] ?? native[1].get(structures.get(kind));
+export const unitCommandRules = (kind, unitRules) => unitRules[kind] ?? native[0].get(actors.get(kind));
 
 /** Every technology code, built in or imported (Rust: Tech::CODE_COUNT). */
 export const techCodes = 127;
@@ -119,30 +104,29 @@ export function listTechs(rows) {
   return techs;
 }
 
+const defaultNames = { ...names }, defaultPortraits = { ...portraitIds };
 const nativeCatalogListeners = new Set();
 export function onNativeCatalog(listener) { nativeCatalogListeners.add(listener); }
 
 export function installNative(rows) {
   for (const [group, entries] of native.entries()) {
     for (const code of entries.keys()) {
-      const kind = nativeKind(group, code);
-      delete names[kind];
-      delete portraitIds[kind];
+      const kind = group ? buildingKind(code) : unitKind(code);
+      if (group === 0) {
+        if (defaultProfiles.has(kind)) profiles.set(kind, defaultProfiles.get(kind));
+        else profiles.delete(kind);
+      }
+      if (kind in defaultNames) names[kind] = defaultNames[kind]; else delete names[kind];
+      if (kind in defaultPortraits) portraitIds[kind] = defaultPortraits[kind]; else delete portraitIds[kind];
     }
     entries.clear();
   }
-  for (const [group, code, id, f, w, g, s, flag, name, formation, stance, eats] of rows) {
-    const kind = nativeKind(group, code);
+  for (const [group, code, id, f, w, g, s, flag, name, formation, stance, eats, label, period] of rows) {
+    const kind = group ? buildingKind(code) : unitKind(code);
+    if (group === 0) profiles.set(kind, { label, period });
     names[kind] = name;
     portraitIds[kind] = id;
-    native[group].set(code, { kind, id, cost: [f, w, g, s], flag: flag === 1, name, formation: formation === 1, stance: stance === 1, eats });
+    native[group].set(code, { kind, id, cost: [f, w, g, s], flag: flag === 1, name, formation: formation === 1, stance: stance === 1, eats, label, period });
   }
   for (const listener of nativeCatalogListeners) listener();
-}
-
-export function updateNativePrices(rows) {
-  for (let i = 0; i < rows.length; i += 6) {
-    const entry = native[rows[i]]?.get(rows[i + 1]);
-    if (entry) entry.cost = [rows[i + 2], rows[i + 3], rows[i + 4], rows[i + 5]];
-  }
 }

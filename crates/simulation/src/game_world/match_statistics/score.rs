@@ -1,4 +1,4 @@
-use super::{GameWorld, UnitKind, army};
+use super::{GameWorld, UnitKind};
 use crate::{Stockpile, Tech};
 use aoe_core::PlayerId;
 use std::collections::BTreeMap;
@@ -40,7 +40,7 @@ impl GameWorld {
                 let mut military = 0;
                 let mut economy = resources(bank.stockpile);
                 if let Some(counts) = census.get(&player) {
-                    for kind in UnitKind::ALL {
+                    for kind in UnitKind::CODES {
                         let count = u64::from(counts[kind as usize]);
                         if count == 0 {
                             continue;
@@ -55,7 +55,7 @@ impl GameWorld {
                                     .sum()
                             })
                             * count;
-                        if army::class(kind).is_some() {
+                        if self.army_class(player, kind).is_some() {
                             military += value;
                         } else {
                             economy += value;

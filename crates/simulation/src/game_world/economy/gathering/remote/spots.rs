@@ -74,21 +74,21 @@ impl GameWorld {
     /// stands on and whose parked share leaves room for this gatherer's:
     /// its work over its whole trip, at its drop-off. With the share held.
     pub(super) fn office_work_spot(
-        &mut self,
+        &self,
         index: usize,
         task: &GatherTask,
+        work: u64,
+        dropoff: aoe_core::TileRect,
     ) -> Option<(WorldPosition, u16)> {
         let unit = self.units[index].state;
-        let dropoff = self.trip_dropoff(&unit, task)?;
+        let walk = self.trip_walk(&unit, dropoff);
         let parked = &self.economy.gatherers.parked;
         self.static_work_positions(unit.kind, task.tile)
             .inner
             .iter()
             .copied()
             .find_map(|at| {
-                let (work, walk, _) =
-                    self.trip_times(index, task, at.tile_floor(), dropoff.footprint)?;
-                let share = duty(work, walk);
+                let share = duty(work, walk(at.tile_floor()));
                 (parked.load(at) + u32::from(share) <= WHOLE
                     && !self.destination_point_reserved(at, unit.id)
                     && !self.position_occupied(index, at, true))
@@ -109,5 +109,11 @@ impl GatherTask {
             .map(|(at, _)| at)
             .or(self.work_position)
             .map_or(self.tile, |at| at.tile_floor())
+    }
+}
+
+impl ParkedSpots {
+    pub(in crate::game_world::economy::gathering) fn storage_bytes(&self) -> usize {
+        crate::game_world::changes::memory::hash(&self.held)
     }
 }

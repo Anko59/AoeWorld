@@ -55,7 +55,7 @@ pub(super) fn shade_objects(
 ) {
     let mut levels = FogFactors::default();
     for r in resources {
-        if !art.environment.is_empty() && world_sprites::environment::present(art, *r) {
+        if world_sprites::environment::present(art, *r) {
             world_sprites::environment::frames(art, *r, animation, &mut |f| {
                 if let Some(f) = art.resident_frame(f) {
                     let slot = levels.index(r.id);

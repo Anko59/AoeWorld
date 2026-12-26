@@ -21,7 +21,7 @@ pub(super) use kinds::{native_building, native_kind, native_tech, wire_kind};
 use kinds::{wire_building, wire_market_prices, wire_tech};
 #[cfg(test)]
 pub(super) use seen::subscription_buildings;
-pub(super) use seen::{building_in_camera, buildings, first_buildings};
+pub(super) use seen::{building_in_camera, buildings, first_buildings, overlaps};
 use vassal::{wire_governor, wire_vassal};
 
 /// Owned economy units remain selectable offscreen; population workloads use spatial queries.
@@ -134,8 +134,7 @@ pub(super) fn unit_state(world: &GameWorld, unit: &GameUnit) -> GameplayUnitStat
         state.moving = false;
         state.planning = false;
     } else if unit.task == aoe_simulation::UnitTask::Attacking
-        && (unit.kind.is_imported()
-            || aoe_simulation::native_attack_windup_millis(unit.kind).is_some())
+        && world.attack_windup(unit.player, unit.kind).is_some()
     {
         state.native_action = world
             .native_attack_started(unit.id)
@@ -219,10 +218,7 @@ pub(super) fn native_trade(resource: TradeResource) -> aoe_map::ResourceKind {
 pub(super) fn player(world: &GameWorld, viewer: PlayerId) -> Option<GameplayPlayerState> {
     let state = world.player_economy(viewer)?;
     let census = world.unit_census();
-    let row = census.get(&viewer);
-    let counts = std::array::from_fn(|index| {
-        row.map_or(0, |row| row[native_kind(UnitKind::ALL[index]) as usize])
-    });
+    let counts = census.get(&viewer).copied().unwrap_or([0; UnitKind::COUNT]);
     let mut report = player_state(&state, world.recent_deliveries(viewer), counts);
     (report.held_tiles, report.held_share_ppm) = world.held_land(viewer);
     (report.food_upkeep_per_minute, report.food_upkeep_shortage) = world.food_upkeep(viewer);
@@ -235,7 +231,7 @@ pub(super) fn player(world: &GameWorld, viewer: PlayerId) -> Option<GameplayPlay
 fn player_state(
     state: &aoe_simulation::PlayerEconomy,
     recent_deliveries: [u64; 4],
-    unit_counts: [u32; UnitKind::ALL.len()],
+    unit_counts: [u32; UnitKind::COUNT],
 ) -> GameplayPlayerState {
     GameplayPlayerState {
         player: state.player,

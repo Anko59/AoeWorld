@@ -106,7 +106,7 @@ benchmark-nightly-fetch: orchestrator-tools
 benchmark-nightly-summary: orchestrator-tools
 	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) -e GITHUB_STEP_SUMMARY $(GITHUB_SUMMARY_MOUNT) $(ROOT_MOUNTS) -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness -- benchmark-nightly-summary
 
-# Freeze or fetch the private reference, replay it, then report the scheduled result.
+# Freeze or fetch a private frozen late game, replay it, then report the scheduled result.
 .PHONY: benchmark-reference-data benchmark-reference benchmark-reference-post
 BENCHMARK_REFERENCE_RUN = $(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) -w $(ROOT)
 
@@ -120,14 +120,15 @@ benchmark-reference-post: orchestrator-tools
 	@$(BENCHMARK_REFERENCE_RUN) -e GH_TOKEN -e GITHUB_REPOSITORY -e GITHUB_RUN_ID $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness -- benchmark-reference-post
 
 # The film of the nightly game from the notes it left (docs/scale/nightly-film.md): film.mp4, still.jpg and
-# film.json in NIGHT_FILM_OUT. It holds no original art and needs no key.
+# film.json in NIGHT_FILM_OUT. It holds no original art and needs no key. The rate keeps the film under the
+# 12 MB the site takes (crates/harness/src/site/night.rs).
 .PHONY: nightly-film
 NIGHT_NOTES ?= $(ROOT)/.cache/benchmark/stages/notes.jsonl
 NIGHT_FILM_OUT ?= $(ROOT)/.cache/nightly-film
 nightly-film: browser-deps ship-tools
 	@rm -rf $(call MOUNT_QUOTE,$(abspath $(NIGHT_FILM_OUT))/pictures)
 	@$(BROWSER_RUN) node night/film.mjs $(call MOUNT_QUOTE,$(abspath $(NIGHT_NOTES))) $(call MOUNT_QUOTE,$(abspath $(NIGHT_FILM_OUT))/pictures)
-	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) $(ROOT_MOUNTS) -w $(ROOT) $(SHIP_TOOLS_IMAGE) ffmpeg -v error -y -framerate 25 -i $(call MOUNT_QUOTE,$(abspath $(NIGHT_FILM_OUT))/pictures/%05d.jpg) -c:v libx264 -preset medium -crf 25 -pix_fmt yuv420p -movflags +faststart $(call MOUNT_QUOTE,$(abspath $(NIGHT_FILM_OUT))/film.mp4)
+	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) $(ROOT_MOUNTS) -w $(ROOT) $(SHIP_TOOLS_IMAGE) ffmpeg -v error -y -framerate 25 -i $(call MOUNT_QUOTE,$(abspath $(NIGHT_FILM_OUT))/pictures/%05d.jpg) -c:v libx264 -vf scale=1280:720 -preset medium -crf 23 -maxrate 1000k -bufsize 2000k -pix_fmt yuv420p -movflags +faststart $(call MOUNT_QUOTE,$(abspath $(NIGHT_FILM_OUT))/film.mp4)
 	@rm -rf $(call MOUNT_QUOTE,$(abspath $(NIGHT_FILM_OUT))/pictures)
 
 # The original art for the close-ups of the nightly film, with the owner's key in NIGHT_ART_TOKEN (night-art.yml).
@@ -136,6 +137,29 @@ night-art-build: orchestrator-tools
 	@$(BENCHMARK_REFERENCE_RUN) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo build --locked -p aoe-harness
 night-art: orchestrator-tools
 	@$(BENCHMARK_REFERENCE_RUN) -e NIGHT_ART_TOKEN $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness -- night-art
+
+# The film of the game itself (docs/scale/nightly-film.md): every kept moment of the night (`--moments` of
+# benchmark-stages) is shown by a server of its own to the real client, with the art `night-art` downloaded, or
+# with made-up art when there is none and NIGHT_NEEDS_ART is not set. The pictures stay in NIGHT_FILM_OUT and are removed; only the film holds
+# them. Everything is built before the key is there. A server and a browser share one container, so the filming
+# gets a hosted runner's larger share.
+.PHONY: night-game-film night-game-film-build night-disk
+NIGHT_STAGES ?= $(ROOT)/.cache/benchmark/stages
+NIGHT_MAPS ?= $(ROOT)/.cache/benchmark/map
+night-game-film-build: build-wasm night-art-build browser-deps ship-tools
+	@$(DOCKER_RUN) cargo build --locked --release -p aoe-server
+# The packed art and the unpacked one need 12 GB beside each other: a runner's own tools make room for them.
+night-disk:
+	@if [ "$(GITHUB_ACTIONS)" = true ]; then sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL; fi
+	@df -h --output=avail "$(ROOT)"
+	@[ "$$(df --output=avail -B1G "$(ROOT)" | tail -1)" -ge 14 ] || { echo 'night-disk: 14 GB are needed for the art and the film'; exit 1; }
+night-game-film: browser-deps ship-tools orchestrator-tools
+	@if ls local-assets/night/part-* >/dev/null 2>&1; then cat local-assets/night/part-* | zstd -dcq 2>/dev/null | tar -xf - --exclude=local-assets/map-packages local-assets 2>/dev/null || { echo 'night-game-film: the art could not be unpacked'; exit 1; }; rm -rf local-assets/night; fi
+	@[ -z "$(NIGHT_NEEDS_ART)" ] || [ -d local-assets/packs ] || { echo 'night-game-film: the newest release holds no art packed as *.tar.zst'; exit 1; }
+	@$(BENCHMARK_REFERENCE_RUN) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness -- night-moments --directory $(call MOUNT_QUOTE,$(abspath $(NIGHT_STAGES))) --packages $(call MOUNT_QUOTE,$(abspath $(NIGHT_MAPS)))
+	@$(subst $(RESOURCE_CAP),$(HOSTED_CAP),$(BROWSER_RUN)) node night/game/shoot.mjs $(call MOUNT_QUOTE,$(abspath $(NIGHT_STAGES))) $(call MOUNT_QUOTE,$(abspath $(NIGHT_MAPS))) $(call MOUNT_QUOTE,$(abspath $(NIGHT_FILM_OUT))/shots) $(NIGHT_FILM_BEGAN) || [ -s $(call MOUNT_QUOTE,$(abspath $(NIGHT_FILM_OUT))/shots/film.json) ]
+	@$(MAKE) --no-print-directory nightly-film NIGHT_NOTES=$(call MOUNT_QUOTE,$(abspath $(NIGHT_FILM_OUT))/shots)
+	@rm -rf $(call MOUNT_QUOTE,$(abspath $(NIGHT_FILM_OUT))/shots)
 
 # Says whether gates/benchmark/pool.json still matches the map generator; fails nothing.
 benchmark-pool-check: job-bootstrap

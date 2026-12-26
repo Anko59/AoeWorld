@@ -65,7 +65,10 @@ test("cockpit reports real deliveries and owned army types, and clears on reset"
     // area and map share, then the fixed authoritative census. No stock-delta estimate.
     // The authoritative census also includes soldiers not in the map stream,
     // such as transport passengers. Map actors must not reconstruct it.
-    const census = new Uint32Array(74);
+    // One entry for every unit code, built in or from the game data.
+    // @ts-expect-error Served browser module.
+    const { unitCodes } = await import("/interface/menu/catalog.js");
+    const census = new Uint32Array(unitCodes);
     census[1] = 2;
     census[2] = 5;
     strategic.cockpit(
@@ -84,8 +87,9 @@ test("cockpit reports real deliveries and owned army types, and clears on reset"
     "data-holding-runs",
     "2",
   );
-  await expect(panel).toContainText("Scout: 2");
+  await expect(panel).toContainText("Scout Cavalry: 2");
   await expect(panel).toContainText("Militia: 5");
+  await expect(panel).toContainText("Army · 7");
   await expect(panel.locator(".art-icon")).not.toHaveCount(0);
   await page.evaluate(() => {
     const s = (

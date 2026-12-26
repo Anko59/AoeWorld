@@ -52,6 +52,8 @@ pub struct RouteMetrics {
     pub(crate) strategic_legs: u64,
     /// Sites found to have no builder who can walk to them.
     pub(crate) sites_cut_off: u64,
+    /// Towers and gates a Vassal gave up for now: a foreign unit stands there.
+    pub(crate) sites_occupied: u64,
     pub(crate) crew_searches: u64,
     /// Finished buildings deleted by their owner.
     pub(crate) buildings_pulled_down: u64,
@@ -96,6 +98,8 @@ pub struct RouteMetrics {
     pub(crate) tree_refusals: u64,
     /// Orders of the Stewards by errand (`ERRANDS`): sent, and refused.
     pub(crate) steward_errands: [[u64; 2]; 6],
+    /// Refused Farm orders and orders for a building by reason (`ORDER_REFUSALS`).
+    pub(crate) steward_refusals: [[u64; 4]; 2],
     /// Their refused gather orders by reason (`GATHER_REFUSALS`), and those
     /// that repeat a refusal of the same villager at the same node.
     pub(crate) gather_refusals: [u64; 5],
@@ -144,6 +148,12 @@ pub struct RouteMetrics {
     pub(crate) main_road_tiles: u64,
     pub(crate) restored_trips: u64,
     pub(crate) town_recalls: u64,
+    /// Regions read by scouts choosing where to ride, and the rides they chose.
+    pub(crate) scout_regions: u64,
+    pub(crate) scout_rides: u64,
+    /// Rides given up, and hits that sent a scout elsewhere.
+    pub(crate) scout_failures: u64,
+    pub(crate) scout_escapes: u64,
     /// Idle villagers outside every domain taken in by their nearest Steward.
     pub(crate) steward_strays_adopted: u64,
     /// Scheduled growth steps postponed because the site or its neighbours were occupied.

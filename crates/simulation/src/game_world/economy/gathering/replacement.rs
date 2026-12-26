@@ -10,13 +10,25 @@ pub(crate) const AUTO_TREE_CUTTERS: usize = 2;
 /// A Steward sends its own to their next work itself.
 const FARTHER_TREES: i32 = 2;
 
+/// The first ranking favours a free tree, then proximity to the drop-off
+/// (or the worker if there is none), then the unique node id.
+#[derive(Eq, Ord, PartialEq, PartialOrd)]
+struct Candidate {
+    crowded: bool,
+    distance: u64,
+    id: u64,
+    tile: TileCoord,
+}
+
 impl GameWorld {
+    fn other_workers_at(&self, id: u64, own: Option<WorkTarget>) -> usize {
+        let target = WorkTarget::Node(id);
+        self.economy.gatherers.count_target(target) - usize::from(own == Some(target))
+    }
+
     /// Whether an automatic pick should skip this tree for a freer one.
     pub(crate) fn tree_is_crowded(&self, n: &ResourceNode, own: Option<WorkTarget>) -> bool {
-        n.kind == ResourceKind::Wood
-            && self.economy.gatherers.count_target(WorkTarget::Node(n.id))
-                - usize::from(own == Some(WorkTarget::Node(n.id)))
-                >= AUTO_TREE_CUTTERS
+        n.kind == ResourceKind::Wood && self.other_workers_at(n.id, own) >= AUTO_TREE_CUTTERS
     }
 
     /// Re-pick before a crowded approach gives up, on the worker's own clock.
@@ -58,6 +70,27 @@ impl GameWorld {
         self.replacement_resource_in(id, task, false, task.tile, false)
     }
 
+    /// The resource of a worker without a job was used up meanwhile: it goes on
+    /// like one who finds it so at work.
+    pub(in super::super) fn gather_on_from_spent(&mut self, id: EntityId, node: u64) {
+        let Terrain::Map { generator, overlay } = &self.terrain else {
+            return;
+        };
+        let Ok(Some(spent)) = overlay.resource_by_id_with_cancel(generator, node, &|| false) else {
+            return;
+        };
+        if overlay.resource_available(spent) {
+            return;
+        }
+        let mut task = GatherTask::new(node, spent.tile, spent.kind, None);
+        task.fish = self.fish_object(node);
+        if self.resume_resource(id, &mut task) {
+            self.stop_stray_clock(id);
+            self.economy.gatherers.insert(id, task);
+            self.index_destination(id);
+        }
+    }
+
     pub(super) fn replacement_initial_resource(
         &mut self,
         id: EntityId,
@@ -65,7 +98,7 @@ impl GameWorld {
     ) -> bool {
         // A refused click can redirect to a nearby alternative where the
         // worker already stands. A distant, unreachable click leaves its job.
-        let nearby = !self.walking_resource_reachable(id, task.tile);
+        let nearby = self.walking_resource_refused(id, task.tile);
         self.replacement_resource_in(id, task, false, task.tile, nearby)
     }
 
@@ -129,7 +162,7 @@ impl GameWorld {
         let dropoff = task
             .dropoff
             .or_else(|| self.nearest_dropoff(unit.player, from, task.kind))
-            .and_then(|id| self.building(id))
+            .and_then(|id| self.economy.buildings.get(&id))
             .filter(|b| {
                 b.player == unit.player
                     && b.is_complete()
@@ -137,12 +170,43 @@ impl GameWorld {
             })
             .map(|b| b.footprint);
         let radius_squared = (radius as u64).pow(2);
-        let searched =
-            |tile| u64::try_from(beyond).is_ok_and(|r| distance_squared(tile, center) <= r.pow(2));
+        let inner = u64::try_from(beyond).ok().map(|r| r.pow(2));
         // Probe one work area at a time, even when the drop-off is far away. At
         // most (2r+1)^2 tiles and their cached resource blocks are inspected.
-        let mut candidates: Vec<ResourceNode> = Vec::new();
+        let mut candidates = Vec::new();
+        let slots = jobs::slot_limit(task.kind, unit.kind);
         if let Terrain::Map { generator, overlay } = &self.terrain {
+            let rank = |n: &ResourceNode| {
+                if n.id == task.node
+                    || n.kind != task.kind
+                    || (n.kind == ResourceKind::Food && n.object != aoe_map::ObjectKind::ForageBush)
+                {
+                    return None;
+                }
+                let distance = distance_squared(n.tile, center);
+                if distance > radius_squared
+                    || inner.is_some_and(|r| distance <= r)
+                    || (nearby && distance_squared(n.tile, from) > radius_squared)
+                    || !overlay.resource_available(*n)
+                {
+                    return None;
+                }
+                let taken = self.other_workers_at(n.id, reserved);
+                if taken >= slots
+                    || !self.managed_target_allowed(id, position(n.tile).unwrap_or(unit.position))
+                {
+                    return None;
+                }
+                Some(Candidate {
+                    crowded: self.tree_is_crowded(n, reserved),
+                    distance: dropoff.map_or_else(
+                        || distance_squared(n.tile, from),
+                        |rect| super::super::dropoff::ring_distance(rect, n.tile),
+                    ),
+                    id: n.id,
+                    tile: n.tile,
+                })
+            };
             let low = TileCoord::new(center.x - radius, center.y - radius);
             let high = TileCoord::new(center.x + radius, center.y + radius);
             for by in low.y.div_euclid(chunks::BLOCK_TILES)..=high.y.div_euclid(chunks::BLOCK_TILES)
@@ -150,28 +214,8 @@ impl GameWorld {
                 for bx in
                     low.x.div_euclid(chunks::BLOCK_TILES)..=high.x.div_euclid(chunks::BLOCK_TILES)
                 {
-                    candidates.extend(
-                        self.block_resource_nodes(generator, overlay, (bx, by))
-                            .iter()
-                            .copied()
-                            .filter(|n| {
-                                n.id != task.node
-                                    && n.kind == task.kind
-                                    && (n.kind != ResourceKind::Food
-                                        || n.object == aoe_map::ObjectKind::ForageBush)
-                                    && distance_squared(n.tile, center) <= radius_squared
-                                    && !searched(n.tile)
-                                    && (!nearby || distance_squared(n.tile, from) <= radius_squared)
-                                    && overlay.resource_available(*n)
-                                    && (self.economy.gatherers.count_target(WorkTarget::Node(n.id))
-                                        - usize::from(reserved == Some(WorkTarget::Node(n.id))))
-                                        < jobs::slot_limit(n.kind, unit.kind)
-                                    && self.managed_target_allowed(
-                                        id,
-                                        position(n.tile).unwrap_or(unit.position),
-                                    )
-                            }),
-                    );
+                    let nodes = self.block_resource_nodes(generator, overlay, (bx, by));
+                    candidates.extend(nodes.iter().filter_map(rank));
                 }
             }
         }
@@ -180,45 +224,33 @@ impl GameWorld {
         // radius. Manual orders are not routed through here and may stack.
         self.count_gather(Count::Replacements, 1);
         self.count_gather(Count::ReplacementCandidates, candidates.len() as u64);
-        let crowded = |n: &ResourceNode| self.tree_is_crowded(n, reserved);
-        candidates.sort_unstable_by_key(|n| {
-            (
-                crowded(n),
-                dropoff.map_or_else(
-                    || distance_squared(n.tile, from),
-                    |rect| super::super::dropoff::ring_distance(rect, n.tile),
-                ),
-                n.id,
-            )
-        });
+        candidates.sort_unstable();
         if candidates.is_empty() {
             return false;
         }
         let mut choices = candidates
             .into_iter()
-            .filter(|node| self.walking_resource_reachable(id, node.tile))
+            .filter(|node| self.walking_resource_in_place_of(id, center, node.tile))
             // A blocked worker asks again every few seconds: it looks at eight.
             .take(if direct { 8 } else { usize::MAX })
             .filter_map(|node| {
-                self.resource_work_spot(id, node.tile).map(|at| {
-                    let key = (
-                        crowded(&node),
-                        dropoff.map_or(0, |rect| {
-                            super::super::dropoff::ring_distance(rect, node.tile)
-                        }),
-                        !self.interaction_line_clear(unit.kind, unit.position, at),
-                        crate::game_world::movement_step::slots::squared(unit.position, at),
-                        node.id,
-                    );
-                    (key, node)
-                })
+                let (at, points) = self.ranked_work_spots(id, node.tile)?;
+                let key = (
+                    node.crowded,
+                    if dropoff.is_some() { node.distance } else { 0 },
+                    !self.interaction_line_clear(unit.kind, unit.position, at),
+                    crate::game_world::movement_step::slots::squared(unit.position, at),
+                    node.id,
+                );
+                Some((key, node, points))
             })
             // One without a tree tries eight that have a free place: in a
             // crowd the first ones have none.
             .take(8)
             .collect::<Vec<_>>();
-        choices.sort_unstable_by_key(|(key, _)| *key);
-        for (key, node) in choices {
+        choices.sort_unstable_by_key(|(key, _, _)| *key);
+        let mut attempted = false;
+        for (key, node, mut points) in choices {
             if direct
                 && (key.2
                     || task.work_position.is_some_and(|at| {
@@ -229,7 +261,13 @@ impl GameWorld {
             {
                 continue;
             }
-            if self.approach_resource_in(id, node.tile, true).is_ok() {
+            // Until the first order nothing has changed the reservations
+            // or bodies. After a failed order, check the next site afresh.
+            if attempted {
+                points = self.resource_work_positions(id, node.tile);
+            }
+            attempted = true;
+            if self.approach_work_spots(id, &points, true).is_ok() {
                 task.work_position = self
                     .movement_order(id)
                     .map(|o| o.destination)
@@ -241,7 +279,11 @@ impl GameWorld {
                 task.phase = GatherPhase::Approaching;
                 task.approach_backoff = 0;
                 task.return_target = None;
-                task.credits = 0;
+                // Under a piece is the ordinary remainder. More is work done on
+                // an emptied tree, which counts at this one.
+                if task.credits < u64::from(self.config.tick_hz) * 1_000_000 {
+                    task.credits = 0;
+                }
                 task.retry_tick = 0;
                 if let Some(&index) = self.lookup.get(&id) {
                     self.units[index].state.task = UnitTask::Moving;

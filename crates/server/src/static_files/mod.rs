@@ -118,6 +118,10 @@ impl Cache {
         router.nest_service(mount, self.serve(mount, files))
     }
 
+    pub(crate) fn storage_bytes(&self) -> usize {
+        self.lock().resident_bytes
+    }
+
     fn lock(&self) -> MutexGuard<'_, Entries> {
         self.entries
             .lock()

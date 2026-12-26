@@ -63,6 +63,19 @@ COMBINE = """Make one AI out of two. `parent/` (already copied to `src/`) and `s
 out what, from their code and their games (`games.txt` in both), and build one player that does both: for example
 the economy of one with the war of the other. It must be better than either."""
 
+PLAY = """- `{tool} play [opponent] [duel|ffa4|ffa8|ffa20]` compiles and plays one real game and prints its story for you and the best other realm. Best ask without an opponent:
+  the league then sets map and opponents, 8 realms unless you say another size, and **the game counts**: for the AIs you meet, and for yours if the program that
+  played is the one you hand in. So play your last version too. With an opponent, any id from `LESSONS.md`, you study one weakness and
+  it counts for nobody; at most three such games. You have {plays} games, three of them may be large (ffa20, 90 minutes). Look at where it goes wrong, fix that, play again.
+"""
+STOP = "Stop when it clearly does better than the others or when your games are used up."
+
+NO_PLAY = """- There are no practice games. When you hand in a version that `check` calls READY, it goes into the ranked games at once, against
+  the best others on large maps. So find out before you write why AIs win and lose: take the ranked games of the AI you start from
+  and of the best three, those they lost above all, and ask them with `query` and `state`.
+"""
+NO_STOP = "Stop when your plan is complete, `check` says READY and its ten minutes show that it does what you meant."
+
 GUIDE = """# Make a better AI for AoeWorld
 
 AoeWorld is a large real-time strategy game in the style of Age of Empires II. You are a mutator: you make
@@ -123,11 +136,7 @@ is then refused, which says nothing about the tool; look at files with your read
 
 - `{tool} check` compiles, tries the AI on recorded games and, if this version has not been in a game yet, plays ten minutes of one. It tells at once
   whether the AI compiles, crashes, is too slow or does nothing. As often as you like; run it before you finish.
-- `{tool} play [opponent] [duel|ffa4|ffa8|ffa20]` compiles and plays one real game and prints its story for you and the best other realm. Best ask without an opponent:
-  the league then sets map and opponents, 8 realms unless you say another size, and **the game counts**: for the AIs you meet, and for yours if the program that
-  played is the one you hand in. So play your last version too. With an opponent, any id from `LESSONS.md`, you study one weakness and
-  it counts for nobody; at most three such games. You have {plays} games, three of them may be large (ffa20, 90 minutes). Look at where it goes wrong, fix that, play again.
-- `{tool} games [id]` lists the games you can ask, of one AI or of all, your own practice games too.
+{play}- `{tool} games [id]` lists the games you can ask, of one AI or of all, your own too.
 - `{tool} query <game> "SELECT ..."` asks one of them anything (SQLite, read only, 200 rows an answer). This is how you find out *why*:
   do it after every game. A tick is a tenth of a second, a minute 600 ticks; `player` is the realm's number; x and y are tiles. Tables:
   `realm_of` (player, ai, place, fitness); `orders` (tick, player, name, result, units, unit, target, x, y, body): every order, for how many
@@ -144,6 +153,6 @@ is then refused, which says nothing about the tool; look at files with your read
 - `{tool} wait` when a tool says that it is still waiting; again until it answers. Never finish while a request still runs:
   an AI whose check you did not see say READY may not even compile, and is thrown out then.
 
-Keep what you build or lay aside in `tmp/` of your directory, never in /tmp: that is memory here. You have about {minutes} minutes. Get a simple version of your whole plan playing early, then improve it. Stop
-when it clearly does better than the others or when your games are used up. Leave the last version compiling.
+Keep what you build or lay aside in `tmp/` of your directory, never in /tmp: that is memory here. You have about {minutes} minutes. Get a simple version of your whole plan through `check` early, then improve it.
+{stop} Leave the last version compiling.
 {extra}"""

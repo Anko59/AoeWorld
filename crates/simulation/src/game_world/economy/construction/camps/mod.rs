@@ -50,6 +50,11 @@ impl GameWorld {
 
     fn camp_shape(&self, player: PlayerId, code: u8) -> Option<CampShape> {
         let kind = BuildingKind::from_code(code)?;
+        let entry =
+            crate::civilisation::Catalogue(self.civilisation_rules(player)).building(kind)?;
+        if entry.shoreline || !entry.buildable {
+            return None;
+        }
         Some(CampShape {
             piece: kind.camp_piece()?,
             size: self.building_footprint(player, kind),
@@ -59,7 +64,7 @@ impl GameWorld {
 
 impl BuildingKind {
     /// What a building is in a war camp. Those that need water, are only
-    /// reached by an upgrade or belong to one civilisation have no place in one.
+    /// reached by an upgrade have no place in one.
     pub const fn camp_piece(self) -> Option<CampPiece> {
         Some(match self {
             Self::Dock | Self::FishTrap | Self::Bridge | Self::GuardTower | Self::Keep => {
@@ -70,7 +75,6 @@ impl BuildingKind {
             Self::StoneWall => CampPiece::Wall(1),
             Self::PalisadeGate => CampPiece::Gate(0),
             Self::StoneGate => CampPiece::Gate(1),
-            _ if self.is_imported() => return None,
             _ => CampPiece::Building,
         })
     }

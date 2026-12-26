@@ -48,36 +48,49 @@ function countBar({ n, max, what }) {
   return row;
 }
 
-// The superior at the foot of the identity column, with the manager's own order and Go.
+// The roles whose card is the whole bottom menu (card.css); the others keep the strip.
+export const MENUS = new Set(['General', 'Steward', 'Abbot', 'Ranger']);
+// Without its command line a Steward's card stays a strip: the Town Center keeps its queue and sliders.
+export const isMenu = manager => MENUS.has(manager?.role) && (manager.role === 'General' || Boolean(manager.chain));
+
+// The role's main order, the same button as in the command grid.
+function giveButton(command) {
+  const give = element('button', 'mc-give', 'Give order on map');
+  give.type = 'button';
+  give.addEventListener('click', () => {
+    const find = () => document.getElementById(command);
+    // The command grid may be on its Focus page, which has no order buttons.
+    if (!find()) document.getElementById('focus-back')?.click();
+    find()?.click();
+  });
+  return give;
+}
+
+// The superior at the foot of the identity column: the link above this manager in the
+// command line, with a jump to them.
 function superior(manager, onGo) {
-  const link = manager.superior;
+  const above = manager.chain?.findIndex(entry => entry.current);
+  const link = manager.superior ?? manager.chain?.[above - 1];
+  if (!link) return null;
   const row = element('div', 'mc-up');
   row.append('↑');
   if (MEDALS.includes(roleKey(link.role))) row.append(medallion(link.role, 32));
-  row.append(element('b', '', link.name), element('small', '', link.sub));
-  if (manager.give) {
-    const give = element('button', 'mc-give', 'Give order on map');
-    give.type = 'button';
-    give.addEventListener('click', () => {
-      const find = () => document.getElementById(manager.give);
-      // The command grid may be on its Focus page, which has no order buttons.
-      if (!find()) document.getElementById('focus-back')?.click();
-      find()?.click();
-    });
-    row.append(give);
-  }
-  if (manager.go) {
+  row.append(element('b', '', ownTitle(link.name)), element('small', '', link.sub));
+  if (manager.giveAtFoot) row.append(giveButton(manager.give));
+  // Go shows the superior, or the manager when the King is above.
+  const target = link.go ?? manager.go;
+  if (target) {
     const go = element('button', 'mc-up-go', 'Go');
     go.type = 'button';
-    go.title = `Show the ${manager.role}`;
-    go.addEventListener('click', () => onGo(manager.go));
+    go.title = `Show the ${link.go ? link.name : manager.role}`;
+    go.addEventListener('click', () => onGo(target));
     row.append(go);
   }
   return row;
 }
 
 // The command line: King › seat › this manager › its force.
-function commandLine(chain, onGo) {
+function commandLine(chain, onGo, menu) {
   const line = element('ol', 'mc-chain');
   line.setAttribute('aria-label', 'Command line');
   for (const link of chain) {
@@ -87,7 +100,8 @@ function commandLine(chain, onGo) {
       node.addEventListener('click', () => onGo(link.go));
     }
     if (link.current) node.dataset.current = 'true';
-    if (link.role) node.insertAdjacentHTML('afterbegin', entityIcon(link.role));
+    if (link.role && menu && MEDALS.includes(roleKey(link.role))) node.append(medallion(link.role, 32));
+    else if (link.role) node.insertAdjacentHTML('afterbegin', entityIcon(link.role));
     const words = element('span', 'mc-words');
     words.append(element('b', '', link.role && !link.current ? link.name : ownTitle(link.name)));
     words.append(element('small', '', link.sub));
@@ -124,6 +138,7 @@ export function managerCard(manager, { size = 'full', onGo = send } = {}) {
   const card = element('section', 'manager-card');
   card.dataset.size = size;
   card.dataset.role = manager.role;
+  const menu = size === 'full' && isMenu(manager);
   const board = size === 'full' && Boolean(manager.chain);
   if (board) card.dataset.layout = 'board';
   card.setAttribute('aria-label', `${manager.role} card`);
@@ -141,7 +156,7 @@ export function managerCard(manager, { size = 'full', onGo = send } = {}) {
   if (counts.length) card.append(element('p', 'mc-area', counts.join(' · ')));
   card.append(element('hr', 'mc-rule'));
   if (size === 'full' && manager.count) card.append(countBar(manager.count));
-  const up = size === 'full' && manager.superior ? superior(manager, onGo) : null;
+  const up = size === 'full' && (manager.superior || menu) ? superior(manager, onGo) : null;
   if (up) card.append(up);
 
   const order = manager.order;
@@ -157,8 +172,9 @@ export function managerCard(manager, { size = 'full', onGo = send } = {}) {
     line.append(chip);
   }
   for (const text of manager.chips ?? []) line.append(element('span', 'mc-chip', text));
+  if (menu && manager.give && !manager.giveAtFoot) line.append(giveButton(manager.give));
   card.append(line);
-  if (board) card.append(commandLine(manager.chain, onGo));
+  if (board) card.append(commandLine(manager.chain, onGo, menu));
 
   const report = element('p', 'mc-report');
   report.append(element('span', 'mc-label', 'Last report'));
@@ -184,7 +200,7 @@ export function managerCard(manager, { size = 'full', onGo = send } = {}) {
     }
     card.append(row);
   }
-  if (size === 'full' && manager.go && !up) {
+  if (size === 'full' && manager.go && !up?.querySelector('.mc-up-go')) {
     const go = element('button', 'mc-go', 'Go');
     go.type = 'button';
     go.title = `Show the ${manager.role}`;

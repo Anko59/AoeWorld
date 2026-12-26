@@ -69,3 +69,123 @@ fn accepted_manual_farm_stays_manual_after_initial_adoption_and_need_change() {
         "the chosen manual Farm must keep producing"
     );
 }
+
+/// The Steward alone finds the next job of a villager in the domain (#2913).
+#[test]
+fn a_villager_back_from_shelter_without_a_job_waits_for_the_steward() {
+    let (mut w, steward, workers, _) = wood_realm(1);
+    let worker = workers[0];
+    reserves(&mut w, 30_000, 0, 30_000, 30_000);
+    let employed = |w: &GameWorld| {
+        w.steward_controller(worker) == Some(steward) && w.economy.gatherers.contains_key(&worker)
+    };
+    let wait = |w: &mut GameWorld| {
+        (0..2_000).any(|_| {
+            w.advance();
+            employed(w)
+        })
+    };
+    assert!(wait(&mut w), "never employed");
+    let jobs = w.economy.gatherers.assignments();
+    let &(_, tree, _) = jobs.iter().find(|(id, ..)| *id == worker).unwrap();
+    let near = w.unit(worker).unwrap().position.tile_floor();
+    let tower = place_near(&mut w, BuildingKind::WatchTower, near);
+    w.issue_garrison(PlayerId(0), worker, tower).unwrap();
+    for _ in 0..400 {
+        w.advance();
+    }
+    assert!(w.unit(worker).is_none(), "inside the tower");
+    let left = w.resource_remaining(tree).unwrap();
+    let Terrain::Map { generator, overlay } = &mut w.terrain else {
+        unreachable!()
+    };
+    overlay.deplete(generator, tree, left).unwrap();
+    w.issue_back_to_work(PlayerId(0), tower).unwrap();
+    assert!(!w.economy.gatherers.contains_key(&worker), "a second order");
+    assert!(wait(&mut w), "not employed again");
+}
+
+/// A Steward whose roster is full gives no job, so the villager finds one alone.
+#[test]
+fn a_villager_back_from_shelter_goes_on_when_the_steward_is_full() {
+    let (mut w, steward, workers, tree) = wood_realm(1);
+    let worker = workers[0];
+    let mut settings = w.economy.steward_homes[&steward].settings;
+    settings.cap = 0;
+    w.issue_steward_settings(PlayerId(0), steward, settings)
+        .unwrap();
+    w.issue_gather(PlayerId(0), worker, tree.id).unwrap();
+    let near = w.unit(worker).unwrap().position.tile_floor();
+    let tower = place_near(&mut w, BuildingKind::WatchTower, near);
+    w.issue_garrison(PlayerId(0), worker, tower).unwrap();
+    for _ in 0..400 {
+        w.advance();
+    }
+    assert!(w.unit(worker).is_none(), "inside the tower");
+    let left = w.resource_remaining(tree.id).unwrap();
+    let Terrain::Map { generator, overlay } = &mut w.terrain else {
+        unreachable!()
+    };
+    overlay.deplete(generator, tree.id, left).unwrap();
+    w.issue_back_to_work(PlayerId(0), tower).unwrap();
+    let out = w.unit(worker).unwrap().position;
+    assert!(w.steward_claims(PlayerId(0), worker, out), "in the domain");
+    assert_eq!(w.steward_controller(worker), None);
+    let next = w.gather_tile(worker);
+    assert!(next.is_some_and(|tile| tile != tree.tile), "{next:?}");
+}
+
+/// The gather point's tree is used up: the Steward alone employs the newcomer.
+#[test]
+fn a_new_villager_at_a_spent_gather_point_waits_for_the_steward() {
+    let (mut w, steward, workers, tree) = wood_realm(1);
+    reserves(&mut w, 30_000, 0, 30_000, 30_000);
+    let town_center = w.steward_town_center(steward).unwrap();
+    w.issue_set_rally(
+        PlayerId(0),
+        town_center,
+        crate::RallyTarget::Resource(tree.id),
+    )
+    .unwrap();
+    crate::game_world::tests::economy::training::spent_rally::spend_around(&mut w, tree);
+    w.issue_train(PlayerId(0), town_center, UnitKind::Villager)
+        .unwrap();
+    let employed = (0..3_000).any(|_| {
+        w.advance();
+        w.units()
+            .any(|u| !workers.contains(&u.id) && w.steward_controller(u.id) == Some(steward))
+    });
+    assert!(employed, "never employed");
+    assert_eq!(w.gather_work().farther_trees, 0, "a second order");
+}
+
+/// The gather point is on a finished camp: the Steward alone employs the newcomer.
+#[test]
+fn a_new_villager_at_a_finished_camp_waits_for_the_steward() {
+    let (mut w, steward, workers, _) = wood_realm(1);
+    reserves(&mut w, 30_000, 0, 30_000, 30_000);
+    let town_center = w.steward_town_center(steward).unwrap();
+    let camp = w
+        .player_buildings_of(PlayerId(0), BuildingKind::LumberCamp)
+        .next()
+        .unwrap()
+        .id;
+    w.issue_set_rally(PlayerId(0), town_center, crate::RallyTarget::Building(camp))
+        .unwrap();
+    w.issue_train(PlayerId(0), town_center, UnitKind::Villager)
+        .unwrap();
+    for _ in 0..3_000 {
+        w.advance();
+        let new = w
+            .units()
+            .find(|u| u.kind == UnitKind::Villager && !workers.contains(&u.id));
+        let Some(new) = new.map(|u| u.id) else {
+            continue;
+        };
+        if w.steward_controller(new) == Some(steward) {
+            return;
+        }
+        assert!(!w.economy.gatherers.contains_key(&new), "a second order");
+    }
+    panic!("never employed");
+}

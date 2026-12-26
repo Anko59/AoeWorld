@@ -76,7 +76,8 @@ fn save(client: &mut Client, index: u32, name: String, sites: &[i32]) -> bool {
 }
 
 /// The player's colour, then for every kind by code: its size, its picture
-/// along x and along y, and whether it can be built already.
+/// along x and along y, and its status. -1 excludes it from camps, 0
+/// reserves a place for later and 1 allows placement immediately.
 fn kinds(client: &Client) -> Vec<i32> {
     let own = owner(client);
     let [red, green, blue] =
@@ -88,12 +89,20 @@ fn kinds(client: &Client) -> Vec<i32> {
         player.map_or(aoe_protocol::Age::Dark, |p| p.age),
         completed(client),
     );
-    for kind in BuildingKind::ALL {
+    for kind in BuildingKind::CODES {
+        if shape(kind as u8).is_none() {
+            values.extend([0, 0, 0, 0, -1]);
+            continue;
+        }
         let [side, depth] = compound::size(kind);
         let picture =
             |turned| map::scene::building_picture(owner(client), kind, age, [side, depth], turned);
-        let open = shape(kind as u8).is_some()
-            && building_ui::availability::unlocked(kind, completed, age);
+        let open = building_ui::availability::unlocked(
+            kind,
+            completed,
+            age,
+            player.map_or(0, |p| p.researched),
+        );
         values.extend([side, depth, picture(false), picture(true), i32::from(open)]);
     }
     values
@@ -118,7 +127,14 @@ pub(crate) fn install(shared: Rc<RefCell<Client>>) {
 /// The game's own war camp with `count` buildings and their houses.
 #[wasm_bindgen]
 pub fn camp_default(count: usize) -> Vec<i32> {
-    write(&compound::block(compound::CHOICES[0], count.min(100)))
+    // Keep later ages in the plan, but skip buildings absent from this tree
+    // before distributing the plots and pairing each with its house.
+    let kinds: Vec<_> = compound::CHOICES[0]
+        .iter()
+        .copied()
+        .filter(|&kind| shape(kind as u8).is_some())
+        .collect();
+    write(&compound::block(&kinds, count.min(100)))
 }
 
 /// One step on the plan `sites`: 0 puts down kind, x, y; 1 draws a wall of kind

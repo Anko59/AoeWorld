@@ -6,7 +6,7 @@ mod sectors;
 #[cfg(test)]
 mod tests;
 use super::*;
-use crate::game_world::combat::{tick::Goal, unit_combat};
+use crate::game_world::combat::tick::Goal;
 use crate::game_world::unit_index::presence::{PRESENCE_CELL_TILES, cell_bit, cell_mask};
 use aoe_core::CombatStance;
 use std::sync::OnceLock;
@@ -204,7 +204,10 @@ impl GameWorld {
 
 /// The squares of side `size` (spatial chunks or presence cells) that a tile
 /// rectangle touches.
-pub(super) fn look_chunks(bounds: TileRect, size: i32) -> impl Iterator<Item = ChunkCoord> {
+pub(in crate::game_world) fn look_chunks(
+    bounds: TileRect,
+    size: i32,
+) -> impl Iterator<Item = ChunkCoord> {
     let (x0, y0) = (bounds.min.x.div_euclid(size), bounds.min.y.div_euclid(size));
     let (x1, y1) = (
         (bounds.max.x - 1).div_euclid(size),

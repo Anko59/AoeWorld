@@ -39,8 +39,24 @@ line names.
 - Watch: start the server with `AOE_WATCH_GAME=<folder>` and
   `AOE_MAP_PACKAGE_DIRECTORY` holding the game's map, then open the address
   above. The game may still be running: the server follows the file.
+- Saves in its middle: `--save-every 3000 --save-to <the recording's folder>` also
+  saves the game every five minutes, as ordinary saves named by their tick
+  (`…-t3000.save`). They change nothing in the game.
+- Notes of the whole map: `--note-every 100` with `--save-to` writes what a
+  spectator far out sees into `map.notes`. `POST /spectate/seek` with `{"tick":
+  9000, "noted": true}` shows every page that note while the game stands still: a
+  film of the map needs no second play. The pages stay at the note, wherever
+  their cameras go, until the game goes on. They connect again before the first
+  note, before an earlier one and when the game goes on. A note does not hold
+  how much wood or gold is left: the forests and mines shown are those of the
+  moment at which the game stands.
 - Move through it: *Go there* runs forward to a minute as fast as the server
   can. Going back starts again from the save.
+- Soon near a minute: `POST /spectate/seek` with `{"tick": 9000, "saved": true}`
+  goes on from the last save before that tick. Every unit has its place and its
+  job there, but a save does not hold the middle of a step, so from then on the
+  game is only nearly the recorded one: a fight can end otherwise. The panel says
+  so, and `recorded.from_save` in `GET /spectate`.
 
 ## Films
 

@@ -18,7 +18,7 @@ fn player() -> GameplayPlayerState {
         age: aoe_protocol::Age::Dark,
         researched: 0,
         recent_deliveries: [0; 4],
-        unit_counts: [0; aoe_protocol::UnitKind::ALL.len()],
+        unit_counts: [0; aoe_protocol::UnitKind::COUNT],
         held_tiles: 0,
         held_share_ppm: 0,
         food_upkeep_per_minute: 0,
@@ -165,6 +165,7 @@ fn food_upkeep_is_bounded_by_the_weighted_census() {
     ));
 
     state.population_used += 1;
+    state.unit_counts[UnitKind::ImportedNaval000 as usize] = 1;
     state.food_upkeep_per_minute = 8 + UnitKind::ImportedNaval000.food_upkeep_weight();
     encode_gameplay_server(&snapshot(state)).unwrap();
 }
@@ -240,4 +241,36 @@ fn maximum_combined_frame_fits_and_rejects_one_more_building_removal() {
     };
     assert!(encode_gameplay_server(&oversized).is_err());
     assert!(decode_gameplay_server(&postcard::to_allocvec(&oversized).unwrap()).is_err());
+}
+
+#[test]
+fn the_wire_census_is_sparse_and_keeps_every_command_code() {
+    let mut state = player();
+    let empty = postcard::to_allocvec(&state).unwrap();
+    // Two entries, both above the one-byte range. The lowest three price
+    // words and four delivery counters precede this list.
+    state.unit_counts[256] = 4;
+    state.unit_counts[417] = 301;
+    let bytes = postcard::to_allocvec(&state).unwrap();
+    let counts = [2, 128, 2, 4, 161, 3, 173, 2];
+    let start = bytes
+        .windows(counts.len())
+        .position(|w| w == counts)
+        .unwrap();
+    assert_eq!(bytes.len(), empty.len() + counts.len() - 1);
+    assert_eq!(
+        postcard::from_bytes::<GameplayPlayerState>(&bytes).unwrap(),
+        state
+    );
+    for invalid in [
+        &[2, 128, 2, 4, 128, 2, 1][..], // duplicate
+        &[2, 128, 2, 4, 1, 1],          // out of order
+        &[1, 162, 3, 1],                // unknown
+        &[1, 0, 0],                     // empty row
+        &[163, 3],                      // too long
+    ] {
+        let mut bad = bytes.clone();
+        bad.splice(start..start + counts.len(), invalid.iter().copied());
+        assert!(postcard::from_bytes::<GameplayPlayerState>(&bad).is_err());
+    }
 }

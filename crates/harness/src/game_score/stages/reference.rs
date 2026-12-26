@@ -1,4 +1,5 @@
-//! The frozen late stage of England, restored from the private draft pool (#1109 step 14).
+//! Frozen late games, replayed every night so that their cost can be compared from night to
+//! night (#1109 step 14). Their lists come from the private draft pool.
 use super::{Stored, nightly};
 use crate::game_score::{self, BoxError, plan::Unwatched};
 use clap::Args;
@@ -6,20 +7,27 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::{fmt::Write as _, fs, io::Write as _, path::Path};
 
-const PIN: &str = "gates/benchmark/reference.json";
+const PINS: &str = "gates/benchmark/reference.json";
 const WORK: &str = ".cache/benchmark/reference";
 const REPORTS: &str = "reports/benchmark-reference";
 const DAILY: &str = "reports/benchmark-reference/daily.md";
-const ISSUE: &str = "978";
+const NIGHT: &str = "reports/benchmark-reference/night.json";
+/// The issue whose comments keep the nights.
+pub(crate) const ISSUE: &str = "978";
 
+mod nights;
 #[cfg(test)]
 mod tests;
+pub(crate) use nights::Night;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Pin {
-    pub(super) run: u64,
     pub(super) place: String,
+    /// How many of the rows of [`modes`] a night plays: the whole map watched costs hours in a
+    /// large game.
+    pub(super) nightly_rows: usize,
+    pub(super) run: u64,
     pub(super) package_hash: String,
     pub(super) commit: String,
     pub(super) tick: u64,
@@ -27,8 +35,11 @@ pub(super) struct Pin {
 }
 
 impl Pin {
-    fn read() -> Result<Self, BoxError> {
-        Ok(serde_json::from_slice(&fs::read(PIN)?)?)
+    fn read(place: &str) -> Result<Self, BoxError> {
+        let pins: Vec<Self> = serde_json::from_slice(&fs::read(PINS)?)?;
+        pins.into_iter()
+            .find(|pin| pin.place == place)
+            .ok_or_else(|| format!("{PINS} pins no late game of {place}").into())
     }
 
     pub(super) fn asset_name(&self) -> String {
@@ -45,15 +56,15 @@ impl Pin {
             || stage.list.units.len() != self.units
             || stage.list.version != aoe_simulation::STAGE_VERSION
         {
-            return Err(format!("stage does not match the reference pin in {PIN}").into());
+            return Err(format!("stage does not match the pin of {} in {PINS}", self.place).into());
         }
         Ok(())
     }
 }
 
 /// Copy the cache's original bytes once, or fetch the frozen bytes with their draft map.
-pub(crate) fn data(freeze: bool) -> Result<(), BoxError> {
-    let pin = Pin::read()?;
+pub(crate) fn data(place: &str, freeze: bool) -> Result<(), BoxError> {
+    let pin = Pin::read(place)?;
     let repository = nightly::repository();
     let pool = nightly::draft_pool(&repository)?;
     let name = pin.asset_name();
@@ -110,7 +121,7 @@ pub(super) struct Row {
     pub(super) unwatched: Unwatched,
 }
 
-pub(super) fn modes(probes: bool) -> impl Iterator<Item = Row> {
+pub(super) fn modes(nightly: usize, probes: bool) -> impl Iterator<Item = Row> {
     [
         Row {
             number: 1,
@@ -134,11 +145,14 @@ pub(super) fn modes(probes: bool) -> impl Iterator<Item = Row> {
         },
     ]
     .into_iter()
-    .take(if probes { 4 } else { 2 })
+    .take(if probes { 4 } else { nightly })
 }
 
 #[derive(Args, Debug)]
 pub(crate) struct Options {
+    /// The place of the frozen game to replay (`gates/benchmark/reference.json`).
+    #[arg(long, default_value = "england")]
+    place: String,
     /// Also run rows 3 and 4, the unwatched-unit and unwatched-economy probes.
     #[arg(long)]
     probes: bool,
@@ -197,25 +211,30 @@ fn profile_details(report: &Value) -> Result<String, BoxError> {
         );
     }
     Ok(format!(
-        "<details><summary>Folded instructions per tick by function</summary>\n\n{profile}</details>\n\n"
+        "<details><summary>Own instructions per tick by function</summary>\n\n{profile}</details>\n\n"
     ))
 }
 
 pub(crate) fn run(options: Options) -> Result<(), BoxError> {
-    let pin = Pin::read()?;
+    let pin = Pin::read(&options.place)?;
     pin.check(&fs::read(Path::new(WORK).join("stages/late.json"))?)?;
     let revision = game_score::revision();
     let short = &revision[..12.min(revision.len())];
-    let mut daily = format!("England late reference on `dev` `{short}`.");
-    let mut summary = format!(
-        "### England late reference\n\n`{revision}`, {} listed units at source tick {} (run {}).\n\n",
-        pin.units, pin.tick, pin.run
+    let mut daily = format!(
+        "The frozen late game of {} ({} units) on `dev` `{short}`.",
+        pin.place, pin.units
     );
-    for row in modes(options.probes) {
+    let mut summary = format!(
+        "### The frozen late game of {}\n\n`{revision}`, {} listed units at source tick {} (run {}).\n\n",
+        pin.place, pin.units, pin.tick, pin.run
+    );
+    let mut as_played = None;
+    for row in modes(pin.nightly_rows, options.probes) {
         let report = play(&pin, &row)?;
         let window = measured_window(&report)?;
         let counted = &window["cost"]["counted"];
         let planning = &window["service"]["planning"];
+        as_played = as_played.or(counted["per_tick"].as_u64());
         let _ = write!(
             daily,
             " Row {} counted {} instructions/tick ({} on the main thread).",
@@ -253,26 +272,50 @@ pub(crate) fn run(options: Options) -> Result<(), BoxError> {
     }
     fs::write(Path::new(REPORTS).join("summary.md"), summary)?;
     fs::write(DAILY, daily + "\n")?;
+    let night = Night {
+        run: 0,
+        list: pin.asset_name(),
+        sha: short.to_owned(),
+        units: pin.units as u64,
+        per_tick: as_played.ok_or("the reference counted no row")?,
+        place: pin.place,
+    };
+    fs::write(NIGHT, serde_json::to_vec(&night)?)?;
     Ok(())
 }
 
-/// Post at most once for this nightly run, including when a failed job is retried.
+/// Posts the night once, also when a failed job is tried again, and fails when it costs much
+/// more than the nights before it.
 pub(crate) fn post() -> Result<(), BoxError> {
     let repository = nightly::repository();
     let run: u64 = std::env::var("GITHUB_RUN_ID")?.parse()?;
-    let marker = format!("<!-- england-reference-run-{run} -->");
-    let existing = nightly::gh(&[
+    let mut night: Night = serde_json::from_slice(&fs::read(NIGHT)?)?;
+    night.run = run;
+    // Anybody may write on the issue: only the workflow's own comments are nights.
+    let told = nightly::gh(&[
         "api",
         &format!("repos/{repository}/issues/{ISSUE}/comments?per_page=100"),
         "--paginate",
         "--jq",
-        &format!(".[] | select(.body | contains(\"{marker}\")) | .id"),
+        ".[] | select(.user.login == \"github-actions[bot]\") | .body | @json",
     ])?;
-    if String::from_utf8_lossy(&existing).trim().is_empty() {
+    let earlier: Vec<Night> = String::from_utf8_lossy(&told)
+        .lines()
+        .filter_map(|line| serde_json::from_str::<String>(line).ok())
+        .filter_map(|body| Night::read(&body))
+        .collect();
+    let dearer = night.dearer(&earlier);
+    let told = |before: &Night| before.run == run && before.list == night.list;
+    if !earlier.iter().any(told) {
         let line = fs::read_to_string(DAILY)?;
+        let alarm = dearer
+            .as_ref()
+            .map(|words| format!("\n\n**{words}**"))
+            .unwrap_or_default();
         let body = format!(
-            "{} [Nightly run {run}](https://github.com/{repository}/actions/runs/{run}).\n\n{marker}",
-            line.trim()
+            "{} [Nightly run {run}](https://github.com/{repository}/actions/runs/{run}).{alarm}\n\n{}",
+            line.trim(),
+            night.mark()?
         );
         let path = Path::new(REPORTS).join("comment.md");
         fs::write(&path, body)?;
@@ -286,5 +329,5 @@ pub(crate) fn post() -> Result<(), BoxError> {
             path.to_str().ok_or("invalid report path")?,
         ])?;
     }
-    Ok(())
+    dearer.map_or(Ok(()), |words| Err(words.into()))
 }

@@ -1,11 +1,13 @@
 //! Fine collision cells complement the wildlife index. Normal cells are exact;
-//! overfull spawn cells admit outward escape, but never new arrivals.
+//! overfull cells admit outward escape and a march that goes on beyond them,
+//! but never new arrivals (`crowd.rs`).
 use crate::{GameWorld, UnitKind, UnitTask};
 use aoe_core::WorldPosition;
 
 mod around;
 #[path = "collision/bridge.rs"]
 mod bridge;
+mod crowd;
 mod index;
 mod oracle;
 mod terrain;
@@ -23,6 +25,8 @@ const HARD_OTHER: i64 = 100;
 struct SweepPolicy {
     file: bool,
     soft: bool,
+    /// Held up long enough to pass friends at rest (`crowd.rs`).
+    held_up: bool,
     work_squeeze: bool,
     /// A work approach whose granted squeeze still did not move it.
     stalled_work: bool,
@@ -37,6 +41,9 @@ pub(super) struct SweepContext<'a, 'b> {
     /// Ask only whoever stands exactly here. A step they let pass is not
     /// clear: the others were not asked.
     pub(super) only: Option<WorldPosition>,
+    /// Ask only the bodies written since the proposals: this very step passed
+    /// then (`CollisionIndex::proposals_stand`).
+    pub(super) written: bool,
     /// Left naming the body that stopped the step.
     pub(super) stopper: Option<&'a super::fast_paths::Stopper>,
 }
@@ -254,77 +261,76 @@ impl GameWorld {
             None => (midpoint, reach, window),
         };
         let mut asked = None;
-        let clear = !self.collisions.blocked_in_with(
-            index::BodyQuery {
-                at,
-                reach,
-                window,
-                naval: unit.kind.is_naval(),
-                salt: self.tick.0.wrapping_add(u64::from(unit.id.0)),
-            },
-            neighbors,
-            &self.group_work,
-            |id| {
-                if id == unit.id {
-                    return false;
-                }
-                asked = Some(id);
-                let record = &self.units[self.collisions.unit_index(id)];
-                let other = &record.state;
-                if other.hp == 0 || (stationary && other.moving) {
-                    return false;
-                }
-                let SweepPolicy {
-                    file,
-                    soft,
-                    work_squeeze,
-                    stalled_work,
-                    narrow_water,
-                    blocked,
-                } = *policy.get_or_insert_with(|| self.sweep_policy(index, from, unit));
-                if file && other.player == unit.player {
-                    return false;
-                }
-                // Members of one formation stand a slot apart by construction
-                // and may brush through each other while both move; a member
-                // at rest stays hard, so arrivals never settle on it.
-                if other.moving
-                    && record.formation.is_some()
-                    && record.formation == self.units[index].formation
-                {
-                    return false;
-                }
-                let r = if stalled_work && other.player == unit.player && !other.moving {
-                    // Two gatherers a tile apart no longer seal a lane; a
-                    // worker standing in a one-tile corridor is walked through.
-                    super::contact::stalled_work_distance(unit, other, blocked)
-                } else if !soft && !work_squeeze && !unit.kind.is_naval() {
-                    i64::from(own_radius + other.kind.collision_radius())
-                } else {
-                    self.movement_contact_distance(unit, other, soft, narrow_water, work_squeeze)
-                } + i64::from(padding);
-                let x = i64::from(other.position.x) - i64::from(from.x);
-                let y = i64::from(other.position.y) - i64::from(from.y);
-                let start = x * x + y * y;
-                let dot = x * dx + y * dy;
-                // Spawn overlaps may separate without moving closer; separated bodies stay hard.
-                let hit = if start < r * r {
-                    padding > 0 || {
-                        let x = i64::from(other.position.x) - i64::from(to.x);
-                        let y = i64::from(other.position.y) - i64::from(to.y);
-                        !repairing_spawn && x * x + y * y < start
-                    }
-                } else if dot <= 0 {
-                    false
-                } else if dot >= length {
+        // The crowd of friends the step is let through, while its bodies are asked.
+        let through = std::cell::Cell::new(None);
+        let test = |id: aoe_core::EntityId| {
+            if id == unit.id {
+                return false;
+            }
+            asked = Some(id);
+            let record = &self.units[self.collisions.unit_index(id)];
+            let other = &record.state;
+            if other.hp == 0 || (stationary && other.moving) {
+                return false;
+            }
+            let SweepPolicy {
+                file,
+                soft,
+                held_up,
+                work_squeeze,
+                stalled_work,
+                narrow_water,
+                blocked,
+            } = *policy.get_or_insert_with(|| self.sweep_policy(index, from, unit));
+            if other.player == unit.player
+                && (file
+                    || through
+                        .get()
+                        .is_some_and(|crowd| crowd == other.position.tile_floor()))
+            {
+                return false;
+            }
+            // Members of one formation stand a slot apart by construction
+            // and may brush through each other while both move; a member
+            // at rest stays hard, so arrivals never settle on it.
+            if other.moving
+                && record.formation.is_some()
+                && record.formation == self.units[index].formation
+            {
+                return false;
+            }
+            let r = if stalled_work && other.player == unit.player && !other.moving {
+                // Two gatherers a tile apart no longer seal a lane; a
+                // worker standing in a one-tile corridor is walked through.
+                super::contact::stalled_work_distance(unit, other, blocked)
+            } else if !soft && !work_squeeze && !unit.kind.is_naval() {
+                i64::from(own_radius + other.kind.collision_radius())
+            } else {
+                self.movement_contact_distance(unit, other, soft, narrow_water, work_squeeze)
+            } + i64::from(padding);
+            let x = i64::from(other.position.x) - i64::from(from.x);
+            let y = i64::from(other.position.y) - i64::from(from.y);
+            let start = x * x + y * y;
+            let dot = x * dx + y * dy;
+            // Spawn overlaps may separate without moving closer; separated bodies stay hard.
+            let hit = if start < r * r {
+                padding > 0 || {
                     let x = i64::from(other.position.x) - i64::from(to.x);
                     let y = i64::from(other.position.y) - i64::from(to.y);
-                    x * x + y * y < r * r
-                } else {
-                    let cross = i128::from(x) * i128::from(dy) - i128::from(y) * i128::from(dx);
-                    cross * cross < i128::from(r * r) * i128::from(length)
-                };
-                hit && !(blocked >= 16
+                    !repairing_spawn && x * x + y * y < start
+                }
+            } else if dot <= 0 {
+                false
+            } else if dot >= length {
+                let x = i64::from(other.position.x) - i64::from(to.x);
+                let y = i64::from(other.position.y) - i64::from(to.y);
+                x * x + y * y < r * r
+            } else {
+                let cross = i128::from(x) * i128::from(dy) - i128::from(y) * i128::from(dx);
+                cross * cross < i128::from(r * r) * i128::from(length)
+            };
+            hit && !(held_up && self.leaves_friend(index, other))
+                && !(blocked >= 16
                     && unit.task == UnitTask::Moving
                     && other.task == UnitTask::Moving
                     && other.player == unit.player
@@ -338,11 +344,40 @@ impl GameWorld {
                         .is_some_and(|(x, y)| x * dx + y * dy < 0)
                     && *narrow.get_or_insert_with(|| self.passing_lane(index, from, blocked))
                     && self.passing_lane(self.collisions.unit_index(id), other.position, u16::MAX))
+        };
+        if context.written {
+            let clear = !self.collisions.written_blocks(
+                window,
+                unit.kind.is_naval(),
+                &self.group_work,
+                test,
+            );
+            if let Some(full) =
+                self.sweep_oracle(index, from, to, stationary, repairing_spawn, bounds)
+            {
+                assert_eq!(clear, full, "a body not written since changed a sweep");
+            }
+            return clear;
+        }
+        let clear = !self.collisions.blocked_in_with(
+            index::BodyQuery {
+                at,
+                reach,
+                window,
+                naval: unit.kind.is_naval(),
+                salt: self.tick.0.wrapping_add(u64::from(unit.id.0)),
             },
+            neighbors,
+            &self.group_work,
+            test,
             |tile| {
                 // More than 32 centres in one tile cannot form a separated packing
-                // even for infantry. Treat it as a compressed spawn region: an
-                // actor inside may escape radially; external traffic must route round.
+                // even for infantry. An actor inside may escape radially and one
+                // marching on passes its own friends; nobody else gets in.
+                if !stationary && self.marches_through(index, tile) {
+                    through.set(Some(tile));
+                    return false;
+                }
                 let cx = i64::from(tile.x) * 1024 + 512;
                 let cy = i64::from(tile.y) * 1024 + 512;
                 let x = i64::from(from.x) - cx;
@@ -394,6 +429,7 @@ impl GameWorld {
         // passing clearance as an independent mover. Group membership must not
         // make parked friendly bodies an unbreakable wall.
         let obstruction = self.units[index].obstruction;
+        let held_up = attack.is_none() && obstruction.is_some_and(|o| o.pass_until > self.tick.0);
         let soft = crowded
             || (attack.is_none()
                 && obstruction.is_some_and(|o| {
@@ -441,6 +477,7 @@ impl GameWorld {
         SweepPolicy {
             file: file.is_some() || alone,
             soft,
+            held_up,
             work_squeeze,
             stalled_work,
             narrow_water,

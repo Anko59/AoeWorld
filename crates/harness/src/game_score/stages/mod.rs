@@ -25,6 +25,9 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// Units alive that differ this much from one game to the next: another size of stage.
+pub(crate) const RESIZED: f64 = 1.5;
+
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 pub(crate) const STAGES: &str = "gates/benchmark/stages.json";
@@ -115,6 +118,10 @@ pub(crate) struct Options {
     package_directory: Option<PathBuf>,
     #[arg(long, default_value = ".cache/benchmark/stages")]
     out: PathBuf,
+    /// Save the game for its film (docs/scale/nightly-film.md): at its largest battles, and every
+    /// so many ticks.
+    #[arg(long)]
+    moments: Option<u64>,
 }
 
 fn days_since_1970() -> u64 {
@@ -228,6 +235,9 @@ pub(crate) fn run(options: Options) -> Result<()> {
                 .map_or(place.as_str(), |known| known.name.as_str()),
             packages: &plan.package_directory,
             package_hash: &package_hash,
+            moments: options
+                .moments
+                .map(|every| (every, stages.stages.last().map_or(0, |stage| stage.tick))),
         };
         let mut notes = notes::Notes::open(&options.out, about, &game, resumed.is_some()).await?;
         let began = Instant::now();

@@ -88,16 +88,11 @@ impl GameWorld {
     /// derived answer before the next mover and before formation/spacing work.
     pub(crate) fn cache_work_approach(&mut self, index: usize) {
         let unit = self.units[index].state;
+        // Most fighters who stay where they are never sweep: their traffic is
+        // counted by the first sweep that meets a body, once a turn.
         self.melee_traffic_clearance = unit
             .attack_target
-            .and_then(|target| self.attack_goal(target, unit.player))
-            .map(|goal| {
-                (
-                    unit.id,
-                    unit.position,
-                    self.melee_contact_traffic(unit.id, &goal),
-                )
-            });
+            .map(|_| (unit.id, unit.position, Default::default()));
         self.work_approach_clearance = self.units[index]
             .obstruction
             .filter(|o| o.pass_until > self.tick.0)

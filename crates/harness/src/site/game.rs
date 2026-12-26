@@ -4,6 +4,7 @@
 //! the place-change index ("list"), and the like-for-like change, the change
 //! inside each stretch of one place multiplied over the stretches.
 use super::store::Row;
+use crate::game_score::stages::RESIZED;
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -219,6 +220,28 @@ pub(crate) fn stretches(
         .collect()
 }
 
+/// The visit of each game, in time order, from its map and the units alive. A
+/// visit ends when the map changes or the stage gets another size: numbers
+/// compare only within one.
+pub(crate) fn visits(games: impl Iterator<Item = (Option<usize>, Option<f64>)>) -> Vec<usize> {
+    let (mut visit, mut size) = (0, None::<f64>);
+    let mut map: Option<Option<usize>> = None;
+    games
+        .map(|(now, units)| {
+            let units = units.filter(|u| *u > 0.0);
+            let resized = size
+                .zip(units)
+                .is_some_and(|(a, b)| (a / b).max(b / a) >= RESIZED);
+            if map.is_some_and(|m| m != now) || resized {
+                (visit, size) = (visit + 1, None);
+            }
+            map = Some(now);
+            size = units.or(size);
+            visit
+        })
+        .collect()
+}
+
 /// How many times the game moved to another map, rows in time order.
 pub(crate) fn moves(rows: &[Row]) -> usize {
     let lists: Vec<Option<f64>> = rows.iter().map(|r| number(r, "list")).collect();
@@ -257,17 +280,14 @@ pub(crate) fn chain(points: &[(usize, f64)]) -> Vec<Option<f64>> {
 
 /// [`Change`] of `path` on `stage`, from stage rows numbered by stretch.
 pub(crate) fn change(rows: &[Row], stage: &str, path: &str) -> Option<Change> {
-    let points: Vec<(usize, f64, &str)> = rows
-        .iter()
-        .filter(|r| text(r, "stage") == stage)
-        .filter_map(|r| {
-            Some((
-                number(r, "list")? as usize,
-                number(r, path)?,
-                text(r, "sha"),
-            ))
-        })
-        .collect();
+    let games: Vec<&Row> = rows.iter().filter(|r| text(r, "stage") == stage).collect();
+    let map = |r: &&Row| number(r, "list").map(|list| list as usize);
+    let points: Vec<(usize, f64, &str)> =
+        visits(games.iter().map(|r| (map(r), number(r, "size.units"))))
+            .into_iter()
+            .zip(&games)
+            .filter_map(|(visit, r)| Some((visit, number(r, path)?, text(r, "sha"))))
+            .collect();
     let last = points.last()?;
     let share = path.ends_with("_permille");
     let mut sound = true;
