@@ -201,3 +201,30 @@ fn an_army_that_comes_back_in_two_parts_keeps_its_own_places() {
         assert!(path::distance(stands, resume.slot) <= 1024, "{id:?}");
     }
 }
+
+/// Men who come back one by one while others of their order still march are
+/// gathered into columns on the way. That takes nobody's place away.
+#[test]
+fn men_gathered_on_the_way_back_keep_their_places_and_their_order() {
+    let mut w = world();
+    w.set_human_seats(&[PlayerId(5)]);
+    w.set_column_turn(16);
+    w.prepare_navigation(&|| false).unwrap();
+    let marker = w.shared_waypoint(at(150, 48), true);
+    let mut men = Vec::new();
+    for n in 0..6 {
+        let id = w.spawn_militia(PlayerId(0), at(40, 48 + n)).unwrap();
+        let resume = Resume::new(at(152, 42 + n), marker);
+        w.resume_one(id, resume);
+        men.push((id, resume));
+    }
+    for _ in 0..80 {
+        w.advance();
+    }
+    assert_eq!(w.formations.columns[7], 6);
+    assert_eq!(w.formations.len(), 1);
+    for (id, resume) in men {
+        assert_eq!(w.formation_destination_slot(id), Some(resume.slot));
+        assert_eq!(w.movement_waypoints(id)[0], marker);
+    }
+}

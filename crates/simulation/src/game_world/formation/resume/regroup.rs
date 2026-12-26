@@ -131,7 +131,9 @@ impl GameWorld {
             )
             .is_ok();
         if formed {
-            self.keep_places(leader, batch);
+            if let Some(order) = Self::one_order(batch) {
+                self.keep_places(batch, order);
+            }
             self.set_formation_marker(leader, resume.marker);
             if resume.after_building {
                 self.continue_formation_after_building(leader);
@@ -148,24 +150,35 @@ impl GameWorld {
         formed
     }
 
-    /// Everyone goes back to the place he had, as he does alone
-    /// (`resume_one`). An army that comes back in two parts would otherwise
-    /// lay out both about its marker, the second on top of the first.
-    fn keep_places(&mut self, leader: EntityId, batch: &[(EntityId, Resume)]) {
-        let marker = batch[0].1.marker;
-        // Places of two orders may lie on the same ground.
-        if marker.order_id == 0 || batch.iter().any(|(_, r)| r.marker != marker) {
+    /// The order all `men` march under, if it is one. Places of two orders
+    /// may lie on the same ground.
+    pub(in crate::game_world::formation) fn one_order(
+        men: &[(EntityId, Resume)],
+    ) -> Option<MovementWaypoint> {
+        let marker = men.first()?.1.marker;
+        (marker.order_id != 0 && men.iter().all(|(_, r)| r.marker == marker)).then_some(marker)
+    }
+
+    /// The men of `order`, just made one group: everyone goes to the place he
+    /// had, as he does alone (`resume_one`). An army that comes back in parts
+    /// would otherwise lay out each about its marker, one on top of the other.
+    pub(in crate::game_world::formation) fn keep_places(
+        &mut self,
+        men: &[(EntityId, Resume)],
+        order: MovementWaypoint,
+    ) {
+        let Some(leader) = self.units[self.lookup[&men[0].0]].formation else {
             return;
-        }
+        };
         // On the way to a wall it has to break, it forms up before the wall.
-        let whole_way = |group: &Group| group.destination == marker.position;
+        let whole_way = |group: &Group| group.destination == order.position;
         if !self.formations.get(&leader).is_some_and(whole_way) {
             return;
         }
         let Some(mut group) = self.formations.remove(&leader) else {
             return;
         };
-        for (id, resume) in batch {
+        for (id, resume) in men {
             let kind = self.units[self.lookup[id]].state.kind;
             if let Some(at) = group.member_index(*id)
                 && self.body_position_clear(kind, resume.slot)
