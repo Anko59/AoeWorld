@@ -10,6 +10,10 @@ use super::*;
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
+#[cfg(test)]
+#[path = "../../tests/economy/main_roads/search.rs"]
+mod tests;
+
 /// What a new tile of road costs: the length of the step to it.
 const STRAIGHT: u32 = 5;
 const DIAGONAL: u32 = 7;
@@ -19,6 +23,12 @@ pub(super) enum Outcome {
     Way(Vec<TileCoord>),
     /// All ground around the town is searched and no road leads out of it.
     Closed,
+}
+
+struct Price {
+    cost: u32,
+    /// Distance to the nearest box. The boxes stay fixed for this search.
+    ahead: u32,
 }
 
 pub(super) struct Search {
@@ -39,7 +49,7 @@ pub(super) struct Search {
     /// Road that lies apart, by the root of its net, and the tile it was
     /// first met at: walking along it lays nothing.
     along: BTreeMap<usize, TileCoord>,
-    best: Lookup<u32>,
+    best: Lookup<Price>,
     ground: Lookup<bool>,
     queue: BinaryHeap<Reverse<(u32, u32, TileCoord)>>,
     steps: u64,
@@ -92,7 +102,7 @@ impl Search {
         let mut beside = BTreeSet::new();
         for (towns, mine) in [(&own, true), (&others, false)] {
             for &town in towns {
-                for tile in perimeter(town) {
+                for tile in perimeter_tiles(town) {
                     if !w.road_fits(player, tile, refused) {
                         continue;
                     }
@@ -139,13 +149,13 @@ impl Search {
     ) -> Option<Outcome> {
         self.steps += 1;
         if let Some((tile, cost)) = self.starts.pop() {
-            self.reach(tile, cost);
+            self.reach(w, refused, None, tile, cost);
             return None;
         }
         let Some(Reverse((_, cost, tile))) = self.queue.pop() else {
             return Some(Outcome::Closed);
         };
-        if self.best.get(&tile) != Some(&cost) {
+        if self.best.get(&tile).is_none_or(|known| known.cost != cost) {
             return None;
         }
         let net = nets.at(tile).filter(|&net| net != self.source);
@@ -159,7 +169,7 @@ impl Search {
             for (part, tiles) in nets.tiles.iter().enumerate() {
                 if nets.root(part) == net {
                     for &other in tiles {
-                        self.reach(other, cost);
+                        self.reach(w, refused, None, other, cost);
                     }
                 }
             }
@@ -167,33 +177,46 @@ impl Search {
         for (dx, dy) in STEPS {
             let next = TileCoord::new(tile.x + dx, tile.y + dy);
             let total = cost + length(dx, dy);
-            if self.best.get(&next).is_none_or(|&known| total < known)
-                && self.open(w, refused, next)
-                && w.road_step(tile, next)
-            {
-                self.reach(next, total);
-            }
+            self.reach(w, refused, Some(tile), next, total);
         }
         None
     }
 
-    fn reach(&mut self, tile: TileCoord, cost: u32) {
-        if self.best.get(&tile).is_some_and(|&known| known <= cost) {
+    /// Check the offer and store it with one lookup. Starts and tiles on
+    /// a net just joined are reached without a step over new ground.
+    fn reach(
+        &mut self,
+        w: &GameWorld,
+        refused: &BTreeSet<TileCoord>,
+        from: Option<TileCoord>,
+        tile: TileCoord,
+        cost: u32,
+    ) {
+        let entry = self.best.entry(tile);
+        if let std::collections::hash_map::Entry::Occupied(known) = &entry
+            && known.get().cost <= cost
+        {
             return;
         }
-        self.best.insert(tile, cost);
-        let ahead = self.boxes.iter().map(|&rect| gap(tile, rect)).min();
-        self.queue
-            .push(Reverse((cost + ahead.unwrap_or(0), cost, tile)));
-    }
-
-    /// Whether a road can pass `tile`: it stands there, or it can be laid.
-    fn open(&mut self, w: &GameWorld, refused: &BTreeSet<TileCoord>, tile: TileCoord) -> bool {
-        let player = self.player;
-        *self
-            .ground
-            .entry(tile)
-            .or_insert_with(|| w.road_fits(player, tile, refused) || w.road_stands(player, tile))
+        if let Some(from) = from {
+            let player = self.player;
+            let open = self
+                .ground
+                .entry(tile)
+                .or_insert_with(|| match w.road_tile(player, tile) {
+                    RoadTile::Vacant => w.can_pave(player, tile, refused),
+                    other => other.stands(),
+                });
+            if !*open || !w.road_step(from, tile) {
+                return;
+            }
+        }
+        let price = entry.or_insert_with(|| Price {
+            cost,
+            ahead: self.boxes.iter().map(|&r| gap(tile, r)).min().unwrap_or(0),
+        });
+        price.cost = cost;
+        self.queue.push(Reverse((cost + price.ahead, cost, tile)));
     }
 
     /// The tiles to lay from `end` on the network back to the town.
@@ -201,7 +224,7 @@ impl Search {
         let mut way = Vec::new();
         let mut at = end;
         loop {
-            if !w.road_stands(self.player, at) {
+            if !w.road_tile(self.player, at).stands() {
                 way.push(at);
             }
             let net = nets.at(at);
@@ -212,13 +235,13 @@ impl Search {
             if let Some(&met) = net.and_then(|net| self.along.get(&net)) {
                 at = met;
             }
-            let cost = self.best[&at];
+            let cost = self.best[&at].cost;
             if cost == STRAIGHT && self.own.iter().any(|&town| adjacent(town, at)) {
                 break;
             }
             let before = STEPS.iter().find_map(|&(dx, dy)| {
                 let from = TileCoord::new(at.x + dx, at.y + dy);
-                let known = *self.best.get(&from)?;
+                let known = self.best.get(&from)?.cost;
                 (known + length(dx, dy) == cost && w.road_step(from, at)).then_some(from)
             });
             // The ground closed behind the search.

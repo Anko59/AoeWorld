@@ -16,6 +16,21 @@ pub(super) fn castellan(castle: EntityId) -> OfficeId {
 }
 
 impl GameWorld {
+    /// Active castles of one player, in holder ID order.
+    pub(super) fn vassals_of(
+        &self,
+        player: PlayerId,
+    ) -> impl Iterator<Item = (EntityId, &Domain)> + '_ {
+        self.economy
+            .walking
+            .vassals
+            .holders(player)
+            .filter_map(move |id| {
+                let d = self.economy.vassals.domains.get(&id)?;
+                (d.player == player).then_some((id, d))
+            })
+    }
+
     pub(super) fn seat_castellan(
         &mut self,
         castle: EntityId,

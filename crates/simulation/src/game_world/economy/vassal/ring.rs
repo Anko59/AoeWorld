@@ -27,11 +27,11 @@ fn open(w: &GameWorld, player: PlayerId, tile: TileCoord) -> bool {
     }
     if let Some(b) = w
         .building_at_for(player, tile)
-        .and_then(|id| w.building(id))
+        .and_then(|id| w.economy.buildings.get(&id))
     {
         return b.player == player && b.kind.is_barrier();
     }
-    w.tile_passable(tile) && w.visibility(player, tile) != TileVisibility::Unexplored
+    w.cached_tile_passable(tile) && w.visibility(player, tile) != TileVisibility::Unexplored
 }
 
 /// Build tier of the wall side with this exposure rank (0 = most exposed).
@@ -95,21 +95,20 @@ pub(super) fn fortify_crossing(
             line.push(Site::new(wall, tile, 0));
         }
     }
+    let towers = super::plan::standing_towers(w, d.player, &d.refused, province);
     for n in [-4, 4] {
         let target = at(n, 3);
-        let tower = super::plan::standing_tower(w, d.player, target, 2, &d.refused, province)
-            .map(|(_, tile)| tile)
-            .or_else(|| {
-                super::plan::spot(
-                    w,
-                    d.player,
-                    BuildingKind::WatchTower,
-                    target,
-                    2,
-                    &d.refused,
-                    province,
-                )
-            });
+        let tower = towers(target, 2).map(|(_, tile)| tile).or_else(|| {
+            super::plan::spot(
+                w,
+                d.player,
+                BuildingKind::WatchTower,
+                target,
+                0..=2,
+                &d.refused,
+                province,
+            )
+        });
         if let Some(tile) = tower {
             line.push(Site::new(BuildingKind::WatchTower, tile, 0));
         }

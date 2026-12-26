@@ -2,7 +2,7 @@
 use super::steward_reads;
 use crate::BuildingKind;
 use aoe_core::{EntityId, PlayerId, SPATIAL_CHUNK_TILES, TileCoord, TileRect};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// One building a domain's sweep may take: what `covers` reads, no more.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -21,7 +21,16 @@ pub(crate) type Cell = (i32, i32);
 /// looking every building of the player up in the building map. Kept by the
 /// building events: placed, removed, conquered, upgraded to another kind.
 #[derive(Debug, Default)]
-pub(crate) struct Sites(BTreeMap<(PlayerId, Cell), Vec<Site>>);
+pub(crate) struct Sites {
+    by_cell: BTreeMap<(PlayerId, Cell), Vec<Site>>,
+    /// Castles look for the closest foreign town, even a foundation.
+    /// Two players can reserve the same spot.
+    towns: BTreeSet<(TileCoord, PlayerId, EntityId)>,
+}
+
+fn center(rect: TileRect) -> TileCoord {
+    TileCoord::new((rect.min.x + rect.max.x) / 2, (rect.min.y + rect.max.y) / 2)
+}
 
 /// The cell holding `tile`; a footprint is filed by its `min` corner.
 pub(crate) fn cell(tile: TileCoord) -> Cell {
@@ -37,25 +46,48 @@ impl Sites {
             return;
         }
         let bucket = self
-            .0
+            .by_cell
             .entry((player, cell(site.footprint.min)))
             .or_default();
         if let Err(at) = bucket.binary_search_by_key(&site.id, |s| s.id) {
             bucket.insert(at, site);
+            if site.kind == BuildingKind::TownCenter {
+                self.towns.insert((center(site.footprint), player, site.id));
+            }
         }
     }
 
     pub(crate) fn remove(&mut self, player: PlayerId, id: EntityId, footprint: TileRect) {
         let key = (player, cell(footprint.min));
-        let Some(bucket) = self.0.get_mut(&key) else {
+        let Some(bucket) = self.by_cell.get_mut(&key) else {
             return;
         };
         if let Ok(at) = bucket.binary_search_by_key(&id, |s| s.id) {
-            bucket.remove(at);
+            let site = bucket.remove(at);
+            if site.kind == BuildingKind::TownCenter {
+                self.towns.remove(&(center(site.footprint), player, id));
+            }
         }
         if bucket.is_empty() {
-            self.0.remove(&key);
+            self.by_cell.remove(&key);
         }
+    }
+
+    /// Town Centers in increasing horizontal distance, merging the two
+    /// halves so a close town on either side can stop the search early.
+    pub(crate) fn towns_from(
+        &self,
+        x: i32,
+    ) -> impl Iterator<Item = (TileCoord, PlayerId, EntityId)> {
+        let pivot = (TileCoord::new(x, i32::MIN), PlayerId(0), EntityId(0));
+        let mut left = self.towns.range(..pivot).rev().copied().peekable();
+        let mut right = self.towns.range(pivot..).copied().peekable();
+        std::iter::from_fn(move || match (left.peek(), right.peek()) {
+            (None, _) => right.next(),
+            (_, None) => left.next(),
+            (Some((a, ..)), Some((b, ..))) if a.x.abs_diff(x) < b.x.abs_diff(x) => left.next(),
+            _ => right.next(),
+        })
     }
 
     /// The player's sites in cells `x0..=x1` of row `y`.
@@ -66,7 +98,7 @@ impl Sites {
         x0: i32,
         x1: i32,
     ) -> impl Iterator<Item = (Cell, &[Site])> {
-        self.0
+        self.by_cell
             .range((player, (y, x0))..=(player, (y, x1)))
             .map(|(&(_, cell), sites)| (cell, sites.as_slice()))
     }
@@ -74,7 +106,7 @@ impl Sites {
     #[cfg(test)]
     pub(crate) fn all(&self) -> Vec<(PlayerId, Site)> {
         let mut all: Vec<_> = self
-            .0
+            .by_cell
             .iter()
             .flat_map(|(&(player, _), sites)| sites.iter().map(move |s| (player, *s)))
             .collect();
@@ -85,7 +117,7 @@ impl Sites {
 
 impl Sites {
     pub(crate) fn storage_bytes(&self) -> usize {
-        use crate::game_world::changes::memory::{tree, vector};
-        tree(&self.0) + self.0.values().map(vector).sum::<usize>()
+        use crate::game_world::changes::memory::{set, tree, vector};
+        tree(&self.by_cell) + self.by_cell.values().map(vector).sum::<usize>() + set(&self.towns)
     }
 }
