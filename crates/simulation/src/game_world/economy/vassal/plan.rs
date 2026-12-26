@@ -257,32 +257,34 @@ pub(super) fn threat_vector(
     }
 }
 
-/// Find the tower already serving a work point or crossing: one that stands where `spot` with
-/// the same reach could have set it.
-pub(super) fn standing_tower(
+/// The towers that can serve these works, including upgrades. A province
+/// can have dozens of work points. Read each tower once for all of them.
+pub(super) fn standing_towers(
     w: &GameWorld,
     player: PlayerId,
-    at: TileCoord,
-    near: i32,
     refused: &BTreeMap<TileCoord, u64>,
     province: Option<u64>,
-) -> Option<(EntityId, TileCoord)> {
-    (at.y - near..=at.y + near)
-        .flat_map(|y| (at.x - near..=at.x + near).map(move |x| TileCoord::new(x, y)))
-        .filter_map(|tile| {
-            // Owner, kind and place on the stored copy; project only a tower.
-            let id = w.building_at_for(player, tile)?;
-            let stored = w.economy.buildings.get(&id)?;
-            if stored.player != player || !stored.kind.is_tower() || stored.footprint.min != tile {
-                return None;
-            }
-            let b = w.building(id)?;
-            (b.hp > 0
+) -> impl Fn(TileCoord, i32) -> Option<(EntityId, TileCoord)> + use<> {
+    let mut towers: Vec<_> = BuildingKind::ALL
+        .into_iter()
+        .filter(|kind| kind.is_tower())
+        .flat_map(|kind| w.player_buildings_of(player, kind))
+        .filter(|b| {
+            b.hp > 0
+                && (b.is_complete() || !refused.contains_key(&b.footprint.min))
                 && w.works_footprint(province, b.footprint)
-                && (b.is_complete() || !refused.contains_key(&b.footprint.min)))
-            .then_some((b.id, b.footprint.min))
+                // A public building can obscure a private foundation.
+                && w.building_at_for(player, b.footprint.min) == Some(b.id)
         })
-        .min()
+        .map(|b| (b.id, b.footprint.min))
+        .collect();
+    towers.sort_unstable();
+    move |at, near| {
+        towers
+            .iter()
+            .copied()
+            .find(|(_, tile)| (tile.x - at.x).abs() <= near && (tile.y - at.y).abs() <= near)
+    }
 }
 
 pub(super) fn sites(
@@ -298,11 +300,12 @@ pub(super) fn sites(
     let reach = super::ring::RING - 2;
     let province = w.economy.provinces.at(center);
     let toward = threat_vector(w, center, player, hot);
+    let towers = std::cell::LazyCell::new(|| standing_towers(w, player, refused, province));
     let add = |sites: &mut Vec<Site>, kind: BuildingKind, at: TileCoord, near: i32, tier: u8| {
         let far = near * 3 + 3;
         let standing = |around: i32| {
             if kind == BuildingKind::WatchTower {
-                return standing_tower(w, player, at, around, refused, province);
+                return towers(at, around);
             }
             // Existing production in the inner domain serves the plan.
             w.player_buildings_of(player, kind)
@@ -332,16 +335,6 @@ pub(super) fn sites(
     if age >= Age::Feudal && settings.fortification > 0 {
         // Two towers by the castle come first.
         let strength = usize::from(settings.fortification);
-        let tower_start = sites.len();
-        for (x, y) in [(5, -6), (-6, 5)] {
-            add(
-                &mut sites,
-                BuildingKind::WatchTower,
-                TileCoord::new(center.x + x, center.y + y),
-                2,
-                TIER_HOME_TOWER,
-            );
-        }
         // Towers guard the villagers where they work.
         let mut points: Vec<_> = [
             BuildingKind::TownCenter,
@@ -361,13 +354,25 @@ pub(super) fn sites(
         .map(|b| (b.id, b.footprint))
         .collect();
         points.sort_by_key(|(id, _)| *id);
-        for (_, r) in points {
+        // The fortification setting keeps a prefix of the home and
+        // work-point towers. Choose that prefix before scouting for land.
+        let home = [(5, -6), (-6, 5)].map(|(x, y)| {
+            (
+                TileCoord::new(center.x + x, center.y + y),
+                2,
+                TIER_HOME_TOWER,
+            )
+        });
+        let standard = home.len() + points.len();
+        let work = points.into_iter().map(|(_, r)| {
             let c = center_of(r);
             let at = TileCoord::new(c.x + r.width() / 2 + 2, c.y + r.height() / 2 + 2);
-            add(&mut sites, BuildingKind::WatchTower, at, 3, TIER_WORK_TOWER);
+            (at, 3, TIER_WORK_TOWER)
+        });
+        let count = standard * strength.min(50) / 50;
+        for (at, near, tier) in home.into_iter().chain(work).take(count) {
+            add(&mut sites, BuildingKind::WatchTower, at, near, tier);
         }
-        let standard = sites.len() - tower_start;
-        sites.truncate(tower_start + standard * strength.min(50) / 50);
         let radius = settings.ring_radius() - 3;
         let perimeter_towers = [
             (0, -1),

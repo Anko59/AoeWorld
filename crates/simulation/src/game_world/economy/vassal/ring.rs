@@ -95,21 +95,20 @@ pub(super) fn fortify_crossing(
             line.push(Site::new(wall, tile, 0));
         }
     }
+    let towers = super::plan::standing_towers(w, d.player, &d.refused, province);
     for n in [-4, 4] {
         let target = at(n, 3);
-        let tower = super::plan::standing_tower(w, d.player, target, 2, &d.refused, province)
-            .map(|(_, tile)| tile)
-            .or_else(|| {
-                super::plan::spot(
-                    w,
-                    d.player,
-                    BuildingKind::WatchTower,
-                    target,
-                    2,
-                    &d.refused,
-                    province,
-                )
-            });
+        let tower = towers(target, 2).map(|(_, tile)| tile).or_else(|| {
+            super::plan::spot(
+                w,
+                d.player,
+                BuildingKind::WatchTower,
+                target,
+                2,
+                &d.refused,
+                province,
+            )
+        });
         if let Some(tile) = tower {
             line.push(Site::new(BuildingKind::WatchTower, tile, 0));
         }
