@@ -31,7 +31,7 @@ fn open(w: &GameWorld, player: PlayerId, tile: TileCoord) -> bool {
     {
         return b.player == player && b.kind.is_barrier();
     }
-    w.tile_passable(tile) && w.visibility(player, tile) != TileVisibility::Unexplored
+    w.cached_tile_passable(tile) && w.visibility(player, tile) != TileVisibility::Unexplored
 }
 
 /// Build tier of the wall side with this exposure rank (0 = most exposed).

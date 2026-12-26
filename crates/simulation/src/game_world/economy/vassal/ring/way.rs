@@ -23,51 +23,52 @@ struct Ground {
 
 impl Ground {
     fn index(area: TileRect, t: TileCoord) -> usize {
-        ((t.y - area.min.y) * (area.max.x - area.min.x) + t.x - area.min.x) as usize
-    }
-
-    fn inside(area: TileRect, t: TileCoord) -> bool {
-        t.x >= area.min.x && t.y >= area.min.y && t.x < area.max.x && t.y < area.max.y
+        ((t.y - area.min.y + 1) * (area.width() + 2) + t.x - area.min.x + 1) as usize
     }
 
     fn at(&self, t: TileCoord) -> usize {
-        if Self::inside(self.area, t) {
+        if self.area.contains(t) {
             self.label[Self::index(self.area, t)]
         } else {
             NONE
         }
     }
 
-    fn flood(area: TileRect, walkable: impl Fn(TileCoord) -> bool) -> Self {
-        let tiles = (area.max.x - area.min.x) * (area.max.y - area.min.y);
-        let mut label = vec![NONE; tiles as usize];
-        let mut size = Vec::new();
-        let mut stack = Vec::new();
+    fn flood(area: TileRect, mut walkable: impl FnMut(TileCoord) -> bool) -> Self {
+        // Read each tile once, including a blocked tile beside several
+        // open ones. Leave a closed border for the four neighbour reads.
+        const OPEN: usize = NONE - 1;
+        let stride = area.width() as usize + 2;
+        let mut label = vec![NONE; stride * (area.height() as usize + 2)];
         for y in area.min.y..area.max.y {
             for x in area.min.x..area.max.x {
-                let start = TileCoord::new(x, y);
-                if label[Self::index(area, start)] != NONE || !walkable(start) {
-                    continue;
+                let t = TileCoord::new(x, y);
+                if walkable(t) {
+                    label[Self::index(area, t)] = OPEN;
                 }
-                let piece = size.len();
-                let mut count = 0;
-                label[Self::index(area, start)] = piece;
-                stack.push(start);
-                while let Some(t) = stack.pop() {
-                    count += 1;
-                    for (dx, dy) in STEPS {
-                        let next = TileCoord::new(t.x + dx, t.y + dy);
-                        if Self::inside(area, next)
-                            && label[Self::index(area, next)] == NONE
-                            && walkable(next)
-                        {
-                            label[Self::index(area, next)] = piece;
-                            stack.push(next);
-                        }
+            }
+        }
+        let mut size = Vec::new();
+        let mut stack = Vec::new();
+        // Piece numbers break ties at doors. Keep row-major seed order.
+        for start in 0..label.len() {
+            if label[start] != OPEN {
+                continue;
+            }
+            let piece = size.len();
+            let mut count = 0;
+            label[start] = piece;
+            stack.push(start);
+            while let Some(i) = stack.pop() {
+                count += 1;
+                for next in [i - stride, i - 1, i + 1, i + stride] {
+                    if label[next] == OPEN {
+                        label[next] = piece;
+                        stack.push(next);
                     }
                 }
-                size.push(count);
             }
+            size.push(count);
         }
         Self { area, label, size }
     }
@@ -161,6 +162,30 @@ pub(super) fn keep_a_way(
             .and_then(|id| w.economy.buildings.get(&id))
             .filter(|b| b.player == player)
     };
+    // Stretches of wall still to be built: a standing or paid one stays.
+    let mut runs: Vec<Vec<TileCoord>> = Vec::new();
+    for site in out.iter() {
+        let t = site.tile;
+        if !planned.contains(&t) || own(t).is_some() {
+            continue;
+        }
+        match runs.last_mut() {
+            Some(run)
+                if run
+                    .last()
+                    .is_some_and(|last| (t.x - last.x).abs() + (t.y - last.y).abs() == 1)
+                    && (t.x == run[0].x || t.y == run[0].y) =>
+            {
+                run.push(t);
+            }
+            _ => runs.push(vec![t]),
+        }
+    }
+    if runs.is_empty() {
+        return;
+    }
+    runs.sort_by_key(|run| (std::cmp::Reverse(run.len()), run[0].y, run[0].x));
+
     let reach = radius + MARGIN;
     let area = TileRect::from_xywh(
         center.x - reach,
@@ -183,7 +208,7 @@ pub(super) fn keep_a_way(
         if line && planned.contains(&t) {
             return false;
         }
-        w.tile_passable(t)
+        w.cached_tile_passable(t)
             || (line && gates.contains(&t))
             || (w.economy.gate_tiles.contains_key(&t) && own(t).is_some())
     });
@@ -193,34 +218,16 @@ pub(super) fn keep_a_way(
     let (low_x, high_x) = (center.x - reach, center.x + reach);
     let (low_y, high_y) = (center.y - reach, center.y + reach);
     for y in area.min.y..area.max.y {
-        for x in area.min.x..area.max.x {
-            if x == low_x || y == low_y || x == high_x || y == high_y {
-                outside.insert(ground.at(TileCoord::new(x, y)));
-            }
+        for x in [low_x, high_x] {
+            outside.insert(ground.at(TileCoord::new(x, y)));
+        }
+    }
+    for x in area.min.x..area.max.x {
+        for y in [low_y, high_y] {
+            outside.insert(ground.at(TileCoord::new(x, y)));
         }
     }
     outside.remove(&NONE);
-
-    // Stretches of wall still to be built: a standing or paid one stays.
-    let mut runs: Vec<Vec<TileCoord>> = Vec::new();
-    for site in out.iter() {
-        let t = site.tile;
-        if !planned.contains(&t) || own(t).is_some() {
-            continue;
-        }
-        match runs.last_mut() {
-            Some(run)
-                if run
-                    .last()
-                    .is_some_and(|last| (t.x - last.x).abs() + (t.y - last.y).abs() == 1)
-                    && (t.x == run[0].x || t.y == run[0].y) =>
-            {
-                run.push(t);
-            }
-            _ => runs.push(vec![t]),
-        }
-    }
-    runs.sort_by_key(|run| (std::cmp::Reverse(run.len()), run[0].y, run[0].x));
 
     let mut joined: Vec<usize> = (0..ground.size.len()).collect();
     join(&mut joined, &outside);
@@ -282,3 +289,7 @@ pub(super) fn keep_a_way(
         .collect();
     out.retain(|s| !(s.kind.is_wall() && free.contains(&s.tile)));
 }
+
+#[cfg(test)]
+#[path = "../../../tests/economy/vassal/planning/way.rs"]
+mod tests;
