@@ -192,9 +192,9 @@ fn run_case(count: usize, general: bool, town: bool) {
         };
         f.ids.iter().filter(close).count()
     };
+    let deep_mean = deep_sum / looks.max(1);
     eprintln!(
-        "crowded {count}: men over half inside a comrade, worst {deep_worst} mean {} of {count}; at rest {} touching, {} within a tile; density {max_density}; ticks {}",
-        deep_sum / looks.max(1),
+        "crowded {count}: men over half inside a comrade, worst {deep_worst} mean {deep_mean} of {count}; at rest {} touching, {} within a tile; density {max_density}; ticks {}",
         overlapped(&f.world, &f.ids, 100),
         f.ids.iter().map(near).max().unwrap(),
         result.last_tick
@@ -208,12 +208,20 @@ fn run_case(count: usize, general: bool, town: bool) {
     assert_eq!(result.max_speed_excess, 0, "{result:?}");
     assert_eq!(result.lost_group_ticks, 0, "{result:?}");
     if !general && count >= 100 {
-        // The input block has five bodies in this disk. A bend may compress
-        // it, but must not funnel the entire wide selection into one lane.
-        // Members of one formation may overlap, so a bend packs up to 16.
+        // Men of one formation may brush through each other at a bend, but the
+        // whole army must not be funnelled into one lane. Bodies are compared,
+        // not men per tile: dense ranks put twelve within a tile's radius
+        // with nobody touching. The limits are what the loose block did at
+        // baf52c52b, before dense ranks.
+        let (worst, mean) = if count >= 200 { (93, 23) } else { (45, 7) };
         assert!(
-            max_density <= 16,
-            "density={max_density} at {density_peak:?}"
+            deep_worst <= worst && deep_mean <= mean,
+            "over half inside a comrade: worst {deep_worst} mean {deep_mean}, {density_peak:?}"
+        );
+        assert_eq!(
+            overlapped(&f.world, &f.ids, 100),
+            0,
+            "they stand in each other"
         );
     }
 }
