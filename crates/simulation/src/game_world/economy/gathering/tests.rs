@@ -12,6 +12,7 @@ mod repeated_orders;
 mod replacement;
 mod return_routes;
 mod traffic;
+mod unloading;
 mod walking;
 
 #[test]

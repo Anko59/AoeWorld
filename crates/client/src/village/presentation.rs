@@ -187,6 +187,11 @@ pub(in super::super) fn values(client: &Client, scale: f64) -> Vec<f64> {
             values[3] = super::garrison::hover(client, building);
         } else if actor.is_none()
             && hover.is_none()
+            && let Some(cursor) = super::garrison::unload_hover(client, point)
+        {
+            values[3] = cursor;
+        } else if actor.is_none()
+            && hover.is_none()
             && !super::construction::builders(client).is_empty()
             && super::construction::target(client, point).is_some_and(|b| {
                 b.construction == aoe_protocol::ConstructionState::UnderConstruction

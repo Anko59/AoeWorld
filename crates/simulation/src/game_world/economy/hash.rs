@@ -241,6 +241,9 @@ impl Economy {
                     hash.update(&[0]);
                 }
             }
+            if let Some(id) = task.ordered_dropoff {
+                hash.update(&id.0.to_le_bytes());
+            }
             match task.return_target {
                 Some(tile) => {
                     hash.update(&[1]);

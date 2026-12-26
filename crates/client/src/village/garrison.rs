@@ -1,8 +1,14 @@
+//! Clicks on an own finished building: shelter after the Garrison button, else loads are unloaded.
 //! Shelter controls send ordinary owned-unit orders; occupants arrive on the wire.
-use super::{Client, construction, orders::send, owner};
-use aoe_core::ScreenPoint;
+use super::{
+    Client, construction,
+    orders::{send, send_lists},
+    owner,
+};
+use aoe_core::{EntityId, ScreenPoint};
 use aoe_protocol::{
     BuildingKind, ConstructionState, GameplayBuildingState, GameplayClientMessage as Message,
+    GameplayUnitState, UnitKind,
 };
 use wasm_bindgen::prelude::wasm_bindgen;
 
@@ -24,11 +30,10 @@ pub(super) fn target(client: &Client, point: ScreenPoint) -> Option<&GameplayBui
         return None;
     }
     let b = construction::target(client, point)?;
+    // Nobody goes inside by a plain click. A Monk hands its relic over by one.
     (b.player == owner(client)
         && b.construction == ConstructionState::Complete
-        && (b.hp == b.max_hp
-            || client.village.garrison_cursor
-            || b.kind == BuildingKind::Monastery)
+        && (client.village.garrison_cursor || b.kind == BuildingKind::Monastery)
         && super::selection::owned_units(client).any(|unit| admits(client, b.kind, unit)))
     .then_some(b)
 }
@@ -76,6 +81,87 @@ pub(in super::super) fn interact(client: &mut Client, point: ScreenPoint) -> boo
     client.village.garrison_cursor = false;
     let _ = client.canvas.set_attribute("data-order-mode", "");
     true
+}
+
+/// The loads a building kind takes, Food/Wood/Gold/Stone order.
+fn accepts(client: &Client, kind: BuildingKind) -> [bool; 4] {
+    let Some(kind) = aoe_simulation::BuildingKind::from_code(kind as u8) else {
+        return [false; 4];
+    };
+    if !kind.is_imported() {
+        return kind.rules().accepts;
+    }
+    crate::building_ui::content::native_roster()
+        .and_then(|roster| Some(roster.building(owner(client), kind)?.accepts))
+        .unwrap_or_default()
+}
+
+/// Whether `unit` can unload what it carries at a building of `kind` that takes `accepts`.
+pub(super) fn unloads(kind: BuildingKind, accepts: [bool; 4], unit: &GameplayUnitState) -> bool {
+    let load = unit.carried.filter(|load| load.amount > 0);
+    load.is_some_and(|load| accepts[load.kind as usize])
+        && (unit.kind == UnitKind::Villager
+            || (unit.kind == UnitKind::FishingShip && kind == BuildingKind::Dock))
+}
+
+fn drop_off(client: &Client, point: ScreenPoint) -> Option<(&GameplayBuildingState, [bool; 4])> {
+    if client.village.move_cursor || client.village.garrison_cursor {
+        return None;
+    }
+    let b = construction::target(client, point)
+        .filter(|b| b.construction == ConstructionState::Complete)?;
+    let accepts = accepts(client, b.kind);
+    accepts.contains(&true).then_some((b, accepts))
+}
+
+/// The cursor over a drop-off: a basket of the load it takes (15 food, 16 wood, 17 gold,
+/// 18 stone), or walking there. None where a click repairs or does nothing of this.
+pub(super) fn unload_hover(client: &Client, point: ScreenPoint) -> Option<f64> {
+    let (b, accepts) = drop_off(client, point)?;
+    let load = super::selection::owned_units(client)
+        .find(|unit| unloads(b.kind, accepts, unit))
+        .and_then(|unit| unit.carried);
+    if let Some(load) = load {
+        return Some(15.0 + f64::from(load.kind as u8));
+    }
+    (b.hp == b.max_hp && !construction::builders(client).is_empty()).then_some(2.0)
+}
+
+/// Every selected villager goes to the drop-off by its own load: one it takes is unloaded there,
+/// the others walk beside the building, or repair it when it is damaged.
+fn unload(client: &mut Client, point: ScreenPoint) -> bool {
+    let Some((b, accepts)) = drop_off(client, point) else {
+        return false;
+    };
+    let (building_id, whole) = (b.id, b.hp == b.max_hp);
+    let mut ids: Vec<EntityId> = super::selection::owned_units(client)
+        .filter(|unit| unloads(b.kind, accepts, unit))
+        .map(|unit| unit.id)
+        .collect();
+    let mut others = construction::builders(client);
+    others.retain(|id| !ids.contains(id));
+    if whole {
+        ids.append(&mut others);
+    }
+    if ids.is_empty() {
+        return false;
+    }
+    send_lists(client, ids, |sequence, entity_ids| {
+        Message::DropOffSelectionOrder {
+            sequence,
+            entity_ids,
+            building_id,
+        }
+    });
+    if !others.is_empty() {
+        construction::work_on(client, others, building_id);
+    }
+    true
+}
+
+/// A right click on an own building: into it after the Garrison button, else to unload.
+pub(super) fn click(client: &mut Client, point: ScreenPoint) -> bool {
+    interact(client, point) || unload(client, point)
 }
 
 pub(super) fn shelter_controls(building: Option<&GameplayBuildingState>) -> (bool, bool) {

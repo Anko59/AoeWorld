@@ -26,6 +26,7 @@ fn commanded_units(
         PendingAction::Patrol(entity_id, _)
         | PendingAction::Move { entity_id, .. }
         | PendingAction::Stop { entity_id }
+        | PendingAction::DropOff { entity_id, .. }
         | PendingAction::Garrison { entity_id, .. } => Some((vec![*entity_id], None)),
         _ => None,
     }
@@ -143,6 +144,10 @@ fn apply_with_slots(
             entity_id,
             building_id,
         } => world.issue_garrison(player, entity_id, building_id),
+        PendingAction::DropOff {
+            entity_id,
+            building_id,
+        } => world.issue_drop_off(player, entity_id, building_id),
         PendingAction::Ungarrison {
             building_id,
             entity_id,

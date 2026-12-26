@@ -96,7 +96,7 @@ fn large_selection_and_training_click_have_one_bounded_wire_form() {
 }
 
 #[test]
-fn gather_patrol_garrison_and_general_walk_take_a_bounded_unit_list() {
+fn selection_orders_take_a_bounded_unit_list() {
     let ids = |count: u32| (2..2 + count).map(EntityId).collect::<Vec<_>>();
     let at = WorldPosition { x: 4096, y: 8192 };
     let orders = |count| {
@@ -121,13 +121,18 @@ fn gather_patrol_garrison_and_general_walk_take_a_bounded_unit_list() {
                 entity_ids: ids(count),
                 destination: at,
             },
+            ClientMessage::DropOffSelectionOrder {
+                sequence: 5,
+                entity_ids: ids(count),
+                building_id: EntityId(1),
+            },
         ]
     };
     let variants = orders(2)
         .iter()
         .map(|message| encode_client(message).unwrap()[0])
         .collect::<Vec<_>>();
-    assert_eq!(variants, [44, 45, 46, 47]);
+    assert_eq!(variants, [44, 45, 46, 47, 66]);
     for message in orders(aoe_core::MAX_FORMATION_MEMBERS as u32) {
         assert_eq!(
             decode_client(&encode_client(&message).unwrap()).unwrap(),

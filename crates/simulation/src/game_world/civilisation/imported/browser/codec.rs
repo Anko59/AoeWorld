@@ -169,7 +169,7 @@ impl<'a> Input<'a> {
     fn building(&mut self) -> Option<(BuildingKind, NativeBrowserBuilding)> {
         let kind = BuildingKind::from_code(self.u8()?).filter(|kind| kind.is_imported())?;
         let [width, depth, flags] = self.array()?;
-        if flags > 3 || !(1..=8).contains(&width) || !(1..=8).contains(&depth) {
+        if flags > 63 || !(1..=8).contains(&width) || !(1..=8).contains(&depth) {
             return None;
         }
         Some((
@@ -185,6 +185,7 @@ impl<'a> Input<'a> {
                 population_support: self.u16()?,
                 shoreline: flags & 1 != 0,
                 attacks: flags & 2 != 0,
+                accepts: [4, 8, 16, 32].map(|bit| flags & bit != 0),
             },
         ))
     }
@@ -378,7 +379,10 @@ impl Output {
     fn building(&mut self, &(kind, ref row): &(BuildingKind, NativeBrowserBuilding)) {
         self.u8(kind as u8);
         self.0.extend(row.footprint);
-        self.u8(u8::from(row.shoreline) | u8::from(row.attacks) << 1);
+        let [food, wood, gold, stone] = row.accepts;
+        let flags = [row.shoreline, row.attacks, food, wood, gold, stone];
+        let bits = flags.iter().enumerate();
+        self.u8(bits.fold(0, |all, (bit, &set)| all | u8::from(set) << bit));
         self.u16(row.native_id);
         self.name(&row.name);
         self.u8(row.age as u8);

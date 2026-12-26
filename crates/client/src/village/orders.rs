@@ -78,7 +78,7 @@ pub(in super::super) fn at_pointer(client: &mut Client, point: ScreenPoint, queu
         && resource.is_none()
         && enemy.is_none()
         && (super::commerce::trade_interact(client, point)
-            || super::garrison::interact(client, point)
+            || super::garrison::click(client, point)
             || super::construction::interact(client, point))
     {
         return;
@@ -312,7 +312,7 @@ fn building_attack_at_pointer(client: &mut Client, point: ScreenPoint) -> bool {
 
 /// One message per chunk of at most MAX_FORMATION_MEMBERS units. A single
 /// unit still uses the list message, so the server has one path per order.
-fn send_lists(
+pub(super) fn send_lists(
     client: &mut Client,
     mut ids: Vec<aoe_core::EntityId>,
     message: impl Fn(u64, Vec<aoe_core::EntityId>) -> Message,

@@ -53,6 +53,8 @@ pub struct NativeBrowserBuilding {
     pub population_support: u16,
     pub shoreline: bool,
     pub attacks: bool,
+    /// Loads villagers may bring here, Food/Wood/Gold/Stone order.
+    pub accepts: [bool; 4],
 }
 
 /// What an imported technology is called and drawn with. Its site, age, price
@@ -224,6 +226,7 @@ impl NativeBrowserSeat {
                             population_support: row.population_support,
                             shoreline: row.shoreline,
                             attacks: row.baseline.attack.is_some(),
+                            accepts: row.accepts,
                         },
                     )
                 })

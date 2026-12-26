@@ -18,6 +18,7 @@ pub(super) fn ordered_units(action: &PendingAction) -> Vec<EntityId> {
         | PendingAction::Move { entity_id, .. }
         | PendingAction::Stop { entity_id }
         | PendingAction::Garrison { entity_id, .. }
+        | PendingAction::DropOff { entity_id, .. }
         | PendingAction::Patrol(entity_id, _) => vec![*entity_id],
         _ => Vec::new(),
     }

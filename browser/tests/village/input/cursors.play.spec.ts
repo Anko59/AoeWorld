@@ -1,5 +1,6 @@
 import { expect } from "@playwright/test";
 import { test } from "../../../server.js";
+import { dropOffSelectionOrder } from "../../wire/handshake.js";
 import { building, inputFixture, screen, selectWorker } from "./fixture.js";
 
 test.use({ video: "on" });
@@ -71,4 +72,28 @@ test("Garrison mode names a friendly shelter and rejects open ground", async ({
   await expect(scene).toHaveAttribute("data-command-cursor", "garrison");
   await page.mouse.click(shelter.x, shelter.y);
   await expect.poll(() => commands.at(-1)?.at(-1)).toBe(20);
+});
+
+test("a right click on the Town Center unloads and never garrisons", async ({
+  page,
+}) => {
+  const commands = await inputFixture(
+    page,
+    "webgl2",
+    [building(20, 0, 8188, 8191, 4)],
+    true,
+    0,
+    undefined,
+    { carried: true },
+  );
+  await selectWorker(page);
+  const scene = page.locator("#scene");
+  const center = screen(8190, 8193);
+  await page.mouse.move(center.x, center.y);
+  await expect(scene).toHaveAttribute("data-command-cursor", "drop-off");
+  await expect(scene).toHaveAttribute("data-unload-kind", "wood");
+  await page.mouse.click(center.x, center.y, { button: "right" });
+  await expect.poll(() => commands.at(-1)?.[0]).toBe(dropOffSelectionOrder);
+  // One villager, number 2, to building 20.
+  expect(commands.at(-1)?.slice(-3)).toEqual([1, 2, 20]);
 });
