@@ -76,22 +76,33 @@ function initMenu() {
 
 /** The admin panel's displays over the map, loaded when they are first asked for. */
 function initStatistics(button, fly) {
-  let panel = null, root = null;
+  let panel = null, over = null;
   offerPanel(button);
   const show = async shown => {
     if (shown && !panel) {
-      root = document.createElement('section');
-      root.id = 'admin-over-map';
-      document.getElementById('playground').append(root);
+      document.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="/admin/style.css">');
+      over = document.createElement('section');
+      over.id = 'admin-over-map';
+      over.setAttribute('aria-label', 'Statistics');
+      over.innerHTML = '<div></div><button type="button">Back to the map</button>';
+      const root = over.firstChild;
+      over.lastChild.addEventListener('click', () => show(false));
+      // The keys belong to the panel while it covers the map.
+      over.addEventListener('keydown', event => {
+        event.stopPropagation();
+        if (event.key === 'Escape') show(false);
+      });
+      root.addEventListener('admin-back', () => location.assign('/?play=1'));
       root.addEventListener('admin-fly', event => { show(false); fly(event.detail.x, event.detail.y); });
+      document.getElementById('playground').append(over);
       const { mount } = await import('/admin/panel.js');
       panel = mount(root);
     }
-    root.hidden = !shown;
-    if (shown) panel.show(); else panel.hide();
+    over.hidden = !shown;
     attribute(button, 'aria-pressed', String(shown));
+    if (shown) { panel.show(); over.lastChild.focus(); } else { panel?.hide(); button.focus(); }
   };
-  button.addEventListener('click', () => show(button.getAttribute('aria-pressed') !== 'true'));
+  button.addEventListener('click', () => show(true));
 }
 
 export function initSpectator() {
