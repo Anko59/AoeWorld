@@ -248,8 +248,9 @@ test("the AI tournament page shows strength against thinking time and the best o
     /^Heavy, up to 25 ms: .* 9, 1,569 ± 57 at 197 µs; 199 realms/,
   ]);
 
-  // Before the league has levels, the page tells what is both strong and cheap.
-  results.best_of_level = [];
+  // Without levels, also in a file from before they existed, the page tells
+  // what is both strong and cheap.
+  Reflect.deleteProperty(results, "best_of_level");
   await page.reload();
   await expect(page.locator("#view")).toContainText("Strong or cheap");
   await expect(page.locator("line.spread")).toHaveCount(0);
