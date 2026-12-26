@@ -205,3 +205,78 @@ fn a_ship_sails_round_a_bay_and_never_into_it() {
     assert_eq!(world.unit(boat).unwrap().position.tile_floor(), east);
     assert!(world.route_metrics.ship_courses > 0);
 }
+
+/// Land west of x = 20, open sea everywhere else.
+fn west_shore(x: u16, _: u16) -> bool {
+    x >= 20
+}
+
+#[test]
+fn a_loaded_transport_sails_to_a_far_shore_and_lands_its_passenger() {
+    let mut world = water_world(west_shore);
+    let open =
+        |world: &GameWorld, kind, tile| world.unit_tile_passable(kind, tile, &|| false).unwrap();
+    let land = (20..60)
+        .flat_map(|y| (0..40).map(move |x| TileCoord::new(x, y)))
+        .find(|&t| {
+            open(&world, UnitKind::Villager, t)
+                && !open(&world, UnitKind::TransportShip, t)
+                && open(
+                    &world,
+                    UnitKind::TransportShip,
+                    TileCoord::new(t.x + 1, t.y),
+                )
+        })
+        .expect("a dry bank beside the sea");
+    let far = TileCoord::new(land.x + 200, land.y + 100);
+    assert_wet(&world, &[far]);
+    let boat = ship(&mut world, UnitKind::TransportShip, far, 0);
+    let passenger = world.spawn_villager(PlayerId(0), at(land)).unwrap();
+    assert!(world.restore_embarked(passenger, boat));
+    assert_eq!(world.issue_unload(PlayerId(0), boat, land), Ok(()));
+    for _ in 0..900 * world.config().tick_hz {
+        world.advance();
+        if world.transport_cargo(boat).is_empty() {
+            break;
+        }
+    }
+    assert!(world.transport_cargo(boat).is_empty());
+    assert!(!world.embarked(passenger));
+}
+
+#[test]
+fn a_transport_lands_its_men_beside_an_idle_ship_in_the_berth() {
+    let mut world = water_world(west_shore);
+    let open =
+        |world: &GameWorld, kind, tile| world.unit_tile_passable(kind, tile, &|| false).unwrap();
+    let land = (20..60)
+        .flat_map(|y| (0..40).map(move |x| TileCoord::new(x, y)))
+        .find(|&t| {
+            open(&world, UnitKind::Villager, t)
+                && (-1..=1).all(|dy| {
+                    open(
+                        &world,
+                        UnitKind::TransportShip,
+                        TileCoord::new(t.x + 1, t.y + dy),
+                    )
+                })
+        })
+        .expect("a dry bank with three berths");
+    let berth = TileCoord::new(land.x + 1, land.y);
+    let far = TileCoord::new(land.x + 12, land.y);
+    assert_wet(&world, &[berth, far]);
+    let idle = ship(&mut world, UnitKind::TransportShip, berth, 0);
+    let boat = ship(&mut world, UnitKind::TransportShip, far, 0);
+    let passenger = world.spawn_villager(PlayerId(0), at(land)).unwrap();
+    assert!(world.restore_embarked(passenger, boat));
+    world.issue_unload(PlayerId(0), boat, land).unwrap();
+    for _ in 0..3_000 {
+        world.advance();
+        if world.transport_cargo(boat).is_empty() {
+            break;
+        }
+    }
+    assert!(world.unit(idle).unwrap().hp > 0);
+    assert!(world.transport_cargo(boat).is_empty(), "still aboard");
+    assert!(!world.embarked(passenger));
+}

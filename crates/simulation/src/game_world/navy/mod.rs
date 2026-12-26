@@ -100,12 +100,17 @@ impl GameWorld {
             let (land, water) = self
                 .boarding_shore(passengers[0].2.tile_floor(), bank)
                 .ok_or(EconomyError::InvalidTarget)?;
+            // First: the soldiers of a ferry it releases were not called by the player.
             self.navy_player_override(transport);
+            let passengers = self
+                .with_waiting_passengers(transport, player, &canonical, land)
+                .into_iter()
+                .collect();
             self.queue_transport_journey(
                 transport,
                 Journey {
                     player,
-                    passengers: canonical.into_iter().collect(),
+                    passengers,
                     land,
                     water,
                     unloading: false,
@@ -215,7 +220,8 @@ impl GameWorld {
         transport: EntityId,
         cause: super::match_statistics::Death,
     ) {
-        self.cancel_transport_journey(transport);
+        // Every death comes here: a soldier's ends no journey, the others still board.
+        self.economy.transport_journeys.remove(&transport);
         let ids = self.economy.cargo.remove(&transport).unwrap_or_default();
         for id in ids {
             // Keep dead passengers hidden until their normal corpse removal.

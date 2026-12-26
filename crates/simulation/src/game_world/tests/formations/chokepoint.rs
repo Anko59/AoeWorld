@@ -2,6 +2,8 @@
 use super::*;
 use aoe_core::Formation;
 
+mod after_the_pass;
+
 fn forest_pass_army() -> (GameWorld, Vec<EntityId>) {
     let mut w = wide_world();
     w.set_fog_disabled(true);

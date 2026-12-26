@@ -1,6 +1,7 @@
 //! Shore rendezvous retain ordinary unit movement and its deterministic budgets.
 use super::*;
 use crate::{GameWorldError, Terrain};
+use aoe_core::TileRect;
 use std::{
     cmp::Reverse,
     collections::{BTreeMap, BinaryHeap},
@@ -19,28 +20,33 @@ pub(crate) struct Journey {
     pub unloading: bool,
 }
 
-impl GameWorld {
-    /// A shortest combined land/water approach, with one boarding transition.
-    /// The 4,096-record cap bounds discovery; actual actors use ordinary routes.
-    pub(super) fn boarding_shore(&self, land: TileCoord, ship: TileCoord) -> Option<Shore> {
-        self.find_transport_shore(land, ship, true)
-    }
+/// The shortest way over open tiles: 10 a straight step, 14 a diagonal one.
+fn tile_cost(from: TileCoord, to: TileCoord) -> u32 {
+    let dx = from.x.abs_diff(to.x);
+    let dy = from.y.abs_diff(to.y);
+    10 * dx.max(dy) + 4 * dx.min(dy)
+}
 
+impl GameWorld {
     fn dry_shore(&self, tile: TileCoord) -> bool {
         matches!(&self.terrain, Terrain::Map { generator, .. }
             if generator.tile_at(tile).is_some_and(|t| t.water == aoe_map::WaterKind::None && t.passable))
     }
 
-    fn find_transport_shore(&self, land: TileCoord, ship: TileCoord, walk: bool) -> Option<Shore> {
-        let distance = |at: TileCoord| {
-            let dx = at.x.abs_diff(ship.x);
-            let dy = at.y.abs_diff(ship.y);
-            10 * dx.max(dy) + 4 * dx.min(dy)
-        };
+    /// A shortest combined land/water approach, with one boarding transition.
+    /// The 4,096-record cap bounds discovery; actual actors use ordinary routes. Of equal ways
+    /// the furthest along goes first, so open water costs a line of records and not an area.
+    pub(super) fn boarding_shore(&self, land: TileCoord, ship: TileCoord) -> Option<Shore> {
         let mut records: BTreeMap<SearchNode, ShoreRecord> =
             BTreeMap::from([((land, false), (0, None))]);
-        let mut open = BinaryHeap::from([Reverse((distance(land), 0_u32, land.y, land.x, false))]);
-        while let Some(Reverse((_, cost, y, x, naval))) = open.pop() {
+        let mut open = BinaryHeap::from([Reverse((
+            tile_cost(land, ship),
+            Reverse(0_u32),
+            land.y,
+            land.x,
+            false,
+        ))]);
+        while let Some(Reverse((_, Reverse(cost), y, x, naval))) = open.pop() {
             let at = TileCoord::new(x, y);
             let &(known, shore) = records.get(&(at, naval))?;
             if cost != known {
@@ -62,7 +68,7 @@ impl GameWorld {
                 let next = TileCoord::new(x + dx, y + dy);
                 let next_cost = cost + if dx == 0 || dy == 0 { 10 } else { 14 };
                 let land_step =
-                    !naval && walk && self.unit_step_clear(UnitKind::Villager, at, next).ok()?;
+                    !naval && self.unit_step_clear(UnitKind::Villager, at, next).ok()?;
                 let boat_step = if naval {
                     self.unit_step_clear(UnitKind::TransportShip, at, next)
                         .ok()?
@@ -89,8 +95,8 @@ impl GameWorld {
                     };
                     records.insert(key, (next_cost, next_shore));
                     open.push(Reverse((
-                        next_cost + distance(next),
-                        next_cost,
+                        next_cost + tile_cost(next, ship),
+                        Reverse(next_cost),
                         next.y,
                         next.x,
                         domain,
@@ -101,6 +107,9 @@ impl GameWorld {
         None
     }
 
+    /// The water beside `land` where a ship coming from `ship` lands its people: the nearest
+    /// one no other ship rests on, for ships at rest never make room. The way there is an
+    /// ordinary route, so the shore may be as far away as the sea reaches.
     pub(super) fn unloading_shore(&self, land: TileCoord, ship: TileCoord) -> Option<TileCoord> {
         if !self.dry_shore(land)
             || !self
@@ -112,8 +121,64 @@ impl GameWorld {
         if adjacent(land, ship) {
             return Some(ship);
         }
-        self.find_transport_shore(land, ship, false)
-            .map(|(_, water)| water)
+        let mut resting = Vec::new();
+        let near = TileRect::from_xywh(land.x - 2, land.y - 2, 5, 5)
+            .clamp(self.config.width_tiles, self.config.height_tiles);
+        self.visit_units_in_rect(near, |unit| {
+            let tile = unit.position.tile_floor();
+            if unit.kind.is_naval() && unit.hp > 0 && !unit.moving && tile != ship {
+                resting.push(tile);
+            }
+        });
+        (-1..=1)
+            .flat_map(|dy| (-1..=1).map(move |dx| TileCoord::new(land.x + dx, land.y + dy)))
+            .filter(|&berth| {
+                self.unit_tile_passable(UnitKind::TransportShip, berth, &|| false)
+                    .unwrap_or(false)
+                    && !self.naval_route_disconnected(ship, berth)
+            })
+            .min_by_key(|&berth| {
+                let way = tile_cost(land, berth) + tile_cost(berth, ship);
+                (resting.contains(&berth), way, berth.y, berth.x)
+            })
+    }
+
+    fn may_board(&self, player: PlayerId, id: EntityId) -> bool {
+        self.unit(id)
+            .is_some_and(|u| u.hp > 0 && u.player == player)
+            && !self.embarked(id)
+    }
+
+    /// Those already on their way to the ship who can walk to `land` too, together with `called`;
+    /// `called` alone when the ship has no room for both.
+    pub(super) fn with_waiting_passengers(
+        &self,
+        ship: EntityId,
+        player: PlayerId,
+        called: &BTreeSet<EntityId>,
+        land: TileCoord,
+    ) -> BTreeSet<EntityId> {
+        let walks = |id| {
+            self.unit(id).is_some_and(|u| {
+                aoe_map::LandBucket::for_radius(u.kind.collision_radius()).is_none_or(|bucket| {
+                    self.land_reachable(player, bucket, u.position.tile_floor(), land) == Ok(true)
+                })
+            })
+        };
+        let mut all = called.clone();
+        if let Some(job) = self.economy.transport_journeys.get(&ship)
+            && !job.unloading
+        {
+            all.extend(
+                job.passengers
+                    .iter()
+                    .filter(|&&id| self.may_board(player, id) && walks(id)),
+            );
+        }
+        if all.len() > self.transport_open_seats(ship) {
+            return called.clone();
+        }
+        all
     }
 
     pub(crate) fn cancel_transport_journey(&mut self, id: EntityId) {
@@ -147,12 +212,9 @@ impl GameWorld {
             let Ok(water) = self.validate_transport(job.player, ship) else {
                 continue;
             };
-            let alive = job.passengers.iter().all(|id| {
-                self.unit(*id)
-                    .is_some_and(|u| u.hp > 0 && u.player == job.player)
-                    && !self.embarked(*id)
-            });
-            if !job.unloading && !alive {
+            // Who died or changed sides on the way is not waited for; the others still board.
+            job.passengers.retain(|&id| self.may_board(job.player, id));
+            if !job.unloading && job.passengers.is_empty() {
                 continue;
             }
             // Board arrivals as they reach the bank. Physical avoidance keeps
@@ -177,13 +239,16 @@ impl GameWorld {
                     }
                 }
             }
-            if water == job.water
-                && (job.unloading
-                    || job.passengers.iter().all(|id| {
+            let there = if job.unloading {
+                adjacent(water, job.land)
+            } else {
+                water == job.water
+                    && job.passengers.iter().all(|id| {
                         self.unit(*id)
                             .is_some_and(|u| adjacent(u.position.tile_floor(), water))
-                    }))
-            {
+                    })
+            };
+            if there {
                 let cargo = self.transport_cargo(ship).to_vec();
                 let result = if job.unloading {
                     self.issue_unload(job.player, ship, job.land)
@@ -196,6 +261,13 @@ impl GameWorld {
                     changed.extend(cargo);
                 }
                 continue;
+            }
+            // Another ship came to rest in the berth first: look for a free one.
+            if job.unloading
+                && self.unit(ship).is_some_and(|u| !u.moving && !u.planning)
+                && let Some(berth) = self.unloading_shore(job.land, water)
+            {
+                job.water = berth;
             }
             let mut failed = false;
             for (id, target) in std::iter::once((ship, job.water)).chain(
