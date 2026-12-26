@@ -3,6 +3,10 @@
 use super::*;
 use aoe_core::TileRect;
 
+#[cfg(test)]
+#[path = "tests/crew.rs"]
+mod tests;
+
 pub(super) struct Crew {
     workers: Vec<(bool, TileCoord, EntityId)>,
     /// Ground around sites that none of them could reach.
@@ -112,7 +116,19 @@ impl Crew {
         .into_iter()
         .filter_map(|(x, y)| world.land_ground(bucket, TileCoord::new(x, y)))
         .collect();
-        if !around.is_empty() && around.is_subset(&self.cut_off) {
+        // Corners provide a cheap miss, not proof about an entire side.
+        // Match foundation_reach's complete ring before rejecting a site.
+        if !around.is_empty()
+            && around.is_subset(&self.cut_off)
+            && crate::game_world::economy::placement::perimeter(area)
+                .into_iter()
+                .filter(|&tile| world.tile_passable(tile))
+                .all(|tile| {
+                    world
+                        .land_ground(bucket, tile)
+                        .is_some_and(|ground| self.cut_off.contains(&ground))
+                })
+        {
             return None;
         }
         // In open terrain the first candidate suffices. Group by land

@@ -150,23 +150,60 @@ impl GameWorld {
         }
     }
 
+    /// The price of `kind`, also while the realm cannot pay it.
+    fn site_price(&self, player: PlayerId, kind: BuildingKind) -> Result<Stockpile, GovernorStop> {
+        match self.check_buildable(player, kind, 1) {
+            Ok(cost) => Ok(cost),
+            Err(EconomyError::InsufficientFood | EconomyError::InsufficientResources) => {
+                Ok(self.building_cost(player, kind))
+            }
+            Err(_) => Err(GovernorStop::Locked),
+        }
+    }
+
+    /// Whether a Vassal can be paid beside the town the province still lacks. The town comes
+    /// first: it may only wait a moment for a free villager.
+    pub(super) fn vassal_beside_town(&self, player: PlayerId) -> Result<(), GovernorStop> {
+        let mut cost = self.appointment(player, UnitKind::Vassal)?;
+        if let Ok(town) = self.town_price(player) {
+            // Only what a Vassal costs too is kept for the town.
+            let both = |vassal: u32, town: u32| match vassal {
+                0 => 0,
+                _ => vassal.saturating_add(town),
+            };
+            cost = Stockpile {
+                food: both(cost.food, town.food),
+                wood: both(cost.wood, town.wood),
+                gold: both(cost.gold, town.gold),
+                stone: both(cost.stone, town.stone),
+            };
+        }
+        lacks(self.governor_funds(player), cost)
+            .map_or(Ok(()), |kind| Err(GovernorStop::Kept(kind)))
+    }
+
+    /// A Town Center and its Steward.
+    fn town_price(&self, player: PlayerId) -> Result<Stockpile, GovernorStop> {
+        let cost = self.site_price(player, BuildingKind::TownCenter)?;
+        let steward = self.appointment(player, UnitKind::Steward)?;
+        Ok(Stockpile {
+            food: cost.food.saturating_add(steward.food),
+            wood: cost.wood.saturating_add(steward.wood),
+            gold: cost.gold.saturating_add(steward.gold),
+            stone: cost.stone.saturating_add(steward.stone),
+        })
+    }
+
     pub(super) fn can_found(
         &self,
         player: PlayerId,
         kind: BuildingKind,
     ) -> Result<(), GovernorStop> {
-        let mut cost = self
-            .check_buildable(player, kind, 1)
-            .map_err(|_| GovernorStop::Locked)?;
-        if kind == BuildingKind::TownCenter {
-            let steward = self.appointment(player, UnitKind::Steward)?;
-            cost = Stockpile {
-                food: cost.food.saturating_add(steward.food),
-                wood: cost.wood.saturating_add(steward.wood),
-                gold: cost.gold.saturating_add(steward.gold),
-                stone: cost.stone.saturating_add(steward.stone),
-            };
-        }
+        let cost = if kind == BuildingKind::TownCenter {
+            self.town_price(player)?
+        } else {
+            self.site_price(player, kind)?
+        };
         self.purse_stop(player, cost)
     }
 
@@ -199,7 +236,7 @@ impl GameWorld {
         kind: BuildingKind,
         error: EconomyError,
     ) -> (GovernorWork, GovernorStop) {
-        let cost = self.check_buildable(player, kind, 1);
+        let cost = self.site_price(player, kind);
         let stop = match (error, cost) {
             (_, Err(_)) => GovernorStop::Locked,
             (EconomyError::InsufficientFood | EconomyError::InsufficientResources, Ok(cost)) => {

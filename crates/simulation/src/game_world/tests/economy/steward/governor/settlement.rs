@@ -163,6 +163,8 @@ fn unpaid_soldiers_keep_their_gold_before_an_automatic_appointment() {
 fn one_town_settles_a_large_province_in_sequence() {
     let (mut w, first) = large_province();
     w.set_tick_hz(5);
+    // No tree grows here, and eight domains lay their farms from this stock.
+    w.economy.players.get_mut(&P0).unwrap().stockpile.wood = 1_000_000;
     for x in [110, 330] {
         for y in [110, 330] {
             fixture::survey(&mut w, P0, TileCoord::new(x, y), 175);
@@ -193,9 +195,14 @@ fn one_town_settles_a_large_province_in_sequence() {
             return;
         }
     }
+    let stock = w.player_economy(P0).unwrap().stockpile;
+    let unfinished = w
+        .player_buildings_of(P0, BuildingKind::TownCenter)
+        .find(|t| !t.is_complete());
     panic!(
-        "settlement stalled after {previous} towns: {:?}",
-        w.governor_card(id)
+        "{previous} towns, waits {:?}, {stock:?}, unfinished {:?}",
+        w.governor_card(id).unwrap().stops,
+        unfinished.map(|t| t.footprint.min)
     );
 }
 
@@ -255,7 +262,7 @@ fn the_next_vassal_leaves_the_new_towns_steward_money_alone() {
         true,
     )
     .unwrap();
-    governor_at(&mut w, town);
+    let governor = governor_at(&mut w, town);
     let at = WorldPosition::from_tile_center(TileCoord::new(84, 88)).unwrap();
     w.spawn_villager(P0, at).unwrap();
     let steward = w
@@ -270,13 +277,27 @@ fn the_next_vassal_leaves_the_new_towns_steward_money_alone() {
         .gold;
     let site = w.building_cost(P0, BuildingKind::TownCenter).gold;
     w.economy.players.get_mut(&P0).unwrap().stockpile.gold = site + steward;
-    let hz = tick_hz(&w);
-    advance(&mut w, 10 * hz);
-    assert_eq!(w.governor_centres_funded(), 1);
     let queued = |w: &GameWorld| {
         w.player_buildings_of(P0, BuildingKind::Castle)
             .any(|b| b.queued_units().any(|u| u == UnitKind::Vassal))
     };
+    let hz = tick_hz(&w);
+    // His Steward has every villager at a site now and then: the town may wait
+    // for a free one, and the Vassal is not bought from its money meanwhile.
+    for _ in 0..12 {
+        advance(&mut w, 5 * hz);
+        assert!(!queued(&w), "the town's money went to a Vassal");
+        if w.governor_centres_funded() > 0 {
+            break;
+        }
+    }
+    assert_eq!(
+        w.governor_centres_funded(),
+        1,
+        "waits {:?}, {:?}",
+        w.governor_card(governor).unwrap().stops,
+        w.player_economy(P0).unwrap().stockpile
+    );
     assert!(!queued(&w));
     assert!(w.player_economy(P0).unwrap().stockpile.gold >= steward);
     w.economy.players.get_mut(&P0).unwrap().stockpile.gold += vassal;

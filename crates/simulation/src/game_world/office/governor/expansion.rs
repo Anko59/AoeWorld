@@ -105,12 +105,18 @@ impl GameWorld {
             }
         }
         plan.report.needs = staff.saturating_sub(plan.report.working as usize) as u32;
+        // A town that lacks only money or a free villager comes before a Vassal.
+        let mut waiting = false;
         if let Some(town) = sites.towns.iter().find(|t| !t.complete) {
             self.resume_provincial_work(office.player, sites, town.id, plan);
         } else if missing > 0 {
             let site = self
                 .can_found(office.player, BuildingKind::TownCenter)
                 .and_then(|()| self.town_site(office, province, sites, None, &mut plan.work));
+            waiting = matches!(
+                site,
+                Err(GovernorStop::NoBuilder | GovernorStop::Short(_) | GovernorStop::Kept(_))
+            );
             plan.attempt(GovernorWork::TownCenter, site);
         }
         // A pair of districts supports a Vassal. Fill the Castle furthest
@@ -136,9 +142,12 @@ impl GameWorld {
                 match self.loose_vassal(office.player, castle.id, &mut plan.work) {
                     Some((_, true)) => {}
                     Some((vassal, false)) => plan.actions.push(Action::Garrison(vassal, castle.id)),
-                    None => plan
-                        .actions
-                        .push(Action::Train(castle.id, UnitKind::Vassal, false)),
+                    None => match self.vassal_beside_town(office.player) {
+                        Err(stop) if waiting => plan.stop(GovernorWork::Vassal, stop),
+                        _ => plan
+                            .actions
+                            .push(Action::Train(castle.id, UnitKind::Vassal, false)),
+                    },
                 }
             } else if sites.castles.iter().any(|c| !c.reserved) {
                 plan.stop(GovernorWork::Vassal, GovernorStop::QueueFull);
