@@ -7,7 +7,11 @@ use crate::{
 use std::collections::BTreeMap;
 
 fn high_country() -> MapChunkGenerator {
-    let mut terrain = relief(1, 28, |x, y| 5_700 + (x - y).abs() * 12);
+    range_at(5_700)
+}
+
+fn range_at(meters: i32) -> MapChunkGenerator {
+    let mut terrain = relief(1, 28, |x, y| meters + (x - y).abs() * 12);
     terrain.width_tiles = 192;
     Arc::make_mut(terrain.elevation.as_mut().unwrap()).compression = Ratio::new(1_000, 1).unwrap();
     terrain
@@ -15,10 +19,11 @@ fn high_country() -> MapChunkGenerator {
 
 #[test]
 fn crests_and_cliff_faces_leave_the_same_routes_and_town_sites() {
-    // At this altitude, both latitudes have snow everywhere. The region
-    // gives the exact same source, rock rolls and forest reservations.
-    let region = high_country().with_latitude(0, 0);
-    let world = high_country().with_world_latitudes();
+    // So high, even level ground at the equator has snow, and only steep faces
+    // of the world map show rock. The region has the exact same source, rock
+    // rolls and forest reservations, and no ridges.
+    let region = range_at(8_700).with_latitude(0, 0);
+    let world = range_at(8_700).with_world_latitudes();
     let mut edges = BTreeMap::new();
     let mut levels = std::collections::BTreeSet::new();
     let (mut cliffs, mut ramps, mut blocked) = (0, 0, 0);
@@ -45,10 +50,10 @@ fn crests_and_cliff_faces_leave_the_same_routes_and_town_sites() {
             assert_eq!(plain.resources, scene.resources);
             for (original, tile) in plain.tiles.iter().zip(&scene.tiles) {
                 let (before, after) = (original.terrain, tile.terrain);
-                assert_eq!(before.game_height_level, 5);
+                assert_eq!(before.game_height_level, 8);
                 assert_eq!(before.surface.kind, SurfaceKind::Plateau);
                 assert_eq!(before.game_height_level, after.game_height_level);
-                // Only a mountain on its summit blocks more than the region does.
+                // Mountains, and the rocks of bare faces, block more than the region.
                 blocked += i32::from(before.passable && !after.passable);
                 // Only the loose rocks a mountain gathered are gone.
                 let at = tile.tile;
@@ -69,10 +74,10 @@ fn crests_and_cliff_faces_leave_the_same_routes_and_town_sites() {
                 assert!(
                     corners
                         .iter()
-                        .all(|&h| h <= request.maximum_surface_level(5))
+                        .all(|&h| h <= request.maximum_surface_level(8))
                 );
                 if after.surface.is_cliff() {
-                    assert!(!before.passable);
+                    assert!(!after.passable);
                     assert_eq!(after.surface.kind, SurfaceKind::CliffLedge);
                     cliffs += 1;
                     continue;
@@ -90,7 +95,10 @@ fn crests_and_cliff_faces_leave_the_same_routes_and_town_sites() {
     assert!(levels.len() >= 6 && ramps > 2_000, "{levels:?}, {ramps}");
     assert!(cliffs > 10, "{cliffs}");
     assert!(blocked > 0, "no mountain in nine chunks");
-    assert!(blocked * 8 < 9 * 32 * 32, "{blocked} tiles under mountains");
+    assert!(
+        blocked * 8 < 9 * 32 * 32,
+        "{blocked} tiles more are blocked"
+    );
     // Mountains stand in the way of some routes. None is cut off, and all
     // together cost at most a hundredth more than without them.
     let ends = |x: i32| {

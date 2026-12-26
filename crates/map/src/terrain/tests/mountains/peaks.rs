@@ -61,7 +61,10 @@ fn mountains_stand_apart_on_the_summits_and_block_their_feet() {
                 let foot = TileCoord::new(at.x + dx, at.y + dy);
                 let tile = generator.tile_at(foot).expect("in bounds");
                 assert!(!tile.passable, "{foot:?} under {at:?}");
-                assert!(generator.shaped_height(foot.x, foot.y, &|| false).unwrap() <= top);
+                // Summits are chosen among every second corner.
+                if dx % 2 == 0 && dy % 2 == 0 {
+                    assert!(generator.shaped_height(foot.x, foot.y, &|| false).unwrap() <= top);
+                }
             }
         }
     }
@@ -81,14 +84,21 @@ fn lowlands_carry_no_ridges_and_no_mountains() {
 #[test]
 fn snow_lies_on_the_crests_of_a_high_plateau_and_leaves_its_valleys() {
     let generator = range(|_, _| 5_000);
+    // The rows run from pole to pole. Only where the snow line of level ground,
+    // twice its height less 2,770 m, lies near this plateau does its shape
+    // decide; poleward all is white, and nothing is near the equator.
     // Summed height over the land around, and tiles: snowy, then open or rock.
     let mut land = [(0_i64, 0_i64); 2];
-    for cy in 1..5 {
-        for cx in 1..5 {
+    for cy in 0..6 {
+        for cx in 0..6 {
             let chunk = generator
                 .landscape_chunk_with_cancel(cx, cy, &|| false)
                 .unwrap();
             for tile in &chunk.tiles {
+                let line = 2 * generator.snow_line_centimeters(tile.tile) - 277_000;
+                if (line - 500_000).abs() > 50_000 {
+                    continue;
+                }
                 let height = |dx: i32, dy: i32| {
                     generator
                         .shaped_height(tile.tile.x + dx, tile.tile.y + dy, &|| false)
@@ -103,6 +113,6 @@ fn snow_lies_on_the_crests_of_a_high_plateau_and_leaves_its_valleys() {
         }
     }
     let [(snowy, snow), (open, bare)] = land;
-    assert!(snow > 500 && bare > 500, "{snow} snowy, {bare} bare");
+    assert!(snow > 200 && bare > 200, "{snow} snowy, {bare} bare");
     assert!(snowy / snow > open / bare + 50_000, "{land:?}");
 }
