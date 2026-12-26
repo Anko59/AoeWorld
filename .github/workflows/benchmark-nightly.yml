@@ -224,7 +224,7 @@ jobs:
             .cache/benchmark/map
           key: benchmark-stages-
           restore-keys: benchmark-stages-
-      - run: make benchmark-stages BENCHMARK_STAGES_ARGS="--from .cache/benchmark/stages/middle.json --package-directory .cache/benchmark/map --out .cache/film-trial --budget-minutes 50 --moments 3000"
+      - run: make benchmark-stages BENCHMARK_STAGES_ARGS="--from .cache/benchmark/stages/middle.json --package-directory .cache/benchmark/map --out .cache/film-trial --budget-minutes 12 --moments 3000"
       - run: make night-game-film-build
       - run: make night-disk
       - run: make night-game-film NIGHT_STAGES="$PWD/.cache/film-trial"

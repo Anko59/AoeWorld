@@ -136,7 +136,7 @@ function sentence(text, alpha) {
   pen.textAlign = "center";
   pen.textBaseline = "middle";
   const wide = Math.min(W - 80, pen.measureText(text).width + 56);
-  const y = H * 0.7; // above the panel at the bottom
+  const y = H * 0.8;
   pen.beginPath();
   pen.roundRect((W - wide) / 2, y - 32, wide, 64, 10);
   pen.fillStyle = "rgba(16, 13, 9, 0.84)";

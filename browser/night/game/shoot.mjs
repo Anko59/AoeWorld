@@ -1,7 +1,7 @@
-/* global console, document, fetch, performance, setInterval, clearInterval, clearTimeout, setTimeout, window */
+/* global console, document, fetch, performance, setInterval, clearInterval, clearTimeout, setTimeout, URL, window */
 // Films the kept moments of the night in the real client, with its interface (docs/scale/nightly-film.md):
 //   node night/game/shoot.mjs <folder of the stages> <folder of the map packages> <out> [start of the job]
-// The way of the tournament's films: the whole map, pictures each three times as near, then the ground.
+// The way of the tournament's films: the whole map, pictures each twice as near, then the ground.
 // Every moment has a server of its own. The log is public: it says counts and times, never a name or a path.
 import { chromium } from "@playwright/test";
 import { Buffer } from "node:buffer";
@@ -10,6 +10,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { gameAssets } from "../../tests/game-assets.ts";
 import { read } from "../story.js";
 import { best, FEW, forest, inView, men, seconds, steady } from "./fights.js";
 import { LEAST, next, plan, said } from "./plan.js";
@@ -21,27 +22,28 @@ const root = path.join(
 );
 const PORT = 8_391;
 const HOST = `http://127.0.0.1:${PORT}`;
-const [W, H] = [1280, 720]; // as large as the film: a runner draws every pixel in software
+const [W, H] = [1600, 900];
 /// The zoom on the ground, and the part of the real speed the game runs at there: a runner draws in
 /// software, so it films in slow motion and the cut plays it at the game's own speed.
 const GROUND = 0.75;
-const SLOW = 0.25;
+const SLOW = 0.1;
 /// Seconds of the game filmed of one moment.
 const SECONDS = 8;
 /// Seconds of the game in which the best of a battle is looked for, and the steps.
-const LOOK = 60;
+const LOOK = 120;
 const STEP = 5;
 /// Minutes after the start of the job when no scene begins any more, and when the one being filmed is
 /// given up: GitHub ends the job after 350, and the cut and the upload come after this.
 const [LAST_START, STOP] = [200, 260];
-/// How much wider each picture of the way down is than the next one.
-const WIDER = 3;
 /// Tiles round the middle of a battle in which its fights are.
 const REACH = 72;
+const STOPPED = "the page stopped";
 const HIDE =
   "#playground > :not(canvas), body > :not(#playground) { visibility: hidden !important }";
 /// The moment stands still while the map is taken; the film goes on, so nothing says "paused".
 const NO_PAUSE = "#game-paused { visibility: hidden !important }";
+/// The table of the realms covers the middle of the picture, where the fight is.
+const NO_TABLE = "#spectator { visibility: hidden !important }";
 const NO_CLOCK =
   '#game-clock, #spectator [data-part="time"] { visibility: hidden !important }';
 const began = Date.now();
@@ -120,7 +122,7 @@ async function battle(scene, trees) {
   for (let step = 0; ; step++) {
     const one = best(now.fights, scene.realms, scene, REACH, trees);
     if (one && !(found?.worth >= one.worth)) found = { ...one, tick: now.tick };
-    if (found?.worth >= 80 * (1 - step / 11) || step * STEP >= LOOK) break;
+    if (found?.worth >= 80 * (1 - step / 22) || step * STEP >= LOOK) break;
     now = await reach(from + (step + 1) * STEP * now.tick_hz);
   }
   if (!found) throw new Error("nobody fights any more");
@@ -158,10 +160,43 @@ async function serve(folder, pack) {
   throw new Error("the server did not start");
 }
 
+/// Why a page never got ready: its state, what it wrote and asked for in vain, and a small picture. Once
+/// a night. The log is public: with the original art it gets neither the picture nor any words.
+let told = false;
+async function tell(page, heard, open) {
+  if (told) return;
+  told = true;
+  const state = await page
+    .evaluate(() => {
+      const seen = document.querySelector("#scene").dataset;
+      const { connected, viewPainted, chunksPending, chunksFailed } = seen;
+      const { frame, lod } = seen;
+      const stop = document.querySelector("#game-error").dataset.clientStop;
+      const all = { connected, viewPainted, chunksPending, chunksFailed };
+      return { ...all, frame, lod, stop };
+    })
+    .catch(() => "the page does not answer");
+  say(`the page is not ready: ${JSON.stringify(state)}`);
+  say(`it said ${heard.size} things`);
+  if (!open) return;
+  for (const line of [...heard].slice(0, 20)) say(line);
+  const small = await page
+    .screenshot({ type: "jpeg", quality: 40, timeout: 60_000 })
+    .catch(() => null);
+  if (small) console.log(`picture: ${small.toString("base64")}`);
+}
+
 /// A page that looks at one place. Its clock can run slowly, as the game does while it is filmed.
 async function open(browser, { x, y }, zoom) {
   const page = await browser.newPage({ viewport: { width: W, height: H } });
   page.setDefaultTimeout(300_000);
+  const heard = new Set();
+  page.on("pageerror", (error) => heard.add(`error: ${error.message}`));
+  page.on("console", (line) => heard.add(`${line.type()}: ${line.text()}`));
+  page.on("response", (answer) => {
+    if (answer.status() >= 400)
+      heard.add(`${answer.status()} ${new URL(answer.url()).pathname}`);
+  });
   await page.addInitScript(() => {
     const now = performance.now.bind(performance);
     const next = window.requestAnimationFrame.bind(window);
@@ -178,17 +213,29 @@ async function open(browser, { x, y }, zoom) {
       wait(work, ms / rate, ...rest);
     window.requestAnimationFrame = (draw) => next((at) => draw(slowed(at)));
   });
+  // The page does not start without art: a trial gets the made-up one of the browser tests.
+  if (!pack) await gameAssets(page, true);
   await page.goto(
     `${HOST}/?play=1&spectate=1#x=${x}&y=${y}&zoom=${zoom}&renderer=webgl2`,
   );
-  await page.waitForFunction(() => {
+  const ready = () => {
     const seen = document.querySelector("#scene")?.dataset;
+    if (document.querySelector("#game-error")?.dataset.clientStop)
+      return "stopped";
     return (
       seen?.connected === "true" &&
       seen.viewPainted === "true" &&
       !Number(seen.chunksPending)
     );
-  });
+  };
+  try {
+    const seen = await page.waitForFunction(ready);
+    if ((await seen.jsonValue()) === "stopped") throw new Error(STOPPED);
+  } catch (error) {
+    await tell(page, heard, !pack);
+    await page.close();
+    throw error;
+  }
   await sleep(2_500); // the last figures are decoded after the ground
   return page;
 }
@@ -215,6 +262,7 @@ async function look(browser, scene, at, folder) {
 /// Every new picture of the ground while the game runs, with its time.
 async function film(page, folder) {
   const cdp = await page.context().newCDPSession(page);
+  await page.addStyleTag({ content: NO_TABLE });
   const list = [];
   const writes = [];
   cdp.on("Page.screencastFrame", (frame) => {
@@ -268,12 +316,12 @@ async function shoot(browser, scene, folder, pack) {
     const views = [
       { x: middle, y: middle, zoom: whole, name: "whole", interface: "map" },
     ];
-    for (let zoom = GROUND; zoom > whole * 1.5; zoom /= WIDER)
+    for (let zoom = GROUND; zoom > whole * 1.5; zoom /= 2)
       views.splice(1, 0, {
         x: place.x,
         y: place.y,
         zoom,
-        name: `z${zoom.toFixed(4)}`,
+        name: `z${zoom}`,
       });
     for (const view of views) {
       // A page that stopped while it loaded is opened once more.
@@ -322,6 +370,8 @@ say(
   `${moments.length} moments kept, ${pack ? "the game's own" : "made-up"} art`,
 );
 const [made, failed] = [new Map(), new Set()];
+/// The last scene waited in vain for its page: twice in a row is no matter of the scene, and ends it.
+let waited = false;
 let story;
 /// The film of the scenes that are done, in time order, as soon as they are enough: whatever ends the
 /// filming, these can be cut.
@@ -360,14 +410,22 @@ try {
         ...(await shoot(browser, scene, folder, pack)),
         at,
       });
+      waited = false;
       await save();
       say(`scene ${at + 1} (${scene.kind}) is filmed`);
     } catch (error) {
       failed.add(scene.folder);
+      const vain = error.name === "TimeoutError" || error.message === STOPPED;
+      const same = waited && vain;
+      waited = vain;
       // The message could name a file of the art.
       say(
         `scene ${at + 1} (${scene.kind}) is left out: ${error.message.split("\n")[0].replace(/\S*\/\S*/g, "…")}`,
       );
+      if (same) {
+        say("two scenes in a row waited in vain: no more are tried");
+        break;
+      }
     }
   }
 } finally {
