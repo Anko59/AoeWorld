@@ -90,7 +90,7 @@ impl GameWorld {
             let mut position = super::interpolate(*order, order.travelled);
             if !self.local_unit_step_clear(index, unit.position, position) {
                 position = if self.units[index].obstruction.is_some() {
-                    self.avoid_unit_step(index, position)
+                    self.avoid_unplanned(index, position)
                 } else {
                     unit.position
                 };
@@ -118,7 +118,7 @@ impl GameWorld {
         // separated ordinary traffic gets one sidestep per retry. A long
         // block backs off between sidestep rounds and waits in place.
         let position = if self.sidestep_due(index) {
-            self.avoid_with_plan(index, proposed, told.sidestep.as_deref(), true)
+            self.avoid_unit_step(index, proposed, told.sidestep.as_deref(), true)
         } else {
             unit.position
         };
@@ -326,15 +326,15 @@ impl GameWorld {
     /// Fixed-angle right-hand sidesteps, then the other side, then a wait.
     /// No whole movement credit is retained while blocked. Terrain is checked
     /// for every candidate, so avoidance cannot cut a tree/building corner.
-    pub(crate) fn avoid_unit_step(
+    pub(crate) fn avoid_unplanned(
         &mut self,
         index: usize,
         proposed: WorldPosition,
     ) -> WorldPosition {
-        self.avoid_with_plan(index, proposed, None, true)
+        self.avoid_unit_step(index, proposed, None, true)
     }
 
-    pub(super) fn avoid_with_plan(
+    pub(super) fn avoid_unit_step(
         &mut self,
         index: usize,
         proposed: WorldPosition,

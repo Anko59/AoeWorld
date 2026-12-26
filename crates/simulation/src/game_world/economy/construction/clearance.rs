@@ -236,9 +236,9 @@ impl GameWorld {
                 continue;
             };
             // A waiting rank can look idle. Only its carrier owns an order.
+            // Men whose group has arrived walk off like any bystander.
             let index = self.lookup[&unit.id];
-            let stored = &self.units[index];
-            let marching = stored.order.is_some() || stored.formation.is_some();
+            let marching = self.units[index].order.is_some() || self.in_marching_group(unit.id);
             if !marching && unit.task != crate::UnitTask::Moving {
                 self.stop_gathering(unit.id);
                 self.cancel_attack(unit.id);
