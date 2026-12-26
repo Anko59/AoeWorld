@@ -244,9 +244,7 @@ test("a trader's button and card say that it needs a friend", async ({
   });
   expect(words.told).toEqual(["No trade partner", "towns"]);
   expect(words.button).toBe("earns gold only with a friend's Market");
-  expect(words.waits).toContain(
-    "No trade: needs a route to a friend's Market",
-  );
+  expect(words.waits).toContain("No trade: needs a route to a friend's Market");
   expect(words.trades).toContain("Trade route: 20 gold per trip");
   expect(words.trades.join()).not.toContain("friend");
 });
