@@ -49,6 +49,19 @@ fn searches_booked_on_another_function_leave_the_total_and_the_reason() {
 }
 
 #[test]
+fn a_call_stack_lost_halfway_is_refused_too() {
+    let mut halfway = profile("movement", 40);
+    let search = "<A as GameWorld>::serve_route_searches".to_owned();
+    halfway
+        .edges
+        .insert(("free".to_owned(), search), vec![4, 0, 0, 0]);
+    let (stages, refused) = split_or_total(&halfway, 1, 2).expect("total");
+    let reason = refused.expect("not split");
+    assert!(reason.contains("not only from"), "{reason}");
+    assert_eq!(stages.len(), 1);
+}
+
+#[test]
 fn stages_that_do_not_add_up_are_still_refused() {
     let mut wrong = profile("movement", 40);
     for (name, cost) in &mut wrong.own {

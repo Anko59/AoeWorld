@@ -8,7 +8,7 @@
 //! and simulated last-level misses only: this machine refuses perf counters.
 //! The split needs to know who called whom. Where Callgrind lost that (seen on
 //! arm64), the report keeps the total and says why there is no split.
-use super::super::callgrind::{Profile, parse};
+use super::super::callgrind::{Profile, is, parse};
 use super::super::stages::{costs, row};
 use super::super::world::BoxError;
 use super::Options;
@@ -62,9 +62,15 @@ fn call_stack_kept(profile: &Profile) -> Result<(), String> {
         return Ok(());
     }
     for stage in CALLED_BY_MOVEMENT {
-        if profile.inclusive(stage).is_some() && profile.edge(movement, stage).is_none() {
+        let ran = profile.inclusive(stage).is_some();
+        // One stray caller is enough: the stack may be lost halfway through.
+        let elsewhere = profile
+            .edges
+            .iter()
+            .any(|((from, to), _)| is(to, stage) && !is(from, movement));
+        if ran && (elsewhere || profile.edge(movement, stage).is_none()) {
             return Err(format!(
-                "Callgrind lost the call stack: {stage} ran, but not from {movement}"
+                "Callgrind lost the call stack: {stage} ran, but not only from {movement}"
             ));
         }
     }
