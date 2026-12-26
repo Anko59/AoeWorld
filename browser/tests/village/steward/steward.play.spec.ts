@@ -22,14 +22,18 @@ const actors = async (page: Page): Promise<Actor[]> =>
   JSON.parse(
     (await page.locator("#scene").getAttribute("data-actors")) ?? "[]",
   );
-async function select(page: Page, kind: string, excludedId?: number) {
+async function select(
+  page: Page,
+  kind: string,
+  match: (actor: Actor) => boolean = () => true,
+) {
   let attempt = 0;
   await expect(async () => {
     await freshHud(page);
     const candidates = (await actors(page)).filter(
       (a) =>
         a.kind === (kind === "Town Center" ? "TownCenter" : kind) &&
-        a.id !== excludedId,
+        match(a),
     );
     const actor = candidates[attempt++ % candidates.length];
     if (!actor) throw new Error(`${kind} has no target`);
@@ -105,7 +109,7 @@ test("train one Steward per Town Center and activate its visible economic domain
   if (!previous) throw new Error("Initial villager selection missing");
   // A retry can switch between villagers while the HUD still says Villager.
   // Exercise that same-kind transition before recording the group's identity.
-  await select(page, "Villager", previous.id);
+  await select(page, "Villager", (actor) => actor.id !== previous.id);
   await expect(page.locator("#selection-task")).toHaveText("Idle");
   const workerIds = (await actors(page))
     .filter((a) => a.selected)
@@ -159,15 +163,18 @@ test("train one Steward per Town Center and activate its visible economic domain
   if (capture)
     await page.screenshot({ path: "../.cache/steward/king-firefox.png" });
   await page.locator("#garrison").click();
-  const castle = (await actors(page)).find((a) => a.kind === "TownCenter");
+  const castle = (await actors(page)).find(
+    (a) => a.owned && a.kind === "TownCenter",
+  );
   if (!castle) throw new Error("Town Center missing");
+  // The scenario has two Town Centers. Only this one receives the Steward.
   await page.mouse.click(castle.x, castle.y, { button: "right" });
   await expect
     .poll(async () => (await actors(page)).some((a) => a.kind === "Steward"), {
       timeout: 20_000,
     })
     .toBe(false);
-  await select(page, "Town Center");
+  await select(page, "Town Center", (actor) => actor.id === castle.id);
   const card = page.locator("#manager-card .manager-card");
   await expect(card.locator(".mc-chain")).toContainText("Steward");
   for (const crew of ["food", "wood", "gold", "stone"])
@@ -215,7 +222,7 @@ test("train one Steward per Town Center and activate its visible economic domain
     "/99 villagers managed",
   );
   await page.keyboard.press("Escape");
-  await select(page, "Town Center");
+  await select(page, "Town Center", (actor) => actor.id === castle.id);
   await expect(page.getByLabel("Wood weight", { exact: true })).toHaveValue(
     "100",
   );
@@ -239,7 +246,7 @@ test("train one Steward per Town Center and activate its visible economic domain
   if (capture)
     await page.screenshot({ path: "../.cache/steward/managed-firefox.png" });
   await centerTownCenter(page);
-  await select(page, "Town Center");
+  await select(page, "Town Center", (actor) => actor.id === castle.id);
   const size = page.viewportSize();
   if (!size) throw new Error("Viewport missing");
   const outline = page.locator(
