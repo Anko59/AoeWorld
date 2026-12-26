@@ -228,6 +228,13 @@ button.mc-link { cursor: pointer; }
 #manager-card[data-menu] .mc-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; min-height: 0; overflow: hidden; width: auto; height: auto; padding: 3px 4px; border: 1px solid #8c735055; background: #fbf0d64c; color: var(--ink); font: 13px/1.1 var(--font-body); }
 #manager-card[data-menu] .mc-tile .art-icon { flex: none; width: 34px; height: 34px; }
 #manager-card[data-menu] .mc-tile small { font-size: 11px; color: var(--ink-soft); }
+#manager-card[data-menu] .mc-tile.mc-crew { align-items: flex-start; justify-content: flex-start; padding: 6px 10px; border-top: 3px solid #8c7350; }
+#manager-card[data-menu] .mc-crew[data-crew=food] { border-top-color: #c0462f; }
+#manager-card[data-menu] .mc-crew[data-crew=wood] { border-top-color: #7a5a32; }
+#manager-card[data-menu] .mc-crew[data-crew=gold] { border-top-color: #d9a441; }
+#manager-card[data-menu] .mc-crew[data-crew=stone] { border-top-color: #8d8f94; }
+#manager-card[data-menu] .mc-tile.mc-crew b { font-size: 22px; }
+#manager-card[data-menu] .mc-crew .mc-label { margin: 0; text-transform: uppercase; }
 #manager-card[data-menu] .mc-pips { flex: none; height: 4px; }
 #manager-card[data-menu] .mc-pips i.on { background: var(--board-colour, var(--player-colour, #3f66c8)); }
 #manager-card[data-menu] .mc-tile[data-state=retreating] .mc-pips i.on { background: var(--ink-soft); }
@@ -249,6 +256,9 @@ button.mc-link { cursor: pointer; }
   #manager-card[data-menu] .mc-tile { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-content: center; justify-items: center; gap: 1px 2px; }
   #manager-card[data-menu] .mc-tile :is(.mc-pips, small) { grid-column: 1 / -1; }
   #manager-card[data-menu] .mc-tile small { font-size: 9px; }
+  #manager-card[data-menu] .mc-tile.mc-crew { display: flex; padding: 2px 4px; }
+  #manager-card[data-menu] .mc-tile.mc-crew b { font-size: 15px; }
+  #manager-card[data-menu] .mc-words small { display: none; }
   /* A warning takes the line the hidden command line leaves free. */
   #manager-card[data-menu][data-role=General] .mc-chip:not([data-held]) { display: block; position: absolute; top: 34px; left: calc(var(--identity, 258px) + 20px); }
   /* The command line repeats the superior at the foot; the report waits in Details. */

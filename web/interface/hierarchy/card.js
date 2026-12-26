@@ -49,7 +49,7 @@ function countBar({ n, max, what }) {
 }
 
 // The roles whose card is the whole bottom menu (card.css); the others keep the strip.
-export const MENUS = new Set(['General']);
+export const MENUS = new Set(['General', 'Steward']);
 
 // The role's main order, the same button as in the command grid.
 function giveButton(command) {
