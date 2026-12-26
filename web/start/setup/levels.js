@@ -23,13 +23,14 @@ export function initLevels() {
   const mixed = new Option('Mixed', 'mixed');
   mixed.disabled = true;
   let offered = [];
+  let usual;
   let choices = readChoices();
 
   const count = () => opponents.disabled ? 0
     : Math.max(0, Math.min(Number(opponents.max), Math.trunc(Number(opponents.value))));
   const chosen = seat => (offered.includes(choices[seat]) ? choices[seat] : null);
-  // A seat without a choice plays the lightest AI, the first listed.
-  const shown = seat => chosen(seat) ?? offered[0];
+  // The server says which level plays a seat without a choice.
+  const shown = seat => chosen(seat) ?? usual;
   const save = () => {
     try { sessionStorage.setItem(storageKey, JSON.stringify(choices)); } catch { /* Keep them in memory. */ }
   };
@@ -39,7 +40,7 @@ export function initLevels() {
   function drawAll() {
     const values = new Set(Array.from({ length: count() }, (_, seat) => shown(seat)));
     mixed.hidden = values.size < 2;
-    all.value = values.size > 1 ? mixed.value : [...values][0] ?? offered[0] ?? '';
+    all.value = values.size > 1 ? mixed.value : [...values][0] ?? usual ?? '';
   }
   function updateRows() {
     const seats = offered.length < 2 ? 0 : count();
@@ -74,9 +75,10 @@ export function initLevels() {
   opponents.addEventListener('input', updateRows);
 
   return {
-    // `levels` is what `GET /skirmish` lists, lightest first, or nothing.
-    available(levels) {
+    // `levels` and `usual_level` of `GET /skirmish`: lightest first, or nothing.
+    available(levels, level) {
       offered = levels ?? [];
+      usual = level ?? offered[0];
       fill(all);
       all.append(mixed);
       const times = offered.map(level => `${names[level].toLowerCase()} up to ${thinking[level]}`);

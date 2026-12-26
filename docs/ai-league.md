@@ -187,14 +187,15 @@ Each AI opponent of a new game can be light, middle or heavy (#2440). The level 
 decision, not strength. `LEVELS` in `crates/ai/src/levels.rs` lists the AIs this build has: level, the
 tournament's id, rating, uncertainty and how it plays. A level is offered only when its rating is further
 from every lighter offered one than both uncertainties together. With one level the screen says nothing.
-There are two: today's AI (light, 1500 by definition), which plays every seat nobody chose a level for, and
-Harvest Ledger (middle), the winner of the second final, in `crates/ai/src/levels/harvest_ledger/`. That final was
+There are two: today's AI (light, 1500 by definition) and Harvest Ledger (middle), the winner of the second
+final, in `crates/ai/src/levels/harvest_ledger/`. A seat nobody chose a level for plays the strongest that is not
+heavy: Harvest Ledger. The league knows no alliances, so today's AI speaks for such a realm (`Diplomat`). That final was
 played by 20 realms on maps of 480 tiles, not by the owner's 200 on a world. At 2 decisions a second of 0.79 ms, 199 realms of
 Harvest Ledger take 31 % of one processor core at real speed, those of today's AI (0.38 ms) 15 %; big realms cost more.
 The limits were 3 and 10 ms until every one of 40 AIs turned out to need less than 1.1.
 
 `POST /skirmish` takes `levels`, one `"light"`, `"middle"`, `"heavy"` or null per opponent; null plays
-the lightest AI listed. Other names and levels not offered are refused. Levels need the server's own AI runtime. A
+the `usual_level` that `GET /skirmish` names. Other names and levels not offered are refused. Levels need the server's own AI runtime. A
 saved game's card keeps each seat's AI id; should the server no longer have it, today's AI plays that
 seat and the log says so. `GET /admin/match` shows each seat's `level` and `ai`.
 

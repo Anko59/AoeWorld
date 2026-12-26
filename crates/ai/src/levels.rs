@@ -8,7 +8,7 @@ use crate::Config;
 
 pub(crate) mod harvest_ledger;
 
-/// The id of today's AI, the one a seat without a level plays.
+/// The id of today's AI, the one a seat without an entry plays.
 pub const TODAY: &str = "default";
 pub const TODAY_NAME: &str = "Today's AI";
 
@@ -110,11 +110,17 @@ pub fn offered(list: &[Entry]) -> Vec<&Entry> {
     offered
 }
 
-/// The AI of a seat nobody chose one for: the lightest offered. `None` is today's
-/// AI, which plays a seat without an entry.
+/// The AI of a seat nobody chose one for: the strongest offered that thinks no longer
+/// than a middle one, for hundreds of them share a computer. A heavy AI plays only
+/// when chosen, or when there is no other.
 pub fn usual(list: &[Entry]) -> Option<&Entry> {
-    let lightest = offered(list).into_iter().next();
-    lightest.filter(|entry| entry.id != TODAY)
+    let mut offered = offered(list);
+    if offered.iter().any(|entry| entry.level < Level::Heavy) {
+        offered.retain(|entry| entry.level < Level::Heavy);
+    }
+    offered
+        .into_iter()
+        .max_by(|one, other| one.rating.total_cmp(&other.rating))
 }
 
 /// The offered entry of the level a request names, or why there is none.

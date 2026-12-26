@@ -71,8 +71,10 @@ async fn levels_are_listed_only_when_there_are_two_to_choose_from() {
     let mut own = state(None);
     own.ai_runtime = crate::AiRuntime::Rust;
     assert_eq!(listed(&own).await, json!(["light", "middle"]));
+    assert_eq!(status(&own).await.usual_level, Some("middle"));
     let mut made_up = levelled();
     assert_eq!(listed(&made_up).await, json!(["light", "heavy"]));
+    assert_eq!(status(&made_up).await.usual_level, Some("light"));
     made_up.ai_runtime = crate::AiRuntime::Python;
     assert_eq!(listed(&made_up).await, Value::Null);
 }
