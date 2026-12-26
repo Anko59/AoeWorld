@@ -14,17 +14,20 @@ separately. Adding them would count the same memory multiple times.
 | Under `gameplay_memory` | What it measures |
 | --- | --- |
 | `process.rss_bytes` | Resident pages of this server, from Linux `/proc/self/status`. The breakdown is `anonymous_bytes`, `file_bytes` and `shared_memory_bytes`. Swap and the process high water mark are separate. |
-| `process.allocator` | On glibc, current arenas and direct mappings as reported by `malloc_info`. The estimate of allocated space subtracts fast and ordinary free chunks in arenas. It still includes overhead and thread caches. |
+| `process.mappings` | Resident pages from Linux `/proc/self/smaps`, grouped by main heap, anonymous mappings, stack, navigation, environment pages, other files and special regions. The sum is `mappings.rss_bytes`. |
 | `accounted_heap_bytes` | Sum of the storage estimates below. Vector capacity includes unused slots. Maps and sets generally count live payload without tree node slack. Some reserved space may never have been touched. |
 
-An unavailable process or allocator reading is `null`. The allocator totals
-can exceed RSS. File-backed navigation records can be resident without any
-corresponding heap allocation. To investigate a discrepancy, first compare
-the allocator estimate with `accounted_heap_bytes`, then check free arena
-space and file residency. A positive remainder on the allocator side can
-include active searches, worker scratch space, buffers in transit, tree
-nodes, AI decisions and allocations outside the game. A capacity estimate
-alone does not establish a percentage of resident pages.
+An unavailable process or mapping reading is `null`. The two Linux readings
+can differ because they are sampled separately. The mapping groups describe
+the backing regions. A private copy of a file page still belongs to that
+file's mapping. Navigation and environment page groups use the package's
+`navigation/` and `pages/` directories. No paths or addresses are published.
+
+Compare the main heap plus anonymous mappings with `accounted_heap_bytes`.
+The mappings include reusable allocator space, worker stacks and temporary
+objects. The game estimate includes untouched capacity and omits search
+frontiers, tree node slack and some AI work. Their difference cannot isolate
+allocator slack or establish a percentage of pages held by game objects.
 
 ## What the game holds
 

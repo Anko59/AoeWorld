@@ -164,7 +164,7 @@ impl GameplayService {
             + base.portal_cache.retained_bytes
             + base.resource_cache.retained_bytes
             + base.route_cache.retained_bytes;
-        // No world, session or terrain lock held across the allocator call.
+        // No world, session or terrain lock held while reading process mappings.
         let process = tokio::task::spawn_blocking(super::process::sample)
             .await
             .ok()

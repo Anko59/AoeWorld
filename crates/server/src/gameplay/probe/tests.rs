@@ -106,3 +106,26 @@ async fn shared_movement_baselines_count_once_and_pending_maps_include_their_cel
         baseline["delivery"]["pending_bytes"].as_u64().unwrap() + payload as u64
     );
 }
+
+#[test]
+fn mappings_count_only_resident_pages_without_exposing_paths() {
+    let smaps = "1000-2000 rw-p 0 00:00 0 [heap]\nSize: 64 kB\nRss: 8 kB\nPss: 8 kB\n\
+        2000-3000 rw-p 0 00:00 0\nRss: 16 kB\n\
+        3000-4000 r--s 0 00:02 1 /private place/navigation/a.bin\nRss: 4 kB\n\
+        4000-5000 r--s 0 00:02 2 /private/pages/b.bin\nRss: 12 kB\n\
+        5000-6000 r-xp 0 00:02 3 /private/server\nRss: 32 kB\n\
+        6000-7000 rw-p 0 00:00 0 [stack]\nRss: 4 kB\n\
+        7000-8000 r-xp 0 00:00 0 [vdso]\nRss: 4 kB\n";
+    let report = serde_json::to_value(process::mappings(smaps.as_bytes()).unwrap()).unwrap();
+    assert_eq!(report["rss_bytes"], 80 * 1024);
+    assert_eq!(report["main_heap_bytes"], 8 * 1024);
+    assert_eq!(report["anonymous_mapping_bytes"], 16 * 1024);
+    assert_eq!(report["navigation_bytes"], 4 * 1024);
+    assert_eq!(report["environment_page_bytes"], 12 * 1024);
+    assert_eq!(report["other_file_bytes"], 32 * 1024);
+    assert_eq!(report["stack_bytes"], 4 * 1024);
+    assert_eq!(report["special_bytes"], 4 * 1024);
+    assert!(!report.to_string().contains("private"));
+    assert!(process::mappings(&b"Rss: 4 kB\n"[..]).is_none());
+    assert!(process::mappings(smaps.replace("8 kB", "8 B").as_bytes()).is_none());
+}
