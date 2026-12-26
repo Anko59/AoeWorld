@@ -137,7 +137,7 @@ fn a_large_view_keeps_private_waypoints_in_unit_order_across_worker_boundaries()
     let viewer = PlayerId(0);
     let expected = move_queues(&world, viewer, ids.iter().copied());
     assert_eq!(expected.len(), 4);
-    let units: Vec<_> = ids.iter().map(|&id| *world.unit(id).unwrap()).collect();
+    let units: Vec<_> = ids.iter().map(|&id| world.unit(id).unwrap()).collect();
     let states: Vec<_> = units
         .iter()
         .map(|unit| economy::unit_state(&world, unit).for_viewer(viewer))

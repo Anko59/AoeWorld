@@ -16,7 +16,7 @@ pub(in crate::gameplay) fn whole_units(
             units
                 .par_iter()
                 .with_min_len(64)
-                .map(|unit| super::economy::unit_state(world, unit).for_viewer(viewer))
+                .map(|unit| crate::gameplay::economy::unit_state(world, unit).for_viewer(viewer))
                 .collect()
         },
         || {
