@@ -167,6 +167,12 @@ impl GameWorld {
         men: &[(EntityId, Resume)],
         order: MovementWaypoint,
     ) {
+        // Men who broke a wall on the way all come back to the marker itself:
+        // they have no places yet and form up afresh.
+        let places: BTreeSet<_> = men.iter().map(|(_, r)| (r.slot.x, r.slot.y)).collect();
+        if places.len() < men.len() {
+            return;
+        }
         let Some(leader) = self.units[self.lookup[&men[0].0]].formation else {
             return;
         };
