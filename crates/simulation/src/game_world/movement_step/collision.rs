@@ -7,6 +7,7 @@ mod around;
 #[path = "collision/bridge.rs"]
 mod bridge;
 mod index;
+mod oracle;
 mod terrain;
 pub(in crate::game_world) use around::Around;
 pub(crate) use index::{CellHasher, CollisionIndex, Neighborhood, key};
@@ -446,59 +447,5 @@ impl GameWorld {
             narrow_water,
             blocked,
         }
-    }
-}
-
-#[cfg(not(test))]
-impl GameWorld {
-    #[inline(always)]
-    pub(super) fn sweep_oracle(
-        &self,
-        _: usize,
-        _: WorldPosition,
-        _: WorldPosition,
-        _: bool,
-        _: bool,
-        _: Option<(i32, i32)>,
-    ) -> Option<bool> {
-        None
-    }
-}
-
-#[cfg(test)]
-impl GameWorld {
-    pub(super) fn collision_sweep_full(
-        &self,
-        index: usize,
-        from: WorldPosition,
-        to: WorldPosition,
-        stationary: bool,
-        repairing_spawn: bool,
-        bounds: Option<(i32, i32)>,
-    ) -> bool {
-        self.collision_sweep_impl::<false>(
-            index,
-            from,
-            to,
-            stationary,
-            repairing_spawn,
-            SweepContext {
-                bounds,
-                ..SweepContext::default()
-            },
-        )
-    }
-    pub(super) fn sweep_oracle(
-        &self,
-        index: usize,
-        from: WorldPosition,
-        to: WorldPosition,
-        stationary: bool,
-        repairing_spawn: bool,
-        bounds: Option<(i32, i32)>,
-    ) -> Option<bool> {
-        Some(crate::game_world::route_scheduler::GroupWork::unmeasured(
-            || self.collision_sweep_full(index, from, to, stationary, repairing_spawn, bounds),
-        ))
     }
 }
