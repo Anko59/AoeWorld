@@ -22,6 +22,7 @@ fn small_batches_and_disabled_joins_stay_on_the_caller() {
         check_groups(&[0; 63], |_| same());
         scan(&[0; 255], |_| same());
         par_map_into(255, &mut Vec::new(), |_| same());
+        par_map_into_with_grain(15, 8, &mut Vec::new(), |_| same());
         join(false, same, same);
     });
 }

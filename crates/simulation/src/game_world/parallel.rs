@@ -31,44 +31,52 @@ pub(crate) fn join<A, B>(_: bool, a: impl FnOnce() -> A, b: impl FnOnce() -> B) 
 
 /// Movers (or other items) per work unit. A fixed constant: it only sets the
 /// task granularity, never a result.
-#[cfg(not(target_arch = "wasm32"))]
 pub(crate) const SHARD: usize = 128;
 
 /// `f(0..count)` collected in index order.
-#[cfg(not(target_arch = "wasm32"))]
 #[track_caller]
 pub(crate) fn par_map_into<T: Send>(
     count: usize,
     out: &mut Vec<T>,
     f: impl Fn(usize) -> T + Sync + Send,
 ) {
+    par_map_into_with_grain(count, SHARD, out, f);
+}
+
+/// Reuse the output buffer across rounds, including rounds of expensive
+/// decisions that can pay for a helper with fewer than SHARD items.
+#[cfg(not(target_arch = "wasm32"))]
+#[track_caller]
+pub(crate) fn par_map_into_with_grain<T: Send>(
+    count: usize,
+    grain: usize,
+    out: &mut Vec<T>,
+    f: impl Fn(usize) -> T + Sync + Send,
+) {
     use rayon::prelude::*;
+    let small = count < 2 * grain;
     if let Some(read) = meter::reader() {
-        let mut region = meter::Region::begin(
-            read,
-            std::panic::Location::caller(),
-            count,
-            count < 2 * SHARD,
-        );
+        let mut region = meter::Region::begin(read, std::panic::Location::caller(), count, small);
         out.clear();
-        for low in (0..count).step_by(SHARD) {
-            region.task(|| out.extend((low..(low + SHARD).min(count)).map(&f)));
+        for low in (0..count).step_by(grain) {
+            region.task(|| out.extend((low..(low + grain).min(count)).map(&f)));
         }
         region.end();
         return;
     }
-    if count < 2 * SHARD || team::width() == 1 {
+    if small || team::width() == 1 {
         dispatch::record(std::panic::Location::caller(), count, 0);
         out.clear();
         out.extend((0..count).map(f));
         return;
     }
-    workers::collect_into((0..count).into_par_iter().map(f), SHARD, out);
+    workers::collect_into((0..count).into_par_iter().map(f), grain, out);
 }
 
 #[cfg(target_arch = "wasm32")]
-pub(crate) fn par_map_into<T: Send>(
+pub(crate) fn par_map_into_with_grain<T: Send>(
     count: usize,
+    _: usize,
     out: &mut Vec<T>,
     f: impl Fn(usize) -> T + Sync + Send,
 ) {

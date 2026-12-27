@@ -60,10 +60,11 @@ impl GameWorld {
         }
         let (mut stepped, mut decided) = (Vec::new(), Vec::new());
         for round in self.spacing_rounds(turns) {
-            // A heap decides in many rounds of a few bodies each: those stay
-            // on this thread, waking the others would take longer.
+            // A body can score 96 candidate steps against all its neighbours.
+            // Share independent decisions in eights. The short rounds at
+            // the tail of a stack stay on the caller.
             let world = &*self;
-            super::parallel::par_map_into(round.len(), &mut decided, |k| {
+            super::parallel::par_map_into_with_grain(round.len(), 8, &mut decided, |k| {
                 world.spacing_turn(round[k])
             });
             for (index, turn) in round.into_iter().zip(decided.drain(..)) {
