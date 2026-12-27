@@ -1,8 +1,9 @@
 //! Static resource perimeters are derived once per node/kind and ground change.
 //! Dynamic reservations and body clearance are still checked for each worker.
 use crate::game_world::movement_step::slots::{perimeter_positions, within_work_reach};
-use crate::{GameWorld, UnitKind};
-use aoe_core::{TileCoord, WorldPosition};
+use crate::{GameWorld, UnitKind, game_world::NoWay};
+use aoe_core::{EntityId, TileCoord, WorldPosition};
+use aoe_map::LandBucket;
 use std::{
     collections::BTreeMap,
     sync::{Arc, Mutex},
@@ -97,6 +98,30 @@ impl WorkPositions {
 }
 
 impl GameWorld {
+    /// `walking_resource_refused` for a caller that asks for many workers and
+    /// sites: two pieces of ground without a way between them are noted in
+    /// `none` and asked about once.
+    pub(crate) fn walking_resource_refused_noted(
+        &self,
+        id: EntityId,
+        target: TileCoord,
+        none: &mut NoWay,
+    ) -> bool {
+        let Some(unit) = self.unit(id) else {
+            return true;
+        };
+        if unit.kind.is_naval() {
+            return false;
+        }
+        let Some(bucket) = LandBucket::for_radius(unit.kind.collision_radius()) else {
+            return true;
+        };
+        let from = self.route_origin(unit.kind, unit.position).tile_floor();
+        let beside = &self.static_work_positions(unit.kind, target).contact_tiles;
+        self.land_closed_noted(unit.player, bucket, from, beside, none)
+            && self.walking_resource_refused(id, target)
+    }
+
     pub(super) fn static_work_positions(
         &self,
         kind: UnitKind,
