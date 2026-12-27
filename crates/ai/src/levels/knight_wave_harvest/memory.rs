@@ -42,10 +42,8 @@ impl Ai {
                 }
                 Event::UnitDied {
                     mine, kind, tile, ..
-                } => {
-                    if *mine && *kind == UnitKind::Villager {
-                        self.worker_losses.push_back((now, *tile));
-                    }
+                } if *mine && *kind == UnitKind::Villager => {
+                    self.worker_losses.push_back((now, *tile));
                 }
                 Event::UnderAttack { tile, .. } => {
                     if self.home.is_some_and(|h| near(h, *tile, 30)) {

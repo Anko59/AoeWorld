@@ -285,11 +285,11 @@ impl Ai {
         }
         // A great army leads its hosts in turns: a new plan every two seconds is enough for each.
         let turns = (self.turns / 2) as usize;
-        for i in 0..HOSTS {
+        for (i, front) in fronts.iter().enumerate() {
             if soldiers.len() >= 300 && turns % 2 != i % 2 {
                 continue;
             }
-            if fronts[i].is_empty() {
+            if front.is_empty() {
                 if self.war.hosts[i].front.is_empty() {
                     self.war.hosts[i].place = None;
                 }
@@ -298,7 +298,7 @@ impl Ai {
                 let others: Vec<u64> = self.war.hosts.iter().filter_map(|h| h.victim).collect();
                 let theatre = Theatre {
                     others: &others,
-                    front: &fronts[i],
+                    front,
                     enemies: &enemies,
                     advanced,
                 };
