@@ -3,6 +3,7 @@
 //! empty desert is crossed once for the crew, not once per idle villager.
 use super::*;
 use aoe_map::CHUNK_TILES;
+use std::collections::BTreeSet;
 
 const CHUNKS: usize = 8;
 pub(super) const CHECKS: usize = 4;
@@ -14,18 +15,22 @@ pub(super) enum Stand {
     Exhausted,
 }
 
-// A river can divide even adjacent trees. Only discard individually tested trees.
+// A river can divide even adjacent trees. `reachable` says `None` for a tree
+// that an earlier answer already covers: it costs no probe.
 pub(super) fn probe_stand(
     trees: &[ResourceNode],
     probes: &mut usize,
-    mut reachable: impl FnMut(&ResourceNode) -> bool,
+    mut reachable: impl FnMut(&ResourceNode) -> Option<bool>,
 ) -> Stand {
     for (index, tree) in trees.iter().enumerate() {
         if *probes == 0 {
             return Stand::Resume(index);
         }
+        let Some(reachable) = reachable(tree) else {
+            continue;
+        };
         *probes -= 1;
-        if reachable(tree) {
+        if reachable {
             return Stand::Found(index);
         }
     }
@@ -75,6 +80,25 @@ impl GameWorld {
                 })
                 .map(|u| u.id),
         );
+    }
+
+    /// Whether `worker` can walk to a tree, asked for the first one on each
+    /// piece of ground in `asked`. A tree amid a wood stands on none. Asked for
+    /// each tree, a wood across a river took every probe of many meetings.
+    pub(super) fn timber_probe(
+        &self,
+        worker: EntityId,
+        tree: &ResourceNode,
+        asked: &mut BTreeSet<(u32, u16)>,
+        work: &mut StewardWork,
+    ) -> Option<bool> {
+        let grounds = self.grounds_beside(tree.tile);
+        let known = asked.len();
+        asked.extend(grounds);
+        (asked.len() > known).then(|| {
+            work.timber_checks += 1;
+            self.walking_resource_reachable(worker, tree.tile)
+        })
     }
 
     pub(super) fn timber_expedition(
@@ -139,9 +163,9 @@ impl GameWorld {
                     && self.known_work_slot(n.id, n.kind, worker)
             });
             resume_stand(&mut nodes, center, next);
-            match probe_stand(&nodes, &mut probes, |node| {
-                work.timber_checks += 1;
-                self.walking_resource_reachable(worker, node.tile)
+            let mut asked = BTreeSet::new();
+            match probe_stand(&nodes, &mut probes, |tree| {
+                self.timber_probe(worker, tree, &mut asked, work)
             }) {
                 Stand::Resume(next) => {
                     search.timber_next = Some(tree_key(&nodes[next], center));
@@ -150,7 +174,8 @@ impl GameWorld {
                 }
                 Stand::Found(index) => {
                     // Gather admission validates each additional crew member's order.
-                    trees.extend(nodes.into_iter().skip(index).take(workers));
+                    let open = |n: &ResourceNode| !self.grounds_beside(n.tile).is_empty();
+                    trees.extend(nodes.into_iter().skip(index).filter(open).take(workers));
                     break;
                 }
                 Stand::Exhausted => {}

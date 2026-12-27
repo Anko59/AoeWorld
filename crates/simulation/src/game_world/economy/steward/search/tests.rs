@@ -69,7 +69,7 @@ fn timber_probes_resume_within_a_split_chunk_and_before_leaving_local_trees() {
         let mut seen = Vec::new();
         let mut reachable = |tree: &ResourceNode| {
             seen.push(tree.id);
-            tree.id == trees[4].id
+            Some(tree.id == trees[4].id)
         };
         let mut offset = 0;
         for next in [2, 4] {
@@ -87,6 +87,22 @@ fn timber_probes_resume_within_a_split_chunk_and_before_leaving_local_trees() {
         assert_eq!(checks, 1);
         assert_eq!(seen, trees.iter().map(|n| n.id).collect::<Vec<_>>());
     }
+}
+
+/// A wood across a river took two probes of each meeting, tree after tree.
+#[test]
+fn trees_an_earlier_answer_covers_cost_no_probe() {
+    use super::expedition::{Stand, probe_stand};
+    let trees: Vec<_> = (0..40)
+        .map(|x| ResourceNode::starting(TileCoord::new(x, 0), ResourceKind::Wood).unwrap())
+        .collect();
+    let mut checks = 2;
+    let result = probe_stand(&trees, &mut checks, |tree| match tree.tile.x {
+        0 => Some(false),
+        39 => Some(true),
+        _ => None,
+    });
+    assert_eq!((result, checks), (Stand::Found(39), 0));
 }
 
 #[test]
