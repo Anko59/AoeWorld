@@ -178,6 +178,98 @@ fn the_starting_town_center_annex_satisfies_a_lone_native_prerequisite() {
     assert_eq!(game_pack::passive_age(&tech), None);
 }
 
+fn hidden_tech(civ: i16, requires: Vec<i16>) -> Tech {
+    Tech {
+        name: String::new(),
+        civ,
+        required_count: requires.len() as _,
+        requires,
+        cost: [aoe_assets::dat::Cost {
+            resource: -1,
+            amount: 0,
+            enabled: 0,
+        }; 3],
+        full_tech_mode: 0,
+        language_name: -1,
+        language_description: -1,
+        effect: 0,
+        kind: 0,
+        icon: -1,
+        repeatable: 0,
+        locations: vec![],
+    }
+}
+
+#[test]
+fn a_hidden_bonus_with_an_unknown_trigger_is_found_as_unplaced() {
+    let techs = [
+        hidden_tech(4, vec![]),    // starts with the match
+        hidden_tech(4, vec![102]), // starts with an age
+        hidden_tech(4, vec![639]),
+        hidden_tech(5, vec![639]), // another civilisation's
+        hidden_tech(-1, vec![639]),
+        hidden_tech(-1, vec![639]),
+    ];
+    let tree = granting(&[5]);
+    let found = dropped::unplaced(&techs, &[], 4, Some(&tree), None);
+    assert_eq!(found, BTreeSet::from([2, 5]));
+}
+
+fn granting(techs: &[i16]) -> Effect {
+    Effect {
+        name: "Synthetic".into(),
+        commands: techs.iter().map(|&id| (8, id, 12, -1, 2.0)).collect(),
+    }
+}
+
+#[test]
+fn only_the_grants_of_the_tree_are_followed() {
+    let effects = [
+        granting(&[]),
+        granting(&[2]),
+        granting(&[3]),
+        granting(&[1]),
+    ];
+    let mut techs = [
+        hidden_tech(4, vec![]),  // a bonus from the start that grants 2
+        hidden_tech(-1, vec![]), // granted by the tree
+        hidden_tech(-1, vec![]), // grants 3
+        hidden_tech(-1, vec![]), // grants what the tree has granted already
+        hidden_tech(-1, vec![]), // granted by the team bonus
+        hidden_tech(-1, vec![]), // nobody grants it
+    ];
+    techs[0].effect = 1;
+    techs[2].effect = 2;
+    techs[3].effect = 3;
+    let (tree, team) = (granting(&[1]), granting(&[4]));
+    let found = dropped::unplaced(&techs, &effects, 4, Some(&tree), Some(&team));
+    assert_eq!(found, BTreeSet::from([2, 3, 4]));
+}
+
+#[test]
+fn the_import_says_what_it_leaves_out_and_what_has_no_reason() {
+    use aoe_server::civilisations::{Dropped, Kind, Side, Source, What};
+    let row = |attribute| Dropped {
+        civilisation: "Northlanders".into(),
+        technology: Some(1401),
+        command: (4, 2999, -1, attribute, 1.0),
+        kind: Some(Kind {
+            source: Source::Technology,
+            side: Side::Own,
+            what: What::UnitAttribute(attribute),
+        }),
+    };
+    let text = dropped::text(&[row(110), row(999)]);
+    assert!(text.starts_with("The game leaves out 2 effects"));
+    assert!(text.contains("Northlanders, technology 1401"));
+    assert_eq!(text.matches("NO REASON GIVEN").count(), 1);
+    let (_, public) = text.split_once("pass on only the ones below.\n").unwrap();
+    assert!(!public.contains("Northlanders"));
+    assert!(
+        text.ends_with("Not on the reasoned list: Technology, Own: UnitAttribute(999) (1 times)\n")
+    );
+}
+
 #[test]
 fn resolves_bom_labels_without_requiring_a_label_for_hidden_research() {
     let strings = strings("\u{feff}// comments\r\n123 \"Example\"\r\n789 \"Other\"");

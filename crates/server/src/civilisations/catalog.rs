@@ -56,11 +56,7 @@ impl Catalog {
             {
                 return Err(format!("invalid civilisation catalogue entry {id}"));
             }
-            let mut rules = civilisation.compile_rules();
-            rules.set_name(civilisation.name.clone());
-            civilisation.apply_passive_economy(&mut rules);
-            civilisation.apply_team_sight(&mut rules);
-            civilisation.compile_imported(&slots[civilisation.era.as_str()], &mut rules)?;
+            let rules = civilisation.compiled(&slots[civilisation.era.as_str()])?;
             rules
                 .validate()
                 .map_err(|error| format!("civilisation {id}: {error}"))?;
@@ -171,6 +167,21 @@ impl Catalog {
     #[cfg(test)]
     pub(crate) fn chosen(&self, ids: &[u16]) -> Vec<CivilisationRules> {
         ids.iter().map(|id| self.civs[id].1.clone()).collect()
+    }
+}
+
+impl Civilisation {
+    /// The rules of a civilisation that already holds its match-start bonuses.
+    pub(super) fn compiled(
+        &self,
+        slots: &super::imported::Slots,
+    ) -> Result<CivilisationRules, String> {
+        let mut rules = self.compile_rules();
+        rules.set_name(self.name.clone());
+        self.apply_passive_economy(&mut rules);
+        self.apply_team_sight(&mut rules);
+        self.compile_imported(slots, &mut rules)?;
+        Ok(rules)
     }
 }
 

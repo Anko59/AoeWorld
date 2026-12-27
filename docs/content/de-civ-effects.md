@@ -21,6 +21,24 @@ and on a production building it is queue throughput. A runtime may handle
 one of those and ignore the other. Unit upgrades may also have an alternate
 training copy or target an actor that lacks a runtime binding.
 
+## What the import leaves out
+
+`make assets-de-civilisations` ends with a list of every bonus and technology
+effect that no rule took up, with its civilisation, and of the hidden bonuses
+that wait for an event the importer does not know. It finds them by compiling
+the rules once more without each command: if nothing changes, the command was
+lost. A command that reaches only some of its targets is not found this way,
+and the technologies built into the game are not looked at.
+
+Each kind of lost effect has its reason in
+`crates/server/src/civilisations/imported/dropped/known.rs`. A test fails on a
+kind without a reason and on an entry that has been repaired. With the private
+data installed, `every_effect_the_real_catalogue_loses_has_a_reason` asks the
+same of the real civilisations.
+
+Of what the import prints, only the last lines, which begin with "Not on the
+reasoned list", may leave the machine: the others name private game data.
+
 ## Mechanics to check
 
 | Mechanic | DAT evidence | Runtime gap |

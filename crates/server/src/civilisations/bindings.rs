@@ -7,6 +7,12 @@ pub(super) const UNITS: &[(U, u16)] = aoe_core::unit_roster!(bindings U);
 // The separate construction object supplies the price and build time.
 pub(super) const TOWN_CENTER_CONSTRUCTION: u16 = 621;
 
+// The DAT has one record an age for these; the game keeps one building.
+pub(super) const TOWN_CENTER: u16 = 109;
+pub(super) const TOWN_CENTER_AGES: [u16; 3] = [71, 141, 142];
+pub(super) const DOCK: u16 = 45;
+pub(super) const DOCK_AGES: [u16; 3] = [133, 47, 51];
+
 pub(super) fn unit_stats_id(kind: U, id: u16) -> u16 {
     aoe_core::unit_roster!(stats U kind id)
 }
