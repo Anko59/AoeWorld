@@ -192,6 +192,91 @@ fn a_bonus_that_waits_for_an_unknown_event_is_named() {
     assert_eq!(rows[0].kind, own(Source::Waiting, What::Resource(0)));
 }
 
+/// The DAT's order: operation, technology, subcommand 12, unused, state.
+const fn grant(op: u8, technology: i16) -> NativeEffectCommand {
+    (op, technology, 12, -1, 2.0)
+}
+
+#[test]
+fn a_granted_hidden_technology_is_a_loss_except_from_the_start() {
+    let mut civ = civilisation();
+    // The importer looks at this one itself.
+    civ.passive = vec![grant(8, 812)];
+    civ.team = vec![grant(18, 812)];
+    civ.age_passive[0] = vec![grant(8, 812)];
+    let kinds: Vec<_> = dropped(civ).into_iter().map(|row| row.kind).collect();
+    assert_eq!(
+        kinds,
+        [
+            Some(Kind {
+                source: Source::Team,
+                side: Side::Allies,
+                what: What::Operation(8),
+            }),
+            own(Source::Age, What::Operation(8)),
+        ]
+    );
+}
+
+#[test]
+fn a_change_of_a_technology_the_tree_refuses_acts_on_nothing() {
+    let mut civ = civilisation();
+    civ.tree[0].available = false;
+    civ.age_passive[0] = vec![(8, 22, 0, -1, 4.0)];
+    let rows = dropped(civ);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].kind, None);
+}
+
+/// Such a technology has no card of its own in the tree.
+#[test]
+fn the_technology_behind_a_unit_exists_like_any_other() {
+    const UPGRADE: u16 = 1402;
+    let mut civ = researching(vec![
+        (4, ANIMAL, -1, 109, 15.0),
+        (102, -1, -1, -1, f32::from(UPGRADE)),
+    ]);
+    let camel = civ.tree.iter_mut().find(|node| node.id == CAMEL).unwrap();
+    camel.trigger_tech = Some(UPGRADE);
+    civ.age_passive[2] = vec![(103, UPGRADE as i16, 0, -1, 0.0)];
+    let kinds: Vec<_> = dropped(civ).into_iter().map(|row| row.kind).collect();
+    assert_eq!(
+        kinds,
+        [
+            own(Source::Age, What::Operation(103)),
+            own(Source::Technology, What::Operation(102)),
+        ]
+    );
+}
+
+#[test]
+fn the_records_of_one_building_or_villager_are_one_thing() {
+    const TOWN_CENTER: i16 = 109;
+    const CASTLE_AGE_CENTER: i16 = 141;
+    let mut civ = civilisation();
+    civ.objects.insert(TOWN_CENTER as u16, row(100));
+    civ.tree.push(CivilisationTreeNode {
+        kind: TreeKind::Building,
+        node_type: Some("Building".into()),
+        ..unit(TOWN_CENTER as u16, "Town Center", 1, None, None)
+    });
+    let alone = (4, CASTLE_AGE_CENTER, -1, INVENTED, 5.0);
+    civ.age_passive[1] = vec![alone];
+    let lost = own(Source::Age, What::BuildingAttribute(INVENTED));
+    // For the main record as well: one loss, named once.
+    civ.age_passive[2] = vec![
+        (4, TOWN_CENTER, -1, INVENTED, 6.0),
+        (4, CASTLE_AGE_CENTER, -1, INVENTED, 6.0),
+        (4, 83, -1, INVENTED, 7.0),
+        (4, 118, -1, INVENTED, 7.0),
+    ];
+    let rows = dropped(civ);
+    let objects: Vec<_> = rows.iter().map(|row| row.command.1).collect();
+    assert_eq!(objects, [CASTLE_AGE_CENTER, TOWN_CENTER, 83]);
+    assert_eq!(rows[0].kind, lost);
+    assert_eq!(rows[1].kind, lost);
+}
+
 /// Fails when an effect on the list has been repaired: delete its entry then.
 #[test]
 fn every_listed_kind_is_really_dropped() {
@@ -208,9 +293,19 @@ fn every_listed_kind_is_really_dropped() {
             What::Operation(op) => (op, ANIMAL, CASTLE, 1, 4.0),
         };
         for &source in entry.sources {
-            assert_eq!(source, Source::Technology, "no example for {source:?} yet");
-            // With an effect the game has, so that the technology gets its card.
-            let rows = dropped(researching(vec![(4, ANIMAL, -1, 109, 15.0), command]));
+            let mut civ = civilisation();
+            let mut waiting = Vec::new();
+            match source {
+                Source::Start => civ.passive = vec![command],
+                Source::Age => civ.age_passive[0] = vec![command],
+                Source::Team => civ.team = vec![command],
+                // With an effect the game has, so that it gets its card.
+                Source::Technology => {
+                    civ = researching(vec![(4, ANIMAL, -1, 109, 15.0), command]);
+                }
+                Source::Waiting => waiting.push((civ.id, 812, vec![command])),
+            }
+            let rows = dropped_with(civ, &waiting);
             let found = rows
                 .iter()
                 .any(|row| row.kind.is_some_and(|kind| entry.covers(kind)));
@@ -245,6 +340,8 @@ fn every_effect_the_real_catalogue_loses_has_a_reason() {
         .collect();
     let unused: Vec<_> = KNOWN
         .iter()
+        // The pack does not hold the waiting bonuses: only the import sees them.
+        .filter(|entry| entry.sources != [Source::Waiting])
         .filter(|entry| {
             !rows
                 .iter()

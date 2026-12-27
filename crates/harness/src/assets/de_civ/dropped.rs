@@ -3,7 +3,8 @@ use super::*;
 use aoe_server::civilisations::{CivilisationPack, Dropped, KNOWN, WaitingBonus, unlisted};
 
 /// Hidden bonuses that start neither with the match nor with an age. The pack
-/// has no place for them; those it holds as research are looked at there.
+/// has no place for them; a hidden technology that it holds because it brings
+/// an offered unit is looked at there.
 pub(super) fn waiting(
     dat: &Dat<impl AsRef<[u8]>>,
     pack: &CivilisationPack,
@@ -14,35 +15,60 @@ pub(super) fn waiting(
             .civs
             .get(usize::from(civ.id))
             .ok_or("missing DAT civilisation")?;
-        rows.extend(
-            unplaced(
-                &dat.techs,
-                civ.id as i16,
-                &auto_grants(&dat.techs, effect(dat, source.tree_effect)),
-            )
-            .filter(|id| !civ.research.contains_key(id))
-            .filter_map(|id| {
-                let effect = effect(dat, dat.techs[usize::from(id)].effect)?;
-                Some((civ.id, id, effect.commands.clone()))
-            }),
+        let surveyed = civ.surveyed_technologies()?;
+        let lost = unplaced(
+            &dat.techs,
+            &dat.effects,
+            civ.id as i16,
+            effect(dat, source.tree_effect),
+            effect(dat, source.team_effect),
         );
+        for index in lost {
+            let id = u16::try_from(index)?;
+            let tech = &dat.techs[index];
+            if hidden(tech) && surveyed.contains(&id) {
+                continue;
+            }
+            if let Some(effect) = effect(dat, tech.effect) {
+                rows.push((civ.id, id, effect.commands.clone()));
+            }
+        }
     }
     Ok(rows)
 }
 
-pub(super) fn unplaced<'a>(
-    techs: &'a [Tech],
+/// The bonuses of a civilisation that the importer applies nowhere: those with
+/// a trigger it does not know, and those that another bonus grants, as it
+/// follows the grants of the tree only.
+pub(super) fn unplaced(
+    techs: &[Tech],
+    effects: &[Effect],
     civ: i16,
-    grants: &'a BTreeSet<usize>,
-) -> impl Iterator<Item = u16> + 'a {
-    techs
+    tree: Option<&Effect>,
+    team: Option<&Effect>,
+) -> BTreeSet<usize> {
+    let grants = auto_grants(techs, tree);
+    let (placed, mut lost): (BTreeSet<_>, BTreeSet<_>) = techs
         .iter()
         .enumerate()
-        .filter(move |&(index, tech)| {
-            (grants.contains(&index) || (tech.civ == civ && hidden(tech)))
-                && game_pack::passive_age(tech).is_none()
-        })
-        .filter_map(|(index, _)| u16::try_from(index).ok())
+        .filter(|(index, tech)| grants.contains(index) || (tech.civ == civ && hidden(tech)))
+        .map(|(index, _)| index)
+        .partition(|&index| game_pack::passive_age(&techs[index]).is_some());
+    let given_by = |index: usize| effects.get(usize::try_from(techs[index].effect).ok()?);
+    let mut pending: Vec<_> = placed
+        .iter()
+        .chain(&lost)
+        .filter_map(|&index| given_by(index))
+        .chain(team)
+        .collect();
+    while let Some(effect) = pending.pop() {
+        for index in auto_grants(techs, Some(effect)) {
+            if !placed.contains(&index) && lost.insert(index) {
+                pending.extend(given_by(index));
+            }
+        }
+    }
+    lost
 }
 
 pub(super) fn report(dat: &Dat<impl AsRef<[u8]>>, pack: &CivilisationPack) -> Result<(), Failure> {

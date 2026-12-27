@@ -14,9 +14,10 @@ pub use known::KNOWN;
 
 /// The DAT's villager records by profession; the tree shows one villager.
 const VILLAGER_CLASS: i16 = 4;
-const VILLAGERS: [u16; 22] = [
-    56, 57, 83, 118, 120, 122, 123, 124, 156, 212, 214, 216, 218, 220, 222, 259, 293, 354, 579,
-    581, 590, 592,
+const VILLAGER: u16 = 83;
+const VILLAGERS: [u16; 21] = [
+    56, 57, 118, 120, 122, 123, 124, 156, 212, 214, 216, 218, 220, 222, 259, 293, 354, 579, 581,
+    590, 592,
 ];
 const TREBUCHET: u16 = 331;
 const UNPACKED_TREBUCHET: u16 = 42;
@@ -146,8 +147,8 @@ struct Survey<'a> {
     slots: &'a Slots,
     own: &'a Targets,
     era: &'a Targets,
-    /// The tree after the match-start bonuses.
-    offered: BTreeSet<u16>,
+    /// The technologies a player can have, after the match-start bonuses.
+    technologies: BTreeSet<u16>,
 }
 
 impl CivilisationPack {
@@ -169,7 +170,7 @@ impl CivilisationPack {
                 slots: &slots[civ.era.as_str()],
                 own,
                 era: &eras[civ.era.as_str()],
-                offered: offered(civ)?,
+                technologies: technologies(civ)?,
             };
             survey.run(&mut dropped)?;
             for (_, technology, commands) in waiting.iter().filter(|row| row.0 == civ.id) {
@@ -202,7 +203,7 @@ impl Survey<'_> {
             .research
             .iter()
             .map(|(&id, _)| id)
-            .filter(|id| self.offered.contains(id) || triggers.contains(id))
+            .filter(|id| self.technologies.contains(id))
             .filter(|&id| built_in_tech(id).is_none())
             .map(Place::Technology);
         for place in [Place::Start, Place::Team]
@@ -216,6 +217,13 @@ impl Survey<'_> {
                 .technology()
                 .is_some_and(|id| !cards.contains(&id) && !triggers.contains(&id));
             for (index, &command) in commands.iter().enumerate() {
+                // The DAT says it once for each record of what is one thing here.
+                let said_for_the_main_record = main_record(command.1).is_some_and(|main| {
+                    commands.contains(&(command.0, main, command.2, command.3, command.4))
+                });
+                if said_for_the_main_record {
+                    continue;
+                }
                 if unreachable || !self.taken_up(place, commands, index, &full) {
                     self.name(place.source(), place.technology(), command, dropped);
                 }
@@ -260,12 +268,13 @@ impl Survey<'_> {
         });
     }
 
-    /// The tree of the game data already says what is offered, and the importer
-    /// follows the tree's own grants of hidden research.
+    /// The tree of the game data already says what is offered. The importer
+    /// looks at the match-start grants of hidden research: it follows them or
+    /// passes what they would have given as `waiting`.
     fn settled_elsewhere(
         &self,
         source: Source,
-        (op, object, mode, attribute, value): NativeEffectCommand,
+        (op, object, mode, _, value): NativeEffectCommand,
     ) -> bool {
         match op {
             2 => {
@@ -275,8 +284,8 @@ impl Survey<'_> {
                     .any(|row| i32::from(row.0) == i32::from(object));
                 playable == (mode == 1)
             }
-            8 | 18 => attribute == 12 && source == Source::Start,
-            102 => !self.offered.contains(&(value as u16)),
+            8 | 18 => mode == 12 && source == Source::Start,
+            102 => !self.technologies.contains(&(value as u16)),
             _ => false,
         }
     }
@@ -311,12 +320,25 @@ impl Survey<'_> {
             {
                 return None;
             }
-            8 | 101 | 103 if !u16::try_from(object).is_ok_and(|id| self.offered.contains(&id)) => {
-                return None;
-            }
+            101 | 103 if !self.has_technology(object) => return None,
+            // One the tree does not know at all is hidden, and its effects are lost.
+            8 if !self.has_technology(object) && self.refused_by_the_tree(object) => return None,
             _ => What::Operation(base),
         };
         Some((side, what))
+    }
+
+    fn has_technology(&self, id: i16) -> bool {
+        u16::try_from(id).is_ok_and(|id| self.technologies.contains(&id))
+    }
+
+    fn refused_by_the_tree(&self, id: i16) -> bool {
+        self.civ.tree.iter().any(|node| {
+            (node.kind == TreeKind::Tech && i32::from(node.id) == i32::from(id))
+                || node
+                    .trigger_tech
+                    .is_some_and(|own| i32::from(own) == i32::from(id))
+        })
     }
 }
 
@@ -348,22 +370,52 @@ fn rules(civ: &Civilisation, slots: &Slots) -> Result<CivilisationRules, String>
     civ.compiled(slots)
 }
 
-fn offered(civ: &Civilisation) -> Result<BTreeSet<u16>, String> {
+/// Research cards, and what brings an offered unit or building.
+fn technologies(civ: &Civilisation) -> Result<BTreeSet<u16>, String> {
     let mut civ = civ.clone();
     civ.apply_passive_objects()?;
     Ok(civ
         .tree
         .iter()
-        .filter(|node| node.available && node.kind == TreeKind::Tech)
-        .map(|node| node.id)
+        .filter(|node| node.available)
+        .flat_map(|node| {
+            let card = (node.kind == TreeKind::Tech).then_some(node.id);
+            [card, node.trigger_tech]
+        })
+        .flatten()
         .collect())
+}
+
+impl Civilisation {
+    /// The technologies whose effects `dropped_effects` looks at in the pack.
+    pub fn surveyed_technologies(&self) -> Result<BTreeSet<u16>, String> {
+        let mut ids = technologies(self)?;
+        ids.retain(|&id| built_in_tech(id).is_none() && self.research.contains_key(&id));
+        Ok(ids)
+    }
+}
+
+/// The record that stands for the whole thing in the game.
+fn main_record(object: i16) -> Option<i16> {
+    let id = u16::try_from(object).ok()?;
+    let main = if VILLAGERS.contains(&id) {
+        VILLAGER
+    } else if bindings::TOWN_CENTER_AGES.contains(&id) {
+        bindings::TOWN_CENTER
+    } else if bindings::DOCK_AGES.contains(&id) {
+        bindings::DOCK
+    } else {
+        return None;
+    };
+    i16::try_from(main).ok()
 }
 
 fn targets(civ: &Civilisation, slots: &Slots) -> Targets {
     let class = |id| civ.objects.get(&id).map_or(-1, |row| row.unit_class);
-    let mut targets: Targets = VILLAGERS
+    let mut targets: Targets = std::iter::once(VILLAGER)
+        .chain(VILLAGERS)
         .map(|id| (id, TreeKind::Unit, VILLAGER_CLASS))
-        .to_vec();
+        .collect();
     for node in civ.tree.iter().filter(|node| node.available) {
         let playable = match node.kind {
             TreeKind::Unit => slots.unit(node.id).is_some(),
@@ -372,6 +424,12 @@ fn targets(civ: &Civilisation, slots: &Slots) -> Targets {
         };
         if playable {
             targets.push((node.id, node.kind, class(node.id)));
+            let ages = match (node.kind, node.id) {
+                (TreeKind::Building, bindings::TOWN_CENTER) => &bindings::TOWN_CENTER_AGES[..],
+                (TreeKind::Building, bindings::DOCK) => &bindings::DOCK_AGES[..],
+                _ => &[],
+            };
+            targets.extend(ages.iter().map(|&id| (id, node.kind, class(node.id))));
         }
         if node.id == TREBUCHET && node.kind == TreeKind::Unit {
             targets.push((

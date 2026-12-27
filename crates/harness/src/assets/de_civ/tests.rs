@@ -210,9 +210,40 @@ fn a_hidden_bonus_with_an_unknown_trigger_is_found_as_unplaced() {
         hidden_tech(-1, vec![639]),
         hidden_tech(-1, vec![639]),
     ];
-    let granted = BTreeSet::from([5]);
-    let found: Vec<_> = dropped::unplaced(&techs, 4, &granted).collect();
-    assert_eq!(found, [2, 5]);
+    let tree = granting(&[5]);
+    let found = dropped::unplaced(&techs, &[], 4, Some(&tree), None);
+    assert_eq!(found, BTreeSet::from([2, 5]));
+}
+
+fn granting(techs: &[i16]) -> Effect {
+    Effect {
+        name: "Synthetic".into(),
+        commands: techs.iter().map(|&id| (8, id, 12, -1, 2.0)).collect(),
+    }
+}
+
+#[test]
+fn only_the_grants_of_the_tree_are_followed() {
+    let effects = [
+        granting(&[]),
+        granting(&[2]),
+        granting(&[3]),
+        granting(&[1]),
+    ];
+    let mut techs = [
+        hidden_tech(4, vec![]),  // a bonus from the start that grants 2
+        hidden_tech(-1, vec![]), // granted by the tree
+        hidden_tech(-1, vec![]), // grants 3
+        hidden_tech(-1, vec![]), // grants what the tree has granted already
+        hidden_tech(-1, vec![]), // granted by the team bonus
+        hidden_tech(-1, vec![]), // nobody grants it
+    ];
+    techs[0].effect = 1;
+    techs[2].effect = 2;
+    techs[3].effect = 3;
+    let (tree, team) = (granting(&[1]), granting(&[4]));
+    let found = dropped::unplaced(&techs, &effects, 4, Some(&tree), Some(&team));
+    assert_eq!(found, BTreeSet::from([2, 3, 4]));
 }
 
 #[test]
