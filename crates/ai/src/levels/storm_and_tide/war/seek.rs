@@ -242,7 +242,7 @@ impl Ai {
         let far = &self.war.bases[1..];
         let hit = hit || (self.home_hit > 0 && turn.now < self.home_hit + 12 * turn.hz);
         #[allow(clippy::if_same_then_else)] // home for two reasons, in order
-        let tile = if slot % 5 == 0 || (hit && slot % 2 == 0) {
+        let tile = if slot.is_multiple_of(5) || (hit && slot.is_multiple_of(2)) {
             home
         } else if slot % 5 == 2 && !far.is_empty() {
             far[slot / 5 % far.len()]
