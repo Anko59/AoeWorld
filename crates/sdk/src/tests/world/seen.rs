@@ -129,11 +129,21 @@ async fn whole_game_views_match_a_full_scan_before_and_after_a_load() {
         }
         let mut scan = Scan::new(192);
         let mut fog = crate::FogMemory::default();
-        for x in [0, 0, 29, 29, 64, 0] {
+        // Cover every possible start. Hold an unaligned window, then
+        // cross both axes before returning to the first corner.
+        for (x, y) in [
+            (0, 0),
+            (29, 15),
+            (29, 15),
+            (64, 0),
+            (64, 69),
+            (0, 69),
+            (0, 0),
+        ] {
             for _ in 0..5 {
                 game.tick().await.unwrap();
             }
-            let region = TileRect::from_xywh(x, 15, 128, 123);
+            let region = TileRect::from_xywh(x, y, 128, 123);
             let player = PlayerId(0);
             let view = game
                 .gameplay()
