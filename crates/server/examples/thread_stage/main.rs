@@ -55,7 +55,7 @@ fn main() -> Result<()> {
 }
 
 fn compare(dir: &Path, ticks: usize, after: PathBuf) -> Result<()> {
-    let mut reference: Option<(Value, Value, Value)> = None;
+    let mut reference: Option<Value> = None;
     let mut differences = Vec::new();
     let before = dir.join("before");
     let mut sides = [("before", before), ("after", after)];
@@ -76,15 +76,14 @@ fn compare(dir: &Path, ticks: usize, after: PathBuf) -> Result<()> {
                 return Err(format!("{side} {width} workers: {status}").into());
             }
             let mut row: Value = serde_json::from_slice(&fs::read(&path)?)?;
-            let orders = row["orders"].take();
-            let check = (&row["hashes"], &row["delivery"], &orders);
-            if let Some((hashes, delivery, log)) = &reference {
-                for (field, expected, actual) in [
-                    ("hashes", hashes, check.0),
-                    ("delivery", delivery, check.1),
-                    ("orders", log, check.2),
-                ] {
+            if let Some(first) = &reference {
+                for field in ["hashes", "delivery", "orders", "wire_violations"] {
+                    let (expected, actual) = (&first[field], &row[field]);
                     if expected != actual {
+                        if !expected.is_array() {
+                            differences.push(format!("{side} {width} workers: {field} differ"));
+                            continue;
+                        }
                         let same = expected
                             .as_array()
                             .into_iter()
@@ -98,8 +97,9 @@ fn compare(dir: &Path, ticks: usize, after: PathBuf) -> Result<()> {
                     }
                 }
             } else {
-                reference = Some((check.0.clone(), check.1.clone(), orders));
+                reference = Some(row.clone());
             }
+            row["orders"] = Value::Null;
             fs::write(
                 dir.join(format!("{side}-{width}.json")),
                 serde_json::to_vec_pretty(&row)?,
@@ -218,7 +218,8 @@ async fn play(dir: &Path, ticks: usize, counters: &mut counters::Counters) -> Re
         },
         "hand_off": game.gameplay().take_worker_handoffs(),
         "timed_us": times, "phases_us": phases, "dispatch": sites, "switches": switches, "serial_work": work,
-        "delivery": delivery, "hashes": hashes, "order_count": orders.len(), "orders": orders,
+        "delivery": delivery, "wire_violations": game.wire_violations(),
+        "hashes": hashes, "order_count": orders.len(), "orders": orders,
     }))
 }
 

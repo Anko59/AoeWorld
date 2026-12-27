@@ -16,6 +16,23 @@ use std::{
 };
 use tokio::sync::{OwnedMutexGuard, mpsc, oneshot};
 
+/// Follow the same validation, repair and rejection rules as the writer.
+pub(crate) fn encode(message: GameplayServerMessage) -> Result<Vec<u8>, String> {
+    super::degrade::encode(message).map_err(|error| error.to_string())
+}
+
+impl crate::HeadlessMatch {
+    /// Process totals since startup. A comparison runs one game per process.
+    pub fn wire_violations(&self) -> std::collections::BTreeMap<String, u64> {
+        super::degrade::SEEN
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .map(|(&(message, rule), &count)| (format!("{message}/{rule}"), count))
+            .collect()
+    }
+}
+
 struct Forward {
     task: Waker,
     wakes: Arc<AtomicUsize>,

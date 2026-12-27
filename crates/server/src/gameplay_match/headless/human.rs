@@ -177,17 +177,17 @@ impl Human {
 
     /// The messages that arrived since the last call, encoded as a socket
     /// would write them.
-    pub(super) async fn take_delivered(
-        &mut self,
-        mut inspect: impl FnMut(&GameplayServerMessage, Option<&[u8]>),
-    ) -> Delivered {
+    pub(super) async fn take_delivered(&mut self) -> Delivered {
+        self.drain(|message| encode_gameplay_server(&message).map_or(0, |bytes| bytes.len()))
+            .await
+    }
+
+    async fn drain(&mut self, mut size: impl FnMut(GameplayServerMessage) -> usize) -> Delivered {
         let mut delivered = Delivered::default();
         let mut receiver = self.receiver.lock().await;
         while let Ok(message) = receiver.try_recv() {
-            let bytes = encode_gameplay_server(&message).ok();
-            inspect(&message, bytes.as_deref());
             delivered.messages += 1;
-            delivered.bytes += bytes.map_or(0, |bytes| bytes.len() as u64);
+            delivered.bytes += size(message) as u64;
         }
         delivered
     }
@@ -237,24 +237,28 @@ impl super::HeadlessMatch {
             return Ok((Delivered::default(), 0));
         };
         let mut digest = DefaultHasher::new();
-        let mut failed = false;
+        let mut failure = None;
         let delivered = human
             .lock()
             .await
-            .take_delivered(|message, bytes| {
-                let Some(bytes) = bytes else {
-                    failed = true;
-                    return;
-                };
-                if !matches!(message, GameplayServerMessage::Welcome { .. }) {
-                    bytes.hash(&mut digest);
+            .drain(|message| {
+                let welcome = matches!(message, GameplayServerMessage::Welcome { .. });
+                match crate::gameplay_transport::stage::encode(message) {
+                    Ok(bytes) => {
+                        if !welcome {
+                            bytes.as_slice().hash(&mut digest);
+                        }
+                        bytes.len()
+                    }
+                    Err(error) => {
+                        failure = Some(error);
+                        0
+                    }
                 }
             })
             .await;
-        if failed {
-            return Err(super::HeadlessError(
-                "could not encode a delivered frame".into(),
-            ));
+        if let Some(error) = failure {
+            return Err(super::HeadlessError(error));
         }
         Ok((delivered, digest.finish()))
     }

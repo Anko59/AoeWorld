@@ -248,8 +248,10 @@ dispatches for 16 more. It compares all eight runs against the first on
 three world hashes, the ordered AI command log, and the number, encoded
 size and digest of messages to the person each tick. The digest excludes
 the welcome, which contains a fresh token and a clock-based world ID.
-Use the same toolchain for both builds. A mismatch, encoding failure or
-skipped tick fails the command.
+Both paths use the socket writer's encoder. The command also compares
+`wire_violations`, counts by message and rule of repairs or omissions
+before encoding. Use the same toolchain for both builds. A mismatch,
+rejected frame or skipped tick fails the command.
 
 Each `.cache/thread-stage/{before,after}-{width}.json` contains the following.
 
