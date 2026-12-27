@@ -28,7 +28,7 @@ TREE_PART = 100  # files in one request for a tree
 GAME = store.ROOT / "kit"  # the packed source and what it is
 BUILT_FROM = ["crates", "ai/league", "gates", "web", "fuzz/corpus", "Cargo.toml", "Cargo.lock", "LICENSE"]
 SHOWN = ("id", "name", "idea", "family", "kind", "parents", "state", "decision_hz")
-OWN = {"tool": "tool", "try.sh": "try.sh", "AGENTS.md": "AGENTS.md", "CLAUDE.md": "CLAUDE.md", "README.md": "README.md", "kit.yml": ".github/workflows/kit.yml"}
+OWN = {"tool": "tool", "try.sh": "try.sh", "parity.py": "parity.py", "AGENTS.md": "AGENTS.md", "CLAUDE.md": "CLAUDE.md", "README.md": "README.md", "kit.yml": ".github/workflows/kit.yml"}
 NEVER = {
     "a key": r"\b(sk-[\w-]{16,}|gh[pousr]_\w{20,}|github_pat_\w+|AKIA[0-9A-Z]{16})|-----BEGIN [A-Z ]*PRIVATE KEY",
     "a path of this machine": r"/(home|Users)/(?!someone\b)\w|/tmp/[c]laude",
