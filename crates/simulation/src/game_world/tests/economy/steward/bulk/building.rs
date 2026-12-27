@@ -109,7 +109,7 @@ fn wood_for_the_house_brings_the_next_meeting() {
 }
 
 /// Walls on every side of a villager.
-fn shut_in(w: &mut GameWorld, id: EntityId) {
+pub(super) fn shut_in(w: &mut GameWorld, id: EntityId) {
     let at = w.unit(id).unwrap().position.tile_floor();
     for (dx, dy) in (-1..=1).flat_map(|x| (-1..=1).map(move |y| (x, y))) {
         let tile = TileCoord::new(at.x + dx, at.y + dy);

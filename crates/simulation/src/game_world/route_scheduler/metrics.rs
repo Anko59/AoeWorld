@@ -106,6 +106,10 @@ pub struct RouteMetrics {
     /// that repeat a refusal of the same villager at the same node.
     pub(crate) gather_refusals: [u64; 5],
     pub(crate) gather_repeats: u64,
+    /// Such orders not sent: the town had asked, and no way leads there.
+    pub(crate) unsent_gathers: u64,
+    /// Trees and mines without a way from the town, left out of its list.
+    pub(crate) closed_trees: u64,
     /// Full job searches for an idle villager, and those that found nothing.
     pub(crate) job_searches: u64,
     pub(crate) job_misses: u64,

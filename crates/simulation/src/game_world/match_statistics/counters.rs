@@ -200,6 +200,8 @@ impl GameWorld {
             counters.insert(format!("steward_gather_{reason}"), count);
         }
         counters.insert("steward_gather_repeats".to_owned(), routes.gather_repeats);
+        counters.insert("steward_gather_unsent".to_owned(), routes.unsent_gathers);
+        counters.insert("closed_trees".to_owned(), routes.closed_trees);
         counters.insert("job_searches".to_owned(), routes.job_searches);
         counters.insert("job_misses".to_owned(), routes.job_misses);
         counters.insert("stray_searches".to_owned(), routes.stray_searches);
