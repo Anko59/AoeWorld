@@ -3,13 +3,25 @@ use super::{alive, armies, at, look};
 use crate::game_world::combat::tick::Goal;
 use crate::{BuildingKind, DiplomaticStance, GameWorld, UnitKind};
 use aoe_core::{
-    EntityId, Formation, PlayerId, Seed, TileCoord, TileRect, WorldConfig, WorldPosition,
+    EntityId, FIXED_SUBUNITS_PER_TILE, Formation, PlayerId, Seed, TileCoord, TileRect, WorldConfig,
+    WorldPosition,
 };
 
-/// What two armies that march at each other lose, and the ticks from the first
-/// wound until one of them is gone or a minute of the game has passed.
+/// What two armies lose in four battles that begin seven to ten tiles apart,
+/// and how long these take. One battle alone says little: watched, and from
+/// seven to fourteen tiles apart, the 200 below lose between 32 and 60 men.
 fn meet(kinds: [&[(UnitKind, i32)]; 2], watched: bool) -> ([usize; 2], u64) {
-    let (mut world, sides) = armies(kinds, 10);
+    let battles = (7..=10).map(|gap| meet_from(kinds, gap, watched));
+    battles.fold(([0; 2], 0), |(all, ticks), (lost, took)| {
+        ([all[0] + lost[0], all[1] + lost[1]], ticks + took)
+    })
+}
+
+/// What two armies that march at each other from `gap` tiles apart lose, and
+/// the ticks from the first wound until one of them is gone or a minute of the
+/// game has passed.
+fn meet_from(kinds: [&[(UnitKind, i32)]; 2], gap: i32, watched: bool) -> ([usize; 2], u64) {
+    let (mut world, sides) = armies(kinds, gap);
     look(&mut world, watched);
     for (side, men) in sides.iter().enumerate() {
         let to = world.unit(sides[1 - side][0]).unwrap().position;
@@ -46,10 +58,10 @@ fn a_crowd_beats_a_few_as_fast_as_when_watched() {
     let (watched, took) = meet(kinds, true);
     let (held, held_took) = meet(kinds, false);
     eprintln!("crowd: watched {watched:?} in {took}, held {held:?} in {held_took}");
-    assert_eq!((watched[1], held[1]), (12, 12));
+    assert_eq!((watched[1], held[1]), (48, 48));
     assert!(held[0].abs_diff(watched[0]) <= 4);
     let pace = held_took as f64 / took as f64;
-    assert!((0.6..=1.4).contains(&pace), "{pace:.2} times as long");
+    assert!((0.8..=1.2).contains(&pace), "{pace:.2} times as long");
 }
 
 /// The rear ranks of two large armies strike nobody.
@@ -149,6 +161,86 @@ fn six_of_its_size_stand_round_a_man_and_fewer_where_his_comrades_stand() {
         (-225, -450),
     ];
     assert_eq!(beside(&ring, own, 9), 0);
+}
+
+/// Nobody comes at a man in the middle of his block, until those round him or
+/// he himself have gone out of it to strike.
+#[test]
+fn who_strikes_has_left_his_rank() {
+    let block = [
+        (0, 0),
+        (450, 0),
+        (-450, 0),
+        (225, 450),
+        (-225, 450),
+        (225, -450),
+        (-225, -450),
+    ];
+    let free = |striking: std::ops::Range<usize>| {
+        let mut world = unwatched();
+        let centre = at(100, 100);
+        let men = block.map(|(x, y)| {
+            let to = WorldPosition::new(centre.x + x, centre.y + y);
+            world.spawn_militia(PlayerId(1), to).unwrap()
+        });
+        let enemy = world.spawn_militia(PlayerId(0), at(103, 100)).unwrap();
+        for &id in &men {
+            world.issue_attack(PlayerId(1), id, enemy).unwrap();
+        }
+        assert!(world.hold_clash(&men, &[enemy]));
+        let battle = world.combat.held.members[&enemy];
+        let ready = world.strike_period(&world.unit(men[0]).unwrap());
+        let now = world.tick.0;
+        let entry = world.combat.held.battles.get_mut(&battle).unwrap();
+        for (n, id) in men.iter().enumerate() {
+            let member = entry.members.get_mut(id).unwrap();
+            member.from = now;
+            member.charge = if striking.contains(&n) { 0 } else { ready };
+        }
+        let field = world.battle_field(battle);
+        let radius = UnitKind::Militia.collision_radius();
+        let mut places = world.battle_places(&field);
+        places.take(&field, men[0], radius, 9)
+    };
+    assert_eq!(free(0..0), 0, "all wait");
+    assert_eq!(free(1..7), 6, "those round him strike");
+    assert_eq!(free(0..1), 6, "he strikes");
+}
+
+/// A man goes for an enemy far away, and another waits for him where his way
+/// will end. He fights the one who strikes him from where he has come to,
+/// unless he was ordered onto the first.
+#[test]
+fn who_is_struck_on_his_way_turns_on_the_one_who_strikes_him() {
+    let (us, them) = (PlayerId(0), PlayerId(1));
+    for ordered in [false, true] {
+        let mut world = unwatched();
+        let man = world.spawn_militia(us, at(100, 100)).unwrap();
+        let far = world.spawn_militia(them, at(111, 100)).unwrap();
+        let near = world.spawn_militia(them, at(105, 101)).unwrap();
+        if ordered {
+            world.issue_attack(us, man, far).unwrap();
+        } else {
+            world.begin_autonomous_attack(man, far, at(100, 100));
+        }
+        world.issue_attack(them, near, man).unwrap();
+        assert!(world.hold_clash(&[man], &[far, near]));
+        let battle = world.combat.held.members[&man];
+        let entry = &world.combat.held.battles[&battle];
+        let arrives = entry.members[&man].from;
+        assert!(entry.members[&near].from < arrives);
+        assert_eq!(world.unit(man).unwrap().attack_target, Some(far));
+        rounds(&mut world, 4);
+        assert!(world.tick.0 < arrives, "he is still on his way");
+        let unit = world.unit(man).unwrap();
+        let fights = if ordered { far } else { near };
+        assert_eq!(unit.attack_target, Some(fights), "ordered: {ordered}");
+        if !ordered {
+            // He would have met the first after five tiles.
+            let come = world.battle_field(battle).stands(&unit).x - at(100, 100).x;
+            assert!((1..4 * FIXED_SUBUNITS_PER_TILE).contains(&come), "{come}");
+        }
+    }
 }
 
 /// Ten men meet one who stands beside a house: six fight him, the others go

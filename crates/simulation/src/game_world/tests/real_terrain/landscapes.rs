@@ -102,11 +102,10 @@ fn run(case: &str, count: usize, limit: u32) {
             result.assert_works(count);
             // Current-output pins also retain work for the complete report.
             let expected = match case {
-                // Nearest-first slot selection stops probing after a match.
-                // A place is also free of soldiers from other groups.
-                "forest" => (3290, 1027, 2197998),
-                // Shared sidestep contacts save 21 probes in town, 20 in the gap.
-                "town" => (3721, 1193, 2528630),
+                // In dense ranks a man has 16 bodies near him instead of 9,
+                // and each is read; he asks about them no more often.
+                "forest" => (3329, 1027, 2863630),
+                "town" => (3866, 1193, 2840193),
                 "crossing" => (3278, 1933, 2842097),
                 "bridge" => (479, 354, 12365),
                 "siege" => (1556, 867, 33972),

@@ -5,7 +5,7 @@ use super::*;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(in crate::game_world::combat) enum Room {
     Free,
-    /// Legal places, all of them taken: a soldier pressed forward by his
+    /// Legal places, all of them taken or closed off: a soldier pressed forward by his
     /// comrades still joins the crowd round it.
     Taken,
     /// No place a body could stand on and walk to.
@@ -30,7 +30,8 @@ impl GameWorld {
 
     /// Apart from the asker's own body and reservation, which block nobody
     /// but others, the answer is the same for everybody of his player and
-    /// kind on the same connected ground.
+    /// kind on the same connected ground. At a building it is his own: whether
+    /// the comrades there close a place off depends on where he stands.
     pub(in crate::game_world::combat) fn melee_room(
         &self,
         unit: &crate::GameUnit,
@@ -62,6 +63,7 @@ impl GameWorld {
                 if goal.distance_squared(at) <= range * range {
                     if self.interaction_point_free(id, at)
                         && self.ring_point_reachable(unit, goal, at, &vouched)
+                        && !self.closed_off(unit, goal, at)
                     {
                         return Room::Free;
                     }

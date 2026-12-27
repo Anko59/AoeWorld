@@ -9,6 +9,9 @@ use crate::game_world::combat::targeting::refusals::Refusals;
 /// four tiles that share one look of an unseen army.
 const SECTOR_TILES: i32 = 8;
 
+/// How far a soldier can follow a comrade's choice of building.
+const HOUSE_SUPPORT: i64 = SECTOR_TILES as i64 * FIXED_SUBUNITS_PER_TILE as i64;
+
 /// What the soldiers of one sector chose, each under his place in the pass.
 #[derive(Default)]
 struct Sector {
@@ -149,6 +152,7 @@ impl GameWorld {
         let mut out = Sector::default();
         let mut picks = BTreeMap::<(i32, i32, bool), Option<EntityId>>::new();
         let mut buildings = BuildingContacts::new();
+        let mut begun = None;
         let mut refusals = Refusals::default();
         let mut seen = Vec::new();
         for &place in soldiers {
@@ -168,7 +172,16 @@ impl GameWorld {
                 && unit.stance == CombatStance::Aggressive
                 && crate::game_world::combat::office::plain_weapon(unit.kind);
             let shared = if shares {
-                picks.get(&key).copied()
+                // A shared house can be within reach of the first man
+                // but too far from the next. Give that man his own look.
+                picks.get(&key).copied().filter(|pick| {
+                    pick.is_none_or(|target| {
+                        self.building(target).is_none_or(|house| {
+                            Goal::Building(house.footprint).distance_squared(unit.position)
+                                <= HOUSE_SUPPORT.pow(2)
+                        })
+                    })
+                })
             } else {
                 None
             };
@@ -189,7 +202,7 @@ impl GameWorld {
                 target = self.first_contact(
                     army,
                     looker,
-                    (units, &mut buildings),
+                    (units, &mut buildings, &mut begun),
                     &mut refusals,
                     &mut seen,
                 );
@@ -220,7 +233,11 @@ impl GameWorld {
         &self,
         army: &Lookout,
         looker: &Looker,
-        (units, buildings): (&Sightings, &mut BuildingContacts),
+        (units, buildings, begun): (
+            &Sightings,
+            &mut BuildingContacts,
+            &mut Option<Vec<EntityId>>,
+        ),
         refusals: &mut Refusals,
         seen: &mut Vec<(bool, i64, EntityId)>,
     ) -> Option<EntityId> {
@@ -261,7 +278,57 @@ impl GameWorld {
                     .map(|d| (obstacle, d, enemy))
             }));
         }
-        self.reachable_group_contact(refusals, looker.id, seen)
+        // A rank can share a house just beyond one soldier's sight, but
+        // a neighbour's distant attack order must not turn the march around.
+        // Measure from each marcher, even when the sector shares its list.
+        let begun = begun.get_or_insert_with(|| self.houses_begun(army.player, looker.tile));
+        let mut together = if seen.is_empty() {
+            Vec::new()
+        } else {
+            begun
+                .iter()
+                .filter_map(|&house| {
+                    let goal = Goal::Building(self.building(house)?.footprint);
+                    let distance = goal.distance_squared(unit.position);
+                    (distance <= HOUSE_SUPPORT.pow(2)).then_some((false, distance, house))
+                })
+                .collect()
+        };
+        let target = self
+            .reachable_group_contact(refusals, looker.id, &mut together)
+            .or_else(|| self.reachable_group_contact(refusals, looker.id, seen))?;
+        let house = self.building(target);
+        if house.is_some_and(|b| !b.kind.is_obstacle_target()) && !begun.contains(&target) {
+            begun.push(target);
+        }
+        Some(target)
+    }
+
+    /// The buildings which soldiers of `player` in and around the sector of
+    /// `tile` attack already.
+    fn houses_begun(&self, player: PlayerId, tile: TileCoord) -> Vec<EntityId> {
+        let corner = |v: i32| (v.div_euclid(SECTOR_TILES) - 1) * SECTOR_TILES;
+        let side = 3 * SECTOR_TILES;
+        let area = TileRect::from_xywh(corner(tile.x), corner(tile.y), side, side)
+            .clamp(self.config.width_tiles, self.config.height_tiles);
+        let mut begun = Vec::new();
+        for chunk in look_chunks(area, SPATIAL_CHUNK_TILES) {
+            for &id in self.chunks.get(&chunk).into_iter().flatten() {
+                if self.lookup.bucket_owner(id) != player {
+                    continue;
+                }
+                let unit = &self.units[self.lookup[&id]].state;
+                if let Some(target) = unit.attack_target
+                    && let Some(house) = self.building(target)
+                    && !house.kind.is_obstacle_target()
+                    && area.contains(unit.position.tile_floor())
+                    && !begun.contains(&target)
+                {
+                    begun.push(target);
+                }
+            }
+        }
+        begun
     }
 
     /// The enemy units he sees; only his own attackers when `answering`: on a
