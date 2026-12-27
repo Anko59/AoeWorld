@@ -73,7 +73,8 @@ fn share(part: usize, whole: usize) -> usize {
     part * 100 / whole.max(1)
 }
 
-fn battle(led: bool, size: i32) -> Outcome {
+/// The friends start `shift` tiles farther away.
+fn battle(led: bool, size: i32, shift: i32) -> Outcome {
     let mut w = GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
     w.set_fog_disabled(true);
     let mut friends = Vec::new();
@@ -81,7 +82,10 @@ fn battle(led: bool, size: i32) -> Outcome {
     for n in 0..size {
         let (x, y) = (n % 10, n / 10);
         let kind = MIX[(n % 6) as usize];
-        friends.push(w.spawn_kind(PlayerId(0), kind, at(30 + x, 90 + y)).unwrap());
+        friends.push(
+            w.spawn_kind(PlayerId(0), kind, at(30 - shift + x, 90 + y))
+                .unwrap(),
+        );
         enemies.push(
             w.spawn_kind(PlayerId(1), kind, at(140 + x, 90 + y))
                 .unwrap(),
@@ -90,7 +94,7 @@ fn battle(led: bool, size: i32) -> Outcome {
     let mut ordered = friends.clone();
     let general = led.then(|| {
         let g = w
-            .spawn_kind(PlayerId(0), UnitKind::General, at(35, 97))
+            .spawn_kind(PlayerId(0), UnitKind::General, at(35 - shift, 97))
             .unwrap();
         ordered.push(g);
         g
@@ -165,39 +169,44 @@ fn battle(led: bool, size: i32) -> Outcome {
 /// Before #1934, on 150 a side the led army had 36% of its soldiers within
 /// reach of the enemy when blows began (plain attack-move: 100%), the
 /// General marched at the front, and 77 soldiers survived against 118.
+/// One start decides nothing: a tile farther away the same battle ends up to
+/// eight soldiers apart. So the survivors of eight starts are added up.
 #[test]
 fn a_led_army_fights_at_least_as_well_as_the_same_army_on_attack_move() {
     for size in [60, 120] {
-        let led = battle(true, size);
-        let plain = battle(false, size);
-        assert_eq!(
-            (led.enemies, plain.enemies),
-            (0, 0),
-            "{size}: both win\n{led:?}\n{plain:?}"
+        let (mut survivors, mut ticks) = ([0; 2], [0; 2]);
+        for shift in 0..8 {
+            let led = battle(true, size, shift);
+            let plain = battle(false, size, shift);
+            assert_eq!(
+                (led.enemies, plain.enemies),
+                (0, 0),
+                "{size}: both win\n{led:?}\n{plain:?}"
+            );
+            assert!(
+                led.arrived_at_contact >= 90,
+                "{size}: the led army arrives together\n{led:?}"
+            );
+            assert!(
+                led.ahead_of_general >= 50,
+                "{size}: the General stays at or behind the army's centre\n{led:?}"
+            );
+            assert_eq!(
+                led.retreat_tick, None,
+                "{size}: a winning army stays\n{led:?}"
+            );
+            for (n, one) in [&led, &plain].into_iter().enumerate() {
+                survivors[n] += one.friends;
+                ticks[n] += one.ticks;
+            }
+        }
+        assert!(
+            survivors[0] * 100 >= survivors[1] * 95,
+            "{size}: survivors {survivors:?}"
         );
         assert!(
-            led.arrived_at_contact >= 90,
-            "{size}: the led army arrives together\n{led:?}"
-        );
-        assert!(
-            led.ahead_of_general >= 50,
-            "{size}: the General stays at or behind the army's centre\n{led:?}"
-        );
-        assert_eq!(
-            led.retreat_tick, None,
-            "{size}: a winning army stays\n{led:?}"
-        );
-        assert!(
-            led.friends * 100 >= plain.friends * 95,
-            "{size}: survivors {} against {}\n{led:?}\n{plain:?}",
-            led.friends,
-            plain.friends
-        );
-        assert!(
-            led.ticks * 100 <= plain.ticks * 105,
-            "{size}: time to win {} against {}",
-            led.ticks,
-            plain.ticks
+            ticks[0] * 100 <= ticks[1] * 105,
+            "{size}: time to win {ticks:?}"
         );
     }
 }

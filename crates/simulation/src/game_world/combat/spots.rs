@@ -119,7 +119,8 @@ impl GameWorld {
     ) -> bool {
         if self.melee_attack_positions(&unit) {
             return attacker.goal_tile == Some(goal.centre().tile_floor())
-                && self.interaction_point_free(unit.id, destination);
+                && self.interaction_point_free(unit.id, destination)
+                && !self.closed_off(&unit, &goal, destination);
         }
         let stats = self.unit_state_stats(&unit);
         let (min, range) = self.native_attack_ranges(unit.player, &stats);
@@ -434,6 +435,7 @@ impl GameWorld {
     }
 }
 
+mod closed_off;
 mod geometry;
 mod room;
 pub(super) use geometry::circle_positions;
