@@ -26,7 +26,7 @@ export function scoreboard() {
     line.append(label);
     const stance = line.insertCell();
     stance.dataset.stance = player.stance;
-    stance.textContent = surrendered ? 'Surrendered' : player.id === viewer ? 'You' : stances[player.stance];
+    stance.textContent = surrendered ? 'Defeated' : player.id === viewer ? 'You' : stances[player.stance];
     if (!surrendered && player.id !== viewer && toward !== player.stance) {
       const incoming = document.createElement('small');
       incoming.textContent = `Toward you: ${stances[toward]}`;

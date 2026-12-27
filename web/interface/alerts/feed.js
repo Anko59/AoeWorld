@@ -15,7 +15,7 @@ const element = (tag, properties = {}, ...children) => {
 };
 const portrait = alert => element('span', {
   className: 'alert-portrait',
-  innerHTML: entityIcon(alert.kind === 'TownLost' ? 'TownCenter' : alert.role ?? 'TownCenter'),
+  innerHTML: entityIcon(['KingKilled', 'KingdomTaken'].includes(alert.kind) ? 'King' : alert.role ?? 'TownCenter'),
 });
 // Roles arrive as variant names: HighChaplain is the High Chaplain.
 const heading = alert => title(alert, alert.role ? ownTitle(alert.role.replace(/(?<=[a-z])(?=[A-Z])/g, ' ')) : undefined);
