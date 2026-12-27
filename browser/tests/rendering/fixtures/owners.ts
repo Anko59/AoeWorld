@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { gameplayVersion } from "../../wire/handshake.js";
 import type { Page } from "@playwright/test";
 import {
@@ -11,6 +12,16 @@ import {
   townCenterState,
 } from "../../wire/buildings.js";
 import { disabledFog } from "../../wire/fog.js";
+
+// Viewer 0 sees Ashford and Briarford. The Rust codec checks this entire
+// fragment, including the empty negotiations, seat list and crown.
+const diplomacy = readFileSync(
+  new URL("../../wire/owners-diplomacy.hex", import.meta.url),
+  "utf8",
+)
+  .trim()
+  .split(/\s+/)
+  .map((byte) => Number.parseInt(byte, 16));
 
 const positions = [
   [8192.5, 8192.5],
@@ -118,39 +129,7 @@ export async function ownersFixture(page: Page, awayFromPlace = 0) {
         ]),
       );
       socket.send(disabledFog(revision));
-      const seats = [
-        [1, "Ashford"],
-        [3, "Briarford"],
-      ] as const;
-      socket.send(
-        Buffer.from([
-          15,
-          ...revision,
-          0,
-          seats.length,
-          ...seats.flatMap(([id, name]) => [
-            id,
-            1,
-            name.length,
-            ...Buffer.from(name),
-            0,
-            0,
-            0, // No truce.
-          ]),
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0, // Allied flares.
-          0, // Match chat.
-          0, // Allied Victory.
-          0, // Open deals.
-          0, // No listed towns.
-          0, // No crown.
-        ]),
-      );
+      socket.send(Buffer.from([15, ...revision, ...diplomacy]));
     });
   });
   return orders;

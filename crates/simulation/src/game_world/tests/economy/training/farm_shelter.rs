@@ -69,6 +69,7 @@ fn a_sheltered_farmer_does_not_take_the_farm_of_another_who_comes_out_too() {
         .unwrap()
         .garrison
         .iter()
+        .filter(|g| g.unit.kind != UnitKind::King)
         .map(|g| g.unit.id)
         .collect();
     assert_eq!(order, [first, second], "fixture: they leave in this order");
