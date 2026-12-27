@@ -154,6 +154,7 @@ impl GameWorld {
                 return;
             };
             let (kind, tile, woodlot) = (task.kind, task.tile, task.woodlot);
+            let origin = task.trip_origin(trip.unit.position);
             let carried = trip.unit.carried.map_or(0, |cargo| cargo.amount);
             let fish = task.fish.is_some();
             let map_node = task.farm.is_none() && !fish;
@@ -204,9 +205,17 @@ impl GameWorld {
                 return;
             }
             // Finish the paid trip before switching to a newly built camp.
-            // A changed drop-off invalidates the site's cached answer.
+            // A changed drop-off invalidates the site's cached answer, a wall
+            // across the way to it the answer itself.
             let site = destination::trip_site(&trip.unit, tile, kind, fish);
-            if self.economy.trip_dropoffs.get(trip.unit.player, site) != Some(Some(trip.dropoff)) {
+            let kept = self.economy.trip_dropoffs.get(trip.unit.player, site);
+            let stands = kept == Some(Some(trip.dropoff))
+                && self
+                    .economy
+                    .buildings
+                    .get(&trip.dropoff)
+                    .is_some_and(|b| self.trip_way_proved(&trip.unit, origin, b.footprint));
+            if !stands {
                 self.economy
                     .gatherers
                     .update_progress(&id, |task| task.remote = None);
@@ -262,7 +271,8 @@ impl GameWorld {
             return false;
         }
         let site = (task.tile, task.kind, task.fish.is_some());
-        let Some((dropoff, footprint)) = self.trip_dropoff_at(&unit, site) else {
+        let origin = task.trip_origin(unit.position);
+        let Some((dropoff, footprint)) = self.trip_dropoff_at(&unit, site, origin) else {
             return false;
         };
         let Some(task) = self.economy.gatherers.get(&id) else {

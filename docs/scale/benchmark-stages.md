@@ -91,7 +91,9 @@ The lists stay in the Actions cache, never in an artifact.
 A leg's log gives the wall time of each phase over the last `measure` ticks before a stage, and
 how many units overlap there, standing and marching. A list keeps no orders, so all of them stand
 once it is laid: set these lines beside those of `make game-score` on the same list to tell what a
-phase costs in the game that never stopped.
+phase costs in the game that never stopped. A leg that resumes lays its checkpoint in the same way:
+less than `settle` and `measure` ticks before a stage, it prints `not measured: restarted N ticks
+before` instead of the times, and the overlaps beside that line are those of a game just laid.
 
 ## Playing from a stage
 
@@ -218,7 +220,7 @@ as in every stage game. Lists stay outside Git: they lie on a map that is never 
 The verdict judges no cost when the game is a different one, so a dearer stage could pass unsaid. The
 section therefore opens with each stage's instructions per tick against a range
 (`crates/harness/src/game_score/pr/ci/cost_range.rs`): the counts of the last 12 pull requests that played
-the stage on the same map at the same size (units alive within a factor of 1.5), and of the `dev` commits
+the stage from the same saved position (the stage list of one night, by its hash) at the same size (units alive within a factor of 1.5), and of the `dev` commits
 they were compared with. They are read from the performance comments among the repository's last 300 comments.
 
 - A count more than 2 percent outside the range stands first, with the range, the merge base's count and,
@@ -231,5 +233,7 @@ they were compared with. They are read from the performance comments among the r
   a new range, so change the label with it. A few ticks are counted and a short burst in them moves the
   number, so a stage outside is worth a look and not yet a finding.
 - With fewer than four such games the stage is "too new to compare".
+- Each stage's part names its map and saved position, and the head says when the position differs from the newest
+  earlier comment's. A comment that names none (written before #2996) counts as unknown: it enters no range.
 
 It is information: it fails nothing and needs no explanation.

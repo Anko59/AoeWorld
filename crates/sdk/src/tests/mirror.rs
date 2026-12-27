@@ -283,3 +283,164 @@ fn a_match_without_a_map_hash_wants_no_chunks() {
     mirror.apply(fog(TileRect::from_xywh(0, 0, 10, 10), 0));
     assert!(mirror.wanted_chunks(4).is_empty());
 }
+
+#[test]
+fn a_limited_terrain_request_resumes_even_when_the_coverage_did_not_change() {
+    let hash = [7; 32];
+    let mut mirror = Mirror::new(&welcome(Some(hash))).unwrap();
+    let mut view = FogState {
+        revision: 1,
+        tick: Tick(1),
+        region: TileRect::from_xywh(31, 31, 34, 34),
+        disabled: false,
+        tiles: vec![0; 34 * 34],
+        overview: vec![(u16::MAX, 1)],
+    };
+    view.tiles[0] = 2;
+    view.tiles[1] = 2;
+    view.tiles[34] = 2;
+    let ask = |mirror: &mut Mirror, view: &FogState, limit| {
+        mirror.apply(M::FogState(view.clone()));
+        mirror.wanted_chunks(limit)
+    };
+    assert!(ask(&mut mirror, &view, 0).is_empty());
+    assert_eq!(ask(&mut mirror, &view, 1), [(hash, (0, 0))]);
+    assert_eq!(ask(&mut mirror, &view, 1), [(hash, (0, 1))]);
+    view.tiles[1] = 0;
+    assert_eq!(ask(&mut mirror, &view, 3), [(hash, (6, 6))]);
+    view.tiles[1] = 1;
+    assert_eq!(ask(&mut mirror, &view, 3), [(hash, (1, 0))]);
+    view.tiles.fill(0);
+    view.overview.clear();
+    mirror.insert_chunk((0, 0), Err("failed".into()));
+    assert!(ask(&mut mirror, &view, 3).is_empty());
+    mirror.insert_chunk((6, 6), Err("failed".into()));
+    assert_eq!(mirror.wanted_chunks(3), [(hash, (6, 6))]);
+    view.tiles[0] = 1;
+    assert_eq!(ask(&mut mirror, &view, 3), [(hash, (0, 0))]);
+}
+
+#[test]
+fn visibility_changes_keep_the_terrain_request_current() {
+    let mut mirror = Mirror::new(&welcome(Some([1; 32]))).unwrap();
+    let region = TileRect::from_xywh(17, 7, 128, 128);
+    mirror.apply(fog(region, 3));
+    let before = mirror.world().fog().terrain_revision();
+    assert_eq!(mirror.wanted_chunks(2).len(), 1);
+    // Different tiles in the same lit row.
+    mirror.apply(fog(region, 4));
+    assert_eq!(mirror.world().fog().terrain_revision(), before);
+    assert!(mirror.wanted_chunks(2).is_empty());
+    mirror.apply(fog(region, 35));
+    assert_eq!(mirror.wanted_chunks(2).len(), 1);
+}
+
+#[test]
+fn discovery_in_a_known_column_requests_only_the_new_row() {
+    let hash = [2; 32];
+    let mut mirror = Mirror::new(&welcome(Some(hash))).unwrap();
+    let mut view = FogState {
+        revision: 1,
+        tick: Tick(1),
+        region: TileRect::from_xywh(0, 0, 32, 32),
+        disabled: false,
+        tiles: vec![0; 1024],
+        overview: vec![(0, 2)],
+    };
+    view.tiles[5] = 2;
+    mirror.apply(M::FogState(view.clone()));
+    assert_eq!(mirror.wanted_chunks(10), [(hash, (0, 0))]);
+    let original = mirror.world().fog().terrain_revision();
+    let mut dusk = view.clone();
+    dusk.tick = Tick(2);
+    dusk.tiles[5] = 1;
+    dusk.overview[0].1 = 1;
+    mirror.apply(M::FogDelta(view.delta_to(&dusk).unwrap()));
+    assert_eq!(mirror.world().fog().terrain_revision(), original);
+    assert!(mirror.wanted_chunks(10).is_empty());
+
+    view.tick = Tick(3);
+    view.overview.push((64 * 256, 2));
+    mirror.apply(M::FogDelta(dusk.delta_to(&view).unwrap()));
+    assert_eq!(mirror.wanted_chunks(10), [(hash, (0, 1))]);
+}
+
+#[test]
+fn batches_resume_across_words_and_restart_for_earlier_keys() {
+    let hash = [3; 32];
+    let mut greeting = welcome(Some(hash));
+    let M::Welcome {
+        width_tiles,
+        height_tiles,
+        ..
+    } = &mut greeting
+    else {
+        unreachable!()
+    };
+    // Each strategic pixel maps to exactly one chunk.
+    *width_tiles = 8192;
+    *height_tiles = 8192;
+    let mut mirror = Mirror::new(&greeting).unwrap();
+    let mut view = FogState {
+        revision: 1,
+        tick: Tick(1),
+        region: TileRect::from_xywh(0, 0, 1, 1),
+        disabled: false,
+        tiles: vec![0],
+        overview: vec![
+            (1, 1),
+            (62 * 256, 1),
+            (63 * 256, 2),
+            (64 * 256, 1),
+            (65 * 256, 1),
+        ],
+    };
+    let ask = |mirror: &mut Mirror, view: &FogState, limit| {
+        mirror.apply(M::FogState(view.clone()));
+        mirror.wanted_chunks(limit)
+    };
+    assert_eq!(
+        ask(&mut mirror, &view, 2),
+        [(hash, (0, 62)), (hash, (0, 63))]
+    );
+    assert_eq!(ask(&mut mirror, &view, 1), [(hash, (0, 64))]);
+    view.tiles[0] = 2;
+    assert_eq!(
+        ask(&mut mirror, &view, 2),
+        [(hash, (0, 0)), (hash, (0, 65))]
+    );
+    mirror.insert_chunk((0, 62), Err("failed".into()));
+    assert_eq!(mirror.wanted_chunks(2), [(hash, (0, 62)), (hash, (1, 0))]);
+    assert!(ask(&mut mirror, &view, 2).is_empty());
+
+    view.disabled = true;
+    view.tiles.clear();
+    view.overview.clear();
+    view.region = TileRect::from_xywh(32, 32, 64, 64);
+    assert_eq!(ask(&mut mirror, &view, 2), [(hash, (1, 1)), (hash, (2, 1))]);
+    assert_eq!(ask(&mut mirror, &view, 2), [(hash, (1, 2)), (hash, (2, 2))]);
+    assert!(ask(&mut mirror, &view, 2).is_empty());
+}
+
+#[test]
+fn a_mirror_accepts_only_supported_world_dimensions() {
+    let max = aoe_core::MAX_WORLD_DIMENSION_TILES;
+    for hash in [None, Some([1; 32])] {
+        for side in [i32::MIN, 0, 1, max, max + 1, 1 << 30, i32::MAX] {
+            for (width, height) in [(side, 200), (200, side), (side, side)] {
+                let mut message = welcome(hash);
+                let M::Welcome {
+                    width_tiles,
+                    height_tiles,
+                    ..
+                } = &mut message
+                else {
+                    unreachable!()
+                };
+                *width_tiles = width;
+                *height_tiles = height;
+                assert_eq!(Mirror::new(&message).is_some(), (1..=max).contains(&side));
+            }
+        }
+    }
+}

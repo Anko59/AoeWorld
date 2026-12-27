@@ -10,6 +10,7 @@ use crate::Config;
 pub(crate) mod harvest_ledger;
 pub(crate) mod iron_castle_tide;
 pub(crate) mod knight_wave_harvest;
+pub(crate) mod storm_and_tide;
 pub(crate) mod wind_behind_the_swords;
 
 /// The id of today's AI, the one a seat without an entry plays.
@@ -126,6 +127,18 @@ pub const LEVELS: &[Entry] = &[
         play: Play::Player {
             decision_hz: 2.0,
             make: knight_wave_harvest::player,
+        },
+    },
+    Entry {
+        level: Level::Middle,
+        id: "r3_087_arrow_storm_and_infantry_tid",
+        name: "Storm and Tide",
+        rating: 1601.0,
+        uncertainty: 24.0,
+        family: Some("arrow storm"),
+        play: Play::Player {
+            decision_hz: 2.0,
+            make: storm_and_tide::player,
         },
     },
 ];

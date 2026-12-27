@@ -280,6 +280,7 @@ dependencies = [
  "aoe-sdk",
  "aoe-simulation",
  "axum",
+ "blake3",
  "flate2",
  "futures-util",
  "gungraun",
