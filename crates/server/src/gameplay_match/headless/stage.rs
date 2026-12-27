@@ -35,6 +35,12 @@ impl HeadlessMatch {
         let mut world = Self::bare_world(&plan.package_directory, &plan.map_hash).await?;
         let list = &in_seed_order(list, plan.seed);
         let applied = world.apply_stage_list(list);
+        if applied.resources_skipped > 0 {
+            return Err(HeadlessError(format!(
+                "the stage list's {} used trees and mines do not fit this map",
+                applied.resources_skipped
+            )));
+        }
         let setups = player_setups(&world, list, plan.human);
         if setups.is_empty() {
             return Err(HeadlessError(

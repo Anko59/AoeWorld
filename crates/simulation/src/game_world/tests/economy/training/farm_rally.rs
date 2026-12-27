@@ -26,19 +26,19 @@ fn place(world: &mut GameWorld, kind: BuildingKind, rect: TileRect, done: bool) 
         .unwrap()
 }
 
-fn rally(world: &mut GameWorld, center: EntityId, farm: EntityId) {
+pub(super) fn rally(world: &mut GameWorld, center: EntityId, farm: EntityId) {
     world
         .issue_set_rally(PlayerId(0), center, crate::RallyTarget::Building(farm))
         .unwrap();
 }
 
-fn corner(world: &GameWorld, building: EntityId) -> TileCoord {
+pub(super) fn corner(world: &GameWorld, building: EntityId) -> TileCoord {
     world.building(building).unwrap().footprint.min
 }
 
 /// A village with a house to spare, whose gather point is on a farm that has
 /// its farmer.
-fn farmed() -> (GameWorld, EntityId, EntityId) {
+pub(super) fn farmed() -> (GameWorld, EntityId, EntityId) {
     let (mut world, center, _) = rallied(ResourceKind::Wood);
     let home = corner(&world, center);
     let house = room(&world, home, 2, 20);
@@ -52,12 +52,12 @@ fn farmed() -> (GameWorld, EntityId, EntityId) {
 }
 
 /// A finished farm at least `from` tiles from the corner of `taken`.
-fn farm_near(world: &mut GameWorld, taken: EntityId, from: i32) -> EntityId {
+pub(super) fn farm_near(world: &mut GameWorld, taken: EntityId, from: i32) -> EntityId {
     let field = room(world, corner(world, taken), 5, from);
     place(world, BuildingKind::Farm, field, true)
 }
 
-fn farm_of(world: &GameWorld, unit: EntityId) -> Option<EntityId> {
+pub(super) fn farm_of(world: &GameWorld, unit: EntityId) -> Option<EntityId> {
     world
         .gather_tile(unit)
         .and_then(|tile| world.building_at_tile(tile))
@@ -106,7 +106,7 @@ fn a_new_villager_leaves_a_farm_that_is_kept_for_its_farmer() {
 }
 
 /// Trains one villager at each of `centers`, up to the tick the last comes out.
-fn next_out(world: &mut GameWorld, centers: &[EntityId]) -> Vec<EntityId> {
+pub(super) fn next_out(world: &mut GameWorld, centers: &[EntityId]) -> Vec<EntityId> {
     let before: Vec<_> = world.units().map(|u| u.id).collect();
     for &center in centers {
         world

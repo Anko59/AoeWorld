@@ -190,6 +190,7 @@ fn the_morning_summary_lists_each_stage_and_says_when_the_chain_stopped_short() 
         list: aoe_simulation::StageList {
             version: aoe_simulation::STAGE_VERSION,
             tick: 0,
+            resources: None,
             players: Vec::new(),
             buildings: Vec::new(),
             units: Vec::new(),

@@ -392,6 +392,14 @@ impl GameWorld {
         }
     }
 
+    /// Whether the unit's group is still on its way.
+    pub(in crate::game_world) fn in_marching_group(&self, id: EntityId) -> bool {
+        self.units[self.lookup[&id]]
+            .formation
+            .and_then(|leader| self.formations.get(&leader))
+            .is_some_and(|group| !group.settled)
+    }
+
     /// Deletes the group led by `leader` and returns its members' ids. Nothing
     /// steers them afterwards; the caller stops each one.
     pub(crate) fn dissolve_group(&mut self, leader: EntityId) -> Vec<EntityId> {

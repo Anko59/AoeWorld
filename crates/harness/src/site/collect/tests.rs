@@ -64,6 +64,7 @@ fn an_entry_gives_one_row_per_measured_stage_with_tracked_values_and_its_place()
 fn the_daily_section_splits_instructions_by_part_with_shares() {
     let section = "Stage late on map 12d6a125 at tick 216000\n\
         | units alive at the end | 69,230 |\n\
+        | ticks from the first counted one to the last | 210 |\n\
         | instructions per tick, all threads | 1,000,000 | x |\n\
         | instructions per tick, the loop's thread | 400,000 | x |\n\
         | instructions per tick: movement (steps) | 600,000 | x |\n\
@@ -85,6 +86,7 @@ fn the_daily_section_splits_instructions_by_part_with_shares() {
     assert_eq!(rows[1]["id"], json!("2026-12-05|late|movement"));
     assert_eq!(rows[1]["place"], json!("12d6a125"));
     assert_eq!(rows[0]["units"], json!(69230));
+    assert_eq!(rows[0]["over"], json!(210));
     assert!(
         stages::daily_rows(
             "d",
@@ -473,7 +475,7 @@ fn unseen_play_is_read_from_artifacts_of_dev_only() {
 
 #[test]
 fn a_night_is_read_from_the_workflows_own_comment_only() {
-    let body = r#"Costs. <!-- late-game-night {"run":7,"place":"pannonia","list":"l","sha":"a","units":179432,"per_tick":728} -->"#;
+    let body = r#"Costs. <!-- late-game-night {"run":7,"place":"pannonia","list":"l","sha":"a","units":179432,"per_tick":728,"over":210} -->"#;
     let comment = |login: &str, body: &str| json!({"user": {"login": login}, "created_at": "2026-12-27T10:00:00Z", "body": body});
     let answers = HashMap::from([(
         "repos/o/r/issues/978/comments?since=2026-12-26T00:00:00Z".to_owned(),
@@ -489,4 +491,5 @@ fn a_night_is_read_from_the_workflows_own_comment_only() {
     assert_eq!(rows[0]["id"], json!("7|pannonia"));
     assert_eq!(rows[0]["when"], json!("2026-12-27T10:00:00Z"));
     assert_eq!(rows[0]["per_tick"], json!(728));
+    assert_eq!(rows[0]["over"], json!(210));
 }

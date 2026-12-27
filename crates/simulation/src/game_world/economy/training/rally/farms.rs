@@ -1,4 +1,4 @@
-//! A gather point on a farm that another villager works already.
+//! The farm for a villager whose own choice is another one's already.
 use crate::game_world::economy::gathering::WorkTarget;
 use crate::{BuildingKind, GameWorld, VILLAGE_RULES};
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect, ring_distance};
@@ -16,16 +16,27 @@ impl GameWorld {
     /// nearest farm of their owner that nobody works or comes back to. A
     /// Steward gives its own villagers their work.
     pub(super) fn farm_at_rally(&mut self, id: EntityId, player: PlayerId, farm: EntityId) -> bool {
-        let Some(field) = self.economy.buildings.get(&farm).map(|b| b.footprint) else {
-            return false;
-        };
-        let sheltered = self.sheltered_farms(player);
-        if !sheltered.contains(&farm) && self.farm_is_free(player, farm, id) {
+        if !self.sheltered_farms(player).contains(&farm) && self.farm_is_free(player, farm, id) {
             return self.issue_farm(player, id, farm).is_ok();
         }
+        self.farm_beside_taken(id, player, farm)
+    }
+
+    /// Sends `id` to the nearest free farm around `taken`, unless a Steward
+    /// employs them.
+    pub(in crate::game_world::economy) fn farm_beside_taken(
+        &mut self,
+        id: EntityId,
+        player: PlayerId,
+        taken: EntityId,
+    ) -> bool {
+        let Some(field) = self.economy.buildings.get(&taken).map(|b| b.footprint) else {
+            return false;
+        };
         if self.steward_employs(player, id) {
             return false;
         }
+        let sheltered = self.sheltered_farms(player);
         let from = middle(field);
         let radius = VILLAGE_RULES.replacement_radius_tiles;
         // Only the ground around is read, however many farms the realm has.

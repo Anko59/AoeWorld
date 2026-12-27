@@ -280,6 +280,7 @@ mod saved_starts {
         StageList {
             version: aoe_simulation::STAGE_VERSION,
             tick: 1234,
+            resources: None,
             players: (0..4)
                 .map(|player| StagePlayer {
                     player: PlayerId(player),

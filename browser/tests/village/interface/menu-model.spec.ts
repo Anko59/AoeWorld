@@ -180,10 +180,43 @@ test("a scout that can reach nothing unexplored says so on its card", async ({
     return [
       scoutTask(card, { scoutsDone: 1 }),
       scoutTask(card, { scoutsDone: 0 }),
+      scoutTask({ ...card, task: "Moving" }, { scoutsDone: 0, scoutsWait: 1 }),
       scoutTask({ type: "units", task: "" }, { scoutsDone: 1 }),
     ];
   });
-  expect(tasks).toEqual(["No way to unexplored ground", "Idle", ""]);
+  expect(tasks).toEqual([
+    "No way to unexplored ground",
+    "Idle",
+    "Waits before it rides on",
+    "",
+  ]);
+});
+
+test("the scout button tells a scout that waits from one with nothing left", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const titles = await page.evaluate(async () => {
+    const source = "/interface/menu/commands.js";
+    const { scoutTitle } = (await import(source)) as {
+      scoutTitle: (state: Record<string, number>) => string;
+    };
+    const state = { scouts: 1, scouting: 1, scoutsDone: 0, scoutsWait: 0 };
+    return [
+      scoutTitle({ ...state, scouting: 0 }),
+      scoutTitle(state),
+      scoutTitle({ ...state, scoutsWait: 1 }),
+      scoutTitle({ ...state, scoutsDone: 1 }),
+      scoutTitle({ scouts: 5, scouting: 4, scoutsDone: 1, scoutsWait: 2 }),
+    ];
+  });
+  expect(titles).toEqual([
+    "Auto-scout",
+    "Stop auto-scout",
+    "Stop auto-scout · it waits before it rides on",
+    "Stop auto-scout · nothing left to explore that it can reach",
+    "Auto-scout · 2 of 4 waiting before riding on · nothing left to explore that 1 of 4 can reach",
+  ]);
 });
 
 test("a trader's button and card say that it needs a friend", async ({
