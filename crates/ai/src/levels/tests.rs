@@ -151,7 +151,9 @@ fn this_build_has_todays_ai_and_the_winner_and_unique_ids() {
         [
             TODAY,
             "r2_024_a_better_harvest_guard_bad_s",
-            "r3_113_a_better_early_castle_tide"
+            "r3_113_a_better_early_castle_tide",
+            "r3_117_wind_over_the_forts_and_war",
+            "r2_039_guarded_knight_wave_and_harv"
         ]
     );
     let mut all: Vec<_> = LEVELS.iter().map(|entry| entry.id).collect();

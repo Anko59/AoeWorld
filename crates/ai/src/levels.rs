@@ -9,6 +9,8 @@ use crate::Config;
 
 pub(crate) mod harvest_ledger;
 pub(crate) mod iron_castle_tide;
+pub(crate) mod knight_wave_harvest;
+pub(crate) mod wind_behind_the_swords;
 
 /// The id of today's AI, the one a seat without an entry plays.
 pub const TODAY: &str = "default";
@@ -100,6 +102,30 @@ pub const LEVELS: &[Entry] = &[
         play: Play::Player {
             decision_hz: 2.0,
             make: iron_castle_tide::player,
+        },
+    },
+    Entry {
+        level: Level::Light,
+        id: "r3_117_wind_over_the_forts_and_war",
+        name: "Wind behind the Swords",
+        rating: 1594.0,
+        uncertainty: 25.0,
+        family: Some("horse archer"),
+        play: Play::Player {
+            decision_hz: 2.0,
+            make: wind_behind_the_swords::player,
+        },
+    },
+    Entry {
+        level: Level::Light,
+        id: "r2_039_guarded_knight_wave_and_harv",
+        name: "Knight Wave Harvest",
+        rating: 1586.0,
+        uncertainty: 17.0,
+        family: Some("knight wave"),
+        play: Play::Player {
+            decision_hz: 2.0,
+            make: knight_wave_harvest::player,
         },
     },
 ];

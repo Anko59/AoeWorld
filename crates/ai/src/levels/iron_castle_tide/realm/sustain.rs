@@ -38,6 +38,9 @@ impl Ai {
         let castle = matches!(age, Age::Castle | Age::Imperial);
         let stock = eco.stockpile();
         let clock = world.seconds();
+        let farmless = world
+            .civilisation()
+            .is_some_and(|c| !c.building_available(B::Farm));
         let studying = |tech: Tech| {
             buildings
                 .iter()

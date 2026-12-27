@@ -1,0 +1,138 @@
+//! Timers, orders sent, and what events and refusals teach.
+use super::{Ai, Ask, Known, Turn, near};
+use aoe_sdk::{CommandResult, EntityId, Event, Order, UnitKind, World};
+use std::collections::BTreeSet;
+
+impl Ai {
+    /// True once per `wait` ticks for each name.
+    pub(super) fn due(&mut self, name: &'static str, now: u64, wait: u64) -> bool {
+        let next = self.timers.entry(name).or_insert(0);
+        if now < *next {
+            return false;
+        }
+        *next = now + wait;
+        true
+    }
+
+    pub(super) fn send(&mut self, turn: &mut Turn<'_>, order: Order, ask: Ask) {
+        if turn.sent < 46 {
+            turn.sent += 1;
+            let sequence = turn.orders.send(order);
+            self.asked.insert(sequence, ask);
+        }
+    }
+
+    pub(super) fn bad_target(&self, id: EntityId) -> bool {
+        self.bad_targets.contains_key(&id)
+    }
+
+    pub(super) fn learn(&mut self, turn: &Turn<'_>, events: &[Event]) {
+        let (now, hz) = (turn.now, turn.hz);
+        for event in events {
+            match event {
+                Event::OrderResult { sequence, result } => {
+                    if let Some(ask) = self.asked.remove(sequence)
+                        && *result != CommandResult::Accepted
+                    {
+                        self.refused(ask, *result, now, hz);
+                    }
+                }
+                Event::BuildingDestroyed { id, .. } => {
+                    self.known.remove(id);
+                }
+                Event::UnitDied {
+                    mine, kind, tile, ..
+                } => {
+                    if *mine && *kind == UnitKind::Villager {
+                        self.worker_losses.push_back((now, *tile));
+                    }
+                }
+                Event::UnderAttack { tile, .. } => {
+                    if self.home.is_some_and(|h| near(h, *tile, 30)) {
+                        self.home_hit = now;
+                    }
+                }
+                _ => {}
+            }
+        }
+        while self
+            .worker_losses
+            .front()
+            .is_some_and(|(tick, _)| now - tick > 42 * hz)
+        {
+            self.worker_losses.pop_front();
+        }
+        self.bad_nodes.retain(|_, until| *until > now);
+        self.bad_targets.retain(|_, until| *until > now);
+        self.bad_goals.retain(|_, until| *until > now);
+        self.bad_techs.retain(|_, until| *until > now);
+        self.bad_sites.retain(|(_, until)| *until > now);
+    }
+
+    fn refused(&mut self, ask: Ask, result: CommandResult, now: u64, hz: u64) {
+        match ask {
+            Ask::Site(tile) => {
+                if result != CommandResult::RejectedInsufficientResources {
+                    self.bad_sites.push((tile, now + 120 * hz));
+                }
+            }
+            Ask::Foe(id) => {
+                self.bad_targets.insert(id, now + 10 * hz);
+            }
+            Ask::Animal(id) => {
+                self.bad_targets.insert(id, now + 120 * hz);
+            }
+            Ask::Raze(id) => {
+                // A fallen realm leaves ruins that can be seen and not attacked.
+                let gone = matches!(
+                    result,
+                    CommandResult::RejectedInvalidTarget | CommandResult::RejectedUnknownEntity
+                );
+                self.bad_targets
+                    .insert(id, now + if gone { 600 } else { 20 } * hz);
+                if gone {
+                    self.known.remove(&id);
+                }
+            }
+            Ask::Node(node) => {
+                self.bad_nodes.insert(node, now + 120 * hz);
+            }
+            Ask::Study(tech) => {
+                self.bad_techs.insert(tech as u8, now + 20 * hz);
+            }
+            Ask::Goal(tile) => {
+                self.bad_goals.insert(tile, now + 60 * hz);
+            }
+            Ask::Other => {}
+        }
+    }
+
+    pub(super) fn owner_index(&mut self, player: aoe_sdk::PlayerId) -> u64 {
+        if let Some(at) = self.owners.iter().position(|p| *p == player) {
+            return at as u64;
+        }
+        self.owners.push(player);
+        self.owners.len() as u64 - 1
+    }
+
+    pub(super) fn remember(&mut self, world: &World) {
+        let long = world.tick() + 100 * u64::from(world.tick_hz());
+        let mut seen = BTreeSet::new();
+        for b in world.known_enemy_buildings() {
+            seen.insert(b.id());
+            if self.bad_targets.get(&b.id()).is_some_and(|t| *t > long) {
+                continue;
+            }
+            let known = Known {
+                owner: self.owner_index(b.owner()),
+                kind: b.kind(),
+                area: b.footprint(),
+            };
+            self.known.insert(b.id(), known);
+        }
+        // Standing beside a remembered building that is not there: it is gone.
+        self.known.retain(|id, k| {
+            seen.contains(id) || world.visibility(k.center()) != aoe_sdk::Visibility::Visible
+        });
+    }
+}
