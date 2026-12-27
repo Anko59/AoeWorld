@@ -92,6 +92,7 @@ fn a_motion_commit_without_displacement_wakes_idle_acquisition() {
             bucket: w.units[index].bucket,
             sight: None,
             member: None,
+            sidestep: None,
         };
         assert!(w.apply_step_full(proposal, &mut Vec::new(), &mut Vec::new()));
         w.advance_combat(&mut Vec::new());
@@ -289,7 +290,7 @@ fn a_waiting_formation_does_not_reverse_an_available_passing_lane() {
     let index = world.lookup[&mover];
     let proposed = WorldPosition::new(from.x + 50, from.y);
     world.record_obstruction_towards(index, goal);
-    let first = world.avoid_unit_step(index, proposed);
+    let first = world.avoid_unplanned(index, proposed);
     assert!(
         first.y > from.y,
         "an available passing lane is required: {first:?}"
@@ -300,7 +301,7 @@ fn a_waiting_formation_does_not_reverse_an_available_passing_lane() {
         world.tick.0 = tick;
         world.record_obstruction_towards(index, goal);
     }
-    let later = world.avoid_unit_step(index, proposed);
+    let later = world.avoid_unplanned(index, proposed);
     assert_eq!(
         later, first,
         "unchanged traffic must retain the passing lane"
@@ -365,7 +366,7 @@ fn collision_adjustment_reuses_the_proposals_static_clearance_proof() {
         .group_collision_work;
     reference
         .record_obstruction_towards(reference_index, reference_proposal.member.unwrap().target);
-    let expected = reference.avoid_unit_step(reference_index, proposed);
+    let expected = reference.avoid_unplanned(reference_index, proposed);
     let necessary = reference
         .route_scheduler_stats()
         .metrics
@@ -430,7 +431,7 @@ fn a_blocked_scout_escapes_a_fractional_parking_wedge_without_new_overlap() {
         w.tick.0 += 1;
         w.record_obstruction_towards(index, goal);
     }
-    let next = w.avoid_unit_step(index, WorldPosition::new(from.x + 54, from.y + 55));
+    let next = w.avoid_unplanned(index, WorldPosition::new(from.x + 54, from.y + 55));
     assert_ne!(next, from, "there is a body-clear southwest escape");
     let distance = |a: WorldPosition, b: WorldPosition| {
         i64::from(a.x - b.x).pow(2) + i64::from(a.y - b.y).pow(2)

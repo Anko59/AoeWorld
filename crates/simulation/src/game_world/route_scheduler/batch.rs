@@ -307,3 +307,6 @@ impl GameWorld {
         spent
     }
 }
+
+#[cfg(test)]
+mod tests;

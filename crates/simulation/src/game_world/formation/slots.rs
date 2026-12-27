@@ -99,6 +99,26 @@ impl Group {
             .ok()
     }
 
+    /// What follows from the offsets, once every member has his.
+    pub(super) fn laid_out(&mut self) {
+        self.forget_departures();
+        self.form_start = self.progress;
+        self.form_distance = self
+            .members
+            .iter()
+            .map(|member| path::distance(member.start_offset, member.offset) * 4)
+            .max()
+            .unwrap_or(0)
+            .min(path::distance(self.anchor, self.destination) / 2);
+        self.half_width = self
+            .members
+            .iter()
+            .map(|m| m.offset.x.abs())
+            .max()
+            .unwrap_or(0)
+            + self.gap / 2;
+    }
+
     pub(super) fn forget_departures(&mut self) {
         self.long_files &= self.members.len() > 32;
         self.packing_files = self.members.len();
@@ -381,22 +401,7 @@ impl GameWorld {
         };
         let (given, mut grounds) = (places::Given::new(), Grounds::default());
         self.give_places(group, assignments, largest, given, &mut grounds);
-        group.forget_departures();
-        group.form_start = group.progress;
-        group.form_distance = group
-            .members
-            .iter()
-            .map(|member| path::distance(member.start_offset, member.offset) * 4)
-            .max()
-            .unwrap_or(0)
-            .min(path::distance(group.anchor, group.destination) / 2);
-        group.half_width = group
-            .members
-            .iter()
-            .map(|m| m.offset.x.abs())
-            .max()
-            .unwrap_or(0)
-            + group.gap / 2;
+        group.laid_out();
     }
 }
 

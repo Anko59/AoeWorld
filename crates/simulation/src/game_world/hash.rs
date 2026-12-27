@@ -1,4 +1,8 @@
 use super::{GameWorld, GameWorldError};
+mod stream;
+pub(super) use stream::Stream;
+#[cfg(test)]
+mod tests;
 
 fn movement_error_code(error: GameWorldError) -> u8 {
     match error {
@@ -31,15 +35,11 @@ fn movement_error_code(error: GameWorldError) -> u8 {
 const UNIT_BLOCK: usize = 1024;
 
 impl GameWorld {
-    fn hash_unit(&self, hash: &mut blake3::Hasher, unit: &super::StoredUnit) {
-        self.hash_unit_with_checkpoints(hash, unit, |_, _| {});
-    }
-
     fn hash_unit_with_checkpoints(
         &self,
-        hash: &mut blake3::Hasher,
+        hash: &mut Stream<'_>,
         unit: &super::StoredUnit,
-        mut checkpoint: impl FnMut(usize, &blake3::Hasher),
+        mut checkpoint: impl FnMut(usize, &mut Stream<'_>),
     ) {
         hash.update(&unit.state.id.0.to_le_bytes());
         self.ranks.hash_file(unit.state.id, hash);
@@ -73,7 +73,7 @@ impl GameWorld {
                 .map_or(u32::MAX, |id| id.0)
                 .to_le_bytes(),
         );
-        super::combat::hash_hit(hash, unit.state.last_hit);
+        hash.hit(unit.state.last_hit);
         hash.update(&[unit.state.death_hunt.map_or(u8::MAX, |k| k as u8)]);
         hash.update(
             &unit
@@ -138,7 +138,7 @@ impl GameWorld {
         checkpoint(3, hash);
         if let Some(planner) = &unit.planner {
             hash.update(&[1]);
-            planner.update_hash(hash);
+            planner.update_hash(hash.flush());
         } else {
             hash.update(&[0]);
         }
@@ -155,12 +155,15 @@ impl GameWorld {
     /// The last pair gives retained route work and expansions for diagnosis.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn unit_hash_checkpoints(&self) -> Vec<(u32, [u64; 6], [u32; 2])> {
+        let mut digest = blake3::Hasher::new();
+        let mut stream = Stream::new(&mut digest);
         self.units
             .iter()
             .map(|unit| {
+                stream.flush().reset();
                 let mut sections = [0; 6];
-                self.hash_unit_with_checkpoints(&mut blake3::Hasher::new(), unit, |index, hash| {
-                    let digest = hash.finalize();
+                self.hash_unit_with_checkpoints(&mut stream, unit, |index, hash| {
+                    let digest = hash.flush().finalize();
                     let mut short = [0; 8];
                     short.copy_from_slice(&digest.as_bytes()[..8]);
                     sections[index] = u64::from_le_bytes(short);
@@ -305,10 +308,11 @@ impl GameWorld {
             &self.units.chunks(UNIT_BLOCK).collect::<Vec<_>>(),
             |block| {
                 let mut hash = blake3::Hasher::new();
+                let mut stream = Stream::new(&mut hash);
                 for unit in *block {
-                    self.hash_unit(&mut hash, unit);
+                    self.hash_unit_with_checkpoints(&mut stream, unit, |_, _| {});
                 }
-                *hash.finalize().as_bytes()
+                *stream.flush().finalize().as_bytes()
             },
         ) {
             hash.update(&digest);
