@@ -180,3 +180,41 @@ fn the_king_and_recent_captures_follow_the_viewers_replacement() {
     assert!(world.king().is_none());
     assert_eq!(world.conquests().count(), 0);
 }
+
+#[test]
+fn the_first_decision_can_see_its_own_seated_king_before_the_diplomacy_frame() {
+    use crate::{BuildingKind, ConstructionState, CrownState, GarrisonUnitState};
+    let mut world = started();
+    let viewer = world.me().unwrap();
+    let capital = EntityId(20);
+    let king = EntityId(30);
+    let town = world.buildings.get_mut(&capital).unwrap();
+    town.kind = BuildingKind::TownCenter;
+    town.construction = ConstructionState::Complete;
+    town.progress_permille = 1000;
+    town.garrison.push(GarrisonUnitState {
+        id: king,
+        kind: UnitKind::King,
+        hp: 75,
+        max_hp: 75,
+        steward: None,
+        governor: None,
+        vassal: None,
+    });
+    town.player = PlayerId(viewer.0 + 1);
+    assert_eq!(world.king(), None);
+    world.buildings.get_mut(&capital).unwrap().player = viewer;
+    assert_eq!(world.king(), Some(CrownState::Seated { king, capital }));
+    assert_eq!(world.domain_seats().next().unwrap().id(), capital);
+    let away = CrownState::Away {
+        king,
+        exile_at: 3000,
+    };
+    world.apply(S::Diplomacy(DiplomacyView {
+        revision: world.subscription,
+        viewer,
+        crown: Some(away),
+        ..Default::default()
+    }));
+    assert_eq!(world.king(), Some(away));
+}

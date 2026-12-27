@@ -23,7 +23,26 @@ impl World {
 
     /// The living King, including when off the map in a seat or a ship.
     pub fn king(&self) -> Option<crate::CrownState> {
-        self.diplomacy()?.crown
+        if let Some(view) = self.diplomacy() {
+            return view.crown;
+        }
+        // The socket may wake a bot for its first decision on Snapshot,
+        // before the following Diplomacy frame. A seated King is already
+        // identified by the player's own garrison in that snapshot.
+        let me = self.me?;
+        self.buildings
+            .values()
+            .filter(|b| b.player == me)
+            .find_map(|b| {
+                let king = b
+                    .garrison
+                    .iter()
+                    .find(|u| u.kind == UnitKind::King && u.hp > 0)?;
+                Some(crate::CrownState::Seated {
+                    king: king.id,
+                    capital: b.id,
+                })
+            })
     }
 
     /// Own finished Town Centers and Castles in entity order.
