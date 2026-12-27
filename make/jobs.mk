@@ -181,11 +181,12 @@ test-harness-steps:
 test-unit-steps:
 	@$(DOCKER_RUN) $(JOB_CARGO_ENV) cargo run --locked -p aoe-harness -- test-unit
 
-# Short native tests need only Docker's resource runner. The long-job wrapper
-# would first build the entire harness, even for one aoe-core test.
+# Short native tests need only Docker's resource runner. Ask for the test
+# targets explicitly: otherwise Cargo also builds a regular library for
+# doctests even when nothing links it. test-unit runs doctests separately.
 .PHONY: test-game-focused
 test-game-focused:
-	@$(DOCKER_RUN) cargo nextest run --locked -p aoe-core -p aoe-assets -p aoe-simulation --build-jobs 1 --no-tests fail --no-fail-fast -E $(call MOUNT_QUOTE,$(AOE_GAME_TEST_FILTER))
+	@$(DOCKER_RUN) cargo nextest run --locked -p aoe-core -p aoe-assets -p aoe-simulation --tests --build-jobs 1 --no-tests fail --no-fail-fast -E $(call MOUNT_QUOTE,$(AOE_GAME_TEST_FILTER))
 
 .PHONY: test-assets-de
 test-assets-de:
@@ -238,11 +239,12 @@ test-geographic-visuals-unit: orchestrator-tools
 
 .PHONY: test-native-focused
 # A developer-selected Nextest filter keeps iteration under the normal resource caps.
-# One build job: aoe-simulation and its test build together pass the 4 GiB cap of the container.
+# --tests keeps unit and integration targets, including their required libraries.
+# Serialize builds even when the package needs both versions of a heavy crate.
 test-native-focused:
 	@test -n "$$AOE_NATIVE_TEST_FILTER"
 	@test -n "$$AOE_NATIVE_TEST_PACKAGE"
-	@$(DOCKER_RUN) cargo nextest run --locked -p "$$AOE_NATIVE_TEST_PACKAGE" --build-jobs 1 --no-tests fail --no-fail-fast -E "$$AOE_NATIVE_TEST_FILTER"
+	@$(DOCKER_RUN) cargo nextest run --locked -p "$$AOE_NATIVE_TEST_PACKAGE" --tests --build-jobs 1 --no-tests fail --no-fail-fast -E "$$AOE_NATIVE_TEST_FILTER"
 
 test-harness-focused:
 	@test -n "$$HARNESS_TEST_FILTER"
@@ -312,10 +314,10 @@ perf-late-game-steps:
 
 # The performance job's gate: the optimized gzip client bundle against baselines/perf/wasm.json
 # (reports/perf/bundle.json, which the performance comment and release-build read). It compares sizes, so
-# the debug harness will do. In CI, when the Rust cache of the leg is not exact, the job is about to save a
-# new one for `game-stage`: the release build then fills it with that harness's dependencies.
+# the debug harness will do. Only a dev push saves the perf leg. On a miss, populate the
+# release dependencies for game-stage in that job alone (rust-cache-save/action.yml).
 perf-bundle: perf-wasm-size job-bootstrap
-	@$(if $(filter true,$(GITHUB_ACTIONS)),$(if $(filter true,$(RUST_CACHE_EXACT)),,$(DOCKER_RUN) cargo build --release --locked -p aoe-harness))
+	@$(if $(filter push:refs/heads/dev,$(GITHUB_EVENT_NAME):$(GITHUB_REF)),$(if $(filter true,$(RUST_CACHE_EXACT)),,$(DOCKER_RUN) cargo build --release --locked -p aoe-harness))
 	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- perf-bundle
 
 perf-full: resource-bootstrap

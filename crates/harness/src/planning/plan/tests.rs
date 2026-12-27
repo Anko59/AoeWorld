@@ -424,11 +424,24 @@ fn the_plan_reviewer_joins_a_code_review_and_never_a_closing_one() {
         text: "# Plan\n".into(),
     };
     let (mut personas, mut task) = (vec!["correctness".to_owned()], "description".to_owned());
-    conform::apply(Some(&c), &mut personas, &mut task);
+    conform::apply(std::slice::from_ref(&c), &mut personas, &mut task);
     assert_eq!(personas, ["correctness", "plan-conformance"]);
     assert!(task.starts_with("description\n\n## The plan this change implements"));
+    let mut reviewers = Vec::new();
+    let mut combined = String::new();
+    let second = conform::Conformance {
+        story: 20,
+        text: "Second".into(),
+    };
+    conform::apply(&[c, second], &mut reviewers, &mut combined);
+    assert_eq!(reviewers, ["plan-conformance"]);
+    assert!(
+        combined.contains("Story #10")
+            && combined.contains("Story #20")
+            && combined.contains("Second")
+    );
     let (mut personas, mut task) = (vec!["correctness".to_owned()], "d".to_owned());
-    conform::apply(None, &mut personas, &mut task);
+    conform::apply(&[], &mut personas, &mut task);
     assert_eq!((personas.len(), task.as_str()), (1, "d"));
 }
 

@@ -63,9 +63,22 @@ impl Presentation {
         after: &[aoe_protocol::GameplayBuildingState],
     ) {
         let key = |b: &aoe_protocol::GameplayBuildingState| (b.id, b.kind, b.footprint);
-        if self.sites.get().is_some() && !before.iter().map(key).eq(after.iter().map(key)) {
-            self.sites.take();
+        let Some(sites) = self.sites.get_mut() else {
+            return;
+        };
+        if before
+            .iter()
+            .map(key)
+            .eq(after.iter().take(before.len()).map(key))
+        {
+            // Both slices are in ID order. Existing sites stay in place
+            // when the only additions belong after the highest known ID.
+            let extra = &after[before.len()..];
+            if extra.is_empty() || sites.append(extra) {
+                return;
+            }
         }
+        self.sites.take();
     }
 
     /// DE's sixteen clockwise headings from east, using the latest actual
@@ -248,6 +261,43 @@ impl Presentation {
         self.bands.replace(state.id, old_span, track.span);
     }
 
+    fn hud_window(client: &super::Client, css_per_pixel: f64) -> Option<super::bands::Region> {
+        let camera = client.camera;
+        if !(css_per_pixel > 0.0 && camera.viewport[0] == f64::from(client.canvas.width())) {
+            return None;
+        }
+        let padding = crate::hud_visibility::GUTTER / (css_per_pixel * camera.zoom);
+        super::bands::screen(camera, None, [padding, 0.0], None)
+    }
+
+    /// Use the sprite index if already built. Selected buildings always
+    /// have a panel record, even on the opposite side of the world.
+    pub(crate) fn hud_buildings<'a>(
+        &self,
+        client: &'a super::Client,
+        css_per_pixel: f64,
+        overview: bool,
+    ) -> impl Iterator<Item = &'a aoe_protocol::GameplayBuildingState> + use<'a> {
+        let known = client.village.buildings.as_slice();
+        let chosen = overview.then(|| client.selected.buildings_in(known));
+        let near = self.sites.get().filter(|_| !overview).and_then(|sites| {
+            let bounds = Self::hud_window(client, css_per_pixel)?;
+            let selected = client
+                .selected
+                .buildings
+                .iter()
+                .copied()
+                .chain(client.selected.building_id);
+            Some(sites.hud(known, bounds, selected))
+        });
+        let all = (!overview && near.is_none()).then_some(known);
+        chosen
+            .into_iter()
+            .flatten()
+            .chain(all.into_iter().flatten())
+            .chain(near.into_iter().flatten().map(move |i| &known[i]))
+    }
+
     /// The HUD can use an older painted position while streaming terrain.
     /// Keep every painted actor as well as current interpolation candidates.
     pub(crate) fn hud_candidates(
@@ -255,12 +305,7 @@ impl Presentation {
         client: &super::Client,
         css_per_pixel: f64,
     ) -> Option<Vec<EntityId>> {
-        let camera = client.camera;
-        if !(css_per_pixel > 0.0 && camera.viewport[0] == f64::from(client.canvas.width())) {
-            return None;
-        }
-        let padding = crate::hud_visibility::GUTTER / (css_per_pixel * camera.zoom);
-        let bounds = super::bands::screen(camera, None, [padding, 0.0], None)?;
+        let bounds = Self::hud_window(client, css_per_pixel)?;
         let mut ids = self.candidates(client.units.len(), bounds)?;
         ids.extend(client.rendered_frame.painted_units().iter().map(|u| u.id));
         ids.extend(client.selected.units.iter().copied());

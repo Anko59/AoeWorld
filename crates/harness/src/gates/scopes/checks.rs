@@ -33,18 +33,6 @@ pub(super) fn steps(compile: bool) -> Vec<Step> {
     steps
 }
 
-pub(super) fn clippy_args() -> Vec<&'static str> {
-    vec![
-        "clippy",
-        "--workspace",
-        "--all-targets",
-        "--locked",
-        "--",
-        "-D",
-        "warnings",
-    ]
-}
-
 /// Consecutive static operations share the validation at their boundary.
 pub(super) struct Sequence<'a>(&'a Snapshot);
 
@@ -70,7 +58,6 @@ impl<'a> Sequence<'a> {
 pub(super) fn run(source: &Path, kind: Kind, compile: bool) -> Result<()> {
     let source = fs::canonicalize(source)?;
     let snapshot = timed("phase", "index/export", || Snapshot::prepare(&source, kind))?;
-    let clippy = clippy_args();
     let home = crate::process::cargo_cache::home(&source)?;
     let home = home.to_str().ok_or("non-UTF-8 Cargo cache path")?;
     let target = source.join("target");
@@ -103,12 +90,8 @@ pub(super) fn run(source: &Path, kind: Kind, compile: bool) -> Result<()> {
             })?,
             Step::Docs => sequence.check("docs", crate::gates::docs_gate)?,
             Step::Clippy => {
-                cargo_with(
-                    "clippy native",
-                    &clippy,
-                    600,
-                    &[("CARGO_BUILD_JOBS", &jobs)],
-                )?;
+                let jobs = [("CARGO_BUILD_JOBS", jobs.as_str())];
+                cargo_with("clippy native", crate::native::CLIPPY, 600, &jobs)?;
             }
             Step::WasmCheck => cargo("wasm check", &crate::native::wasm_check_args(), 600)?,
         }

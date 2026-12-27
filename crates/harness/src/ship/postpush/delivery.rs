@@ -10,15 +10,15 @@ use std::path::Path;
 /// The line of the review-marker comment that holds the delivery data.
 pub(crate) const TAG: &str = "<!-- aoe-delivery ";
 
-/// The agent that ships: its session, runtime and model, the issue it closes
+/// The agent that ships: its session, runtime and model, the issues it names
 /// and its lane. Values come from the environment, never from shell text.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
 pub(crate) struct Contributor {
     pub(crate) session: String,
     pub(crate) runtime: String,
     pub(crate) model: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) issue: Option<u64>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) issues: Vec<u64>,
     /// `SHIP_ISSUE=none:<reason>`: why the change delivers no issue (For AI section).
     #[serde(skip)]
     pub(crate) no_issue: Option<String>,
@@ -37,7 +37,7 @@ const RUNTIMES: [(&str, &str, Option<&str>); 4] = [
 impl Contributor {
     /// `SHIP_SESSION`, `SHIP_AGENT` and `SHIP_MODEL` win over what the runtime
     /// says of itself; no runtime names its model, so `SHIP_MODEL` is the only
-    /// source of it. `SHIP_ISSUE` is a positive issue number.
+    /// source of it. `SHIP_ISSUE` lists positive issue numbers.
     pub(crate) fn from_env(get: impl Fn(&str) -> Option<String>) -> Result<Self, String> {
         let mut found: Vec<_> = RUNTIMES
             .iter()
@@ -58,17 +58,12 @@ impl Contributor {
         if none.as_ref().is_some_and(String::is_empty) {
             return Err("SHIP_ISSUE=none:<reason>: say why no issue is delivered".into());
         }
-        let issue = match get("SHIP_ISSUE").filter(|_| none.is_none()) {
-            None => None,
-            Some(text) => Some(
-                text.trim_start_matches('#')
-                    .parse::<u64>()
-                    .ok()
-                    .filter(|n| *n > 0)
-                    .ok_or(format!("SHIP_ISSUE={text}: give an issue number"))?,
-            ),
-        };
-        Ok(Self {
+        let issues = get("SHIP_ISSUE")
+            .filter(|_| none.is_none())
+            .map(|text| crate::planning::ship_issue::numbers(&text))
+            .transpose()?
+            .unwrap_or_default();
+        let contributor = Self {
             session: clean(&session),
             runtime: clean(&runtime),
             model: clean(
@@ -80,10 +75,14 @@ impl Contributor {
                     })
                     .unwrap_or_else(|| "unknown".into()),
             ),
-            issue,
+            issues,
             no_issue: none,
             lane: "standard".into(),
-        })
+        };
+        if squash_body(&[], &contributor).chars().count() + SUBJECT_ROOM + 2 > MESSAGE_LIMIT {
+            return Err("SHIP_ISSUE list will not fit in the merge commit".into());
+        }
+        Ok(contributor)
     }
 
     /// The commit trailers, in a fixed order.
@@ -94,8 +93,13 @@ impl Contributor {
             ("Agent-Model", self.model.clone()),
             ("Lane", self.lane.clone()),
         ];
-        if let Some(issue) = self.issue {
-            out.push(("Issue", format!("#{issue}")));
+        if !self.issues.is_empty() {
+            let names = self
+                .issues
+                .iter()
+                .map(|n| format!("#{n}"))
+                .collect::<Vec<_>>();
+            out.push(("Issue", names.join(", ")));
         }
         out
     }
@@ -249,7 +253,22 @@ pub(crate) fn commit_body(root: &Path, report: &Report, contributor: &Contributo
         let since = format!("--since=@{time}");
         log(root, &[&since, "--max-count=500", &report.merge_base])
     });
-    squash_body(&own(messages, &landed), contributor)
+    crate::planning::ship_issue::references(&squash_body(&own(messages, &landed), contributor))
+}
+
+/// GitHub titles the squash of a single commit with that commit's own subject, not with the pull
+/// request's title. One that would close an issue is rewritten like the rest of the message.
+pub(crate) fn commit_subject(root: &Path, report: &Report, url: &str) -> Option<String> {
+    let range = format!("{}..{}", report.merge_base, report.head);
+    let [only] = log(root, &[&range]).try_into().ok()?;
+    harmless_subject(&only, url)
+}
+
+pub(crate) fn harmless_subject(message: &str, url: &str) -> Option<String> {
+    let subject = message.trim().lines().next()?;
+    let harmless = crate::planning::ship_issue::references(subject);
+    let number = url.rsplit('/').next()?;
+    (harmless != subject).then(|| format!("{harmless} (#{number})"))
 }
 
 /// The full messages `git log` lists with `args`.
@@ -272,10 +291,15 @@ const LANDED_MIN: usize = 64;
 
 /// `messages` without those whose text, or whose body after the subject, a
 /// `landed` message already contains (a squash lists each commit as `* `
-/// item, or keeps a single commit's body).
+/// item, or keeps a single commit's body), as written or with its issue links made harmless.
 pub(crate) fn own(messages: Vec<String>, landed: &[String]) -> Vec<String> {
-    let held =
-        |text: &str| text.chars().count() >= LANDED_MIN && landed.iter().any(|l| l.contains(text));
+    let held = |text: &str| {
+        let published = crate::planning::ship_issue::references(text);
+        text.chars().count() >= LANDED_MIN
+            && landed
+                .iter()
+                .any(|l| l.contains(text) || l.contains(&published))
+    };
     messages
         .into_iter()
         .filter(|m| {
@@ -416,28 +440,41 @@ impl Delivery {
     }
 }
 
-/// The line that links the pull request to the issue it is for
-/// (`SHIP_ISSUE`): `Closes #N` when `closes` (GitHub then closes the issue
-/// when the pull request merges and moves its status), `Refs #N` otherwise,
-/// for a Goal, an untyped issue or an issue with work left
-/// (docs/planning.md#ship).
-pub(crate) fn closing_line(contributor: Option<&Contributor>, closes: bool) -> Option<String> {
-    let keyword = if closes { "Closes" } else { "Refs" };
-    contributor?.issue.map(|n| format!("{keyword} #{n}"))
+/// Explicit links only. Check each issue again after review, including when
+/// several Tasks belong to one Story (docs/planning.md#ship).
+pub(crate) fn closing_lines(
+    contributor: Option<&Contributor>,
+    closes: impl Fn(u64) -> bool,
+) -> Vec<String> {
+    contributor
+        .into_iter()
+        .flat_map(|c| &c.issues)
+        .map(|&n| {
+            let keyword = if closes(n) { "Closes" } else { "Refs" };
+            format!("{keyword} #{n}")
+        })
+        .collect()
 }
 
-/// Appends [`closing_line`] to the rendered description at `path`, once.
 pub(crate) fn close_issue(
     path: &Path,
     contributor: Option<&Contributor>,
-    closes: bool,
+    closes: impl Fn(u64) -> bool,
 ) -> std::io::Result<()> {
-    let Some(line) = closing_line(contributor, closes) else {
-        return Ok(());
-    };
-    let text = std::fs::read_to_string(path)?;
-    if text.lines().any(|l| l.trim() == line) {
+    let links = closing_lines(contributor, closes);
+    if links.is_empty() {
         return Ok(());
     }
-    std::fs::write(path, format!("{}\n\n{line}\n", text.trim_end()))
+    let text = std::fs::read_to_string(path)?;
+    let extra = links
+        .into_iter()
+        .filter(|link| !text.lines().any(|l| l.trim() == link))
+        .collect::<Vec<_>>();
+    if !extra.is_empty() {
+        std::fs::write(
+            path,
+            format!("{}\n\n{}\n", text.trim_end(), extra.join("\n")),
+        )?;
+    }
+    Ok(())
 }

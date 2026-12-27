@@ -34,10 +34,7 @@ test("WebGL2 bounds unfinished frames before uploading and resumes on completion
           fence !== undefined &&
           (!gl.isSync(fence) ||
             gl.getSyncParameter(fence, gl.SYNC_STATUS) === gl.SIGNALED);
-        // The first frame after the release can still show the view before
-        // Home. Wait until the client painted the view at another place, then
-        // until that frame is completed: no frame is unfinished, or two later
-        // ones, the most that can queue, are completed as well.
+        // The first upload after release can still be for the old view.
         Reflect.set(window, "view-drawn", async (left: string) => {
           const painted = () => {
             const map = document.getElementById("minimap")?.dataset;
@@ -48,10 +45,14 @@ test("WebGL2 bounds unfinished frames before uploading and resumes on completion
             );
           };
           while (!painted()) await new Promise(requestAnimationFrame);
-          const frame = fences.length - 1;
-          while (!fences.every(completed) && !completed(fences[frame + 2])) {
+          // Stop retiring fences again so continuous draws cannot keep
+          // filling the queue. Check real GPU completion and read in the
+          // same callback: even one newer draw can stall ReadPixels.
+          Reflect.set(window, "complete-frames", false);
+          while (!fences.every(completed)) {
             await new Promise(requestAnimationFrame);
           }
+          return this.toDataURL("image/png");
         });
         gl.bufferSubData = ((...values: Parameters<typeof upload>) => {
           Reflect.set(window, "frame-uploads", ++uploads);
@@ -148,16 +149,13 @@ test("WebGL2 bounds unfinished frames before uploading and resumes on completion
   await expect(scene).toBeVisible();
   await expect(scene).toHaveCSS("opacity", "1");
   await expect(page.locator("#strategic-scene")).toBeHidden();
-  // Reading pixels blocks the page until the GPU has done all queued work. In
-  // software the view at Home can take over ten seconds, so wait for its frame.
-  await page.evaluate(
-    (before) =>
-      (Reflect.get(window, "view-drawn") as (left: string) => Promise<void>)(
-        before,
-      ),
-    left,
-  );
-  await expect.poll(() => retainedBluePixels(scene)).toBeGreaterThan(10);
+  const image = await page.evaluate((before) => {
+    const capture = Reflect.get(window, "view-drawn") as (
+      left: string,
+    ) => Promise<string>;
+    return capture(before);
+  }, left);
+  expect(retainedBluePixels(image)).toBeGreaterThan(10);
 });
 
 test("leaving the game retires its WebGPU device before browser teardown", async ({

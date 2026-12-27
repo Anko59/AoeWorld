@@ -36,7 +36,7 @@ pub(crate) struct Shards {
 impl Default for Shards {
     fn default() -> Self {
         Self {
-            min: 2,
+            min: 1,
             full: 4,
             target_seconds: 600,
         }
@@ -216,7 +216,14 @@ impl Tiers {
         }
         specs.extend(changed.iter().chain(&mapped).cloned());
         let seconds: u64 = specs.iter().filter_map(|spec| self.seconds.get(spec)).sum();
-        let count = u32::try_from(seconds.div_ceil(self.shards.target_seconds))
+        // Combine the two builds only for the fixed, weight-pinned tier.
+        // Changes that add specs keep the finer split and the same deadlines.
+        let target = if specs.len() == tier {
+            self.shards.target_seconds.saturating_mul(2)
+        } else {
+            self.shards.target_seconds
+        };
+        let count = u32::try_from(seconds.div_ceil(target))
             .unwrap_or(u32::MAX)
             .clamp(self.shards.min, self.shards.full);
         let note = format!(
