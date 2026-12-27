@@ -84,32 +84,44 @@ pub(crate) fn par_map_into_with_grain<T: Send>(
     out.extend((0..count).map(f));
 }
 
-/// Runs `f` on every item, each on its own task.
-#[cfg(not(target_arch = "wasm32"))]
+/// Long independent tasks, such as route searches.
 #[track_caller]
 pub(crate) fn par_each_mut<T: Send>(items: &mut [T], f: impl Fn(&mut T) + Sync + Send) {
+    par_each_mut_with_grain(items, 1, f);
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[track_caller]
+pub(crate) fn par_each_mut_with_grain<T: Send>(
+    items: &mut [T],
+    grain: usize,
+    f: impl Fn(&mut T) + Sync + Send,
+) {
     use rayon::prelude::*;
+    let small = items.len() < 2 * grain;
     if let Some(read) = meter::reader() {
-        let mut region = meter::Region::begin(
-            read,
-            std::panic::Location::caller(),
-            items.len(),
-            items.len() < 2,
-        );
-        items.iter_mut().for_each(|item| region.task(|| f(item)));
+        let mut region =
+            meter::Region::begin(read, std::panic::Location::caller(), items.len(), small);
+        for part in items.chunks_mut(grain) {
+            region.task(|| part.iter_mut().for_each(&f));
+        }
         region.end();
         return;
     }
-    if items.len() < 2 || team::width() == 1 {
+    if small || team::width() == 1 {
         dispatch::record(std::panic::Location::caller(), items.len(), 0);
         items.iter_mut().for_each(f);
     } else {
-        workers::collect(items.par_iter_mut().map(f), 1);
+        workers::collect(items.par_iter_mut().map(f), grain);
     }
 }
 
 #[cfg(target_arch = "wasm32")]
-pub(crate) fn par_each_mut<T: Send>(items: &mut [T], f: impl Fn(&mut T) + Sync + Send) {
+pub(crate) fn par_each_mut_with_grain<T: Send>(
+    items: &mut [T],
+    _: usize,
+    f: impl Fn(&mut T) + Sync + Send,
+) {
     items.iter_mut().for_each(f);
 }
 
@@ -137,7 +149,9 @@ pub(crate) fn check_groups<T: Sync, R: Send>(
 
 #[track_caller]
 pub(crate) fn scan<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync + Send) -> Vec<R> {
-    map_with_grain(items, 128, f)
+    // Individual lookups on a fast path cost much less than a movement
+    // proposal, even when both visit the same number of units.
+    map_with_grain(items, 512, f)
 }
 
 #[cfg(not(target_arch = "wasm32"))]
