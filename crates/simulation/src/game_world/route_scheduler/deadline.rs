@@ -182,6 +182,11 @@ impl GameWorld {
         self.route_metrics.failed(work);
         let (from, to) = (sample.origin(), sample.destination());
         let unit = &self.units[index];
+        super::attribution::lab_refused(
+            self.tick.0,
+            super::attribution::lab_who(unit.route_caller, unit.route_issuer, kind, player),
+            &format!("waited {from:?} {to:?}"),
+        );
         self.route_metrics.attribution.failed(
             kind,
             from,

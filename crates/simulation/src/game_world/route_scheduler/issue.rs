@@ -266,6 +266,11 @@ impl GameWorld {
             _ => false,
         };
         if refused {
+            super::attribution::lab_refused(
+                self.tick.0,
+                super::attribution::lab_who(caller, issuer, kind, player),
+                &format!("{precision:?} {origin:?} {destination:?}"),
+            );
             self.route_metrics.stuck += 1;
             self.route_metrics
                 .attribution

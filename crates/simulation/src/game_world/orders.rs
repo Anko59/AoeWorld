@@ -5,7 +5,7 @@ mod patrol;
 pub use diagnostics::{ISSUER_SPANS, OrderDemand, OrderIssuer, OrderRedundancy};
 
 /// Area commands tolerate a tile; interaction contacts need the exact point.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) enum GoalPrecision {
     Contact,
     Area,

@@ -8,7 +8,7 @@ pub(crate) use lookahead::LookaheadWork;
 
 use super::RouteMetrics;
 use crate::{GameWorld, OrderIssuer, UnitKind};
-use aoe_core::TileCoord;
+use aoe_core::{PlayerId, TileCoord};
 use std::collections::BTreeMap;
 use std::panic::Location;
 
@@ -327,4 +327,38 @@ pub(crate) fn failure_reason(poll: &aoe_map::RoutePlannerPoll) -> usize {
         P::SearchLimit | P::Complete => 2,
         _ => 4,
     }
+}
+
+/// Lab: who is refused an order again and again.
+static REFUSED: std::sync::Mutex<(u64, BTreeMap<String, u64>)> =
+    std::sync::Mutex::new((0, BTreeMap::new()));
+
+pub(crate) fn lab_refused(tick: u64, who: String, trip: &str) {
+    let Ok(mut held) = REFUSED.lock() else {
+        return;
+    };
+    held.0 += 1;
+    *held.1.entry(format!("who {who}")).or_default() += 1;
+    *held.1.entry(format!("trip {who} {trip}")).or_default() += 1;
+    let total = held.0;
+    if !total.is_multiple_of(if total < 2_000 { 250 } else { 2_000 }) {
+        return;
+    }
+    for (what, most) in [("who", 10), ("trip", 12)] {
+        let mut rows: Vec<_> = held.1.iter().filter(|(k, _)| k.starts_with(what)).collect();
+        rows.sort_by_key(|(k, n)| (std::cmp::Reverse(**n), (*k).clone()));
+        for (key, n) in rows.into_iter().take(most) {
+            eprintln!("lab refused {total} tick {tick}: {n} {key}");
+        }
+    }
+}
+
+pub(crate) fn lab_who(
+    at: Caller,
+    issuer: Option<OrderIssuer>,
+    kind: UnitKind,
+    player: PlayerId,
+) -> String {
+    let issuer = issuer.map_or(8, |source| source as usize);
+    format!("{} issuer {issuer} {kind:?} {player:?}", caller_key(at))
 }
