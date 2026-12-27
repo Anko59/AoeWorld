@@ -57,3 +57,15 @@ fn a_truce_cannot_be_broken_and_is_kept_in_the_list_and_in_a_save() {
     );
     assert_eq!(loaded.diplomacy_events(), world.diplomacy_events());
 }
+
+#[test]
+fn a_truce_opens_trade_between_the_two_realms_until_it_expires() {
+    let mut world = world();
+    assert!(!world.trades_with(FIRST, SECOND));
+    world.agree_truce(FIRST, SECOND, 100).unwrap();
+    assert!(world.trades_with(FIRST, SECOND));
+    assert!(world.trades_with(SECOND, FIRST));
+    assert!(!world.trades_with(FIRST, FIRST));
+    run(&mut world, 100);
+    assert!(!world.trades_with(FIRST, SECOND));
+}

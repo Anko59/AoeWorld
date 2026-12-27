@@ -113,7 +113,7 @@ function deaths(match, at, width, height) {
 }
 
 function conquestRow({ seconds, winner, loser, kind, x, y }, go) {
-  const time = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+  const time = Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0');
   const action = {
     seat: `captured ${loser}’s domain`,
     manager: `killed ${loser}’s manager`,

@@ -91,7 +91,7 @@ export function arrange(answers) {
   return {
     name: now.world_name ?? '', side: now.side, minutes: step, n: steps, realms, series, warStep: WAR_TICKS / tick,
     conquests: (now.conquests ?? []).map(event => ({
-      ...event, seconds: Math.floor(event.tick / now.conquest_tick_hz),
+      ...event, seconds: event.tick / now.conquest_tick_hz,
       winner: realms[index.get(event.by)]?.name ?? `Realm ${event.by}`,
       loser: realms[index.get(event.id)]?.name ?? `Realm ${event.id}`,
     })),

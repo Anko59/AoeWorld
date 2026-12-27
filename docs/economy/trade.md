@@ -13,11 +13,19 @@ Cog rate.
   0/0 armour, speed 1.25, LOS 7. Trade Cog (DAT 17): Dock, Feudal Age, 100 wood
   and 50 gold, 36 s, 80 hp, 0/6 armour, speed 1.65, LOS 6.
 - A trained trader starts a run by itself: it walks or sails between its home
-  building and the farthest other own, complete building of the same kind and
-  is paid on arrival at each end. Without another own one it trades with the
-  farthest allied one. A partner it cannot reach is passed over for the next.
-  With no partner, or after the last own building fell, it waits and looks
-  again every two seconds. A destroyed or unfinished partner is replaced.
+  building and the farthest complete building of the same kind that belongs to a
+  realm it may trade with, and is paid on arrival at each end. Two buildings of
+  one realm are no route (the owner's rule, 2026-12-26). `trades_with` in
+  `economy/trade/mod.rs` allows trade with allies and realms under an active truce.
+- The pay at both ends is ours: DE pays a trader only when it is home again,
+  and it too trades only with other players.
+- A partner it cannot reach is passed over for the next. With no partner, or
+  after the last own building fell, it waits and looks again every two seconds.
+  A destroyed or unfinished partner is replaced, and a run whose two ends come
+  to belong to one realm ends without pay.
+- The owner reads that a friend's Market (Dock) is needed: on the training
+  button, on the card of a trader that stands without a load, and once in the
+  chronicle when a trader has to wait (`economy/trade/waiting.rs`).
 - Gold per leg: `2 * w * (d / size + 0.3) * d + 0.5`, floored, where
   `d = sqrt(max(0, dx - 5)^2 + max(0, dy - 5)^2)` is the centre distance in
   tiles, `size` the shorter map edge and `w` 0.23 (Cart) or 0.299 (Cog). Centres
@@ -25,7 +33,8 @@ Cog rate.
   building (no pay) and is paid only for a leg it departed and then finished.
 - Any manual order (move, attack, stop, delete) ends the run. `TradeOrder`
   (right-click an own Market or Dock with traders selected; Python
-  `client.trade(unit, building)`) starts it again from that building.
+  `client.trade(unit, building)`) starts it again from that building, and
+  `AlliedTradeOrder` (right-click a friend's) from the nearest own one to it.
 - A save keeps each run with its load, and a trader without a run stands still
   after a load (`trade/saved.rs`). A save older than snapshot 89 names no runs:
   its conversion (`make save-upgrade`) starts every trader again from an own building.

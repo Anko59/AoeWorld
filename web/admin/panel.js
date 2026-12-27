@@ -46,7 +46,7 @@ export function mount(root) {
       mine.page = start(root, { ground, go, map, opened: view => extra(view).catch(() => {}) });
       redraw();
       every(NOW_MS, async () => {
-        if (mine.page.state.view !== 'world' || mine.page.state.running) return;
+        if (!['world', 'war'].includes(mine.page.state.view) || mine.page.state.running) return;
         Object.assign(mine.answers, await askNow(realmsNow));
         redraw();
       });

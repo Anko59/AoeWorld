@@ -4,6 +4,7 @@ use super::*;
 use crate::{MARKET_RULES, MarketPrices};
 mod trade;
 mod trade_allies;
+mod trade_partners;
 
 fn market(world: &mut GameWorld, x: i32) -> EntityId {
     let rect = TileRect::new(

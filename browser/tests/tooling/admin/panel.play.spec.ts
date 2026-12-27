@@ -390,21 +390,27 @@ test("the hidden panel asks for nothing and holds nothing", async ({
 test("the admin log names both realms and dates conquests in game time", async ({
   page,
 }) => {
+  await page.clock.install();
+  let captured = false;
+  const conquests = ["manager", "seat", "king", "kingdom"].map((kind, i) => ({
+    tick: 1200 + 20 * i,
+    kind,
+    id: 1,
+    by: 4,
+    x: 80,
+    y: 120,
+  }));
   const { view } = await openPanel(page, [], {
     "/spectate": () => ({
       ...now,
       conquest_tick_hz: 20,
-      conquests: ["manager", "seat", "king", "kingdom"].map((kind, i) => ({
-        tick: 1200 + 20 * i,
-        kind,
-        id: 1,
-        by: 4,
-        x: 80,
-        y: 120,
-      })),
+      conquests: captured ? conquests : [],
     }),
   });
   await view("War");
+  await expect(page.getByRole("button", { name: "Conquests" })).toHaveCount(0);
+  captured = true;
+  await page.clock.runFor(6_000);
   await view("Conquests");
   const events = page.locator("#conquests li");
   await expect(events).toHaveText([

@@ -23,7 +23,8 @@ in `give`. Both sides can put land and resources in the same offer.
 * Resources are amounts of **food, wood, gold, stone** in that order. Each
   side must cover its full payment before it receives anything.
 * A truce lasts 1 to 86,400 game seconds. Neither realm can attack the other
-  during it. A shorter truce cannot cut an existing one short. Zero leaves
+  during it. Their Markets and Docks can trade with one another.
+  A shorter truce cannot cut an existing one short. Zero leaves
   the timer alone. A bilateral stance can be ally, neutral or enemy. An
   enemy declaration conflicts with a new or active truce. An alliance requires
   the war to have ended before both offer and acceptance. Omit the stance

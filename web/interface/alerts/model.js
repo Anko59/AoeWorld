@@ -9,6 +9,7 @@ const TOPICS = {
   SeatCaptured: 'towns', KingKilled: 'council', KingdomTaken: 'towns',
   ManagerAttacked: 'army', ManagerKilled: 'army', TownLost: 'towns',
   ProvinceUngoverned: 'towns', OrderDone: 'system', OrderRefused: 'system',
+  TraderWaits: 'towns',
 };
 const SEATS = ['Chancellor', 'Marshal', 'Admiral', 'Spymaster', 'HighChaplain', 'MasterOfCoin'];
 
@@ -20,6 +21,7 @@ export function title(alert, roleName = alert.role ?? 'Army') {
     ManagerAttacked: `${roleName} attacked`, ManagerKilled: alert.role ? `${roleName} killed` : 'Manager killed',
     TownLost: 'Town Center lost', ProvinceUngoverned: 'Province ungoverned',
     OrderDone: 'Order done', OrderRefused: 'Order refused',
+    TraderWaits: 'No trade partner',
   }[alert.kind] ?? alert.kind;
 }
 

@@ -1,4 +1,4 @@
-import { buildingRule, isBuilding, unitCommandRules } from '../menu/catalog.js';
+import { buildingRule, isBuilding, tradeSite, unitCommandRules } from '../menu/catalog.js';
 import { describeBuilding, describeSelection } from '../menu/selection.js';
 import { scoutTask } from '../menu/commands.js';
 import { byId, selectionCard } from '../menu/render.js';
@@ -41,7 +41,7 @@ function setSelectionView(next) {
   paint();
 }
 
-function chipsFor(card, scene, selected) {
+export function chipsFor(card, scene, selected) {
   const chips = [];
   const group = card.type === 'units';
   const idle = group ? selected.filter(actor => actor.task === 'Idle').length : 0;
@@ -50,11 +50,14 @@ function chipsFor(card, scene, selected) {
   const order = card.building ? card.task : ORDERS[scene.dataset.orderMode] ?? current;
   if (order) chips.push({ label: order, current: true });
   // A trader on a route carries the gold its leg will pay.
-  const routes = selected.filter(actor => actor.owned && (actor.kind === 'TradeCart' || actor.kind === 'TradeCog') && actor.resource === 'gold' && actor.amount > 0);
+  const traders = selected.filter(actor => actor.owned && tradeSite[actor.kind]);
+  const routes = traders.filter(actor => actor.resource === 'gold' && actor.amount > 0);
   if (routes.length) {
     const pay = routes.reduce((sum, actor) => sum + actor.amount, 0);
     chips.push({ label: routes.length === 1 ? `Trade route: ${pay} gold per trip` : `${routes.length} trade routes: ${pay} gold per trip` });
   }
+  const waits = traders.find(actor => actor.task === 'Idle' && !(actor.amount > 0));
+  if (waits) chips.push({ label: `No trade: needs a route to a friend's ${tradeSite[waits.kind]}` });
   // The stance is '' when the selection mixes stances or holds no fighter.
   const stance = scene.dataset.selectedStance ? STANCES[Number(scene.dataset.selectedStance)] : '';
   if (!card.building && stance) chips.push({ label: stance });
