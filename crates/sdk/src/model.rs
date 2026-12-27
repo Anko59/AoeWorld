@@ -52,11 +52,17 @@ impl Unit {
     }
     /// Dying or dead units stay listed for about a second; they are not targets.
     pub fn alive(&self) -> bool {
-        self.state.hp > 0 && self.state.task != UnitTask::Dying && self.state.death_tick.is_none()
+        Self::living(&self.state)
+    }
+    pub(crate) fn living(state: &GameplayUnitState) -> bool {
+        state.hp > 0 && state.task != UnitTask::Dying && state.death_tick.is_none()
     }
     pub fn is_military(&self) -> bool {
+        Self::military_kind(self.state.kind)
+    }
+    pub(crate) fn military_kind(kind: UnitKind) -> bool {
         !matches!(
-            self.state.kind,
+            kind,
             UnitKind::Villager
                 | UnitKind::Scout
                 | UnitKind::FishingShip

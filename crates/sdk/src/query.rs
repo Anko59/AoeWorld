@@ -1,5 +1,8 @@
 //! Queries over a [`World`]: what a bot asks before it decides.
+mod roster;
 mod sites;
+use roster::roster;
+pub(crate) use sites::SiteSearch;
 
 use crate::{
     model::{
@@ -115,6 +118,7 @@ impl World {
         self.economy.clone().map(|state| Economy { state })
     }
 
+    #[inline]
     pub(crate) fn wrap_unit(&self, state: aoe_protocol::GameplayUnitState) -> Unit {
         Unit {
             state,
@@ -128,17 +132,28 @@ impl World {
 
     /// Living units of the slot by id, optionally of one kind. A caller that
     /// keeps records of its own reads them one by one, without a list.
+    #[inline]
     pub fn own_units(&self, kind: Option<UnitKind>) -> impl Iterator<Item = Unit> {
-        self.units
+        let units = self
+            .units
             .values()
             .filter(move |u| Some(u.player) == self.me && kind.is_none_or(|k| u.kind == k))
-            .map(move |state| self.wrap_unit(*state))
-            .filter(Unit::alive)
+            .filter(|state| Unit::living(state))
+            .map(move |state| self.wrap_unit(*state));
+        roster(units, self.units.living_own().filter(|_| kind.is_none()))
     }
 
     /// `own_units` as a list.
     pub fn my_units(&self, kind: Option<UnitKind>) -> Vec<Unit> {
-        self.own_units(kind).collect()
+        // The census includes passengers and sheltered units. Use it only
+        // to reserve space, bounded by the roster this slot received.
+        let mut capacity = self.units.living_own().unwrap_or_default();
+        if let (Some(kind), Some(player)) = (kind, &self.economy) {
+            capacity = capacity.min(player.unit_counts[kind as usize] as usize);
+        }
+        let mut units = Vec::with_capacity(capacity);
+        units.extend(self.own_units(kind));
+        units
     }
 
     /// Living own units of `kind` that are doing nothing.
@@ -148,11 +163,13 @@ impl World {
 
     /// Hostile units visible right now, by id.
     pub fn enemy_units(&self) -> impl Iterator<Item = Unit> {
-        self.units
-            .values()
+        (!self.units.all_own())
+            .then(|| self.units.values())
+            .into_iter()
+            .flatten()
             .filter(move |state| self.hostile(state.player))
+            .filter(|state| Unit::living(state))
             .map(move |state| self.wrap_unit(*state))
-            .filter(Unit::alive)
     }
 
     /// `enemy_units` as a list.
@@ -178,14 +195,15 @@ impl World {
             .collect()
     }
 
-    fn wrap_building(&self, state: &aoe_protocol::GameplayBuildingState) -> Building {
+    #[inline]
+    fn wrap_building(&self, state: &crate::world::buildings::Record) -> Building {
         let mine = Some(state.player) == self.me;
         let f = state.footprint;
         let visible = mine
             || (f.min.y..f.max.y)
                 .any(|y| (f.min.x..f.max.x).any(|x| self.fog.visible_now(TileCoord::new(x, y))));
         Building {
-            state: state.clone(),
+            state: state.state(),
             mine,
             visible,
         }
@@ -196,11 +214,14 @@ impl World {
     }
 
     /// Own buildings by id, foundations included, optionally of one kind.
+    #[inline]
     pub fn own_buildings(&self, kind: Option<BuildingKind>) -> impl Iterator<Item = Building> {
-        self.buildings
+        let buildings = self
+            .buildings
             .values()
             .filter(move |b| Some(b.player) == self.me && kind.is_none_or(|k| b.kind == k))
-            .map(move |b| self.wrap_building(b))
+            .map(move |b| self.wrap_building(b));
+        roster(buildings, kind.is_none().then_some(self.buildings.own()))
     }
 
     /// `own_buildings` as a list.
@@ -218,8 +239,10 @@ impl World {
 
     /// Hostile buildings the slot has seen (fog memory, possibly stale), by id.
     pub fn enemy_buildings(&self) -> impl Iterator<Item = Building> {
-        self.buildings
-            .values()
+        (!self.buildings.all_own())
+            .then(|| self.buildings.values())
+            .into_iter()
+            .flatten()
             .filter(move |b| self.hostile(b.player))
             .map(move |b| self.wrap_building(b))
     }
@@ -341,7 +364,7 @@ impl World {
             .then_some(b.footprint);
             // A diagonal span reserves its rasterized lane, even during construction.
             let deck = b
-                .bridge_span
+                .bridge_span()
                 .into_iter()
                 .flat_map(|span| span.tiles())
                 .map(|tile| TileRect::from_xywh(tile.x, tile.y, 1, 1));
