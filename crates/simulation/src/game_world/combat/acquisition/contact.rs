@@ -3,7 +3,8 @@
 //! workers look for that enemy before the fighters take their turns (#2434).
 use crate::GameWorld;
 use crate::game_world::combat::{Attacker, UnitCombat, targeting::TargetArea, tick::Goal};
-use aoe_core::EntityId;
+use crate::game_world::movement_step::settling::PASS_AFTER_TICKS;
+use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE};
 
 /// What one look round a fighter found, and how many bodies it read.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -100,20 +101,110 @@ impl GameWorld {
             *round = round.saturating_add(32);
         }
         if let Some(target) = look.target {
-            attacker.target = target;
-            attacker.repath_tick = self.tick.0;
-            attacker.far = None;
-            attacker.goal_tile = None;
-            self.combat.attackers.insert(id, attacker);
-            self.combat.chased.insert(target);
-            self.wake_formation_of(target);
-            self.units[index].state.attack_target = Some(target);
-            if matches!(goal, Some(Goal::Building(_))) && self.units[index].order.is_some() {
-                self.index_destination(id);
-            }
-            changed.push(id);
+            attacker = self.turn_to(index, attacker, target, changed);
         }
         attacker
+    }
+
+    /// Makes `target` the enemy of a fighter who chose his last one himself.
+    fn turn_to(
+        &mut self,
+        index: usize,
+        mut attacker: Attacker,
+        target: EntityId,
+        changed: &mut Vec<EntityId>,
+    ) -> Attacker {
+        let id = self.units[index].state.id;
+        let at_building = self.building(attacker.target).is_some();
+        attacker.target = target;
+        attacker.repath_tick = self.tick.0;
+        attacker.far = None;
+        attacker.goal_tile = None;
+        self.combat.attackers.insert(id, attacker);
+        self.combat.chased.insert(target);
+        self.wake_formation_of(target);
+        self.units[index].state.attack_target = Some(target);
+        if at_building && self.units[index].order.is_some() {
+            self.index_destination(id);
+        }
+        changed.push(id);
+        attacker
+    }
+
+    /// Comrades and rough ground can close every way to an enemy whose side is
+    /// free. A fighter held up there pressed on or paced behind them, also with
+    /// another enemy a step away. Once his detours and the wait for a squeeze
+    /// (`settling::PASS_AFTER_TICKS`, twice) have brought him no further, he
+    /// takes that one if he can walk straight up to him. Who was ordered onto
+    /// one enemy keeps to him.
+    pub(in crate::game_world::combat) fn turn_to_reachable_enemy(
+        &mut self,
+        index: usize,
+        attacker: Attacker,
+        changed: &mut Vec<EntityId>,
+    ) -> Attacker {
+        match self.reachable_enemy(index, &attacker) {
+            Some(target) => {
+                self.route_metrics.fighters_turned += 1;
+                self.turn_to(index, attacker, target, changed)
+            }
+            None => attacker,
+        }
+    }
+
+    fn reachable_enemy(&self, index: usize, attacker: &Attacker) -> Option<EntityId> {
+        let stored = &self.units[index];
+        let u = stored.state;
+        if (attacker.origin.is_none() && attacker.resume.is_none())
+            || stored
+                .obstruction
+                .is_none_or(|o| o.blocked < 2 * PASS_AFTER_TICKS)
+            || u.kind.is_naval()
+            || !self.melee_attack_positions(&u)
+        {
+            return None;
+        }
+        self.unit_observer(&u)?;
+        let (min, range) = self.native_attack_ranges(u.player, &self.unit_state_stats(&u));
+        // As far as his own detours look round him (`movement_step::refinement`).
+        let near = range + 2 * i64::from(FIXED_SUBUNITS_PER_TILE);
+        let area = TargetArea {
+            player: u.player,
+            source: Goal::Unit(u.position, u.kind.collision_radius()),
+            min,
+            max: near,
+            sight: near,
+            actor: u.id,
+            buildings_only: u.kind.targets_buildings_only(),
+        };
+        let mut enemies = Vec::new();
+        self.visit_near_enemies(&area, |key| {
+            if key.2 != attacker.target && super::within_autonomous_pursuit(u.stance, key.1, range)
+            {
+                enemies.push(key);
+            }
+        });
+        enemies.sort_unstable();
+        enemies
+            .into_iter()
+            .map(|(_, _, id)| id)
+            .find(|&id| self.straight_way_to(index, id, range))
+    }
+
+    /// Whether a place beside `target` is free and nothing stands before it.
+    fn straight_way_to(&self, index: usize, target: EntityId, range: i64) -> bool {
+        let u = self.units[index].state;
+        let Some(goal) = self.attack_order_goal(target, u.player, true) else {
+            return false;
+        };
+        self.melee_positions(&u, range, &goal).any(|at| {
+            self.contact_unclaimed(u.id, at)
+                && self.building_step_clear(u.position.tile_floor(), at.tile_floor())
+                && self
+                    .unit_position_step_clear(u.kind, u.position, at)
+                    .unwrap_or(false)
+                && self.clear_edge(index, u.position, at, false)
+        })
     }
 }
 
