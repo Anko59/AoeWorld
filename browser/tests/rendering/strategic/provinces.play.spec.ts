@@ -1,5 +1,6 @@
 import { expect } from "@playwright/test";
 import { test } from "../../../server.js";
+import { administer } from "../../admin.js";
 import { gameAssets } from "../../game-assets.js";
 
 test("the province layer shows package borders and names only at far zoom", async ({
@@ -46,9 +47,8 @@ test("the province layer shows package borders and names only at far zoom", asyn
   const pieces = async () =>
     Number(await scene.getAttribute("data-province-borders"));
   const explored = await pieces();
-  await page.getByRole("button", { name: "Menu", exact: true }).click();
-  await page.locator("#see-everything").click();
-  await page.keyboard.press("Escape");
+  await administer(page);
+  await page.goto("/?play=1&spectate=1#x=256&y=256&zoom=.025");
   await expect.poll(pieces).toBeGreaterThan(explored);
   await expect(scene).toHaveAttribute("data-province-labels", /^[1-9]/);
   expect(

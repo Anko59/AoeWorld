@@ -7,6 +7,8 @@ use std::collections::BTreeSet;
 mod army;
 mod battles;
 mod counters;
+mod fights;
+mod minute;
 mod recent;
 mod records;
 mod score;
@@ -15,6 +17,8 @@ mod waste;
 pub use army::class as army_class;
 pub(crate) use battles::{BattleImpact, Battles};
 pub use battles::{BattleSide, BattleStatistics};
+pub use fights::{Fight, FightSide};
+pub use minute::{MinuteStatistics, RealmMinute};
 pub(crate) use records::{CombatCheckpoint, CombatRecords, Credit};
 pub use records::{CombatRecord, SelectedCombatRecord};
 pub(crate) use waste::Waste;
@@ -54,6 +58,10 @@ pub(crate) struct Collector {
     counters: StatisticsCheckpoint,
     pair_indexes: aoe_map::FastMap<(PlayerId, PlayerId, u8, bool, bool), usize>,
     seats: BTreeSet<PlayerId>,
+    /// Since the last start or load only: what the minute records tell from.
+    fights: fights::Fights,
+    told: std::collections::BTreeMap<PlayerId, (u64, u64)>,
+    told_at: u64,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -220,6 +228,7 @@ impl GameWorld {
                 .get(&player)
                 .map_or(0, |r| r[UnitKind::Villager as usize]);
         }
+        collector.told_at = tick;
         self.statistics = Some(Box::new(collector));
     }
 
@@ -244,6 +253,7 @@ impl GameWorld {
             {
                 self.update_load(attacker, |row| row.value_destroyed += value);
             }
+            self.record_fallen(target, victim, cause, value);
         }
         let mut killer = None;
         if let Death::Weapon(id, attacker) = cause
@@ -280,6 +290,29 @@ impl GameWorld {
             });
         if let Some(collector) = &mut self.statistics {
             collector.death(victim, cause, credit);
+        }
+    }
+
+    /// A unit that is out of the index (folded in a file, aboard a ship) fell
+    /// where its killer stands.
+    fn record_fallen(&mut self, target: EntityId, owner: PlayerId, cause: Death, value: u64) {
+        let source = cause.source();
+        let killer = source
+            .map(|(_, player)| player)
+            .filter(|&player| player != owner && !self.allied_seats(player, owner));
+        let at = [Some(target), source.map(|(id, _)| id)]
+            .into_iter()
+            .flatten()
+            .find_map(|id| Some(self.units[*self.lookup.get(&id)?].state.position));
+        let now = self.statistics_tick();
+        if let (Some(at), Some(collector)) = (at, &mut self.statistics) {
+            let fallen = fights::Fallen {
+                at: at.tile_floor(),
+                owner,
+                killer,
+                value,
+            };
+            collector.fights.fell(now, &fallen);
         }
     }
 
@@ -340,5 +373,7 @@ impl Collector {
             + vector(&self.counters.realms)
             + vector(&self.counters.pairs)
             + hash(&self.pair_indexes)
+            + self.fights.storage_bytes()
+            + crate::game_world::changes::memory::tree(&self.told)
     }
 }

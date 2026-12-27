@@ -242,3 +242,40 @@ fn the_overseer_gets_a_map_point_and_both_realms_for_each_outcome() {
         );
     }
 }
+
+#[test]
+fn a_unit_only_its_civilisation_has_is_told_by_its_own_name() {
+    use aoe_simulation::{
+        Age,
+        civilisation::{CivilisationRules, ImportedUnit},
+    };
+    let mut world = GameWorld::new(WorldConfig::new(128, 128, Seed(13)).unwrap()).unwrap();
+    let (player, kind) = (PlayerId(0), UnitKind::from_imported_land(319).unwrap());
+    let mut combat = *aoe_simulation::unit_combat(UnitKind::Militia);
+    combat.kind = kind;
+    let mut rules = CivilisationRules::new(1);
+    rules.add_imported_unit(ImportedUnit {
+        native_id: 3200,
+        name: "Armoured guard".into(),
+        age: Age::Castle,
+        combat,
+        training_sites: vec![],
+        required: None,
+        counted_prerequisites: None,
+        projectile: None,
+        windup_millis: None,
+        range_hundredths: [0, 100],
+        death_millis: None,
+        stat_effects: vec![],
+        unit_class: 6,
+    });
+    world.set_civilisation_rules(player, rules).unwrap();
+    let at = |x| WorldPosition::from_tile_center(TileCoord::new(x, 64)).unwrap();
+    world.spawn_kind(player, kind, at(64)).unwrap();
+    world.spawn_kind(player, UnitKind::Militia, at(68)).unwrap();
+    let state = match_state(&world, &[], 10);
+    assert_eq!(
+        state["players"][0]["unit_names"],
+        json!({ kind.actor_key(): "Armoured guard" })
+    );
+}

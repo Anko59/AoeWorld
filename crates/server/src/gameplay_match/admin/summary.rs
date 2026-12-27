@@ -37,6 +37,8 @@ struct Player {
     age: String,
     population: usize,
     units: BTreeMap<String, usize>,
+    /// What the seat's civilisation calls its own units among them.
+    unit_names: BTreeMap<String, String>,
     buildings: BTreeMap<String, usize>,
     resources: Value,
     town_centers: Vec<Value>,
@@ -230,12 +232,16 @@ pub(super) fn match_state(world: &GameWorld, seats: &[SlotInfo], tick_hz: u32) -
         }
     }
     for (id, player) in &mut players {
+        let rules = world.civilisation_rules(*id);
         // Format each occupied kind once per player, rather than allocating
         // a temporary String for every entity while holding the world lock.
         for kind in UnitKind::CODES {
             let count = player.unit_counts.0[kind as usize];
             if count > 0 {
                 player.units.insert(kind.actor_key(), count);
+                if let Some(own) = rules.and_then(|rules| rules.imported_unit(kind)) {
+                    player.unit_names.insert(kind.actor_key(), own.name.clone());
+                }
             }
         }
         for kind in BuildingKind::CODES {

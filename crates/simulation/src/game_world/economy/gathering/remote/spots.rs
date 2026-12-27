@@ -110,6 +110,17 @@ impl GatherTask {
             .or(self.work_position)
             .map_or(self.tile, |at| at.tile_floor())
     }
+
+    /// Where this worker's walk to a drop-off begins: its place at the work,
+    /// which may lie far from where it parked, with a wall built between the
+    /// two since. Without a place it stands at `at`, at its work or with a way
+    /// there just proved.
+    pub(super) fn trip_origin(&self, at: WorldPosition) -> WorldPosition {
+        if self.farm.is_some() {
+            return WorldPosition::from_tile_center(self.tile).unwrap_or(at);
+        }
+        self.office_spot.map_or(at, |(spot, _)| spot)
+    }
 }
 
 impl ParkedSpots {
