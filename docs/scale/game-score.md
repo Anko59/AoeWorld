@@ -116,10 +116,10 @@ Owner, 2026-11-30: "I don't see instruction counts, just tick speed, which is
 known to be unreliable on shared runners" (#1109, step 4b). With
 `--count-slice <ticks>`, every scenario is played once more per window at one
 worker, under `valgrind --tool=callgrind` with instrumentation off
-(`game_score/counted.rs`). Each play stops where its window's first `<ticks>`
-ticks end and counts those ticks alone: instrumentation, which every thread
-shares, is on during each tick and off between them (the observer, the scripted
-person). At the end Callgrind writes one file per thread, added up.
+(`game_score/counted.rs`). Each play counts `<ticks>` ticks of its window, 11
+apart (side by side until 2026-12-26: those counts do not compare):
+instrumentation, which every thread shares, is on during those and off between
+them. At the end Callgrind writes one file per thread, added up.
 
 **Every thread since 2026-12-03 (#1109 step 10).** The tick works on the
 runtime's blocking threads and the rayon pool, not on the thread that runs the
@@ -140,7 +140,7 @@ The window then holds:
   ([phases](phases.md));
 - `cost.counted.per_tick_per_unit`, per unit alive at the window's end, so
   that a game that does more is not read as a regression;
-- the total and the slice length, hidden.
+- the total, the ticks counted and the ticks they span, hidden.
 
 `--count-twice` counts every slice in a second, separate play (`again`), and
 the comment says how many windows gave the same count. The CI job counts 20
@@ -293,9 +293,9 @@ make game-score-pr          # by hand: the same table, played on this machine (n
    path in the build closure of `aoe-server` (simulation, Rust AI, map, protocol, SDK, core, scenario),
    or one of the rule's inputs, or the harness's `game_score` and `perf_comment` modules. A push to
    `dev` always runs it, and leaves its numbers as the reference for pull requests (below).
-2. **The stages and their map.** The stages of the nightly benchmark game play in two `game-stage`
-   jobs, early then middle (150 minutes at most) and late (180), 240 and 300 when counted by phase (every stage counts
-   instructions), then `game-score`, which joins their sections into the comment (`make game-score-join`, [stages](benchmark-stages.md#pull-requests)).
+2. **The stages and their map.** The stages of the nightly benchmark game play one after the other in one
+   `game-stage` job on an ordinary pull request (60, 90 and 180 minutes at most). A push and a run by hand play them in
+   two: early then middle (150) and late (180), 240 and 300 when counted by phase (every stage counts instructions). Then `game-score` joins their sections into the comment (`make game-score-join`, [stages](benchmark-stages.md#pull-requests)).
    A stage job restores the newest `benchmark-stages-…` entry of the Actions cache: the stage lists
    and the map of their place, stored by `benchmark-nightly.yml`; nothing derived from the geodata
    is published. Without a list its part says "not played" and the job passes. The owner's
@@ -342,7 +342,7 @@ make game-score-pr          # by hand: the same table, played on this machine (n
      percent, and by more than a minimum absolute move (the range it showed across the seeds, and for a
      small count 10, for a delay 3 ticks). Better moves are held to the same tolerance.
    - **A red stage is played again**: when a key effect of a nightly stage is worse beyond its spread,
-     both sides play seeds 2 to 5 too and the middle values are compared, at the same tolerance (`ci/seeds.rs`).
+     both sides play seeds 2 to 5 too and the middle values are compared, at the same tolerance (`ci/seeds.rs`). Only the two rows that one unit decides (`ONE_UNIT` in `pr/spread.rs`: the longest wait for a route, the longest stand still in a neck) take the wider of two ranges as their least move: the measured one, or that of the merge base's own five games. Such a wait is 7 ticks in one game and 1,239 in the next. Sums, shares and counts keep the measured range.
    - Determinism (the same at 1 and 4 workers) and crash lines follow either way.
 7. **What fails the job.** A crash, worker disagreement, a breached limit, a missing stage outcome
    or a worse key row beyond its tolerance without a PR explanation. A failed PR read blocks a flagged run.

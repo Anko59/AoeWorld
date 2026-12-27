@@ -87,6 +87,7 @@ pub(crate) fn runs(rows: &[&Row]) -> Vec<Run> {
             place: number(r, "list").and_then(|list| (list as usize).checked_sub(1)),
             sha: text(r, "sha").to_owned(),
             units: number(r, "size.units"),
+            way: game::way(r),
             note: String::new(),
         })
         .collect()
@@ -145,6 +146,7 @@ pub(crate) fn stage(site: &Site, index: usize, sheet: &mut Sheet) -> String {
             per_unit: per_unit(&t.path),
             // How many units live follows the place, not our work.
             quiet: t.path == "size.units",
+            counted: game::counted(&t.path),
         });
         if let Some(at) = words.important {
             large[at] = html;

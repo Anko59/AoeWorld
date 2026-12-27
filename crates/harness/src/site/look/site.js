@@ -54,8 +54,11 @@ function points(graph, line, scaled) {
     const measured = perUnit ? (raw * 1000) / run[3] : raw;
     const factor = run[1] === null ? null : factors?.[run[1]];
     const value = scaled && factor ? measured * factor[0] : measured;
-    // A line goes on through another place or size of the game only on one scale.
-    out.push({ run, measured, value, part: scaled && factor ? `g${factor[1]}` : run[5] });
+    // A line goes on through another place or size of the game only on one scale,
+    // and never through another way of counting instructions.
+    const way = graph.c ? `/${run[6]}` : '';
+    const visit = `${run[5]}${way}`;
+    out.push({ run, measured, value, visit, part: scaled && factor ? `g${factor[1]}${way}` : visit });
   });
   return out;
 }
@@ -63,11 +66,15 @@ function points(graph, line, scaled) {
 /** The middle of the last games against the middle of the first, on the latest place only. */
 function moved(graph) {
   const all = points(graph, graph.l[0], false);
-  const { run } = all.at(-1);
+  const { run, visit } = all.at(-1);
   const place = data.places[run[1]];
-  const list = all.filter((point) => point.run[5] === run[5]);
+  const list = all.filter((point) => point.visit === visit);
   if (graph.q) return null;
-  if (place && list.length < FEW && list.length < all.length) return { place, since: date(list[0].run.time) };
+  if (place && list.length < FEW && list.length < all.length) {
+    const before = all[all.indexOf(list[0]) - 1]?.run;
+    const anew = graph.c && before?.[5] === run[5];
+    return { why: anew ? 'counted anew' : place, since: date(list[0].run.time) };
+  }
   if (list.length < 2) return null;
   // Percents of a zero or of a handful say nothing (as `telling` in scale.rs).
   const counts = list.map((point) => point.value);
@@ -113,7 +120,7 @@ function draw(figure) {
     const amount = size === '0' ? 'no change' : `${change?.amount > 0 ? '+' : '−'}${size}${change?.unit}`;
     const where = change?.place ? ` on ${change.place}` : '';
     if (change?.unit) words.textContent = `${amount}${where} since ${change.since}${side ? `, ${side === 'good' ? 'better' : 'worse'}` : ''}`;
-    else words.textContent = change ? `${change.place} since ${change.since}: too new to compare` : '';
+    else words.textContent = change ? `${change.why} since ${change.since}: too new to compare` : '';
   }
   const placed = all.some((point) => point.run[1] !== null);
   const remarks = [];
@@ -154,14 +161,15 @@ function draw(figure) {
     before = label;
   }
   if (placed) {
-    // Where the place or the size of the game changed: a thin line and the new
-    // place's name. The newest is always named, an older one where it fits.
+    // Where the place, the size of the game or the way of counting changed: a
+    // thin line and the new place's name. The newest is always named, an older one where it fits.
     const visits = [];
-    for (const { run } of lines[0].points) {
+    for (const { run, visit } of lines[0].points) {
       const last = visits.at(-1);
-      if (last?.visit === run[5]) continue;
+      if (last?.visit === visit) continue;
       const name = data.places[run[1]] ?? '';
-      visits.push({ visit: run[5], at: x(run.time), place: run[1], name: last && last.place === run[1] && run[3] ? `${name}, ${show(run[3])} units` : name });
+      const more = last?.place !== run[1] ? '' : graph.c && last.way !== run[6] ? ', counted anew' : run[3] ? `, ${show(run[3])} units` : '';
+      visits.push({ visit, at: x(run.time), place: run[1], way: run[6], name: name + more });
     }
     let free = width;
     visits.reverse().forEach(({ at, name }, index) => {

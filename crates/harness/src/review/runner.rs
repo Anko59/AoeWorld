@@ -189,14 +189,46 @@ pub(super) fn ask_fallback_with(
     (result, false)
 }
 
+/// Killing the client process group does not end a Docker build. Never
+/// select by worktree: several reviewers can be there at the same time.
+pub(super) fn clean_up(
+    id: &str,
+    mut docker: impl FnMut(&[&str]) -> Result<String, Box<dyn std::error::Error>>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let filter = format!("label=aoe.reviewer={id}");
+    let listing = docker(&["ps", "-aq", "--no-trunc", "--filter", &filter])?;
+    let mut args = vec!["rm", "-f"];
+    for container in listing.lines() {
+        if container.len() != 64 || !container.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err("invalid Docker container id".into());
+        }
+        args.push(container);
+    }
+    if args.len() > 2 {
+        docker(&args)?;
+    }
+    Ok(())
+}
+
 fn run_once(
     launch: impl FnOnce() -> Result<(Command, Option<PathBuf>), String>,
 ) -> (Result<String, String>, bool) {
-    let (command, scratch) = match launch() {
+    let (mut command, scratch) = match launch() {
         Ok(command) => command,
         Err(error) => return (Err(error), false),
     };
+    let id = format!(
+        "{}-{}-{}",
+        std::process::id(),
+        super::now(),
+        SESSION.fetch_add(1, Ordering::Relaxed)
+    );
+    let reviewer = command.get_envs().any(|(key, _)| key == "AOE_AGENT_ROLE");
+    command.env("AOE_REVIEW_RUN", &id);
     let captured = capture_command(command, BUDGET, &Cancellation::default());
+    if reviewer && let Err(error) = clean_up(&id, crate::process::suspend::containers::docker) {
+        eprintln!("review: cannot clean up containers for {id}: {error}");
+    }
     if let Some(patch) = scratch {
         let _ = fs::remove_file(patch);
     }

@@ -1,7 +1,7 @@
 //! Steps answered by a look-up or by the last stopper, against their sweeps.
 use super::super::Scratch;
 use super::*;
-use crate::UnitKind;
+use crate::{UnitKind, UnitTask};
 use aoe_core::{EntityId, PlayerId, Seed, TileCoord, WorldConfig};
 
 fn field() -> GameWorld {
@@ -82,7 +82,7 @@ fn a_step_refused_by_the_look_up_is_refused_by_its_sweep() {
                 } else if swept {
                     passed += 1;
                 } else {
-                    // Deeper into a body it overlaps: only the sweep knows it.
+                    // A spawn may leave an overlap in either direction.
                     overlapped += 1;
                 }
             }
@@ -94,12 +94,12 @@ fn a_step_refused_by_the_look_up_is_refused_by_its_sweep() {
     );
 }
 
-/// Plain traffic never looks its neighbours up. Among bodies that are not
-/// traffic themselves it keeps the same distances, so its sidestep is the same.
+/// Compare the shared neighbours with a separate live sweep per heading.
+/// In this field nobody is in a passing lane, even after a long block.
 #[test]
 fn a_sidestep_ends_in_the_same_place_with_and_without_the_look_up() {
     let (mut w, ids) = crowd();
-    let mut spent = [0; 2];
+    let mut spent = [0; 3];
     let mut sidesteps = 0;
     for id in ids {
         let index = w.lookup[&id];
@@ -107,20 +107,27 @@ fn a_sidestep_ends_in_the_same_place_with_and_without_the_look_up() {
         block(&mut w, index, 40);
         for (dx, dy) in [(70, 0), (-50, 50), (0, -70), (-64, -20)] {
             let to = WorldPosition::new(from.x + dx, from.y + dy);
-            let ends = [UnitTask::Idle, UnitTask::Moving].map(|task| {
+            let ends = [
+                (0, UnitTask::Idle, true),
+                (1, UnitTask::Moving, false),
+                (2, UnitTask::Moving, true),
+            ]
+            .map(|(slot, task, shared)| {
                 w.units[index].state.task = task;
                 let before = work(&w);
-                let end = w.avoid_unit_step(index, to);
-                spent[usize::from(task == UnitTask::Moving)] += work(&w) - before;
+                let end = w.avoid_unit_step(index, to, None, shared);
+                spent[slot] += work(&w) - before;
                 end
             });
             assert_eq!(ends[0], ends[1], "{id:?} by ({dx}, {dy})");
+            assert_eq!(ends[0], ends[2], "{id:?} by ({dx}, {dy})");
             sidesteps += usize::from(ends[0] != to);
         }
         w.units[index].state.task = UnitTask::Idle;
     }
     assert!(sidesteps > 0);
     assert!(spent[0] < spent[1], "sweeps with and without: {spent:?}");
+    assert!(spent[2] < spent[1], "traffic with and without: {spent:?}");
 }
 
 #[test]
@@ -139,19 +146,19 @@ fn a_boxed_in_body_sweeps_only_its_straight_step() {
     let before = work(&w);
     assert!(!w.straight_step_clear(index, to, &Stopper::new(Some(east))));
     let straight = work(&w) - before;
-    assert_eq!(w.avoid_unit_step(index, to), from);
+    assert_eq!(w.avoid_unplanned(index, to), from);
     assert_eq!(work(&w) - before, 2 * straight, "no sidestep is swept");
     // The next decision looks again: the way back opens, then the way on.
     for enemy in west {
         w.remove_unit(enemy);
     }
     let back = WorldPosition::new(from.x - 60, from.y);
-    assert_eq!(w.avoid_unit_step(w.lookup[&id], to), back);
+    assert_eq!(w.avoid_unplanned(w.lookup[&id], to), back);
     for enemy in sides.into_iter().chain([east]) {
         w.remove_unit(enemy);
     }
     assert_eq!(w.last_stopper(w.lookup[&id]), Some(east));
-    assert_eq!(w.avoid_unit_step(w.lookup[&id], to), to);
+    assert_eq!(w.avoid_unplanned(w.lookup[&id], to), to);
 }
 
 type Body = Option<EntityId>;
@@ -257,17 +264,17 @@ fn a_worker_hands_on_who_stopped_a_step() {
         let mut scratch = Scratch::default();
         w.propose_steps_into(&[front, behind], 0, &mut scratch);
         let step = scratch.take_step(0).unwrap();
-        assert_eq!(scratch.stopper, None);
+        assert_eq!(scratch.blocked.stopper, None);
         if walks_on {
             assert!(w.apply_step(step, &mut Vec::new(), &mut Vec::new()));
         }
         assert!(scratch.take_step(1).is_none());
-        assert_eq!(scratch.stopper, Some(front));
+        assert_eq!(scratch.blocked.stopper, Some(front));
         // The step is judged by where the front one is now.
         let index = w.lookup[&behind];
         let mut order = w.units[index].order.unwrap();
         let to = WorldPosition::new(from.x + 10, from.y);
-        let (at, _) = w.refine_occupied_step(index, &mut order, to, 10, scratch.stopper);
+        let (at, _) = w.refine_occupied_step(index, &mut order, to, 10, &scratch.blocked);
         assert_eq!(at == to, walks_on);
         assert_eq!(w.last_stopper(index), (!walks_on).then_some(front));
     }
@@ -314,4 +321,139 @@ fn crossing_crowds_play_the_same_game_whoever_is_asked_first() {
     assert!(remembered > 0);
     assert_eq!(play(1, false).0, hashes);
     assert_eq!(play(4, true), (hashes, remembered));
+}
+
+#[test]
+fn the_first_four_sidestep_headings_also_share_one_body_query() {
+    let mut w = field();
+    let from = centre();
+    let id = militia(&mut w, 0, from, (0, 0));
+    // Already overlapping the eastern body. Leaving the overlap is legal,
+    // deepening it is not, and the two lateral steps touch other bodies.
+    for offset in [(400, 0), (0, 410), (0, -410)] {
+        militia(&mut w, 1, from, offset);
+    }
+    let index = w.lookup[&id];
+    block(&mut w, index, 1);
+    let to = WorldPosition::new(from.x + 60, from.y);
+    let before = work(&w);
+    assert!(!w.straight_step_clear(index, to, &Stopper::new(None)));
+    let straight = work(&w) - before;
+    assert!(straight > 0);
+    let before = work(&w);
+    assert_eq!(w.avoid_unplanned(index, to), from);
+    assert_eq!(work(&w) - before, straight);
+    let cells = w.collisions.neighborhood(from, false, 0);
+    let around = w.bodies_around(index, 60, &cells).unwrap();
+    assert!(w.step_around_clear(index, to, &around));
+    assert!(!w.around_sweep(index, to, &around, false));
+    assert!(w.around_sweep(
+        index,
+        WorldPosition::new(from.x - 60, from.y),
+        &around,
+        false
+    ));
+}
+
+#[test]
+fn a_worker_can_prove_a_wait_but_an_opening_is_taken_on_this_tick() {
+    let mut w = field();
+    let from = centre();
+    let id = militia(&mut w, 0, from, (0, 0));
+    let index = w.lookup[&id];
+    block(&mut w, index, 40);
+    for offset in [(410, 0), (0, 410), (0, -410)] {
+        militia(&mut w, 1, from, offset);
+    }
+    let back = militia(&mut w, 1, from, (-410, 0));
+    let to = WorldPosition::new(from.x + 60, from.y);
+    let fan = w.step_fan(index, to).unwrap();
+    let plan = w.propose_sidestep(index, to).unwrap();
+    let before = work(&w);
+    assert_eq!(w.use_sidestep(index, fan, &plan), Some(from));
+    assert_eq!(work(&w), before, "no live sweep for the wait");
+    put(&mut w, back, WorldPosition::new(from.x - 1024, from.y));
+    assert_eq!(w.use_sidestep(index, fan, &plan), None);
+    let next = w.avoid_unit_step(index, to, Some(&plan), true);
+    assert_eq!(next, WorldPosition::new(from.x - 60, from.y));
+    let plan = w.propose_sidestep(index, to).unwrap();
+    assert_eq!(w.use_sidestep(index, fan, &plan), Some(next));
+    put(&mut w, back, WorldPosition::new(from.x - 410, from.y));
+    assert_eq!(w.use_sidestep(index, fan, &plan), None);
+    assert_eq!(w.avoid_unit_step(index, to, Some(&plan), true), from);
+}
+
+#[test]
+fn a_worker_checks_the_nine_detour_exits_once_and_a_departure_invalidates_the_proof() {
+    let mut w = field();
+    let from = centre();
+    let id = militia(&mut w, 0, from, (0, 0));
+    let goal = WorldPosition::new(from.x + 1536, from.y);
+    w.issue_move(id, goal).unwrap();
+    let index = w.lookup[&id];
+    for offset in [(-390, 0), (0, 390), (0, -390)] {
+        militia(&mut w, 1, from, offset);
+    }
+    let east = militia(&mut w, 1, from, (390, 0));
+    block(&mut w, index, 10);
+    let mut scratch = Scratch::default();
+    w.propose_steps_into(&[id], 0, &mut scratch);
+    assert!(scratch.take_step(0).is_none());
+    let proof = scratch.blocked.boxed.as_deref().unwrap();
+    assert!(w.still_boxed(index, proof));
+
+    let mut boxed = false;
+    let before = work(&w);
+    assert!(
+        w.local_free_arrival_route(index, goal, &mut boxed)
+            .is_none()
+    );
+    assert!(boxed);
+    assert!(work(&w) - before >= 9);
+    let before = work(&w);
+    assert!(
+        w.local_free_arrival_route(index, goal, &mut boxed)
+            .is_none()
+    );
+    assert_eq!(work(&w), before);
+    put(&mut w, east, WorldPosition::new(from.x + 4096, from.y));
+    assert!(!w.still_boxed(index, proof));
+    assert!(w.try_boxed(index).is_none());
+    assert!(
+        w.local_free_arrival_route(index, goal, &mut false)
+            .is_some()
+    );
+}
+
+#[test]
+fn the_worker_finds_an_open_detour_and_a_new_arrival_reopens_the_search() {
+    let mut w = field();
+    let from = centre();
+    let id = militia(&mut w, 0, from, (0, 0));
+    let goal = WorldPosition::new(from.x + 1024, from.y);
+    assert_eq!(w.issue_move(id, goal), Ok(true));
+    let index = w.lookup[&id];
+    militia(&mut w, 1, from, (410, 0));
+    let ticks = 8 / u32::from(w.config.reference_ticks_per_tick());
+    block(&mut w, index, ticks);
+    let mut scratch = Scratch::default();
+    w.propose_steps_into(&[id], 0, &mut scratch);
+    assert!(scratch.take_step(0).is_none());
+    let plan = scratch.blocked.detour.as_deref().expect("open rejoin");
+    w.record_unit_obstruction(index);
+    let before = work(&w);
+    let path = w.use_detour(index, goal, plan).unwrap();
+    assert_eq!(work(&w), before, "the live turn did not repeat the search");
+    assert!(path.len() > 1);
+    assert_eq!(path.back(), Some(&goal));
+    assert_ne!(path[0].y, from.y);
+    assert!(w.use_detour(index, from, plan).is_none());
+    let first = path[0];
+    militia(&mut w, 1, from, (first.x - from.x, first.y - from.y));
+    assert!(w.use_detour(index, goal, plan).is_none());
+    let mut order = w.units[index].order.unwrap();
+    let before = work(&w);
+    assert!(w.refine_unit_route(index, &mut order, &mut false, Some(plan)));
+    assert!(work(&w) > before);
+    assert_ne!(order.waypoint, first);
 }

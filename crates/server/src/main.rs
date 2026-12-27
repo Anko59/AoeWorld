@@ -85,10 +85,18 @@ mod large_pages {
     //! more than half of those reads walk the page table first. glibc asks the
     //! kernel for 2 MiB pages only when told to before it starts, so the process
     //! starts itself again with the setting.
+    //!
+    //! It also hands every thread a heap of its own, up to eight for each core,
+    //! and what one heap frees no other can use. One heap for each core keeps
+    //! less than half as much free and costs a tick nothing (docs/performance.md).
     use std::os::unix::process::CommandExt;
 
     const VARIABLE: &str = "GLIBC_TUNABLES";
-    const SETTING: &str = "glibc.malloc.hugetlb=1";
+
+    fn setting() -> String {
+        let heaps = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+        format!("glibc.malloc.hugetlb=1:glibc.malloc.arena_max={heaps}")
+    }
 
     /// Call first in `main`, before any thread: it may replace the process by
     /// itself. A `GLIBC_TUNABLES` set by the operator is left alone.
@@ -110,6 +118,6 @@ mod large_pages {
         if let Some(name) = arguments.next() {
             again.arg0(name);
         }
-        again.args(arguments).env(VARIABLE, SETTING).exec()
+        again.args(arguments).env(VARIABLE, setting()).exec()
     }
 }

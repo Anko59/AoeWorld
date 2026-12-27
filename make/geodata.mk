@@ -15,7 +15,11 @@ map-estimate:
 
 # Resolve the ignored link on the host so local fixtures are visible in Docker.
 FIXTURES_REPLAY := $(realpath $(ROOT)/.cache/dev-replay)
-.PHONY: check-fixtures check-fixtures-report
+.PHONY: fixtures-loader check-fixtures check-fixtures-report
+# Resolve the same program, including a cold Cargo fallback, without reading any save.
+fixtures-loader: $(LIGHT_PREREQ)
+	@export AOE_JUDGE_GAME=1; $(LIGHT_GATE) check-fixtures --help >/dev/null
+
 # check-fixtures fails on a fixture that does not load; the ship's report form only warns.
 # The loaders are the game's, so an older judge with the same rules does not do (AOE_JUDGE_GAME).
 check-fixtures check-fixtures-report: $(LIGHT_PREREQ)
@@ -107,6 +111,8 @@ benchmark-nightly-summary: orchestrator-tools
 	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) -e GITHUB_STEP_SUMMARY $(GITHUB_SUMMARY_MOUNT) $(ROOT_MOUNTS) -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness -- benchmark-nightly-summary
 
 # Freeze or fetch a private frozen late game, replay it, then report the scheduled result.
+# The replay compiles one crate at a time: with line tables, the simulation and the server side by side
+# passed the 4 GB of a container (run 52052694723).
 .PHONY: benchmark-reference-data benchmark-reference benchmark-reference-post
 BENCHMARK_REFERENCE_RUN = $(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) -w $(ROOT)
 
@@ -114,7 +120,7 @@ benchmark-reference-data: orchestrator-tools
 	@$(BENCHMARK_REFERENCE_RUN) -e GH_TOKEN -e GITHUB_REPOSITORY $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness -- benchmark-reference-data $(BENCHMARK_REFERENCE_DATA_ARGS)
 
 benchmark-reference: orchestrator-tools
-	@$(BENCHMARK_REFERENCE_RUN) $(CALLGRIND_ENV) -e GITHUB_STEP_SUMMARY $(GITHUB_SUMMARY_MOUNT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --release --locked -p aoe-harness -- benchmark-reference $(BENCHMARK_REFERENCE_ARGS)
+	@$(BENCHMARK_REFERENCE_RUN) $(CALLGRIND_ENV) -e CARGO_BUILD_JOBS=1 -e GITHUB_STEP_SUMMARY $(GITHUB_SUMMARY_MOUNT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --release --locked -p aoe-harness -- benchmark-reference $(BENCHMARK_REFERENCE_ARGS)
 
 benchmark-reference-post: orchestrator-tools
 	@$(BENCHMARK_REFERENCE_RUN) -e GH_TOKEN -e GITHUB_REPOSITORY -e GITHUB_RUN_ID $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness -- benchmark-reference-post

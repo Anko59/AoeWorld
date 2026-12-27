@@ -33,28 +33,35 @@ pub(crate) fn plan_of(root: &Path, story: u64) -> Option<String> {
     super::body::extract(&story.body)
 }
 
-/// The plan for the Task `SHIP_ISSUE` names, when its Story has one. A lookup
-/// that fails says so and reviews without it: shipping does not stop for
-/// GitHub being slow.
-pub(crate) fn for_ship(root: &Path) -> Option<Conformance> {
-    let issue = std::env::var("SHIP_ISSUE")
-        .ok()?
-        .trim()
-        .trim_start_matches('#')
-        .parse::<u64>()
-        .ok()?;
+/// Load the tree once, then read each distinct Story plan once.
+pub(crate) fn for_ship(root: &Path) -> Vec<Conformance> {
+    let Ok(numbers) =
+        crate::planning::ship_issue::numbers(&std::env::var("SHIP_ISSUE").unwrap_or_default())
+    else {
+        return Vec::new();
+    };
     let issues = match crate::planning::tree::load(root, false) {
         Ok(issues) => issues,
         Err(error) => {
             eprintln!(
                 "plan conformance: the issue tree could not be read ({error}); reviewing without the plan"
             );
-            return None;
+            return Vec::new();
         }
     };
-    let story = story_of(&issues, issue)?;
-    let text = plan_of(root, story)?;
-    Some(Conformance { story, text })
+    let stories: std::collections::BTreeSet<_> = numbers
+        .into_iter()
+        .filter_map(|n| story_of(&issues, n))
+        .collect();
+    stories
+        .into_iter()
+        .filter_map(|story| {
+            Some(Conformance {
+                story,
+                text: plan_of(root, story)?,
+            })
+        })
+        .collect()
 }
 
 impl Conformance {
@@ -69,14 +76,12 @@ impl Conformance {
 }
 
 /// Adds the plan reviewer and the plan text to a review's personas and task.
-pub(crate) fn apply(
-    conformance: Option<&Conformance>,
-    personas: &mut Vec<String>,
-    task: &mut String,
-) {
-    if let Some(conformance) = conformance {
+pub(crate) fn apply(plans: &[Conformance], personas: &mut Vec<String>, task: &mut String) {
+    if !plans.is_empty() {
         personas.push("plan-conformance".to_owned());
-        task.push_str(&conformance.section());
+    }
+    for plan in plans {
+        task.push_str(&plan.section());
     }
 }
 

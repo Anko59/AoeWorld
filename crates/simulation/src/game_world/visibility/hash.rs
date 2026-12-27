@@ -2,6 +2,7 @@ use super::Vision;
 
 impl Vision {
     pub(crate) fn update_hash(&self, hash: &mut blake3::Hasher) {
+        let hash = &mut crate::game_world::hash::Stream::new(hash);
         hash.update(&[self.disabled as u8]);
         hash.update(&(self.players.len() as u64).to_le_bytes());
         for (id, player) in &self.players {
@@ -47,7 +48,7 @@ impl Vision {
                     hash.update(&v.to_le_bytes());
                 }
                 hash.update(&b.food_remaining.map_or(u32::MAX, u32::from).to_le_bytes());
-                crate::game_world::combat::hash_hit(hash, b.last_hit);
+                hash.hit(b.last_hit);
                 super::super::economy::training::production::hash_production(hash, b);
             }
             hash.update(&(player.ghost_order.len() as u64).to_le_bytes());

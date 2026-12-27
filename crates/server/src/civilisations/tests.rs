@@ -236,6 +236,7 @@ fn native_farm_uses_game_dimensions_and_starting_food() {
     let stage = world.apply_stage_list(&StageList {
         version: STAGE_VERSION,
         tick: 0,
+        resources: None,
         players: vec![StagePlayer {
             player,
             stockpile: kind.rules().cost,
