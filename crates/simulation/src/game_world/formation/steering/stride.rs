@@ -45,13 +45,11 @@ impl GameWorld {
             crate::game_world::Pass::ChasedRebuild,
             self.combat.attackers.len(),
         );
+        // Mark while reading. Splitting this pass only copied one id per
+        // attacker into temporary lists for this same caller to mark.
         self.combat.chased.clear();
-        for target in self
-            .combat
-            .attackers
-            .par_filter_map(|_, order| Some(order.target))
-        {
-            self.combat.chased.insert(target);
+        for order in self.combat.attackers.values() {
+            self.combat.chased.insert(order.target);
         }
         // Most movers simply step: workers name them, and only the others are
         // looked at in order.
