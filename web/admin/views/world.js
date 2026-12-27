@@ -34,16 +34,17 @@ export function greatest(match, at, count, choose) {
 }
 
 /** Two sides pull on one bar: the longer side has killed more. */
-export function tugs(wars, count) {
-  if (!wars.length) return nothing('Nobody has killed anybody yet.');
+export function tugs(match, at, count) {
+  const wars = match.warsAt(at);
+  if (!wars.length) return nothing(match.peace(at));
   const most = wars[0].killsA + wars[0].killsB;
   return h('div', { class: 'tugs' }, wars.slice(0, count).map(({ a, b, killsA, killsB }) => {
     const [left, right, won, lost] = killsA >= killsB ? [a, b, killsA, killsB] : [b, a, killsB, killsA];
     return h('div', { class: 'tug' },
-      h('span', { class: 'who right' }, left.name, arms(left, 18)),
+      h('span', { class: 'who right', title: left.name }, h('span', {}, left.name), arms(left, 18)),
       h('span', { class: 'rope', style: `--long:${(100 * (won + lost)) / most}%` },
         h('i', { style: `flex:${won};background:${left.colour}` }, short(won)), h('i', { style: `flex:${Math.max(lost, 1)};background:${right.colour}` }, short(lost))),
-      h('span', { class: 'who' }, arms(right, 18), right.name));
+      h('span', { class: 'who', title: right.name }, arms(right, 18), h('span', {}, right.name)));
   }));
 }
 
@@ -80,7 +81,7 @@ export function worldView(match, state, tools) {
   const story = happened(match).length > 0;
   const lenses = h('div', { class: 'seg' }, LENSES.filter(([key]) => key !== 'story' || story).map(([key, label]) => h('button', { type: 'button', 'aria-pressed': String(state.lens === key), onclick: () => tools.set({ lens: key }) }, label)));
   const leaders = match.best('tiles', state.at, 8);
-  const table = panel('The greatest realms', 'by the land they hold', greatest(match, state.at, 10, realm => tools.set({ picked: { id: realm.id, kind: 'land', x: realm.tcs[0]?.[0], y: realm.tcs[0]?.[1] } })));
+  const table = panel('The greatest realms', `by the land they hold${match.since === undefined ? '' : `; killed ${match.sinceWhen}`}`, greatest(match, state.at, 10, realm => tools.set({ picked: { id: realm.id, kind: 'land', x: realm.tcs[0]?.[0], y: realm.tcs[0]?.[1] } })));
   const land = panel('Land through time', 'tiles held', plot((width, height) => lineChart(leaders.map(realm => ({ realm, values: match.series.tiles[realm.id] })), { width, height, minutes: match.minutes, at: state.at })));
   const fights = panel('Largest fights now', 'men fighting', fightsNow(match, 7, tools));
   const last = story && state.lens !== 'fights' ? panel('What happened', 'towns, kings and pacts', chronicle(match, state.at, 9, tools)) : fights;
@@ -88,5 +89,5 @@ export function worldView(match, state, tools) {
     h('section', { class: 'panel atlas' }, map.box, lenses, h('p', { class: 'map-note' }, NOTES[state.lens](match, at), h('small', {}, 'Scroll to come closer; closest opens the live map. Click for a card.'))),
     figures(match, state.at),
     state.picked ? [pickedCard(match, { ...state.picked, place: state.picked.x === undefined ? undefined : provinceAt(match, tools.ground, state.picked.x, state.picked.y) }, state.at, { close: () => tools.set({ picked: null }), go: state.picked.x === undefined ? null : tools.go, compare: tools.compare }), land, last]
-      : [table, land, panel('The deadliest wars', 'killed by each side since the start', tugs(match.warsAt(state.at), 9)), last]);
+      : [table, land, panel('The deadliest wars', `killed by each side ${match.sinceWhen}`, tugs(match, state.at, 9)), last]);
 }

@@ -2,7 +2,7 @@
 // what the server, the computer players and the page need.
 import { arms } from '../arms.js';
 import { areaChart } from '../charts/areas.js';
-import { gridLines } from '../charts/lines.js';
+import { gridLines, unrecorded } from '../charts/lines.js';
 import { ceiling, clock, h, marks, nothing, panel, plot, s, short, whole } from '../dom.js';
 
 const PHASES = [['movement', 'Movement', '#2f6596'], ['planning', 'Routes', '#5f93bd'], ['steward_economy', 'Stewards', '#7d5a33'], ['combat', 'Combat', '#a8322a'], ['gathering', 'Gathering', '#c78a12'], ['construction', 'Building', '#8f7d4a'], ['spacing', 'Spacing', '#6f8f5a'], ['orders', 'Orders', '#7b4a9c']];
@@ -15,7 +15,7 @@ function minuteLine(match, rows, at, { width, height, max, format = short, lines
   const x = minute => left + ((right - left) * minute) / until, y = value => bottom - ((bottom - top) * Math.min(value, top_)) / top_;
   const from = rows[0].t;
   return s('svg', { width, height, class: 'chart' }, gridLines({ y, max: top_, left, right, format }),
-    s('rect', { x: left, y: top, width: Math.max(0, x(from) - left), height: bottom - top, class: 'blank' }), x(from) - left > 130 && s('text', { x: (left + x(from)) / 2, y: (top + bottom) / 2, 'text-anchor': 'middle', class: 'axis' }, 'not recorded'),
+    unrecorded(left, x(from), top, bottom),
     target && [s('line', { x1: left, x2: right, y1: y(target), y2: y(target), class: 'mean' })],
     marks(until).map(t => s('text', { x: x(t), y: bottom + 15, 'text-anchor': t ? 'middle' : 'start', class: 'tick' }, clock(t))),
     lines.map(line => s('path', { d: rows.map((row, i) => { const value = line.value(row); return value == null ? '' : `${i && line.value(rows[i - 1]) != null ? 'L' : 'M'}${x(Math.min(row.t, until)).toFixed(1)} ${y(value).toFixed(1)}`; }).join(''), class: 'line', stroke: line.colour })),
@@ -32,10 +32,14 @@ function phases(match, rows, at, width, height) {
     const step = Math.min(match.last, Math.round(row.t / match.minutes));
     if (row.tps && (!steps[step] || part(steps[step], 'total') < part(row, 'total'))) steps[step] = row;
   }
+  // Of a short match a step is less than the minute that is measured: the last reading holds until the next.
+  const from = steps.findIndex(row => row);
+  if (from < 0) return nothing('Not measured in this match.');
+  for (let step = from + 1; step < steps.length; step += 1) steps[step] ??= steps[step - 1];
   const layers = PHASES.map(([key, name, colour]) => ({ name, colour, values: steps.map(row => (row ? part(row, key) : 0)) }));
   layers.push({ name: 'All the rest', colour: '#b9a988', values: steps.map(row => (row ? Math.max(0, part(row, 'total') - PHASES.reduce((all, [key]) => all + part(row, key), 0)) : 0)) });
-  const totals = steps.map(row => (row ? part(row, 'total') : 0)).sort((x, y) => x - y);
-  return areaChart(layers, { width, height, minutes: match.minutes, at, max: ceiling(totals[Math.floor(totals.length * 0.97)] * 1.05), format: ms, label: 104 });
+  const totals = steps.slice(from).map(row => part(row, 'total')).sort((x, y) => x - y);
+  return areaChart(layers, { width, height, minutes: match.minutes, at, max: ceiling(totals[Math.floor(totals.length * 0.97)] * 1.05), format: ms, from, label: 104 });
 }
 
 /** Milliseconds, with as many digits as a small one needs. */
@@ -62,21 +66,33 @@ function waste(match, count) {
       ['march_reversals', 'stuck_unit_minutes'].map(name => h('td', { class: 'number' }, realm.waste[name].toFixed(1)))))));
 }
 
+/** Whether the game kept its pace, in words: nothing is claimed that was not measured. */
+function keeping(rows, now) {
+  const slow = row => row.tps < 9.5, first = rows[0];
+  // Behind for ten minutes on end: one slow minute, as after a load, is not falling behind.
+  const late = rows.find((_, i) => i + 10 <= rows.length && rows.slice(i, i + 10).every(slow));
+  if (late && late === first) return ['10 is full speed, never reached for long', `${short(late.units)} at the first reading`];
+  if (late) return [`10 is full speed, held until ${clock(late.t)}`, `${short(late.units)} when it fell behind`];
+  if (slow(now)) return ['10 is full speed', 'the game is behind now'];
+  if (rows.length < 10) return ['10 is full speed', 'the game keeps its pace'];
+  const when = first.t > 2 ? `since ${clock(first.t)}` : 'all the time';
+  return [`10 is full speed, held ${rows.some(slow) ? 'nearly ' : ''}${when}`, rows.some(slow) ? 'only short delays' : 'never fell behind'];
+}
+
 export function machineView(match, { at }) {
   if (!match.server?.length) return h('div', { class: 'view machine unmeasured' }, h('section', { class: 'panel' }, nothing('The machine is measured once a minute. The first minute has not been told yet.')));
   const minute = at * match.minutes, until = match.last * match.minutes;
   const rows = match.server.filter(row => row.t <= until + 0.5), pages = match.client.filter(row => row.t <= until + 0.5);
   const then = list => list.findLast(row => row.t <= minute) ?? list[0];
   const now = then(rows.filter(row => row.tps).length ? rows.filter(row => row.tps) : rows), page = then(pages);
-  // Behind for ten minutes on end: one slow minute, as after a load, is not falling behind.
-  const late = rows.find((_, i) => i + 10 <= rows.length && rows.slice(i, i + 10).every(row => row.tps < 9.5));
+  const [pace, load] = keeping(rows.filter(row => row.tps), now);
   const processors = rows.findLast(row => row.processor)?.processor, measured = rows.some(row => row.memory);
   const figure = (value, label, note) => h('div', { class: 'figure' }, h('b', {}, value), h('span', {}, label), h('small', {}, note));
   const chart = (list, options) => plot((width, height) => minuteLine(match, list, at, { width, height, ...options }));
   return h('div', { class: measured ? 'view machine measured' : 'view machine' },
     h('div', { class: 'figures' },
-      figure(now.tps.toFixed(1), 'ticks a second', late ? `10 is full speed, held until ${clock(late.t)}` : '10 is full speed, held all the time'), figure(ms(now.ph[match.phaseNames.indexOf('total')]), 'for one tick', '100 ms is the limit'),
-      figure(short(now.units), 'units', late ? `${short(late.units)} when it fell behind` : 'never fell behind'), figure(`${(now.ai / 60000).toFixed(1)}`, 'processors for the computer players', `${match.realms.filter(realm => !realm.you).length} of them`), now.memory ? figure(gigabytes(now.memory.process / GB), 'memory of the server', `${gigabytes(now.memory.free / GB)} are free on the machine`) : figure(page ? `${whole(page.f[0])} ms` : '–', 'for one picture of your page', page ? `the slowest took ${whole(page.f[2])} ms` : 'no page has reported')),
+      figure(now.tps.toFixed(1), 'ticks a second', pace), figure(ms(now.ph[match.phaseNames.indexOf('total')]), 'for one tick', '100 ms is the limit'),
+      figure(short(now.units), 'units', load), figure(`${(now.ai / 60000).toFixed(1)}`, 'processors for the computer players', `${match.realms.filter(realm => !realm.you).length} of them`), now.memory ? figure(gigabytes(now.memory.process / GB), 'memory of the server', `${gigabytes(now.memory.free / GB)} are free on the machine`) : figure(page ? `${whole(page.f[0])} ms` : '–', 'for one picture of your page', page ? `the slowest took ${whole(page.f[2])} ms` : 'no page has reported')),
     panel('The pace of the game', 'ticks a second, 10 at full speed', chart(rows.map(row => (row.tps ? row : { ...row, tps: null })), { max: 12, target: 10, lines: [{ value: row => row.tps, colour: '#2f6596' }] })),
     panel('Units in the world', 'the load on the machine', chart(rows, { lines: [{ value: row => row.units, colour: '#6b4a2a' }] })),
     processors

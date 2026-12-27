@@ -66,7 +66,7 @@ export function realmsView(match, state, tools) {
     const found = match.realms.find(realm => realm.name.toLowerCase() === event.target.value.trim().toLowerCase());
     if (found && !state.pinned.includes(found.id)) toggle(found);
   } });
-  const chart = ([key, name]) => panel(name, null, plot((width, height) => lineChart(pinned.map(realm => ({ realm, values: match.series[key][realm.id] })), { width, height, minutes: match.minutes, at: state.at, empty: key === 'kills' ? 'None of them has killed anybody yet.' : undefined })));
+  const chart = ([key, name]) => panel(name, key === 'kills' && match.since !== undefined ? match.sinceWhen : null, plot((width, height) => lineChart(pinned.map(realm => ({ realm, values: match.series[key][realm.id] })), { width, height, minutes: match.minutes, at: state.at, empty: key === 'kills' ? 'None of them has killed anybody yet.' : undefined })));
   return h('div', { class: 'view realms' },
     panel(`All ${match.realms.length} realms`, 'point at a thread for its name, click to compare it',
       h('div', { class: 'seg' }, MEASURES.map(([key, name]) => h('button', { type: 'button', 'aria-pressed': String(state.measure === key), onclick: () => tools.set({ measure: key }) }, name))), threads(match, state, toggle)),

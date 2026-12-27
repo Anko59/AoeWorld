@@ -9,6 +9,11 @@ export function timeAxis({ x, last, minutes, top, bottom, at }) {
   return [times.slice(fits ? 0 : 1).map(t => s('text', { x: x(t / minutes), y: bottom + 15, 'text-anchor': t ? 'middle' : 'start', class: 'tick' }, clock(t))), at != null && s('line', { x1: x(at), x2: x(at), y1: top, y2: bottom, class: 'now' })];
 }
 
+/** The time nobody wrote down, up to where the record begins. */
+export const unrecorded = (left, from, top, bottom) => from > left && [
+  s('rect', { x: left, y: top, width: from - left, height: bottom - top, class: 'blank' }),
+  from - left > 130 && s('text', { x: (left + from) / 2, y: (top + bottom) / 2, 'text-anchor': 'middle', class: 'axis' }, 'not recorded')];
+
 /** As many steps as leave round numbers: thirds of 150, fifths of 250, quarters of 400. */
 export const steps = max => ({ 1: 5, 1.5: 3, 2.5: 5, 3: 3, 5: 5, 6: 3 })[+(max / 10 ** Math.floor(Math.log10(max) + 1e-9)).toFixed(2)] ?? 4;
 

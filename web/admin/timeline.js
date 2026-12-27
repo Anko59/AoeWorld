@@ -26,14 +26,18 @@ export function timeline(match, state, set) {
   const track = plot((width, height) => {
     const left = 14, right = width - 14, bottom = height - 20, step = (right - left) / match.last;
     const x = i => left + i * step;
+    // Realms that fell in one step stand in two rows beside each other.
+    const together = new Map();
+    for (const { at } of match.falls) together.set(at, (together.get(at) ?? 0) + 1);
     const rows = new Map(), story = happened(match), high = story.length ? 42 : 30;
     const drawing = s('svg', { width, height, class: 'chart' },
       dead.map((value, i) => s('rect', { x: x(i) - step * 0.36, y: bottom - (Math.max(0, value) / most) * (bottom - high), width: step * 0.72, height: (Math.max(0, value) / most) * (bottom - high), class: i <= state.at ? 'dead' : 'dead later' }, s('title', {}, `${clock(i * match.minutes)}: ${short(value)} dead in ${+match.minutes.toFixed(1)} minutes`))),
       marks(match.last * match.minutes).map(t => s('text', { x: x(t / match.minutes), y: height - 5, 'text-anchor': 'middle', class: 'tick' }, clock(t))),
       match.falls.map(({ realm, at }) => {
-        const row = rows.get(at) ?? 0;
-        rows.set(at, row + 1);
-        const place = arms(realm, 13, { x: x(at) - 6.5, y: 2 + row * 13 });
+        const mine = rows.get(at) ?? 0, columns = Math.ceil(together.get(at) / 2), pitch = Math.min(13, 130 / columns), wide = (columns - 1) * pitch;
+        rows.set(at, mine + 1);
+        const from = clamp(x(at) - wide / 2, left, right - wide);
+        const place = arms(realm, 13, { x: from + Math.floor(mine / 2) * pitch - 6.5, y: 2 + (mine % 2) * 13 });
         if (at > state.at) place.setAttribute('opacity', '0.3');
         place.querySelector('title').textContent = `${realm.name} fell at ${clock(at * match.minutes)}`;
         return place;

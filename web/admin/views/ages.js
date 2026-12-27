@@ -16,15 +16,17 @@ export function agesChart(match, at, width, height) {
       counts[step][age] += 1;
     }
   }
-  return areaChart(AGES.map(([name, colour], age) => ({ name, colour, values: counts.map(count => count[age]) })), { width, height, minutes: match.minutes, at, label: 92, max: match.realms.length });
+  return areaChart(AGES.map(([name, colour], age) => ({ name, colour, values: counts.map(count => count[age]) })), { width, height, minutes: match.minutes, at, label: 118, max: match.realms.length, from: Math.round(match.since ?? 0), counts: true });
 }
 
 /** Villagers of all realms by what they do. */
 export function workChart(match, at, width, height) {
   let row = 0;
+  // The first minute of a game has no record of its own; a longer gap is one.
+  const first = match.work[0]?.at ?? 0, from = first * match.minutes > 2 ? Math.round(first) : 0;
   const steps = Array.from({ length: match.last + 1 }, (_, step) => {
     while (row + 1 < match.work.length && match.work[row + 1].at <= step + 0.5) row += 1;
     return match.work[row]?.work ?? Array(WORK.length).fill(0);
   });
-  return areaChart(WORK.map(([name, colour], kind) => ({ name, colour, values: steps.map(work => work[kind]) })), { width, height, minutes: match.minutes, at, label: 92 });
+  return areaChart(WORK.map(([name, colour], kind) => ({ name, colour, values: steps.map(work => work[kind]) })), { width, height, minutes: match.minutes, at, label: 118, from, counts: true });
 }

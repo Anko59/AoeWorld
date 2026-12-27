@@ -48,10 +48,10 @@ export function pickedCard(match, picked, at, { close, go, compare }) {
     h('div', { class: 'thing' }, h('b', {}, THINGS[picked.kind](picked)), picked.place && ` in ${picked.place}`,
       go && h('button', { type: 'button', onclick: () => go(picked.x, picked.y) }, 'Go there'), compare && h('button', { type: 'button', onclick: () => compare(realm) }, 'Compare')),
     realmCard(match, realm, at, { close, units: 6 }),
-    h('div', { class: 'enemies' }, h('h2', {}, 'Its wars'), wars.length ? h('ul', {}, wars.map(({ a, b, killsA, killsB }) => {
+    h('div', { class: 'enemies' }, h('h2', {}, match.since === undefined ? 'Its wars' : `Its wars ${match.sinceWhen}`), wars.length ? h('ul', {}, wars.map(({ a, b, killsA, killsB }) => {
       const enemy = a === realm ? b : a, [won, lost] = a === realm ? [killsA, killsB] : [killsB, killsA];
       return h('li', {}, h('span', { class: 'who' }, arms(enemy, 16), enemy.name), h('span', {}, `killed ${whole(won)}, lost ${whole(lost)}`));
-    })) : h('p', {}, 'It has fought nobody yet.'),
+    })) : h('p', {}, match.since === undefined ? 'It has fought nobody yet.' : 'It has fought nobody.'),
     pacts.length > 0 && [h('h2', {}, 'Its pacts'), h('ul', {}, pacts.map(event => h('li', {}, h('span', { class: 'who' }, arms(other(event), 16), other(event).name),
       h('span', {}, event.kind === 'truce' ? `truce${event.until ? ` until ${clock(event.until * match.minutes)}` : ''}` : 'ally'))))]));
 }

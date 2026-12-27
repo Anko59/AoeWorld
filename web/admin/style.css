@@ -81,7 +81,8 @@
 .overseer .ledger .bar { width: 27%; }
 .overseer .ledger .bar i { display: inline-block; height: 13px; vertical-align: -2px; margin-right: 6px; }
 .overseer .tugs { flex: 1; display: grid; align-content: space-around; }
-.overseer .tug { display: grid; grid-template-columns: 142px minmax(0, 1fr) 142px; gap: 9px; align-items: center; }
+.overseer .tug { display: grid; grid-template-columns: 156px minmax(0, 1fr) 156px; gap: 9px; align-items: center; }
+.overseer .who > span, .overseer .told { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .overseer .tug .right { justify-content: flex-end; }
 .overseer .rope { display: flex; width: max(110px, var(--long)); justify-self: center; height: 21px; border: 1px solid #3a2716; }
 .overseer .rope i { min-width: 34px; font-style: normal; font-weight: 700; font-size: 14px; color: #fff; text-shadow: 0 0 2px #000, 0 1px 1px #000; padding: 1px 6px; }
@@ -101,7 +102,7 @@
 .overseer .war > :nth-child(5) { grid-area: 4 / 3 / 7 / 4; }
 .overseer .war > :nth-child(6) { grid-area: 5 / 1 / 7 / 2; }
 .overseer .battles { flex: 1; display: grid; align-content: space-around; list-style: none; }
-.overseer .battles li { display: grid; grid-template-columns: 40px auto auto 250px minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.overseer .battles li { display: grid; grid-template-columns: 40px auto auto 272px minmax(0, 1fr) auto; gap: 8px; align-items: center; }
 .overseer .battles time { font: 600 17px var(--font-heading); }
 .overseer .battles small { display: block; color: var(--ink-soft); font-size: 14px; }
 .overseer .battles button { padding: 3px 13px; border: 1px solid #3a2716; background: linear-gradient(#7a5a32, #4a3218); color: var(--cream); font-weight: 700; }

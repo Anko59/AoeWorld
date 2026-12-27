@@ -2,8 +2,12 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { test } from "../../../server.js";
 import { answers, provinces } from "./answers.js";
 
-/** The admin's page on an invented match; `missing` answers do not exist. */
-async function openPanel(page: Page, missing: string[] = []) {
+/** The admin's page on an invented match; `missing` answers do not exist, `instead` holds others. */
+async function openPanel(
+  page: Page,
+  missing: string[] = [],
+  instead: typeof answers = {},
+) {
   const asked: string[] = [];
   await page.route(
     (url) => url.pathname in answers || url.pathname.startsWith("/maps/"),
@@ -12,7 +16,7 @@ async function openPanel(page: Page, missing: string[] = []) {
       asked.push(pathname);
       if (pathname.endsWith("/provinces"))
         return route.fulfill({ json: provinces });
-      const answer = answers[pathname];
+      const answer = instead[pathname] ?? answers[pathname];
       if (!answer || missing.includes(pathname))
         return route.fulfill({ status: 404 });
       return route.fulfill({ json: answer(searchParams) });
@@ -57,7 +61,7 @@ test("the admin panel shows the world, its wars, its economy, its realms and the
   expect(asked).not.toContain("/admin/battles");
   await view("War");
   await expect(panel(page, "The largest battles")).toContainText(
-    "Ashford came off better than Birkhall",
+    "Ashford beat Birkhall",
   );
   await expect(panel(page, "Who kills whom")).toContainText("900");
   expect(asked).not.toContain("/admin/machine");
@@ -244,6 +248,50 @@ test("a missing record leaves its place empty and the others whole", async ({
   await expect(
     page.getByText("The first minute has not been told yet."),
   ).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("a game loaded without its record claims nothing about the time before", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  const first = 100 * 1200;
+  const { errors, view } = await openPanel(page, [], {
+    "/admin/events": () => ({
+      events: [
+        { tick: first, kind: "age", id: 1, age: 3, before: true },
+        { tick: first, kind: "defeat", id: 13, before: true },
+      ],
+    }),
+    "/admin/encounters": () => ({ pairs: [[1, 4, 500, 0, [[11, 500]]]] }),
+    "/admin/machine": () => ({
+      rows: [110, 120].map((minute) => ({
+        kind: "server",
+        tick: minute * 1200,
+        ticks_per_second: 5.5,
+        units: 265_000,
+        phases_us: { total: { p50_us: 175_000 }, movement: { p50_us: 90_000 } },
+        rust_ai: { cpu_ms: 20 },
+      })),
+    }),
+  });
+  await expect(panel(page, "The deadliest wars")).toContainText(
+    "killed by each side since 1:40",
+  );
+  // Its people tell when the fifth realm fell, long before the record began.
+  await expect(
+    page.locator(".timeline title", { hasText: "Eastmere fell at 1:0" }),
+  ).toHaveCount(1);
+  await view("Economy");
+  await expect(panel(page, "The ages")).toContainText("not recorded");
+  await expect(panel(page, "The ages")).toContainText("Imperial 1");
+  await view("War");
+  await expect(panel(page, "How the wars burned")).toContainText("500");
+  await view("Machine");
+  const figures = page.locator(".figures");
+  await expect(figures).toContainText("the game is behind now");
+  await expect(figures).not.toContainText("held");
+  await expect(panel(page, "What a tick is spent on")).toContainText("200 ms");
   expect(errors).toEqual([]);
 });
 
