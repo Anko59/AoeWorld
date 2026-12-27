@@ -318,7 +318,7 @@ async fn returning_to_fog_discards_both_pending_and_in_flight_whole_maps() {
     first_map_turn(&mut *service.world.write().await);
     let (sender, mut rx) = tokio::sync::mpsc::channel(64);
     let (id, _) = service.register(None, sender.clone()).await;
-    service.see_everything(id, true).await;
+    service.set_sight(id, true).await;
     service
         .subscribe(id, 1, TileRect::from_xywh(0, 0, 96, 96), true)
         .await;
@@ -333,7 +333,7 @@ async fn returning_to_fog_discards_both_pending_and_in_flight_whole_maps() {
     drop(full);
     let in_flight = capture_buildings(&service, id).await;
     assert!(in_flight.sessions[0].sight.all);
-    service.see_everything(id, false).await;
+    service.set_sight(id, false).await;
     let mut sessions = service.sessions.lock().await;
     assert!(sessions[&id].pending_minimap.is_none());
     crate::gameplay::deliver::deliver(&mut sessions, &in_flight, BTreeMap::new());
@@ -442,7 +442,7 @@ async fn a_lost_building_out_of_the_camera_leaves_the_whole_map_view() {
     let service = crate::GameplayService::new(Seed(7));
     let (sender, mut rx) = tokio::sync::mpsc::channel(64);
     let (id, _) = service.register(None, sender).await;
-    service.see_everything(id, true).await;
+    service.set_sight(id, true).await;
     let region = TileRect::from_xywh(0, 0, 32, 32);
     service.subscribe(id, 1, region, true).await;
     service.tick().await;

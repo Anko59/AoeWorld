@@ -29,8 +29,9 @@ pub(crate) mod formation;
 mod hash;
 mod match_statistics;
 pub use match_statistics::{
-    BattleSide, BattleStatistics, CombatRecord, EncounterStatistics, MatchStatistics,
-    RealmStatistics, SelectedCombatRecord, StatisticsCheckpoint, army_class,
+    BattleSide, BattleStatistics, CombatRecord, EncounterStatistics, Fight, FightSide,
+    MatchStatistics, MinuteStatistics, RealmMinute, RealmStatistics, SelectedCombatRecord,
+    StatisticsCheckpoint, army_class,
 };
 #[path = "game_world/orders/queue.rs"]
 mod move_queue;

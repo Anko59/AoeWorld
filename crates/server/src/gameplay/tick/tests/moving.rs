@@ -334,7 +334,7 @@ async fn a_far_pan_with_the_fog_off_keeps_the_buildings_of_the_world() {
     let mut fixture = start_with(false).await;
     let (id, viewer) = (fixture.ids[0], fixture.viewers[0]);
     fixture.service.start_command_clock(id).await;
-    fixture.service.see_everything(id, true).await;
+    fixture.service.set_sight(id, true).await;
     let primary = fixture.service.sessions.lock().await[&id].primary_unit_id;
     let town = view_region(fixture.placed[1]);
     let away = TileRect::from_xywh(0, 0, 32, 32);
@@ -375,7 +375,7 @@ async fn a_slow_client_up_close_without_fog_is_not_told_that_what_it_left_was_ra
     let mut fixture = start_with(false).await;
     let (id, viewer) = (fixture.ids[0], fixture.viewers[0]);
     fixture.service.start_command_clock(id).await;
-    fixture.service.see_everything(id, true).await;
+    fixture.service.set_sight(id, true).await;
     let town = view_region(fixture.placed[1]);
     let away = TileRect::from_xywh(0, 0, 32, 32);
     let mut client = Client::default();
@@ -410,7 +410,7 @@ async fn a_tick_right_after_the_fog_came_back_razes_nothing_that_was_only_hidden
     let mut fixture = start_with(false).await;
     let (id, viewer) = (fixture.ids[0], fixture.viewers[0]);
     fixture.service.start_command_clock(id).await;
-    fixture.service.see_everything(id, true).await;
+    fixture.service.set_sight(id, true).await;
     let town = view_region(fixture.placed[1]);
     let mut client = Client::default();
     drain(&mut fixture, &mut client);
@@ -418,7 +418,7 @@ async fn a_tick_right_after_the_fog_came_back_razes_nothing_that_was_only_hidden
     assert!(client.buildings.values().any(|b| b.player != viewer));
     let (snapshots, razed) = (client.snapshots, client.razed);
 
-    fixture.service.see_everything(id, false).await;
+    fixture.service.set_sight(id, false).await;
     fixture.service.tick().await;
     drain(&mut fixture, &mut client);
     assert_eq!(client.razed, razed, "hidden, not destroyed");
