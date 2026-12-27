@@ -256,6 +256,21 @@ pub(crate) fn commit_body(root: &Path, report: &Report, contributor: &Contributo
     crate::planning::ship_issue::references(&squash_body(&own(messages, &landed), contributor))
 }
 
+/// GitHub titles the squash of a single commit with that commit's own subject, not with the pull
+/// request's title. One that would close an issue is rewritten like the rest of the message.
+pub(crate) fn commit_subject(root: &Path, report: &Report, url: &str) -> Option<String> {
+    let range = format!("{}..{}", report.merge_base, report.head);
+    let [only] = log(root, &[&range]).try_into().ok()?;
+    harmless_subject(&only, url)
+}
+
+pub(crate) fn harmless_subject(message: &str, url: &str) -> Option<String> {
+    let subject = message.trim().lines().next()?;
+    let harmless = crate::planning::ship_issue::references(subject);
+    let number = url.rsplit('/').next()?;
+    (harmless != subject).then(|| format!("{harmless} (#{number})"))
+}
+
 /// The full messages `git log` lists with `args`.
 fn log(root: &Path, args: &[&str]) -> Vec<String> {
     let mut call = vec!["log", "--format=%B%x00"];
@@ -276,10 +291,15 @@ const LANDED_MIN: usize = 64;
 
 /// `messages` without those whose text, or whose body after the subject, a
 /// `landed` message already contains (a squash lists each commit as `* `
-/// item, or keeps a single commit's body).
+/// item, or keeps a single commit's body), as written or with its issue links made harmless.
 pub(crate) fn own(messages: Vec<String>, landed: &[String]) -> Vec<String> {
-    let held =
-        |text: &str| text.chars().count() >= LANDED_MIN && landed.iter().any(|l| l.contains(text));
+    let held = |text: &str| {
+        let published = crate::planning::ship_issue::references(text);
+        text.chars().count() >= LANDED_MIN
+            && landed
+                .iter()
+                .any(|l| l.contains(text) || l.contains(&published))
+    };
     messages
         .into_iter()
         .filter(|m| {

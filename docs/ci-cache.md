@@ -95,6 +95,11 @@ containers and the runner itself can use more.
   an estimated 271m08s separately before, or 121m in [one pull request](planning.md#ship)
   after. Different scope, a review fix or a rerun changes that comparison.
 
+- The first run with one benchmark job ([run 52026506603](https://github.com/Anko59/AoeWorld/actions/runs/52026506603))
+  made two release builds where two jobs make four. It still took 51m36s, within the
+  48 to 54 minutes of two jobs that evening, since the games themselves ran
+  longer on that machine. The lower total is still an estimate.
+
 ### Laptop
 
 The last local ship of the same head reused a passing review. It took

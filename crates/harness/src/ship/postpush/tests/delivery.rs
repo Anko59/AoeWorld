@@ -216,6 +216,28 @@ fn auto_merge_takes_the_commit_body_only_when_ship_gives_one() {
 }
 
 #[test]
+fn the_subject_of_a_single_commit_closes_no_issue_and_a_landed_link_is_recognised() {
+    use crate::ship::postpush::delivery::harmless_subject;
+    let url = "https://github.com/o/r/pull/9";
+    assert_eq!(
+        harmless_subject("Fix #78: crash on load\n\nBody", url).as_deref(),
+        Some("See #78: crash on load (#9)")
+    );
+    assert_eq!(
+        harmless_subject("Fix a crash on load\n\nFixes #78", url),
+        None
+    );
+
+    let parent =
+        "Load a save twice\n\nThe second time it stopped, since the list was empty. Fixes #5";
+    let landed = [crate::planning::ship_issue::references(&format!(
+        "* {parent}"
+    ))];
+    assert!(landed[0].contains("See #5"));
+    assert!(own(vec![parent.to_owned()], &landed).is_empty());
+}
+
+#[test]
 fn a_value_holding_the_comment_end_stays_inside_the_hidden_line() {
     let world = World::new();
     let report = graded(&world.root, Tier::Low, 9);

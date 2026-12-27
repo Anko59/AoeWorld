@@ -337,10 +337,14 @@ fn publish_with(
         );
     }
     let body = contributor.map(|c| super::postpush::delivery::commit_body(root, report, c));
-    for (index, call) in publish_calls_with(&repository, url, report, base, body.as_deref())?
-        .iter()
-        .enumerate()
+    let mut calls = publish_calls_with(&repository, url, report, base, body.as_deref())?;
+    if contributor.is_some()
+        && let Some(subject) = super::postpush::delivery::commit_subject(root, report, url)
+        && let Some(merge) = calls.iter_mut().find(|call| call[1] == "merge")
     {
+        merge.extend(["--subject".to_owned(), subject]);
+    }
+    for (index, call) in calls.iter().enumerate() {
         super::github::publish_call(root, call)?;
         if ready && index == 0 {
             super::gh(root, &["pr", "ready", url, "--repo", &repository])?;
