@@ -456,15 +456,17 @@ pub(crate) fn closing_lines(
         .collect()
 }
 
-/// Adds the links to the description. A `Refs #N` line of the author keeps #N open.
 pub(crate) fn close_issue(
     path: &Path,
     contributor: Option<&Contributor>,
     closes: impl Fn(u64) -> bool,
 ) -> std::io::Result<()> {
+    let links = closing_lines(contributor, closes);
+    if links.is_empty() {
+        return Ok(());
+    }
     let text = std::fs::read_to_string(path)?;
-    let finished = |n| !crate::planning::ship_issue::kept_open(&text, n) && closes(n);
-    let extra = closing_lines(contributor, finished)
+    let extra = links
         .into_iter()
         .filter(|link| !text.lines().any(|l| l.trim() == link))
         .collect::<Vec<_>>();

@@ -76,15 +76,17 @@ pub(crate) fn references(text: &str) -> String {
     out
 }
 
-/// Whether the author keeps issue `number` open: a line of `text` that says `Refs #N` and nothing else.
-pub(crate) fn kept_open(text: &str, number: u64) -> bool {
+/// Whether the merge closes issue `number`: it is finished, and the author's `SHIP_BODY` has no line that
+/// says `Refs #N` and nothing else. Always asked of the file itself: the description drops text outside its sections.
+pub(crate) fn will_close(number: u64, facts: &Facts, body: &str) -> bool {
     let line = format!("Refs #{number}");
-    text.lines().any(|l| l.trim().eq_ignore_ascii_case(&line))
+    let kept_open = body.lines().any(|l| l.trim().eq_ignore_ascii_case(&line));
+    facts.open && finishes(facts) && !kept_open
 }
 
 /// Said before the gates: the merge will close this issue, and how to keep it open.
 pub(crate) fn warning(number: u64, facts: &Facts, body: &str) -> Option<String> {
-    (finishes(facts) && !kept_open(body, number)).then(|| {
+    will_close(number, facts, body).then(|| {
         format!(
             "ship: the merge will close #{number}. If work is left on it, add the line `Refs #{number}` to SHIP_BODY and ship again"
         )
@@ -92,7 +94,7 @@ pub(crate) fn warning(number: u64, facts: &Facts, body: &str) -> Option<String> 
 }
 
 /// An issue GitHub cannot answer for is only referenced.
-pub(crate) fn closes(root: &std::path::Path, number: u64) -> bool {
+pub(crate) fn closes(root: &std::path::Path, number: u64, body: &str) -> bool {
     match crate::lanes::issue::of_issue(root, number) {
         Ok(facts) => {
             if facts.open_boxes {
@@ -100,7 +102,7 @@ pub(crate) fn closes(root: &std::path::Path, number: u64) -> bool {
                     "ship: #{number} has unticked boxes: the merge leaves it open. Tick what this change delivers, with its proof"
                 );
             }
-            facts.open && finishes(&facts)
+            will_close(number, &facts, body)
         }
         Err(error) => {
             eprintln!("ship: #{number} unreadable ({error}); the description says `Refs`");

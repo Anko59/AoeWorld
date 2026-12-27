@@ -211,25 +211,39 @@ fn taking_assigns_the_caller_and_sets_in_progress_and_refusing_changes_nothing()
 #[test]
 fn a_refs_line_of_the_author_keeps_only_that_issue_open() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("body.md");
+    let path = dir.path().join("description.md");
     let agent = crate::ship::Contributor {
         issues: vec![910, 91],
         ..Default::default()
     };
+    let task = crate::lanes::issue::Facts {
+        kind: "Task".into(),
+        open: true,
+        ..Default::default()
+    };
+    // The description keeps only the known sections of the author's file.
     let shipped = |body: &str| {
-        std::fs::write(&path, body).unwrap();
-        crate::ship::close_issue(&path, Some(&agent), |_| true).unwrap();
+        std::fs::write(&path, "## Why\nx\n").unwrap();
+        let closes = |n| crate::planning::ship_issue::will_close(n, &task, body);
+        crate::ship::close_issue(&path, Some(&agent), closes).unwrap();
         std::fs::read_to_string(&path).unwrap()
     };
-    assert_eq!(
-        shipped("## For AI\nx\n\nRefs #910\n\n## Review\ny\n"),
-        "## For AI\nx\n\nRefs #910\n\n## Review\ny\n\nCloses #91\n"
-    );
-    for words in ["#910 stays open.", "Refs #910 and more", "See Refs #910"] {
+    for body in [
+        "## Why\nx\n\n## For AI\nRefs #910\n",
+        "<!-- level: medium -->\nrefs #910\n\n## Why\nx\n",
+        "## Why\nx\n\n## Issue\r\n Refs #910 \r\n",
+    ] {
         assert_eq!(
-            shipped(words),
-            format!("{words}\n\nCloses #910\nCloses #91\n"),
-            "only a line of its own counts"
+            shipped(body),
+            "## Why\nx\n\nRefs #910\nCloses #91\n",
+            "{body}"
+        );
+    }
+    for body in ["#910 stays open.", "Refs #910 and more", "See Refs #910"] {
+        assert_eq!(
+            shipped(body),
+            "## Why\nx\n\nCloses #910\nCloses #91\n",
+            "only a line of its own counts: {body}"
         );
     }
 }

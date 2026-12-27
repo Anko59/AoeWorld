@@ -453,7 +453,7 @@ pub(crate) fn ship_with(
             let mut options = options.clone();
             if let (Some(report), Some(body_text)) = (&review, body_text.as_deref()) {
                 let path = github::description(root, &evidence, &options, report, body_text)?;
-                let closes = |n| crate::planning::ship_issue::closes(root, n);
+                let closes = |n| crate::planning::ship_issue::closes(root, n, body_text);
                 postpush::delivery::close_issue(&path, contributor.as_ref(), closes)?;
                 options.body_file = Some(path);
             }
