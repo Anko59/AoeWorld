@@ -150,9 +150,12 @@ impl GameWorld {
             || self
                 .validate_building_placement(s.player, kind, tile)
                 .is_err()
-            || !self.steward_can_walk(worker, rect, &s.home, &mut s.no_way)
         {
             return FarmSite::Never;
+        }
+        if !self.steward_can_walk(worker, rect, &s.home, &mut s.no_way) {
+            s.plot_out_of_reach = true;
+            return FarmSite::Later;
         }
         let occupied = self.plot_occupied(rect);
         if occupied

@@ -407,6 +407,10 @@ impl GameWorld {
                     return true;
                 }
             }
+            // A different worker may reach a gap on the other side of a wall.
+            if s.plot_out_of_reach {
+                return false;
+            }
             // The broad search just checked every depot. A delivery
             // changes the offer, but does not open a field. Give workers
             // time to move away and trees to fall before surveying again.
