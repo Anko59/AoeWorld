@@ -145,3 +145,233 @@ fn a_capital_cannot_be_given_away_or_pass_with_the_nearest_seat() {
     assert_eq!(world.king(SECOND), Some((king, Some(palace))));
     assert_eq!(world.building(palace).unwrap().player, SECOND);
 }
+
+fn sale() -> (GameWorld, EntityId) {
+    let mut w = world();
+    let seat = w.player_building_ids(SECOND)[0];
+    building(&mut w, BuildingKind::TownCenter, 190, 70, 4);
+    (w, seat)
+}
+
+fn sell(w: &mut GameWorld, seat: EntityId) {
+    use aoe_core::{DealAction::*, DealTerms};
+    let mut terms = DealTerms::default();
+    terms.give.domains.push(seat);
+    w.deal_order(SECOND, FIRST, Offer(terms)).unwrap();
+    let offer = w.open_deals(FIRST).next().unwrap().id;
+    w.deal_order(FIRST, SECOND, Accept { offer }).unwrap();
+    assert_eq!(w.building(seat).unwrap().player, FIRST);
+}
+
+fn advance(w: &mut GameWorld, ticks: u64) {
+    for _ in 0..ticks {
+        w.advance();
+    }
+}
+
+#[test]
+fn the_field_keeps_its_crop_and_the_farmer_can_deliver_to_the_new_owner() {
+    let (mut w, seat) = sale();
+    let farm = building(&mut w, BuildingKind::Farm, 195, 30, 5);
+    let farmer = w.spawn_villager(SECOND, at(196, 32)).unwrap();
+    w.issue_farm(SECOND, farmer, farm).unwrap();
+    advance(&mut w, 80);
+    let remaining = w.building(farm).unwrap().food_remaining;
+    let ready = w.farm_food_ready(farm, 1);
+    sell(&mut w, seat);
+    assert_eq!(w.building(farm).unwrap().player, FIRST);
+    assert_eq!(w.unit(farmer).unwrap().player, FIRST);
+    assert_eq!(w.building(farm).unwrap().food_remaining, remaining);
+    assert_eq!(w.farm_food_ready(farm, 1), ready);
+    assert!(w.issue_farm(SECOND, farmer, farm).is_err());
+    let before = w.player_economy(FIRST).unwrap().stockpile.food;
+    w.issue_farm(FIRST, farmer, farm).unwrap();
+    advance(&mut w, 1200);
+    assert!(w.player_economy(FIRST).unwrap().stockpile.food > before);
+}
+
+#[test]
+fn a_new_farm_rate_applies_only_after_the_sale_and_matches_a_reload() {
+    let (mut w, seat) = sale();
+    w.set_tick_hz(10);
+    let buyer = PlayerId(2);
+    let mut rules = crate::civilisation::CivilisationRules::new(1);
+    rules.set_farm_production_factor(11_500);
+    w.set_civilisation_rules(buyer, rules).unwrap();
+    w.insert_building(
+        buyer,
+        BuildingKind::TownCenter,
+        TileRect::from_xywh(50, 90, 4, 4),
+        true,
+    )
+    .unwrap();
+    let farm = building(&mut w, BuildingKind::Farm, 195, 30, 5);
+    advance(&mut w, 20);
+    w.transfer_domain(seat, buyer, &mut Vec::new()).unwrap();
+    let save = w.snapshot([0; 32]).unwrap();
+    let mut loaded = GameWorld::new(w.config()).unwrap();
+    loaded.restore_snapshot(&save, [0; 32], &|| false).unwrap();
+    for game in [&mut w, &mut loaded] {
+        // 20 ticks at 0.04, then 4 at 0.046. The first piece needs 5 new
+        // ticks and the second needs 22 more.
+        advance(game, 4);
+        assert_eq!(game.farm_food_ready(farm, 1), Some(0));
+        game.advance();
+        assert_eq!(game.farm_food_ready(farm, 1), Some(1));
+        advance(game, 21);
+        assert_eq!(game.farm_food_ready(farm, 1), Some(1));
+        game.advance();
+        assert_eq!(game.farm_food_ready(farm, 1), Some(2));
+    }
+}
+
+#[test]
+fn the_seller_cannot_keep_a_field_reserved_or_keep_building_in_the_sold_town() {
+    let (mut w, seat) = sale();
+    let farm = building(&mut w, BuildingKind::Farm, 195, 35, 5);
+    let site = w
+        .insert_building(
+            SECOND,
+            BuildingKind::House,
+            TileRect::from_xywh(188, 38, 2, 2),
+            false,
+        )
+        .unwrap();
+    let farmer = w.spawn_villager(SECOND, at(195, 68)).unwrap();
+    let builder = w.spawn_villager(SECOND, at(190, 68)).unwrap();
+    let local = w.spawn_villager(SECOND, at(195, 40)).unwrap();
+    w.issue_farm(SECOND, farmer, farm).unwrap();
+    w.issue_construct(SECOND, &[builder], site).unwrap();
+    assert!(w.economy.gatherers.contains_key(&farmer));
+    assert!(w.economy.builders.contains_key(&builder));
+    sell(&mut w, seat);
+    for id in [builder, farmer] {
+        assert_eq!(w.unit(id).unwrap().player, SECOND);
+        assert_eq!(w.movement_failure(id), None);
+    }
+    assert!(!w.economy.gatherers.contains_key(&farmer));
+    assert!(!w.economy.builders.contains_key(&builder));
+    w.issue_farm(FIRST, local, farm).unwrap();
+    assert!(w.issue_construct(SECOND, &[builder], site).is_err());
+}
+
+#[test]
+fn planned_and_started_foundations_keep_their_place_and_work_for_the_buyer() {
+    let (mut w, seat) = sale();
+    let planned = TileRect::from_xywh(200, 40, 2, 2);
+    let private = w
+        .insert_building(SECOND, BuildingKind::House, planned, false)
+        .unwrap();
+    let site = w
+        .insert_building(
+            SECOND,
+            BuildingKind::House,
+            TileRect::from_xywh(190, 40, 2, 2),
+            false,
+        )
+        .unwrap();
+    let worker = w.spawn_villager(SECOND, at(189, 40)).unwrap();
+    w.issue_construct(SECOND, &[worker], site).unwrap();
+    advance(&mut w, 20);
+    let progress = w.building(site).unwrap().work_done;
+    assert!(progress > 0 && !w.building(site).unwrap().is_complete());
+    assert_eq!(w.planned_at(SECOND, planned.min), Some(private));
+    sell(&mut w, seat);
+    assert_eq!(w.planned_at(SECOND, planned.min), None);
+    assert_eq!(w.planned_at(FIRST, planned.min), Some(private));
+    assert_eq!(w.building(site).unwrap().work_done, progress);
+    assert_eq!(w.building(site).unwrap().player, FIRST);
+    w.issue_construct(FIRST, &[worker], site).unwrap();
+    advance(&mut w, 1000);
+    assert!(w.building(site).unwrap().is_complete());
+}
+
+#[test]
+fn training_orders_end_with_the_old_owner_and_release_their_population() {
+    let (mut w, seat) = sale();
+    for player in [FIRST, SECOND] {
+        w.economy.players.get_mut(&player).unwrap().stockpile.food = 200;
+    }
+    for _ in 0..2 {
+        w.issue_train(SECOND, seat, UnitKind::Villager).unwrap();
+    }
+    advance(&mut w, 20);
+    assert_eq!(w.economy.queued_units[&SECOND], 2);
+    let before = [FIRST, SECOND].map(|p| people(&w, p));
+    sell(&mut w, seat);
+    assert!(w.building(seat).unwrap().production_queue.is_empty());
+    assert!(w.economy.queued_units.is_empty());
+    assert!(!w.economy.active_training.contains(&seat));
+    assert!(w.issue_train(SECOND, seat, UnitKind::Villager).is_err());
+    w.issue_train(FIRST, seat, UnitKind::Villager).unwrap();
+    advance(&mut w, 1200);
+    assert_eq!(
+        [FIRST, SECOND].map(|p| people(&w, p)),
+        [before[0] + 1, before[1]]
+    );
+    assert!(w.economy.queued_units.is_empty());
+}
+
+#[test]
+fn a_sheltered_villager_changes_sides_but_the_guard_walks_out() {
+    let (mut w, seat) = sale();
+    let worker = w.spawn_villager(SECOND, at(189, 30)).unwrap();
+    let guard = w.spawn_militia(SECOND, at(189, 31)).unwrap();
+    for id in [worker, guard] {
+        assert!(w.shelter_restored(id, seat, Default::default()));
+    }
+    let before = [FIRST, SECOND].map(|p| people(&w, p));
+    sell(&mut w, seat);
+    let town = w.building(seat).unwrap();
+    assert_eq!(town.garrison.len(), 1);
+    let inside = town.garrison[0].unit;
+    assert_eq!((inside.id, inside.player), (worker, FIRST));
+    assert_eq!(w.unit(guard).unwrap().player, SECOND);
+    assert_eq!(
+        [FIRST, SECOND].map(|p| people(&w, p)),
+        [before[0] + 1, before[1] - 1]
+    );
+    w.issue_ungarrison(FIRST, seat, Some(worker)).unwrap();
+    assert_eq!(w.unit(worker).unwrap().player, FIRST);
+}
+
+#[test]
+fn a_closed_gate_admits_the_new_owner_and_the_wall_still_blocks_both() {
+    let (mut w, seat) = sale();
+    let gate = w
+        .insert_building(
+            SECOND,
+            BuildingKind::StoneGate,
+            TileRect::from_xywh(190, 40, 4, 1),
+            true,
+        )
+        .unwrap();
+    let wall = building(&mut w, BuildingKind::StoneWall, 189, 40, 1);
+    let tile = at(191, 40).tile_floor();
+    assert!(w.gate_admits_owner(SECOND, tile));
+    assert!(!w.gate_admits_owner(FIRST, tile));
+    sell(&mut w, seat);
+    for id in [gate, wall] {
+        assert_eq!(w.building(id).unwrap().player, FIRST);
+    }
+    assert!(!w.tile_passable(at(189, 40).tile_floor()));
+    assert!(w.gate_admits_owner(FIRST, tile));
+    assert!(!w.gate_admits_owner(SECOND, tile));
+    assert!(w.set_gate_locked(SECOND, gate, true).is_err());
+    w.set_gate_locked(FIRST, gate, true).unwrap();
+    assert!(!w.gate_admits_owner(FIRST, tile));
+}
+
+#[test]
+fn the_vassal_stays_in_a_sold_castle_and_takes_orders_from_the_buyer() {
+    let mut w = world();
+    let castle = building(&mut w, BuildingKind::Castle, 200, 60, 4);
+    let officer = w.spawn_kind(SECOND, UnitKind::Vassal, at(199, 61)).unwrap();
+    w.issue_garrison(SECOND, officer, castle).unwrap();
+    advance(&mut w, 5);
+    assert!(w.vassal_status(officer).is_some());
+    sell(&mut w, castle);
+    let settings = crate::VassalSettings::new(60, 40, 50);
+    assert!(w.issue_vassal_settings(SECOND, officer, settings).is_err());
+    w.issue_vassal_settings(FIRST, officer, settings).unwrap();
+}

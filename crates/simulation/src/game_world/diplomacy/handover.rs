@@ -42,6 +42,7 @@ pub(super) struct Handover {
     to: PlayerId,
     buildings: Vec<EntityId>,
     units: Vec<EntityId>,
+    former_farmers: Vec<EntityId>,
 }
 
 impl GameWorld {
@@ -131,12 +132,25 @@ impl GameWorld {
         let mut buildings: Vec<_> = sites.into_iter().filter_map(inside).collect();
         buildings.extend_from_slice(selected);
         buildings.sort_unstable();
-        let units: Vec<_> = workers.into_iter().filter_map(inside).collect();
+        // An approaching farmer may live in the next town. Release the
+        // reservation even when the farmer stays with the giver.
+        let mut units = Vec::new();
+        let mut former_farmers = Vec::new();
+        for (id, tile) in workers {
+            if inside((id, tile)).is_some() {
+                units.push(id);
+            } else if let Some(farm) = self.economy.gatherers.get(&id).and_then(|job| job.farm)
+                && buildings.binary_search(&farm).is_ok()
+            {
+                former_farmers.push(id);
+            }
+        }
         Ok(Handover {
             from,
             to,
             buildings,
             units,
+            former_farmers,
         })
     }
 
@@ -150,6 +164,7 @@ impl GameWorld {
             to,
             buildings,
             units,
+            former_farmers,
         } = plan;
         for &id in &buildings {
             self.evacuate_domain_guard(id, changed);
@@ -166,7 +181,12 @@ impl GameWorld {
                 }
             }
         }
+        for id in former_farmers {
+            self.stop_unit_orders(self.lookup[&id]);
+            changed.push(id);
+        }
         self.transfer_buildings(from, to, &buildings);
+        self.release_former_builders(&buildings, changed);
         if let Some(giver) = self.economy.players.get_mut(&from) {
             giver.population_used = giver.population_used.saturating_sub(people);
         }

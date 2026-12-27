@@ -338,7 +338,7 @@ pub(crate) struct GatherTask {
     woodlot: bool,
     node: u64,
     /// Set for a farmer: the farm building worked instead of a map node.
-    farm: Option<EntityId>,
+    pub(in crate::game_world) farm: Option<EntityId>,
     /// Set for a wildlife carcass rather than a map node or farm.
     pub(crate) animal: Option<EntityId>,
     /// Retain the food profession even after an exhausted carcass is removed.

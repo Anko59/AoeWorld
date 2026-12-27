@@ -30,6 +30,9 @@ impl GameWorld {
             {
                 continue;
             }
+            if kind == BuildingKind::Farm && complete {
+                self.transfer_farm(id, to);
+            }
             if kind == BuildingKind::Wonder {
                 self.councillors_die_with_capture(id);
             }
