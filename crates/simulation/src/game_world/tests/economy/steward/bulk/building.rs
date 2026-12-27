@@ -176,3 +176,57 @@ fn an_unseen_town_whose_villagers_are_all_shut_in_waits_for_its_turn() {
     assert!(rests > 0, "the town never met");
     assert_eq!(no_way(&w), 0, "orders to places nobody can walk to");
 }
+
+/// Gold is first but there is no mine. A former house builder can sow a
+/// field even when the first worker in the same neighbourhood cannot.
+#[test]
+fn the_next_builder_gets_a_field_when_gold_is_unavailable() {
+    fn wait_for_work(block_first: bool) -> u64 {
+        let (mut w, steward, workers) = farmland(2);
+        let seat = PlayerId(0);
+        let center = w.steward_town_center(steward).unwrap();
+        w.set_steward_town_center(steward, None);
+        w.set_human_seats(&[PlayerId(1)]);
+        w.set_diplomacy_ai_seats(&[seat]);
+        let builder = workers[1];
+        let house = w
+            .issue_build(
+                seat,
+                &[builder],
+                BuildingKind::House,
+                TileCoord::new(118, 115),
+                false,
+            )
+            .unwrap();
+        let hz = u64::from(w.config().tick_hz);
+        for _ in 0..90 * hz {
+            w.advance();
+            if w.building(house).unwrap().is_complete() {
+                break;
+            }
+        }
+        assert!(w.building(house).unwrap().is_complete());
+        assert!(w.is_stray_idle(&w.unit(builder).unwrap()));
+        let idle = w.tick.0;
+        if block_first {
+            shut_in(&mut w, workers[0]);
+        }
+        let stock = &mut w.economy.players.get_mut(&seat).unwrap().stockpile;
+        stock.gold = 0;
+        stock.food = 100;
+        w.set_steward_town_center(steward, Some(center));
+        for _ in 0..60 * hz {
+            w.advance();
+            if w.steward_controller(builder) == Some(steward) {
+                assert!(count(&w, BuildingKind::Farm).0 > 0);
+                break;
+            }
+        }
+        assert_eq!(no_way(&w), 0);
+        w.tick.0 - idle
+    }
+    let open = wait_for_work(false);
+    assert!(open < 200, "open town waited {open} ticks");
+    let blocked = wait_for_work(true);
+    assert_eq!(blocked, open, "ticks from finishing the House to farming");
+}

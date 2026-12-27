@@ -37,6 +37,8 @@ pub(super) struct Snapshot {
     pub avoid: Option<super::watchdog::Stall>,
     /// A dry-Food retask wants a Farm, not another wild forager.
     pub farm_first: bool,
+    /// This worker could not walk to an otherwise legal field or mill.
+    pub plot_out_of_reach: bool,
     /// Only reused within this authoritative pass; accepted jobs retain state.
     pub offers: [Vec<aoe_map::ResourceNode>; 4],
     /// Local requests answered during this visit. A miss can be retried on
