@@ -79,12 +79,12 @@ pub(super) fn contextual(client: &Client, pointer: Option<&Hover<'_>>, resource:
         }
     } else if actor.is_some() || resource {
         order
-    } else if commerce::trade_target(client, point).is_some() {
-        TRADE
     } else if let Some(building) = garrison::target(client, point) {
         garrison::hover(client, building)
     } else if let Some(load) = garrison::unload_hover(client, point) {
         load.map_or(MOVE, |kind| DROP_OFF + f64::from(kind as u8))
+    } else if commerce::trade_target(client, point).is_some() {
+        TRADE
     } else {
         construction::target(client, point)
             .and_then(|b| work(client, b))

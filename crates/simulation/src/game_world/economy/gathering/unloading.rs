@@ -60,6 +60,7 @@ impl GameWorld {
             .is_some_and(|load| self.takes_load(player, building, load.kind))
         {
             // The walk home replaces whatever the worker did.
+            self.cancel_transport_journey(id);
             self.stop_gathering(id);
             self.cancel_attack(id);
             self.cancel_hunt(id);
@@ -72,7 +73,7 @@ impl GameWorld {
         let from = unit.position.tile_floor();
         let mut failure = GameWorldError::Unreachable;
         for tile in self.dropoff_tiles(id, building, &Default::default(), from) {
-            match position(tile).and_then(|to| self.issue_move(id, to)) {
+            match position(tile).and_then(|to| self.issue_contact_order(id, to)) {
                 Ok(_) => return Ok(()),
                 Err(error) => failure = error,
             }
