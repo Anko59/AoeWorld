@@ -192,7 +192,10 @@ impl Units {
     /// (the dead, passengers and specialists) if most of it changes hands.
     /// The caller sets each new owner and journals the change via IndexMut.
     pub(crate) fn change_owners(&mut self, from: PlayerId, to: PlayerId, ids: &[EntityId]) {
-        let old = self.owned.get_mut(&from).expect("registered player");
+        let Some(old) = self.owned.get_mut(&from) else {
+            debug_assert!(ids.is_empty());
+            return;
+        };
         let mut next = ids.iter().peekable();
         let mut passing = if old.len() == ids.len() {
             std::mem::take(old)
