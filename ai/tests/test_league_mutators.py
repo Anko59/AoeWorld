@@ -17,10 +17,10 @@ from league.authors import mutators
 
 def at_work(job, budget=None):
     one = mutators.Mutator.__new__(mutators.Mutator)
-    one.job, one.dir, one.budget = job, store.WORK / job["id"], budget
+    one.job, one.dir, one.budget = job, store.workspace(job["id"]), budget
     one.started, one.waited, one.plays, one.checks = time.time(), 0.0, 0, 0
     (one.dir / "src").mkdir(parents=True)
-    store.write(one.dir / "job.json", job)
+    store.write(store.checkpoint(one.job["id"]), job)
     return one
 
 
@@ -120,14 +120,14 @@ def test_practice_leaves_the_last_place_to_a_ranked_game(root, monkeypatch):
 def test_a_mutator_the_machine_killed_is_cut_off_not_blamed(root):
     job = {"id": "r1_trial", "trial": True, "model": {"name": "Haiku", "model": "h", "effort": "low", "cli": "claude"}}
     one = at_work(job)
-    store.write(one.dir / "job.json", job)
+    store.write(store.checkpoint(one.job["id"]), job)
     one.process = SimpleNamespace(returncode=-9)
     busy = service.Service.__new__(service.Service)
     busy.league = league.League()
     store.write(store.ROOT / "jobs.json", {"trials": {"Haiku": "r1_trial"}})
     busy.hand_in(one)
     assert store.read(store.ROOT / "jobs.json") == {"trials": {}}
-    assert store.read(one.dir / "job.json")["ended"] == "killed from outside"
+    assert store.read(store.checkpoint(one.job["id"]))["ended"] == "killed from outside"
 
 
 def test_an_ai_is_compared_with_todays_from_the_same_starts():
@@ -411,3 +411,66 @@ def test_author_can_finish_without_replacing_the_ranked_ai(root):  # noqa: F811
     (two.dir / "FINISHED").touch()
     assert sittings.submit(judge, two) is first
     assert "original" in judge.living() and "again" not in judge.cards
+
+
+def test_workspace_metadata_cannot_change_an_assignment(root):  # noqa: F811
+    model = entry("Writer", "codex")
+    judge = league.League()
+    first, _ = judge.next_job([model], [model])
+    worker = at_work(first)
+    worker.early = False
+    said(worker)
+    (worker.dir / "src/ai.rs").write_text("one")
+    store.write(worker.dir / "job.json", {**first, "first": "/elsewhere", "minutes": 999, "plays": 999})
+    worker.remember()
+    result = service.Service.__new__(service.Service)
+    result.league = judge
+    submitted = result.enter(worker)
+    judge.set(submitted, "dropped", "out")
+    back, _ = judge.next_job([model], [model])
+    assert back["id"] == first["id"] + "_s2"
+    assert back["plays"] == first["plays"] and back["minutes"] <= first["minutes"]
+    with pytest.raises(ValueError):
+        store.workspace("../elsewhere")
+    with pytest.raises(ValueError):
+        store.workspace("/elsewhere")
+    judge.postpone(back)
+    changed = {**model, "model": "other"}
+    assert "previous" not in judge.next_job([changed], [changed])[0]
+    assert judge.next_job([model], [model])[0] == back
+
+
+def test_a_long_tool_wait_does_not_consume_a_short_return_or_retry_its_expiry(root, monkeypatch):  # noqa: F811
+    worker = at_work(job("return", entry("Writer", "codex"), minutes=1))
+    worker.process = SimpleNamespace(poll=lambda: None, returncode=-9)
+    worker.kill = lambda: None
+    said(worker)
+    clock = [worker.started + 10]
+    monkeypatch.setattr(time, "time", lambda: clock[0])
+    worker.waiting()
+    clock[0] += 360
+    assert not worker.done()
+    worker.answer("result")
+    assert worker.elapsed() == 10
+    worker.checks = 0
+    clock[0] += 51
+    assert worker.done() and not worker.refused()
+    short = at_work(job("short", entry("Writer", "codex"), minutes=1))
+    short.process, short.kill = worker.process, worker.kill
+    clock[0] += 61
+    assert short.done() and not short.refused()
+
+
+def test_only_the_closest_silent_near_copy_can_join_declared_parents():
+    from league.authors import lineage
+
+    measured = {"a": 0.75, "b": 0.93, "c": 0.98, "d": 0.91}
+    child = {"similarity": measured}
+    lineage.parents(child, ["a", "b", "a"])
+    assert child["from"] == ["a", "b"] and child["parents"] == ["a", "b", "c"]
+    assert child["similarity"] == measured
+    lineage.parents(child, ["c"])
+    assert child["parents"] == ["c"]
+    child["similarity"] = {"a": 0.89}
+    lineage.parents(child, [])
+    assert not child["parents"]

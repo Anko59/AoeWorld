@@ -54,7 +54,9 @@ money). Practice games leave the last place to a ranked game while none is playe
 AI, its jobs go to the first model of its family. Every new author receives the same brief and an empty Player implementation.
 Authors choose their starting points and list their IDs in the card's `from` array. The league also
 compares sampled windows of 24 source tokens and records substantial code overlap in `similarity`.
-Only sources with measured code overlap count as parents, including undeclared copies.
+Parents are declared sources with measured overlap, in declaration order. Only
+the closest match can be added without a declaration, at 90% Jaccard similarity
+or above. A declared tie wins. The full similarity list is separate.
 After eight ranked games or removal, a returning author has priority over a new job.
 Up to four sittings share time, practice games, large games and spend. Each restores
 the submitted source, card and notes and lists results for all versions. FINISHED

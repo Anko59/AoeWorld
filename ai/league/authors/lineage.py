@@ -48,19 +48,19 @@ def relate(card, source, known):
         shared = len(own & other)
         if (own and own == other) or (shared >= 12 and shared >= 0.5 * min(len(own), len(other))):
             measured[name] = round(shared / len(own | other), 4)
-    # A shared library inherited by sixty siblings is evidence for one source.
-    # Prefer a declared match on ties, then require distinct code for each extra parent.
-    declared_names = set(card["parents"])
     card["similarity"] = measured
-    card["parents"] = []
-    remaining = own.copy()
-    for name in sorted(measured, key=lambda n: (-measured[n], n not in declared_names, n)):
-        other = archived(name, store.CANDIDATES)
-        if card["parents"] and len(remaining & other) < max(12, 0.1 * min(len(own), len(other))):
-            continue
-        card["parents"].append(name)
-        remaining -= other
-    card["from"] = [name for name in card["parents"] if name in declared_names]
+    parents(card, card["parents"])
+
+
+def parents(card, named):
+    """Only add a silent near-copy of the single closest program, preferring a declared tie."""
+    measured = card["similarity"]
+    card["from"] = list(dict.fromkeys(n for n in named if n in measured))
+    card["parents"] = card["from"].copy()
+    if measured:
+        closest = min(measured, key=lambda n: (-measured[n], n not in card["from"], n))
+        if measured[closest] >= 0.90 and closest not in card["from"]:
+            card["parents"].append(closest)
 
 
 def resolve(rows, cards):

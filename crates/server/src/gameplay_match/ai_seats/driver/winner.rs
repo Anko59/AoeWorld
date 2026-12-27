@@ -49,25 +49,38 @@ impl Seat {
             mind(entry)
         };
         let mut seat = Self::connect(game, slot, stepped, config, record).await?;
-        if optional && winner.is_some() {
-            seat.optional = Some(std::sync::Arc::downgrade(&game.ai_seats));
-        }
+        seat.optional = optional && winner.is_some();
         seat.winner = winner;
         Some(seat)
     }
 
     pub(super) fn decide_winner(&mut self) -> Messages {
-        if self.optional.is_some() {
+        if self.optional {
             return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.play_winner()))
                 .unwrap_or_else(|_| {
-                    if let Some(seats) = self.optional.take().and_then(|weak| weak.upgrade()) {
-                        fallback(&seats, self.player);
-                    }
                     self.winner = None;
                     Messages::new()
                 });
         }
         self.play_winner()
+    }
+
+    /// On a failed decision the async driver also restores the observation schedule.
+    pub(in crate::gameplay_match::ai_seats) async fn take_over(
+        &mut self,
+        game: &GameplayService,
+        stepped: bool,
+    ) -> bool {
+        if !self.optional || self.winner.is_some() {
+            return false;
+        }
+        self.optional = false;
+        fallback(&game.ai_seats, self.player);
+        self.brain = aoe_ai::Brain::new(AiConfig::default());
+        self.period = game
+            .mark_rust_ai(self.session, stepped, self.brain.config.decision_hz)
+            .await;
+        true
     }
 
     fn play_winner(&mut self) -> Messages {

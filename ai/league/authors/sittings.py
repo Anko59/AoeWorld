@@ -8,18 +8,23 @@ LIMIT = 4
 RANKED = 8
 
 
+def same(author, models):
+    model = models.get(author.get("name"))
+    return model and all(model.get(k) == author.get(k) for k in ("cli", "model", "effort", "provider"))
+
+
 def take(league, models, number, limit):
     for card in sorted(league.cards.values(), key=lambda c: c.get("created", "")):
         if card.get("kind") != "open" or card.get("round") != number or card.get("returned") or not card.get("job_id"):
             continue
         name, author = card["id"], card["author"]
         model = models.get(author.get("name"))
-        if not model or any(model.get(k) != author.get(k) for k in ("cli", "model", "effort")):
+        if not same(author, models):
             continue
         if card["state"] not in ("failed", "duplicate", "dropped") and (
                 card["state"] != "active" or league.counts.get(name, {}).get("games", 0) < RANKED):
             continue
-        prior = store.read(store.WORK / card["job_id"] / "job.json")
+        prior = store.read(store.checkpoint(card["job_id"]))
         if not prior or prior.get("trial") or prior.get("sitting", 1) >= LIMIT:
             continue
         seconds = round(prior["minutes"] * 60) - author["seconds"]

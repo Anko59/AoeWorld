@@ -262,7 +262,7 @@ fn main() {{
 }
 
 pub(super) fn build() -> Result<(), BoxError> {
-    let batch: Batch = serde_json::from_str(include_str!("../../../../../ai/league/pool.json"))?;
+    let batch: Batch = serde_json::from_str(include_str!("batch.json"))?;
     let root = std::env::current_dir()?;
     let repo = root.join(".cache/ai-pool.git");
     checkout(&repo, &batch.revision)?;

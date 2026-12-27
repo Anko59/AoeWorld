@@ -19,7 +19,7 @@ async fn a_pool_panic_hands_the_live_realm_to_todays_ai_and_changes_its_save() {
         rating: 1500.0,
         uncertainty: 10.0,
         play: Play::Pool {
-            decision_hz: 2.0,
+            decision_hz: 0.5,
             make: || Box::new(Broken),
         },
     };
@@ -41,4 +41,13 @@ async fn a_pool_panic_hands_the_live_realm_to_todays_ai_and_changes_its_save() {
     .await
     .expect("replacement takes over");
     assert!(game.chosen_ai_ids().is_empty());
+    let period =
+        crate::gameplay::observation_period(game.tick_hz().await, AiConfig::default().decision_hz);
+    let sessions = game.sessions.lock().await;
+    assert!(
+        sessions
+            .values()
+            .filter(|s| s.rust_ai)
+            .all(|s| s.observation_period == period)
+    );
 }

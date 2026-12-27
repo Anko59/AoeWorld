@@ -37,7 +37,7 @@ logs the change. A panic discards that decision and the next uses the existing
 seat mirror and sequence. A linked player shares the process. This cannot recover
 from a hang, process abort or memory exhaustion.
 
-[The list](../ai/league/pool.json) pins one revision of Anko59/AoeWorld-ais.
+[The list](../crates/harness/src/ai_games/pool/batch.json) pins one revision of Anko59/AoeWorld-ais.
 Use only trusted local authors. This build runs native Rust with server privileges.
 A new batch replaces the list. Choose active light and middle entries, strongest
 lower rating bound first within each family, one family each before repeats.

@@ -48,7 +48,7 @@ class Service:
 
     def adopt(self):
         """After a crash or a shutdown: an AI that already played a game is handed in as it is."""
-        for path in sorted(store.WORK.glob("*/job.json")):
+        for path in sorted((store.ROOT / "assignments").glob("*.json")):
             info = store.read(path)
             if not info or info.get("ended") or info["id"] in self.league.cards:
                 continue
@@ -57,7 +57,7 @@ class Service:
     def cut_off(self, info, why):
         left = mutators.Mutator.cut_off(info)
         self.league.charge(info["model"]["name"], left.usd())
-        store.write(left.dir / "job.json", {**info, "ended": why})
+        store.write(store.checkpoint(left.job["id"]), {**info, "ended": why})
         some = info.get("played") or left.good().exists()
         self.enter(left) if some else self.league.give_back(info)
         self.note(f"{info['id']}: {why}, {'handed in as it was' if some else 'its brief comes again'}")
@@ -163,7 +163,7 @@ class Service:
         for game in [game for game, _ in kept if not game.frozen]:
             game.freeze()
         for mutator in self.mutators:
-            mutator.waited += 1
+            mutator.waited += getattr(mutator, "waiting_since", None) is None
 
     def close(self):
         self.halt()
@@ -226,7 +226,7 @@ class Service:
         return card
 
     def hand_in(self, mutator):
-        info = store.read(mutator.dir / "job.json")
+        info = store.read(store.checkpoint(mutator.job["id"]))
         if mutator.process.returncode in (-9, 137) and not mutator.early:  # the machine ran out of memory
             return self.cut_off(info, "killed from outside")
         self.league.charge(mutator.job["model"]["name"], mutator.usd())
@@ -234,7 +234,7 @@ class Service:
             # Not the subscription: this model cannot do it, or is not there at all.
             again = self.league.trial_failed(mutator.job["model"]["name"])
             info["ended"] = "gave nothing in its trial, " + ("one more try" if again else "its jobs go to its family")
-            store.write(mutator.dir / "job.json", info)
+            store.write(store.checkpoint(mutator.job["id"]), info)
             self.note(f"{mutator.job['id']}: {info['ended']}. Its last words: {mutator.last_words()}")
             return
         if mutator.refused():
@@ -246,20 +246,20 @@ class Service:
                 info["ended"] = "the subscription was out, the brief comes again"
                 self.league.postpone(mutator.job)
             self.note(f"{mutator.job['id']}: {mutator.job['model']['cli']} refused, next try in 20 minutes")
-            store.write(mutator.dir / "job.json", info)
+            store.write(store.checkpoint(mutator.job["id"]), info)
             return
         info["ended"] = "handed in"
-        store.write(mutator.dir / "job.json", info)
+        store.write(store.checkpoint(mutator.job["id"]), info)
         card = self.enter(mutator)
         self.note(f"{card['id']}: handed in after {card['author']['seconds'] // 60} minutes, {card['author']['plays']} games")
 
     def serve(self):
         """The requests of the mutators' `tool`."""
         for mutator in sorted(self.mutators, key=lambda m: -m.waited):  # who waited longest comes first
-            mutator.waited += 1 if getattr(mutator, "serving", None) == "waiting" else 0
             words = mutator.request()
             if not words or getattr(mutator, "serving", None) in ("building", "playing", "asking"):
                 continue
+            mutator.waiting()
             self.answer(mutator, words)
 
     def answer(self, mutator, words):

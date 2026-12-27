@@ -362,7 +362,8 @@ class League:
         models = {m["name"]: m for m in free}
         if returning := sittings.take(self, models, settings["round"], JOB_USD):
             return returning, []
-        pending = next((j for j in made.get("again", []) if j["model"]["name"] in models), None)
+        pending = next((j for j in made.get("again", []) if j["model"]["name"] in models
+                        and (not j.get("previous") or sittings.same(j["model"], models))), None)
         if pending:
             made["again"].remove(pending)
             model = models[pending["model"]["name"]]

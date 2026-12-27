@@ -239,6 +239,7 @@ impl SteppedSeats {
             .flatten()
             .inspect_err(|error| self.failure = Some(error.clone()))?;
         for (mut seat, round) in decided {
+            seat.take_over(game, true).await;
             // A terrain subscription is not an order. Decisions here use the
             // pre-tick view and count towards the tick about to complete.
             if round.messages.iter().any(|message| {
