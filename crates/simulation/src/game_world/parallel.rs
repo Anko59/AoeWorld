@@ -63,11 +63,7 @@ pub(crate) fn par_map_into<T: Send>(
         out.extend((0..count).map(f));
         return;
     }
-    workers::collect_into(
-        (0..count).into_par_iter().with_min_len(SHARD).map(f),
-        SHARD,
-        out,
-    );
+    workers::collect_into((0..count).into_par_iter().map(f), SHARD, out);
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -145,7 +141,7 @@ pub(crate) fn map_with_grain<T: Sync, R: Send>(
         dispatch::record(std::panic::Location::caller(), items.len(), 0);
         return items.iter().map(f).collect();
     }
-    workers::collect(items.par_iter().with_min_len(grain).map(f), grain)
+    workers::collect(items.par_iter().map(f), grain)
 }
 
 #[cfg(target_arch = "wasm32")]

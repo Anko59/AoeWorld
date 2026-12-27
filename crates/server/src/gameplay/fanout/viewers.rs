@@ -47,25 +47,22 @@ pub(super) fn viewer_states(
     // Each viewer's state reads only the world, so viewers are built in
     // parallel.
     aoe_simulation::workers::collect(
-        rebuild
-            .par_iter()
-            .with_min_len(VIEWERS_PER_TASK)
-            .map(|&(sight, rebuild)| {
-                let viewer = sight.player;
-                let mut state = viewer_state(
-                    world,
-                    sight,
-                    rebuild,
-                    changes,
-                    public.as_ref().filter(|_| sight.all && rebuild),
-                    private.get(&viewer),
-                    !seats.get(&sight).copied().unwrap_or(false) && (land_tick(viewer) || rebuild),
-                );
-                if humans.contains(&sight) && minimap::map_due(world.tick(), viewer) {
-                    state.minimap = Some(minimap::overview(world, sight));
-                }
-                (sight, state)
-            }),
+        rebuild.par_iter().map(|&(sight, rebuild)| {
+            let viewer = sight.player;
+            let mut state = viewer_state(
+                world,
+                sight,
+                rebuild,
+                changes,
+                public.as_ref().filter(|_| sight.all && rebuild),
+                private.get(&viewer),
+                !seats.get(&sight).copied().unwrap_or(false) && (land_tick(viewer) || rebuild),
+            );
+            if humans.contains(&sight) && minimap::map_due(world.tick(), viewer) {
+                state.minimap = Some(minimap::overview(world, sight));
+            }
+            (sight, state)
+        }),
         VIEWERS_PER_TASK,
     )
     .into_iter()

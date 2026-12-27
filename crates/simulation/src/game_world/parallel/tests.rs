@@ -154,3 +154,52 @@ fn simultaneous_callers_share_the_limit_on_helpers() {
     assert!(most.load(Ordering::Relaxed) < 4);
     assert_eq!(active.load(Ordering::Relaxed), 0);
 }
+
+#[test]
+fn every_reserved_helper_gets_a_full_part_and_the_caller_owns_the_first() {
+    #[track_caller]
+    fn inspect(len: usize, requested: usize, producer: usize) {
+        let at = std::panic::Location::caller();
+        let site = format!("{}:{}", at.file(), at.line());
+        let caller = std::thread::current().id();
+        let id = AtomicUsize::new(0);
+        let source = (0..len).into_par_iter().with_min_len(producer).map_init(
+            || {
+                (
+                    id.fetch_add(1, Ordering::Relaxed),
+                    std::thread::current().id(),
+                )
+            },
+            |part, _| *part,
+        );
+        dispatch::start();
+        let rows = workers::collect(source, requested);
+        let totals = dispatch::finish();
+        let observed = &totals[&site];
+        assert_eq!(observed.calls, 1);
+        assert_eq!(observed.items, len as u64);
+        let grain = requested.max(producer);
+        assert!(observed.widest < team::width());
+        assert!(observed.widest < (len / grain).max(1));
+        assert_eq!(rows.len(), len);
+        let parts: Vec<_> = rows.chunk_by(|a, b| a.0 == b.0).collect();
+        assert_eq!(parts[0][0].1, caller);
+        assert!(parts.iter().all(|part| part.len() >= grain.min(len)));
+        if observed.widest == 0 {
+            assert_eq!(parts.len(), 1);
+        } else {
+            for part in &parts[1..=observed.widest] {
+                assert_ne!(part[0].1, caller);
+            }
+        }
+    }
+
+    for width in [1, 2, 4, 12] {
+        with_width(width, || {
+            for len in [1, 15, 16, 31, 32, 33, 63, 64, 191, 192, 209, 2049] {
+                inspect(len, 16, 1);
+                inspect(len, 1, 16);
+            }
+        });
+    }
+}

@@ -15,7 +15,7 @@ pub(in crate::gameplay) fn whole_units(
         units.len() >= 256,
         || {
             aoe_simulation::workers::collect(
-                units.par_iter().with_min_len(64).map(|unit| {
+                units.par_iter().map(|unit| {
                     crate::gameplay::economy::unit_state(world, unit).for_viewer(viewer)
                 }),
                 64,

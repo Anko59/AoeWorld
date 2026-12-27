@@ -8,8 +8,9 @@ use rayon::iter::{
 };
 use std::{panic::Location, sync::Mutex};
 
-/// Schedule one participant per `grain` items, counting the caller. Use an
-/// indexed iterator so the result always has input order.
+/// Give every participant, including the caller, at least `grain` items
+/// when sharing. Respect a larger minimum from the producer. Results
+/// always have input order.
 #[track_caller]
 pub fn collect<I: IndexedParallelIterator>(input: I, grain: usize) -> Vec<I::Item> {
     let mut output = Vec::new();
@@ -24,8 +25,11 @@ pub(super) fn collect_into<I: IndexedParallelIterator>(
     out: &mut Vec<I::Item>,
 ) {
     out.clear();
-    let helpers = Helpers::take(Location::caller(), input.len(), grain.max(1));
-    out.par_extend(Batch { input, helpers });
+    out.par_extend(Batch {
+        input,
+        site: Location::caller(),
+        grain,
+    });
 }
 
 /// A fork with just two branches. The caller runs the first one.
@@ -56,7 +60,8 @@ pub fn join<A: Send, B: Send>(
 
 struct Batch<I> {
     input: I,
-    helpers: Option<Helpers>,
+    site: &'static Location<'static>,
+    grain: usize,
 }
 
 // This private adapter is only used to extend a Vec. opt_len lets Rayon
@@ -73,7 +78,8 @@ impl<I: IndexedParallelIterator> ParallelIterator for Batch<I> {
         self.input.with_producer(Drive {
             len,
             output,
-            helpers: self.helpers,
+            site: self.site,
+            grain: self.grain,
         })
     }
 }
@@ -81,7 +87,8 @@ impl<I: IndexedParallelIterator> ParallelIterator for Batch<I> {
 struct Drive<C> {
     len: usize,
     output: C,
-    helpers: Option<Helpers>,
+    site: &'static Location<'static>,
+    grain: usize,
 }
 
 struct Part<P, C, R> {
@@ -94,15 +101,16 @@ impl<T, C: Consumer<T>> ProducerCallback<T> for Drive<C> {
 
     fn callback<P: Producer<Item = T>>(self, mut input: P) -> Self::Output {
         let mut output = self.output;
-        let Some(helpers) = self.helpers else {
+        // Only now do we know the producer's minimum. Use the same grain
+        // for the reservation and for every seed and subsequent part.
+        let grain = self.grain.max(input.min_len()).max(1);
+        let Some(helpers) = Helpers::take(self.site, self.len, grain) else {
             return input.fold_with(output.into_folder()).complete();
         };
         // Enough parts to redistribute uneven searches, but independent of
         // population size. No idle worker loops looking for another queue.
         let width = helpers.count + 1;
-        let pieces = (self.len / input.min_len().max(1))
-            .min(width * 8)
-            .max(width);
+        let pieces = (self.len / grain).min(width * 8);
         let mut parts = Vec::with_capacity(pieces);
         let mut reducers = Vec::with_capacity(pieces - 1);
         for at in 0..pieces - 1 {

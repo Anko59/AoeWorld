@@ -179,10 +179,7 @@ impl UnitFrame {
         let converted = if threads <= 1 || changes.len() < 2 * CONVERT_TASK {
             changes.iter().map(convert).collect::<Vec<_>>()
         } else {
-            aoe_simulation::workers::collect(
-                changes.par_iter().with_min_len(CONVERT_TASK).map(convert),
-                CONVERT_TASK,
-            )
+            aoe_simulation::workers::collect(changes.par_iter().map(convert), CONVERT_TASK)
         };
         // A unit listed under the same owner at the same rank, and still
         // visible, keeps its list entry: removing and reinserting it would
@@ -264,7 +261,7 @@ impl UnitFrame {
         } else {
             let grain = wanted.div_ceil(threads);
             aoe_simulation::workers::collect(
-                (0..wanted).into_par_iter().with_min_len(grain).map(|at| {
+                (0..wanted).into_par_iter().map(|at| {
                     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| part(at))).ok()
                 }),
                 grain,

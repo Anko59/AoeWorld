@@ -314,14 +314,11 @@ pub(super) fn build_for_seats(
             .collect()
     } else {
         aoe_simulation::workers::collect(
-            views
-                .par_iter()
-                .with_min_len(SESSIONS_PER_TASK)
-                .map_init(&scratch, |scratch, view| {
-                    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| one(scratch, view)))
-                        .ok()
-                        .flatten()
-                }),
+            views.par_iter().map_init(&scratch, |scratch, view| {
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| one(scratch, view)))
+                    .ok()
+                    .flatten()
+            }),
             SESSIONS_PER_TASK,
         )
         .into_iter()
