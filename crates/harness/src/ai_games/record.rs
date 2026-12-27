@@ -44,7 +44,8 @@ pub(super) async fn start(
     }
     let drawn = options.civilisations.as_deref();
     let Some(folder) = &options.record else {
-        return Ok(HeadlessMatch::start_on_region_with(plan, Some(configs), cut, drawn).await?);
+        let roster = drawn.map(|path| (path, options.seat_civilisations.as_slice()));
+        return Ok(HeadlessMatch::start_on_region_with(plan, Some(configs), cut, roster).await?);
     };
     let to = RecordTo {
         folder: folder.clone(),

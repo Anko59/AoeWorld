@@ -9,7 +9,7 @@ import pytest
 from test_league import card, game, root  # noqa: F401 (a fixture)
 
 from league import dashboard, finals, games, league, service, store
-from league.authors import events, failure
+from league.authors import events
 
 ROWS = """orders\t10\t0\tTrain\tAccepted\t1\t\t55\t\t\t{"building_id":55}
 orders\t700\t0\tBuild\tRejectedInvalidPlacement\t1\t4\t\t176\t340\t{"kind":"House"}
@@ -258,25 +258,24 @@ def test_a_final_of_many_plays_few_games_on_a_map_and_groups_share_their_starts(
     assert all(abs(line["own"] - line["today"] - line["lead"]) < 2e-3 for line in told["all_starts"]), "no mean of the old AI from other starts"
 
 
-def test_half_of_the_jobs_with_a_failure_behind_them_are_told_of_it(told):
+def test_previous_failures_do_not_change_a_brief_and_remain_queryable(told):
     judge = league.League()
-    judge.cards["r3_001_diplomat"] = {**card("r3_001_diplomat"), "state": "dropped"}
-    judge.cards["r3_002_diplomat_and_boom"] = {**card("r3_002_diplomat_and_boom"), "state": "dropped"}  # not of the same brief
-    judge.games = [{**game(["r3_001_diplomat", "other"], [2, 1], "ffa20"), "id": "g1"}]
+    model = {"name": "m", "family": "m", "on": True, "jobs": 1}
+    judge.cards["older"] = card("older", state="dropped")
+    judge.postpone({"id": "water", "title": "water", "model": model, "parents": ["older"], "brief": "water"})
+    jobs = [judge.next_job([model], [model])[0] for _ in range(30)]
+    assert len({job["brief"] for job in jobs}) == 1
+    assert all("memory" not in job and not job["parents"] and "water" not in job["brief"] for job in jobs)
     with gzip.open(store.EVENTS / "g1.tsv.gz", "at") as out:
         out.write("orders\t900\t0\tBuild\tRejectedInvalidPlacement\t1\t4\t\t176\t340\t{}\n" * 30)
-    made, parent = {}, judge.cards["r3_001_diplomat"]
-    job = lambda i, kind="scratch", title="diplomat", trial=False: {"id": f"r3_{i:03}", "kind": kind, "title": title, "brief": "Win.", "trial": trial}
-    for other in (job(90, title="siege train"), job(91, trial=True)):
-        failure.note(judge, other, made, [])
-        assert other["brief"] == "Win." and "memory" not in other, "nothing to learn from, or a first small job"
-    jobs = [job(i, *(("improve", "a better one") if i % 3 else ("scratch", "diplomat, more thought"))) for i in range(30)]
-    for one in jobs:
-        failure.note(judge, one, made, [parent] if one["kind"] == "improve" else [])
-    chosen = [one for one in jobs if "memory" in one]
-    assert len(chosen) == len(made["memory"]) == failure.JOBS and sum(one["memory"]["told"] for one in chosen) == failure.JOBS // 2
-    assert {one["memory"]["ai"] for one in chosen} == {"r3_001_diplomat"}
-    assert all((one["brief"] != "Win.") == one["memory"]["told"] for one in chosen)
-    said = next(one["brief"] for one in chosen if one["memory"]["told"])
-    assert "32 of its 32 orders `Build` were refused, most often as `RejectedInvalidPlacement`" in said and "query g1" in said
-    assert "RejectedInvalidPlacement | 32" in events.ask("g1", said.split('"')[1])
+    assert "RejectedInvalidPlacement | 32" in events.ask("g1", "SELECT result, orders FROM refused")
+    assert "0 | mine |  | 1" in events.ask("g1", "SELECT player, ai, civilisation, water IS NULL FROM realm_of")
+
+
+def test_realm_records_include_civilisation_and_water(told):
+    line = games.stored("g1")
+    line["programs"]["civilisations"] = ["A", "B"]
+    line["spec"]["arena"] = {"water": True}
+    with gzip.open(store.GAMES / "g1.json.gz", "wt") as out:
+        json.dump(line, out)
+    assert "other | B | 1" in events.ask("g1", "SELECT ai, civilisation, water FROM realm_of")

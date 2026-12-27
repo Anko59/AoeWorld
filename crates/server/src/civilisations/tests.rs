@@ -266,3 +266,26 @@ fn native_farm_uses_game_dimensions_and_starting_food() {
     assert_eq!(farm.footprint, TileRect::from_xywh(50, 50, 5, 5));
     assert_eq!(farm.food_remaining, Some(140));
 }
+
+#[test]
+fn study_material_excludes_private_catalogue_fields() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("pack.json");
+    let pack = CivilisationPack {
+        dat_blake3: "b".repeat(64),
+        civilisations: vec![
+            invented(8, "Riverfolk", false),
+            invented(3, "Northlanders", true),
+        ],
+    };
+    std::fs::write(&path, serde_json::to_vec(&pack).unwrap()).unwrap();
+    let trees = study_trees(&path).unwrap();
+    assert_eq!(trees.len(), 2);
+    assert!(trees["Riverfolk"].starts_with("8 base"));
+    assert!(trees["Northlanders"].contains("Loom"));
+    for tree in trees.values() {
+        assert!(!tree.contains(&pack.dat_blake3));
+        assert!(!tree.contains(".png"));
+        assert!(!tree.contains("Faster trading"));
+    }
+}

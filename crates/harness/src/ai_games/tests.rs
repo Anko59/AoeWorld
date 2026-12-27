@@ -15,6 +15,8 @@ pub(super) fn options(games: u32, seats: usize) -> Options {
         programs: None,
         no_pacts: false,
         civilisations: None,
+        seat_civilisations: Vec::new(),
+        study_trees: None,
         answer_seconds: 5.0,
         corpus: None,
         rotate: false,
@@ -469,4 +471,20 @@ async fn one_game_is_recorded_into_a_new_folder() {
     batch.record = Some(dir.path().join("other"));
     batch.games = 2;
     assert!(super::record::check(&batch).is_err(), "one game a folder");
+}
+
+#[test]
+fn study_roster_preserves_seat_order_and_requires_a_catalogue() {
+    use clap::Parser;
+    let base = [
+        "test",
+        "--programs",
+        "seats.json",
+        "--seat-civilisations",
+        "8,3,8",
+    ];
+    assert!(Cli::try_parse_from(base).is_err());
+    let cli =
+        Cli::try_parse_from(base.into_iter().chain(["--civilisations", "pack.json"])).unwrap();
+    assert_eq!(cli.args.seat_civilisations, [8, 3, 8]);
 }
