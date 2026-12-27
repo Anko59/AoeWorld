@@ -365,7 +365,7 @@ impl GameWorld {
             .filter(|(_, group)| !group.settled)
             .collect::<Vec<_>>();
         let verdicts =
-            crate::game_world::parallel::par_map_each(&candidates, |&(&leader, group)| {
+            crate::game_world::parallel::check_groups(&candidates, |&(&leader, group)| {
                 self.group_turn(leader, group)
             });
         let (mut resting, mut steering, mut on_turn) = (Vec::new(), Vec::new(), Vec::new());

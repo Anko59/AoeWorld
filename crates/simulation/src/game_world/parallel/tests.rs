@@ -19,6 +19,7 @@ fn small_batches_and_disabled_joins_stay_on_the_caller() {
         assert!(none.is_empty());
         par_each_mut(&mut [0], |_| same());
         par_map_each(&[0; 7], |_| same());
+        check_groups(&[0; 63], |_| same());
         scan(&[0; 255], |_| same());
         par_map_into(255, &mut Vec::new(), |_| same());
         join(false, same, same);

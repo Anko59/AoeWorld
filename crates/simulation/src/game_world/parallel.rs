@@ -116,6 +116,17 @@ pub(crate) fn par_map_each<T: Sync, R: Send>(
     map_with_grain(items, 4, f)
 }
 
+/// A short verdict per formation, such as whether it can sit out.
+/// These checks often return before visiting any member. Give each
+/// participant a longer run than for steering or a route search.
+#[track_caller]
+pub(crate) fn check_groups<T: Sync, R: Send>(
+    items: &[T],
+    f: impl Fn(&T) -> R + Sync + Send,
+) -> Vec<R> {
+    map_with_grain(items, 32, f)
+}
+
 #[track_caller]
 pub(crate) fn scan<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync + Send) -> Vec<R> {
     map_with_grain(items, 128, f)
