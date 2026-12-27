@@ -334,3 +334,33 @@ fn visibility_changes_keep_the_terrain_request_current() {
     mirror.apply(fog(region, 35));
     assert_eq!(mirror.wanted_chunks(2).len(), 1);
 }
+
+#[test]
+fn discovery_in_a_known_column_requests_only_the_new_row() {
+    let hash = [2; 32];
+    let mut mirror = Mirror::new(&welcome(Some(hash))).unwrap();
+    let mut view = FogState {
+        revision: 1,
+        tick: Tick(1),
+        region: TileRect::from_xywh(0, 0, 32, 32),
+        disabled: false,
+        tiles: vec![0; 1024],
+        overview: vec![(0, 2)],
+    };
+    view.tiles[5] = 2;
+    mirror.apply(M::FogState(view.clone()));
+    assert_eq!(mirror.wanted_chunks(10), [(hash, (0, 0))]);
+    let original = mirror.world().fog().terrain_revision();
+    let mut dusk = view.clone();
+    dusk.tick = Tick(2);
+    dusk.tiles[5] = 1;
+    dusk.overview[0].1 = 1;
+    mirror.apply(M::FogDelta(view.delta_to(&dusk).unwrap()));
+    assert_eq!(mirror.world().fog().terrain_revision(), original);
+    assert!(mirror.wanted_chunks(10).is_empty());
+
+    view.tick = Tick(3);
+    view.overview.push((64 * 256, 2));
+    mirror.apply(M::FogDelta(dusk.delta_to(&view).unwrap()));
+    assert_eq!(mirror.wanted_chunks(10), [(hash, (0, 1))]);
+}

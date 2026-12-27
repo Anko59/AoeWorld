@@ -66,18 +66,30 @@ impl FogMemory {
     pub(crate) fn apply(&mut self, fog: FogState, size: (i32, i32)) -> Discoveries {
         let resized = self.view.is_some() && self.size != size;
         self.size = size;
-        let old = self.view.replace(fog);
-        self.remember(old.as_ref(), true, resized)
+        let previous = self
+            .view
+            .take()
+            .filter(|held| held.region == fog.region && held.disabled == fog.disabled);
+        if previous.is_none() {
+            self.terrain_revision += 1;
+            self.window.clear();
+        }
+        self.view = Some(fog);
+        self.remember(
+            previous.as_ref().map_or(&[], |view| &view.tiles),
+            true,
+            resized,
+        )
     }
 
     /// A socket delta edits the held tiles in place. Never lay changes over
     /// another subscription, or over nothing.
     pub(crate) fn apply_delta(&mut self, delta: &FogDelta) -> Option<Discoveries> {
         self.view.as_mut()?.apply(delta).ok()?;
-        Some(self.remember(None, delta.changes_tiles(), false))
+        Some(self.remember(&[], delta.changes_tiles(), false))
     }
 
-    fn remember(&mut self, old: Option<&FogState>, tiles: bool, resized: bool) -> Discoveries {
+    fn remember(&mut self, previous: &[u8], tiles: bool, resized: bool) -> Discoveries {
         let mut changed = Discoveries::new();
         let Some(view) = &self.view else {
             return changed;
@@ -91,16 +103,9 @@ impl FogMemory {
         if !tiles {
             return changed;
         }
-        let previous =
-            old.filter(|held| held.region == view.region && held.disabled == view.disabled);
-        if previous.is_none() {
-            self.terrain_revision += 1;
-            self.window.clear();
-        }
         if view.disabled || view.region.width() <= 0 {
             return changed;
         }
-        let previous = previous.map_or(&[][..], |held| &held.tiles);
         if previous == view.tiles {
             return changed;
         }
@@ -301,7 +306,7 @@ impl FogMemory {
         if view.disabled {
             return chunks_of(region);
         }
-        let mut chunks: Vec<_> = self.overview_explored.chunks.iter().copied().collect();
+        let mut chunks = self.overview_explored.chunks();
         let left = region.min.x.div_euclid(CHUNK);
         let top = region.min.y.div_euclid(CHUNK);
         let across = (region.max.x - 1).div_euclid(CHUNK) - left + 1;
@@ -309,7 +314,7 @@ impl FogMemory {
         for (i, &rows) in self.window.iter().enumerate() {
             if rows != 0 {
                 let key = (left + i as i32 % across, top + i as i32 / across);
-                if !self.overview_explored.chunks.contains(&key) {
+                if chunks[..before].binary_search(&key).is_err() {
                     chunks.push(key);
                 }
             }
