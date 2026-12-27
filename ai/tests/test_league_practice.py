@@ -236,3 +236,37 @@ def test_split_matches_an_admitted_practice_draw_without_changing_the_ranked_ser
     table = results.split(judge, "a")
     assert "'starts': 1" in table and "start | poor | 1" in table
     assert draw["series"] is None
+
+
+def test_costs_of_play_are_per_seat_tick_and_do_not_change_strength(judge):
+    from league.authors import cost
+
+    row = game(["a", "reference"], [1, 2], stage="ffa20")
+    judge.add(row)
+    judge.refresh()
+    before = judge.rated("a")
+    assert cost.report(judge) == {}
+    model = {"round": 1, "us": [1, 2, 4, 3, 5], "buildings": ["House"], "archive": {}}
+    store.write(store.ROOT / "play-cost.json", model)
+    series = [{"tick": t, "seats": [{"census": {"House": 1, "Villager": v, "Archer": 2}}, {"census": {}}]}
+              for t, v in [(0, 1), (2, 3), (10, 3)]]
+    seat = {"cpu_micros": 40, "orders": 2, "decisions": 4}
+    line = {"result": {"series": series}, "programs": {"seats": [seat, seat]}}
+    sample = cost.sample({**row, "arena": {"name": row["arena"]}}, line)
+    model["archive"][row["id"]] = sample["play_sample"]
+    store.write(store.ROOT / "play-cost.json", model)
+    judge.games = [row, {**row, **sample, "id": "second"}, {**row, **sample, "id": "study", "purpose": "practice"},
+                   {**row, **sample, "id": "broken", "failed": [{"seat": 0}]}]
+    dashboard.Report().update(judge)
+    rows = {r["id"]: r["play_cost"] for r in store.read(store.RESULTS / "ratings.json")["rows"]}
+    assert rows["a"]["games"] == rows["a"]["seats"] == 2
+    assert rows["a"]["orders_decision"] == 0.5
+    assert rows["a"]["server_us_unit_tick_est"] == 3.875
+    assert rows["reference"]["server_us_unit_tick_est"] is None
+    assert "2 | 4.8 | 4.0 | 18.6 | 3.875 | 22.6" in judge.lessons()
+    assert judge.rated("a") == before
+    model["archive"][row["id"]] = [None, None]
+    store.write(store.ROOT / "play-cost.json", model)
+    assert cost.report(judge)["a"]["games"] == 1
+    store.write(store.ROOT / "play-cost.json", {**model, "round": 2})
+    assert cost.report(judge) == {}

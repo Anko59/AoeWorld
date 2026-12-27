@@ -198,10 +198,24 @@ Thinking time counts too (`rating.py`), beside strength and never as a part of i
 middle (1.2 ms) and heavy, at two decisions a second and as the middle of an AI's large games. 199 light ones,
 as in a game of 200 realms, think with a quarter of one processor thread and middle ones with half, which leaves the game its ten ticks a
 second; heavy ones are for games with few of them. Each AI is judged against those that think no more than it does: so no heavy
-AI ends a light one, a heavy one must be stronger than all lighter ones, and `ratings.json` names the best of each level (`best_of_level`). Every
-fourth job asks for a heavy AI, with 12 ms as its budget; the brief to improve one that is not light asks for the same play for less.
+AI ends a light one, a heavy one must be stronger than all lighter ones, and `ratings.json` names the best of each level (`best_of_level`). Authors choose their own decision frequency.
 A near-copy that is as strong and needs at most two thirds of the time takes the place of its original. Of two alike of different levels the lighter one stays; the heavier one stays too only when it is better. In realms of
 thousands of units a decision costs more than in the league's games: that is not measured yet. Waste counters are recorded for reading only.
+
+## CPU reports for league games
+
+The league writes each program’s median thinking time per decision to ratings.json and LESSONS.md.
+A local play-cost.json supplies the round, the list of building names, a table of historical samples
+by game ID (archive), and five nonnegative CPU rates (us). The rates apply to realm ticks,
+villager ticks, other unit ticks, building ticks and orders, in that order. Fit these rates to
+whole-game CPU microseconds after subtracting the seat programs’ decision times. The fit includes
+server overhead. A zero coefficient can reflect correlated inputs. It does not show that work was free.
+
+The play_cost field uses successful league games of 20 realms from fresh starts. The census between
+samples is averaged at its two ends. Divide CPU totals by seat ticks for a realm and by unit ticks
+for a unit. The split command also shows the available group order counts (march) and separate
+saved-position measurements (study). Missing measurements are null. None of these figures enter
+the draw, copy checks, ratings, thinking classes or survival decisions.
 
 ## Levels on the new-game screen
 

@@ -5,7 +5,7 @@ import math
 import random
 
 from . import finals, games, pick, rating, store, style
-from .authors import lineage, mutators, practice
+from .authors import cost, lineage, mutators, practice
 
 RANKED = "ffa20"  # the games that make the ranking: all against all on large maps
 KNOWN = 200  # starts after which an AI is well known
@@ -444,11 +444,14 @@ class League:
         store.write(store.ROOT / "jobs.json", made)
 
     def lessons(self):
-        rows = ["ID | rating ± deviation | games | class | status | reason"]
+        costs = cost.report(self)
+        rows = ["CPU µs per tick and realm, 20 realms. Means over seat ticks. — means unavailable.",
+                "ID | rating ± deviation | games | class | status | reason | thinking µs/decision | sampled games | units | thinking | estimated server | server/unit | estimated total"]
         for name, card in sorted(self.cards.items()):
             points, error = self.rated(name)
             rows.append(f"{name} | {points:.0f} ± {error:.0f} | {self.played(name)} | "
-                        f"{card.get('weight', 'unknown')} | {card['state']} | {card['why']}")
+                        f"{card.get('weight', 'unknown')} | {card['state']} | {card['why']} "
+                        f"| {card.get('cost', {}).get('cpu_us_per_decision', '—')} | {cost.figures(costs.get(name))}")
         return "\n".join(rows)
 
 
