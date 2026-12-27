@@ -375,7 +375,7 @@ async fn retirement_releases_a_waiting_camera_while_both_jobs_are_running() {
     let mut release = Vec::new();
     let mut results = Vec::new();
     for _ in 0..WORKERS {
-        let (tx, rx) = std::sync::mpsc::channel();
+        let (tx, rx) = std::sync::mpsc::channel::<()>();
         release.push(tx);
         let ready = ready.clone();
         results.push(
