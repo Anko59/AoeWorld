@@ -321,7 +321,7 @@ fn a_commuter_whose_site_is_finished_on_the_way_arrives_idle() {
     let (mut w, _, _) = village();
     w.set_human_seats(&[PlayerId(1)]);
     let far = villager_at(&mut w, 80, 100);
-    let near = villager_at(&mut w, 99, 100);
+    let near = villager_beside(&mut w, 100, 100);
     fixture::survey(&mut w, PlayerId(0), at(100, 100), 6);
     let crew = [near, far];
     let site = w

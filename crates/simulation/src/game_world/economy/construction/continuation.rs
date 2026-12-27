@@ -331,7 +331,12 @@ impl GameWorld {
         footprint: TileRect,
         remaining: &[EntityId],
     ) -> bool {
-        let walking = match self.approach_building(builder, footprint, 0) {
+        let walking = match self.approach_building(
+            builder,
+            footprint,
+            0,
+            self.room_for_direct_approach(builder, target, 1),
+        ) {
             Err(crate::GameWorldError::Unreachable) => return false,
             result => result.is_ok(),
         };

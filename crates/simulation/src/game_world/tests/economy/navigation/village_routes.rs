@@ -12,12 +12,7 @@ fn a_town_center_foundation_opens_its_arches_only_on_completion() {
             assert!(world.tile_passable(TileCoord::new(x, y)));
         }
     }
-    let builder = world
-        .spawn_villager(
-            PlayerId(0),
-            WorldPosition::from_tile_center(TileCoord::new(63, 66)).unwrap(),
-        )
-        .unwrap();
+    let builder = super::buildings::villager_beside(&mut world, 64, 66);
     world.building_mut(tc).unwrap().work_total = 6;
     world.issue_construct(PlayerId(0), &[builder], tc).unwrap();
     world.advance();

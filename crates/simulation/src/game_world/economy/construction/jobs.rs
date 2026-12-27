@@ -1,7 +1,7 @@
 //! Builder membership owns wake events for every job mutation.
 use super::*;
 use crate::game_world::{IdList, IdMap, IdTree};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::ops::Deref;
 
 #[derive(Debug, Default)]
@@ -12,7 +12,6 @@ pub(crate) struct Builders {
     pub(super) members: IdMap<IdList>,
     pub(super) dirty: IdTree,
     pub(super) sleeping: IdMap<crate::GameUnit>,
-    held: BTreeMap<TileCoord, usize>,
     pub(super) walking: IdTree,
     pub(super) retries: IdMap<u64>,
     retry_due: BTreeSet<(u64, EntityId)>,
@@ -48,7 +47,7 @@ impl Builders {
         self.freed.insert(*id);
         self.dirty.insert(task.building);
         self.awake.remove(id);
-        self.unhold(*id);
+        self.sleeping.remove(id);
         self.walking.remove(id);
         if let Some(until) = self.retries.remove(id) {
             self.retry_due.remove(&(until, *id));
@@ -81,7 +80,7 @@ impl Builders {
     pub(super) fn wake(&mut self, building: EntityId) {
         if let Some(ids) = self.members.get(&building).cloned() {
             for id in &ids {
-                self.unhold(*id);
+                self.sleeping.remove(id);
                 self.walking.remove(id);
                 if let Some(until) = self.retries.remove(id) {
                     self.retry_due.remove(&(until, *id));
@@ -96,26 +95,8 @@ impl Builders {
         self.walking.insert(id);
     }
 
-    pub(super) fn holds(&self, tile: TileCoord) -> bool {
-        self.held.contains_key(&tile)
-    }
-
     pub(super) fn hold(&mut self, unit: crate::GameUnit) {
-        self.unhold(unit.id);
-        *self.held.entry(unit.position.tile_floor()).or_default() += 1;
         self.sleeping.insert(unit.id, unit);
-    }
-
-    fn unhold(&mut self, id: EntityId) {
-        if let Some(unit) = self.sleeping.remove(&id) {
-            let tile = unit.position.tile_floor();
-            if let Some(count) = self.held.get_mut(&tile) {
-                *count -= 1;
-                if *count == 0 {
-                    self.held.remove(&tile);
-                }
-            }
-        }
     }
 
     pub(super) fn doze_retry(&mut self, id: EntityId, until: u64) {
@@ -155,7 +136,7 @@ impl<'a> IntoIterator for &'a Builders {
 
 impl Builders {
     pub(crate) fn storage_bytes(&self) -> usize {
-        use crate::game_world::changes::memory::{set, tree};
+        use crate::game_world::changes::memory::set;
         self.tasks.storage_bytes()
             + self.assigned.storage_bytes()
             + self.awake.storage_bytes()
@@ -167,7 +148,6 @@ impl Builders {
                 .sum::<usize>()
             + self.dirty.storage_bytes()
             + self.sleeping.storage_bytes()
-            + tree(&self.held)
             + self.walking.storage_bytes()
             + self.retries.storage_bytes()
             + set(&self.retry_due)
