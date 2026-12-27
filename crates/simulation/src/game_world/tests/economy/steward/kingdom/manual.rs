@@ -229,3 +229,33 @@ fn a_new_villager_at_a_taken_farm_waits_for_the_steward() {
     }
     panic!("never employed");
 }
+
+/// The player gave the farm of a sheltered farmer away: their Steward alone
+/// finds them the next job.
+#[test]
+fn a_sheltered_farmer_whose_farm_is_taken_waits_for_the_steward() {
+    let (mut w, steward, workers, _) = wood_realm(2);
+    let town_center = w.steward_town_center(steward).unwrap();
+    let mill = w
+        .player_buildings_of(PlayerId(0), BuildingKind::Mill)
+        .next()
+        .unwrap()
+        .footprint
+        .min;
+    let [farm, free] = [0; 2].map(|_| place_near(&mut w, BuildingKind::Farm, mill));
+    w.issue_farm(PlayerId(0), workers[0], farm).unwrap();
+    w.issue_garrison(PlayerId(0), workers[0], town_center)
+        .unwrap();
+    let inside = (0..1_000).any(|_| {
+        w.advance();
+        w.unit(workers[0]).is_none()
+    });
+    assert!(inside, "fixture: the farmer never got inside");
+    w.issue_farm(PlayerId(0), workers[1], farm).unwrap();
+    w.issue_back_to_work(PlayerId(0), town_center).unwrap();
+    assert!(w.steward_employs(PlayerId(0), workers[0]), "fixture");
+    let next = w
+        .gather_tile(workers[0])
+        .and_then(|t| w.building_at_tile(t));
+    assert_eq!(next, None, "a second order, {free:?} is free");
+}
