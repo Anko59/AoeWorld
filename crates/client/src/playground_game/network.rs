@@ -424,7 +424,7 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
             }) => {
                 village::construction::strategic::acknowledge(&mut client, sequence, result);
                 village::production::army::acknowledge(sequence, result);
-                village::diplomacy::acknowledge(&mut client, sequence, result);
+                let own = village::diplomacy::acknowledge(&mut client, sequence, result);
                 let observed = client.village.tick;
                 client.village.pending_training.acknowledge(
                     sequence,
@@ -432,11 +432,17 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                     applied_tick.0,
                     observed,
                 );
+                // A refused diplomacy order is not a refused attack.
+                let shown = if own {
+                    aoe_protocol::CommandResult::Accepted
+                } else {
+                    result
+                };
                 client.status = client
                     .order_feedback
-                    .acknowledge(sequence, result)
+                    .acknowledge(sequence, shown)
                     .to_owned();
-                if result != aoe_protocol::CommandResult::Accepted {
+                if shown != aoe_protocol::CommandResult::Accepted {
                     client.last_error = Some(client.status.clone());
                 }
             }

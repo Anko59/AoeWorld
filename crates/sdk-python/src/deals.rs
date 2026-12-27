@@ -112,6 +112,8 @@ pub struct DealSeat {
     id: u32,
     tile: (i32, i32),
     governor: Option<u32>,
+    from_capital: Option<u32>,
+    people: Option<u32>,
 }
 
 impl From<&aoe_sdk::DealSeat> for DealSeat {
@@ -120,6 +122,8 @@ impl From<&aoe_sdk::DealSeat> for DealSeat {
             id: seat.id.0,
             tile: (seat.tile.x, seat.tile.y),
             governor: seat.governor.map(|id| id.0),
+            from_capital: seat.from_capital,
+            people: seat.people,
         }
     }
 }

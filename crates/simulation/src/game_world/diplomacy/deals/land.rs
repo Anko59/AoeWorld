@@ -64,6 +64,13 @@ impl GameWorld {
             return Err(EconomyError::InvalidDiplomaticSeat);
         }
         let capital = self.king(owner).and_then(|(_, site)| site);
+        let home = self
+            .king(player)
+            .and_then(|(_, site)| self.building(site?))
+            .map(|b| b.footprint.min);
+        let people = (owner == player)
+            .then(|| self.domain_people(owner))
+            .flatten();
         let mut list = Vec::new();
         let mut governors = BTreeMap::new();
         let mut unavailable = BTreeSet::new();
@@ -86,6 +93,13 @@ impl GameWorld {
                 id: town.id,
                 tile,
                 governor: None,
+                from_capital: home.map(|home| {
+                    let (x, y) = (tile.x.abs_diff(home.x), tile.y.abs_diff(home.y));
+                    (u64::from(x).pow(2) + u64::from(y).pow(2)).isqrt() as u32
+                }),
+                people: people
+                    .as_ref()
+                    .map(|p| p.get(&town.id).copied().unwrap_or_default()),
             });
         }
         for province in unavailable {

@@ -32,9 +32,10 @@ export function decodeView(offers, seats, truces) {
   }
   if (seats.length) {
     const listed = [];
-    for (let i = 1; i + 3 < seats.length; i += 4) {
-      const [id, x, y, governor] = seats.slice(i, i + 4);
-      listed.push({ id, tile: { x, y }, governor: governor < 0 ? null : governor });
+    const known = value => (value < 0 ? null : value);
+    for (let i = 1; i + 5 < seats.length; i += 6) {
+      const [id, x, y, governor, fromCapital, people] = seats.slice(i, i + 6);
+      listed.push({ id, tile: { x, y }, governor: known(governor), fromCapital: known(fromCapital), people: known(people) });
     }
     view.seats_listed = { player: seats[0], seats: listed };
   }

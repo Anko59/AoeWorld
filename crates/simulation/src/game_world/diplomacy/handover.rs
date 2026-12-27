@@ -4,7 +4,7 @@
 //! its seated officers. The old realm keeps its soldiers, even in shelter.
 use super::*;
 use crate::UnitKind;
-use aoe_core::{FIXED_SUBUNITS_PER_TILE, TileRect, WorldPosition};
+use aoe_core::{FIXED_SUBUNITS_PER_TILE, TileCoord, TileRect, WorldPosition};
 
 /// Why a domain stayed where it was.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -63,6 +63,36 @@ impl GameWorld {
         Ok(self.commit_handover(plan, changed))
     }
 
+    /// How many workers live in each of this realm's domains, as a handover
+    /// would count them. `None` while the ground cannot be read.
+    pub(super) fn domain_people(&self, player: PlayerId) -> Option<BTreeMap<EntityId, u32>> {
+        let seats: Vec<_> = self
+            .player_buildings(player)
+            .filter(|b| b.kind.is_domain_seat() && b.is_complete())
+            .map(|b| (b.id, b.footprint))
+            .collect();
+        let workers = self.domain_workers(player);
+        let owners = self.domain_owners(player, &seats, workers.iter().map(|&(_, t)| t))?;
+        let mut people = BTreeMap::new();
+        for owner in workers.iter().filter_map(|(_, tile)| owners.get(tile)) {
+            *people.entry(*owner).or_default() += 1;
+        }
+        Some(people)
+    }
+
+    /// The villagers and fishing boats that go with the domain they stand in.
+    fn domain_workers(&self, player: PlayerId) -> Vec<(EntityId, TileCoord)> {
+        self.units
+            .matching(player, |u| {
+                u.hp > 0 && matches!(u.kind, UnitKind::Villager | UnitKind::FishingShip)
+            })
+            .into_iter()
+            .map(|i| self.units[i].state)
+            .filter(|u| !self.embarked(u.id))
+            .map(|u| (u.id, u.position.tile_floor()))
+            .collect()
+    }
+
     /// The caller has checked that the sorted seats belong to this realm.
     pub(super) fn plan_handover(
         &self,
@@ -87,16 +117,7 @@ impl GameWorld {
                 sites.push((b.id, centre(b.footprint).tile_floor()));
             }
         }
-        let workers: Vec<_> = self
-            .units
-            .matching(from, |u| {
-                u.hp > 0 && matches!(u.kind, UnitKind::Villager | UnitKind::FishingShip)
-            })
-            .into_iter()
-            .map(|i| self.units[i].state)
-            .filter(|u| !self.embarked(u.id))
-            .map(|u| (u.id, u.position.tile_floor()))
-            .collect();
+        let workers = self.domain_workers(from);
         let targets = sites.iter().chain(&workers).map(|&(_, tile)| tile);
         let owners = self
             .domain_owners(from, &seats, targets)

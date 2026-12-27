@@ -168,6 +168,7 @@ pub(super) fn sync(client: &mut Client, view: &DiplomacyView) {
             seats.push(seat.id.0 as f64);
             seats.extend(tile_words(seat.tile));
             seats.push(seat.governor.map_or(-1.0, |id| id.0 as f64));
+            seats.extend([seat.from_capital, seat.people].map(|n| n.map_or(-1.0, f64::from)));
         }
     }
     let truces: Vec<f64> = view

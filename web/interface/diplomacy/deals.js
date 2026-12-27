@@ -15,7 +15,23 @@ const button = (text, act) => {
   return node;
 };
 const emptyClauses = () => ({ domains: [], provinces: [], resources: [0, 0, 0, 0] });
-const seatName = seat => `Town at ${seat.tile.x}, ${seat.tile.y}`;
+const provinceName = (seat, mapSide) => {
+  const id = provinceAt(seat.tile.x, seat.tile.y, mapSide);
+  return id ? provinceWords(`Province ${id}`, seat.tile, mapSide) : '';
+};
+
+// A town as a person would say it: where, how far and who lives there. The
+// coordinates are added only when two towns would otherwise read the same.
+function townName(seat, list, mapSide) {
+  const words = town => [
+    provinceName(town, mapSide) ? `Town in ${provinceName(town, mapSide)}` : 'Town',
+    town.fromCapital === null ? '' : `${town.fromCapital} tiles from your capital`,
+    town.people === null ? '' : `${town.people} ${town.people === 1 ? 'person' : 'people'}`,
+  ].filter(Boolean).join(', ');
+  const own = words(seat);
+  return list.some(other => other.id !== seat.id && words(other) === own)
+    ? `${own} (at ${seat.tile.x}, ${seat.tile.y})` : own;
+}
 
 function clock(seconds) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
@@ -43,8 +59,6 @@ function side(title, label) {
   const covered = seat => seat.governor != null && picked.province.has(seat.governor);
   const provinces = () => new Map((seats ?? []).filter(seat => seat.governor != null)
     .map(seat => [seat.governor, seat]));
-  const named = seat => provinceWords(`Province ${provinceAt(seat.tile.x, seat.tile.y, mapSide)}`, seat.tile, mapSide);
-  const townName = seat => (provinceAt(seat.tile.x, seat.tile.y, mapSide) ? `${seatName(seat)}, ${named(seat)}` : seatName(seat));
   const filter = () => {
     const wanted = search.value.trim().toLowerCase();
     for (const line of lands.querySelectorAll('label')) line.hidden = !line.textContent.toLowerCase().includes(wanted);
@@ -68,8 +82,8 @@ function side(title, label) {
     search.hidden = !(seats?.length > 8);
     lands.replaceChildren();
     if (!seats) return lands.append(element('small', 'Asking for the list of towns…'));
-    for (const [governor, seat] of provinces()) check('province', governor, `All of ${named(seat)}`);
-    for (const seat of seats) check('domain', seat.id, townName(seat), covered(seat));
+    for (const [governor, seat] of provinces()) check('province', governor, `All of ${provinceName(seat, mapSide)}`);
+    for (const seat of seats) check('domain', seat.id, townName(seat, seats, mapSide), covered(seat));
     if (!seats.length) lands.append(element('small', 'No town to hand over.'));
     filter();
   };
@@ -182,7 +196,7 @@ export function initDeals(panel, send) {
     const known = seats.get(owner) ?? [];
     for (const id of clauses.domains) {
       const seat = known.find(other => other.id === id);
-      parts.push(seat ? seatName(seat).toLowerCase() : 'a town');
+      parts.push(seat ? `the ${townName(seat, known, mapSide).replace(/^Town/, 'town')}` : 'a town');
     }
     if (clauses.provinces.length) parts.push(`${clauses.provinces.length} province${clauses.provinces.length > 1 ? 's' : ''}`);
     return parts.join(', ') || 'nothing';

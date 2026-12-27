@@ -49,6 +49,11 @@ fn a_counter_can_request_the_other_realms_disclosed_province_under_fog() {
     let (_, list) = w.listed_seats(other).unwrap();
     assert!(list.iter().any(|s| s.id == second && s.governor.is_none()));
     assert!(!list.iter().any(|s| s.id == castle));
+    // Who lives in a town is told to its owner alone.
+    assert!(list.iter().all(|s| s.people.is_none()));
+    w.deal_order(P0, P0, Seats).unwrap();
+    let (_, own) = w.listed_seats(P0).unwrap();
+    assert!(own.iter().all(|s| s.people.is_some()));
     let mut counter = DealTerms {
         truce_seconds: 600,
         ..Default::default()

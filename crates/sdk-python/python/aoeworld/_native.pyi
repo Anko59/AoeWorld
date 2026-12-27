@@ -152,6 +152,8 @@ class DealSeat:
     id: int
     tile: tuple[int, int]
     governor: Optional[int]
+    from_capital: Optional[int]
+    people: Optional[int]
 
 class OpenDeal:
     id: int

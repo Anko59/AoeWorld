@@ -111,6 +111,10 @@ pub struct DealSeat {
     pub id: EntityId,
     pub tile: TileCoord,
     pub governor: Option<EntityId>,
+    /// Tiles in a straight line from the asker's capital; `None` without one.
+    pub from_capital: Option<u32>,
+    /// Workers living in the town's domain; told only about one's own towns.
+    pub people: Option<u32>,
 }
 
 impl DealSeat {

@@ -185,3 +185,5 @@ html:is([data-lod=map],[data-lod=markers]) #scoreboard[open]::details-content {
   background: #8a2f23; color: #fff1d1; font-size: 13px; font-weight: 700;
 }
 #deal-marks span[data-side="want"] { background: #24613a; }
+/* On parchment the dark theme's golds cannot be read: ink, like the rest. */
+html[data-theme-art=original] #diplomacy-panel :is(#diplomacy-deals h3, .deal-sides legend, #tribute-fee, td[data-stance]) { color: var(--ink); font-weight: 700; }

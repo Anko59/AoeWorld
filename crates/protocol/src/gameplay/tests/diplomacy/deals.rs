@@ -95,6 +95,8 @@ fn only_parties_receive_one_offer_per_pair_and_clients_cannot_report_success() {
                     id: EntityId(9),
                     tile: TileCoord::new(4, 5),
                     governor: Some(EntityId(10)),
+                    from_capital: Some(14),
+                    people: None,
                 }],
             }),
             ..Default::default()

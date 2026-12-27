@@ -202,7 +202,8 @@ pub(in super::super) fn signal(client: &mut Client, [x, y]: [f64; 2]) {
     orders::send(client, message);
 }
 
-pub(crate) fn acknowledge(client: &mut Client, sequence: u64, result: CommandResult) {
+/// Whether the order was the diplomacy panel's, which words its own refusal.
+pub(crate) fn acknowledge(client: &mut Client, sequence: u64, result: CommandResult) -> bool {
     if client.village.diplomacy.pending_chat == Some(sequence) {
         client.village.diplomacy.pending_chat = None;
         chat::match_chat_result(result == CommandResult::Accepted);
@@ -210,7 +211,9 @@ pub(crate) fn acknowledge(client: &mut Client, sequence: u64, result: CommandRes
     if client.village.diplomacy.pending == Some(sequence) {
         client.village.diplomacy.pending = None;
         diplomacy_result(result == CommandResult::Accepted);
+        return true;
     }
+    false
 }
 
 pub(super) fn command(client: &mut Client, action: u32, code: u32, target: u32, amount: u32) {
