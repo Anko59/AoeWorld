@@ -27,7 +27,7 @@ export function mountCard(root) {
     const realm = match.realms.find(({ number }) => number === thing.player);
     if (!realm) { hide(); return; }
     root.classList.add('overseer', 'beside');
-    root.replaceChildren(pickedCard(match, { ...thing, id: realm.id }, match.last, { close: hide }));
+    root.replaceChildren(pickedCard(match, { ...thing, name: realm.names[thing.name] ?? thing.name, id: realm.id }, match.last, { close: hide }));
   }
   return { show, hide };
 }

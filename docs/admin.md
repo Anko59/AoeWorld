@@ -47,7 +47,7 @@ with the game. Times are reference ticks, `hz` of them a second; `from` and
 | `/admin/land` | Each change of a province's holder as `[tick, province, holder or null]`: the realm whose Governor alone sits there, else the one with the most finished buildings. |
 | `/admin/encounters` | Who killed whom: `[killer, victim, units, of them aboard]`. With `step=12000` each pair ends with `[[step, units], …]`, the kills of each ten minutes, empty ones left out. |
 | `/admin/battles?top=50&least=20` | The costliest fights with place, time and each side's losses, and those `running`. Deaths within the same or a neighbouring square of 48 tiles, with no pause over a minute, are one fight. |
-| `/admin/events` | Ages reached, realms that gave up, and between two realms alliance, truce (both hold back) and declared war, to the minute. |
+| `/admin/events` | Ages reached, realms that gave up, and between two realms alliance, truce (both hold back) and declared war, to the minute. `before: true` marks what already was so when a game under way was first recorded. |
 | `/admin/machine` | The [telemetry](#match-telemetry) rows of server and page. |
 
 A save holds the minutes finished before it; the deaths of the minute in which
@@ -60,8 +60,8 @@ it was made are missing from `value_lost`, `value_destroyed` and the fights.
 - `tick`, `fog_disabled` (the match was created without fog), and `players` sorted by player id.
 - Each player's `id`, `kind` (`human` or `ai`, from its seat), `status` (`alive`
   if any living unit or building remains, otherwise `eliminated`), and `age`.
-- `population` (living units), counts by kind in `units` and
-  `buildings` (including foundations, excluding corpses), and `resources`
+- `population` (living units), counts by kind in `units` (`unit_names` gives the
+  name of each that only the seat's civilisation has) and `buildings` (including foundations, excluding corpses), and `resources`
   (`food`, `wood`, `gold`, `stone`).
 - For each AI seat, `level` (`light`, `middle`, `heavy`, or `null` when it was
   given none), and `ai` and `ai_name`, the AI that plays it (`default` is today's

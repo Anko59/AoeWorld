@@ -21,6 +21,8 @@ const MOST_POINTS: usize = 256;
 const SMALLEST_BATTLE: u32 = 20;
 /// A fight that had a death this shortly ago still runs.
 const RUNNING: u64 = 120 * REFERENCE_HZ as u64;
+/// A game recorded from its start has its first record by now.
+const EARLIEST: u64 = 120 * REFERENCE_HZ as u64;
 /// Two readers: the panel asks for one thing after the other.
 static READERS: Semaphore = Semaphore::const_new(2);
 
@@ -357,21 +359,30 @@ async fn battles(
     .await
 }
 
-/// Ages reached and realms that gave up, to the minute.
-fn told_events(minutes: &[(u64, Vec<RealmMinute>)]) -> Vec<(u64, Value)> {
+/// Ages reached and realms that gave up, to the minute. What was so at the first
+/// record of a game already under way is marked `before`: its moment is unknown.
+pub(super) fn told_events(minutes: &[(u64, Vec<RealmMinute>)]) -> Vec<(u64, Value)> {
     let mut last = BTreeMap::<PlayerId, (u8, Option<PlayerId>)>::new();
     let mut events = Vec::new();
     for (tick, realms) in minutes {
         for realm in realms {
             let id = realm.player.0;
             let next = (realm.age, realm.surrendered_to);
-            let before = last.insert(realm.player, next).unwrap_or_default();
+            let known = last.insert(realm.player, next);
+            let before = known.unwrap_or_default();
+            let old = known.is_none() && *tick > EARLIEST;
             if next.0 > before.0 {
-                let event = json!({"tick": tick, "kind": "age", "id": id, "age": next.0});
+                let mut event = json!({"tick": tick, "kind": "age", "id": id, "age": next.0});
+                if old {
+                    event["before"] = json!(true);
+                }
                 events.push((*tick, event));
             }
             if let (None, Some(by)) = (before.1, next.1) {
-                let event = json!({"tick": tick, "kind": "defeat", "id": id, "by": by.0});
+                let mut event = json!({"tick": tick, "kind": "defeat", "id": id, "by": by.0});
+                if old {
+                    event["before"] = json!(true);
+                }
                 events.push((*tick, event));
             }
         }

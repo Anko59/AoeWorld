@@ -32,7 +32,7 @@ export function realmCard(match, realm, at, { close, units = 5 }) {
     h('header', {}, arms(realm, 30), h('div', {}, h('strong', { class: 'realm' }, realm.name), h('p', {}, standing(realm), h('br'), player(realm))),
       h('button', { type: 'button', 'aria-label': `Take ${realm.name} away`, onclick: () => close(realm) }, '×')),
     seal(match, realm, at),
-    h('ul', { class: 'units' }, army.map(([name, count]) => h('li', {}, h('span', {}, spaced(name)), h('b', {}, short(count))))),
+    h('ul', { class: 'units' }, army.map(([name, count]) => h('li', {}, h('span', {}, realm.names[name] ?? spaced(name)), h('b', {}, short(count))))),
     h('div', { class: 'goods' }, GOODS.map(([key, name, colour]) => h('span', { title: name }, h('i', { style: `background:${colour}` }), short(realm.stock[key])))));
 }
 

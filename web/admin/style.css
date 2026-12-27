@@ -191,7 +191,7 @@
 .overseer .enemies { padding: 8px 4px 0; font-size: 16px; }
 .overseer .enemies ul { list-style: none; }
 .overseer .enemies li { display: flex; justify-content: space-between; padding: 2px 0; }
-.overseer.beside { display: block; position: absolute; right: 12px; top: 150px; width: 400px; min-width: 0; height: auto; padding: 0; background: none; z-index: 5; }
+.overseer.beside { display: block; position: absolute; right: 12px; top: 150px; width: 400px; min-width: 0; height: auto; padding: 0; background: none; z-index: 22; }
 
 .admin-access { width: min(440px, calc(100vw - 40px)); padding: 22px 26px; background: linear-gradient(#f0dcb8, #e2c89c); border: 2px solid #7a5a22; outline: 1px solid #f2cf73; outline-offset: -6px; box-shadow: 0 8px 30px #000; color: var(--ink); font: 17px/1.35 var(--font-body); }
 .admin-access::backdrop { background: #0d0905b8; }

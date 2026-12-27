@@ -141,3 +141,34 @@ async fn a_live_match_records_its_minutes_with_the_samples() {
     let ticks: Vec<u64> = minutes.iter().map(|(tick, _)| *tick).collect();
     assert_eq!(ticks, [0, MINUTE]);
 }
+
+#[test]
+fn what_was_so_before_the_first_record_of_a_running_game_has_no_moment() {
+    let minute = |tick, age, surrendered_to| {
+        let mut one = realm(3, 0, age);
+        one.surrendered_to = surrendered_to;
+        (tick, vec![one])
+    };
+    let late = [
+        minute(100 * MINUTE, 2, None),
+        minute(101 * MINUTE, 3, Some(PlayerId(1))),
+    ];
+    let marks = |minutes: &[(u64, Vec<RealmMinute>)]| -> Vec<(String, bool)> {
+        admin::told_events(minutes)
+            .iter()
+            .map(|(_, event)| (event["kind"].to_string(), event["before"] == true))
+            .collect()
+    };
+    assert_eq!(
+        marks(&late),
+        [
+            ("\"age\"".to_owned(), true),
+            ("\"age\"".to_owned(), false),
+            ("\"defeat\"".to_owned(), false),
+        ]
+    );
+    assert_eq!(
+        marks(&[minute(MINUTE, 1, None)]),
+        [("\"age\"".to_owned(), false)]
+    );
+}
