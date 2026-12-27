@@ -205,18 +205,22 @@ impl Units {
         work: &[(usize, T)],
         f: impl Fn(&mut StoredUnit, &T) -> R + Sync + Send,
     ) -> Vec<R> {
-        // A single batch needs neither a split nor a worker handoff.
-        const BATCH: usize = 128;
-        if work.as_chunks::<BATCH>().0.is_empty() {
+        // Writing a prepared stride is a short record update. Avoid both
+        // the worker handoff and a second result buffer for small batches.
+        let parts_needed = work.len() / 1024;
+        if parts_needed < 2 {
             return work
                 .iter()
                 .map(|(at, value)| f(&mut self.values[*at], value))
                 .collect();
         }
-        let mut parts = Vec::with_capacity(work.len().div_ceil(BATCH));
+        let mut parts = Vec::with_capacity(parts_needed);
         let mut rest = &mut self.values[..];
         let mut skipped = 0;
-        for part in work.chunks(BATCH) {
+        let mut remaining = work;
+        for left in (1..=parts_needed).rev() {
+            let (part, tail_work) = remaining.split_at(remaining.len() / left);
+            remaining = tail_work;
             let (first, last) = (part[0].0, part[part.len() - 1].0);
             let (_, tail) = rest.split_at_mut(first - skipped);
             let (mine, tail) = tail.split_at_mut(last + 1 - first);
@@ -307,6 +311,20 @@ impl<T> Reports<T> {
 }
 
 impl GameWorld {
+    /// Player's spatial records in id order, including embarked and dying
+    /// units. Counting them does not walk the store or visit other players.
+    pub fn player_units(
+        &self,
+        player: PlayerId,
+    ) -> impl ExactSizeIterator<Item = crate::GameUnit> + '_ {
+        self.units
+            .owned
+            .get(&player)
+            .map(BTreeMap::values)
+            .unwrap_or_default()
+            .map(|&slot| self.units[slot as usize].state)
+    }
+
     /// End-of-tick ids whose state, report or storage membership may differ.
     /// Removed ids remain present so adapters can invalidate retained indexes.
     pub fn unit_changes(&self) -> &[EntityId] {

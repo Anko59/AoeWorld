@@ -36,15 +36,21 @@ fn a_cell_knows_when_one_player_is_alone_in_it() {
 
 #[test]
 fn moving_part_of_a_packed_column_keeps_the_slots_of_both_movers_and_bystanders() {
+    check_column_slots(270);
+    // 2,049 moves divide into two unequal parts, with gaps in both.
+    check_column_slots(3074);
+}
+
+fn check_column_slots(count: usize) {
     let mut world = GameWorld::new(aoe_core::WorldConfig::default()).unwrap();
     let at = |x| WorldPosition::from_tile_center(TileCoord::new(x, 100)).unwrap();
     let home = at(31);
     let far = at(101);
-    // More than one worker batch. Swap removal displaces both soldiers
+    // Swap removal displaces both soldiers
     // whose turn is still to come and those staying in the original cell.
     let mut expected = Vec::new();
     let mut work = Vec::new();
-    for i in 0..270 {
+    for i in 0..count {
         let id = world.spawn_militia(PlayerId(0), home).unwrap();
         let to = if i % 3 == 0 { home } else { far };
         expected.push((id, to));
@@ -65,6 +71,7 @@ fn moving_part_of_a_packed_column_keeps_the_slots_of_both_movers_and_bystanders(
             after: stored.state,
         }
     });
+    assert_eq!(strides.len(), work.len());
     for (stride, &(index, _)) in strides.iter_mut().zip(&work) {
         stride.index = index;
         assert_eq!(stride.after.id, world.units[index].state.id);

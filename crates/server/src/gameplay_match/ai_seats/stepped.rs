@@ -194,9 +194,9 @@ impl SteppedSeats {
         let limit = self.decision_wall;
         let stats = game.ai_seats.stats.clone();
         // A failed batch owns the removed seats. Never resume this match without them.
-        let decided = tokio::task::spawn_blocking(move || {
-            due.into_par_iter()
-                .map(|(mut seat, loaded, observation)| {
+        let decided =
+            crate::gameplay::probe::handoff::blocking("stepped_ai", due.len(), move || {
+                let decisions = due.into_par_iter().map(|(mut seat, loaded, observation)| {
                     let mut exceeded = None;
                     let round = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                         seat.think(loaded, observation, |seat| {
@@ -229,13 +229,15 @@ impl SteppedSeats {
                         ));
                     }
                     Ok((seat, round))
-                })
-                .collect::<Result<Vec<_>, String>>()
-        })
-        .await
-        .map_err(|error| format!("stepped AI decision worker failed: {error}"))
-        .flatten()
-        .inspect_err(|error| self.failure = Some(error.clone()))?;
+                });
+                aoe_simulation::workers::collect(decisions, 1)
+                    .into_iter()
+                    .collect::<Result<Vec<_>, String>>()
+            })
+            .await
+            .map_err(|error| format!("stepped AI decision worker failed: {error}"))
+            .flatten()
+            .inspect_err(|error| self.failure = Some(error.clone()))?;
         for (mut seat, round) in decided {
             // A terrain subscription is not an order. Decisions here use the
             // pre-tick view and count towards the tick about to complete.

@@ -1,4 +1,6 @@
 //! Wall-clock cost of the last tick's fan-out, for the scale benchmark.
+#[path = "probe/handoff.rs"]
+pub(crate) mod handoff;
 #[path = "probe/memory.rs"]
 pub(crate) mod memory;
 #[path = "probe/process.rs"]

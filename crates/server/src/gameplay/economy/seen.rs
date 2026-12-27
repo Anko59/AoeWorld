@@ -2,8 +2,9 @@
 use super::super::sight::Sight;
 use super::wire_building_state;
 use aoe_core::{EntityId, PlayerId, TileRect};
-use aoe_protocol::{BuildingKind, GameplayBuildingState};
-use aoe_simulation::GameWorld;
+use aoe_protocol::GameplayBuildingState;
+use aoe_simulation::{BuildingKind, GameBuilding, GameWorld};
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 pub(in crate::gameplay) fn building_in_camera(
@@ -32,22 +33,53 @@ pub(in crate::gameplay) fn first_buildings(
     close: bool,
     limit: usize,
 ) -> (BTreeMap<EntityId, GameplayBuildingState>, bool) {
-    let mut all = subscription_buildings(world, sight, close.then_some(region));
-    if all.len() <= limit {
-        return (all, false);
+    let player = sight.player;
+    if !sight.all && !world.fog_disabled() {
+        let known = world.known_buildings(player);
+        return first(known.iter().map(Cow::Borrowed), Some(player), region, limit);
     }
-    let mut order: Vec<_> = all
-        .values()
-        .map(|b| {
-            let away = !overlaps(b.footprint, region);
-            (away, away && b.kind == BuildingKind::Road, b.id)
-        })
-        .collect();
-    order.sort_unstable();
-    for (.., id) in order.split_off(limit) {
-        all.remove(&id);
+    let visible = world.buildings().filter(|b| {
+        b.player == player || !b.is_unstarted() && (!close || overlaps(b.footprint, region))
+    });
+    first(visible, None, region, limit)
+}
+
+/// Both live and remembered buildings arrive in id order. Once a message
+/// fills, a later id can displace only the last of a lower priority group.
+/// Skip conversion of everything that cannot enter the first message.
+pub(super) fn first<'a>(
+    buildings: impl Iterator<Item = Cow<'a, GameBuilding>>,
+    viewer: Option<PlayerId>,
+    region: TileRect,
+    limit: usize,
+) -> (BTreeMap<EntityId, GameplayBuildingState>, bool) {
+    let mut groups = [Vec::new(), Vec::new(), Vec::new()];
+    let mut count = 0;
+    let mut more = false;
+    for b in buildings {
+        let priority = if overlaps(b.footprint, region) {
+            0
+        } else if b.kind == BuildingKind::Road {
+            2
+        } else {
+            1
+        };
+        if count == limit {
+            more = true;
+            if groups[0].len() == limit {
+                break;
+            }
+            let last = if groups[2].is_empty() { 1 } else { 2 };
+            if priority >= last {
+                continue;
+            }
+            groups[last].pop();
+        } else {
+            count += 1;
+        }
+        groups[priority].push((b.id, wire_building_state(&b, viewer)));
     }
-    (all, true)
+    (groups.into_iter().flatten().collect(), more)
 }
 
 pub(in crate::gameplay) fn buildings(
@@ -65,6 +97,7 @@ pub(in crate::gameplay) fn buildings(
         })
         .collect()
 }
+#[cfg(test)]
 pub(in crate::gameplay) fn subscription_buildings(
     world: &GameWorld,
     sight: impl Into<Sight>,

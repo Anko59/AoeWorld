@@ -77,7 +77,7 @@ impl GameWorld {
             let span = world.part_span("spacing_decide");
             // A live server times no body, and is asked once a round.
             let timed = span.is_some();
-            super::parallel::par_map_into(round.len(), &mut decided, |k| {
+            super::parallel::par_map_into_with_grain(round.len(), 8, &mut decided, |k| {
                 let _span = timed.then(|| world.spacing_turn_span(round[k])).flatten();
                 world.spacing_turn(round[k])
             });

@@ -83,7 +83,7 @@ impl GameWorld {
         // Each group's verdict only reads the world: decided on workers, then
         // counted and applied in carrier order.
         let groups: Vec<_> = self.formations.active.iter().collect();
-        let verdicts = crate::game_world::parallel::par_map_each(&groups, |&(&leader, group)| {
+        let verdicts = crate::game_world::parallel::check_groups(&groups, |&(&leader, group)| {
             self.can_group_ride(leader, group).map_err(|reason| {
                 let waiting = matches!(reason, Refusal::RouteWait);
                 let watch = matches!(reason, Refusal::RouteWait | Refusal::RouteDone)

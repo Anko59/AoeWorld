@@ -155,7 +155,7 @@ impl GameWorld {
     /// Each refused group looks on workers; a group whose neighbourhood is as
     /// its last failed look found it is not asked again. Holds apply in order.
     pub(crate) fn hold_group_clashes(&mut self, leaders: &[EntityId]) {
-        let looks = crate::game_world::parallel::par_map_each(leaders, |&l| self.look_for_clash(l));
+        let looks = crate::game_world::parallel::check_groups(leaders, |&l| self.look_for_clash(l));
         self.apply_clash_looks(looks.into_iter().flatten().collect());
         self.prune_no_clash();
     }

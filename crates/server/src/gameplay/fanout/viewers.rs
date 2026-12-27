@@ -46,10 +46,8 @@ pub(super) fn viewer_states(
     let rebuild = rebuild.into_iter().collect::<Vec<_>>();
     // Each viewer's state reads only the world, so viewers are built in
     // parallel.
-    rebuild
-        .par_iter()
-        .with_min_len(VIEWERS_PER_TASK)
-        .map(|&(sight, rebuild)| {
+    aoe_simulation::workers::collect(
+        rebuild.par_iter().map(|&(sight, rebuild)| {
             let viewer = sight.player;
             let mut state = viewer_state(
                 world,
@@ -64,10 +62,11 @@ pub(super) fn viewer_states(
                 state.minimap = Some(minimap::overview(world, sight));
             }
             (sight, state)
-        })
-        .collect::<Vec<_>>()
-        .into_iter()
-        .collect()
+        }),
+        VIEWERS_PER_TASK,
+    )
+    .into_iter()
+    .collect()
 }
 
 /// Viewers one worker task builds at least; a tick usually has few rebuilds,
