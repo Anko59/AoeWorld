@@ -1,5 +1,6 @@
 import { diplomacyMessages } from './messages.js';
 import { initMatchChat } from './chat.js';
+import { initDeals } from './deals.js';
 import { icon } from '/interface/ui-art.js';
 import { playerLabel, scoreboard, stances } from './scoreboard.js';
 
@@ -45,6 +46,7 @@ export function initDiplomacy() {
     window.dispatchEvent(new Event('blur'));
     dialog.showModal();
     messages.refresh();
+    if (dialog === panel) deals.opened();
   }
   toggle.addEventListener('click', () => open(panel));
   chatToggle.addEventListener('click', () => {
@@ -86,6 +88,7 @@ export function initDiplomacy() {
   });
   const messages = diplomacyMessages(order, amount, resource, resources, panel);
   const matchChat = initMatchChat(chat, messages.noteChat);
+  const deals = initDeals(panel, (player, action) => window.aoeBuildings.deal?.(player, JSON.stringify(action)));
   function row(player, stance, theirStance, offer, colour, name, hasMarket) {
     const line = element('tr');
     const label = playerLabel('th', name, player, colour);
@@ -160,6 +163,7 @@ export function initDiplomacy() {
           if (player !== viewer) rows.push(row(player, stance, theirStance, offer, colour, name, hasMarket));
         }
         messages.setPlayers(viewer, seats);
+        deals.setPlayers(viewer, seats);
         matchChat.setPlayers(viewer, seats);
         body.replaceChildren(...rows);
         scores.setPlayers(viewer, seats);
@@ -179,6 +183,7 @@ export function initDiplomacy() {
       window.dispatchEvent(new CustomEvent('aoe-scores', { detail: Array.from(values) }));
     },
     log(entries) { messages.log(entries); },
+    deals(view) { deals.update(JSON.parse(view)); },
     bindChat: matchChat.bind,
     chat: matchChat.update,
     chatResult: matchChat.result,

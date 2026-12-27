@@ -1,0 +1,207 @@
+// Peace and other deals: what you give, what you want and for how long.
+const resources = ['Food', 'Wood', 'Gold', 'Stone'];
+const element = (tag, text, attributes = {}) => {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
+  return node;
+};
+const button = (text, act) => {
+  const node = element('button', text, { type: 'button' });
+  node.addEventListener('click', act);
+  return node;
+};
+const emptyClauses = () => ({ domains: [], provinces: [], resources: [0, 0, 0, 0] });
+const seatName = seat => `Town at ${seat.tile.x}, ${seat.tile.y}`;
+
+function clock(seconds) {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
+// One column of the form: what a side hands over.
+function side(title, label) {
+  const root = element('fieldset');
+  root.append(element('legend', title));
+  const amounts = resources.map(name => {
+    const line = element('label', name);
+    const input = element('input', undefined, {
+      type: 'number', min: 0, max: 1000000, step: 50, value: 0, 'aria-label': `${label} ${name.toLowerCase()}`,
+    });
+    line.append(input);
+    root.append(line);
+    return input;
+  });
+  const lands = element('div', undefined, { class: 'deal-lands', role: 'group', 'aria-label': `${label} land` });
+  root.append(lands);
+  const checked = kind => [...lands.querySelectorAll(`input[data-kind="${kind}"]:checked`)].map(box => Number(box.value));
+  const check = (kind, id, text) => {
+    const line = element('label');
+    const box = element('input', undefined, { type: 'checkbox', value: id, 'data-kind': kind });
+    line.append(box, text);
+    lands.append(line);
+  };
+  return {
+    root,
+    clauses: () => ({
+      domains: checked('domain'),
+      provinces: checked('province'),
+      resources: amounts.map(input => Math.max(0, Math.floor(input.valueAsNumber || 0))),
+    }),
+    // Keeps what is ticked while the list of seats is refreshed.
+    list(seats, wanted) {
+      const ticked = wanted ?? { domains: checked('domain'), provinces: checked('province') };
+      lands.replaceChildren();
+      if (!seats) return lands.append(element('small', 'Asking for the list of towns…'));
+      const governors = new Map();
+      for (const seat of seats) {
+        if (seat.governor != null && !governors.has(seat.governor)) governors.set(seat.governor, seat);
+      }
+      for (const [governor, seat] of governors) check('province', governor, `Province of the ${seatName(seat).toLowerCase()}`);
+      for (const seat of seats) check('domain', seat.id, seatName(seat));
+      if (!seats.length) lands.append(element('small', 'No town to hand over.'));
+      for (const box of lands.querySelectorAll('input')) {
+        box.checked = ticked[`${box.dataset.kind}s`].includes(Number(box.value));
+      }
+    },
+    set(clauses) {
+      amounts.forEach((input, i) => { input.value = clauses.resources[i]; });
+      this.list(this.seats, clauses);
+    },
+  };
+}
+
+export function initDeals(panel, send) {
+  let viewer, players = new Map(), offers = [], last = '';
+  const seats = new Map();
+
+  const root = element('section', undefined, { id: 'diplomacy-deals', 'aria-label': 'Make peace' });
+  const open = element('ul', undefined, { id: 'deal-offers' });
+  const form = element('form', undefined, { id: 'deal-form' });
+  const partner = element('select', undefined, { 'aria-label': 'Make peace with' });
+  const give = side('I give', 'Give');
+  const want = side('I want', 'Want');
+  const truce = element('select', undefined, { 'aria-label': 'Length of the truce' });
+  for (const [minutes, text] of [[0, 'No truce'], [5, '5 minutes'], [10, '10 minutes'], [20, '20 minutes'], [30, '30 minutes']]) {
+    truce.append(new Option(text, minutes * 60));
+  }
+  truce.value = 600;
+  const stance = element('select', undefined, { 'aria-label': 'Stance after the deal' });
+  for (const [value, text] of [['', 'Stance unchanged'], ['Ally', 'Become allies'], ['Neutral', 'Become neutral']]) {
+    stance.append(new Option(text, value));
+  }
+  const withLabel = element('label', 'With');
+  withLabel.append(partner);
+  const truceLabel = element('label', 'Truce');
+  truceLabel.append(truce);
+  const sides = element('div', undefined, { class: 'deal-sides' });
+  sides.append(give.root, want.root);
+  form.append(withLabel, sides, truceLabel, stance, element('button', 'Offer', { type: 'submit' }));
+  root.append(element('h3', 'Make peace'), open, form);
+  panel.querySelector('header').after(root);
+
+  const listSides = () => {
+    give.seats = seats.get(viewer);
+    want.seats = seats.get(Number(partner.value));
+    give.list(give.seats);
+    want.list(want.seats);
+  };
+  const ask = () => {
+    if (partner.value === '') return;
+    send(viewer, 'Seats');
+    send(Number(partner.value), 'Seats');
+  };
+  partner.addEventListener('change', () => {
+    want.set(emptyClauses());
+    listSides();
+    ask();
+  });
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    if (partner.value === '' || !form.reportValidity()) return;
+    send(Number(partner.value), {
+      Offer: {
+        give: give.clauses(),
+        want: want.clauses(),
+        truce_seconds: Number(truce.value),
+        stance: stance.value || null,
+      },
+    });
+  });
+
+  const describe = (clauses, owner) => {
+    const parts = clauses.resources.flatMap((amount, i) => amount ? [`${amount} ${resources[i].toLowerCase()}`] : []);
+    const known = seats.get(owner) ?? [];
+    for (const id of clauses.domains) {
+      const seat = known.find(other => other.id === id);
+      parts.push(seat ? seatName(seat).toLowerCase() : 'a town');
+    }
+    if (clauses.provinces.length) parts.push(`${clauses.provinces.length} province${clauses.provinces.length > 1 ? 's' : ''}`);
+    return parts.join(', ') || 'nothing';
+  };
+
+  // The other side's offer, turned round, ready to be changed and sent back.
+  const counter = offer => {
+    partner.value = offer.from;
+    listSides();
+    give.set(offer.terms.want);
+    want.set(offer.terms.give);
+    truce.value = offer.terms.truce_seconds;
+    stance.value = offer.terms.stance ?? '';
+    ask();
+    form.scrollIntoView({ block: 'nearest' });
+  };
+
+  const offerRow = offer => {
+    const mine = offer.from === viewer;
+    const other = players.get(mine ? offer.to : offer.from)?.name ?? 'Unknown realm';
+    const gives = describe(offer.terms.give, offer.from);
+    const wants = describe(offer.terms.want, offer.to);
+    const length = offer.terms.truce_seconds ? `, truce ${clock(offer.terms.truce_seconds)}` : '';
+    const pact = offer.terms.stance === 'Ally' ? ', alliance' : offer.terms.stance === 'Neutral' ? ', neutrality' : '';
+    const text = mine
+      ? `To ${other}: you give ${gives}, you get ${wants}${length}${pact}.`
+      : `${other} offers: you get ${gives}, you give ${wants}${length}${pact}.`;
+    const line = element('li', `${text} (${clock(offer.seconds_left)} left)`);
+    if (mine) {
+      line.append(button('Withdraw', () => send(offer.to, { Withdraw: { offer: offer.id } })));
+    } else {
+      line.append(
+        button('Accept', () => send(offer.from, { Accept: { offer: offer.id } })),
+        button('Refuse', () => send(offer.from, { Refuse: { offer: offer.id } })),
+        button('Counter', () => counter(offer)),
+      );
+    }
+    return line;
+  };
+  const listOffers = () => open.replaceChildren(...offers.map(offerRow));
+
+  return {
+    opened: ask,
+    setPlayers(you, list) {
+      viewer = you;
+      players = list;
+      const others = [...list].filter(([id]) => id !== you);
+      // Those at war with you first: peace is what a deal is mostly for.
+      others.sort(([, a], [, b]) => a.stance - b.stance);
+      const names = JSON.stringify(others.map(([id, player]) => [id, player.name]));
+      if (names === last) return;
+      last = names;
+      const chosen = partner.value;
+      partner.replaceChildren(...others.map(([id, player]) => new Option(player.name, id)));
+      if (others.some(([id]) => String(id) === chosen)) partner.value = chosen;
+      root.hidden = !others.length;
+      listSides();
+      listOffers();
+    },
+    // What the server says: open offers and, when asked, a realm's towns.
+    update(view) {
+      offers = view.offers ?? [];
+      if (view.seats_listed) {
+        const { player, seats: listed } = view.seats_listed;
+        seats.set(player, listed);
+        listSides();
+      }
+      listOffers();
+    },
+  };
+}
