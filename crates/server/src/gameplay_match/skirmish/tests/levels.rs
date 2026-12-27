@@ -73,7 +73,7 @@ async fn listed(state: &AppState) -> Value {
 async fn levels_are_listed_only_when_there_are_two_to_choose_from() {
     let mut own = state(None);
     own.ai_runtime = crate::AiRuntime::Rust;
-    assert_eq!(listed(&own).await, json!(["light", "middle"]));
+    assert_eq!(listed(&own).await, json!(["light", "middle", "mix"]));
     assert_eq!(status(&own).await.usual_level, Some("middle"));
     let mut made_up = levelled();
     assert_eq!(listed(&made_up).await, json!(["light", "heavy"]));
@@ -187,10 +187,10 @@ async fn each_seat_plays_its_level_and_a_loaded_save_keeps_it() {
         tokio::time::sleep(Duration::from_millis(25)).await;
     }
     assert!(DECISIONS.load(Ordering::SeqCst) > 0, "the winner plays");
-    let players = summary(&state).await;
-    assert!(players.contains(&(0, Value::Null, Value::Null)));
-    assert!(players.contains(&(1, json!("heavy"), json!("made-up-heavy"))));
-    assert!(players.contains(&(2, Value::Null, json!("default"))));
+    let known = summary(&state).await;
+    assert!(known.contains(&(0, Value::Null, Value::Null)));
+    assert!(known.contains(&(1, json!("heavy"), json!("made-up-heavy"))));
+    assert!(known.contains(&(2, Value::Null, json!("default"))));
     let Json(named) = players(State(state.clone())).await;
     assert_eq!(
         named,
