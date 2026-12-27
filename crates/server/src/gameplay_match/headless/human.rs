@@ -120,9 +120,11 @@ impl Human {
         if tick % CAMERA_EVERY == 0 {
             self.revision += 1;
             let region = camera(tick, self.home, width, height);
+            let started = std::time::Instant::now();
             gameplay
                 .subscribe(self.session, self.revision, region, true)
                 .await;
+            crate::gameplay::probe::handoff::work("camera", started);
             if self.watch_all {
                 // Widen simulation detail while keeping the camera's normal delivery and orders.
                 gameplay

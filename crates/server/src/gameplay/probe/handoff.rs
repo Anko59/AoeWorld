@@ -40,6 +40,19 @@ pub(crate) fn work(name: &'static str, start: Instant) {
     }
 }
 
+/// Time until a lock is granted. Count the wait separately from the work
+/// done with the guard, which is already included in the tick phases.
+pub(crate) async fn acquire<T>(name: &'static str, lock: impl Future<Output = T>) -> T {
+    if !aoe_simulation::parallel_dispatch::enabled() {
+        return lock.await;
+    }
+    let start = Instant::now();
+    let guard = lock.await;
+    let end = Instant::now();
+    add(name, 1, Some([start, end, end, end]));
+    guard
+}
+
 pub(crate) async fn blocking<T: Send + 'static>(
     name: &'static str,
     items: usize,

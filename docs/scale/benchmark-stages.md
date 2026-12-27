@@ -244,7 +244,7 @@ make thread-stage THREAD_STAGE_TICKS=160
 The command has an 890-second limit. Each pair gets its own two processes,
 adjacent in time. The order alternates across widths of 12, 1, 4 and 2.
 Each process settles for 32 ticks, times the requested ticks, then counts
-dispatches for 16 more. It compares all eight runs against the first on
+dispatches for 32 more. It compares all eight runs against the first on
 three world hashes, the ordered AI command log, and the number, encoded
 size and digest of messages to the person each tick. The digest excludes
 the welcome, which contains a fresh token and a clock-based world ID.
@@ -264,8 +264,11 @@ Each `.cache/thread-stage/{before,after}-{width}.json` contains the following.
   in that order, grouped by pool, across the measured ticks.
 - `hand_off` gives the number of blocking jobs and their item counts
   during the census. Times in nanoseconds separate waiting to start,
-  execution and waiting to resume the async caller. Delivery and
-  subscription counts have no timings. Only in this untimed interval,
+  execution and waiting to resume the async caller. The queue times of
+  `intake_lock`, `views_lock` and `delivery_lock` measure the wait for the
+  sessions at those steps. The census spans the 30-tick camera cycle.
+  `camera` includes the scripted subscription until its return.
+  Only in this untimed interval,
   the scripted person's queue feeds the real socket writer on a Tokio
   task with an always-ready in-memory sink. `socket_flush` counts flushes
   and frames. `writer_wakes` counts ticks and wake requests from the writer
@@ -273,7 +276,7 @@ Each `.cache/thread-stage/{before,after}-{width}.json` contains the following.
   and final polls and time spent encoding and hashing. These are queue
   measurements. There is no network, socket backpressure or browser.
 - At width one, `serial_work` reports the simulation instruction meter's
-  totals per call site for the same 16 ticks. `largest_parts` sums each
+  totals per call site for the same 32 ticks. `largest_parts` sums each
   call's most expensive part. The readings include the cost of the meter,
   especially for many cheap items. Metered loops bypass normal dispatch.
 - `dispatch` groups batches by source line. `helpers` counts jobs submitted

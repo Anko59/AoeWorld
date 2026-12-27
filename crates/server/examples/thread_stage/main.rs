@@ -17,7 +17,8 @@ use std::{
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 const HOME: &str = ".cache/thread-stage";
 const WARM: usize = 32;
-const COUNT: usize = 16;
+// Include at least one scripted camera move, whatever the settling offset.
+const COUNT: usize = 32;
 
 #[derive(Deserialize)]
 struct Stage {

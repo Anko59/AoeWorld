@@ -90,7 +90,7 @@ impl GameplayService {
                 tracing::error!("overlapped delivery lost the next tick's commands");
                 Intake::default()
             }),
-            None => self.intake(&mut *self.sessions.lock().await),
+            None => self.intake(&mut *handoff::acquire("intake_lock", self.sessions.lock()).await),
         };
         self.probe.phase("sessions", started.elapsed());
         let started = std::time::Instant::now();
@@ -220,14 +220,12 @@ impl GameplayService {
         // Taken before others can read the new tick: a camera that finds no
         // frame knows that a tick is on its way to the clients.
         let last = self.fanout_probe.take_last_frame();
-        // The simulation has stepped: from here the world is only read, so
-        // commands and map work may queue for the write lock while the views
-        // are built on worker threads.
+        // Views only read the world. Writers can queue while the workers build them.
         let world = world.downgrade();
         let started = std::time::Instant::now();
         let mut held = BTreeMap::new();
         let views = {
-            let mut sessions = self.sessions.lock().await;
+            let mut sessions = handoff::acquire("views_lock", self.sessions.lock()).await;
             owed::owe_buildings(&mut sessions, &world, ai_due, &changes.all);
             sessions
                 .iter_mut()
@@ -338,7 +336,8 @@ impl GameplayService {
         );
         self.fanout_probe
             .record_unit_frame(built.frame.visited(), built.frame.work());
-        let mut sessions = self.sessions.clone().lock_owned().await;
+        let mut sessions =
+            handoff::acquire("delivery_lock", self.sessions.clone().lock_owned()).await;
         // Kept under the sessions' lock: whoever takes that next and finds the
         // frame sees this tick delivered.
         self.fanout_probe.keep_frame(built.frame.clone());
