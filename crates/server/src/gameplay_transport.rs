@@ -12,6 +12,7 @@ pub(crate) mod client_stop;
 pub(crate) mod combat_reports;
 mod degrade;
 mod requests;
+pub(crate) mod stage;
 
 /// How long one socket write may take before the peer counts as gone: long
 /// enough for a bot busy deciding, short enough to free a dead connection.

@@ -10,7 +10,8 @@
 use crate::GameplayService;
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect, WorldPosition};
 use aoe_protocol::{GameplayServerMessage, encode_gameplay_server};
-use tokio::sync::mpsc;
+use std::sync::Arc;
+use tokio::sync::{Mutex, mpsc, oneshot};
 
 /// The camera moves every this many ticks (3 s of game at 10 ticks per second).
 const CAMERA_EVERY: u64 = 30;
@@ -45,7 +46,7 @@ pub(super) struct Human {
     session: u64,
     player: PlayerId,
     home: TileCoord,
-    receiver: mpsc::Receiver<GameplayServerMessage>,
+    receiver: Arc<Mutex<mpsc::Receiver<GameplayServerMessage>>>,
     pub(super) watch_all: bool,
     revision: u64,
     sequence: u64,
@@ -100,7 +101,7 @@ impl Human {
             session,
             player,
             home,
-            receiver,
+            receiver: Arc::new(Mutex::new(receiver)),
             watch_all: false,
             revision: 0,
             sequence: 0,
@@ -176,12 +177,13 @@ impl Human {
 
     /// The messages that arrived since the last call, encoded as a socket
     /// would write them.
-    pub(super) fn take_delivered(
+    pub(super) async fn take_delivered(
         &mut self,
         mut inspect: impl FnMut(&GameplayServerMessage, Option<&[u8]>),
     ) -> Delivered {
         let mut delivered = Delivered::default();
-        while let Ok(message) = self.receiver.try_recv() {
+        let mut receiver = self.receiver.lock().await;
+        while let Ok(message) = receiver.try_recv() {
             let bytes = encode_gameplay_server(&message).ok();
             inspect(&message, bytes.as_deref());
             delivered.messages += 1;
@@ -196,6 +198,36 @@ impl Human {
 }
 
 impl super::HeadlessMatch {
+    /// Run one untimed census tick with the socket writer already waiting
+    /// for the scripted person's frames. Drain the welcome before calling.
+    pub async fn tick_with_writer(&self) -> Result<(Delivered, u64), super::HeadlessError> {
+        use super::HeadlessError;
+        let human = self
+            .human
+            .as_ref()
+            .ok_or_else(|| HeadlessError("no scripted person".into()))?;
+        let receiver = human.lock().await.receiver.clone();
+        let (ready, waiting) = oneshot::channel();
+        let (finish, finished) = oneshot::channel();
+        let writer = tokio::spawn(crate::gameplay_transport::stage::receive(
+            receiver.lock_owned().await,
+            ready,
+            finished,
+        ));
+        let stepped = if waiting.await.is_ok() {
+            self.tick().await
+        } else {
+            Err(HeadlessError("writer did not start".into()))
+        };
+        let _ = finish.send(());
+        let sent = writer
+            .await
+            .map_err(|e| HeadlessError(e.to_string()))?
+            .map_err(HeadlessError)?;
+        stepped?;
+        Ok(sent)
+    }
+
     /// Also compare the content and order of each tick's frames between
     /// builds with the same toolchain. The welcome contains the wall clock
     /// world ID and a fresh secret. Count its volume but omit its contents.
@@ -206,15 +238,19 @@ impl super::HeadlessMatch {
         };
         let mut digest = DefaultHasher::new();
         let mut failed = false;
-        let delivered = human.lock().await.take_delivered(|message, bytes| {
-            let Some(bytes) = bytes else {
-                failed = true;
-                return;
-            };
-            if !matches!(message, GameplayServerMessage::Welcome { .. }) {
-                bytes.hash(&mut digest);
-            }
-        });
+        let delivered = human
+            .lock()
+            .await
+            .take_delivered(|message, bytes| {
+                let Some(bytes) = bytes else {
+                    failed = true;
+                    return;
+                };
+                if !matches!(message, GameplayServerMessage::Welcome { .. }) {
+                    bytes.hash(&mut digest);
+                }
+            })
+            .await;
         if failed {
             return Err(super::HeadlessError(
                 "could not encode a delivered frame".into(),

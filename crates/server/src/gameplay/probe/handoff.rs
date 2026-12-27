@@ -33,6 +33,13 @@ pub(crate) fn count(name: &'static str, items: usize) {
     }
 }
 
+pub(crate) fn work(name: &'static str, start: Instant) {
+    if aoe_simulation::parallel_dispatch::enabled() {
+        let end = Instant::now();
+        add(name, 1, Some([start, start, end, end]));
+    }
+}
+
 pub(crate) async fn blocking<T: Send + 'static>(
     name: &'static str,
     items: usize,

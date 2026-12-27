@@ -155,7 +155,12 @@ async fn play(dir: &Path, ticks: usize, counters: &mut counters::Counters) -> Re
         let count = counters.instructions();
         let start = counters::cpu_ns();
         let clock = Instant::now();
-        game.tick().await?;
+        let written = if n >= WARM + ticks {
+            Some(game.tick_with_writer().await?)
+        } else {
+            game.tick().await?;
+            None
+        };
         let micros = clock.elapsed().as_micros() as u64;
         if measured {
             cpu = accumulate(cpu, start, counters::cpu_ns());
@@ -170,7 +175,10 @@ async fn play(dir: &Path, ticks: usize, counters: &mut counters::Counters) -> Re
             work = counters::serial_work();
         }
         game.take_viewer_micros();
-        let (sent, digest) = game.take_checked_delivery().await?;
+        let (sent, digest) = match written {
+            Some(sent) => sent,
+            None => game.take_checked_delivery().await?,
+        };
         delivery.push((sent.messages, sent.bytes, digest));
         let checkpoint = n + 1 == WARM || n + 1 == WARM + ticks || n + 1 == WARM + ticks + COUNT;
         let actual = game

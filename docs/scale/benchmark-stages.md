@@ -263,9 +263,13 @@ Each `.cache/thread-stage/{before,after}-{width}.json` contains the following.
 - `hand_off` gives the number of blocking jobs and their item counts
   during the census. Times in nanoseconds separate waiting to start,
   execution and waiting to resume the async caller. Delivery and
-  subscription counts have no timings. A headless game has no socket
-  flushes. A live driver using the same census can also count the
-  frames per socket flush.
+  subscription counts have no timings. Only in this untimed interval,
+  the scripted person's queue feeds the real socket writer on a Tokio
+  task with an always-ready in-memory sink. `socket_flush` counts flushes
+  and frames. `writer_wakes` counts ticks and wake requests from the writer
+  future, excluding the control signals. `writer_poll` includes the initial
+  and final polls and time spent encoding and hashing. These are queue
+  measurements. There is no network, socket backpressure or browser.
 - At width one, `serial_work` reports the simulation instruction meter's
   totals per call site for the same 16 ticks. `largest_parts` sums each
   call's most expensive part. The readings include the cost of the meter,
