@@ -9,6 +9,9 @@ use crate::game_world::combat::targeting::refusals::Refusals;
 /// four tiles that share one look of an unseen army.
 const SECTOR_TILES: i32 = 8;
 
+/// How far a soldier can follow a comrade's choice of building.
+const HOUSE_SUPPORT: i64 = SECTOR_TILES as i64 * FIXED_SUBUNITS_PER_TILE as i64;
+
 /// What the soldiers of one sector chose, each under his place in the pass.
 #[derive(Default)]
 struct Sector {
@@ -169,7 +172,16 @@ impl GameWorld {
                 && unit.stance == CombatStance::Aggressive
                 && crate::game_world::combat::office::plain_weapon(unit.kind);
             let shared = if shares {
-                picks.get(&key).copied()
+                // A shared house can be within reach of the first man
+                // but too far from the next. Give that man his own look.
+                picks.get(&key).copied().filter(|pick| {
+                    pick.is_none_or(|target| {
+                        self.building(target).is_none_or(|house| {
+                            Goal::Building(house.footprint).distance_squared(unit.position)
+                                <= HOUSE_SUPPORT.pow(2)
+                        })
+                    })
+                })
             } else {
                 None
             };
@@ -269,7 +281,6 @@ impl GameWorld {
         // A rank can share a house just beyond one soldier's sight, but
         // a neighbour's distant attack order must not turn the march around.
         // Measure from each marcher, even when the sector shares its list.
-        let support = i64::from(SECTOR_TILES) * i64::from(FIXED_SUBUNITS_PER_TILE);
         let begun = begun.get_or_insert_with(|| self.houses_begun(army.player, looker.tile));
         let mut together = if seen.is_empty() {
             Vec::new()
@@ -279,7 +290,7 @@ impl GameWorld {
                 .filter_map(|&house| {
                     let goal = Goal::Building(self.building(house)?.footprint);
                     let distance = goal.distance_squared(unit.position);
-                    (distance <= support * support).then_some((false, distance, house))
+                    (distance <= HOUSE_SUPPORT.pow(2)).then_some((false, distance, house))
                 })
                 .collect()
         };
