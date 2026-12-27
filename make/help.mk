@@ -141,6 +141,7 @@ help:
 	@echo '  make perf-hardware-check  Check dedicated-machine environment and timing samples'
 	@echo '  make perf-soak-10    Repeat target network lifecycle for 10 minutes'
 	@echo '  make perf-soak-30    Repeat target network lifecycle for 30 minutes'
+	@echo '  make perf-soak-game  Keep one game server up while clients come and go (PERF_SOAK_GAME_ARGS="--seconds 600")'
 	@echo '  make perf-census-instructions Count private report work: 1000 players, 100k units'
 	@echo '  make perf-scale     Measure 100 players and 100k units on a 16k-tile map (reports/scale/)'
 	@echo '  make perf-scale-smoke  Run the tiny scale benchmark that CI executes'

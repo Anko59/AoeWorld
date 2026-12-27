@@ -41,6 +41,13 @@ They check every cycle's snapshots and deltas, report cumulative encoded
 traffic and retained process RSS, and fail if retained RSS exceeds 1 GiB.
 Nightly and weekly workflows dispatch the respective durations after the
 workflow reaches the default branch.
+`make perf-soak-game` keeps one game server up for 10 minutes while its 64 clients
+connect to `/game/ws`, look at the 128,000-unit game and leave, wave after wave.
+It fails when a client misses its view or ticks, or when the server still holds a
+session after everybody left. It records the memory of the process and the sizes the
+server reports about itself after every wave in `reports/perf/soak-game.json`. The
+clients run in the same process, and no growth limit is set yet.
+`PERF_SOAK_GAME_ARGS="--seconds 60 --scenario smoke"` makes a short run. No workflow runs it.
 `make perf-stress` starts the 256,000-entity, 128-client beyond-target
 scenario. It requires 127 subscribed clients to receive snapshots and deltas,
 and the 20,000-entity hotspot client to receive an explicit protocol-limit

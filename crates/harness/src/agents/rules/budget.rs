@@ -29,6 +29,7 @@ pub(crate) const SUITES: &[&str] = &[
     "perf-scale",
     "perf-soak-10",
     "perf-soak-30",
+    "perf-soak-game",
     "perf-baseline-propose",
     "release-build",
     // It runs test-unit, test-wasm and test-e2e one after another.

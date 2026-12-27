@@ -5,13 +5,13 @@ use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::TcpStream,
 };
-const SECRET: &str = "test-match-secret-0123456789";
+pub(crate) const SECRET: &str = "test-match-secret-0123456789";
 
-async fn server() -> Server {
+pub(crate) async fn server() -> Server {
     Server::start(Some(tempfile::tempdir().unwrap()), Some(SECRET)).await
 }
 
-async fn post(address: SocketAddr, secret: Option<&str>, body: &str) -> (u16, String) {
+pub(crate) async fn post(address: SocketAddr, secret: Option<&str>, body: &str) -> (u16, String) {
     let mut stream = TcpStream::connect(address).await.unwrap();
     let header = secret.map_or(String::new(), |s| {
         format!("X-AoeWorld-Admin-Token: {s}\r\n")

@@ -249,6 +249,8 @@ enum Command {
     PerfSoak10,
     #[command(name = "perf-soak-30")]
     PerfSoak30,
+    /// Keep one game server up while clients come and go, and record its memory (`make perf-soak-game`).
+    PerfSoakGame(crate::perf_soak::game::Options),
     PerfBaselinePropose,
     /// Fail when the optimized gzip WASM is over its baseline cap (the perf-bundle rule).
     PerfWasmSizeCheck,
