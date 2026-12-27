@@ -1,6 +1,8 @@
 use super::{costs, head, mark, of_others};
 use crate::perf_comment::blocks::{GAME_BEGIN, GAME_END};
 
+/// The map and the saved position most parts of these tests start from.
+const HERE: &str = "e5207581, saved position ed315617";
 const TOTAL: &str = "instructions per tick, all threads (Callgrind, the first ticks of the window)";
 
 /// One stage's part of a comment: its total and units as cells, and more rows.
@@ -22,20 +24,20 @@ fn comment(parts: &[String]) -> String {
     )
 }
 
-/// `count` comments whose early stage went from 21.3 to 21.5 million on map e5207581.
+/// `count` comments whose early stage went from 21.3 to 21.5 million from `HERE`.
 fn recent(count: usize) -> Vec<String> {
-    let early = part("early", "e5207581", "21,300,000 → 21,500,000", "4,413", "");
-    let late = part("late", "e5207581", "330,000,000", "49,741", "");
+    let early = part("early", HERE, "21,300,000 → 21,500,000", "4,413", "");
+    let late = part("late", HERE, "330,000,000", "49,741", "");
     vec![comment(&[early, late]); count]
 }
 
 fn early(total: &str) -> String {
-    part("early", "e5207581", total, "4,413 → 4,417", "")
+    part("early", HERE, total, "4,413 → 4,417", "")
 }
 
 #[test]
 fn a_stage_dearer_than_every_recent_game_stands_first_with_both_figures_and_the_range() {
-    let late = part("late", "e5207581", "331,000,000", "49,741", "");
+    let late = part("late", HERE, "331,000,000", "49,741", "");
     let early = early("21,336,778 → 24,987,641");
     let text = head(&[("late", &late), ("early", &early)], &recent(5));
     assert_eq!(
@@ -43,7 +45,7 @@ fn a_stage_dearer_than_every_recent_game_stands_first_with_both_figures_and_the_
         "> [!WARNING]\n> Worth a look, not yet a finding: only a few ticks are counted, and one short \
          burst in them moves the number.\n>\n> - **The early stage costs 25.0 million \
          instructions per tick, above its recent range of 21.3 to 21.5 million** (5 pull requests \
-         and their merge bases on map e5207581 at this size). Its merge base costs 21.3 million \
+         and their merge bases on map e5207581, saved position ed315617 at this size). Its merge base costs 21.3 million \
          (+17.1%). Not counted by phase: the line `game-score-count: early` in the description \
          names the phase. <!-- aoe-cost-outside early -->\n\n\
          Instructions per tick against recent pull requests: late 331.0 million, inside 330.0 to \
@@ -55,13 +57,7 @@ fn a_stage_dearer_than_every_recent_game_stands_first_with_both_figures_and_the_
 fn the_phase_that_rose_most_is_named_when_both_sides_were_counted_by_phase() {
     let rows = "| instructions per tick: movement (Callgrind, every thread, by phase) | 5,000,000 → 5,400,000 | - |\n\
                 | instructions per tick: Steward and offices (Callgrind, every thread, by phase) | 900,000 → **3,800,000** | - |\n";
-    let now = part(
-        "early",
-        "e5207581",
-        "21,300,000 → 24,600,000",
-        "4,413",
-        rows,
-    );
+    let now = part("early", HERE, "21,300,000 → 24,600,000", "4,413", rows);
     let text = head(&[("early", &now)], &recent(4));
     assert!(
         text.contains("Largest rise by phase: Steward and offices, 0.9 to 3.8 million."),
@@ -80,8 +76,14 @@ fn a_count_within_two_percent_of_the_range_does_not_stand_out() {
 
 #[test]
 fn another_map_size_or_way_of_counting_and_few_games_are_too_new_to_compare() {
-    let elsewhere = part("early", "c1f48914", "40,000,000", "4,413", "");
-    let grown = part("early", "e5207581", "40,000,000", "9,000", "");
+    let elsewhere = part(
+        "early",
+        "c1f48914, saved position 0aa1b2c3",
+        "40,000,000",
+        "4,413",
+        "",
+    );
+    let grown = part("early", HERE, "40,000,000", "9,000", "");
     let spread = early("40,000,000").replace("the first ticks", "a few ticks");
     for (now, comments) in [
         (&spread, recent(9)),
@@ -97,7 +99,7 @@ fn another_map_size_or_way_of_counting_and_few_games_are_too_new_to_compare() {
 
 #[test]
 fn a_marked_pull_request_does_not_widen_the_range_but_its_merge_base_counts() {
-    let dear = part("early", "e5207581", "22,000,000 → 26,000,000", "4,413", "");
+    let dear = part("early", HERE, "22,000,000 → 26,000,000", "4,413", "");
     let mut comments = recent(4);
     comments.push(comment(&[dear]).replace("rest", &mark("early")));
     let text = head(&[("early", &early("21,300,000 → 25,000,000"))], &comments);
@@ -109,7 +111,7 @@ fn a_marked_pull_request_does_not_widen_the_range_but_its_merge_base_counts() {
 
 #[test]
 fn only_the_newest_twelve_games_make_the_range() {
-    let old = part("early", "e5207581", "30,000,000", "4,413", "");
+    let old = part("early", HERE, "30,000,000", "4,413", "");
     let mut comments = recent(12);
     comments.push(comment(&[old]));
     let text = head(&[("early", &early("21,300,000 → 25,000,000"))], &comments);
@@ -118,8 +120,8 @@ fn only_the_newest_twelve_games_make_the_range() {
 
 #[test]
 fn the_range_starts_after_the_last_big_saving() {
-    let at = |total: &str| comment(&[part("late", "e5207581", total, "49,741", "")]);
-    let now = part("late", "e5207581", "328,000,000", "49,741", "");
+    let at = |total: &str| comment(&[part("late", HERE, total, "49,741", "")]);
+    let now = part("late", HERE, "328,000,000", "49,741", "");
     let mut comments = vec![at("233,000,000 → 244,000,000"); 4];
     comments.extend(vec![at("330,000,000 → 339,000,000"); 8]);
     let text = head(&[("late", &now)], &comments);
@@ -183,4 +185,75 @@ fn only_the_workflows_comments_of_other_pull_requests_count() {
     let read = of_others(&page.to_string(), 21).expect("page");
     assert_eq!(read, [game]);
     assert!(of_others("not json", 21).is_err());
+}
+
+#[test]
+fn a_game_from_another_saved_position_stays_out_of_the_range_and_the_head_says_it_changed() {
+    // The same map, stage and size, and a cost that would widen the range (#2996).
+    let before = "e5207581, saved position 3fd8f5a9";
+    let old = part("early", before, "15,000,000", "4,413", "");
+    let mut comments = vec![comment(std::slice::from_ref(&old)); 3];
+    comments.extend(recent(4));
+    let text = head(&[("early", &early("21,300,000 → 25,000,000"))], &comments);
+    assert!(
+        text.starts_with(
+            "**The saved position changed** since the newest earlier comment (early): do not \
+             compare with comments that name another position.\n\n> [!WARNING]"
+        ),
+        "{text}"
+    );
+    assert!(
+        text.contains("recent range of 21.3 to 21.5 million** (4 pull"),
+        "{text}"
+    );
+    let new = head(
+        &[("early", &early("21,300,000"))],
+        &vec![comment(&[old]); 9],
+    );
+    assert!(
+        new.contains(
+            "too new to compare (0 games on map e5207581, saved position ed315617 at this size"
+        ),
+        "{new}"
+    );
+}
+
+#[test]
+fn only_the_newest_earlier_comment_of_a_stage_decides_whether_its_position_changed() {
+    let before = "e5207581, saved position 3fd8f5a9";
+    let old = |stage: &str| comment(&[part(stage, before, "21,300,000", "4,413", "")]);
+    // Early was played from here last. Late never was: its newest comment is of the old position.
+    let comments = [comment(&[early("21,300,000")]), old("early"), old("late")];
+    let late = part("late", HERE, "21,300,000", "4,413", "");
+    let parts = [("early", early("21,300,000")), ("late", late)];
+    let parts: Vec<(&str, &str)> = parts.iter().map(|(s, p)| (*s, p.as_str())).collect();
+    let text = head(&parts, &comments);
+    assert!(text.contains("earlier comment (late): do not"), "{text}");
+    let first = head(&parts, &[]);
+    assert!(first.starts_with("Instructions per tick"), "{first}");
+}
+
+#[test]
+fn a_comment_that_names_no_saved_position_is_unknown_and_never_taken_for_the_same() {
+    let unnamed = part("early", "e5207581", "21,300,000", "4,413", "");
+    assert_eq!(costs(&unnamed).expect("costs").start.position, None);
+    let comments = vec![comment(std::slice::from_ref(&unnamed)); 9];
+    // Neither a named position nor another unknown one is the same as an unknown one.
+    for (now, name) in [(early("21,300,000"), "ed315617"), (unnamed, "unknown")] {
+        let text = head(&[("early", &now)], &comments);
+        assert!(
+            text.starts_with(
+                "Whether the saved position changed since the newest earlier comment is \
+                 **unknown** (early): one of the two does not name its position"
+            ),
+            "{text}"
+        );
+        assert!(!text.contains("position changed**"), "{text}");
+        assert!(
+            text.contains(&format!(
+                "too new to compare (0 games on map e5207581, saved position {name} at this size"
+            )),
+            "{text}"
+        );
+    }
 }

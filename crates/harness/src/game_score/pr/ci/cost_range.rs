@@ -1,19 +1,20 @@
 //! The head of the game section (#2941): each stage's instructions per tick against the range of
-//! the recent pull requests and their merge bases on the same map and size. The verdict below it
-//! cannot say this: in a different game it judges no cost. Information, never a fault.
+//! the recent pull requests and their merge bases from the same saved position (the stage list of
+//! one night, #2996) at the same size. The verdict below it cannot say this: in a different game it
+//! judges no cost. Information, never a fault.
 //!
 //! The past is read from the performance comments themselves, which hold every pull request's
 //! counts and those of the `dev` commit it was compared with. A pull request that stood outside
 //! is marked in its own comment and does not widen the range of the next one; once merged, it
 //! comes back as the merge base of others.
-use super::super::BoxError;
+use super::super::{BoxError, render::POSITION};
 use crate::{game_score::stages::RESIZED, perf_comment::blocks::GAME_END};
 use serde_json::Value;
 use std::{fmt::Write as _, path::Path};
 
 /// The pull requests a range is made of, newest first.
 const LAST: usize = 12;
-/// Fewer counts than this make no range: the map or the size is too new.
+/// Fewer counts than this make no range: the position or the size is too new.
 const FEW: usize = 4;
 /// How far beyond the range a count must lie. Two counts of one game differ by about 0.5 percent,
 /// and without this nearly every second pull request would stand out.
@@ -23,10 +24,46 @@ const ASIDE: f64 = 0.02;
 /// starts after it: beside the old level, a stage that lost the saving again would look normal.
 const SAVING: f64 = 1.15;
 
+/// Where one stage's part of a comment started from.
+#[derive(Debug, PartialEq)]
+struct Start {
+    map: String,
+    /// The first digits of the stage list's hash. `None`: the comment does not name it (written
+    /// before #2996), so it is unknown, and unknown is not the same as any other, unknown or not.
+    position: Option<String>,
+}
+
+impl Start {
+    /// Read from the part's first line; `None` when the stage was not played.
+    fn read(part: &str) -> Option<Self> {
+        let hex =
+            |text: &str| -> String { text.chars().take_while(char::is_ascii_hexdigit).collect() };
+        let rest = part.split_once(" on map ")?.1;
+        let map = hex(rest);
+        let position = rest[map.len()..]
+            .strip_prefix(POSITION)
+            .map(hex)
+            .filter(|position| !position.is_empty());
+        Some(Self { map, position })
+    }
+
+    /// Whether both are known to start from one position; `None` when either is unknown.
+    fn same(&self, other: &Self) -> Option<bool> {
+        Some(self.position.as_ref()? == other.position.as_ref()?)
+    }
+
+    fn name(&self) -> String {
+        match &self.position {
+            Some(position) => format!("map {}{POSITION}{position}", self.map),
+            None => format!("map {}{POSITION}unknown", self.map),
+        }
+    }
+}
+
 /// What one stage's part of a comment says about its cost.
 #[derive(Debug, PartialEq)]
 struct Costs {
-    map: String,
+    start: Start,
     /// The row's label, which says which ticks were counted: counts under another do not compare.
     counting: String,
     units: f64,
@@ -55,12 +92,7 @@ fn cell(text: &str, compared: bool) -> Option<(Option<f64>, f64)> {
 
 /// The costs in one stage's part; `None` when it was not played or not counted.
 fn costs(part: &str) -> Option<Costs> {
-    let map: String = part
-        .split_once(" on map ")?
-        .1
-        .chars()
-        .take_while(char::is_ascii_hexdigit)
-        .collect();
+    let start = Start::read(part)?;
     let compared = !part.contains("\nNot compared (");
     let (mut total, mut units, mut phases) = (None, None, Vec::new());
     let mut counting = "";
@@ -82,7 +114,7 @@ fn costs(part: &str) -> Option<Costs> {
     }
     let (base, branch) = total?;
     Some(Costs {
-        map,
+        start,
         counting: counting.to_owned(),
         units: units?.1,
         base,
@@ -105,7 +137,7 @@ fn part_of<'a>(body: &'a str, stage: &str) -> Option<&'a str> {
     Some(&rest[..end.into_iter().flatten().min().unwrap_or(rest.len())])
 }
 
-/// The newest pull requests that played `stage` on the map and at the size of `now`, counted
+/// The newest pull requests that played `stage` from the position and at the size of `now`, counted
 /// the same way, back to the last big saving.
 fn past(comments: &[String], stage: &str, now: &Costs) -> Vec<Game> {
     let mut newer = f64::INFINITY;
@@ -119,7 +151,7 @@ fn past(comments: &[String], stage: &str, now: &Costs) -> Vec<Game> {
         })
         .filter(|game| {
             let ratio = game.costs.units / now.units;
-            game.costs.map == now.map
+            game.costs.start.same(&now.start) == Some(true)
                 && game.costs.counting == now.counting
                 && ratio.max(1.0 / ratio) < RESIZED
         })
@@ -173,8 +205,44 @@ fn origin(stage: &str, now: &Costs) -> String {
     text
 }
 
-/// The head: the stages outside their range first, then one line for the others. `parts` are the
-/// stages of this run, `comments` the recent performance comments of others, newest first.
+/// Whether the stages start from another position than in the newest earlier comment that played
+/// them; empty when all are known to start from the same one, or no earlier comment played them.
+fn moved(parts: &[(&str, &str)], comments: &[String]) -> String {
+    let (mut changed, mut unknown) = (Vec::new(), Vec::new());
+    for &(stage, part) in parts {
+        let earlier = comments
+            .iter()
+            .find_map(|body| Start::read(part_of(body, stage)?));
+        let (Some(now), Some(earlier)) = (Start::read(part), earlier) else {
+            continue;
+        };
+        match now.same(&earlier) {
+            Some(true) => {}
+            Some(false) => changed.push(stage),
+            None => unknown.push(stage),
+        }
+    }
+    let mut text = Vec::new();
+    if !changed.is_empty() {
+        text.push(format!(
+            "**The saved position changed** since the newest earlier comment ({}): do not compare with \
+             comments that name another position.",
+            changed.join(", ")
+        ));
+    }
+    if !unknown.is_empty() {
+        text.push(format!(
+            "Whether the saved position changed since the newest earlier comment is **unknown** ({}): \
+             one of the two does not name its position, so do not compare them.",
+            unknown.join(", ")
+        ));
+    }
+    text.join(" ")
+}
+
+/// The head: whether the saved position changed, then the stages outside their range, then one line
+/// for the others. `parts` are the stages of this run, `comments` the recent performance comments of
+/// others, newest first.
 pub(super) fn head(parts: &[(&str, &str)], comments: &[String]) -> String {
     let (mut outside, mut others, mut dearer) = (Vec::new(), Vec::new(), false);
     for &(stage, part) in parts {
@@ -193,10 +261,10 @@ pub(super) fn head(parts: &[(&str, &str)], comments: &[String]) -> String {
         let cost = millions(now.branch);
         if games.len() < FEW || counts.len() < FEW {
             others.push(format!(
-                "{stage} {cost} million, too new to compare ({} games on map {} at this size, counted \
+                "{stage} {cost} million, too new to compare ({} games on {} at this size, counted \
                  this way, since any big saving)",
                 games.len(),
-                now.map
+                now.start.name()
             ));
             continue;
         }
@@ -208,11 +276,11 @@ pub(super) fn head(parts: &[(&str, &str)], comments: &[String]) -> String {
             dearer |= above;
             outside.push(format!(
                 "> - **The {stage} stage costs {cost} million instructions per tick, {} its \
-                 recent range of {range} million** ({} pull requests and their merge bases on map \
+                 recent range of {range} million** ({} pull requests and their merge bases on \
                  {} at this size). {} {}",
                 if above { "above" } else { "below" },
                 games.len(),
-                now.map,
+                now.start.name(),
                 origin(stage, &now),
                 mark(stage)
             ));
@@ -220,7 +288,10 @@ pub(super) fn head(parts: &[(&str, &str)], comments: &[String]) -> String {
             others.push(format!("{stage} {cost} million, inside {range}"));
         }
     }
-    let mut text = String::new();
+    let mut text = moved(parts, comments);
+    if !text.is_empty() {
+        text.push_str("\n\n");
+    }
     if !outside.is_empty() {
         let kind = if dearer { "WARNING" } else { "NOTE" };
         let _ = write!(
