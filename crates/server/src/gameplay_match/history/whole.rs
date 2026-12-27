@@ -226,12 +226,11 @@ pub(super) fn land(
     Ok(told)
 }
 
-/// Every new pact and declared war, in time order. The last value tells what the
-/// first record already held.
-pub(super) fn pacts(
-    segments: &Segments,
-    until: u64,
-) -> io::Result<Vec<(u64, PlayerId, PlayerId, DiplomaticStance, bool)>> {
+/// When, between whom, what, and whether the first record already held it.
+type News = (u64, PlayerId, PlayerId, DiplomaticStance, bool);
+
+/// Every new pact and declared war, in time order.
+pub(super) fn pacts(segments: &Segments, until: u64) -> io::Result<Vec<News>> {
     let mut held: Option<BTreeMap<(PlayerId, PlayerId), DiplomaticStance>> = None;
     let mut news = Vec::new();
     for (_, tick, row) in rows::<Pacts>(segments, "pacts", 0, until)? {
