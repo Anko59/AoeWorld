@@ -413,10 +413,10 @@ pub(super) fn deliver_on(
     let results = if !parallel || work.len() < 2 * SESSIONS_PER_TASK {
         work.iter_mut().map(one).collect::<Vec<_>>()
     } else {
-        work.par_iter_mut()
-            .with_min_len(SESSIONS_PER_TASK)
-            .map(one)
-            .collect()
+        aoe_simulation::workers::collect(
+            work.par_iter_mut().with_min_len(SESSIONS_PER_TASK).map(one),
+            SESSIONS_PER_TASK,
+        )
     };
     for ((build, _, _), (took, lost)) in work.iter().zip(results) {
         if took {

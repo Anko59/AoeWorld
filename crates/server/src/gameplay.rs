@@ -325,15 +325,18 @@ impl GameplayService {
         let limit = aoe_protocol::MAX_ECONOMY_BUILDINGS;
         // A camera that jumps asks for all of this at once.
         let computer = session.ai;
-        let ((buildings, more_buildings), (scores, (units, queues))) = rayon::join(
-            || economy::first_buildings(world, sight, region, close, limit),
-            || {
-                rayon::join(
-                    || (!computer).then(|| diplomacy::scores::Scores::new(world, &self.slots)),
-                    || fanout::whole_units(world, player, &units),
-                )
-            },
-        );
+        let ((buildings, more_buildings), (scores, (units, queues))) =
+            aoe_simulation::workers::join(
+                units.len() >= 128 || self.slots.len() >= 8,
+                || economy::first_buildings(world, sight, region, close, limit),
+                || {
+                    aoe_simulation::workers::join(
+                        !computer && units.len() >= 128,
+                        || (!computer).then(|| diplomacy::scores::Scores::new(world, &self.slots)),
+                        || fanout::whole_units(world, player, &units),
+                    )
+                },
+            );
         let snapshot = GameplayServerMessage::Snapshot {
             revision,
             tick: world.tick(),
