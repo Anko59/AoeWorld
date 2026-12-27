@@ -143,10 +143,10 @@ fn unseen_attack_move_fight_ends_on_the_own_slots_with_no_second_march() {
         apart.push(tiles_between(u.position, slot));
     }
     apart.sort_unstable();
-    // A final placement leaves a soldier within a few tiles of its slot. A
-    // second march laid out about the marker would put it far from it.
+    // As near as in the watched fight. A second march laid out about the
+    // marker put the last ones seven tiles away.
     assert!(
-        apart.last().is_some_and(|&d| d <= 6),
+        apart.last().is_some_and(|&d| d <= 2),
         "survivors' tiles from their slots: {apart:?}"
     );
 }

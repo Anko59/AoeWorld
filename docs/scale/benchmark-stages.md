@@ -22,7 +22,7 @@ measured.
 ## A stage is a list, not a save
 
 A stage is a list of what is on the map: each player's age and stockpile, each
-finished building, each unit (`StageList`,
+finished building, each unit, and what was taken from each tree, bush and mine (`StageList`,
 `crates/simulation/src/game_world/snapshot/stage.rs`). A save holds the
 engine's whole state in a format whose version changes with the code. A list
 can be laid on the map again by later code: `GameWorld::apply_stage_list` on
@@ -197,7 +197,7 @@ make game-score GAME_SCORE_ARGS="--scenario stage-late --map-hash <hash> \
 The first command restores the save with the ordinary loader (so it reads only saves of the
 current format), writes the list to a directory of its own per game, and prints the second
 command in full. The list keeps players,
-finished buildings and units, not the AIs' thinking, so the AIs start again from what they own,
+finished buildings, units and what was taken from trees, bushes and mines, not the AIs' thinking, so the AIs start again from what they own,
 as in every stage game. Lists stay outside Git: they lie on a map that is never public.
 
 ## The cost against recent pull requests

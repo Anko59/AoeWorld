@@ -3,39 +3,34 @@ use super::*;
 #[test]
 fn the_first_short_exit_needs_only_one_clearance_check() {
     let mut visits = vec![];
-    let result = separation_step(
-        WorldPosition::new(0, 0),
-        &[(99, 0, 100)],
-        |dx, dy, squeeze| {
-            visits.push((dx, dy, squeeze));
-            true
-        },
-    );
+    let result = separation_step(&mut vec![Lower::new(99, 0, 100)], |dx, dy, squeeze| {
+        visits.push((dx, dy, squeeze));
+        true
+    });
     assert_eq!(result, Separation::Step(0, 16));
     assert_eq!(visits, [(0, 16, false)]);
 }
 
 #[test]
 fn partial_progress_precedes_squeezing_even_at_a_blocked_exit() {
-    let position = WorldPosition::new(1024, 1024);
-    let bodies = [(1024, 1024, 200)];
+    let mut bodies = vec![Lower::new(0, 0, 200)];
     let mut visits = Vec::new();
-    let result = separation_step(position, &bodies, |x, y, squeeze| {
+    let result = separation_step(&mut bodies, |x, y, squeeze| {
         visits.push((x, y, squeeze));
         squeeze || (x, y) == (128, 0)
     });
     assert_eq!(result, Separation::Step(128, 0));
     assert!(visits.iter().all(|&(_, _, squeeze)| !squeeze));
     assert_eq!(
-        separation_step(position, &bodies, |_, _, squeeze| squeeze),
+        separation_step(&mut bodies, |_, _, squeeze| squeeze),
         Separation::Step(256, 0)
     );
     assert_eq!(
-        separation_step(position, &bodies, |_, _, _| false),
+        separation_step(&mut bodies, |_, _, _| false),
         Separation::Blocked
     );
     assert_eq!(
-        separation_step(position, &[], |_, _, _| panic!()),
+        separation_step(&mut Vec::new(), |_, _, _| panic!()),
         Separation::Still
     );
 }
@@ -143,4 +138,68 @@ fn idle_storage_keeps_the_displaced_body_and_reuses_vacant_slots() {
     assert!(!idle.contains(last));
     idle.insert(last, tile);
     assert!(idle.contains(last));
+}
+
+#[test]
+fn a_mixed_stack_scores_each_distinct_body_once_without_changing_depth() {
+    let mut raw = Vec::new();
+    for _ in 0..24 {
+        raw.extend([(0, 0, 385), (30, -40, 480), (0, 0, 960), (0, 0, 385)]);
+    }
+    let mut lower: Vec<_> = raw.iter().map(|&(x, y, r)| Lower::new(x, y, r)).collect();
+    scoring::group(&mut lower);
+    let compact = &lower;
+    assert_eq!(compact.len(), 3);
+    for x in (-512..=512).step_by(16) {
+        for y in (-512..=512).step_by(16) {
+            let exact = raw
+                .iter()
+                .map(|&(ox, oy, r)| {
+                    let dx = i64::from(ox - x);
+                    let dy = i64::from(oy - y);
+                    (i64::from(r) - (dx * dx + dy * dy).isqrt()).max(0)
+                })
+                .sum::<i64>() as u32;
+            for limit in [1, 200, 8_000, u32::MAX] {
+                assert_eq!(
+                    scoring::burial(compact, x, y, limit).min(limit),
+                    exact.min(limit)
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_boxed_step_checks_each_tile_once_even_on_the_squeeze_pass() {
+    // At a tile corner the 96 candidates land on four distinct tiles.
+    let mut tiles = StepTiles::default();
+    let from = TileCoord::new(0, 0);
+    let mut checks = 0;
+    let mut tries = 0;
+    let result = separation_step(&mut vec![Lower::new(0, 0, 960)], |x, y, _| {
+        tries += 1;
+        let to = WorldPosition::new(x, y).tile_floor();
+        tiles.allows(from, to, || {
+            checks += 1;
+            false
+        })
+    });
+    assert_eq!(result, Separation::Blocked);
+    assert_eq!((tries, checks), (192, 4));
+}
+
+#[test]
+fn a_wrapping_idle_window_visits_the_same_bodies_in_order_without_copying_the_cell() {
+    let tile = TileCoord::new(54, 72);
+    let mut idle = IdleSpacing::default();
+    for n in 0..103 {
+        idle.insert(EntityId(n), tile);
+    }
+    let mut ids = Vec::new();
+    assert!(!idle.visit_nearby(tile, 99, |id| ids.push(id)));
+    assert_eq!(
+        ids,
+        (99..103).chain(0..92).map(EntityId).collect::<Vec<_>>()
+    );
 }

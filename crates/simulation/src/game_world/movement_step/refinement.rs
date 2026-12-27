@@ -4,10 +4,13 @@ use aoe_core::{TileCoord, WorldPosition};
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, VecDeque};
 
+mod detour;
+pub(super) use detour::Detour;
+use detour::Join;
 mod work;
 
-const RADIUS: i32 = 8;
-const STEP: i32 = 256;
+pub(super) const RADIUS: i32 = 8;
+pub(super) const STEP: i32 = 256;
 
 fn grid(p: WorldPosition, step: i32) -> TileCoord {
     TileCoord::new(p.x.div_euclid(step), p.y.div_euclid(step))
@@ -44,23 +47,14 @@ fn trace_path(
 }
 
 impl GameWorld {
-    /// Rejoin at most four retained route tiles ahead. Flat ground has the
-    /// same implicit tile route. The continuation beyond the join stays intact.
-    pub(in crate::game_world) fn refine_unit_route(
-        &mut self,
+    /// Last free point on the retained route that is still in the local window.
+    fn retained_join(
+        &self,
         index: usize,
-        order: &mut MovementOrder,
-        boxed: &mut bool,
-    ) -> bool {
-        let from = self.units[index].state.position;
-        let start = from.tile_floor();
-        let stationary_only = self.has_work_task(self.units[index].state.id);
-        let mut goal = order.waypoint;
-        let mut pops = 0;
-        let bypass = order.waypoint != order.destination
-            && self.position_occupied(index, order.waypoint, stationary_only);
-        let short_join =
-            goal.tile_floor().x.abs_diff(start.x) > 1 || goal.tile_floor().y.abs_diff(start.y) > 1;
+        start: TileCoord,
+        stationary_only: bool,
+    ) -> Option<(WorldPosition, usize)> {
+        let mut last = None;
         for (n, &point) in self.units[index].route.iter().take(4).enumerate() {
             let tile = point.tile_floor();
             if tile.x.abs_diff(start.x) > 1 || tile.y.abs_diff(start.y) > 1 {
@@ -70,27 +64,32 @@ impl GameWorld {
                 && (!stationary_only
                     || !self.destination_point_reserved(point, self.units[index].state.id))
             {
-                goal = point;
-                pops = n + 1;
+                last = Some((point, n + 1));
             }
         }
-        if self.units[index].route.is_empty() && !self.has_route_navigation() {
-            for _ in 0..4 {
-                if goal.tile_floor() == order.target_tile {
-                    break;
-                }
-                let next =
-                    crate::game_path::next_waypoint(goal, order.target_tile, order.destination);
-                if next.tile_floor().x.abs_diff(start.x) > 1
-                    || next.tile_floor().y.abs_diff(start.y) > 1
-                {
-                    break;
-                }
-                goal = next;
-            }
-        }
+        last
+    }
+
+    /// Rejoin at most four retained route tiles ahead, leaving the rest intact.
+    pub(in crate::game_world) fn refine_unit_route(
+        &mut self,
+        index: usize,
+        order: &mut MovementOrder,
+        boxed: &mut bool,
+        plan: Option<&Detour>,
+    ) -> bool {
+        let from = self.units[index].state.position;
+        let Join {
+            goal,
+            pops,
+            short_join,
+            bypass,
+        } = self.rejoin_goal(index, order);
         let free_end = (short_join || bypass) && pops == 0;
-        let local = self.local_search(index, goal, free_end, STEP, boxed);
+        let local = plan
+            .filter(|_| !*boxed && !free_end)
+            .and_then(|proposal| self.use_detour(index, goal, proposal))
+            .or_else(|| self.local_search(index, goal, free_end, STEP, boxed));
         // A stationary job can seal a building lane without sealing the static
         // map. Try the same bounded node count on a wider lattice before giving
         // up; ordinary moving/idle traffic keeps its established refinement.
