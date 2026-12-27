@@ -96,3 +96,30 @@ test("the admin summary shows which level and AI plays each seat", async ({
     "Today's AI (default)",
   ]);
 });
+
+test("the admin log names both realms and dates conquests in game time", async ({ page }) => {
+  await page.route("**/admin/match", (route) =>
+    route.fulfill({
+      json: {
+        players: [seat(0, "ai", 0, 0), seat(1, "human", 0, 0)],
+        conquest_tick_hz: 20,
+        conquests: ["manager", "seat", "king", "kingdom"].map((kind, i) => ({
+          tick: 1200 + 20 * i, kind, id: 0, by: 1, x: 80, y: 120,
+        })),
+      },
+    }),
+  );
+  await page.goto("/admin.html");
+  await page.getByLabel("Admin token").fill("secret");
+  const load = page.getByRole("button", { name: "Load" });
+  await load.click();
+  const events = page.locator("#conquests li");
+  await expect(events).toHaveText([
+    "1:00 · Seat 1 killed Seat 0’s manager at (80, 120)",
+    "1:01 · Seat 1 captured Seat 0’s domain at (80, 120)",
+    "1:02 · Seat 1 killed Seat 0’s King at (80, 120)",
+    "1:03 · Seat 1 took Seat 0’s kingdom at (80, 120)",
+  ]);
+  await load.click();
+  await expect(events).toHaveCount(4);
+});
