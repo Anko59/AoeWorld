@@ -97,9 +97,9 @@ impl GameWorld {
         if seeking {
             // Reserve two checks for the expedition once every local offer failed.
             let mut local = CHECKS / 2;
-            match probe_stand(&trees, &mut local, |node| {
-                work.timber_checks += 1;
-                self.walking_resource_reachable(first, node.tile)
+            let mut asked = std::collections::BTreeSet::new();
+            match probe_stand(&trees, &mut local, |tree| {
+                self.timber_probe(first, tree, &mut asked, work)
             }) {
                 Stand::Resume(next) => {
                     s.home.resources.local_trees = trees.split_off(next);

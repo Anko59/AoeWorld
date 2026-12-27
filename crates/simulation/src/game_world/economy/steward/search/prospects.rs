@@ -49,8 +49,7 @@ impl GameWorld {
     /// stands amid others, behind a wall or across water. The town's list is
     /// short, and an unseen town sends its idle villagers to every entry.
     pub(super) fn steward_node_closed(&self, tile: TileCoord, s: &mut Snapshot) -> bool {
-        let at = TileRect::new(tile, TileCoord::new(tile.x + 1, tile.y + 1));
-        let mut beside = perimeter(at);
+        let mut beside = perimeter(TileRect::from_xywh(tile.x, tile.y, 1, 1));
         beside.retain(|&tile| self.tile_passable(tile));
         let kind = crate::UnitKind::Villager;
         let Some(bucket) = LandBucket::for_radius(kind.collision_radius()) else {
@@ -65,6 +64,19 @@ impl GameWorld {
                 && doors.iter().all(|&from| {
                     self.land_closed_noted(s.player, bucket, from, &beside, &mut s.no_way)
                 })
+    }
+
+    /// The pieces of ground a villager can work at `tile` from.
+    pub(super) fn grounds_beside(&self, tile: TileCoord) -> Vec<(u32, u16)> {
+        let bucket = LandBucket::for_radius(crate::UnitKind::Villager.collision_radius());
+        let mut grounds: Vec<_> = perimeter(TileRect::from_xywh(tile.x, tile.y, 1, 1))
+            .into_iter()
+            .filter(|&tile| self.tile_passable(tile))
+            .filter_map(|tile| self.land_ground(bucket?, tile))
+            .collect();
+        grounds.sort_unstable();
+        grounds.dedup();
+        grounds
     }
 
     /// The tiles beside the Town Center, one on each piece of ground.
