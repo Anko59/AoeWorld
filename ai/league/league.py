@@ -3,10 +3,9 @@
 import json
 import math
 import random
-import re
 
 from . import finals, games, pick, rating, store, style
-from .authors import briefs, mutators, practice
+from .authors import briefs, failure, mutators, practice
 
 RANKED = "ffa20"  # the games that make the ranking: all against all on large maps
 KNOWN = 200  # starts after which an AI is well known
@@ -45,8 +44,8 @@ class League:
         self.practice = [games.measured(g) for g in rows if practice.fair(g)]  # of programs nobody handed in (yet)
         self.arenas = games.maps()
         self.ratings, self.counts, self.seen, self.starts, self.ahead, self.spread = {}, {}, {}, {}, {}, None
-        self.styles, self.differ = {}, {}  # of every large game's starts, by AI; and whose play can be told apart
-        self.dirty = True
+        self.styles, self.differ, self.dirty = {}, {}, True  # of every large game's starts, by AI; and whose play can be told apart
+        self.family = lambda name: games.ancestors(self.cards, name)[0]
         self.refresh()
 
     # ----- results -------------------------------------------------------------------------
@@ -111,7 +110,7 @@ class League:
             return False
         self.dirty = False
         practice.sift(self)
-        ranked = [g for g in self.games if g["stage"] == RANKED]
+        ranked = [g for g in rating.counted(self.games) if g["stage"] == RANKED]
         self.starts = rating.starts(ranked)
         self.ahead = rating.versus(ranked)
         seen, counts, styles = {}, {}, {}
@@ -123,8 +122,9 @@ class League:
             if not card:
                 continue
             ranked = [(g, i) for g, i in rows if g["stage"] in pick.GAMES_PER_MAP]
-            wins = sum(g["places"][i] == 1 and g["ended"] == "won" for g, i in ranked)
-            counts[name] = {"games": len({g["id"] for g, _ in ranked}), "wins": wins}
+            alone = [(g, i) for g, i in ranked if name not in g.get("pacts", []) and not g.get("no_pacts")]
+            wins = sum(g["places"][i] == 1 and g["ended"] == "won" for g, i in alone)
+            counts[name] = {"games": len({g["id"] for g, _ in alone}), "wins": wins}
             self.seen[name] = len({g["id"] for g, _ in rows})
             styles[name] = [g["styles"][i] for g, i in rows if not g.get("from_minute")] or [rows[0][0]["styles"][rows[0][1]]]
             card["style"], card["style_games"] = {k: v for k, v in style.mean(styles[name]).items() if not k.startswith("fine_")}, self.seen[name]
@@ -195,7 +195,7 @@ class League:
 
     def weigh(self):
         """What the games say about the strength of every AI, all sizes together, and who may still be the best."""
-        ranked = [g for g in [*self.games, *practice.others(self)] if g["stage"] in pick.STAGES and "example" not in g["seats"]]
+        ranked = [g for g in rating.counted([*self.games, *practice.others(self)]) if g["stage"] in pick.STAGES and "example" not in g["seats"]]
         self.basis = pick.counted(getattr(self, "basis", dict.fromkeys(pick.SETTINGS, {})), ranked)
         had = {kind: row["with_the_biggest"] // (1 if kind == pick.BIGGEST else pick.KNOWN) for kind, row in self.basis.items()}
         if getattr(self, "learned_at", None) != had:  # after every biggest game, and every fourth that can be compared with them
@@ -261,7 +261,7 @@ class League:
         order = final["ais"] if final else None
         rows, chosen = [], None
         for series in self.open_series():
-            turns = range(len(series["order"]) if series["order"] else pick.GAMES_PER_MAP[series["stage"]])
+            turns = range(finals.turns(series) if series["order"] else pick.GAMES_PER_MAP[series["stage"]])
             over = {g["turn"] for g in self.games if g.get("series") == series["id"]} | set(series["broken"])
             taken = over | {spec["turn"] for spec in running if spec.get("series") == series["id"]}
             if len(over) < len(turns):
@@ -281,30 +281,30 @@ class League:
             arena = own[len(final["series"]) % len(own)] if own else pick.in_turn(among, maps.get(pool, 0))
             store.write(store.ROOT / "jobs.json", {**made, "series": number + 1, "maps": {**maps, pool: maps.get(pool, 0) + (not own)}})
             rows.append({"id": f"s{number:04}", "stage": stage, "arena": arena, "order": order, "seats": {}, "broken": [],
-                         "seed": random.Random(f"series-{number}").randrange(1, 10**6), "minutes": minutes})
+                         "seed": random.Random(f"series-{number}").randrange(1, 10**6), "minutes": minutes, **({"turns": final["turns"]} if final and "turns" in final else {})})
             chosen = (rows[-1], 0)
             if final:
                 store.write(store.ROOT / "final.json", {**final, "series": [*final["series"], rows[-1]["id"]]})
         series, turn = chosen
         count = games.realms(series)
         if final:
-            seats = [order[(seat + turn) % len(order)] for seat in range(count)]
+            seats = finals.seats(series, turn, count)
         else:
             chance = random.Random(f"{series['id']}-{turn}-{len(self.games)}")
-            names = pick.seats(self.estimate, self.living(), self.draws, chance, count, always=["reference"], pools=self.pools)
+            names = pick.seats(self.estimate, self.living(), self.draws, chance, count, ["reference"], self.pools, self.family)
             seats = pick.seated(names, [row for t, row in series["seats"].items() if t != str(turn)], chance)
         series["seats"][str(turn)] = seats
         store.write(store.ROOT / "series.json", rows)
         return {
             "id": f"{series['id']}-{turn:02}", "round": store.control()["round"], "stage": series["stage"], "purpose": "league",
             "arena": series["arena"], "seed": series["seed"], "series": series["id"], "turn": turn, "seats": seats, "minutes": series["minutes"],
-            "record": not series["arena"].get("save"), "final": bool(final),  # the story decides which one is filmed
+            "record": not series["arena"].get("save"), "final": bool(final), **({"pacts": final["pacts"]} if final and "pacts" in final else {}),  # the story decides which one is filmed
         }
 
     def setting(self, number, big):
         """(kind, its maps) of the next series: the kind of game that tells most about who is the best for its time."""
         chance = random.Random(f"setting-{number}")
-        self.gains = pick.gains(self.estimate, self.living(), self.draws, chance)
+        self.gains = pick.gains(self.estimate, self.living(), self.draws, chance, self.family)
         maps = {**self.arenas, **{f"{stage}-save": games.ends(stage) for stage in pick.GAMES_PER_MAP}}
         able = {kind for kind in self.gains if maps.get(pick.pool(kind)) and (big or kind.startswith(RANKED))}
         kind = pick.next_setting(self.gains, self.basis, able, chance, number)
@@ -409,7 +409,7 @@ class League:
         if not trial and made["count"] % 4 == 3:
             title, text = title + ", more thought", text.removesuffix(briefs.lighter(parents[0]) if parents else "") + briefs.HEAVY
         round_, name = settings["round"], model["name"]
-        slug = re.sub(r"[^a-z0-9]+", "_", title.lower()).strip("_")[:28].strip("_")
+        slug = store.slug(title)
         ident = f"r{round_}_{slug}" + "_again" * (name in made.get("second", [])) if trial else f"r{round_}_{made['count']:03}_{slug}"
         if trial:
             made.setdefault("trials", {})[name] = ident
@@ -417,7 +417,6 @@ class League:
             made["count"] += 1
             made.setdefault("by", {})[name] = made.get("by", {}).get(name, 0) + 1
             made.setdefault("parents", {}).setdefault(name, []).extend(p["id"] for p in parents)
-        store.write(store.ROOT / "jobs.json", made)
         job = {
             "id": ident, "kind": kind, "title": title, "brief": text,
             "family": parents[0]["family"] if parents and parents[0]["id"] != "reference" else title, "model": model,
@@ -425,6 +424,8 @@ class League:
             "plays": min(TRIAL_PLAYS, settings["plays"]) if trial else settings["plays"],
             "minutes": min(TRIAL_MINUTES, settings["minutes"]) if trial else settings["minutes"],
         }
+        failure.note(self, job, made, parents)
+        store.write(store.ROOT / "jobs.json", made)
         return job, [p for p in parents if p["id"] not in BUILT_IN]
 
     def allowance(self, model, spent, trial=False):

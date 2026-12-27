@@ -189,3 +189,43 @@ fn a_new_villager_at_a_finished_camp_waits_for_the_steward() {
     }
     panic!("never employed");
 }
+
+/// The gather point is on a farm with its farmer: the Steward alone employs
+/// the newcomer.
+#[test]
+fn a_new_villager_at_a_taken_farm_waits_for_the_steward() {
+    let (mut w, steward, workers, _) = wood_realm(1);
+    reserves(&mut w, 30_000, 0, 30_000, 30_000);
+    let town_center = w.steward_town_center(steward).unwrap();
+    let mill = w
+        .player_buildings_of(PlayerId(0), BuildingKind::Mill)
+        .next()
+        .unwrap()
+        .footprint
+        .min;
+    let [taken, free] = [0; 2].map(|_| place_near(&mut w, BuildingKind::Farm, mill));
+    w.issue_farm(PlayerId(0), workers[0], taken).unwrap();
+    w.issue_set_rally(
+        PlayerId(0),
+        town_center,
+        crate::RallyTarget::Building(taken),
+    )
+    .unwrap();
+    w.issue_train(PlayerId(0), town_center, UnitKind::Villager)
+        .unwrap();
+    for _ in 0..3_000 {
+        w.advance();
+        let new = w
+            .units()
+            .find(|u| u.kind == UnitKind::Villager && !workers.contains(&u.id));
+        let Some(new) = new.map(|u| u.id) else {
+            continue;
+        };
+        if w.steward_controller(new) == Some(steward) {
+            return;
+        }
+        let farm = w.gather_tile(new).and_then(|t| w.building_at_tile(t));
+        assert_eq!(farm, None, "a second order, {free:?} is free");
+    }
+    panic!("never employed");
+}

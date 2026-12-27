@@ -13,6 +13,7 @@ pub(super) fn options(games: u32, seats: usize) -> Options {
         cut: None,
         candidates: None,
         programs: None,
+        no_pacts: false,
         civilisations: None,
         answer_seconds: 5.0,
         corpus: None,

@@ -29,6 +29,9 @@ impl AppState {
         {
             return Err(error("invalid content hash"));
         }
+        if let Some(packages) = &config.map_package_directory {
+            crate::gameplay_match::history::settle(packages);
+        }
         let state = Self::new(config, build).map_err(|reason| error(&reason.to_string()))?;
         if let Some(hash) = &config.open_map_package {
             let package = state

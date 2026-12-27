@@ -90,13 +90,15 @@ From a snapshot (#1109 step 12d): replaying the 1,200 ticks of lead-in under Val
 took 35 minutes a side on the late stage, so the first one-worker native play writes the
 world at the window's first tick (`--snapshot-out`) and the counted play restores it
 (`--snapshot-in`, `HeadlessMatch::from_snapshot`), lets the AIs think again for
-`counted::RESETTLE` ticks (200), then counts the slice. That is a different number from the
-replayed window's; a window with no snapshot is still counted by replay.
+`counted::RESETTLE` ticks (200), then counts the slice (every eleventh of 210 ticks).
+That is a different number from the replayed window's; a window with no snapshot is
+still counted by replay.
 
 - **On a pull request**, by one line of its description, for instance
   `game-score-count: middle late` (any of `early`, `middle`, `late`). Its own
   prefix: a `game-score:` line explains a move. Those stage jobs build the
-  branch and the merge base with line tables and count both. The job of
+  branch and the merge base with line tables and count both; the job's log
+  then names the functions of both sides, the largest difference first. The job of
   the early and middle stages has a 240-minute deadline, that of the late
   stage 300, as its counted play alone may take two hours; the comment comes
   when the slowest ends.
