@@ -4,6 +4,9 @@ mod validate;
 
 use aoe_sdk::{Formation, UnitKind};
 
+/// Default peace length of the diplomacy panel, in game seconds.
+pub const PEACE_SECONDS: u32 = 10 * 60;
+
 /// Preferred share of villagers per resource: food, wood, gold, stone.
 pub type Shares = [f64; 4];
 

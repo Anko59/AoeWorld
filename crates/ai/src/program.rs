@@ -79,7 +79,8 @@ fn waiting(view: &DiplomacyView) -> bool {
         })
         .collect();
     let offered = |seat: &aoe_sdk::DiplomacySeat| seat.offer == AllianceOffer::Received;
-    view.seats.iter().any(offered)
+    view.offers.iter().any(|offer| offer.to == view.viewer)
+        || view.seats.iter().any(offered)
         || view.log.iter().any(|entry| {
             entry.to == view.viewer && entry.message.replyable() && !replied.contains(&entry.id)
         })

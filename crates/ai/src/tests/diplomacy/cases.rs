@@ -1,3 +1,6 @@
+#[path = "deals.rs"]
+mod deals;
+
 use crate::tests::{
     fake::{FakeWorld, base},
     play::play_fresh,
@@ -466,6 +469,7 @@ fn the_fallen_realm_gives_no_orders_even_if_a_last_decision_still_sees_its_villa
             name: None,
             stance: DiplomaticStance::Enemy,
             offer: AllianceOffer::Received,
+            truce_seconds: 0,
         }],
         ..Default::default()
     });

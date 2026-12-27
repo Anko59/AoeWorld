@@ -1,3 +1,4 @@
+mod deals;
 mod outreach;
 
 use aoe_sdk::{
@@ -11,6 +12,7 @@ use crate::{
 };
 
 pub(super) fn step(ctx: &mut Context<'_>) {
+    deals::step(ctx);
     if let Some(view) = ctx.world.diplomacy() {
         for offer in view
             .seats
