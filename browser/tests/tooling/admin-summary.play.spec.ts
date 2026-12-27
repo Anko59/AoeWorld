@@ -97,14 +97,21 @@ test("the admin summary shows which level and AI plays each seat", async ({
   ]);
 });
 
-test("the admin log names both realms and dates conquests in game time", async ({ page }) => {
+test("the admin log names both realms and dates conquests in game time", async ({
+  page,
+}) => {
   await page.route("**/admin/match", (route) =>
     route.fulfill({
       json: {
         players: [seat(0, "ai", 0, 0), seat(1, "human", 0, 0)],
         conquest_tick_hz: 20,
         conquests: ["manager", "seat", "king", "kingdom"].map((kind, i) => ({
-          tick: 1200 + 20 * i, kind, id: 0, by: 1, x: 80, y: 120,
+          tick: 1200 + 20 * i,
+          kind,
+          id: 0,
+          by: 1,
+          x: 80,
+          y: 120,
         })),
       },
     }),

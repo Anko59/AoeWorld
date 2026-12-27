@@ -170,7 +170,9 @@ test("Lyon answers through the diplomacy log and loses its kingdom when its capi
   await expect(log).toContainText("You captured Lyon’s seat and domain.");
   await expect
     .poll(async () => {
-      const captured = (await actors(page)).find((actor) => actor.id === town.id);
+      const captured = (await actors(page)).find(
+        (actor) => actor.id === town.id,
+      );
       return captured?.owned && captured.hp === Math.floor(captured.maxHp / 4);
     })
     .toBe(true);

@@ -58,7 +58,9 @@ test("the King leaves only by name and can choose his capital again", async ({
     (await actors(page)).find((actor) => actor.kind === "King" && actor.owned);
   await expect.poll(outside).toBeDefined();
   const king = await outside();
-  const home = (await actors(page)).find((actor) => actor.kind === "TownCenter");
+  const home = (await actors(page)).find(
+    (actor) => actor.kind === "TownCenter",
+  );
   if (!king || !home) throw new Error("Missing King or capital");
   await page.mouse.click(king.x, king.y);
   await expect(page.locator("#selection-name")).toHaveText("King");
