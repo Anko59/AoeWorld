@@ -52,7 +52,7 @@ def database(game):
 def made(game):
     folder = store.EVENTS / "databases"
     source = log(game)
-    path = folder / f"{game}-{source.stat().st_mtime_ns}.db"  # a job's checks all have one name
+    path = folder / f"realms-{game}-{source.stat().st_mtime_ns}.db"  # a job's checks all have one name
     if path.exists():
         path.touch()
         return path
@@ -78,10 +78,13 @@ def made(game):
                 rows.clear()
     for name, rows in waiting.items():
         base.executemany(marks[name], rows)
-    base.execute("CREATE TABLE realm_of (player INTEGER, ai TEXT, place INTEGER, fitness REAL)")
+    base.execute("CREATE TABLE realm_of (player INTEGER, ai TEXT, place INTEGER, fitness REAL, civilisation TEXT, water INTEGER)")
     line = games.stored(game)
     seats = zip([seat["player"] for seat in line["programs"]["seats"]], line["spec"]["seats"], games.places(line), games.fitness(line))
-    base.executemany("INSERT INTO realm_of VALUES (?, ?, ?, ?)", seats)
+    civs = line["programs"].get("civilisations") or []
+    water = line["spec"].get("arena", {}).get("water", False)
+    base.executemany("INSERT INTO realm_of VALUES (?, ?, ?, ?, ?, ?)",
+                     ((*row, civs[i] if i < len(civs) else None, water) for i, row in enumerate(seats)))
     base.executescript(MADE)
     fights(base)
     base.commit()

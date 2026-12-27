@@ -75,14 +75,11 @@ def test_a_lighter_copy_that_is_as_strong_ends_the_heavier_original():
     assert style.keep(pool, {"old": (0.2, 0.05), "new": (0.1, 0.2)}, 5)[0] == {"old", "new"}, "hardly known yet, it ends nothing"
 
 
-def test_the_brief_for_an_ai_that_is_not_light_asks_for_less_thinking():
-    assert briefs.lighter(card("a", weight="light", cost={"thread_of_199": 0.2})) == ""
-    assert "31% of a processor thread" in briefs.lighter(card("a", weight="middle", cost={"thread_of_199": 0.31}))
-
-
-def test_every_fourth_job_asks_for_a_heavy_ai_and_says_its_budget(root):  # noqa: F811
+def test_all_jobs_have_the_same_brief_and_the_same_thinking_classes(root):  # noqa: F811
+    assert "0.6 ms" in briefs.GUIDE and "1.2 ms" in briefs.GUIDE
+    assert "25 ms" in briefs.GUIDE and "more thought" not in briefs.GUIDE
     judge, model = league.League(), {"name": "m", "cli": "claude", "family": "m", "jobs": 1, "on": True}
     judge.cards.update({name: card(name, weight="heavy", cost={"thread_of_199": 2.0}) for name in "abc"})
     briefs_ = [judge.next_job([model], [model])[0]["brief"] for _ in range(8)]
-    assert ["12 ms" in text for text in briefs_] == [False, False, False, True] * 2
-    assert not any("12 ms" in text and "same play for less" in text for text in briefs_), "never both wishes at once"
+    assert len(set(briefs_)) == 1
+    assert "12 ms" not in briefs_[0] and "same play for less" not in briefs_[0]

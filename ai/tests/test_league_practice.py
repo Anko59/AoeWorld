@@ -118,10 +118,10 @@ def test_a_practice_game_that_just_ended_spares_the_trial(judge):
     assert judge.next_trial([]) is None and judge.cards["new"]["state"] == "active"
 
 
-def test_only_three_games_against_rivals_of_its_choice(judge):
+def test_only_large_games_have_a_separate_limit(judge):
     assert practice.refused(judge, author(named=2), "ffa8", ["a"]) is None
     assert "named" not in str(practice.refused(judge, author(named=3), "ffa8", []))
-    assert "your choice" in practice.refused(judge, author(named=3), "ffa8", ["a"])
+    assert practice.refused(judge, author(named=11), "ffa8", ["a"]) is None
     assert "No such opponent" in practice.refused(judge, author(), "ffa8", ["nobody"])
     assert "large games" in practice.refused(judge, author(large=3), "ffa20", [])
 
@@ -192,3 +192,36 @@ def test_a_start_tells_the_ratings_also_when_no_game_is_new(judge):
     store.write(store.RESULTS / "ratings.json", {})
     dashboard.Report().update(judge)
     assert {row["id"] for row in store.read(store.RESULTS / "ratings.json")["rows"]} == {"a", "reference"}
+
+
+def test_custom_roster_is_unranked_and_cannot_override_a_save(judge, monkeypatch, tmp_path):
+    import json
+    from league.authors import study
+
+    monkeypatch.setattr(games, "CIVILISATIONS", tmp_path / "trees.json")
+    store.write(games.CIVILISATIONS, {"civilisations": [
+        {"id": 8, "name": "A", "era": "base"}, {"id": 3, "name": "B", "era": "base"},
+    ]})
+    request = {"stage": "duel", "seats": ["reference", "self"], "civilisations": ["A", "B"],
+               "map": "Po Valley", "seed": 77, "minutes": 5, "pacts": False}
+    stage, size, options = study.prepare(judge, author(), json.dumps(request))
+    spec = practice.spec(judge, author(), stage, [], study=(size, options))
+    assert spec["seats"] == ["reference", "new"] and spec["seat_civilisations"] == [8, 3]
+    assert spec["seed"] == 77 and spec["minutes"] == 5 and not spec["pacts"] and "counts" not in spec
+    for changes in ({"save": "s.end"}, {"seats": ["self", "self"]}, {"civilisations": ["missing", "B"]},
+                    {"map": "../file"}, {"minutes": -1}, {"counts": True}, {"stage": "ffa50"}):
+        with pytest.raises(ValueError):
+            study.prepare(judge, author(), json.dumps(request | changes))
+
+
+def test_split_counts_games_once_and_matches_parents(judge):
+    from league.authors import results
+
+    judge.cards["a"]["parents"] = ["b"]
+    judge.games = [game(["a", "a"], [1, 2], series="s1", civilisations=["A", "B"], nearest=[1, 0]),
+                   game(["b", "c"], [2, 1], series="s1")]
+    table = results.split(judge, "a")
+    assert "map | Po Valley | 1 | 0.5000" in table
+    assert "civilisation | A | 1 | 1.0000" in table
+    assert "nearest AI | a | 1" in table
+    assert "Equal starts vs b:" in table and "'starts': 1" in table

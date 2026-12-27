@@ -38,7 +38,7 @@ def test_a_job_put_off_obeys_the_limit_of_today(root):  # noqa: F811
     judge.postpone(job("m1", before))
     now = {**before, "cap_usd": 1}
     again = judge.next_job([now], [now])[0]
-    assert again["id"] == "m1" and judge.allowance(again["model"], {"Paid": 0.5}) <= 0.5
+    assert again["kind"] == "open" and not again["parents"] and again["brief"] != "m1" and judge.allowance(again["model"], {"Paid": 0.5}) <= 0.5
 
 
 def failed(root_, **more):
@@ -90,11 +90,11 @@ def test_the_league_gives_all_up_when_somebody_needs_the_memory(root, monkeypatc
         assert len(halted) == count, "given up once, it stays so until the memory is not needed any more"
 
 
-def test_a_trial_starts_from_todays_ai_and_one_that_does_not_compile_gets_a_second(root):  # noqa: F811
+def test_a_trial_gets_no_parent_and_one_that_does_not_compile_gets_a_second(root):  # noqa: F811
     judge, new = league.League(), entry("New", trial=True)
     judge.cards["strong"] = card("strong")
     first = judge.next_job([new], [new])[0]
-    assert first["parents"] == ["reference"]
+    assert first["parents"] == []
     for state, told in (("failed", "due"), ("failed", "failed")):
         judge.cards[first["id"]] = card(first["id"], state=state)
         assert judge.trial(new, store.read(root / "jobs.json")) == told
