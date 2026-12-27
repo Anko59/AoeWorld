@@ -7,6 +7,7 @@ use aoe_protocol::{
 use wasm_bindgen::prelude::*;
 
 mod chat;
+pub(crate) mod deals;
 pub(in super::super) use chat::install as install_chat;
 
 pub(super) const ALLIED_VICTORY_ACTION: u32 = 28;
@@ -29,6 +30,7 @@ extern "C" {
 #[derive(Default)]
 pub(super) struct Diplomacy {
     pub(super) crown: Option<aoe_core::CrownState>,
+    deals: String,
     relations: Vec<(PlayerId, DiplomaticStance)>,
     market: Option<EntityId>,
     /// Allied Markets and Docks by position, the only way to name them.
@@ -83,6 +85,7 @@ pub(crate) fn map_colour(client: &Client, player: PlayerId, owner: PlayerId) -> 
 }
 
 pub(crate) fn sync(client: &mut Client, view: DiplomacyView) {
+    deals::sync(client, &view);
     let can_signal = !view.defeated && !view.seats.is_empty();
     client.village.diplomacy.crown = view.crown;
     client.village.diplomacy.market = view.tribute_market;

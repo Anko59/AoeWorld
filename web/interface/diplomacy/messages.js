@@ -78,7 +78,16 @@ export function diplomacyMessages(order, amount, resource, resources, panel) {
 
   function text(entry, requestsById) {
     const [,, from, to, kind, detail, extra] = entry;
-    if (kind === 6) return `${name(from)} surrendered to ${to === viewer ? 'you' : name(to)}.`;
+    const other = to === viewer ? 'you' : name(to);
+    if (kind === 6) {
+      return [`${name(from)}: a town fell to ${other}.`, `${name(from)}: a manager was killed by ${other}.`,
+        `${name(from)}: the King was killed by ${other}.`, `${name(from)}: the kingdom was taken by ${other}.`][detail];
+    }
+    if (kind === 16) {
+      const what = ['offers a deal to', 'makes a counter-offer to', 'and its deal is accepted:', 'refuses the deal of',
+        'withdraws the offer to', 'lets the offer lapse to', 'can no longer keep the deal with'][extra];
+      return `${name(from)} ${what} ${other}.`;
+    }
     let body = requestText(entry);
     if (kind === 4 || kind === 5) {
       body = kind === 4 ? 'Accepted' : 'Declined';

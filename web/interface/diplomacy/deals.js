@@ -105,10 +105,12 @@ export function initDeals(panel, send) {
     give.list(give.seats);
     want.list(want.seats);
   };
+  // One list of towns comes per server step: the other realm's is asked after yours.
+  let next = null;
   const ask = () => {
     if (partner.value === '') return;
+    next = Number(partner.value);
     send(viewer, 'Seats');
-    send(Number(partner.value), 'Seats');
   };
   partner.addEventListener('change', () => {
     want.set(emptyClauses());
@@ -161,7 +163,9 @@ export function initDeals(panel, send) {
     const text = mine
       ? `To ${other}: you give ${gives}, you get ${wants}${length}${pact}.`
       : `${other} offers: you get ${gives}, you give ${wants}${length}${pact}.`;
-    const line = element('li', `${text} (${clock(offer.seconds_left)} left)`);
+    const line = element('li', text);
+    const time = element('small', ` (${clock(offer.seconds_left)} left)`);
+    line.append(time);
     if (mine) {
       line.append(button('Withdraw', () => send(offer.to, { Withdraw: { offer: offer.id } })));
     } else {
@@ -171,9 +175,33 @@ export function initDeals(panel, send) {
         button('Counter', () => counter(offer)),
       );
     }
-    return line;
+    return { line, time };
   };
-  const listOffers = () => open.replaceChildren(...offers.map(offerRow));
+  // Rows stay while their text does, so a button is not replaced under the pointer.
+  const rows = new Map();
+  const listOffers = () => {
+    const shown = offers.map(offer => {
+      const made = offerRow(offer);
+      const old = rows.get(offer.id);
+      if (old && old.line.firstChild.textContent === made.line.firstChild.textContent) {
+        old.time.textContent = made.time.textContent;
+        return old.line;
+      }
+      rows.set(offer.id, made);
+      return made.line;
+    });
+    for (const id of rows.keys()) if (!offers.some(offer => offer.id === id)) rows.delete(id);
+    const same = shown.length === open.children.length && shown.every((line, i) => line === open.children[i]);
+    if (!same) open.replaceChildren(...shown);
+  };
+
+  const truces = element('p', undefined, { id: 'deal-truces' });
+  open.before(truces);
+  const listTruces = list => {
+    truces.textContent = list.map(([player, seconds]) => `Truce with ${players.get(player)?.name ?? 'a realm'}: ${clock(seconds)}`).join(' · ');
+    truces.hidden = !list.length;
+  };
+  listTruces([]);
 
   return {
     opened: ask,
@@ -196,10 +224,15 @@ export function initDeals(panel, send) {
     // What the server says: open offers and, when asked, a realm's towns.
     update(view) {
       offers = view.offers ?? [];
+      listTruces(view.truces ?? []);
       if (view.seats_listed) {
         const { player, seats: listed } = view.seats_listed;
         seats.set(player, listed);
         listSides();
+        if (player === viewer && next !== null) {
+          send(next, 'Seats');
+          next = null;
+        }
       }
       listOffers();
     },
