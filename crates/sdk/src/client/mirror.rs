@@ -22,10 +22,20 @@ pub struct Mirror {
     policy: ViewPolicy,
     view: TileRect,
     view_tick: u64,
+    requested: Requests,
+}
+
+/// All terrain through this key is loaded or in flight. New keys or
+/// failed transfers can precede the cursor and require a fresh scan.
+#[derive(Clone, Copy)]
+enum Requests {
+    Start,
+    Through(u64, (i32, i32)),
+    Complete(u64),
 }
 
 impl Mirror {
-    /// A mirror joined at subscription 1; `None` unless `welcome` is a `Welcome`.
+    /// Join at subscription 1. Reject non-welcome messages and unsupported world dimensions.
     pub fn new(welcome: &GameplayServerMessage) -> Option<Mirror> {
         let mut world = World::from_welcome(welcome)?;
         world.subscription = 1;
@@ -35,6 +45,7 @@ impl Mirror {
             policy: ViewPolicy::default(),
             view,
             view_tick: 0,
+            requested: Requests::Start,
         })
     }
 
@@ -109,12 +120,23 @@ impl Mirror {
         let Some(hash) = world.map_hash else {
             return Vec::new();
         };
-        let chunks = world.fog.known_chunks();
-        Arc::make_mut(&mut world.catalog)
-            .take_wanted(&chunks, limit)
-            .into_iter()
-            .map(|chunk| (hash, chunk))
-            .collect()
+        let revision = world.fog.terrain_revision();
+        if limit == 0 {
+            return Vec::new();
+        }
+        let after = match self.requested {
+            Requests::Complete(held) if held == revision => return Vec::new(),
+            Requests::Through(held, key) if held == revision => Some(key),
+            _ => None,
+        };
+        let chunks = world.fog.known_chunks(after);
+        let fresh = Arc::make_mut(&mut world.catalog).take_wanted(chunks, limit);
+        self.requested = if fresh.len() == limit {
+            Requests::Through(revision, fresh[limit - 1])
+        } else {
+            Requests::Complete(revision)
+        };
+        fresh.into_iter().map(|chunk| (hash, chunk)).collect()
     }
 
     /// A fetched chunk; a failed fetch lets it be requested again.
@@ -139,6 +161,7 @@ impl Mirror {
 
     fn finish_chunk(&mut self, chunk: (i32, i32), loaded: bool) {
         if !loaded {
+            self.requested = Requests::Start;
             Arc::make_mut(&mut self.world.catalog).forget(chunk);
         }
         self.world.fog_dirty = true;
@@ -206,8 +229,7 @@ pub(crate) fn desired_region(world: &World, policy: ViewPolicy) -> Option<TileRe
                 }
                 let tile = u.position.tile_floor();
                 cover(tile);
-                let unit = world.wrap_unit(*u);
-                if unit.is_military() && unit.alive() {
+                if crate::Unit::military_kind(u.kind) && crate::Unit::living(u) {
                     x += i64::from(tile.x);
                     y += i64::from(tile.y);
                     count += 1;

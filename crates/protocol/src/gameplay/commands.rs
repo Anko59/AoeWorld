@@ -255,7 +255,8 @@ pub enum ClientMessage {
         lots: u32,
     },
     /// Send a Trade Cart (or Cog) to shuttle between the named own, completed
-    /// Market (or Dock) and the farthest other one; manual orders end the run.
+    /// Market (or Dock) and the farthest one of an ally, never another own one;
+    /// manual orders end the run.
     TradeOrder {
         sequence: u64,
         entity_id: EntityId,

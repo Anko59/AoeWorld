@@ -41,7 +41,8 @@ async fn sdk_queues_training_and_research_and_cancels_by_entry_id() {
             .is_some_and(|site| site.state.production_queue.len() == 3)
     })
     .await;
-    let center = world.town_center().unwrap();
+    let queued = world;
+    let center = queued.town_center().unwrap();
     let queue = center.state.production_queue;
     assert_eq!(queue[0].kind, ProductionKind::Unit(UnitKind::Villager));
     assert_eq!(queue[1].kind, ProductionKind::Technology(Tech::Loom));
@@ -60,4 +61,14 @@ async fn sdk_queues_training_and_research_and_cancels_by_entry_id() {
     let center = world.town_center().unwrap();
     assert!(center.state.queued_technologies().next().is_none());
     assert_eq!(world.economy().unwrap().stockpile().gold, gold);
+    // A guest may keep the decision that prompted the cancellation.
+    assert_eq!(
+        queued.building(building).unwrap().state.production_queue,
+        queue
+    );
+    assert_eq!(world.building(building).unwrap(), center);
+    assert_eq!(
+        world.own_buildings(None).size_hint().0,
+        world.my_buildings(None).len()
+    );
 }
