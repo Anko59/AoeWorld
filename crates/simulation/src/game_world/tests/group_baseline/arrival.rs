@@ -90,7 +90,7 @@ fn a_sealed_member_does_not_hold_back_the_others_who_fight_on_arrival() {
     );
     assert!(w.body_position_clear(sealed_unit.kind, sealed_unit.position));
     // One sealed member no longer holds the whole anchor at 7/8 pace.
-    assert_eq!(stuck_arrival, Some(1585));
+    assert_eq!(stuck_arrival, Some(1606));
     assert_eq!(
         stuck_arrival,
         anchor_arrival.map(|tick| tick
@@ -103,14 +103,14 @@ fn a_sealed_member_does_not_hold_back_the_others_who_fight_on_arrival() {
             .iter()
             .all(|&id| tiles_between(w.unit(id).unwrap().position, to) <= 8)
     );
-    // Proportional cohesion settles the healthy tail by tick 1362; mates who
-    // join the fight one of them sees walk to the enemy first. An idle mate
-    // looks once a second (#1026), and the block re-forms early (#2317): 1422.
-    assert_eq!((first, last), (Some(1345), Some(1422)));
+    // Mates who join the fight one of them sees walk to the enemy first. An
+    // idle mate looks once a second (#1026). In dense ranks the healthy tail
+    // settles at tick 1428.
+    assert_eq!((first, last), (Some(1367), Some(1428)));
     // PR 10 permits legal blows on approach before the healthy tail settles.
     assert_eq!(
         (first_hit, healthy_arrivals.len(), foe_hp),
-        (Some(1375), 30, 0)
+        (Some(1403), 30, 0)
     );
     assert!(first_hit < last && first_hit < stuck_arrival);
 }

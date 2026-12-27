@@ -183,10 +183,11 @@ fn attack_move_front_engages_alone_while_the_rest_march_on() {
     // reach, up to 8.40 tiles from their target, 6,871 member-ticks in all
     // (373 crowded waits). The group itself kept 94 % of militia speed.
     // Blows only ever landed within reach (0.96 tiles at most).
-    assert_eq!(front.first_engage, Some(81));
+    assert_eq!(front.first_engage, Some(109));
     assert!(front.max_engage_distance <= 400, "{front:?}");
-    // A front with room to engage has 19 fighters at five seconds.
-    assert_eq!((front.at_2s, front.at_5s), ((10, 14, 14, 0), (19, 5, 5, 0)));
+    // The block meets the enemy in dense ranks, later and more of it at once:
+    // all 24 fight at five seconds.
+    assert_eq!((front.at_2s, front.at_5s), ((18, 6, 6, 0), (24, 0, 0, 0)));
     // PR 10 approach strikes use the full one-tile reach without false poses.
     assert_eq!(
         (front.pose_out_of_reach_ticks, front.max_pose_distance),
@@ -194,7 +195,7 @@ fn attack_move_front_engages_alone_while_the_rest_march_on() {
     );
     assert!(front.max_hit_distance <= 100, "{front:?}");
     assert!(front.group_pace * 100 >= front.speed * 90, "{front:?}");
-    assert_eq!((front.cleared, front.engaged_total), (Some(312), 24));
+    assert_eq!((front.cleared, front.engaged_total), (Some(359), 24));
     // Every one of the 24 survives and stands at its slot.
     assert!(ids.iter().all(|&id| {
         w.unit(id).is_some_and(|u| u.hp > 0 && !u.moving)

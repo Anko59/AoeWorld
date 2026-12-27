@@ -430,13 +430,10 @@ impl GameWorld {
                 in_reach_since: None,
             },
         );
+        let task = self.task_towards(index, target);
         let state = &mut self.units[index].state;
         state.attack_target = Some(target);
-        state.task = if state.planning {
-            UnitTask::Moving
-        } else {
-            UnitTask::Attacking
-        };
+        state.task = task;
         if self.units[index].order.is_some() {
             self.index_destination(id);
         }

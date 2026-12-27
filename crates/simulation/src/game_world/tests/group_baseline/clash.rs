@@ -97,16 +97,16 @@ fn attack_move_kills_ten_enemies_then_resumes_to_the_slots() {
             ("slot_within_2_tiles", within_2 as i64),
         ],
     );
-    // The army looks as one, so 37 soldiers deal a blow. The last enemy falls
-    // at tick 1175, one soldier falls too, and the others reach their slots.
-    assert_eq!((cleared, foes_alive), (Some(1175), 0));
-    assert_eq!((survivors, own_idle, still_moving), (59, 59, 0));
-    assert_eq!((at_destination, strikers.len()), (59, 37));
+    // The army looks as one, so 38 soldiers deal a blow. The last enemy falls
+    // at tick 1140, no soldier falls, and all reach their slots.
+    assert_eq!((cleared, foes_alive), (Some(1140), 0));
+    assert_eq!((survivors, own_idle, still_moving), (60, 60, 0));
+    assert_eq!((at_destination, strikers.len()), (60, 38));
     assert!(
         within_1 * 100 >= survivors * 95,
         "{within_1} of {survivors}"
     );
-    assert_eq!((within_1, within_2), (59, 59));
+    assert_eq!((within_1, within_2), (60, 60));
 }
 
 /// The same fight with a person far away: both armies are unseen AI soldiers,
@@ -154,13 +154,12 @@ fn unseen_attack_move_fight_ends_on_the_own_slots_with_no_second_march() {
 #[test]
 fn forty_against_forty_melee_strike_count() {
     let (hits, alive) = melee_clash(10);
-    // The first blow still lands at tick 129. Without the melee target cap,
-    // 44 strike in the first five seconds and all 80 eventually strike. One
+    // Dense ranks meet at tick 139. Without the melee target cap, 50 strike
+    // in the first five seconds and all 80 eventually strike. One
     // shape of the fight says little: over 96 of them as many strike as when
-    // each group looked after the last (5,962 against 5,893). A soldier held
-    // up for long takes another enemy, which leaves 14 alive instead of 15.
-    assert_eq!(hits, (Some(129), 44, 80));
-    assert_eq!(alive, (0, 14));
+    // each group looked after the last (5,962 against 5,893).
+    assert_eq!(hits, (Some(139), 50, 80));
+    assert_eq!(alive, (0, 12));
 }
 
 fn melee_clash(columns: usize) -> ((Option<u32>, usize, usize), (usize, usize)) {
