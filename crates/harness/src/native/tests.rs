@@ -467,6 +467,6 @@ fn builds_including_the_harness_use_its_compiler_jobs() {
         .find(|line| line.contains("llvm-cov nextest --locked --profile coverage"))
         .unwrap();
     assert!(coverage_build.contains("$(RESOURCE_CAP) -e CARGO_BUILD_JOBS=1 "));
-    // `aoe-ai-runtime-bench` builds its guest for wasm32, which has no profiler library.
+    // A test that builds for wasm32 cannot link the profiler library.
     assert!(coverage_build.contains(" --coverage-host-only "));
 }
