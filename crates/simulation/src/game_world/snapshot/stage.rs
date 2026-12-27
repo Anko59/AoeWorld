@@ -53,7 +53,8 @@ pub struct StageUnit {
 pub struct StageApplied {
     /// Trees, bushes and mines laid as the list left them.
     pub resources_placed: usize,
-    /// Those of a list of another map, or for a world that is not empty.
+    /// Those of a list of another map, or for a world that is not empty. A match
+    /// from such a list does not start (`HeadlessMatch::from_stage`).
     pub resources_skipped: usize,
     pub buildings_placed: usize,
     pub buildings_skipped: usize,

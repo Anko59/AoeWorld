@@ -120,7 +120,10 @@ impl GameWorld {
                     && !self.economy.garrison_orders.contains_key(&unit.id)
                 {
                     census.idle_villagers += 1;
-                    idle.entry(unit.player).or_default().push(tile);
+                    // On a ship a villager keeps the place he boarded from.
+                    if !self.embarked(unit.id) {
+                        idle.entry(unit.player).or_default().push(tile);
+                    }
                 }
             } else if self.base_unit_stats(unit.player, unit.kind).attack > 0 {
                 census.fighters += 1;

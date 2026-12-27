@@ -14,8 +14,18 @@ mod tests;
 const OPEN_REACH: i32 = 256;
 /// So many joined tiles are open ground too: an island, or a small map.
 const OPEN_TILES: usize = 8_192;
-/// A diagonal step needs a free corner, so the four sides decide.
-const SIDES: [(i32, i32); 4] = [(1, 0), (0, 1), (-1, 0), (0, -1)];
+/// A diagonal step needs a free corner, so the four sides decide. Only a
+/// bridge joins two tiles by their corners alone.
+const STEPS: [(i32, i32); 8] = [
+    (1, 0),
+    (0, 1),
+    (-1, 0),
+    (0, -1),
+    (1, 1),
+    (-1, 1),
+    (-1, -1),
+    (1, -1),
+];
 
 /// The grounds seen so far: the one of each tile, and whether it is open.
 #[derive(Default)]
@@ -50,7 +60,7 @@ impl GameWorld {
                 return true;
             }
             let from = TileCoord::new(x, y);
-            for (dx, dy) in SIDES {
+            for (dx, dy) in STEPS {
                 let to = TileCoord::new(x + dx, y + dy);
                 if grounds.of.get(&to) == Some(&own) || !self.leads_on(player, from, to) {
                     continue;
@@ -72,15 +82,23 @@ impl GameWorld {
     /// gate that opens for them shuts nobody in. Asks the ground itself and
     /// fills none of the caches the game plays with.
     fn leads_on(&self, player: PlayerId, from: TileCoord, to: TileCoord) -> bool {
+        let corner = from.x != to.x && from.y != to.y;
         let Terrain::Map { generator, overlay } = &self.terrain else {
-            return self.terrain.passable(to, self.config) && self.route_tile_admitted(player, to);
+            return !corner
+                && self.terrain.passable(to, self.config)
+                && self.route_tile_admitted(player, to);
         };
+        let bridge = overlay.bridge_edge(from, to);
+        if bridge == Some(false) || (corner && bridge.is_none()) {
+            return false;
+        }
         self.gate_tile_admitted(player, to)
             && generator
                 .route_walkable(overlay, to, &|| false)
                 .unwrap_or(false)
-            && generator
-                .route_edge_clear(from, to, &|| false)
-                .unwrap_or(false)
+            && (bridge == Some(true)
+                || generator
+                    .route_edge_clear(from, to, &|| false)
+                    .unwrap_or(false))
     }
 }
