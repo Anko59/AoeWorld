@@ -13,6 +13,7 @@ mod build_site_scale;
 mod dock;
 #[path = "land.rs"]
 mod land;
+mod observed;
 mod pockets;
 mod seen;
 #[path = "steward.rs"]

@@ -16,6 +16,7 @@ use std::{
 
 mod bridges;
 mod land;
+mod units;
 
 /// Bound on remembered dying units (an event dedup set, not game state).
 const MAX_DYING_MEMORY: usize = 8_192;
@@ -38,7 +39,7 @@ pub struct World {
     pub(crate) subscription: u64,
     /// The newest subscription asked for.
     pub(crate) asked: u64,
-    pub(crate) units: BTreeMap<EntityId, GameplayUnitState>,
+    pub(crate) units: units::Units,
     pub(crate) buildings: BTreeMap<EntityId, GameplayBuildingState>,
     pub(crate) bridges: aoe_map::ResourceOverlay,
     land_index: land::SharedLand,
@@ -92,7 +93,7 @@ impl World {
             civilisation: None,
             subscription: 0,
             asked: 0,
-            units: BTreeMap::new(),
+            units: units::Units::default(),
             buildings: BTreeMap::new(),
             bridges: Default::default(),
             land_index: Default::default(),
@@ -139,7 +140,7 @@ impl World {
             } if self.answers(revision) => {
                 self.subscription = revision;
                 self.tick = tick.0;
-                self.units = units.into_iter().map(|u| (u.id, u)).collect();
+                self.units = units::Units::Indexed(units.into_iter().map(|u| (u.id, u)).collect());
                 self.move_queues.clear();
                 let mut overlay = aoe_map::ResourceOverlay::default();
                 for b in &buildings {
@@ -283,43 +284,8 @@ impl World {
     }
 
     fn apply_unit(&mut self, unit: GameplayUnitState, previous_tick: u64, events: &mut Vec<Event>) {
-        let mine = Some(unit.player) == self.me;
         let old = self.units.insert(unit.id, unit);
-        if mine {
-            if old.is_none() && !dying(&unit) {
-                events.push(Event::UnitSpawned {
-                    id: unit.id,
-                    kind: unit.kind,
-                });
-            }
-            // A unit returning from garrison or a view change can still
-            // carry the hit it had when it disappeared.
-            if let Some(hit) = unit.last_hit
-                && old.map_or(hit.tick.0 >= previous_tick, |unit| {
-                    unit.last_hit != Some(hit)
-                })
-            {
-                events.push(Event::UnderAttack {
-                    target: unit.id,
-                    attacker: Some(hit.attacker),
-                    building: false,
-                    tile: unit.position.tile_floor(),
-                });
-            }
-        }
-        if dying(&unit) && self.dying_seen.insert(unit.id) {
-            if self.dying_seen.len() > MAX_DYING_MEMORY {
-                self.dying_seen.clear();
-                self.dying_seen.insert(unit.id);
-            }
-            events.push(Event::UnitDied {
-                id: unit.id,
-                kind: unit.kind,
-                owner: unit.player,
-                mine,
-                tile: unit.position.tile_floor(),
-            });
-        }
+        self.unit_events(&unit, old.as_ref(), previous_tick, events);
     }
 
     fn apply_building(&mut self, building: GameplayBuildingState, events: &mut Vec<Event>) {
@@ -420,7 +386,7 @@ impl World {
     /// entities. Shared terrain is counted once by the serving catalog. Shared
     /// resource snapshots, path caches and tree node overhead are excluded.
     pub fn mirror_storage_bytes(&self) -> usize {
-        let units = self.units.len() * (size_of::<EntityId>() + size_of::<GameplayUnitState>());
+        let units = self.units.storage_bytes();
         let buildings =
             self.buildings.len() * (size_of::<EntityId>() + size_of::<GameplayBuildingState>());
         let amounts = if Arc::strong_count(&self.amounts) == 1 {

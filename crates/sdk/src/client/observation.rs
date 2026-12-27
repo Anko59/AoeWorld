@@ -131,14 +131,14 @@ impl Observation {
 impl Mirror {
     /// Takes `observation` as the current state and reports what changed
     /// since the last one, as the same frames would have.
-    pub fn observe(&mut self, observation: Observation) -> Vec<Event> {
+    pub fn observe(&mut self, mut observation: Observation) -> Vec<Event> {
         let world = &mut self.world;
         let revision = world.subscription;
         let tick = observation.tick;
         let mut events = Vec::new();
         let delta = world
             .snapshot_seen
-            .then(|| tick_message(world, revision, tick, &observation));
+            .then(|| tick_message(world, revision, tick, &mut observation, &mut events));
         if let Some(mut fog) = observation.fog {
             fog.revision = revision;
             events.extend(world.apply(M::FogState(fog)));
@@ -257,8 +257,24 @@ pub(super) fn difference_by_lookup<T: PartialEq + Clone>(
 }
 
 /// The `Tick` frame that takes the model from what it holds to `observation`.
-fn tick_message(world: &World, revision: u64, tick: Tick, observation: &Observation) -> M {
-    let (changed_units, removals) = difference(&world.units, &observation.units, |unit| unit.id);
+fn tick_message(
+    world: &mut World,
+    revision: u64,
+    tick: Tick,
+    observation: &mut Observation,
+    events: &mut Vec<Event>,
+) -> M {
+    let (changed_units, removals) = if observation
+        .units
+        .windows(2)
+        .all(|pair| pair[0].id < pair[1].id)
+    {
+        world.observe_units(std::mem::take(&mut observation.units), events);
+        (Vec::new(), Vec::new())
+    } else {
+        // Preserve the supplied event order and repeated-id semantics.
+        difference_by_lookup(world.units.index(), &observation.units, |unit| unit.id)
+    };
     let (changed_buildings, building_removals) = if observation.buildings_full {
         difference(&world.buildings, &observation.buildings, |b| b.id)
     } else {

@@ -214,8 +214,7 @@ pub(crate) fn desired_region(world: &World, policy: ViewPolicy) -> Option<TileRe
                 }
                 let tile = u.position.tile_floor();
                 cover(tile);
-                let unit = world.wrap_unit(*u);
-                if unit.is_military() && unit.alive() {
+                if crate::Unit::military_kind(u.kind) && crate::Unit::living(u) {
                     x += i64::from(tile.x);
                     y += i64::from(tile.y);
                     count += 1;

@@ -87,13 +87,21 @@ impl World {
         self.units
             .values()
             .filter(move |u| Some(u.player) == self.me && kind.is_none_or(|k| u.kind == k))
+            .filter(|state| Unit::living(state))
             .map(move |state| self.wrap_unit(*state))
-            .filter(Unit::alive)
     }
 
     /// `own_units` as a list.
     pub fn my_units(&self, kind: Option<UnitKind>) -> Vec<Unit> {
-        self.own_units(kind).collect()
+        // The census includes passengers and sheltered units. Use it only
+        // to reserve space, bounded by the roster this slot received.
+        let mut capacity = self.units.own_capacity();
+        if let (Some(kind), Some(player)) = (kind, &self.economy) {
+            capacity = capacity.min(player.unit_counts[kind as usize] as usize);
+        }
+        let mut units = Vec::with_capacity(capacity);
+        units.extend(self.own_units(kind));
+        units
     }
 
     /// Living own units of `kind` that are doing nothing.
@@ -103,11 +111,13 @@ impl World {
 
     /// Hostile units visible right now, by id.
     pub fn enemy_units(&self) -> impl Iterator<Item = Unit> {
-        self.units
-            .values()
+        (!self.units.all_own())
+            .then(|| self.units.values())
+            .into_iter()
+            .flatten()
             .filter(move |state| self.hostile(state.player))
+            .filter(|state| Unit::living(state))
             .map(move |state| self.wrap_unit(*state))
-            .filter(Unit::alive)
     }
 
     /// `enemy_units` as a list.
