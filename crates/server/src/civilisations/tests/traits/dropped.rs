@@ -254,7 +254,10 @@ fn every_effect_the_real_catalogue_loses_has_a_reason() {
         .collect();
     assert!(
         missing.is_empty() && unused.is_empty(),
-        "without a reason:\n{}\nlisted, but nothing loses it:\n{}",
+        "This message holds numbers only and may be passed on. Of what `make \
+         assets-de-civilisations` prints, pass on only the last lines, which begin with \
+         `Not on the reasoned list`: the others name private game data.\n\
+         without a reason:\n{}\nlisted, but nothing loses it:\n{}",
         missing.join("\n"),
         unused.join("\n")
     );

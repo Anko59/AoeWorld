@@ -232,6 +232,8 @@ fn the_import_says_what_it_leaves_out_and_what_has_no_reason() {
     assert!(text.starts_with("The game leaves out 2 effects"));
     assert!(text.contains("Northlanders, technology 1401"));
     assert_eq!(text.matches("NO REASON GIVEN").count(), 1);
+    let (_, public) = text.split_once("pass on only the ones below.\n").unwrap();
+    assert!(!public.contains("Northlanders"));
     assert!(
         text.ends_with("Not on the reasoned list: Technology, Own: UnitAttribute(999) (1 times)\n")
     );

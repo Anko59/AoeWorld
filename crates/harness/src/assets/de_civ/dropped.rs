@@ -75,7 +75,11 @@ pub(super) fn text(dropped: &[Dropped]) -> String {
             row.civilisation, row.command
         );
     }
-    for (kind, count) in unlisted(dropped) {
+    let unlisted = unlisted(dropped);
+    if !unlisted.is_empty() {
+        text += "The lines above name private game data: pass on only the ones below.\n";
+    }
+    for (kind, count) in unlisted {
         text += &format!("Not on the reasoned list: {kind} ({count} times)\n");
     }
     text

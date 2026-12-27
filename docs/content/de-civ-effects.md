@@ -36,6 +36,9 @@ kind without a reason and on an entry that has been repaired. With the private
 data installed, `every_effect_the_real_catalogue_loses_has_a_reason` asks the
 same of the real civilisations.
 
+Of what the import prints, only the last lines, which begin with "Not on the
+reasoned list", may leave the machine: the others name private game data.
+
 ## Mechanics to check
 
 | Mechanic | DAT evidence | Runtime gap |
