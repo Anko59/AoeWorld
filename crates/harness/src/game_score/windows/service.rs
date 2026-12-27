@@ -387,11 +387,8 @@ pub(in crate::game_score) fn service(
         bytes_per_tick: row.viewer_bytes / (rows.len() as u64).max(1),
     });
     let counters = group_activity::counters_between(first, last);
-    let captures = counters
-        .get("domains_captured")
-        .copied()
-        .unwrap_or_default();
-    let razes = counters.get("seats_razed").copied().unwrap_or_default();
+    let count = |name: &str| counters.get(name).copied().unwrap_or_default();
+    let (captures, razes) = (count("domains_captured"), count("seats_razed"));
     let falls = u128::from(captures) + u128::from(razes);
     let capture_percent = (u128::from(captures) * 100)
         .checked_div(falls)
