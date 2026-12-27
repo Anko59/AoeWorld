@@ -206,4 +206,5 @@ pub(super) enum PendingAction {
         vertical: bool,
         queued: bool,
     },
+    Deal(aoe_core::PlayerId, aoe_core::DealAction),
 }
