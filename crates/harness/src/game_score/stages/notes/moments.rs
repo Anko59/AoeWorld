@@ -60,6 +60,8 @@ pub(super) struct Moments {
     /// Ticks between two moments that are saved whatever happens.
     every: u64,
     last: u64,
+    /// The names the realms started with, which a later leg does not know.
+    names: BTreeMap<PlayerId, String>,
 }
 
 fn kept_in(folder: &Path) -> Vec<Moment> {
@@ -136,7 +138,12 @@ fn about(world: &GameWorld, seen: &Seen, columns: i32, moment: &Moment) -> Value
 
 impl Moments {
     /// Goes on with what the leg before kept in `out`.
-    pub(super) fn open(out: &Path, every: u64, last: u64) -> Self {
+    pub(super) fn open(
+        out: &Path,
+        every: u64,
+        last: u64,
+        names: BTreeMap<PlayerId, String>,
+    ) -> Self {
         let folder = out.join(FOLDER);
         let kept = kept_in(&folder);
         Self {
@@ -145,6 +152,7 @@ impl Moments {
             kept,
             every: every.max(1),
             last,
+            names,
         }
     }
 
@@ -217,7 +225,11 @@ impl Moments {
             .gameplay()
             .inspect_scale_world(|world| about(world, seen, columns, &new))
             .await;
-        let saved = match game.gameplay().save_moment(&folder).await {
+        let saved = match game
+            .gameplay()
+            .save_moment(&folder, self.names.clone())
+            .await
+        {
             Ok(()) => fs::write(folder.join("about.json"), about.to_string())
                 .map_err(|error| error.to_string()),
             Err(error) => Err(error.to_string()),
@@ -285,7 +297,7 @@ mod tests {
         for name in ["900-5-40", "100-0-0", "not-a-moment", "1-2-3-4"] {
             fs::create_dir_all(folder.join(name)).unwrap();
         }
-        let moments = Moments::open(out.path(), 36_000, 216_000);
+        let moments = Moments::open(out.path(), 36_000, 216_000, BTreeMap::new());
         assert_eq!(moments.kept, [moment(100, 0, 0), moment(900, 5, 40)]);
     }
 
@@ -300,6 +312,7 @@ mod tests {
                 .collect(),
             every: 36_000,
             last: 216_000,
+            names: BTreeMap::new(),
         };
         moments.kept.push(moment(1_200, 0, 0));
         let replaces = |moments: &Moments, new| moments.replaces(&new, 40);
@@ -331,7 +344,7 @@ mod tests {
 
     #[test]
     fn the_start_every_hour_and_the_last_note_are_always_kept() {
-        let moments = Moments::open(Path::new(""), 36_000, 216_000);
+        let moments = Moments::open(Path::new(""), 36_000, 216_000, BTreeMap::new());
         let notes = (100..216_000).step_by(100);
         assert_eq!(
             notes
