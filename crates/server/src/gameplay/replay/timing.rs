@@ -330,8 +330,10 @@ impl aoe_simulation::PlanningProbe for Probe {
     fn fine_spans(&self) -> bool {
         false
     }
+    /// The parts of spacing have no row here, and a probe that gives a span for
+    /// `spacing_decide` is asked for one more for each body.
     fn movement_span(&self, name: &'static str) -> Option<Box<dyn aoe_map::NavigationSpan>> {
-        Some(self.span(name))
+        (!aoe_simulation::SPACING_SPANS.contains(&name)).then(|| self.span(name))
     }
     fn cache_span(&self) -> Option<Box<dyn aoe_map::NavigationSpan>> {
         Some(self.span("route_cache"))

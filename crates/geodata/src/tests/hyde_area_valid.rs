@@ -26,6 +26,26 @@ fn decimal_source_capacity_accepts_binary_roundoff_but_rejects_real_excess() {
 }
 
 #[test]
+fn land_use_never_counts_grazing_on_the_land_that_crops_take() {
+    let used = |valid_land_area_square_meters| {
+        HydeAreaAllocation {
+            valid_land_area_square_meters,
+            crop_area_square_kilometers: 8.0,
+            grazing_area_square_kilometers: 9.0,
+            population: 50.0,
+            ..HydeAreaAllocation::default()
+        }
+        .to_land_use()
+    };
+    let value = used(10_000_000.0);
+    assert_eq!((value.crop_percent, value.grazing_percent), (80, 20));
+    assert_eq!(value.population_pressure_per_square_kilometer, 5);
+    let value = used(0.0);
+    assert_eq!((value.crop_percent, value.grazing_percent), (0, 0));
+    assert_eq!(value.population_pressure_per_square_kilometer, 0);
+}
+
+#[test]
 fn spherical_denominator_does_not_make_coastal_valid_coverage_exceed_land() {
     let allocation = HydeAreaAllocation {
         land_area_square_meters: 49_490_000.0,

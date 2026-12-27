@@ -130,6 +130,21 @@ fn stages_out_of_order_are_refused() {
 }
 
 #[test]
+fn the_phases_before_a_stage_are_timed_only_once_a_restarted_game_has_settled() {
+    let stages = Stages::read(&root()).expect("stages");
+    let (settle, measure) = (stages.settle, stages.measure);
+    let stage = stages.stages[1].tick;
+    assert_eq!(stages.timed_from(stage, None), Ok(stage - measure));
+    let settled = stage - measure - settle;
+    assert_eq!(stages.timed_from(stage, Some(settled)), Ok(stage - measure));
+    assert_eq!(
+        stages.timed_from(stage, Some(settled + 1)),
+        Err(measure + settle - 1)
+    );
+    assert_eq!(stages.timed_from(stage, Some(stage - 1)), Err(1));
+}
+
+#[test]
 fn the_place_of_the_day_turns_through_the_good_places_only() {
     let locations = Locations::read(&root()).expect("locations");
     let pooled = |id: &str, good: bool| Pooled {

@@ -166,6 +166,19 @@ fn nothing_is_played_again_without_a_red_effect_or_outside_a_stage() {
 }
 
 #[test]
+fn a_stage_names_its_saved_position_beside_the_map_and_another_game_names_none() {
+    let title = |stage| judged(standard(), None, stage).0.section;
+    let staged = title(true);
+    assert!(
+        staged.contains("on map ce1c8d7e, saved position list. "),
+        "{staged}"
+    );
+    let map = title(false);
+    assert!(map.contains("on map ce1c8d7e. "), "{map}");
+    assert!(!map.contains("saved position"), "{map}");
+}
+
+#[test]
 fn a_seed_that_lacks_a_window_or_did_not_come_back_is_an_error_not_a_middle_of_fewer() {
     assert!(settled(&standard(), &vec![standard(); 3]).is_err());
     let mut renamed = vec![standard(); 4];

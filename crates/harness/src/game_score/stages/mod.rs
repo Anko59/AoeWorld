@@ -71,6 +71,17 @@ impl Stages {
     pub(crate) fn read(root: &Path) -> Result<Self> {
         Ok(Self::parse(&fs::read_to_string(root.join(STAGES))?)?)
     }
+
+    /// The tick to time the phases from, ahead of the stage at `stage`. After a restart at
+    /// `restarted` the game settles first, as after any laid list: with no room left for that,
+    /// how many ticks before the stage it restarted.
+    fn timed_from(&self, stage: u64, restarted: Option<u64>) -> std::result::Result<u64, u64> {
+        let from = stage.saturating_sub(self.measure);
+        match restarted {
+            Some(at) if at + self.settle > from => Err(stage.saturating_sub(at)),
+            _ => Ok(from),
+        }
+    }
 }
 
 /// One stage list as stored: where and from which code it was played.
@@ -244,12 +255,12 @@ pub(crate) fn run(options: Options) -> Result<()> {
         let began = Instant::now();
         let last = stages.stages.last().map_or(0, |stage| stage.tick);
         let mut tick = start;
-        // The ticks before a stage, as long as a pull request measures after it.
-        let mut timed_from = None;
+        let restarted = resumed.as_ref().map(|_| start);
         while tick < last {
-            if stages.stages.iter().any(|stage| stage.tick == tick + stages.measure) {
+            // The ticks before a stage are timed, as many as a pull request measures after it.
+            let next = stages.stages.iter().find(|stage| stage.tick > tick);
+            if next.is_some_and(|stage| stages.timed_from(stage.tick, restarted) == Ok(tick)) {
                 let _ = take_phases(&game);
-                timed_from = Some(tick);
             }
             game.tick().await?;
             let _ = game.take_delivered().await;
@@ -273,11 +284,14 @@ pub(crate) fn run(options: Options) -> Result<()> {
                 list: list.clone(),
             };
             if let Some(stage) = stage {
-                if let Some(from) = timed_from.take() {
-                    super::play::print_phases(&take_phases(&game), from, tick);
+                match stages.timed_from(tick, restarted) {
+                    Ok(from) => super::play::print_phases(&take_phases(&game), from, tick),
+                    Err(ago) => eprintln!(
+                        "phases before tick {tick}: not measured: restarted {ago} ticks before"
+                    ),
                 }
                 game.gameplay()
-                    .inspect_scale_world(super::play::print_overlaps)
+                    .inspect_scale_world(|world| super::play::print_overlaps(world, tick))
                     .await;
                 write(&options.out, &stage.id, &stored(&stage.id))?;
             }

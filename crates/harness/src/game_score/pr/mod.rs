@@ -386,6 +386,7 @@ fn execute(run: &Run, runner: &dyn Runner, spread: &spread::Spread) -> Result<Ou
         head: &run.head,
         base: run.base.as_deref(),
         map_hash: &run.map_hash,
+        position: run.stage.as_ref().map(|stage| stage.list_hash.as_str()),
         run_link: run.run_link.as_deref(),
         branch: branch.as_ref(),
         diffs: &diffs,

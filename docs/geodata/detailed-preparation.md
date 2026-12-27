@@ -162,9 +162,7 @@ unknown or water-only cell therefore differs from valid historical zero in
 the verified page and terrain sampling. Missing land quantities and outside
 coverage still fail production preparation.
 
-The public `prepare_hyde_600` helper keeps nearest-cell semantics and is not
-the production path. Production source locks
-identify this coverage-aware preparation as `hyde-600ad-area-pages-v3`, so its package
+Source locks identify this coverage-aware preparation as `hyde-600ad-area-pages-v3`, so its package
 identity changes through preprocessing identity and historical page roots. The
 source valid-land denominator retains HYDE's spherical square kilometers;
 WGS84 equal-area overlap fractions distribute those quantities without changing
@@ -189,20 +187,7 @@ history uses the requested overview axis (normally 128). Detailed generation
 prepares history directly from the HYDE archive on an independent
 `min(detailed elevation axis, 1024)` grid; its 128-axis elevation overview
 does not become a claim of 1024-axis source detail. The package records the
-actual historical field axis and provider lookup uses that axis. The older schema-1
-quantity document remains an intermediate format.
-
-`HistoricalCorrectionDocument` is the versioned JSON contract for sparse
-whole-cell corrections. Schema 1 targets 600 CE, accepts grids from 2 through
-1,024 samples per axis, requires unique records in canonical row-major order,
-and is limited to 64 MiB. Each tagged evidence value keeps HYDE's historical
-model, a dated modern observation, a procedural addition, fallback data, or an
-explicit unknown distinct; only HYDE evidence is exposed as historical
-quantity. Complete whole-cell allocations become HYDE evidence, while nodata
-or caller-uncovered area becomes explicit unknown evidence. Serialization and
-deserialization validate the schema, target year, coordinates, quantity
-capacity, ordering, evidence fields, and byte limit before accepting a
-document; versions other than schema 1 fail closed.
+actual historical field axis and provider lookup uses that axis.
 
 The standalone allocation helpers keep `HydrologyPage` and
 `ModernLandCoverPage` as preparation intermediates. Publication
