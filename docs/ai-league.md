@@ -204,7 +204,9 @@ thousands of units a decision costs more than in the league's games: that is not
 
 ## CPU reports for league games
 
-The league writes each program’s median thinking time per decision to ratings.json and LESSONS.md.
+The league writes two CPU times per decision to ratings.json and LESSONS.md. The median for selection
+(selection_us_per_decision) can include larger games. The mean in the sample (thinking_us_per_decision)
+divides total decision time by decisions in the same games used for the server estimate.
 A local play-cost.json supplies the round, the list of building names, a table of historical samples
 by game ID (archive), and five nonnegative CPU rates (us). The rates apply to realm ticks,
 villager ticks, other unit ticks, building ticks and orders, in that order. Fit these rates to

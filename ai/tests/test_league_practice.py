@@ -257,16 +257,35 @@ def test_costs_of_play_are_per_seat_tick_and_do_not_change_strength(judge):
     store.write(store.ROOT / "play-cost.json", model)
     judge.games = [row, {**row, **sample, "id": "second"}, {**row, **sample, "id": "study", "purpose": "practice"},
                    {**row, **sample, "id": "broken", "failed": [{"seat": 0}]}]
+    judge.cards["a"]["cost"] = {"cpu_us_per_decision": 900}
     dashboard.Report().update(judge)
+    published = next(r for r in store.read(store.RESULTS / "ratings.json")["rows"] if r["id"] == "a")
+    assert published["thinking_us_per_decision"] == 10 and published["selection_us_per_decision"] == 900
     rows = {r["id"]: r["play_cost"] for r in store.read(store.RESULTS / "ratings.json")["rows"]}
     assert rows["a"]["games"] == rows["a"]["seats"] == 2
     assert rows["a"]["orders_decision"] == 0.5
     assert rows["a"]["server_us_unit_tick_est"] == 3.875
     assert rows["reference"]["server_us_unit_tick_est"] is None
-    assert "2 | 4.8 | 4.0 | 18.6 | 3.875 | 22.6" in judge.lessons()
+    assert "900 | 10.0 | 2 | 4.8 | 4.0 | 18.6 | 3.875 | 22.6" in judge.lessons()
     assert judge.rated("a") == before
     model["archive"][row["id"]] = [None, None]
     store.write(store.ROOT / "play-cost.json", model)
     assert cost.report(judge)["a"]["games"] == 1
     store.write(store.ROOT / "play-cost.json", {**model, "round": 2})
     assert cost.report(judge) == {}
+
+
+def test_study_is_visible_without_an_eligible_ranked_start(judge):
+    from league.authors import results
+
+    judge.add(game(["a", "reference"], [1, 2]))
+    judge.refresh()
+    study = {"soldier_searches": 17}
+    store.write(store.ROOT / "play-cost.json", {"round": 1, "us": [1] * 5, "archive": {}, "buildings": [],
+                                               "study": {"a": study}})
+    dashboard.Report().update(judge)
+    row = next(r for r in store.read(store.RESULTS / "ratings.json")["rows"] if r["id"] == "a")
+    assert row["play_cost"] == {"study": study, "march": None}
+    assert row["thinking_us_per_decision"] is None
+    assert '"soldier_searches": 17' in results.split(judge, "a")
+    assert "a |" in judge.lessons()

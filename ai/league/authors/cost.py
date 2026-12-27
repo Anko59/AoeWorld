@@ -77,7 +77,11 @@ def report(league):
             totals[name].update(row)
             totals[name]["seats"] += 1
             played[name].add(game["id"])
-    by_name = {}
+    observed = model.get("march", {}).keys() | model.get("study", {}).keys()
+    by_name = {
+        name: {"march": model.get("march", {}).get(name), "study": model.get("study", {}).get(name)}
+        for name in observed
+    }
     for name, counts in totals.items():
         ticks, units, think = counts["ticks"], counts["units"], counts["thinking"]
         if not ticks:
@@ -86,6 +90,7 @@ def report(league):
         server = sum(x * y for x, y in zip(factors, model["us"], strict=True))
         by_name[name] = {
             "games": len(played[name]), "seats": counts["seats"], "units": round(units / ticks, 2),
+            "thinking_us_per_decision": round(think / counts["decisions"], 2) if counts["decisions"] else None,
             "think_us_tick": round(think / ticks, 2), "server_us_tick_est": round(server / ticks, 2),
             "server_us_unit_tick_est": round(server / units, 3) if units else None,
             "total_us_tick_est": round((think + server) / ticks, 2), "orders": counts["orders"],
@@ -96,8 +101,9 @@ def report(league):
 
 
 def figures(cost):
-    if not cost:
-        return " | ".join(["—"] * 6)
+    if not cost or not cost.get("games"):
+        return " | ".join(["—"] * 7)
     per_unit = cost["server_us_unit_tick_est"]
-    return (f"{cost['games']} | {cost['units']} | {cost['think_us_tick']} | {cost['server_us_tick_est']} | "
+    decision = cost["thinking_us_per_decision"]
+    return (f"{decision if decision is not None else '—'} | {cost['games']} | {cost['units']} | {cost['think_us_tick']} | {cost['server_us_tick_est']} | "
             f"{per_unit if per_unit is not None else '—'} | {cost['total_us_tick_est']}")

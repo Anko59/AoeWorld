@@ -159,7 +159,8 @@ class Report:
         costs = cost.report(league)
         rows = [
             {"id": name, "rating": round(points), "play_cost": costs.get(name),
-             "thinking_us_per_decision": league.cards.get(name, {}).get("cost", {}).get("cpu_us_per_decision"),
+             "thinking_us_per_decision": costs.get(name, {}).get("thinking_us_per_decision"),
+             "selection_us_per_decision": league.cards.get(name, {}).get("cost", {}).get("cpu_us_per_decision"),
              "error": round(error), **league.counts.get(name, none),
              "starts": league.starts.get(name), "by_kind": kinds.get(name, {})}
             for name, (points, error) in league.ratings.items()

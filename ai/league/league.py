@@ -446,7 +446,7 @@ class League:
     def lessons(self):
         costs = cost.report(self)
         rows = ["CPU µs per tick and realm, 20 realms. Means over seat ticks. — means unavailable.",
-                "ID | rating ± deviation | games | class | status | reason | thinking µs/decision | sampled games | units | thinking | estimated server | server/unit | estimated total"]
+                "ID | rating ± deviation | games | class | status | reason | selection µs/decision | sample µs/decision | sampled games | units | thinking | estimated server | server/unit | estimated total"]
         for name, card in sorted(self.cards.items()):
             points, error = self.rated(name)
             rows.append(f"{name} | {points:.0f} ± {error:.0f} | {self.played(name)} | "
