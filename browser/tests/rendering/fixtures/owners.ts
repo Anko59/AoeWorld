@@ -135,6 +135,7 @@ export async function ownersFixture(page: Page, awayFromPlace = 0) {
             ...Buffer.from(name),
             0,
             0,
+            0, // No truce.
           ]),
           0,
           0,
@@ -145,6 +146,9 @@ export async function ownersFixture(page: Page, awayFromPlace = 0) {
           0, // Allied flares.
           0, // Match chat.
           0, // Allied Victory.
+          0, // Open deals.
+          0, // No listed towns.
+          0, // No crown.
         ]),
       );
     });
