@@ -1,6 +1,4 @@
-//! What the game did in a window of ticks, in whole numbers: the same match
-//! gives the same ones at any worker count, so two runs can be compared
-//! exactly. (Wall time and memory are in `cost`.)
+//! Worker-independent integer counts for a tick window. See `cost` for time and memory.
 use super::size::Size;
 use crate::game_score::counters::{
     Delay, Events, GeneralTotals, ISSUERS, IssuerTotals, OrderCounts, RouteTotals, Sample,
@@ -66,18 +64,15 @@ pub(in crate::game_score) struct Planning {
     /// Movers waiting for a route, at the end and the most at a sample.
     pub waiting_end: u64,
     pub waiting_peak: u64,
-    /// The 95th percentile of their wait so far (ticks), at the end and the
-    /// worst at a sample; and the longest single wait at a sample.
+    /// Final and peak sampled p95 wait, then the longest sampled wait, all in ticks.
     pub wait_p95_ticks_end: u64,
     pub wait_p95_ticks_peak: u64,
     pub oldest_wait_ticks_peak: u64,
-    /// Route searches that ended without a route, and the search nodes they spent: wasted route
-    /// work, in all and by the kind of unit that asked.
+    /// Failed searches and the nodes they visited, overall and by unit kind.
     pub failed_searches: u64,
     pub failed_search_work: u64,
     pub failed_search_work_by_kind: ByKind,
-    /// The call sites and failure reasons (`file:line reason`) whose failed routes spent the
-    /// most search work in the window (at most `CALLERS`), to name who asks for what and why.
+    /// Up to `CALLERS` sites (`file:line reason`) ranked by work spent on failed routes.
     #[serde(default)]
     pub failed_search_work_by_caller: BTreeMap<String, u64>,
     /// The latest searches that failed after 16 Ki work or more: what the costly ones looked for.
