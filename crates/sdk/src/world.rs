@@ -83,6 +83,12 @@ impl World {
         else {
             return None;
         };
+        // Fog projects overview pixels onto chunks using these dimensions,
+        // even for sessions that never download terrain.
+        let supported = 1..=aoe_core::MAX_WORLD_DIMENSION_TILES;
+        if !supported.contains(width_tiles) || !supported.contains(height_tiles) {
+            return None;
+        }
         Some(Self {
             world_id: *world_id,
             tick: 0,

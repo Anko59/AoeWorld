@@ -35,7 +35,7 @@ enum Requests {
 }
 
 impl Mirror {
-    /// A mirror joined at subscription 1; `None` unless `welcome` is a `Welcome`.
+    /// Join at subscription 1. Reject non-welcome messages and unsupported world dimensions.
     pub fn new(welcome: &GameplayServerMessage) -> Option<Mirror> {
         let mut world = World::from_welcome(welcome)?;
         world.subscription = 1;

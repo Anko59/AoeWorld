@@ -421,3 +421,26 @@ fn batches_resume_across_words_and_restart_for_earlier_keys() {
     assert_eq!(ask(&mut mirror, &view, 2), [(hash, (1, 2)), (hash, (2, 2))]);
     assert!(ask(&mut mirror, &view, 2).is_empty());
 }
+
+#[test]
+fn a_mirror_accepts_only_supported_world_dimensions() {
+    let max = aoe_core::MAX_WORLD_DIMENSION_TILES;
+    for hash in [None, Some([1; 32])] {
+        for side in [i32::MIN, 0, 1, max, max + 1, 1 << 30, i32::MAX] {
+            for (width, height) in [(side, 200), (200, side), (side, side)] {
+                let mut message = welcome(hash);
+                let M::Welcome {
+                    width_tiles,
+                    height_tiles,
+                    ..
+                } = &mut message
+                else {
+                    unreachable!()
+                };
+                *width_tiles = width;
+                *height_tiles = height;
+                assert_eq!(Mirror::new(&message).is_some(), (1..=max).contains(&side));
+            }
+        }
+    }
+}
