@@ -293,8 +293,8 @@ pub(crate) fn unit_rule(unit: &UnitState) -> Option<&'static str> {
     }) {
         return Some("unit.general");
     }
-    if unit.cargo_count > 5
-        || (unit.cargo_count > 0 && !(unit.kind == UnitKind::TransportShip && alive))
+    if unit.cargo_count() > unit.transport_capacity()
+        || (unit.cargo != 0 && !(unit.kind == UnitKind::TransportShip && alive))
     {
         return Some("unit.cargo_count");
     }
@@ -322,7 +322,7 @@ pub(crate) fn unit_rule(unit: &UnitState) -> Option<&'static str> {
                 || until.0 == 0
         }
         super::super::NativeAction::AttackStarted(start) => {
-            !alive || unit.task != UnitTask::Attacking || start.0 == 0
+            !alive || !matches!(unit.task, UnitTask::Attacking | UnitTask::Hunting) || start.0 == 0
         }
     }) {
         return Some("unit.native_action");
@@ -364,4 +364,14 @@ pub(crate) fn unit_rule(unit: &UnitState) -> Option<&'static str> {
         return Some("unit.fishing_task");
     }
     None
+}
+
+impl UnitState {
+    pub fn cargo_count(&self) -> u8 {
+        self.cargo.to_le_bytes()[0]
+    }
+
+    pub fn transport_capacity(&self) -> u8 {
+        self.cargo.to_le_bytes()[1]
+    }
 }

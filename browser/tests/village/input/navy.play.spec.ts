@@ -71,6 +71,8 @@ test("selecting a worker after arming unload preserves its ordinary move order",
   });
   const ship = screen(8193.5, 8194.5);
   await page.mouse.click(ship.x, ship.y);
+  await expect(page.locator("#selection-load")).toHaveText("2/20 passengers");
+  await expect(page.locator(".transport-load")).toHaveText("2/20");
   await page.locator("#unload-transport").click();
   await expect(page.locator("#scene")).toHaveAttribute(
     "data-order-mode",

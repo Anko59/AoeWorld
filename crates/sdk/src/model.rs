@@ -44,8 +44,11 @@ impl Unit {
     pub fn general(&self) -> Option<aoe_protocol::GeneralStatus> {
         self.state.general
     }
+    pub fn transport_capacity(&self) -> u8 {
+        self.state.transport_capacity()
+    }
     pub fn cargo_count(&self) -> u8 {
-        self.state.cargo_count
+        self.state.cargo_count()
     }
     pub fn idle(&self) -> bool {
         self.state.task == UnitTask::Idle && !self.state.moving

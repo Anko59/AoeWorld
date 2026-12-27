@@ -25,7 +25,7 @@ fn unit(id: u32) -> GameplayUnitState {
         auto_scout: false,
         can_auto_scout: false,
         sergeant: false,
-        cargo_count: 0,
+        cargo: 0,
         native_action: None,
         home_castle: None,
         managed_by: None,
@@ -120,7 +120,7 @@ fn a_unit_that_breaks_a_rule_is_named_repaired_and_the_rest_arrive() {
         ("unit.death_tick_only_when_dead", |u| {
             u.death_tick = Some(Tick(1))
         }),
-        ("unit.cargo_count", |u| u.cargo_count = 1),
+        ("unit.cargo_count", |u| u.cargo = 1),
     ];
     for (rule, break_it) in cases {
         let mut bad = unit(2);

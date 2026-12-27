@@ -92,9 +92,10 @@ pub const fn projectile_effects(unit: u16) -> (Option<Pose>, Option<Pose>) {
 
 /// Frame of an attack animation at which the shot or the strike is released,
 /// from the DE DAT unit's frame delay. `None` for poses that release nothing
-/// mid-animation; this changes visual alignment, never simulation shot timing.
+/// mid-animation; the simulation's wind-ups are this frame times its duration.
 pub const fn release_frame(pose: Pose) -> Option<u8> {
     match pose {
+        Pose::HunterAttack => Some(10),
         Pose::ArcherAttack | Pose::CrossbowmanAttack => Some(15),
         Pose::ArbalesterAttack => Some(20),
         Pose::SkirmisherAttack | Pose::EliteSkirmisherAttack => Some(19),

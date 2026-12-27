@@ -166,7 +166,10 @@ fn unload(client: &mut Client, point: ScreenPoint) -> bool {
 
 /// A right click on an own building: into it after the Garrison button, else to unload.
 pub(super) fn click(client: &mut Client, point: ScreenPoint) -> bool {
-    interact(client, point) || unload(client, point)
+    // Check workers before interact clears the Garrison cursor. A plain click
+    // can both unload workers and seat a King from the same selection.
+    let unloaded = unload(client, point);
+    interact(client, point) || unloaded
 }
 
 pub(super) fn shelter_controls(building: Option<&GameplayBuildingState>) -> (bool, bool) {

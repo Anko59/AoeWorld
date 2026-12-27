@@ -195,7 +195,7 @@ export function selectionCentre(send) {
       card.load = describeBuilding(card, rules.buildings[state.kind], state.tower, snapshot.upkeep);
     }
     card.task = scoutTask(card, state);
-    if (state.cargo !== null) card.load = state.cargo + '/5 passengers';
+    if (state.cargo !== null) card.load = `${state.cargo}/${state.transportCapacity} passengers`;
     if (card.owned && card.count === 1) {
       if (shelter.king != null) {
         card.task = 'Capital · King seated';

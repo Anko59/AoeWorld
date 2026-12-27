@@ -36,6 +36,7 @@ class Unit:
     moving: bool
     auto_scout: bool
     cargo_count: int
+    transport_capacity: int
     home_castle: Optional[int]
     managed_by: Optional[int]
     commanded_by: Optional[int]

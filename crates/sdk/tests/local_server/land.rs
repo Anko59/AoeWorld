@@ -95,3 +95,46 @@ async fn coastal_snapshot_reserves_docks_on_known_water() {
         assert!(mirror.world().water_obstacles().any(|r| r == rect));
     }
 }
+
+#[tokio::test]
+async fn transport_capacity_reaches_the_sdk_through_a_server_subscription() {
+    use aoe_core::{PlayerId, Seed, WorldPosition};
+    use aoe_simulation::{GameWorld, UnitKind as Kind};
+
+    let (mut world, primary) = GameWorld::naval_battle_demo(Seed(1)).unwrap();
+    let owner = PlayerId(0);
+    let row = world.unit(primary).unwrap().position.tile_floor().y;
+    let (bank, ship) = (1..world.config().width_tiles)
+        .find_map(|x| {
+            let land = TileCoord::new(x - 1, row);
+            if !world.tile_passable(land) {
+                return None;
+            }
+            let water = WorldPosition::from_tile_center(TileCoord::new(x, row)).ok()?;
+            let ship = world.spawn_kind(owner, Kind::TransportShip, water).ok()?;
+            Some((land, ship))
+        })
+        .expect("navigable water next to the bank");
+    let at = WorldPosition::from_tile_center(bank).unwrap();
+    let passengers: Vec<_> = (0..6)
+        .map(|_| world.spawn_villager(owner, at).unwrap())
+        .collect();
+    world.issue_load(owner, &passengers, ship).unwrap();
+
+    let server = aoe_server::GameplayService::from_scale_world(world, primary);
+    let (tx, mut rx) = tokio::sync::mpsc::channel(64);
+    let (id, welcome) = server.register(None, tx).await;
+    let mut mirror = aoe_sdk::Mirror::new(&welcome).unwrap();
+    let (width, height) = mirror.world().map_size();
+    server
+        .subscribe(id, 1, TileRect::from_xywh(0, 0, width, height), true)
+        .await;
+    while let Ok(message) = rx.try_recv() {
+        mirror.apply(message);
+    }
+    let ships = mirror.world().my_units(Some(UnitKind::TransportShip));
+    assert_eq!(ships.len(), 1);
+    assert_eq!(ships[0].id(), ship);
+    assert_eq!(ships[0].transport_capacity(), 20);
+    assert_eq!(ships[0].cargo_count(), 6);
+}

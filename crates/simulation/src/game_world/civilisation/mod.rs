@@ -76,6 +76,7 @@ impl ResearchBaseline {
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
 pub struct CivilisationRules {
     id: u16,
+    pub transport_capacity: Option<u8>,
     roster: roster::Roster,
     bonuses: bonuses::Bonuses,
     units: Vec<Option<UnitCombat>>,
@@ -107,6 +108,7 @@ impl CivilisationRules {
         }
         Self {
             id,
+            transport_capacity: None,
             roster: Default::default(),
             bonuses: bonuses::Bonuses::default(),
             units: vec![None; crate::UNIT_COMBAT.len()],
@@ -322,7 +324,8 @@ impl CivilisationRules {
     }
 
     fn valid(&self) -> bool {
-        self.roster.valid()
+        self.transport_capacity != Some(0)
+            && self.roster.valid()
             && self.availability_valid()
             && TriggeredUpgrade::acyclic(self.replacements())
             && self.bonuses.valid(self.id)

@@ -100,6 +100,12 @@ fn wildlife_clears_a_passenger_target_after_boarding_and_cannot_damage_cargo() {
         let animal = world.spawn_animal(kind, at(land)).unwrap();
         if kind == AnimalKind::Boar {
             world.issue_hunt(PlayerId(0), &[passenger], animal).unwrap();
+            // A Boar turns on its hunter when the arrow lands.
+            let whole = world.animal(animal).unwrap().hp;
+            while world.animal(animal).unwrap().hp == whole {
+                assert!(world.tick().0 < 60, "no arrow landed");
+                world.advance();
+            }
         }
         world.advance();
         assert_eq!(

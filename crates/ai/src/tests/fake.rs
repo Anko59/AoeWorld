@@ -1,6 +1,4 @@
-//! Stand-ins for the SDK world, ported from `ai/tests/fakes.py`, so decision
-//! logic is testable in isolation. Entities are the crate's own `view` structs
-//! built with the Python helpers' defaults.
+//! SDK stand-ins for decision tests, ported from ai/tests/fakes.py.
 use std::cell::RefCell;
 
 use aoe_sdk::{
@@ -26,6 +24,7 @@ pub fn unit(id: u32, tile: Tile) -> Unit {
         auto_scout: false,
         can_auto_scout: false,
         cargo_count: 0,
+        transport_capacity: 0,
         home_castle: None,
         managed_by: None,
         commanded_by: None,
@@ -49,6 +48,11 @@ pub fn unit_of(id: u32, kind: UnitKind, tile: Tile) -> Unit {
     );
     Unit {
         kind,
+        transport_capacity: if kind == UnitKind::TransportShip {
+            20
+        } else {
+            0
+        },
         military,
         // The server's flag: scouts are cavalry, which may explore on their own.
         can_auto_scout: kind == UnitKind::Scout,

@@ -1,7 +1,7 @@
 //! Browser mocks share these current wire fragments with the Rust codec.
 //! Building fragments append the current bounded garrison list and bridge span.
 //! Empty tails are regenerated for the intentional building-state extension.
-//! Unit fragments append the authoritative Transport Ship cargo count.
+//! Unit fragments append the authoritative Transport Ship occupancy and capacity.
 //! These pins intentionally append absent spans for ordinary buildings; angled
 //! bridges now carry their exact endpoints in the single current wire schema.
 //! These pins intentionally change with the single current naval state schema.
@@ -163,7 +163,14 @@ fn browser_unit_combat_fragments_match_the_current_codec() {
             auto_scout: false,
             can_auto_scout: false,
             sergeant: false,
-            cargo_count,
+            cargo: u16::from_le_bytes([
+                cargo_count,
+                if kind == UnitKind::TransportShip {
+                    20
+                } else {
+                    0
+                },
+            ]),
             native_action: None,
             home_castle: None,
             managed_by: None,

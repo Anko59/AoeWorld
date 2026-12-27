@@ -6,7 +6,13 @@ fn hunter_closes_after_the_first_arrow_spooks_the_deer() {
     let hunter = w.spawn_villager(PlayerId(0), at(100, 100)).unwrap();
     let deer = w.spawn_animal(AnimalKind::Deer, at(104, 100)).unwrap();
     w.issue_hunt(PlayerId(0), &[hunter], deer).unwrap();
-    run(&mut w, 80);
+    // Two arrows: each is drawn and flies before it hurts.
+    for _ in 0..160 {
+        if w.animal(deer).unwrap().hp == 0 {
+            break;
+        }
+        w.advance();
+    }
     assert_eq!(w.animal(deer).unwrap().hp, 0);
     assert_eq!(w.animal(deer).unwrap().position, at(106, 100));
     assert!(w.unit(hunter).unwrap().position.x > at(100, 100).x);
