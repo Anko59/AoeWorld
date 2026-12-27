@@ -199,6 +199,8 @@ pub fn cut_list(list: &StageList, rect: TileRect) -> StageList {
     StageList {
         version: list.version,
         tick: list.tick,
+        // They name the tiles of the whole map.
+        resources: None,
         players,
         buildings,
         units,

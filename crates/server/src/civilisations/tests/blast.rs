@@ -77,6 +77,7 @@ fn battle(native_id: u16, stock_kind: Option<UnitKind>, researched: bool) -> (Ga
     let stage = StageList {
         version: STAGE_VERSION,
         tick: 0,
+        resources: None,
         players: vec![
             StagePlayer {
                 player: OWNER,

@@ -29,6 +29,7 @@
   {"path": "size.visible_tiles", "label": "visible tiles across seats at the end", "kind": "effect", "better": "neither"},
   {"path": "size.completed_town_centers", "label": "completed Town Centers at the end", "kind": "effect", "better": "neither"},
   {"path": "size.villagers", "label": "villagers at the end", "kind": "effect", "better": "neither"},
+  {"path": "size.villagers_shut_in", "label": "idle villagers shut in by buildings, trees and water at the end", "kind": "effect", "better": "neither"},
   {"path": "size.units_produced", "label": "units produced", "kind": "effect", "better": "neither"},
   {"path": "size.buildings_produced", "label": "buildings produced", "kind": "effect", "better": "neither"},
   {"path": "size.technologies_researched", "label": "technologies researched", "kind": "effect", "better": "neither"},

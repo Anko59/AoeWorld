@@ -39,6 +39,7 @@ async fn rust_ai_scout_intercepts_a_visible_raider_across_its_town() {
     let stage = StageList {
         version: STAGE_VERSION,
         tick: 0,
+        resources: None,
         players: Vec::new(),
         buildings: vec![StageBuilding {
             player: ai,
