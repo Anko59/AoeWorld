@@ -125,10 +125,11 @@ pub(super) fn unit_state(world: &GameWorld, unit: &GameUnit) -> GameplayUnitStat
         state.gathering = None;
     }
     if state.kind == UnitKind::TransportShip && unit.hp > 0 {
-        state.cargo = u16::from_le_bytes([
-            world.transport_cargo(unit.id).len() as u8,
-            world.transport_capacity(unit.player),
-        ]);
+        let count = world.transport_cargo(unit.id).len() as u8;
+        // A conquered ship may inherit more passengers than its new owner
+        // can board. Keep those seats occupied until the ship unloads.
+        let capacity = world.transport_capacity(unit.player).max(count);
+        state.cargo = u16::from_le_bytes([count, capacity]);
     }
     state.can_auto_scout = world.can_auto_scout(unit.player, unit.kind);
     command_state(world, unit, &mut state);

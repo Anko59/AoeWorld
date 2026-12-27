@@ -73,7 +73,18 @@ fn coast() -> GameWorld {
 }
 
 fn bank_fixture() -> (GameWorld, TileCoord, TileCoord, EntityId, EntityId) {
+    bank_with_capacity(None)
+}
+
+fn bank_with_capacity(
+    capacity: Option<u8>,
+) -> (GameWorld, TileCoord, TileCoord, EntityId, EntityId) {
     let mut world = coast();
+    if let Some(seats) = capacity {
+        let mut rules = aoe_simulation::civilisation::CivilisationRules::new(1);
+        rules.transport_capacity = Some(seats);
+        world.set_civilisation_rules(PlayerId(0), rules).unwrap();
+    }
     world
         .place_town_center(PlayerId(0), TileCoord::new(10, 10))
         .unwrap();
@@ -219,4 +230,27 @@ fn restored_trebuchet_finishes_packing_aboard_ship_before_unloading() {
     frame = UnitFrame::build(&restored, 1, restored.tick().0, Some(frame)).unwrap();
     frame.assert_matches_world(&restored);
     assert!(restored.transport_cargo(ship).is_empty());
+}
+
+#[test]
+fn transport_capacity_preserves_inherited_passengers_until_unload() {
+    let (mut world, land, _, ship, first) = bank_with_capacity(Some(40));
+    let player = PlayerId(0);
+    let at = WorldPosition::from_tile_center(land).unwrap();
+    let mut passengers = vec![first];
+    for _ in 0..20 {
+        passengers.push(world.spawn_villager(player, at).unwrap());
+    }
+    world.issue_load(player, &passengers, ship).unwrap();
+    // Project the same cargo under the conqueror's twenty-seat rules.
+    let mut inherited = world.unit(ship).unwrap();
+    inherited.player = PlayerId(1);
+    let aboard = economy::unit_state(&world, &inherited);
+    assert_eq!(
+        (aboard.cargo_count(), aboard.transport_capacity()),
+        (21, 21)
+    );
+    world.issue_unload(player, ship, land).unwrap();
+    let empty = economy::unit_state(&world, &inherited);
+    assert_eq!((empty.cargo_count(), empty.transport_capacity()), (0, 20));
 }
