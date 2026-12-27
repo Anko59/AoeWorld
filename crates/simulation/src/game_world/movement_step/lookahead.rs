@@ -1,4 +1,4 @@
-//! Retained planning ahead shares the unused fair-pass work allowance.
+//! Retained planning ahead gives each planner its own slice.
 use crate::game_world::parallel::par_each_mut;
 use crate::game_world::route_scheduler::{LookaheadWork, REGION_PROOF_STEP, ROUTE_SLICE_WORK};
 use crate::{GameWorld, UnitKind};
@@ -16,17 +16,21 @@ struct Ahead {
 }
 
 impl GameWorld {
-    /// Plans the leg after the one each moving unit is walking, from what
-    /// the waiting units left of the tick budget, so a walking unit does not
+    /// Plans the leg after the one each unit is walking, so it does not
     /// pause between legs. A search that fails here is reported when the unit
     /// has used the segments already planned. Each unit's share is fixed
     /// before the searches run on workers (#978: serial, they were 432M of
     /// 2,375M main-thread instructions a tick on the 5x save).
     #[inline(never)] // a symbol of its own for the Callgrind stage counters
-    pub(crate) fn plan_routes_ahead(&mut self, movers: &[EntityId], start: usize, budget: u32) {
+    pub(crate) fn plan_routes_ahead(
+        &mut self,
+        movers: &[EntityId],
+        start: usize,
+        budget: Option<u32>,
+    ) {
         self.passes
             .record(crate::game_world::Pass::LookaheadScan, movers.len());
-        let wanting = (0..movers.len())
+        let mut wanting = (0..movers.len())
             .map(|turn| movers[(start + turn) % movers.len()])
             .filter_map(|id| self.lookup.get(&id).copied())
             .filter(|&index| {
@@ -38,13 +42,17 @@ impl GameWorld {
                         .is_some_and(RoutePlanner::wants_lookahead)
             })
             .collect::<Vec<_>>();
-        if wanting.is_empty() || budget == 0 {
+        if let Some(left) = budget {
+            wanting.truncate(left as usize);
+        }
+        if wanting.is_empty() {
             return;
         }
-        // At least one work each, for at most `budget` units.
-        let share = (budget / wanting.len() as u32).clamp(1, ROUTE_SLICE_WORK);
+        let share = budget.map_or(ROUTE_SLICE_WORK, |left| {
+            (left / wanting.len() as u32).clamp(1, ROUTE_SLICE_WORK)
+        });
         let mut searches = Vec::new();
-        for &index in wanting.iter().take(budget as usize) {
+        for index in wanting {
             if let Some(planner) = self.take_planner(index) {
                 searches.push(Ahead {
                     index,

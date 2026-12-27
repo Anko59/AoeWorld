@@ -143,10 +143,10 @@ fn unseen_attack_move_fight_ends_on_the_own_slots_with_no_second_march() {
         apart.push(tiles_between(u.position, slot));
     }
     apart.sort_unstable();
-    // A final placement leaves a soldier within a few tiles of its slot. A
-    // second march laid out about the marker would put it far from it.
+    // As near as in the watched fight. A second march laid out about the
+    // marker put the last ones seven tiles away.
     assert!(
-        apart.last().is_some_and(|&d| d <= 6),
+        apart.last().is_some_and(|&d| d <= 2),
         "survivors' tiles from their slots: {apart:?}"
     );
 }
@@ -157,9 +157,10 @@ fn forty_against_forty_melee_strike_count() {
     // The first blow still lands at tick 129. Without the melee target cap,
     // 44 strike in the first five seconds and all 80 eventually strike. One
     // shape of the fight says little: over 96 of them as many strike as when
-    // each group looked after the last (5,962 against 5,893).
+    // each group looked after the last (5,962 against 5,893). A soldier held
+    // up for long takes another enemy, which leaves 14 alive instead of 15.
     assert_eq!(hits, (Some(129), 44, 80));
-    assert_eq!(alive, (0, 15));
+    assert_eq!(alive, (0, 14));
 }
 
 fn melee_clash(columns: usize) -> ((Option<u32>, usize, usize), (usize, usize)) {

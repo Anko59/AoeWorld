@@ -49,7 +49,7 @@ export function setupView({ logo, colours }) {
               <span>Hold every relic for 200 years</span>
             </label>
             <fieldset id="opponent-levels" hidden>
-              <legend>AI thinking time</legend>
+              <legend>Computer players</legend>
               <p id="opponent-levels-note"></p>
               <label class="opponent-level">Every AI player <select id="all-levels" aria-label="Level of every AI player"></select></label>
               <details>

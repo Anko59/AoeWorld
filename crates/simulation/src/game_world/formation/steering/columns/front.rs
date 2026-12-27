@@ -69,6 +69,26 @@ impl GameWorld {
         Some(at)
     }
 
+    /// How far a man of a column has marched since its last turn, which his
+    /// position does not show yet.
+    pub(crate) fn unpaid_stride(&self, id: EntityId) -> Option<(i64, i64)> {
+        let &index = self.lookup.get(&id)?;
+        let leader = self.units[index].formation?;
+        let g = self.formations.get(&leader)?;
+        let elapsed = self.tick.0.saturating_sub(g.column_since?);
+        if g.members[g.member_index(id)?].detached {
+            return None;
+        }
+        let &carrier = self.lookup.get(&leader)?;
+        let next = self.units[carrier].route.front().copied();
+        let next = next.unwrap_or(g.destination);
+        let (num, den) = g.speed;
+        let reach = u128::from(elapsed) * u128::from(num) / u128::from(den.max(1));
+        let to = path::step(g.anchor, next, i32::try_from(reach).unwrap_or(i32::MAX));
+        let stride = (i64::from(to.x - g.anchor.x), i64::from(to.y - g.anchor.y));
+        (stride != (0, 0)).then_some(stride)
+    }
+
     /// Steer the entire company along one leg. Reuse its FIFO until the
     /// direction changes, the leg ends or new ground blocks the next step.
     /// This route is private to the dormant carrier. Only the ordinary

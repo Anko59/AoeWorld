@@ -38,6 +38,7 @@ impl GameWorld {
     pub fn counters(&self) -> BTreeMap<String, u64> {
         let mut counters = BTreeMap::new();
         self.waste.report(&mut counters);
+        self.idle_spacing.census.report(&mut counters);
         counters.insert(
             "regrowth_deferred".to_owned(),
             self.route_metrics.regrowth_deferred,
@@ -149,6 +150,7 @@ impl GameWorld {
         counters.insert("army_soldiers".to_owned(), routes.army_soldiers);
         counters.insert("radial_visits".to_owned(), routes.radial_visits);
         counters.insert("field_rallies".to_owned(), routes.field_rallies);
+        counters.insert("fighters_turned".to_owned(), routes.fighters_turned);
         counters.insert("town_recesses".to_owned(), routes.town_recesses);
         counters.insert("woodlot_returns".to_owned(), routes.woodlot_returns);
         counters.insert("distant_timber".to_owned(), routes.distant_timber);
@@ -285,6 +287,7 @@ impl GameWorld {
         let (held_battles, held_group_clashes) = self.held_battle_totals();
         counters.insert("held_battles".to_owned(), held_battles);
         counters.insert("held_group_clashes".to_owned(), held_group_clashes);
+        counters.insert("held_waits".to_owned(), self.held_waits());
         counters.insert("held_splash_victims".to_owned(), self.held_splash_victims());
 
         for (reason, count) in self.group_ride_refusals() {

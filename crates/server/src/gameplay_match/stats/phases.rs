@@ -191,6 +191,7 @@ fn part_names() -> impl Iterator<Item = &'static str> {
         .chain(aoe_simulation::COLUMN_SPANS)
         .chain(aoe_simulation::COMBAT_SPANS)
         .chain(aoe_simulation::GATHER_SPANS)
+        .chain(aoe_simulation::SPACING_SPANS)
 }
 
 impl Default for Parts {

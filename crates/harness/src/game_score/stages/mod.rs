@@ -215,8 +215,9 @@ pub(crate) fn run(options: Options) -> Result<()> {
                 // A unit sheltered in a building, or on ground that closed, goes to the nearest
                 // free tile; one with none near is skipped.
                 eprintln!(
-                    "benchmark-stages: laid the checkpoint of tick {}: {} buildings and {} units placed ({} moved to the nearest free tile), {} and {} skipped",
+                    "benchmark-stages: laid the checkpoint of tick {}: {} used trees and mines, {} buildings and {} units placed ({} moved to the nearest free tile), {} and {} skipped",
                     stored.tick,
+                    applied.resources_placed,
                     applied.buildings_placed,
                     applied.units_placed,
                     applied.units_moved,
@@ -243,7 +244,13 @@ pub(crate) fn run(options: Options) -> Result<()> {
         let began = Instant::now();
         let last = stages.stages.last().map_or(0, |stage| stage.tick);
         let mut tick = start;
+        // The ticks before a stage, as long as a pull request measures after it.
+        let mut timed_from = None;
         while tick < last {
+            if stages.stages.iter().any(|stage| stage.tick == tick + stages.measure) {
+                let _ = take_phases(&game);
+                timed_from = Some(tick);
+            }
             game.tick().await?;
             let _ = game.take_delivered().await;
             tick += 1;
@@ -266,6 +273,12 @@ pub(crate) fn run(options: Options) -> Result<()> {
                 list: list.clone(),
             };
             if let Some(stage) = stage {
+                if let Some(from) = timed_from.take() {
+                    super::play::print_phases(&take_phases(&game), from, tick);
+                }
+                game.gameplay()
+                    .inspect_scale_world(super::play::print_overlaps)
+                    .await;
                 write(&options.out, &stage.id, &stored(&stage.id))?;
             }
             // Out of time on a stage tick too: the next job resumes from the checkpoint alone.
@@ -284,4 +297,11 @@ pub(crate) fn run(options: Options) -> Result<()> {
         eprintln!("benchmark-stages: {place} reached tick {last}");
         Ok::<(), Box<dyn std::error::Error>>(())
     })
+}
+
+/// The time of each phase since the last call, microseconds: the game that never stopped, to set
+/// beside the same phases once the stage is laid again.
+fn take_phases(game: &HeadlessMatch) -> std::collections::BTreeMap<&'static str, u64> {
+    let _ = game.take_viewer_micros();
+    game.take_phase_totals()
 }

@@ -84,10 +84,16 @@ impl GameWorld {
             w.advance_trade(&mut changed)
         });
         probe(TickPhase::Movement);
-        self.advance_transports(&mut changed);
-        self.advance_navy(&mut changed);
+        {
+            let _span = self.part_span("spacing_ships");
+            self.advance_transports(&mut changed);
+            self.advance_navy(&mut changed);
+        }
         self.advance_spacing(&mut changed);
-        self.advance_relics();
+        {
+            let _span = self.part_span("spacing_relics");
+            self.advance_relics();
+        }
         probe(TickPhase::Spacing);
         self.advance_wildlife(&mut changed);
         self.advance_herd_recovery();

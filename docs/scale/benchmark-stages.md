@@ -22,7 +22,7 @@ measured.
 ## A stage is a list, not a save
 
 A stage is a list of what is on the map: each player's age and stockpile, each
-finished building, each unit (`StageList`,
+finished building, each unit, and what was taken from each tree, bush and mine (`StageList`,
 `crates/simulation/src/game_world/snapshot/stage.rs`). A save holds the
 engine's whole state in a format whose version changes with the code. A list
 can be laid on the map again by later code: `GameWorld::apply_stage_list` on
@@ -88,6 +88,11 @@ as planned for 15:47 UTC (GitHub starts it hours later), and by hand.
 
 The lists stay in the Actions cache, never in an artifact.
 
+A leg's log gives the wall time of each phase over the last `measure` ticks before a stage, and
+how many units overlap there, standing and marching. A list keeps no orders, so all of them stand
+once it is laid: set these lines beside those of `make game-score` on the same list to tell what a
+phase costs in the game that never stopped.
+
 ## Playing from a stage
 
 `make game-score` plays a stage by name: `--scenario stage-early`, `stage-middle` or `stage-late`,
@@ -105,9 +110,17 @@ a game minute, and the longest a unit stood still inside a neck: where armies qu
 
 ## Pull requests
 
-The `game-score` rule of `gates/ci-rules.json` runs the three stages in two `game-stage` jobs: early then middle, which
-share one release build and still end before the late stage (77 runs of 2026-12-24: 13 minutes beside 27, medians), and late. The first has
-150 minutes at most, the late stage 180 (its branch games run one after the other, about 780 s at one worker and 560 s at four, then the merge base's when `dev` has no reference; two at once do not fit the 4 GiB cap, #1408). Every stage counts instructions with Callgrind: Valgrind replays a stage at about 3.7 times its native pace, which cost 35 minutes a side on the late stage (137k units, 12-08), twice on a push to `dev`. A description line `game-score-count:` or the daily run adds the phases and the functions (a build with line tables, [phases](phases.md)). Each restores the newest `benchmark-stages-…` entry of the Actions cache (the
+On a pull request without phase profiling the `game-score` rule runs early, middle and
+late on one runner, with 60, 90 and 180 minutes respectively. They share the release
+build of the branch and, on a reference miss, of its merge base. The runner restores
+the same lists for all three and still attempts later stages if a stage fails.
+This saves one setup and up to two release builds at the cost of serial play.
+The join still requires all three outcomes.
+
+Push and dispatch runs keep two jobs (150 minutes for early and middle together,
+180 for late). A request for phase profiles or the daily run keeps two jobs with
+240 and 300 minutes because it also needs builds with line tables.
+Every stage counts instructions with Callgrind: Valgrind replays a stage at about 3.7 times its native pace, which cost 35 minutes a side on the late stage (137k units, 12-08), twice on a push to `dev`. A description line `game-score-count:` or the daily run adds the phases and the functions (a build with line tables, [phases](phases.md)). Each restores the newest `benchmark-stages-…` entry of the Actions cache (the
 lists and their place's map: a job that runs pull request code gets no token that lists the draft
 release), and runs `make game-score-ci GAME_SCORE_CI_ARGS="--stage <id> …"`: its stage against
 the merge base, keyed by the game code, the map, the scenario and the list's hash, so another
@@ -197,7 +210,7 @@ make game-score GAME_SCORE_ARGS="--scenario stage-late --map-hash <hash> \
 The first command restores the save with the ordinary loader (so it reads only saves of the
 current format), writes the list to a directory of its own per game, and prints the second
 command in full. The list keeps players,
-finished buildings and units, not the AIs' thinking, so the AIs start again from what they own,
+finished buildings, units and what was taken from trees, bushes and mines, not the AIs' thinking, so the AIs start again from what they own,
 as in every stage game. Lists stay outside Git: they lie on a map that is never public.
 
 ## The cost against recent pull requests
@@ -205,7 +218,7 @@ as in every stage game. Lists stay outside Git: they lie on a map that is never 
 The verdict judges no cost when the game is a different one, so a dearer stage could pass unsaid. The
 section therefore opens with each stage's instructions per tick against a range
 (`crates/harness/src/game_score/pr/ci/cost_range.rs`): the counts of the last 12 pull requests that played
-the stage on the same map at the same size (units alive within a factor of 1.5), and of the `dev` commits
+the stage from the same saved position (the stage list of one night, by its hash) at the same size (units alive within a factor of 1.5), and of the `dev` commits
 they were compared with. They are read from the performance comments among the repository's last 300 comments.
 
 - A count more than 2 percent outside the range stands first, with the range, the merge base's count and,
@@ -218,5 +231,7 @@ they were compared with. They are read from the performance comments among the r
   a new range, so change the label with it. A few ticks are counted and a short burst in them moves the
   number, so a stage outside is worth a look and not yet a finding.
 - With fewer than four such games the stage is "too new to compare".
+- Each stage's part names its map and saved position, and the head says when the position differs from the newest
+  earlier comment's. A comment that names none (written before #2996) counts as unknown: it enters no range.
 
 It is information: it fails nothing and needs no explanation.

@@ -19,6 +19,7 @@ pub(crate) struct IdleSpacing {
     /// never has a lower-numbered idle body inside its radius that it can leave.
     // Phase supplies the low two bits, so all four sets together take one bit per id.
     dirty: [IdSet; 4],
+    pub(crate) census: super::census::Census,
     #[cfg(test)]
     pub(crate) inspected_units: usize,
     #[cfg(test)]
@@ -93,25 +94,32 @@ impl IdleSpacing {
     /// `NEAR_WINDOW` bodies (a settled army never exceeds it) is returned
     /// whole. A stack beyond it returns a window that rotates with `salt`,
     /// flagged incomplete: the caller stays awake until a whole look.
-    pub(crate) fn nearby(&self, tile: TileCoord, salt: u64) -> (Vec<EntityId>, bool) {
-        // A pile holds dozens: room for them at once, not grown to.
-        let mut found = Vec::with_capacity(64);
+    pub(super) fn visit_nearby(
+        &self,
+        tile: TileCoord,
+        salt: u64,
+        mut visit: impl FnMut(EntityId),
+    ) -> bool {
         let mut complete = true;
         for other in std::iter::once(tile).chain(adjacent(tile)) {
             let Some(cell) = self.cells.get(&key(other)) else {
                 continue;
             };
+            let ids = &cell.units;
             if cell.units.len() <= NEAR_WINDOW {
-                found.extend_from_slice(&cell.units);
-                continue;
-            }
-            complete = false;
-            let start = (salt % cell.units.len() as u64) as usize;
-            for n in 0..NEAR_WINDOW {
-                found.push(cell.units[(start + n) % cell.units.len()]);
+                ids.iter().copied().for_each(&mut visit);
+            } else {
+                complete = false;
+                let start = (salt % ids.len() as u64) as usize;
+                let end = (start + NEAR_WINDOW).min(ids.len());
+                ids[start..end]
+                    .iter()
+                    .chain(&ids[..NEAR_WINDOW - (end - start)])
+                    .copied()
+                    .for_each(&mut visit);
             }
         }
-        (found, complete)
+        complete
     }
 
     /// The units to visit this tick: every woken one. A unit is woken when it

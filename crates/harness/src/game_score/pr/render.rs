@@ -81,10 +81,16 @@ fn age(seconds: u64) -> String {
     }
 }
 
+/// What stands between the map and the saved position in a section's first line: the range of the
+/// recent pull requests (`ci/cost_range.rs`) reads the position back from there.
+pub(super) const POSITION: &str = ", saved position ";
+
 pub(super) struct Page<'a> {
     pub head: &'a str,
     pub base: Option<&'a str>,
     pub map_hash: &'a str,
+    /// The hash of the stage list both sides start from; `None` when the game is no stage.
+    pub position: Option<&'a str>,
     /// A link to the CI run that played this, for the section's first line.
     pub run_link: Option<&'a str>,
     pub branch: Option<&'a Value>,
@@ -262,7 +268,11 @@ fn short(sha: &str) -> &str {
 }
 
 fn title(page: &Page<'_>) -> String {
-    let map = &page.map_hash[..8.min(page.map_hash.len())];
+    let digits = |hash: &str| hash[..8.min(hash.len())].to_owned();
+    let mut map = digits(page.map_hash);
+    if let Some(position) = page.position {
+        map = format!("{map}{POSITION}{}", digits(position));
+    }
     match page.base {
         Some(base) => format!(
             "merge base {} against this branch {} on map {map}",

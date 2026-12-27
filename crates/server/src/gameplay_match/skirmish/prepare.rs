@@ -30,13 +30,14 @@ pub(super) async fn prepare(
         return Ok(());
     }
     let opponents = request.opponents;
+    let seed = fresh_seed();
     let list = state.skirmish.ai_levels;
     let (ai, lost_ai) = match &resume {
         Some(loaded) => levels::saved(list, &loaded.card.ai),
         None => {
             let names = request.levels.as_deref();
-            let runtime = state.ai_runtime;
-            let ai = levels::requested(list, names, opponents, false, runtime)?;
+            let play = (state.ai_runtime, seed);
+            let ai = levels::requested(list, names, opponents, false, play)?;
             (ai, None)
         }
     };
@@ -49,7 +50,6 @@ pub(super) async fn prepare(
     }
     let mut humans = vec![false; opponents + 1];
     humans[0] = true;
-    let seed = fresh_seed();
     tracing::info!(seed, "village layout seed");
     let started = Instant::now();
     let mut rules = MatchRules::default().with_seed(seed);

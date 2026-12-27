@@ -72,7 +72,10 @@ fn game_code_names_its_issue_and_only_other_changes_may_waive_it() {
     );
     let env = |text: &'static str| move |k: &str| (k == "SHIP_ISSUE").then(|| text.to_owned());
     let c = Contributor::from_env(env("none:  a\nreason ")).unwrap();
-    assert_eq!((c.issue, c.no_issue.as_deref()), (None, Some("a reason")));
+    assert_eq!(
+        (c.issues, c.no_issue.as_deref()),
+        (Vec::<u64>::new(), Some("a reason"))
+    );
     assert!(Contributor::from_env(env("none:")).is_err());
 }
 
@@ -318,4 +321,13 @@ fn ship_issue_must_name_an_open_issue() {
     let missing =
         ship_issue::named(999_999, Err("issue #999999 was not found".into())).unwrap_err();
     assert!(missing.contains("not a readable issue"), "{missing}");
+}
+
+#[test]
+fn free_text_can_reference_an_issue_but_cannot_finish_it() {
+    let text = "Fixes #23, CLOSED: me/project#34.\n- resolve https://github.com/me/project/issues/56\nFix a bug in #67, fix #fff, #89";
+    assert_eq!(
+        ship_issue::references(text),
+        "See #23, See: me/project#34.\n- See https://github.com/me/project/issues/56\nFix a bug in #67, fix #fff, #89"
+    );
 }

@@ -65,6 +65,9 @@ place and pull request. The reader chooses a period, and on the stage pages:
 As measured, a line breaks where the map changes and where the units alive change
 by half or more from one game to the next (another size of the stage). The break
 carries the new place's name; the newest is always named, an older one where it fits.
+A line of instructions also breaks, on every scale, where the counted ticks are
+spread over another span (`cost.counted.over_ticks`: side by side until 27 December
+2026, over 210 since); the nightly replays show only nights counted like the newest.
 
 The change beside a number compares only the latest stretch between two such breaks:
 the middle of its last three games against the middle of its first three, with the

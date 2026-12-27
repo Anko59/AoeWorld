@@ -52,7 +52,10 @@ impl FarmProduction {
             .min(storage_credits(remaining, store, threshold))
     }
 
-    pub(crate) fn update_hash(&self, hash: &mut blake3::Hasher) {
+    pub(in crate::game_world) fn update_hash(
+        &self,
+        hash: &mut crate::game_world::hash::Stream<'_>,
+    ) {
         hash.update(&self.progress.credits.to_le_bytes());
         hash.update(&self.progress.last_tick.to_le_bytes());
     }

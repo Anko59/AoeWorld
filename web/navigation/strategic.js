@@ -90,8 +90,8 @@ export function initStrategic(fog, actors) {
   onNativeCatalog(changed);
   artReady.then(changed);
   onSprites(changed);
-  // The ground takes most of a redraw to paint: a pan moves it, and paints 128 px at a time.
-  const domains = createDomains(), still = createStill(), groundPicture = createPicture(128);
+  // The ground takes most of a redraw to paint: a pan moves it, and paints only what comes in.
+  const domains = createDomains(), still = createStill(), groundPicture = createPicture();
   const provinces = initProvinces(changed, fog), intelligence = initIntelligence(changed), layers = initLayers(() => { changed(); redraw(); });
   cockpit.mount();
   function showControls(value) {

@@ -42,6 +42,35 @@ fn run_one(dir: &Path, command: &str, retry: &Retry) -> GateResult {
 }
 
 #[test]
+fn a_cold_loader_has_its_own_clock_and_must_succeed_before_the_report() {
+    let dir = tempfile::tempdir().unwrap();
+    let run = |recipe: &str| {
+        fs::write(
+            dir.path().join("Makefile"),
+            format!("fixtures-loader:\n\t@{recipe}\n"),
+        )
+        .unwrap();
+        let mut report = gate("echo report >> count");
+        report.id = "check-fixtures-report".into();
+        run_gates_retrying(
+            dir.path(),
+            &[&report],
+            &JobEnv::default(),
+            crate::jobs::hold,
+            &policy(),
+        )
+        .remove(0)
+    };
+    let failed = run("false");
+    assert_eq!(failed.verdict, GateVerdict::Fail);
+    assert!(failed.summary.contains("preparing fixture loader"));
+    assert_eq!(runs(dir.path()), 0);
+    // The test gate has a one-second budget.
+    assert_eq!(run("sleep 1.1").verdict, GateVerdict::Pass);
+    assert_eq!(runs(dir.path()), 1);
+}
+
+#[test]
 fn overloaded_deadlines_fail_once_without_a_load_wait_or_budget_change() {
     let dir = tempfile::tempdir().unwrap();
     let result = run_one(dir.path(), "echo run >> count; sleep 3", &policy());
