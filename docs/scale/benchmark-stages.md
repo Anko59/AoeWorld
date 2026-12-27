@@ -88,6 +88,11 @@ as planned for 15:47 UTC (GitHub starts it hours later), and by hand.
 
 The lists stay in the Actions cache, never in an artifact.
 
+A leg's log gives the wall time of each phase over the last `measure` ticks before a stage, and
+how many units overlap there, standing and marching. A list keeps no orders, so all of them stand
+once it is laid: set these lines beside those of `make game-score` on the same list to tell what a
+phase costs in the game that never stopped.
+
 ## Playing from a stage
 
 `make game-score` plays a stage by name: `--scenario stage-early`, `stage-middle` or `stage-late`,

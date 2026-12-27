@@ -90,7 +90,7 @@ pub use route_scheduler::{
     COLUMN_SPANS, GATHER_SPANS, PASS_NAMES, PLANNING_SPANS, PassCount, PlanningProbe,
     ROUTE_CATEGORIES, ROUTE_DISTANCES, ROUTE_FAILURES, ROUTE_REACH, ROUTE_REQUESTERS,
     RouteAttribution, RouteCaller, RouteClass, RouteQueueBreakdown, RouteQueueCell,
-    RouteSchedulerStats,
+    RouteSchedulerStats, SPACING_SPANS,
 };
 pub use visibility::{HumanView, StateCensus, TileVisibility, UnwatchedProbe};
 pub use wildlife::*;

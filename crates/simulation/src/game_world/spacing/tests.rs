@@ -203,3 +203,43 @@ fn a_wrapping_idle_window_visits_the_same_bodies_in_order_without_copying_the_ce
         (99..103).chain(0..92).map(EntityId).collect::<Vec<_>>()
     );
 }
+
+#[test]
+fn the_census_tells_a_blocked_body_from_one_that_steps() {
+    use aoe_core::{PlayerId, WorldConfig};
+    let mut w = GameWorld::new(WorldConfig::default()).unwrap();
+    let at = WorldPosition::from_tile_center(TileCoord::new(50, 50)).unwrap();
+    w.spawn_villager(PlayerId(0), at).unwrap();
+    let higher = w.spawn_villager(PlayerId(0), at).unwrap();
+    let around = || (49..=51).flat_map(|y| (49..=51).map(move |x| TileCoord::new(x, y)));
+    w.economy.blocked_tiles.extend(around());
+    w.tick.0 = u64::from(higher.0) % 4;
+    w.advance_spacing(&mut Vec::new());
+    let blocked = w.counters();
+    assert_eq!(blocked["spacing_turns_blocked"], 1);
+    assert!(blocked["spacing_tries_blocked"] > 1);
+    assert_eq!(blocked["spacing_turns_stepped"], 0);
+    for tile in around() {
+        w.economy.blocked_tiles.remove(&tile);
+    }
+    w.tick.0 += 4;
+    w.advance_spacing(&mut Vec::new());
+    let stepped = w.counters();
+    assert_eq!(stepped["spacing_turns_blocked"], 1);
+    assert_eq!(stepped["spacing_turns_stepped"], 1);
+    assert_eq!(stepped["spacing_rounds"], 2);
+}
+
+#[test]
+fn overlapped_units_are_counted_by_whether_they_march() {
+    use aoe_core::{PlayerId, WorldConfig};
+    let mut w = GameWorld::new(WorldConfig::default()).unwrap();
+    let at = |x| WorldPosition::from_tile_center(TileCoord::new(x, 50)).unwrap();
+    for x in [50, 50, 60] {
+        w.spawn_villager(PlayerId(0), at(x)).unwrap();
+    }
+    assert_eq!(w.overlapped_units(), [(2, 3), (0, 0)]);
+    let marching = w.spawn_villager(PlayerId(0), at(60)).unwrap();
+    w.issue_move(marching, at(80)).unwrap();
+    assert_eq!(w.overlapped_units(), [(3, 3), (1, 1)]);
+}
