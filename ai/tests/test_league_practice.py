@@ -225,3 +225,14 @@ def test_split_counts_games_once_and_matches_parents(judge):
     assert "civilisation | A | 1 | 1.0000" in table
     assert "nearest AI | a | 1" in table
     assert "Equal starts vs b:" in table and "'starts': 1" in table
+
+
+def test_split_matches_an_admitted_practice_draw_without_changing_the_ranked_series(judge):
+    from league.authors import results
+
+    judge.cards["a"]["parents"] = ["b"]
+    draw = game(["a", "c"], [1, 2], purpose="practice", series=None, counts={"beside": "s1"})
+    judge.games = [draw, game(["b", "c"], [2, 1], series="s1")]
+    table = results.split(judge, "a")
+    assert "'starts': 1" in table and "start | poor | 1" in table
+    assert draw["series"] is None

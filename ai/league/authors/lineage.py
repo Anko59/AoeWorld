@@ -34,7 +34,7 @@ def archived(name, root):
 
 def identify(card, source):
     old = card["job_id"] = card["id"]
-    card["id"] = old.removesuffix("_open") + "_" + (store.slug(card["name"]) or "entry")
+    card["id"] = "entry_" + old.removesuffix("_open") + "__" + (store.slug(card["name"]) or "entry")
     known = store.candidates()
     relate(card, source, known)
     card["family"] = next((known[p]["family"] for p in card["parents"] if p != "reference"), card["id"])

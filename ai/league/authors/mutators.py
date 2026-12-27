@@ -87,7 +87,7 @@ def command(model, directory):
     # is writable and of the home directory nothing but pi itself is there. No /proc: it would show pi its key.
     node, pi = (Path(shutil.which(name) or name).resolve() for name in ("node", "pi"))
     package = next((p for p in pi.parents if p.name == "node_modules"), pi.parent)
-    seen = [store.ENGINE / "src", store.CANDIDATES, build.TEMPLATE, package, node]
+    seen = [store.ENGINE / "src", store.CANDIDATES, store.ROOT / "games.jsonl", store.GAMES, Path(__file__).parents[1], package, node]
     seen += [Path("/etc/ssl"), Path("/etc/resolv.conf").resolve(), Path("/etc/hosts")]
     box = ["bwrap", "--unshare-pid", "--unshare-ipc", "--unshare-uts", "--die-with-parent", "--cap-drop", "ALL"]
     box += ["--ro-bind", "/usr", "/usr", "--symlink", "usr/bin", "/bin", "--symlink", "usr/lib", "/lib"]

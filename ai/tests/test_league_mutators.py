@@ -321,9 +321,23 @@ def test_silent_copy_and_declared_sources_both_contribute_to_family(root):  # no
     (source / "ai.rs").write_text("\n".join(f"fn routine{i}() {{ let n = {i}; }}" for i in range(120)))
     child = {"id": "r3_123_open", "name": "Own Name", "parents": lineage.declared(["declared", "../oops", "missing"])}
     lineage.identify(child, source)
-    assert child["id"] == "r3_123_own_name"
+    assert child["id"] == "entry_r3_123__own_name"
     assert child["from"] == ["declared"] and child["parents"] == ["declared", "silent"]
     assert child["similarity"] == {"silent": 1.0}
     row = {"counts": {"mine": "r3_123_open"}, "seats": ["r3_123_open", "reference"]}
     lineage.resolve([row], {"child": child})
     assert row["seats"][0] == row["counts"]["mine"] == child["id"]
+
+
+def test_pi_has_read_only_game_files(root):  # noqa: F811
+    command = mutators.command(entry("Pi", "pi", provider="test"), root)
+    for path in (store.GAMES, store.ROOT / "games.jsonl", mutators.TOOL.parent.parent):
+        assert command[command.index(str(path)) - 1] == "--ro-bind-try"
+
+
+def test_trial_names_are_distinct_from_retry_jobs(root):  # noqa: F811
+    from league.authors import lineage
+
+    child = {"id": "r3_trial_m", "name": "Again", "parents": []}
+    lineage.identify(child, root)
+    assert child["id"] != "r3_trial_m_again"

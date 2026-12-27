@@ -17,7 +17,8 @@ def measured_class(card, game, index):
 def split(league, name):
     if name not in league.cards:
         return "Unknown candidate."
-    rows = league.games
+    # Practice draws may reuse a ranked start. Project that link only for this report.
+    rows = [g if g.get("series") else {**g, "series": (g.get("counts") or {}).get("beside")} for g in league.games]
     starts = defaultdict(list)
     for game in rows:
         if game.get("series"):

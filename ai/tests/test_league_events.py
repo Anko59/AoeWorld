@@ -269,7 +269,7 @@ def test_previous_failures_do_not_change_a_brief_and_remain_queryable(told):
     with gzip.open(store.EVENTS / "g1.tsv.gz", "at") as out:
         out.write("orders\t900\t0\tBuild\tRejectedInvalidPlacement\t1\t4\t\t176\t340\t{}\n" * 30)
     assert "RejectedInvalidPlacement | 32" in events.ask("g1", "SELECT result, orders FROM refused")
-    assert "0 | mine |  | 0" in events.ask("g1", "SELECT player, ai, civilisation, water FROM realm_of")
+    assert "0 | mine |  | 1" in events.ask("g1", "SELECT player, ai, civilisation, water IS NULL FROM realm_of")
 
 
 def test_realm_records_include_civilisation_and_water(told):

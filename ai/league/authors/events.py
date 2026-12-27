@@ -82,7 +82,7 @@ def made(game):
     line = games.stored(game)
     seats = zip([seat["player"] for seat in line["programs"]["seats"]], line["spec"]["seats"], games.places(line), games.fitness(line))
     civs = line["programs"].get("civilisations") or []
-    water = line["spec"].get("arena", {}).get("water", False)
+    water = line["spec"].get("arena", {}).get("water")
     base.executemany("INSERT INTO realm_of VALUES (?, ?, ?, ?, ?, ?)",
                      ((*row, civs[i] if i < len(civs) else None, water) for i, row in enumerate(seats)))
     base.executescript(MADE)
