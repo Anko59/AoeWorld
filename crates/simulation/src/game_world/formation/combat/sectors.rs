@@ -266,14 +266,23 @@ impl GameWorld {
                     .map(|d| (obstacle, d, enemy))
             }));
         }
-        // Concentrate on a house already under attack only among this
-        // soldier's contacts. A nearby ally can have orders across the map.
+        // A rank can share a house just beyond one soldier's sight, but
+        // a neighbour's distant attack order must not turn the march around.
+        // Measure from each marcher, even when the sector shares its list.
+        let support = i64::from(SECTOR_TILES) * i64::from(FIXED_SUBUNITS_PER_TILE);
         let begun = begun.get_or_insert_with(|| self.houses_begun(army.player, looker.tile));
-        let mut together = seen
-            .iter()
-            .copied()
-            .filter(|&(_, _, house)| begun.contains(&house))
-            .collect::<Vec<_>>();
+        let mut together = if seen.is_empty() {
+            Vec::new()
+        } else {
+            begun
+                .iter()
+                .filter_map(|&house| {
+                    let goal = Goal::Building(self.building(house)?.footprint);
+                    let distance = goal.distance_squared(unit.position);
+                    (distance <= support * support).then_some((false, distance, house))
+                })
+                .collect()
+        };
         let target = self
             .reachable_group_contact(refusals, looker.id, &mut together)
             .or_else(|| self.reachable_group_contact(refusals, looker.id, seen))?;

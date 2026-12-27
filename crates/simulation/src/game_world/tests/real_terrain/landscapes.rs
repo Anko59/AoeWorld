@@ -104,8 +104,8 @@ fn run(case: &str, count: usize, limit: u32) {
             let expected = match case {
                 // In dense ranks a man has 16 bodies near him instead of 9,
                 // and each is read; he asks about them no more often.
-                "forest" => (3329, 1027, 2865035),
-                "town" => (3866, 1193, 2841704),
+                "forest" => (3329, 1027, 2863630),
+                "town" => (3866, 1193, 2840193),
                 "crossing" => (3278, 1933, 2842097),
                 "bridge" => (479, 354, 12365),
                 "siege" => (1556, 867, 33972),
