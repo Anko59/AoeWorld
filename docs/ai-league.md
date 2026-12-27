@@ -26,7 +26,7 @@ background service uses:
 | `set leave=7500` | somebody needs that many MB: all games and builds are given up as soon as less is free, and nothing starts until `leave=0` |
 | `set large=0` | no new game of 50 realms starts until `large=1`: for a day with many pauses, in which none of them would reach its end. The page says that they are off |
 | `set workers=6 beside=2 mutators=3 minutes=60 plays=12` | games at once, games at once while a game server runs on the machine, mutators at once, their time and practice games: `kept=2` places of all are for them, no more and no fewer; with `plays=0` there are none |
-| `set pacts=0` | no AI makes an alliance, all stay enemies. With `pacts=1`, the usual, only seats that share a first ancestor stay enemies, and a game gives a third seat to a family only when nothing is open about anybody else. A final may say `"pacts": 0` for itself in `final.json`. Games without any pact count for their final only; in the row of an older game `pacts` names relatives that were allied in it, and there they do not count (`rating.counted`) |
+| `set pacts=0` | no AI makes an alliance, all stay enemies. With `pacts=1`, the usual, only seats that share a first ancestor stay enemies, and a game gives a third seat to a family only when nothing is open about anybody else or there are too few families. A final may say `"pacts": 0` for itself in `final.json`. Games without any pact count for their final only; in the row of an older game `pacts` names relatives that were allied in it, and there they do not count (`rating.counted`) |
 
 It keeps 3 GB of memory and 12 GB of disk free for others, gives each game one processor and a memory
 limit, and runs below everything else in priority. When it sees an `aoe-server` process, such as the
@@ -53,6 +53,8 @@ One mutator of a family works at a time, or as many as its entry says with `at_o
 money). Practice games leave the last place to a ranked game while none is played. With `"trial": true` a model first gets a small job; if that yields no working
 AI, its jobs go to the first model of its family. Half of the jobs start from
 scratch, a third improve an AI and a sixth join two, and a model starts from different AIs each time.
+Twelve jobs are a trial (`authors/failure.py`): six, by lot, are told what the AI before them tried in vain most often, counted
+from its orders, and how to look for the same in a practice game. The other six are not; `memory` in `job.json` says which.
 
 - `claude` and `codex` run on the owner's subscriptions. When one runs out, its mutator hands in what it has
   once it has played a game, otherwise its brief comes back later, and the others go on.
@@ -167,7 +169,8 @@ Such picking favours lucky AIs, so that one is the strongest is proven only in a
 series in which every AI plays every start in turn. Its maps must have relief. It has at most half of the ranked games, so the league goes on. After each whole series it
 looks at the games of whole series only and, once each of its maps was played, ends when one AI is the strongest with a chance of 95 %, or after 75 games; the result is
 `results/final-round-N.json`, finals being counted on. Looking often makes a wrong end a little likelier than 5 %. An AI proven better than the old one over 200
-starts always competes for a place, also when it left as a near-copy.
+starts always competes for a place, also when it left as a near-copy. For many AIs `"turns": 4` in `final.json` plays only four games
+on a map: with 20 AIs those five places apart in the list, `ais`, change places with each other and so compare on the same starts.
 
 The rating is the same strength in points: the old AI stays at 1500, 100 points are 0.1 more fitness, and each has its uncertainty.
 So the order of the table is the order the formula works with.

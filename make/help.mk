@@ -123,7 +123,6 @@ help:
 	@echo '  make fidelity        What simplified play of land nobody looks at costs: moments of real games watched and unwatched (FIDELITY_ARGS, docs/scale/fidelity.md)'
 	@echo '  make ai-games        Small headless games played by the Rust AI, one result line per game with closeness (AI_GAMES_ARGS, #2316)'
 	@echo '  make ai-budgets      Cost of one game of each start: wall, peak memory, Callgrind multiplier, games in parallel (AI_BUDGETS_ARGS, #2408)'
-	@echo '  make ai-runtime-bench Native Rust against WASM for AI candidates: compile latency, decision overhead, memory, isolation (#2384)'
 	@echo '  make balance-match  Long natural Rust AI games and per-seat economy timelines (BALANCE_MATCH_ARGS)'
 	@echo '  make game-score-counted  The same games with their instructions counted by Valgrind (GAME_SCORE_ARGS with --count-slice, docs/scale/game-score.md)'
 	@echo '  make game-score-pr   The game score of this branch against its merge base, by hand (CI runs it as the game-score job, docs/scale/game-score.md)'

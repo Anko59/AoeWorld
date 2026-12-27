@@ -35,7 +35,7 @@ const UNIT_BUDGET: Duration = Duration::from_secs(2400);
 pub(crate) fn run_in(root: &Path, environment: &[(&str, &str)]) -> Result<(), ProcessError> {
     let exclude = tiers::exclude();
     let args = [ARGS, &["-E", exclude.as_str()]].concat();
-    let jobs = whole_workspace_unit_jobs();
+    let jobs = whole_workspace_jobs();
     let environment = [environment, &[("CARGO_BUILD_JOBS", jobs.as_str())]].concat();
     process::run_in(root, "cargo", &args, &environment, UNIT_BUDGET)
 }
@@ -82,8 +82,9 @@ fn selection_build_jobs<P: AsRef<str>>(packages: &[P]) -> String {
 }
 
 /// The whole-workspace unit run (a protected path such as the Makefile selects every crate)
-/// always holds aoe-harness.
-fn whole_workspace_unit_jobs() -> String {
+/// always holds aoe-harness. So does clippy over the workspace: with four compilers
+/// aoe-simulation and its tests were checked side by side, and a run of #2998 passed 4 GiB.
+pub(crate) fn whole_workspace_jobs() -> String {
     jobs_here(true)
 }
 
@@ -153,7 +154,8 @@ pub(crate) const CLIPPY: &[&str] = &[
 ];
 
 pub(crate) fn lint() -> Result<(), ProcessError> {
-    process::run("cargo", CLIPPY, BUDGET)?;
+    let jobs = whole_workspace_jobs();
+    process::run_with_env("cargo", CLIPPY, &[("CARGO_BUILD_JOBS", &jobs)], BUDGET)?;
     process::run("cargo", &wasm_check_args(), BUDGET)
 }
 

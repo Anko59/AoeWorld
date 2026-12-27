@@ -105,13 +105,14 @@ fn run(case: &str, count: usize, limit: u32) {
                 // Nearest-first slot selection stops probing after a match.
                 // A place is also free of soldiers from other groups.
                 "forest" => (3290, 1027, 2197998),
-                "town" => (3721, 1193, 2528651),
+                // Shared sidestep contacts save 21 probes in town, 20 in the gap.
+                "town" => (3721, 1193, 2528630),
                 "crossing" => (3278, 1933, 2842097),
                 "bridge" => (479, 354, 12365),
                 "siege" => (1556, 867, 33972),
                 // Asking the last stopper first saves 51 comparisons, asking an
                 // applied step only about bodies written since 1,091 (#2434).
-                "gap" => (580, 512, 7766),
+                "gap" => (580, 512, 7746),
                 _ => unreachable!(),
             };
             assert_eq!(

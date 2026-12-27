@@ -58,6 +58,7 @@ fn native_starting_hp_scaling_applies_to_the_new_age_base() {
     let applied = world.apply_stage_list(&StageList {
         version: STAGE_VERSION,
         tick: 0,
+        resources: None,
         players: vec![StagePlayer {
             player,
             stockpile: Stockpile::default(),

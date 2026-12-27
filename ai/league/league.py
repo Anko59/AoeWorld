@@ -3,10 +3,9 @@
 import json
 import math
 import random
-import re
 
 from . import finals, games, pick, rating, store, style
-from .authors import briefs, mutators, practice
+from .authors import briefs, failure, mutators, practice
 
 RANKED = "ffa20"  # the games that make the ranking: all against all on large maps
 KNOWN = 200  # starts after which an AI is well known
@@ -262,7 +261,7 @@ class League:
         order = final["ais"] if final else None
         rows, chosen = [], None
         for series in self.open_series():
-            turns = range(len(series["order"]) if series["order"] else pick.GAMES_PER_MAP[series["stage"]])
+            turns = range(finals.turns(series) if series["order"] else pick.GAMES_PER_MAP[series["stage"]])
             over = {g["turn"] for g in self.games if g.get("series") == series["id"]} | set(series["broken"])
             taken = over | {spec["turn"] for spec in running if spec.get("series") == series["id"]}
             if len(over) < len(turns):
@@ -282,14 +281,14 @@ class League:
             arena = own[len(final["series"]) % len(own)] if own else pick.in_turn(among, maps.get(pool, 0))
             store.write(store.ROOT / "jobs.json", {**made, "series": number + 1, "maps": {**maps, pool: maps.get(pool, 0) + (not own)}})
             rows.append({"id": f"s{number:04}", "stage": stage, "arena": arena, "order": order, "seats": {}, "broken": [],
-                         "seed": random.Random(f"series-{number}").randrange(1, 10**6), "minutes": minutes})
+                         "seed": random.Random(f"series-{number}").randrange(1, 10**6), "minutes": minutes, **({"turns": final["turns"]} if final and "turns" in final else {})})
             chosen = (rows[-1], 0)
             if final:
                 store.write(store.ROOT / "final.json", {**final, "series": [*final["series"], rows[-1]["id"]]})
         series, turn = chosen
         count = games.realms(series)
         if final:
-            seats = [order[(seat + turn) % len(order)] for seat in range(count)]
+            seats = finals.seats(series, turn, count)
         else:
             chance = random.Random(f"{series['id']}-{turn}-{len(self.games)}")
             names = pick.seats(self.estimate, self.living(), self.draws, chance, count, ["reference"], self.pools, self.family)
@@ -410,7 +409,7 @@ class League:
         if not trial and made["count"] % 4 == 3:
             title, text = title + ", more thought", text.removesuffix(briefs.lighter(parents[0]) if parents else "") + briefs.HEAVY
         round_, name = settings["round"], model["name"]
-        slug = re.sub(r"[^a-z0-9]+", "_", title.lower()).strip("_")[:28].strip("_")
+        slug = store.slug(title)
         ident = f"r{round_}_{slug}" + "_again" * (name in made.get("second", [])) if trial else f"r{round_}_{made['count']:03}_{slug}"
         if trial:
             made.setdefault("trials", {})[name] = ident
@@ -418,7 +417,6 @@ class League:
             made["count"] += 1
             made.setdefault("by", {})[name] = made.get("by", {}).get(name, 0) + 1
             made.setdefault("parents", {}).setdefault(name, []).extend(p["id"] for p in parents)
-        store.write(store.ROOT / "jobs.json", made)
         job = {
             "id": ident, "kind": kind, "title": title, "brief": text,
             "family": parents[0]["family"] if parents and parents[0]["id"] != "reference" else title, "model": model,
@@ -426,6 +424,8 @@ class League:
             "plays": min(TRIAL_PLAYS, settings["plays"]) if trial else settings["plays"],
             "minutes": min(TRIAL_MINUTES, settings["minutes"]) if trial else settings["minutes"],
         }
+        failure.note(self, job, made, parents)
+        store.write(store.ROOT / "jobs.json", made)
         return job, [p for p in parents if p["id"] not in BUILT_IN]
 
     def allowance(self, model, spent, trial=False):

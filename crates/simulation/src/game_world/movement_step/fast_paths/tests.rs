@@ -95,6 +95,7 @@ fn unchanged_step(world: &GameWorld, index: usize) -> FastStep {
         bucket: unit.bucket,
         sight: None,
         member: None,
+        sidestep: None,
     }
 }
 

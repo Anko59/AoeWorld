@@ -174,7 +174,7 @@ pub(crate) fn daily_rows(
     });
     let place = map.map(|m| names.get(&m).cloned().unwrap_or(m));
     let int = |text: &str| text.trim().replace(',', "").parse::<u64>().ok();
-    let mut units = None;
+    let (mut units, mut over) = (None, None);
     let mut parts: Vec<(String, u64)> = Vec::new();
     for line in section.lines() {
         let cells: Vec<&str> = line.trim().trim_matches('|').split('|').collect();
@@ -183,6 +183,8 @@ pub(crate) fn daily_rows(
         };
         if label.trim() == "units alive at the end" {
             units = int(value);
+        } else if label.trim() == "ticks from the first counted one to the last" {
+            over = int(value);
         } else if let Some(what) = label.trim_start().strip_prefix("instructions per tick")
             && let (Some(part), Some(value)) = (part_of(what), int(value))
         {
@@ -205,6 +207,7 @@ pub(crate) fn daily_rows(
                 "place": place,
                 "stage": stage,
                 "units": units,
+                "over": over,
                 "part": part,
                 "instructions_per_tick": value,
                 "millions_per_tick": (value as f64 / 1e5).round() / 10.0,

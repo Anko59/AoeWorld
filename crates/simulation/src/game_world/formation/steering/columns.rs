@@ -397,10 +397,11 @@ impl GameWorld {
         true
     }
 
-    /// Fold scattered small orders into one formation. Keep queues, breach
+    /// Fold scattered small orders into one formation. The parts of one order
+    /// stay that order, and its men keep their places. Keep queues, breach
     /// requests, combatants, workers, naval units and visible armies separate.
     fn assemble_columns(&mut self) {
-        let mut batches = BTreeMap::<Objective, (WorldPosition, Vec<EntityId>)>::new();
+        let mut batches = BTreeMap::<Objective, (WorldPosition, Vec<(EntityId, Resume)>)>::new();
         for (&leader, g) in &self.formations.active {
             if g.column_since.is_some()
                 || g.members.len() > 8
@@ -431,27 +432,34 @@ impl GameWorld {
                 d.x / 6,
                 d.y / 6,
             );
-            let (_, ids) = batches
+            let (_, men) = batches
                 .entry(key)
                 .or_insert_with(|| (g.destination, Vec::new()));
-            ids.extend(g.members.iter().map(|m| m.id));
+            men.extend(g.members.iter().map(|m| (m.id, g.resume_at(m.goal))));
         }
-        for ((player, attack, ..), (goal, ids)) in batches {
-            for batch in ids.chunks(64) {
+        for ((player, attack, ..), (goal, men)) in batches {
+            for batch in men.chunks(64) {
                 if batch.len() < 2 {
                     continue;
                 }
-                let head = self.units[self.lookup[&batch[0]]].formation;
+                let head = self.units[self.lookup[&batch[0].0]].formation;
                 if batch
                     .iter()
-                    .all(|id| self.units[self.lookup[id]].formation == head)
+                    .all(|(id, _)| self.units[self.lookup[id]].formation == head)
                 {
                     continue;
                 }
+                let order = Self::one_order(batch);
+                let goal = order.map_or(goal, |order| order.position);
+                let ids = batch.iter().map(|(id, _)| *id).collect::<Vec<_>>();
                 if self
-                    .issue_formation_move(player, batch, Formation::Line, goal, false, attack)
+                    .issue_formation_move(player, &ids, Formation::Line, goal, false, attack)
                     .is_ok()
                 {
+                    if let Some(order) = order {
+                        self.keep_places(batch, order);
+                        self.set_formation_marker(ids[0], order);
+                    }
                     self.formations.columns[6] += 1;
                     self.formations.columns[7] += batch.len() as u64;
                 }

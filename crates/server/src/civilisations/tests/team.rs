@@ -71,6 +71,7 @@ fn allied_creation_times_match_recipient_classes_once_per_civilisation() {
     let applied = world.apply_stage_list(&StageList {
         version: STAGE_VERSION,
         tick: 0,
+        resources: None,
         players: [player, first, second]
             .into_iter()
             .map(|player| StagePlayer {
@@ -196,6 +197,7 @@ fn team_site_work_rate_scales_research_training_and_queued_upgrades() {
     world.apply_stage_list(&StageList {
         version: STAGE_VERSION,
         tick: 0,
+        resources: None,
         players: vec![StagePlayer {
             player,
             age: Age::Castle,

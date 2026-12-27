@@ -26,7 +26,10 @@ pub(super) fn tile_along_ray(
     WorldPosition::from_tile_center(at.tile_floor()).ok()
 }
 
-pub(super) fn circle_positions(center: WorldPosition, radius: i32) -> Vec<WorldPosition> {
+pub(in crate::game_world::combat) fn circle_positions(
+    center: WorldPosition,
+    radius: i32,
+) -> Vec<WorldPosition> {
     const DIRECTIONS: [(i32, i32); 12] = [
         (1024, 0),
         (886, 512),

@@ -4,6 +4,8 @@ use crate::{Stockpile, UnitKind};
 
 #[path = "planning/crowded.rs"]
 mod crowded;
+#[path = "planning/soldiers.rs"]
+mod soldiers;
 #[path = "planning/waiting.rs"]
 mod waiting;
 
