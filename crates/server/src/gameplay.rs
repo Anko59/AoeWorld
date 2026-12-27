@@ -370,7 +370,7 @@ impl GameplayService {
             && (session.subscription.is_none()
                 || self.paused.load(std::sync::atomic::Ordering::Acquire));
         session.subscription = Some(subscription);
-        session.resident = units.clone().into();
+        session.resident = units.into();
         session.resident_players = players;
         session.resident_buildings = buildings;
         session.resident_animals = animals;

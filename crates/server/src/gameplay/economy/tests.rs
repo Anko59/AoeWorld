@@ -99,3 +99,65 @@ fn a_camera_can_prove_admission_but_never_skips_an_overflow() {
         }
     }
 }
+
+#[test]
+fn first_message_matches_camera_then_distant_buildings_then_roads_at_every_limit() {
+    use aoe_simulation::BuildingKind::{House, Road};
+    use std::{borrow::Cow, collections::BTreeMap};
+
+    let mut world = GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
+    let owner = PlayerId(0);
+    let id = world
+        .place_town_center(owner, TileCoord::new(120, 120))
+        .unwrap();
+    let base = world.building(id).unwrap();
+    let camera = TileRect::from_xywh(50, 50, 20, 20);
+    // Late camera hits evict earlier buildings. Among equal priorities id wins.
+    let mut all = Vec::new();
+    for (i, (kind, x)) in [
+        (Road, 10),
+        (Road, 20),
+        (House, 30),
+        (House, 40),
+        (Road, 50),
+        (House, 51),
+        (Road, 70),
+        (House, 71),
+        (House, 49),
+        (Road, 67),
+        (House, 100),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut b = base.as_ref().clone();
+        b.id = EntityId(i as u32 + 1);
+        b.kind = kind;
+        b.footprint = TileRect::from_xywh(x, 50, 2, 2);
+        all.push(b);
+    }
+    for viewer in [None, Some(owner), Some(PlayerId(1))] {
+        let mut expected = all
+            .iter()
+            .map(|b| wire_building_state(b, viewer))
+            .collect::<Vec<_>>();
+        expected.sort_unstable_by_key(|b| {
+            let away = !overlaps(b.footprint, camera);
+            (
+                away,
+                away && b.kind == aoe_protocol::BuildingKind::Road,
+                b.id,
+            )
+        });
+        for limit in 0..=all.len() + 1 {
+            let (batch, more) = seen::first(all.iter().map(Cow::Borrowed), viewer, camera, limit);
+            let want: BTreeMap<_, _> = expected
+                .iter()
+                .take(limit)
+                .map(|b| (b.id, b.clone()))
+                .collect();
+            assert_eq!(batch, want);
+            assert_eq!(more, limit < expected.len());
+        }
+    }
+}
