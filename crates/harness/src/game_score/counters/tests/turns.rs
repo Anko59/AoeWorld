@@ -211,6 +211,43 @@ fn a_turn_that_no_order_explains_is_counted_apart() {
 }
 
 #[test]
+fn a_soldier_who_fought_on_his_march_is_watched_on_the_rest_of_it() {
+    let mut man = Man::at(0, 0);
+    man.watched = true;
+    man.order(60, 0, Giver::Ai);
+    man.walk(10, 0);
+    man.fighting = true;
+    man.stand(5);
+    man.fighting = false;
+    man.walk(20, 0);
+    man.walk(12, 0);
+    let expected = TurnBacks {
+        marches: 1,
+        watched_marches: 1,
+        watched: Turned {
+            without_order: 1,
+            ..Turned::default()
+        },
+        ..TurnBacks::default()
+    };
+    assert_eq!(man.counts, expected, "still one march");
+}
+
+#[test]
+fn a_soldier_who_went_on_beside_his_old_way_can_turn_back_again() {
+    let mut man = Man::at(0, 0);
+    man.order(60, 0, Giver::Ai);
+    for (x, y) in [(20, 0), (12, 0), (12, 6), (50, 6), (50, 14), (50, 6)] {
+        man.walk(x, y);
+    }
+    let expected = Turned {
+        without_order: 2,
+        ..Turned::default()
+    };
+    assert_eq!(man.counts.unwatched, expected);
+}
+
+#[test]
 fn the_way_round_a_wood_is_no_turn_back() {
     let mut man = Man::at(0, 0);
     man.order(60, 12, Giver::Person);
