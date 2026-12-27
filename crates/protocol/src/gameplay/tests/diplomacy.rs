@@ -1,4 +1,5 @@
 use super::*;
+mod deals;
 
 #[test]
 fn diplomacy_messages_pin_the_current_wire() {
@@ -40,6 +41,7 @@ fn diplomacy_messages_pin_the_current_wire() {
             name: Some("Lyon".to_owned()),
             stance: DiplomaticStance::Ally,
             offer: AllianceOffer::None,
+            truce_seconds: 0,
         }],
         markets: vec![AlliedMarket {
             player: PlayerId(2),
@@ -70,8 +72,8 @@ fn diplomacy_messages_pin_the_current_wire() {
         ..DiplomacyView::default()
     });
     let bytes = [
-        15, 7, 0, 1, 2, 1, 4, 76, 121, 111, 110, 2, 0, 1, 2, 6, 8, 9, 1, 9, 0, 1, 1, 2, 0, 6, 1, 0,
-        1, 2, 2, 2, 0, 5, 15, 30, 60, 1, 2, 6, 8, 37, 0, 1,
+        15, 7, 0, 1, 2, 1, 4, 76, 121, 111, 110, 2, 0, 0, 1, 2, 6, 8, 9, 1, 9, 0, 1, 1, 2, 0, 6, 1,
+        0, 1, 2, 2, 2, 0, 5, 15, 30, 60, 1, 2, 6, 8, 37, 0, 1, 0, 0,
     ];
     assert_eq!(encode_server(&view).unwrap(), bytes);
     assert_eq!(decode_server(&bytes).unwrap(), view);
@@ -84,6 +86,7 @@ fn diplomacy_rejects_non_allied_markets_and_unbounded_names() {
         name: None,
         stance: DiplomaticStance::Neutral,
         offer: AllianceOffer::None,
+        truce_seconds: 0,
     };
     let base = DiplomacyView {
         revision: 1,
@@ -214,6 +217,7 @@ fn diplomacy_includes_the_last_of_five_hundred_opponents() {
                     name: None,
                     stance: DiplomaticStance::Ally,
                     offer: AllianceOffer::None,
+                    truce_seconds: 0,
                 })
                 .collect(),
             ..Default::default()

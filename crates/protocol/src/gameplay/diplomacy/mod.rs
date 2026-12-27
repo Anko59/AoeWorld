@@ -1,5 +1,7 @@
+mod deals;
 use super::economy::{MAX_ECONOMY_PLAYERS, MAX_RETAINED_BUILDINGS, bounded};
 use aoe_core::{EntityId, PlayerId, TileCoord};
+pub use deals::*;
 use serde::{Deserialize, Deserializer, Serialize};
 use std::borrow::Cow;
 
@@ -25,6 +27,7 @@ pub struct DiplomacySeat {
     pub name: Option<String>,
     pub stance: DiplomaticStance,
     pub offer: AllianceOffer,
+    pub truce_seconds: u32,
 }
 
 /// Market or Dock location only. No entity ID, building state or fog data.
@@ -73,6 +76,9 @@ pub struct DiplomacyView {
     #[serde(deserialize_with = "bounded_chat")]
     pub chat: Vec<MatchChatEntry>,
     pub allied_victory: bool,
+    #[serde(deserialize_with = "deals::bounded_offers")]
+    pub offers: Vec<OpenDeal>,
+    pub seats_listed: Option<ListedSeats>,
 }
 
 impl DiplomacyView {
@@ -93,6 +99,7 @@ impl DiplomacyView {
 
     pub(super) fn valid(&self) -> bool {
         self.revision > 0
+            && self.valid_deals()
             && self.tribute_fee_permyriad <= 10_000
             && self.log.len() <= MAX_DIPLOMACY_LOG
             && self.log.windows(2).all(|pair| pair[0].id < pair[1].id)
@@ -123,7 +130,8 @@ impl DiplomacyView {
                 .all(|pair| pair[0].player < pair[1].player)
             && self.seats.iter().all(|seat| {
                 seat.name.as_deref().is_none_or(valid_diplomacy_name)
-                    && (seat.player != self.viewer || seat.stance == DiplomaticStance::Ally)
+                    && (seat.player != self.viewer
+                        || (seat.stance == DiplomaticStance::Ally && seat.truce_seconds == 0))
                     && (seat.stance != DiplomaticStance::Ally || seat.offer == AllianceOffer::None)
             })
             && self.markets.windows(2).all(|pair| pair[0] < pair[1])

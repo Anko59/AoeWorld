@@ -293,6 +293,7 @@ fn log_row(entry: &DiplomacyEntry) -> JsValue {
             (request >> 32) as u32,
         ),
         Surrender => (6, 0, 0),
+        Notice(DiplomacyNotice::Deal { offer, outcome }) => (16, offer, outcome as u32),
         Notice(DiplomacyNotice::Challenge) => (7, 0, 0),
         Notice(DiplomacyNotice::AllianceOffered) => (8, 0, 0),
         Notice(DiplomacyNotice::StanceChanged(stance)) => (9, stance as u32, 0),

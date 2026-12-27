@@ -426,6 +426,11 @@ pub enum ClientMessage {
         sequence: u64,
         order: u32,
     },
+    DealOrder {
+        sequence: u64,
+        player: PlayerId,
+        action: DealAction,
+    },
 }
 
 pub const MAX_TRAIN_BATCH: usize = 5;

@@ -1,4 +1,7 @@
 //! Typed, match-local diplomatic requests and their outcomes.
+mod deals;
+pub use deals::*;
+
 use crate::{DiplomaticStance, PlayerId, TileCoord};
 use serde::{Deserialize, Serialize};
 
@@ -17,11 +20,15 @@ pub enum DiplomacyNotice {
     AllianceOffered,
     StanceChanged(DiplomaticStance),
     TributeSent { resource: ResourceKind, amount: u32 },
+    Deal { offer: u32, outcome: DealOutcome },
 }
 
 impl DiplomacyNotice {
     fn valid(self) -> bool {
-        !matches!(self, Self::TributeSent { amount: 0, .. })
+        !matches!(
+            self,
+            Self::TributeSent { amount: 0, .. } | Self::Deal { offer: 0, .. }
+        )
     }
 }
 

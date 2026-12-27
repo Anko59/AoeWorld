@@ -16,12 +16,14 @@ fn brain_accepts_an_incoming_alliance_through_the_ordinary_order_path() {
                 name: None,
                 stance: DiplomaticStance::Enemy,
                 offer: AllianceOffer::Received,
+                truce_seconds: 0,
             },
             DiplomacySeat {
                 player: PlayerId(2),
                 name: None,
                 stance: DiplomaticStance::Enemy,
                 offer: AllianceOffer::Sent,
+                truce_seconds: 0,
             },
         ],
         ..DiplomacyView::default()
@@ -62,6 +64,7 @@ fn brain_dispatches_soldiers_to_a_defence_request_and_replies() {
             name: None,
             stance: DiplomaticStance::Ally,
             offer: AllianceOffer::None,
+            truce_seconds: 0,
         }],
         log: vec![DiplomacyEntry {
             id: 1,
@@ -127,6 +130,7 @@ fn threatened_brain_asks_a_known_ally_to_defend_or_offers_a_new_alliance() {
             name: None,
             stance: DiplomaticStance::Ally,
             offer: AllianceOffer::None,
+            truce_seconds: 0,
         }],
         ..Default::default()
     });
@@ -184,6 +188,7 @@ fn an_allied_market_receives_one_tribute_request_for_a_real_shortage() {
                 name: None,
                 stance: DiplomaticStance::Ally,
                 offer: AllianceOffer::None,
+                truce_seconds: 0,
             })
             .collect(),
         markets: vec![AlliedMarket {
@@ -246,6 +251,7 @@ fn attack_and_tribute_requests_share_a_recipient_interval() {
         name: None,
         stance: DiplomaticStance::Ally,
         offer: AllianceOffer::None,
+        truce_seconds: 0,
     };
     let market = |player| AlliedMarket {
         player,
@@ -319,6 +325,7 @@ fn an_allied_request_holds_new_offensives() {
             name: None,
             stance: DiplomaticStance::Ally,
             offer: AllianceOffer::None,
+            truce_seconds: 0,
         }],
         log: vec![DiplomacyEntry {
             id: 1,
@@ -359,6 +366,7 @@ fn an_attack_on_our_villager_can_end_neutrality_but_nearby_fighting_cannot() {
             name: None,
             stance: DiplomaticStance::Neutral,
             offer: AllianceOffer::None,
+            truce_seconds: 0,
         }],
         ..Default::default()
     });
@@ -392,6 +400,7 @@ fn an_outmatched_camp_requests_help_once_and_a_stronger_force_does_not_request_i
             name: None,
             stance: DiplomaticStance::Ally,
             offer: AllianceOffer::None,
+            truce_seconds: 0,
         }],
         ..Default::default()
     });
@@ -435,6 +444,7 @@ fn an_attack_on_a_far_town_ends_neutrality_too() {
             name: None,
             stance: DiplomaticStance::Neutral,
             offer: AllianceOffer::None,
+            truce_seconds: 0,
         }],
         ..Default::default()
     });

@@ -23,6 +23,11 @@ pub(super) fn view(
     let seat = |player, name| DiplomacySeat {
         player,
         name,
+        truce_seconds: world.truce_until(viewer, player).map_or(0, |end| {
+            (end - world.tick().0)
+                .div_ceil(u64::from(world.config().tick_hz.max(1)))
+                .min(u64::from(u32::MAX)) as u32
+        }),
         stance: world.diplomatic_stance(viewer, player),
         offer: if world.offered_alliance(player, viewer) && (!ai || !world.at_war(player, viewer)) {
             AllianceOffer::Received
@@ -94,6 +99,8 @@ pub(super) fn view(
         log: log.to_vec(),
         surrendered_to,
         allied_victory,
+        offers: Vec::new(),
+        seats_listed: None,
         scoreboard: scores.map_or_else(Vec::new, |scores| seats_scores(world, viewer, scores)),
         flares,
         chat,

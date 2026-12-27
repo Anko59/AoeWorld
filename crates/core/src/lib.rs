@@ -21,6 +21,10 @@ pub use bridge::{BridgeSpan, raster_bridge_line, snap_bridge_start};
 mod clamp;
 mod combat;
 mod diplomacy;
+pub use diplomacy::{
+    DEAL_SECONDS, DealAction, DealClauses, DealOutcome, DealSeat, DealTerms, MAX_TRUCE_SECONDS,
+    OpenDeal,
+};
 mod match_chat;
 pub use match_chat::{
     MAX_MATCH_CHAT, MAX_MATCH_CHAT_TEXT_BYTES, MatchChatAudience, MatchChatBody, MatchChatEntry,

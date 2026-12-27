@@ -21,6 +21,7 @@ fn diplomacy_filters_combat_queries_without_hiding_the_allied_unit() {
             name: None,
             stance: DiplomaticStance::Ally,
             offer: AllianceOffer::None,
+            truce_seconds: 0,
         }],
         ..DiplomacyView::default()
     };
@@ -71,6 +72,7 @@ fn own_and_hostile_units_are_read_by_id_without_the_dying_and_the_allied() {
             name: None,
             stance: DiplomaticStance::Ally,
             offer: AllianceOffer::None,
+            truce_seconds: 0,
         }],
         ..Default::default()
     }));
@@ -94,6 +96,7 @@ fn diplomacy_resubscribe_empty_view_clears_the_previous_offer() {
             name: None,
             stance: DiplomaticStance::Enemy,
             offer: AllianceOffer::Received,
+            truce_seconds: 0,
         }],
         ..Default::default()
     }));
@@ -125,6 +128,7 @@ fn neutrals_are_visible_contacts_and_never_ordinary_combat_targets() {
             name: None,
             stance: DiplomaticStance::Neutral,
             offer: AllianceOffer::None,
+            truce_seconds: 0,
         }],
         ..Default::default()
     }));
