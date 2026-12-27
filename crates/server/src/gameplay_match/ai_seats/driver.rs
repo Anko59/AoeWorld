@@ -62,6 +62,7 @@ pub(super) struct Seat {
     brain: Brain,
     /// A tournament winner's player, which then decides instead of `brain`.
     winner: Option<winner::Winner>,
+    optional: bool,
     next_sequence: u64,
     last_decision: Option<u64>,
     chunks: Vec<(Chunk, ChunkLoad)>,
@@ -153,6 +154,7 @@ impl Seat {
             period,
             brain: Brain::new(config),
             winner: None,
+            optional: false,
             next_sequence: 1,
             last_decision: None,
             last_command_tick: 0,
@@ -419,6 +421,11 @@ async fn run(
         let Some(game) = live.game().await else {
             break;
         };
+        if seat.take_over(&game, false).await {
+            let period = Duration::from_secs_f64(1.0 / seat.brain.config.decision_hz);
+            timer = tokio::time::interval_at(Instant::now() + period, period);
+            timer.set_missed_tick_behavior(MissedTickBehavior::Skip);
+        }
         if !seat.receiver.is_closed() {
             seat.fetch(&live.chunks, &game, round.wanted);
             dispatch(&game, seat.session, round.messages).await;

@@ -72,6 +72,21 @@ def candidates():
     return found
 
 
+def workspace(ident):
+    """Only a scheduler-issued single directory name can be reset or recovered."""
+    if not re.fullmatch(r"[a-zA-Z0-9_-]+", ident):
+        raise ValueError("invalid job id")
+    path = WORK / ident
+    if path.is_symlink():
+        raise ValueError("job workspace is a symlink")
+    return path
+
+
+def checkpoint(ident):
+    """Author sandboxes have write access to WORK/<id>, never to this directory."""
+    return ROOT / "assignments" / (workspace(ident).name + ".json")
+
+
 def save(card):
     write(CANDIDATES / card["id"] / "candidate.json", card)
 

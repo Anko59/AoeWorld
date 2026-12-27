@@ -124,7 +124,7 @@ impl Skirmish {
     pub(crate) fn new(launch: Option<Launch>) -> Self {
         Self {
             catalog: None,
-            ai_levels: aoe_ai::levels::LEVELS,
+            ai_levels: aoe_ai::levels::playable(),
             launch,
             inner: std::sync::Mutex::default(),
         }

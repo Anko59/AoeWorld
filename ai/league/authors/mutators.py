@@ -14,7 +14,7 @@ import urllib.request
 from pathlib import Path
 
 from .. import build, store
-from . import briefs, lineage
+from . import briefs, lineage, sittings
 
 SILENT_SECONDS = 170  # without a first answer
 LIMIT_WORDS = re.compile(r"usage limit|rate.?limit|quota|limit reached|out of (extra )?usage|overloaded|log ?in", re.I)
@@ -122,12 +122,14 @@ class Mutator:
     """A running mutator. `job`: id, kind, title, brief, model (its roster entry), parents, round.
     `budget`: what it may still cost, `None` on a subscription."""
 
+    expired = False
+    waiting_since = None
     capped = early = False  # ended by its spending limit; ended by the league at all
 
     def __init__(self, job, lessons, notebook, parents=(), budget=None):
         if job["model"]["cli"] == "pi":
             job = {**job, "price": price(job["model"])}
-        self.job, self.dir, self.budget = job, store.WORK / job["id"], budget
+        self.job, self.dir, self.budget = job, store.workspace(job["id"]), budget
         environment = {**clean_environment(job["model"]), "LEAGUE_JOB": str(self.dir)}
         # What it builds or lays aside goes to the disk: /tmp may be memory.
         environment |= {"TMPDIR": str(self.dir / "tmp"), "CARGO_TARGET_DIR": str(self.dir / "tmp" / "target")}
@@ -135,6 +137,8 @@ class Mutator:
         (self.dir / "src").mkdir(parents=True)
         (self.dir / "tmp").mkdir()
         shutil.copy(Path(__file__).with_name("minimal.rs"), self.dir / "src" / "ai.rs")
+        if job.get("previous"):
+            sittings.restore(self, job["previous"])
         (self.dir / "LESSONS.md").write_text(lessons)
         (self.dir / "NOTEBOOK.md").write_text(notebook)
         extra = "" if budget is None else f"Budget USD {budget:.2f}."
@@ -145,11 +149,13 @@ class Mutator:
             engine=store.ENGINE / "src", tool=TOOL, candidates=store.CANDIDATES,
             code=Path(__file__).parents[1], root=store.ROOT,
         )
+        if job.get("previous"):
+            self.prompt += f"\nSitting {job['sitting']} of four for {job['previous']}. Source, card and notes restored. Results in LESSONS.md.\n"
         (self.dir / "BRIEF.md").write_text(self.prompt)
         self.started, self.waited, self.plays, self.checks = time.time(), 0.0, 0, 0
-        self.large, self.named, self.practice = 0, 0, []  # games of 20 realms, against rivals it named; what its games gave
+        self.large, self.named, self.practice = job.get("large", 0), 0, []  # games of 20 realms, against rivals it named; what its games gave
         self.ran = {}  # the programs that went through a whole game, with that game
-        store.write(self.dir / "job.json", {**job, "started_at": store.now()})
+        store.write(store.checkpoint(self.job["id"]), {**job, "started_at": store.now()})
         self.out = open(self.dir / "agent.out", "wb")
         self.err = open(self.dir / "agent.err", "wb")
         self.process = subprocess.Popen(
@@ -163,18 +169,26 @@ class Mutator:
     def cut_off(cls, info):
         """A mutator that a crash or a shutdown ended: what it wrote is still in its directory."""
         self = cls.__new__(cls)
-        self.job, self.dir, self.budget = info, store.WORK / info["id"], None
-        self.large, self.named, self.practice, self.ran = 0, 0, [], {}
+        self.job, self.dir, self.budget = info, store.workspace(info["id"]), None
+        self.large, self.named, self.practice, self.ran = info.get("large", 0), 0, [], {}
         self.waited, self.plays, self.checks, self.early = 0.0, info.get("played", 0), info.get("checked", 0), True
         self.started = time.time() - info.get("seconds", 0)
         return self
 
     def remember(self):
         """What `cut_off` needs, written after every answer."""
-        info = store.read(self.dir / "job.json")
-        seconds = round(time.time() - self.started - self.waited)
-        store.write(self.dir / "job.json", {**info, "played": self.plays, "checked": self.checks, "seconds": seconds,
-                                               "usd": self.usd()})
+        info = store.read(store.checkpoint(self.job["id"]))
+        seconds = round(self.elapsed())
+        store.write(store.checkpoint(self.job["id"]), {**info, "played": self.plays, "checked": self.checks, "seconds": seconds,
+                                               "usd": self.usd(), "large": getattr(self, "large", 0)})
+
+    def waiting(self):
+        if self.waiting_since is None:
+            self.waiting_since = time.time()
+
+    def elapsed(self):
+        now = self.waiting_since if self.waiting_since is not None else time.time()
+        return max(0, now - self.started - self.waited)
 
     def request(self):
         """What the mutator asked its `tool` for, once."""
@@ -185,6 +199,9 @@ class Mutator:
         if self.budget is not None:
             used = self.usd()
             text += f"\n\nMoney: ${used:.2f} of ${self.budget:.2f} used."
+        if self.waiting_since is not None:
+            self.waited += time.time() - self.waiting_since
+            self.waiting_since = None
         fresh = self.dir / "answer.new"
         fresh.write_text(text)
         fresh.replace(self.dir / "answer.txt")
@@ -205,8 +222,8 @@ class Mutator:
             self.kill()
             return True
         # Time spent waiting for the machine is not the mutator's.
-        if time.time() - self.started - self.waited > self.job["minutes"] * 100:
-            self.early = True
+        if self.elapsed() >= self.job["minutes"] * 60:
+            self.expired = self.early = True
             self.kill()
             return True
         return False
@@ -232,7 +249,7 @@ class Mutator:
 
     def refused(self):
         """Whether the subscription is out for now, rather than the mutator having failed."""
-        if self.capped:  # our own spending limit ended it: what it has is handed in
+        if self.expired or self.capped:  # our own spending limit ended it: what it has is handed in
             return False
         failed, limit = self.process.returncode != 0 or self.unanswered(), self.used_up()
         if self.unanswered() and not self.plays and not self.good().exists():
@@ -322,8 +339,8 @@ class Mutator:
             "parents": lineage.declared(said.get("from", [])),
             "author": {
                 **job["model"], "tokens": self.tokens(), "usd": round(self.usd(), 4),
-                "seconds": round(time.time() - self.started - self.waited),
-                "waited": round(self.waited), "plays": self.plays, "checks": self.checks,
+                "seconds": round(self.elapsed()),
+                "waited": round(self.waited), "plays": self.plays, "checks": self.checks, "large": getattr(self, "large", 0),
             },
             "round": job["round"],
             "created": store.now(),
@@ -356,6 +373,8 @@ class Mutator:
             source = self.good()  # it was cut off, maybe in the middle of a change
         if self.job.get("kind") == "open":
             lineage.identify(card, source)
+        if self.job.get("previous"):
+            card["previous"] = self.job["previous"]
         home = store.CANDIDATES / card["id"]
         home.mkdir(parents=True)
         self.copy(source, home / "src")

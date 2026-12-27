@@ -17,10 +17,10 @@ from league.authors import mutators
 
 def at_work(job, budget=None):
     one = mutators.Mutator.__new__(mutators.Mutator)
-    one.job, one.dir, one.budget = job, store.WORK / job["id"], budget
+    one.job, one.dir, one.budget = job, store.workspace(job["id"]), budget
     one.started, one.waited, one.plays, one.checks = time.time(), 0.0, 0, 0
     (one.dir / "src").mkdir(parents=True)
-    store.write(one.dir / "job.json", job)
+    store.write(store.checkpoint(one.job["id"]), job)
     return one
 
 
@@ -120,14 +120,14 @@ def test_practice_leaves_the_last_place_to_a_ranked_game(root, monkeypatch):
 def test_a_mutator_the_machine_killed_is_cut_off_not_blamed(root):
     job = {"id": "r1_trial", "trial": True, "model": {"name": "Haiku", "model": "h", "effort": "low", "cli": "claude"}}
     one = at_work(job)
-    store.write(one.dir / "job.json", job)
+    store.write(store.checkpoint(one.job["id"]), job)
     one.process = SimpleNamespace(returncode=-9)
     busy = service.Service.__new__(service.Service)
     busy.league = league.League()
     store.write(store.ROOT / "jobs.json", {"trials": {"Haiku": "r1_trial"}})
     busy.hand_in(one)
     assert store.read(store.ROOT / "jobs.json") == {"trials": {}}
-    assert store.read(one.dir / "job.json")["ended"] == "killed from outside"
+    assert store.read(store.checkpoint(one.job["id"]))["ended"] == "killed from outside"
 
 
 def test_an_ai_is_compared_with_todays_from_the_same_starts():
@@ -311,7 +311,7 @@ def test_an_authors_check_goes_on_beside_a_full_house(monkeypatch):
     assert ended == ["m2-1"]
 
 
-def test_silent_copy_and_declared_sources_both_contribute_to_family(root):  # noqa: F811
+def test_only_measured_sources_contribute_to_family(root):  # noqa: F811
     from league.authors import lineage
 
     for name in ("declared", "silent"):
@@ -322,7 +322,7 @@ def test_silent_copy_and_declared_sources_both_contribute_to_family(root):  # no
     child = {"id": "r3_123_open", "name": "Own Name", "parents": lineage.declared(["declared", "../oops", "missing"])}
     lineage.identify(child, source)
     assert child["id"] == "entry_r3_123__own_name"
-    assert child["from"] == ["declared"] and child["parents"] == ["declared", "silent"]
+    assert child["from"] == [] and child["parents"] == ["silent"]
     assert child["similarity"] == {"silent": 1.0}
     row = {"counts": {"mine": "r3_123_open"}, "seats": ["r3_123_open", "reference"]}
     lineage.resolve([row], {"child": child})
@@ -341,3 +341,136 @@ def test_trial_names_are_distinct_from_retry_jobs(root):  # noqa: F811
     child = {"id": "r3_trial_m", "name": "Again", "parents": []}
     lineage.identify(child, root)
     assert child["id"] != "r3_trial_m_again"
+
+
+def test_sittings_share_the_job_and_replace_only_changed_source(root):  # noqa: F811
+    from test_league import game
+    from league.authors import sittings
+
+    judge, model = league.League(), entry("Writer", "codex")
+    roster = [model]
+    job1, _ = judge.next_job(roster, roster)
+    one = at_work(job1)
+    one.early, one.large, one.plays = False, 2, 4
+    one.started -= 300
+    (one.dir / "src/ai.rs").write_text("one")
+    (one.dir / "NOTES.md").write_text("notes")
+    said(one)
+    first = sittings.submit(judge, one)
+    judge.set(first, "active", "played")
+    name = first["id"]
+    judge.games = [game([name, "reference"], [1, 2], "ffa20") for _ in range(8)]
+    judge.counts[name] = {"games": 7}
+    assert "previous" not in judge.next_job(roster, roster)[0]
+    judge.counts[name]["games"] = 8
+    job2, _ = judge.next_job(roster, roster)
+    assert job2["previous"] == name and job2["minutes"] == job1["minutes"] - 5
+    assert job2["plays"] == job1["plays"] - 4 and job2["large"] == 2
+    assert all(g["id"] in sittings.results(judge, job2) for g in judge.games)
+    assert "previous" not in judge.next_job(roster, roster)[0]
+    for n in (2, 3, 4):
+        two = at_work(job2)
+        two.early = False
+        said(two)
+        sittings.restore(two, name)
+        assert (two.dir / "NOTES.md").read_text() == "notes"
+        if n == 2:
+            assert (two.dir / "src/ai.rs").read_text() == "one"
+        (two.dir / "src/ai.rs").write_text(str(n))
+        new = sittings.submit(judge, two)
+        assert judge.cards[name]["state"] == "replaced"
+        assert (store.CANDIDATES / name / "src/ai.rs").exists()
+        judge.set(new, "dropped", "out")
+        name = new["id"]
+        job2, _ = judge.next_job(roster, roster)
+    assert "previous" not in job2
+
+
+def test_siblings_do_not_each_get_credit_for_the_same_source(root):  # noqa: F811
+    from league.authors import lineage
+
+    for name in ("sibling", "source", "stranger"):
+        store.save(card(name))
+        folder = store.CANDIDATES / name / "src"
+        folder.mkdir()
+        prefix = "other" if name == "stranger" else "routine"
+        (folder / "ai.rs").write_text("\n".join(f"fn {prefix}{i}() {{ let n = {i}; }}" for i in range(120)))
+    child = {"parents": ["stranger", "source"]}
+    lineage.relate(child, store.CANDIDATES / "source/src", store.candidates())
+    assert child["from"] == child["parents"] == ["source"]
+    assert child["similarity"] == {"source": 1.0, "sibling": 1.0}
+
+
+def test_author_can_finish_without_replacing_the_ranked_ai(root):  # noqa: F811
+    from league.authors import sittings
+
+    judge = league.League()
+    first = judge.cards["original"] = card("original")
+    two = at_work(job("again", entry("Writer"), previous="original"))
+    two.early = False
+    (two.dir / "FINISHED").touch()
+    assert sittings.submit(judge, two) is first
+    assert "original" in judge.living() and "again" not in judge.cards
+
+
+def test_workspace_metadata_cannot_change_an_assignment(root):  # noqa: F811
+    model = entry("Writer", "codex")
+    judge = league.League()
+    first, _ = judge.next_job([model], [model])
+    worker = at_work(first)
+    worker.early = False
+    said(worker)
+    (worker.dir / "src/ai.rs").write_text("one")
+    store.write(worker.dir / "job.json", {**first, "first": "/elsewhere", "minutes": 999, "plays": 999})
+    worker.remember()
+    result = service.Service.__new__(service.Service)
+    result.league = judge
+    submitted = result.enter(worker)
+    judge.set(submitted, "dropped", "out")
+    back, _ = judge.next_job([model], [model])
+    assert back["id"] == first["id"] + "_s2"
+    assert back["plays"] == first["plays"] and back["minutes"] <= first["minutes"]
+    with pytest.raises(ValueError):
+        store.workspace("../elsewhere")
+    with pytest.raises(ValueError):
+        store.workspace("/elsewhere")
+    judge.postpone(back)
+    changed = {**model, "model": "other"}
+    assert "previous" not in judge.next_job([changed], [changed])[0]
+    assert judge.next_job([model], [model])[0] == back
+
+
+def test_a_long_tool_wait_does_not_consume_a_short_return_or_retry_its_expiry(root, monkeypatch):  # noqa: F811
+    worker = at_work(job("return", entry("Writer", "codex"), minutes=1))
+    worker.process = SimpleNamespace(poll=lambda: None, returncode=-9)
+    worker.kill = lambda: None
+    said(worker)
+    clock = [worker.started + 10]
+    monkeypatch.setattr(time, "time", lambda: clock[0])
+    worker.waiting()
+    clock[0] += 360
+    assert not worker.done()
+    worker.answer("result")
+    assert worker.elapsed() == 10
+    worker.checks = 0
+    clock[0] += 51
+    assert worker.done() and not worker.refused()
+    short = at_work(job("short", entry("Writer", "codex"), minutes=1))
+    short.process, short.kill = worker.process, worker.kill
+    clock[0] += 61
+    assert short.done() and not short.refused()
+
+
+def test_only_the_closest_silent_near_copy_can_join_declared_parents():
+    from league.authors import lineage
+
+    measured = {"a": 0.75, "b": 0.93, "c": 0.98, "d": 0.91}
+    child = {"similarity": measured}
+    lineage.parents(child, ["a", "b", "a"])
+    assert child["from"] == ["a", "b"] and child["parents"] == ["a", "b", "c"]
+    assert child["similarity"] == measured
+    lineage.parents(child, ["c"])
+    assert child["parents"] == ["c"]
+    child["similarity"] = {"a": 0.89}
+    lineage.parents(child, [])
+    assert not child["parents"]

@@ -111,7 +111,7 @@ def postponed(league):
     rows = [(job, "waits for its turn" if job.get("queued") else "put off: its subscription is used up for now, or its model does not answer")
             for job in store.read(store.ROOT / "jobs.json", {}).get("again", [])]
     later = {job["id"] for job, _ in rows} | {c.get("job_id") for c in league.cards.values()}
-    for path in sorted(store.WORK.glob("*/job.json")):
+    for path in sorted((store.ROOT / "assignments").glob("*.json")):
         job = store.read(path)
         if job and job.get("ended") and job["id"] not in later and job["id"] not in league.cards:
             rows.append((job, job["ended"]))

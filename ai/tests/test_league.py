@@ -396,7 +396,7 @@ def test_beside_a_game_server_not_even_the_example_is_built(root):
 def test_money_spent_before_a_crash_still_counts(root):
     home = store.WORK / "m1"
     home.mkdir(parents=True)
-    store.write(home / "job.json", {"id": "m1", "model": entry("Paid", "pi"), "price": [0, 1, 0]})
+    store.write(store.checkpoint("m1"), {"id": "m1", "model": entry("Paid", "pi"), "price": [0, 1, 0]})
     (home / "agent.out").write_text(json.dumps({"type": "message_end", "message": {"usage": {"output": 0.7}}}))
     again = service.Service.__new__(service.Service)
     again.league = league.League()
@@ -428,7 +428,7 @@ def test_the_page_hears_of_limits_and_of_jobs_that_gave_no_ai(root):
     assert "same civilization" in said and "20 realms" in said
     job = {"id": "j1", "title": "a brief", "model": entry("Opus")}
     store.write(store.ROOT / "jobs.json", {"again": [job]})
-    store.write(store.WORK / "j2" / "job.json", {**job, "id": "j2", "ended": "failed its trial"})
+    store.write(store.checkpoint("j2"), {**job, "id": "j2", "ended": "failed its trial"})
     assert [row["why"][:7] for row in dashboard.postponed(judge)] == ["put off", "failed "]
 
 

@@ -48,9 +48,19 @@ def relate(card, source, known):
         shared = len(own & other)
         if (own and own == other) or (shared >= 12 and shared >= 0.5 * min(len(own), len(other))):
             measured[name] = round(shared / len(own | other), 4)
-    card["from"] = card["parents"]
     card["similarity"] = measured
-    card["parents"] = list(dict.fromkeys([*card["from"], *sorted(measured, key=measured.get, reverse=True)]))
+    parents(card, card["parents"])
+
+
+def parents(card, named):
+    """Only add a silent near-copy of the single closest program, preferring a declared tie."""
+    measured = card["similarity"]
+    card["from"] = list(dict.fromkeys(n for n in named if n in measured))
+    card["parents"] = card["from"].copy()
+    if measured:
+        closest = min(measured, key=lambda n: (-measured[n], n not in card["from"], n))
+        if measured[closest] >= 0.90 and closest not in card["from"]:
+            card["parents"].append(closest)
 
 
 def resolve(rows, cards):

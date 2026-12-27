@@ -1,0 +1,194 @@
+{
+  "revision": "b87bcbff4d2d67a85e69c742df85209f9ad3061a",
+  "entries": [
+    {
+      "id": "r3_142_landing",
+      "name": "Beachhead Tide",
+      "family": "landing",
+      "level": "middle",
+      "rating": 1687,
+      "error": 27,
+      "hz": 2.0
+    },
+    {
+      "id": "r3_162_land_grabber",
+      "name": "Homesteads",
+      "family": "land grabber",
+      "level": "light",
+      "rating": 1694,
+      "error": 39,
+      "hz": 0.5
+    },
+    {
+      "id": "r3_138_knight_wave",
+      "name": "Lances at Peace",
+      "family": "knight wave",
+      "level": "light",
+      "rating": 1670,
+      "error": 25,
+      "hz": 1.0
+    },
+    {
+      "id": "r3_137_a_better_foreseen_castle_tid",
+      "name": "Crown Guard",
+      "family": "infantry tide",
+      "level": "light",
+      "rating": 1661,
+      "error": 30,
+      "hz": 1.0
+    },
+    {
+      "id": "r3_140_boom_then_flood",
+      "name": "Harvest and Bolts",
+      "family": "boom then flood",
+      "level": "light",
+      "rating": 1643,
+      "error": 30,
+      "hz": 1.0
+    },
+    {
+      "id": "r3_146_general_staff",
+      "name": "Field Marshals",
+      "family": "general staff",
+      "level": "light",
+      "rating": 1630,
+      "error": 26,
+      "hz": 1.0
+    },
+    {
+      "id": "r3_108_diplomat",
+      "name": "Last Friend Standing",
+      "family": "diplomat",
+      "level": "light",
+      "rating": 1619,
+      "error": 26,
+      "hz": 1.0
+    },
+    {
+      "id": "r3_136_barracks_rush",
+      "name": "Two Barracks Ambush",
+      "family": "barracks rush",
+      "level": "middle",
+      "rating": 1621,
+      "error": 31,
+      "hz": 2.0
+    },
+    {
+      "id": "r3_150_one_deadly_ball",
+      "name": "Closing Fist",
+      "family": "one deadly ball",
+      "level": "middle",
+      "rating": 1605,
+      "error": 33,
+      "hz": 1.0
+    },
+    {
+      "id": "r3_156_counter_everything",
+      "name": "Weighed Swords",
+      "family": "counter everything",
+      "level": "light",
+      "rating": 1587,
+      "error": 37,
+      "hz": 1.0
+    },
+    {
+      "id": "r3_168_tower_start",
+      "name": "Timber Siege",
+      "family": "tower start",
+      "level": "middle",
+      "rating": 1555,
+      "error": 46,
+      "hz": 2.0
+    },
+    {
+      "id": "r3_166_horse_archer",
+      "name": "Reins and Arrows",
+      "family": "horse archer",
+      "level": "middle",
+      "rating": 1520,
+      "error": 50,
+      "hz": 2.0
+    },
+    {
+      "id": "r3_127_a_better_iron_castle_tide_mo",
+      "name": "Foreseen Castle Tide",
+      "family": "infantry tide",
+      "level": "middle",
+      "rating": 1641,
+      "error": 31,
+      "hz": 2.0
+    },
+    {
+      "id": "r3_153_unbroken_tide_and_full_emplo",
+      "name": "Employed Tide with friends",
+      "family": "infantry tide",
+      "level": "middle",
+      "rating": 1606,
+      "error": 31,
+      "hz": 2.0
+    },
+    {
+      "id": "r3_139_a_better_last_friend_standin",
+      "name": "Castle Crossfire",
+      "family": "diplomat",
+      "level": "light",
+      "rating": 1600,
+      "error": 35,
+      "hz": 2.0
+    },
+    {
+      "id": "r3_129_full_employment_and_villager",
+      "name": "Full Employment Under Roof",
+      "family": "diplomat",
+      "level": "middle",
+      "rating": 1596,
+      "error": 35,
+      "hz": 2.0
+    },
+    {
+      "id": "r3_135_foreseen_castle_tide_and_win",
+      "name": "Foreseen Tide on Firm Ground",
+      "family": "infantry tide",
+      "level": "middle",
+      "rating": 1603,
+      "error": 43,
+      "hz": 2.0
+    },
+    {
+      "id": "r3_167_a_better_employed_tide_with",
+      "name": "Castle Guard",
+      "family": "infantry tide",
+      "level": "light",
+      "rating": 1571,
+      "error": 43,
+      "hz": 2.0
+    },
+    {
+      "id": "r3_161_a_better_beachhead_tide",
+      "name": "Timber Tide",
+      "family": "landing",
+      "level": "middle",
+      "rating": 1552,
+      "error": 46,
+      "hz": 2.0
+    },
+    {
+      "id": "r3_147_crown_guard_and_foreseen_cas",
+      "name": "Paper Crown",
+      "family": "infantry tide",
+      "level": "middle",
+      "rating": 1550,
+      "error": 47,
+      "hz": 2.0
+    },
+    {
+      "id": "r3_160_diplomat",
+      "name": "Market Ambush",
+      "family": "diplomat",
+      "level": "middle",
+      "rating": 1524,
+      "error": 48,
+      "hz": 1.0
+    }
+  ]
+}

@@ -163,3 +163,29 @@ fn this_build_has_todays_ai_and_the_winner_and_unique_ids() {
     all.dedup();
     assert_eq!(all.len(), LEVELS.len());
 }
+
+#[test]
+fn the_pool_joins_only_the_mix_and_preserves_the_maintained_choices() {
+    let mut extra = entry(Level::Light, "tiny", 2000.0, 0.1);
+    extra.family = Some("tiny");
+    extra.play = Play::Pool {
+        decision_hz: 2.0,
+        make: harvest_ledger::player,
+    };
+    let list = with_pool(&[extra]).unwrap();
+    assert_eq!(usual(&list).unwrap().id, usual(LEVELS).unwrap().id);
+    let ids = |seed| {
+        deal(&list, list.len(), seed)
+            .into_iter()
+            .map(|e| e.id)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(ids(53), ids(53));
+    assert_ne!(ids(53), ids(54));
+    for e in &list {
+        assert_eq!(ids(53).iter().filter(|id| **id == e.id).count(), 1);
+    }
+    assert!(with_pool(&[extra, extra]).is_err());
+    extra.level = Level::Heavy;
+    assert!(with_pool(&[extra]).is_err());
+}
