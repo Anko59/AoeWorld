@@ -119,7 +119,8 @@ impl GameWorld {
         let from = self.route_origin(unit.kind, unit.position).tile_floor();
         let beside = &self.static_work_positions(unit.kind, target).contact_tiles;
         self.land_closed_noted(unit.player, bucket, from, beside, none)
-            && self.walking_resource_refused(id, target)
+            && !(self.at_work_position(id, target)
+                && self.interaction_static_clear(unit.kind, unit.position))
     }
 
     pub(super) fn static_work_positions(
