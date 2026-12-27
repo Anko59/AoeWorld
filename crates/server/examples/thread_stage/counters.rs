@@ -63,13 +63,50 @@ pub(super) fn cpu_ns() -> Option<u64> {
     None
 }
 
+type Groups = std::collections::BTreeMap<String, [u64; 2]>;
+
+#[derive(Default)]
+pub(super) struct Scheduling {
+    tasks: std::collections::BTreeSet<std::ffi::OsString>,
+    pub(super) switches: Option<Groups>,
+    pub(super) run_ns: Option<Groups>,
+}
+
+impl Scheduling {
+    pub(super) fn difference(self) -> Self {
+        let end = scheduling();
+        // A task which exited would silently undercount a whole pool.
+        if !self.tasks.is_subset(&end.tasks) {
+            return Self::default();
+        }
+        Self {
+            tasks: end.tasks,
+            switches: difference(self.switches, end.switches),
+            run_ns: difference(self.run_ns, end.run_ns),
+        }
+    }
+}
+
 /// Sample outside the timed interval. Voluntary switches include parking,
 /// involuntary switches include preemption. Neither directly counts jobs.
+/// A missing schedstat must not invalidate an available switch count.
+pub(super) fn scheduling() -> Scheduling {
+    #[cfg(target_os = "linux")]
+    return read_scheduling().unwrap_or_default();
+    #[cfg(not(target_os = "linux"))]
+    Scheduling::default()
+}
+
 #[cfg(target_os = "linux")]
-pub(super) fn switches() -> Option<std::collections::BTreeMap<String, [u64; 2]>> {
-    let mut groups = std::collections::BTreeMap::new();
+fn read_scheduling() -> Option<Scheduling> {
+    let mut tasks = std::collections::BTreeSet::new();
+    let mut groups = Groups::new();
+    let mut run_ns = Some(Groups::new());
     for entry in std::fs::read_dir("/proc/self/task").ok()? {
-        let status = std::fs::read_to_string(entry.ok()?.path().join("status")).ok()?;
+        let entry = entry.ok()?;
+        tasks.insert(entry.file_name());
+        let task = entry.path();
+        let status = std::fs::read_to_string(task.join("status")).ok()?;
         let value = |key| {
             status
                 .lines()
@@ -86,22 +123,27 @@ pub(super) fn switches() -> Option<std::collections::BTreeMap<String, [u64; 2]>>
         } else {
             "other"
         };
-        let row = groups.entry(group.to_owned()).or_insert([0u64; 2]);
+        let row = groups.entry(group.to_owned()).or_default();
         row[0] += value("voluntary_ctxt_switches:")?.parse::<u64>().ok()?;
         row[1] += value("nonvoluntary_ctxt_switches:")?.parse::<u64>().ok()?;
+        run_ns = run_ns.and_then(|mut totals| {
+            let raw = std::fs::read_to_string(task.join("schedstat")).ok()?;
+            let mut fields = raw.split_ascii_whitespace();
+            let row = totals.entry(group.to_owned()).or_default();
+            row[0] += fields.next()?.parse::<u64>().ok()?;
+            row[1] += fields.next()?.parse::<u64>().ok()?;
+            Some(totals)
+        });
     }
-    Some(groups)
+    Some(Scheduling {
+        tasks,
+        switches: Some(groups),
+        run_ns,
+    })
 }
 
-#[cfg(not(target_os = "linux"))]
-pub(super) fn switches() -> Option<std::collections::BTreeMap<String, [u64; 2]>> {
-    None
-}
-
-pub(super) fn difference(
-    before: Option<std::collections::BTreeMap<String, [u64; 2]>>,
-) -> Option<std::collections::BTreeMap<String, [u64; 2]>> {
-    let mut end = switches()?;
+fn difference(before: Option<Groups>, end: Option<Groups>) -> Option<Groups> {
+    let mut end = end?;
     for (name, counts) in before? {
         let row = end.get_mut(&name)?;
         row[0] = row[0].checked_sub(counts[0])?;

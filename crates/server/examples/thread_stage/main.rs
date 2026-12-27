@@ -139,14 +139,14 @@ async fn play(dir: &Path, ticks: usize, counters: &mut counters::Counters) -> Re
     let mut instructions = Some(0);
     let mut units = 0_u64;
     let mut phases = Default::default();
-    let mut switches = None;
+    let mut scheduling = counters::Scheduling::default();
     let mut sites = Default::default();
     let mut work = None;
     for n in 0..WARM + ticks + COUNT {
         let measured = (WARM..WARM + ticks).contains(&n);
         if n == WARM {
             game.take_phase_totals();
-            switches = counters::switches();
+            scheduling = counters::scheduling();
         }
         if n == WARM + ticks {
             phases = game.take_phase_totals();
@@ -168,7 +168,7 @@ async fn play(dir: &Path, ticks: usize, counters: &mut counters::Counters) -> Re
             instructions = accumulate(instructions, count, counters.instructions());
             times.push(micros);
             if n + 1 == WARM + ticks {
-                switches = counters::difference(switches);
+                scheduling = scheduling.difference();
             }
         }
         if n + 1 == WARM + ticks + COUNT {
@@ -218,7 +218,9 @@ async fn play(dir: &Path, ticks: usize, counters: &mut counters::Counters) -> Re
             "instructions_per_unit": instructions.map(|v| v as f64 / units as f64),
         },
         "hand_off": game.gameplay().take_worker_handoffs(),
-        "timed_us": times, "phases_us": phases, "dispatch": sites, "switches": switches, "serial_work": work,
+        "timed_us": times, "phases_us": phases, "dispatch": sites, "serial_work": work,
+        "switches": scheduling.switches, "run_ns": scheduling.run_ns,
+        "available_parallelism": std::thread::available_parallelism().ok(),
         "delivery": delivery, "wire_violations": game.wire_violations(),
         "hashes": hashes, "order_count": orders.len(), "orders": orders,
     }))

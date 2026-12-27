@@ -261,7 +261,12 @@ Each `.cache/thread-stage/{before,after}-{width}.json` contains the following.
 - `timed_us` gives individual tick times. `phases_us` gives phase totals.
   The fan-out wait includes work that overlaps between branches.
 - On Linux, `switches` reports voluntary and involuntary context switches
-  in that order, grouped by pool, across the measured ticks.
+  in that order, grouped by pool, across the measured ticks. For the same
+  interval, `run_ns` gives time on CPU and time runnable on a run queue,
+  in nanoseconds from each thread's `schedstat`. This includes inspection
+  between ticks. A blocked worker is off the run queue. A zero wait can
+  also mean the kernel does not track it. `available_parallelism` is the
+  operating system's estimate of the number of usable CPUs.
 - `hand_off` gives the number of blocking jobs and their item counts
   during the census. Times in nanoseconds separate waiting to start,
   execution and waiting to resume the async caller. The queue times of
