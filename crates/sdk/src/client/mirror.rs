@@ -22,6 +22,8 @@ pub struct Mirror {
     policy: ViewPolicy,
     view: TileRect,
     view_tick: u64,
+    /// All of this revision's terrain is loaded or in flight.
+    requested: Option<u64>,
 }
 
 impl Mirror {
@@ -35,6 +37,7 @@ impl Mirror {
             policy: ViewPolicy::default(),
             view,
             view_tick: 0,
+            requested: None,
         })
     }
 
@@ -109,12 +112,16 @@ impl Mirror {
         let Some(hash) = world.map_hash else {
             return Vec::new();
         };
+        let revision = world.fog.terrain_revision();
+        if self.requested == Some(revision) {
+            return Vec::new();
+        }
         let chunks = world.fog.known_chunks();
-        Arc::make_mut(&mut world.catalog)
-            .take_wanted(&chunks, limit)
-            .into_iter()
-            .map(|chunk| (hash, chunk))
-            .collect()
+        let fresh = Arc::make_mut(&mut world.catalog).take_wanted(&chunks, limit);
+        if fresh.len() < limit {
+            self.requested = Some(revision);
+        }
+        fresh.into_iter().map(|chunk| (hash, chunk)).collect()
     }
 
     /// A fetched chunk; a failed fetch lets it be requested again.
@@ -139,6 +146,7 @@ impl Mirror {
 
     fn finish_chunk(&mut self, chunk: (i32, i32), loaded: bool) {
         if !loaded {
+            self.requested = None;
             Arc::make_mut(&mut self.world.catalog).forget(chunk);
         }
         self.world.fog_dirty = true;

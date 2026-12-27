@@ -283,3 +283,54 @@ fn a_match_without_a_map_hash_wants_no_chunks() {
     mirror.apply(fog(TileRect::from_xywh(0, 0, 10, 10), 0));
     assert!(mirror.wanted_chunks(4).is_empty());
 }
+
+#[test]
+fn a_limited_terrain_request_resumes_even_when_the_coverage_did_not_change() {
+    let hash = [7; 32];
+    let mut mirror = Mirror::new(&welcome(Some(hash))).unwrap();
+    let mut view = FogState {
+        revision: 1,
+        tick: Tick(1),
+        region: TileRect::from_xywh(31, 31, 34, 34),
+        disabled: false,
+        tiles: vec![0; 34 * 34],
+        overview: vec![(u16::MAX, 1)],
+    };
+    view.tiles[0] = 2;
+    view.tiles[1] = 2;
+    view.tiles[34] = 2;
+    let ask = |mirror: &mut Mirror, view: &FogState, limit| {
+        mirror.apply(M::FogState(view.clone()));
+        mirror.wanted_chunks(limit)
+    };
+    assert!(ask(&mut mirror, &view, 0).is_empty());
+    assert_eq!(ask(&mut mirror, &view, 1), [(hash, (0, 0))]);
+    assert_eq!(ask(&mut mirror, &view, 1), [(hash, (0, 1))]);
+    view.tiles[1] = 0;
+    assert_eq!(ask(&mut mirror, &view, 3), [(hash, (6, 6))]);
+    view.tiles[1] = 1;
+    assert_eq!(ask(&mut mirror, &view, 3), [(hash, (1, 0))]);
+    view.tiles.fill(0);
+    view.overview.clear();
+    mirror.insert_chunk((0, 0), Err("failed".into()));
+    assert!(ask(&mut mirror, &view, 3).is_empty());
+    mirror.insert_chunk((6, 6), Err("failed".into()));
+    assert_eq!(mirror.wanted_chunks(3), [(hash, (6, 6))]);
+    view.tiles[0] = 1;
+    assert_eq!(ask(&mut mirror, &view, 3), [(hash, (0, 0))]);
+}
+
+#[test]
+fn visibility_changes_keep_the_terrain_request_current() {
+    let mut mirror = Mirror::new(&welcome(Some([1; 32]))).unwrap();
+    let region = TileRect::from_xywh(17, 7, 128, 128);
+    mirror.apply(fog(region, 3));
+    let before = mirror.world().fog().terrain_revision();
+    assert_eq!(mirror.wanted_chunks(2).len(), 1);
+    // Different tiles in the same lit row.
+    mirror.apply(fog(region, 4));
+    assert_eq!(mirror.world().fog().terrain_revision(), before);
+    assert!(mirror.wanted_chunks(2).is_empty());
+    mirror.apply(fog(region, 35));
+    assert_eq!(mirror.wanted_chunks(2).len(), 1);
+}

@@ -14,6 +14,7 @@ mod dock;
 #[path = "land.rs"]
 mod land;
 mod pockets;
+mod seen;
 #[path = "steward.rs"]
 mod steward;
 mod storage;

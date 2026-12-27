@@ -6,7 +6,10 @@ use aoe_core::{TileCoord, TileRect};
 use aoe_protocol::{FogDelta, FogState};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod overview;
+
 const CHUNK: i32 = 32;
+type Chunk = (i32, i32);
 
 /// One remembered bit per cell. The live window still distinguishes
 /// visible cells from explored ones.
@@ -42,7 +45,7 @@ pub(crate) type ChunkMemo<'a> = Option<((i32, i32), Option<&'a Explored>)>;
 /// The server's strategic overview is 256 x 256 pixels over the whole map.
 const OVERVIEW_AXIS: i64 = 256;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct FogMemory {
     /// The view the server last sent whole, with its changes since laid over.
     view: Option<FogState>,
@@ -50,75 +53,114 @@ pub struct FogMemory {
     explored: BTreeMap<(i32, i32), Box<Explored>>,
     /// Pixels of the strategic overview ever seen explored: the slot's whole
     /// map memory at coarse resolution, whatever window it subscribed to.
-    overview_explored: Box<[u64; 65_536 / 64]>,
+    overview_explored: overview::Overview,
+    /// Row bits of each chunk in the current subscription, in row order.
+    window: Vec<u32>,
+    terrain_revision: u64,
     size: (i32, i32),
-}
-
-impl Default for FogMemory {
-    fn default() -> Self {
-        Self {
-            view: None,
-            explored: BTreeMap::new(),
-            overview_explored: Box::new([0; 65_536 / 64]),
-            size: (0, 0),
-        }
-    }
 }
 
 impl FogMemory {
     /// Chunk coordinates whose exact exploration gained any cells.
-    pub(crate) fn apply(&mut self, fog: FogState, size: (i32, i32)) -> BTreeSet<(i32, i32)> {
+    pub(crate) fn apply(&mut self, fog: FogState, size: (i32, i32)) -> BTreeSet<Chunk> {
+        let resized = self.view.is_some() && self.size != size;
         self.size = size;
-        self.view = Some(fog);
-        self.remember(true)
+        let old = self.view.replace(fog);
+        self.remember(old.as_ref(), true, resized)
     }
 
-    /// Lays the server's changes over the held view and returns the chunks
-    /// that gained explored cells. `None` when the view they were made for is
-    /// not held: changes are never laid over nothing.
-    pub(crate) fn apply_delta(&mut self, delta: &FogDelta) -> Option<BTreeSet<(i32, i32)>> {
+    /// A socket delta edits the held tiles in place. Never lay changes over
+    /// another subscription, or over nothing.
+    pub(crate) fn apply_delta(&mut self, delta: &FogDelta) -> Option<BTreeSet<Chunk>> {
         self.view.as_mut()?.apply(delta).ok()?;
-        Some(self.remember(delta.changes_tiles()))
+        Some(self.remember(None, delta.changes_tiles(), false))
     }
 
-    /// Keeps what the held view shows explored: its strategic pixels and,
-    /// when its `tiles` changed, the tiles of its window.
-    fn remember(&mut self, tiles: bool) -> BTreeSet<(i32, i32)> {
+    fn remember(&mut self, old: Option<&FogState>, tiles: bool, resized: bool) -> BTreeSet<Chunk> {
         let mut changed = BTreeSet::new();
         let Some(view) = &self.view else {
             return changed;
         };
-        for (pixel, _) in &view.overview {
-            let index = usize::from(*pixel);
-            self.overview_explored[index / 64] |= 1 << (index % 64);
+        if self
+            .overview_explored
+            .remember(&view.overview, self.size, resized)
+        {
+            self.terrain_revision += 1;
         }
-        if !tiles || view.disabled || view.region.width() <= 0 {
+        if !tiles {
             return changed;
         }
-        // One lookup per lit run of up to 32 cells. Skip unknown ground
-        // without allocating a chunk or walking the exploration tree.
-        for (dy, row) in view.tiles.chunks(view.region.width() as usize).enumerate() {
-            let y = view.region.min.y + dy as i32;
+        let previous =
+            old.filter(|held| held.region == view.region && held.disabled == view.disabled);
+        if previous.is_none() {
+            self.terrain_revision += 1;
+            self.window.clear();
+        }
+        if view.disabled || view.region.width() <= 0 {
+            return changed;
+        }
+        let previous = previous.map_or(&[][..], |held| &held.tiles);
+        if previous == view.tiles {
+            return changed;
+        }
+        let width = view.region.width() as usize;
+        let left = view.region.min.x;
+        let top = view.region.min.y;
+        let across = (width + left.rem_euclid(CHUNK) as usize).div_ceil(CHUNK as usize);
+        let high = (view.tiles.len().div_ceil(width) + top.rem_euclid(CHUNK) as usize)
+            .div_ceil(CHUNK as usize);
+        self.window.resize(across * high, 0);
+        // Keep a bit for each lit row of each live chunk. The last row
+        // going dark removes a window-only chunk from the wanted set,
+        // without ever forgetting the tile-exact exploration below.
+        for (dy, row) in view.tiles.chunks(width).enumerate() {
+            let start = dy * width;
+            let held = previous.get(start..start + row.len());
+            if held == Some(row) {
+                continue;
+            }
+            let y = top + dy as i32;
+            let cy = y.div_euclid(CHUNK);
+            let local = y.rem_euclid(CHUNK);
+            let offset = (cy - top.div_euclid(CHUNK)) as usize * across;
             let mut dx = 0;
+            let mut column = 0;
             while dx < row.len() {
-                let x = view.region.min.x + dx as i32;
-                let column = x.rem_euclid(CHUNK);
-                let end = (dx + (CHUNK - column) as usize).min(row.len());
+                let x = left + dx as i32;
+                let first = x.rem_euclid(CHUNK);
+                let end = (dx + (CHUNK - first) as usize).min(row.len());
+                let cells = &row[dx..end];
+                let rows = &mut self.window[offset + column];
+                column += 1;
+                let same = held.is_some_and(|old| &old[dx..end] == cells);
+                dx = end;
+                if same {
+                    continue;
+                }
                 let mut mask = 0;
-                for (bit, state) in row[dx..end].iter().enumerate() {
+                for (bit, state) in cells.iter().enumerate() {
                     mask |= u64::from(matches!(*state, 1 | 2)) << bit;
                 }
-                dx = end;
-                if mask != 0 {
-                    let chunk = (x.div_euclid(CHUNK), y.div_euclid(CHUNK));
-                    let cell = (y.rem_euclid(CHUNK) * CHUNK + column) as usize;
-                    if self.explored.entry(chunk).or_default().add_row(cell, mask) {
-                        changed.insert(chunk);
-                    }
+                if mask == 0 {
+                    *rows &= !(1 << local);
+                    continue;
+                }
+                if *rows == 0 {
+                    self.terrain_revision += 1;
+                }
+                *rows |= 1 << local;
+                let chunk = (x.div_euclid(CHUNK), cy);
+                let cell = (local * CHUNK + first) as usize;
+                if self.explored.entry(chunk).or_default().add_row(cell, mask) {
+                    changed.insert(chunk);
                 }
             }
         }
         changed
+    }
+
+    pub(crate) fn terrain_revision(&self) -> u64 {
+        self.terrain_revision
     }
 
     /// The region the last whole fog view covered.
@@ -230,69 +272,41 @@ impl FogMemory {
 
     fn overview_pixel_explored(&self, tile: TileCoord) -> bool {
         self.overview_pixel(tile)
-            .is_some_and(|index| self.overview_explored[index / 64] & (1 << (index % 64)) != 0)
-    }
-
-    /// Skip unexplored words when collecting terrain for this seat.
-    fn explored_pixels(&self) -> impl Iterator<Item = usize> + '_ {
-        self.overview_explored
-            .iter()
-            .enumerate()
-            .flat_map(|(word, &bits)| {
-                let mut remaining = bits;
-                std::iter::from_fn(move || {
-                    if remaining == 0 {
-                        return None;
-                    }
-                    let bit = remaining.trailing_zeros();
-                    remaining &= remaining - 1;
-                    Some(word * 64 + bit as usize)
-                })
-            })
+            .is_some_and(|index| self.overview_explored.contains(index))
     }
 
     #[cfg(test)]
-    pub(crate) fn known_chunks_for_test(&self) -> Vec<(i32, i32)> {
+    pub(crate) fn known_chunks_for_test(&self) -> Vec<Chunk> {
         self.known_chunks()
     }
 
-    /// Map chunks with explored or visible ground: from the live window and
-    /// from the whole-map overview.
-    pub(crate) fn known_chunks(&self) -> Vec<(i32, i32)> {
-        let mut chunks = std::collections::BTreeSet::new();
-        if let Some(view) = &self.view {
-            let region = view.region;
-            if view.disabled {
-                return chunks_of(region);
-            }
-            let width = region.width();
-            for (index, state) in view.tiles.iter().enumerate() {
-                if *state != 0 {
-                    let x = region.min.x + (index as i32 % width);
-                    let y = region.min.y + (index as i32 / width);
-                    chunks.insert((x.div_euclid(CHUNK), y.div_euclid(CHUNK)));
+    /// The game's request order is by (x, y), except for the fog-free
+    /// window which uses row order. Never request old window-only terrain.
+    pub(crate) fn known_chunks(&self) -> Vec<Chunk> {
+        let Some(view) = &self.view else {
+            return Vec::new();
+        };
+        let region = view.region;
+        if view.disabled {
+            return chunks_of(region);
+        }
+        let mut chunks: Vec<_> = self.overview_explored.chunks.iter().copied().collect();
+        let left = region.min.x.div_euclid(CHUNK);
+        let top = region.min.y.div_euclid(CHUNK);
+        let across = (region.max.x - 1).div_euclid(CHUNK) - left + 1;
+        let before = chunks.len();
+        for (i, &rows) in self.window.iter().enumerate() {
+            if rows != 0 {
+                let key = (left + i as i32 % across, top + i as i32 / across);
+                if !self.overview_explored.chunks.contains(&key) {
+                    chunks.push(key);
                 }
             }
         }
-        let (width, height) = (i64::from(self.size.0), i64::from(self.size.1));
-        if width > 0 && height > 0 {
-            for index in self.explored_pixels() {
-                let (px, py) = ((index % 256) as i64, (index / 256) as i64);
-                let span = |pixel: i64, axis: i64| {
-                    let low = pixel * axis / OVERVIEW_AXIS;
-                    let high =
-                        (((pixel + 1) * axis + OVERVIEW_AXIS - 1) / OVERVIEW_AXIS).max(low + 1);
-                    (low as i32, (high - 1).min(axis - 1) as i32)
-                };
-                let ((x0, x1), (y0, y1)) = (span(px, width), span(py, height));
-                for cy in y0.div_euclid(CHUNK)..=y1.div_euclid(CHUNK) {
-                    for cx in x0.div_euclid(CHUNK)..=x1.div_euclid(CHUNK) {
-                        chunks.insert((cx, cy));
-                    }
-                }
-            }
+        if before != chunks.len() {
+            chunks.sort_unstable();
         }
-        chunks.into_iter().collect()
+        chunks
     }
 }
 
@@ -313,6 +327,9 @@ impl FogMemory {
         let view = self.view.as_ref().map_or(0, |v| {
             v.tiles.capacity() + v.overview.capacity() * size_of::<(u16, u8)>()
         });
-        chunks + std::mem::size_of_val(&*self.overview_explored) + view
+        chunks
+            + self.overview_explored.storage_bytes()
+            + self.window.capacity() * size_of::<u32>()
+            + view
     }
 }
