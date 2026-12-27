@@ -216,6 +216,11 @@ impl GameWorld {
         self.order_diagnostics.last.get(&id).map(|last| last.0)
     }
 
+    /// Who gave the order of `last_order_tick`.
+    pub fn last_order_issuer(&self, id: EntityId) -> Option<OrderIssuer> {
+        self.order_diagnostics.last.get(&id).map(|last| last.1)
+    }
+
     pub(crate) fn forget_order_demand(&mut self, id: EntityId) {
         self.order_diagnostics.last.remove(&id);
     }

@@ -11,21 +11,25 @@ mod row;
 mod sample;
 #[cfg(test)]
 mod tests;
+mod turns;
 
 pub(super) use row::{Delay, Events, GeneralTotals, OrderCounts, StewardTotals, TickRow};
 pub(super) use sample::{ISSUERS, IssuerTotals, RouteTotals, Sample};
+pub(super) use turns::TurnBacks;
 
-use super::choke::{Choke, ChokeWatch, Corridor, Moves, Traffic, Walker};
+use super::choke::{Choke, ChokeWatch, Corridor, Ground, MapGround, Moves, Traffic, Walker};
 use aoe_core::PlayerId;
-use aoe_simulation::GameWorld;
+use aoe_simulation::{GameWorld, army_class};
 use arrival::{Orders, Seen};
 pub(super) use begun::Begun;
 pub(super) use income::Income;
 use std::time::Duration;
+use turns::{Step, Turns};
 
 pub(super) struct Recorder {
     seats: usize,
     orders: Orders,
+    turns: Turns,
     /// The orders a staged scenario gave before its first tick: they count in that tick.
     staged: TickRow,
     income: Income,
@@ -50,6 +54,7 @@ impl Recorder {
         Self {
             seats,
             orders: Orders::default(),
+            turns: Turns::default(),
             staged: TickRow::default(),
             income: Income::new(tick_hz),
             max_unit: 0,
@@ -103,6 +108,7 @@ impl Recorder {
         row.marches += &staged.marches;
         row.short_orders += &staged.short_orders;
         row.chases += &staged.chases;
+        row.turn_backs += &staged.turn_backs;
         row.nanos = u64::try_from(spent.as_nanos()).unwrap_or(u64::MAX);
         self.rows.push(row);
     }
@@ -160,6 +166,7 @@ impl Recorder {
         let mut highest = self.max_unit;
         let mut moves = Moves::default();
         let mut necks = Moves::default();
+        let ground = MapGround::of(world);
         for unit in world.units() {
             if unit.id.0 > self.max_unit {
                 row.units_born += 1;
@@ -216,10 +223,27 @@ impl Recorder {
                 moving: unit.moving || unit.planning,
                 fighting,
             };
+            let marches = row.marches.given;
             self.orders.watch(tick, seen, &mut row, &mut self.events);
+            if army_class(unit.kind).is_none() || unit.kind.is_naval() {
+                continue;
+            }
+            let tile = unit.position.tile_floor();
+            let step = Step {
+                seen: &seen,
+                began: row.marches.given > marches,
+                giver: world.last_order_issuer(unit.id).map(Into::into),
+                watched: world.watched_tile(tile),
+            };
+            let hard = || {
+                let walkable = |tile| ground.as_ref().is_none_or(|ground| ground.walkable(tile));
+                turns::hard_ground((tile.x, tile.y), walkable)
+            };
+            self.turns.watch(tick, &step, hard, &mut row.turn_backs);
         }
         self.max_unit = highest;
         self.orders.finish(tick, &mut row, &mut self.events);
+        self.turns.finish(tick);
         row.crossed = moves.crossed;
         row.still_inside_peak = moves.still_peak;
         row.neck_crossed = necks.crossed;

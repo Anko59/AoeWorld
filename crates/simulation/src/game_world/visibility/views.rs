@@ -254,7 +254,7 @@ impl GameWorld {
     }
 
     /// Whether a unit on `tile` is watched (see the module comment).
-    pub(crate) fn watched_tile(&self, tile: TileCoord) -> bool {
+    pub fn watched_tile(&self, tile: TileCoord) -> bool {
         self.watched_regions()
             .any(|region| within_margin(region, tile))
     }
