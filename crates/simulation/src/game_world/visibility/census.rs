@@ -4,6 +4,7 @@ use crate::GameWorld;
 use aoe_core::{PlayerId, SPATIAL_CHUNK_TILES, TileCoord};
 use std::collections::BTreeMap;
 
+mod overlaps;
 mod shut_in;
 
 /// The narrow contact radius of #978 4.3, in tiles.

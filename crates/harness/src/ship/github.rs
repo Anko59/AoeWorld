@@ -306,6 +306,10 @@ pub(super) fn upsert(
     let branch = evidence.branch.as_str();
     let repository = git::origin_repository(root)?;
     let body = options.body_file.as_ref().map(|p| p.display().to_string());
+    let title = options
+        .title
+        .as_deref()
+        .map(crate::planning::ship_issue::references);
     let url = match existing {
         Some(pr) => {
             let retarget = super::stack::retarget(Some(&pr.base), &options.base);
@@ -321,7 +325,7 @@ pub(super) fn upsert(
             let args = edit_args(
                 &pr.url,
                 &repository,
-                options.title.as_deref(),
+                title.as_deref(),
                 body.as_deref(),
                 retarget,
             );
@@ -331,7 +335,7 @@ pub(super) fn upsert(
             pr.url
         }
         None => {
-            let (Some(title), Some(body)) = (options.title.as_deref(), body.as_deref()) else {
+            let (Some(title), Some(body)) = (title.as_deref(), body.as_deref()) else {
                 return Err(
                     "a new pull request needs SHIP_TITLE and SHIP_BODY (a description file)".into(),
                 );
@@ -486,6 +490,6 @@ pub(super) fn description(
         .with_file_name("bodies")
         .join(format!("{}.md", report.head));
     fs::create_dir_all(path.parent().ok_or("no body directory")?)?;
-    fs::write(&path, text)?;
+    fs::write(&path, crate::planning::ship_issue::references(&text))?;
     Ok(path)
 }

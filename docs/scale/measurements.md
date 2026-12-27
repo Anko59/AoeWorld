@@ -1,9 +1,9 @@
 # Scale measurements: 100 players, 100,000 units, 16,000-tile map
 
 Status: measured, not solved. `make perf-scale` builds the workload below and
-writes `reports/scale/perf-scale.json` (raw compact JSON; the committed copies are
-`reports/scale/perf-scale.json`, `perf-scale-idle-server.json` and the 20-player
-before/after pair). Measured on the 12-core development machine (heavy slot: 6 CPUs
+writes `reports/scale/perf-scale.json` (raw compact JSON, ignored by Git). The raw reports this
+page names were deleted; commit `2232e1db2` still holds them (`git show 2232e1db2:reports/scale/<file>`).
+Measured on the 12-core development machine (heavy slot: 6 CPUs
 for the container, the simulation tick itself is single-threaded), release profile,
 revision 54fda3bb plus the changes in this branch.
 
@@ -90,7 +90,7 @@ Simulation `advance`, 600 ticks, milliseconds:
 ### Wildlife and vision scale rework (branch `perf/wildlife-vision`)
 
 Same workload after reworking hot spots 4 and 5 (the numbers are inline; the
-current tree's full report is `reports/scale/perf-scale.json`). The canonical hashes at
+full report of that tree is `reports/scale/perf-scale.json`). The canonical hashes at
 ticks 100 to 600 are identical before and after, so behaviour did not change;
 the run-twice scenario in `tests/wildlife_fog_replay.rs` guards determinism.
 
@@ -308,7 +308,7 @@ rework the server around per-player interest-managed deltas.
   unreachable, long attack orders are rejected, and 30 bases had no wood in range,
   so only about 41,400 of 101,111 units move. A real economy keeps more villagers
   walking. Scale the movement line accordingly (about 7 us per mover per tick).
-- One run per configuration; no variance across seeds. The committed
+- One run per configuration; no variance across seeds. The recorded
   `perf-scale.json` is a later rerun with other agents loading the machine (1-minute
   load about 11): `advance` 413 p50 / 556 p95 / 790 max, movement 318, server tick
   with 100 sessions 663 against a 492 baseline. The tables above are the quieter

@@ -305,6 +305,26 @@ fn requested_ci_base() -> Option<String> {
         })
 }
 
+/// Keep the same three stage runs and their budgets. A normal PR can
+/// reuse both release builds. Profiling builds with line tables as well,
+/// so those runs still need the two separate hosted jobs.
+fn game_stages(event: &str, phases: bool) -> serde_json::Value {
+    use serde_json::json;
+    match (event, phases) {
+        ("schedule", _) | (_, true) => json!({"include": [
+            {"stage":"early","then":"middle","minutes":240,"first":240,"second":240},
+            {"stage":"late","minutes":300,"first":300}
+        ]}),
+        ("pull_request", false) => json!({"include": [
+            {"stage":"early","then":"middle","last":"late","minutes":330,"first":60,"second":90}
+        ]}),
+        _ => json!({"include": [
+            {"stage":"early","then":"middle","minutes":150,"first":150,"second":150},
+            {"stage":"late","minutes":180,"first":180}
+        ]}),
+    }
+}
+
 pub fn ci_select() -> Result<(), Box<dyn Error>> {
     let base = requested_ci_base();
     let selection = current_selection(base.as_deref(), Trigger::current(base.is_some()))?;
@@ -314,6 +334,9 @@ pub fn ci_select() -> Result<(), Box<dyn Error>> {
     if let Some(path) = std::env::var_os("GITHUB_OUTPUT") {
         let mut output = OpenOptions::new().append(true).open(path)?;
         writeln!(output, "manifest={json}")?;
+        let event = std::env::var("GITHUB_EVENT_NAME").unwrap_or_default();
+        let phases = std::env::var("AOE_GAME_PHASES").as_deref() == Ok("true");
+        writeln!(output, "game_stages={}", game_stages(&event, phases))?;
         for (job, selected) in &selection.jobs {
             writeln!(output, "{}={selected}", job.replace('-', "_"))?;
         }

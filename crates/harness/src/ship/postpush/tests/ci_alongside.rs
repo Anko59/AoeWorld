@@ -4,7 +4,7 @@ use crate::ship::{Options, git, review_gate::graded, ship_with, tests::run};
 use std::fs;
 
 const BODY: &str = "<!-- level: low -->\n## Why\n> \"CI alongside review\" — the owner\n## What\nStart CI during review.\n";
-const GH: &str = r#####"#!/bin/sh
+pub(super) const GH: &str = r#####"#!/bin/sh
 printf '%s\n' "$*" >> "$GH_LOG"
 case "$1 $2" in
   '--version ') echo 'gh version 2.100.0'; exit 0 ;;

@@ -3,7 +3,7 @@ use crate::{
     review::Tier,
     ship::{
         postpush::{
-            delivery::{Contributor, Delivery, MESSAGE_LIMIT, closing_line, own, squash_body},
+            delivery::{Contributor, Delivery, MESSAGE_LIMIT, closing_lines, own, squash_body},
             marker::{Marker, record},
         },
         review_gate::{graded, publish_calls_with},
@@ -37,7 +37,7 @@ fn claude_code_names_its_session_and_runtime_and_ship_model_names_the_model() {
     assert_eq!(agent.session, "f119943d");
     assert_eq!(agent.runtime, "claude");
     assert_eq!(agent.model, "claude-opus-5-6");
-    assert_eq!(agent.issue, Some(1544));
+    assert_eq!(agent.issues, [1544]);
     assert_eq!(agent.lane, "standard");
 }
 
@@ -77,7 +77,10 @@ fn two_runtimes_at_once_or_none_say_unknown_unless_ship_agent_says() {
 
 #[test]
 fn a_bad_issue_is_refused_and_values_stay_on_one_line() {
-    for bad in ["abc", "0", "-3", "12 13"] {
+    for bad in [
+        "abc", "0", "-3", "12 13", "1,", ",2", "1,0", "1,+2", "1,#1", "2,none:x", "2,##4",
+        "1,4,abc",
+    ] {
         assert!(
             Contributor::from_env(env(&[("SHIP_ISSUE", bad)])).is_err(),
             "{bad}"
@@ -213,6 +216,28 @@ fn auto_merge_takes_the_commit_body_only_when_ship_gives_one() {
 }
 
 #[test]
+fn the_subject_of_a_single_commit_closes_no_issue_and_a_landed_link_is_recognised() {
+    use crate::ship::postpush::delivery::harmless_subject;
+    let url = "https://github.com/o/r/pull/9";
+    assert_eq!(
+        harmless_subject("Fix #78: crash on load\n\nBody", url).as_deref(),
+        Some("See #78: crash on load (#9)")
+    );
+    assert_eq!(
+        harmless_subject("Fix a crash on load\n\nFixes #78", url),
+        None
+    );
+
+    let parent =
+        "Load a save twice\n\nThe second time it stopped, since the list was empty. Fixes #5";
+    let landed = [crate::planning::ship_issue::references(&format!(
+        "* {parent}"
+    ))];
+    assert!(landed[0].contains("See #5"));
+    assert!(own(vec![parent.to_owned()], &landed).is_empty());
+}
+
+#[test]
 fn a_value_holding_the_comment_end_stays_inside_the_hidden_line() {
     let world = World::new();
     let report = graded(&world.root, Tier::Low, 9);
@@ -319,19 +344,26 @@ fn an_odd_session_id_or_model_reads_nothing() {
 
 #[test]
 fn the_description_closes_a_finished_issue_and_only_refers_to_a_tracking_one() {
-    let agent = Contributor {
-        issue: Some(1544),
-        ..Default::default()
-    };
+    let agent = agent();
+    assert_eq!(closing_lines(Some(&agent), |_| true), ["Closes #1544"]);
+    assert_eq!(closing_lines(Some(&agent), |_| false), ["Refs #1544"]);
+    assert!(closing_lines(Some(&Contributor::default()), |_| true).is_empty());
+}
+
+#[test]
+fn a_batch_links_only_named_issues_and_decides_each_separately() {
+    let agent = Contributor::from_env(env(&[("SHIP_ISSUE", "42, #12,35")])).unwrap();
+    assert_eq!(agent.issues, [42, 12, 35]);
+    assert!(squash_body(&[], &agent).ends_with("Issue: #42, #12, #35"));
     assert_eq!(
-        closing_line(Some(&agent), true).as_deref(),
-        Some("Closes #1544")
+        closing_lines(Some(&agent), |n| n != 12),
+        ["Closes #42", "Refs #12", "Closes #35"]
     );
-    assert_eq!(
-        closing_line(Some(&agent), false).as_deref(),
-        Some("Refs #1544")
-    );
-    assert_eq!(closing_line(Some(&Contributor::default()), true), None);
+    let list = (1..5000)
+        .map(|n| n.to_string())
+        .collect::<Vec<_>>()
+        .join(",");
+    assert!(Contributor::from_env(env(&[("SHIP_ISSUE", &list)])).is_err());
 }
 
 #[test]
@@ -399,4 +431,60 @@ fn description_reuse_preserves_original_advisory_yield_once() {
         reviews[0]["findings"][0]["reporters"][0]["persona"],
         "correctness"
     );
+}
+
+#[test]
+fn a_closed_second_issue_blocks_the_draft_and_each_open_one_gets_a_fresh_verdict() {
+    use crate::ship::ship_with;
+    let (world, mut options) = super::ci_alongside::setup();
+    let script = super::ci_alongside::GH.replace(
+        "case \"$1 $2\" in",
+        r#"if [ "$1 $4" = 'api graphql' ]; then
+    case "$(cat)" in
+      *'"number":12'*) cat "$GH_DIR/first" ;;
+      *'"number":34'*) cat "$GH_DIR/second" ;;
+      *) exit 2 ;;
+    esac
+    exit 0
+fi
+case "$1 $2" in"#,
+    );
+    world.script("gh", &script);
+    let answer = |file, state: &str, body: &str| {
+        world.answer(
+            file,
+            &serde_json::json!({"data":{"repository":{"issue":{
+                "state": state, "body": body, "issueType":{"name":"Task"},
+                "subIssuesSummary":{"total":0, "completed":0}
+            }}}})
+            .to_string(),
+        );
+    };
+    options.contributor = Some(Box::new(
+        Contributor::from_env(env(&[("SHIP_ISSUE", "12,34")])).unwrap(),
+    ));
+    answer("first", "OPEN", "");
+    answer("second", "CLOSED", "");
+    let err = ship_with(&world.root, &options, &|_, _, _, _, _| {
+        panic!("early review")
+    })
+    .unwrap_err();
+    assert!(err.to_string().contains("34 names a closed issue"), "{err}");
+    assert!(!world.calls().contains("pr create"));
+    answer("second", "OPEN", "");
+    options.title = Some("Fixes #56".into());
+    ship_with(&world.root, &options, &|root, tier, _, _, _| {
+        answer("second", "OPEN", "- [ ] another task");
+        Ok(graded(root, tier, 9))
+    })
+    .unwrap();
+    let body =
+        std::fs::read_to_string(world.temp.path().join("gh-answers/submitted-body")).unwrap();
+    assert!(body.ends_with("Closes #12\nRefs #34\n"), "{body}");
+    let calls = world.calls();
+    assert!(
+        calls.contains("See #56") && !calls.contains("Fixes #56"),
+        "{calls}"
+    );
+    assert!(calls.contains("Issue: #12, #34"), "{calls}");
 }
