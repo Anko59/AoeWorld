@@ -173,6 +173,11 @@ impl GameWorld {
         if let Some(&index) = self.lookup.get(&id)
             && self.units[index].state.carried.take().is_some()
         {
+            // One that stood there with its load stands there without a job now.
+            let task = &mut self.units[index].state.task;
+            if *task == crate::UnitTask::Carrying {
+                *task = crate::UnitTask::Idle;
+            }
             changed.push(id);
         }
         self.economy.trade.insert(id, run);

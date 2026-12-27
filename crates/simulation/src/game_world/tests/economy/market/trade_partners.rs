@@ -101,7 +101,8 @@ fn a_friend_lost_on_the_way_ends_the_leg_and_a_save_keeps_the_wait() {
     befriend(&mut world, DiplomaticStance::Enemy);
     set_stock(&mut world, 0, 0, 0, 0);
     assert!(!earns(&mut world, 4_000), "paid at an enemy's market");
-    assert_eq!(world.unit(cart).unwrap().carried, None);
+    let waits = world.unit(cart).unwrap();
+    assert_eq!((waits.carried, waits.task), (None, crate::UnitTask::Idle));
     let mut loaded = load(&world);
     set_stock(&mut loaded, 0, 0, 0, 0);
     befriend(&mut loaded, DiplomaticStance::Ally);
