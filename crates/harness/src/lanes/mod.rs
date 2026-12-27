@@ -365,7 +365,11 @@ pub(crate) fn for_ship(
     contributor: Option<&crate::ship::Contributor>,
 ) -> ShipLane {
     let api = start::api(root);
-    let closes = contributor.and_then(|c| c.issue);
+    // One issue cannot qualify the rest of a batch for a cheaper review.
+    let closes = contributor.and_then(|c| match c.issues.as_slice() {
+        [one] => Some(*one),
+        _ => None,
+    });
     let of_diff = || {
         of_commit(
             root,

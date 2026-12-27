@@ -74,6 +74,7 @@ fn only_a_game_that_asks_times_the_parts_of_a_phase() {
             .chain(aoe_simulation::COLUMN_SPANS)
             .chain(aoe_simulation::COMBAT_SPANS)
             .chain(aoe_simulation::GATHER_SPANS)
+            .chain(aoe_simulation::SPACING_SPANS)
     };
     let live = TickProbe::default();
     assert!(parts().all(|name| live.movement_span(name).is_none()));

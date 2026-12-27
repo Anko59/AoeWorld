@@ -21,8 +21,9 @@ pub use game_world::snapshot::{
 pub use game_world::terrain_fixtures;
 pub use game_world::{ArmorClass, AttackBonus, BuildingGroup, ConversionTarget, RuleEffect};
 pub use game_world::{
-    BattleSide, BattleStatistics, CombatRecord, EncounterStatistics, MatchStatistics,
-    RealmStatistics, SelectedCombatRecord, StatisticsCheckpoint, army_class,
+    BattleSide, BattleStatistics, CombatRecord, EncounterStatistics, Fight, FightSide,
+    MatchStatistics, MinuteStatistics, RealmMinute, RealmStatistics, SelectedCombatRecord,
+    StatisticsCheckpoint, army_class,
 };
 pub use game_world::{BrowserBuilding, BrowserContent, BrowserTech, BrowserUnit};
 pub use game_world::{DIFFUSION_NEIGHBOURS, DIFFUSION_PERCENT_PER_NEIGHBOUR, diffused_price};
@@ -73,18 +74,19 @@ pub use game_world::{
     ProductionKind, Projectile, ProjectileKind, ROUTE_CATEGORIES, ROUTE_DISTANCES, ROUTE_FAILURES,
     ROUTE_REACH, ROUTE_REQUESTERS, RallyPoint, RallyTarget, RangerGoal, RangerOrder, RangerStatus,
     RouteAttribution, RouteCaller, RouteClass, RouteQueueBreakdown, RouteQueueCell,
-    RouteSchedulerStats, STEWARD_RULES, STEWARD_SPANS, STEWARD_STALL_SECONDS, SelectionSlots,
-    SquadKind, SquadStatus, StewardRules, StewardSettings, StewardStatus, StewardWait, StewardWork,
-    Stockpile, TECH_RULES, TREBUCHET_TRANSFORM_WORK, TREBUCHET_WORK_PER_SECOND_TENTHS, Tech,
-    TechEffect, TechMask, TechRequirement, TechRules, TechTarget, TickPhase, UNIT_COMBAT,
-    UnitCombat, UnitCost, UnitKind, UnitTask, UnitTraining, VASSAL_LIMIT, VASSAL_RADIUS,
-    VILLAGE_RULES, VassalEffects, VassalJob, VassalJobs, VassalSettings, VassalSquad, VassalStatus,
-    VassalWait, VillageRules, WOOD_UPKEEP_FREE_MINUTES, WOOD_UPKEEP_LEAVES,
-    WOOD_UPKEEP_PRICE_MINUTES, WorldLimits, build_speed_percent, building_combat, building_max_hp,
-    class_bonus, conversion_chance, convertible_building, convertible_unit, damage_dealt,
-    dat_projectile, market_commission_permyriad, native_attack_windup_millis, researched_stats,
-    trade_speed_percent, trainable_units, training_speed_percent, trebuchet_transform_ticks,
-    tribute_fee_permyriad, unit_building_bonus, unit_combat, villager_capacity,
+    RouteSchedulerStats, SPACING_SPANS, STEWARD_RULES, STEWARD_SPANS, STEWARD_STALL_SECONDS,
+    SelectionSlots, SquadKind, SquadStatus, StewardRules, StewardSettings, StewardStatus,
+    StewardWait, StewardWork, Stockpile, TECH_RULES, TREBUCHET_TRANSFORM_WORK,
+    TREBUCHET_WORK_PER_SECOND_TENTHS, Tech, TechEffect, TechMask, TechRequirement, TechRules,
+    TechTarget, TickPhase, UNIT_COMBAT, UnitCombat, UnitCost, UnitKind, UnitTask, UnitTraining,
+    VASSAL_LIMIT, VASSAL_RADIUS, VILLAGE_RULES, VassalEffects, VassalJob, VassalJobs,
+    VassalSettings, VassalSquad, VassalStatus, VassalWait, VillageRules, WOOD_UPKEEP_FREE_MINUTES,
+    WOOD_UPKEEP_LEAVES, WOOD_UPKEEP_PRICE_MINUTES, WorldLimits, build_speed_percent,
+    building_combat, building_max_hp, class_bonus, conversion_chance, convertible_building,
+    convertible_unit, damage_dealt, dat_projectile, market_commission_permyriad,
+    native_attack_windup_millis, researched_stats, trade_speed_percent, trainable_units,
+    training_speed_percent, trebuchet_transform_ticks, tribute_fee_permyriad, unit_building_bonus,
+    unit_combat, villager_capacity,
 };
 pub use navigation_cache::NavigationCacheUsage;
 use std::collections::BTreeMap;

@@ -5,14 +5,14 @@
 export const HIDE =
   "#playground > :not(canvas), body > :not(#playground) { visibility: hidden !important }";
 /// The moment stands still while the map is taken; the film goes on, so nothing says "paused". Nor
-/// does it say that the runner has no graphics card.
+/// does it say that the runner has no graphics card, or that a picture took it long.
 export const NO_NOTICE =
-  "#game-paused, #drawing-notice { visibility: hidden !important }";
-/// On the map the table of the realms keeps its five first, without its controls, in the corner below the
-/// land; on the ground it would cover the middle of the picture, where the fight is.
+  "#game-paused, #drawing-notice, #game-frame-timeout { visibility: hidden !important }";
+/// On the map the table of the realms keeps its five first and its first columns, without its controls, above
+/// the land on the left, clear of the sentence; on the ground it would cover the fight.
 export const SMALL_TABLE = `
-  #spectator { top: auto !important; bottom: 8px; left: 8px !important; width: auto !important; zoom: 0.8 }
-  #spectator tbody tr:nth-child(n + 6) { display: none !important }`;
+  #spectator { top: 88px !important; bottom: auto !important; left: 80px !important; width: auto !important; zoom: 0.8 }
+  #spectator tbody tr:nth-child(n + 6), #spectator tr > :nth-child(n + 5) { display: none !important }`;
 /// The bar at the top shows the stores, the people and the age of `realm`, as the table's "Follow" asks for
 /// them; the land stays in view for all realms. Runs in the page.
 export const FOLLOW = (realm) => {

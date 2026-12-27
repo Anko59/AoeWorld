@@ -1,4 +1,4 @@
-use super::super::levels::{requested, saved};
+use super::super::levels::{choices, players, requested, saved};
 use super::*;
 use crate::gameplay_match::{admin, saves};
 use aoe_ai::levels::{Entry, LEVELS, Level, Play};
@@ -31,6 +31,7 @@ const MADE_UP: &[Entry] = &[
         name: "Today's AI",
         rating: 1500.0,
         uncertainty: 0.0,
+        family: None,
         play: Play::Brain(aoe_ai::Config::default),
     },
     Entry {
@@ -39,6 +40,7 @@ const MADE_UP: &[Entry] = &[
         name: "No better",
         rating: 1505.0,
         uncertainty: 20.0,
+        family: None,
         play: Play::Brain(aoe_ai::Config::default),
     },
     Entry {
@@ -47,6 +49,7 @@ const MADE_UP: &[Entry] = &[
         name: "Made up",
         rating: 1700.0,
         uncertainty: 20.0,
+        family: None,
         play: Play::Player {
             decision_hz: 2.0,
             make: winner,
@@ -70,7 +73,7 @@ async fn listed(state: &AppState) -> Value {
 async fn levels_are_listed_only_when_there_are_two_to_choose_from() {
     let mut own = state(None);
     own.ai_runtime = crate::AiRuntime::Rust;
-    assert_eq!(listed(&own).await, json!(["light", "middle"]));
+    assert_eq!(listed(&own).await, json!(["light", "middle", "mix"]));
     assert_eq!(status(&own).await.usual_level, Some("middle"));
     let mut made_up = levelled();
     assert_eq!(listed(&made_up).await, json!(["light", "heavy"]));
@@ -184,12 +187,21 @@ async fn each_seat_plays_its_level_and_a_loaded_save_keeps_it() {
         tokio::time::sleep(Duration::from_millis(25)).await;
     }
     assert!(DECISIONS.load(Ordering::SeqCst) > 0, "the winner plays");
-    let players = summary(&state).await;
-    assert!(players.contains(&(0, Value::Null, Value::Null)));
-    assert!(players.contains(&(1, json!("heavy"), json!("made-up-heavy"))));
-    assert!(players.contains(&(2, Value::Null, json!("default"))));
+    let known = summary(&state).await;
+    assert!(known.contains(&(0, Value::Null, Value::Null)));
+    assert!(known.contains(&(1, json!("heavy"), json!("made-up-heavy"))));
+    assert!(known.contains(&(2, Value::Null, json!("default"))));
+    let Json(named) = players(State(state.clone())).await;
+    assert_eq!(
+        named,
+        [
+            json!({ "player": 1, "ai": "Made up" }),
+            json!({ "player": 2, "ai": "Today's AI" })
+        ]
+    );
     let mut python = state.clone();
     python.ai_runtime = crate::AiRuntime::Python;
+    assert!(players(State(python.clone())).await.0.is_empty());
     let unknown = summary(&python).await;
     assert!(unknown.iter().all(|(_, _, ai)| ai.is_null()));
 
@@ -230,13 +242,54 @@ async fn each_seat_plays_its_level_and_a_loaded_save_keeps_it() {
 }
 
 #[test]
+fn the_mix_is_dealt_to_the_seats_that_ask_for_it_and_to_no_other() {
+    const MIXED: &[Entry] = &[
+        MADE_UP[0],
+        Entry {
+            id: "infantry",
+            family: Some("infantry"),
+            ..MADE_UP[1]
+        },
+        Entry {
+            id: "cavalry",
+            family: Some("cavalry"),
+            ..MADE_UP[2]
+        },
+    ];
+    let rust = crate::AiRuntime::Rust;
+    assert_eq!(choices(MIXED), ["light", "heavy", "mix"]);
+    let mut names = vec![Some("mix".to_owned()); 5];
+    names[1] = Some("light".to_owned());
+    let ask = |seed| -> Vec<_> {
+        let seats = requested(MIXED, Some(&names), 5, false, (rust, seed)).unwrap();
+        seats
+            .into_iter()
+            .map(|seat| seat.expect("an AI").id)
+            .collect()
+    };
+    let seats = ask(3);
+    assert_eq!(seats[1], "default");
+    assert_eq!(seats.iter().filter(|id| **id == "infantry").count(), 2);
+    assert_eq!(seats.iter().filter(|id| **id == "cavalry").count(), 2);
+    assert_eq!(seats, ask(3));
+    assert!((4..40).any(|seed| ask(seed) != seats), "the seed deals");
+    // A server without two AIs for it offers no mix and refuses one.
+    assert!(!choices(MADE_UP).contains(&"mix"));
+    let refused = requested(MADE_UP, Some(&names), 5, false, (rust, 0));
+    assert_eq!(
+        refused.err().as_deref(),
+        Some("the mix of the best AIs is not available on this server")
+    );
+}
+
+#[test]
 fn a_new_light_ai_plays_every_seat_without_a_level() {
     const BETTER: &[Entry] = &[Entry {
         id: "better-light",
         ..MADE_UP[0]
     }];
     let ask = |names: Option<&[Option<String>]>, resuming, runtime| {
-        let seats = requested(BETTER, names, 2, resuming, runtime).unwrap();
+        let seats = requested(BETTER, names, 2, resuming, (runtime, 0)).unwrap();
         seats.iter().map(|e| e.map(|e| e.id)).collect::<Vec<_>>()
     };
     let (rust, python) = (crate::AiRuntime::Rust, crate::AiRuntime::Python);

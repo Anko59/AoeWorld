@@ -253,12 +253,14 @@ async fn websocket(State(state): State<AppState>, upgrade: WebSocketUpgrade) -> 
 
 async fn gameplay_websocket(
     State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
     upgrade: WebSocketUpgrade,
 ) -> impl IntoResponse {
     let gameplay = state.gameplay.read().await.clone();
+    let admin = gameplay_match::admin::access::presents_secret(&state, &headers);
     upgrade
         .max_message_size(aoe_protocol::GAMEPLAY_MAX_MESSAGE)
-        .on_upgrade(move |socket| gameplay_transport::handle_socket(gameplay, socket))
+        .on_upgrade(move |socket| gameplay_transport::handle_socket(gameplay, socket, admin))
 }
 
 /// Ignored web copies of the generated paintings, relative to the server's root.

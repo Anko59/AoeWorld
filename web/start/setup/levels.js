@@ -1,8 +1,8 @@
-// The AI level of each opponent (docs/ai-league.md). The server lists levels only
+// The AI level of each opponent, or the mix of the best (docs/ai-league.md). The server lists levels only
 // when there are two to choose from; until then this shows and sends nothing.
 const storageKey = 'aoeworld.skirmish-levels';
 const el = id => document.getElementById(id);
-const names = { light: 'Light', middle: 'Middle', heavy: 'Heavy' };
+const names = { light: 'Light', middle: 'Middle', heavy: 'Heavy', mix: 'Mix of the best' };
 // Millionths of a second of computing per decision (docs/ai-league.md).
 const thinking = { light: 600, middle: 1200, heavy: 25000 };
 
@@ -20,7 +20,7 @@ export function initLevels() {
   const opponents = el('start-opponents');
   const all = el('all-levels');
   const rows = el('opponent-level-rows');
-  const mixed = new Option('Mixed', 'mixed');
+  const mixed = new Option('Different ones', 'mixed');
   mixed.disabled = true;
   let offered = [];
   let usual;
@@ -75,15 +75,16 @@ export function initLevels() {
   opponents.addEventListener('input', updateRows);
 
   return {
-    // `levels` and `usual_level` of `GET /skirmish`: lightest first, or nothing.
-    available(levels, level) {
+    // `levels`, `usual_level` and `mix` of `GET /skirmish`: lightest first, or nothing.
+    available(levels, level, mix) {
       offered = levels ?? [];
       usual = level ?? offered[0];
       fill(all);
       all.append(mixed);
-      const times = offered.map(level => `${names[level].toLowerCase()} up to ${thinking[level]}`);
+      const times = offered.filter(level => thinking[level]).map(level => `${names[level].toLowerCase()} up to ${thinking[level]}`);
       el('opponent-levels-note').textContent = 'How long a computer player may think before each decision, '
-        + `in millionths of a second: ${times.join(', ')}. It is computing time, not difficulty.`;
+        + `in millionths of a second: ${times.join(', ')}. It is computing time, not difficulty.`
+        + (mix?.length ? ` Mix of the best: the strongest AIs of the tournament, each as often as the others: ${mix.join(', ')}.` : '');
       rows.replaceChildren();
       updateRows();
     },

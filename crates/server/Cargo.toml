@@ -6,7 +6,7 @@ license.workspace = true
 rust-version.workspace = true
 
 [features]
-bench-fixtures = []
+bench-fixtures = ["dep:gungraun"]
 # Opt-in in-process sampling profiler (`scale-match --profile`); off in normal builds.
 sampling-profiler = ["dep:pprof"]
 save-upgrade = []
@@ -19,8 +19,10 @@ aoe-scenario.workspace = true
 aoe-sdk.workspace = true
 aoe-simulation.workspace = true
 aoe-protocol = { workspace = true, features = ["server-repair"] }
+blake3 = "1.8"
 axum = { version = "0.8", features = ["ws"] }
 futures-util = "0.3"
+gungraun = { version = "=0.19.4", features = ["client_requests"], optional = true }
 rayon = "1.12"
 serde.workspace = true
 serde_json = "1.0"
@@ -42,7 +44,6 @@ nix = { version = "0.32", features = ["signal", "process", "fs", "time", "poll"]
 perf-event2 = "=0.7.4"
 
 [dev-dependencies]
-gungraun = { version = "=0.19.4", features = ["client_requests"] }
 tokio-tungstenite = "0.29"
 
 [[bench]]

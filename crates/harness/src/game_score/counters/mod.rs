@@ -5,6 +5,7 @@
 //! run's play is the same with or without it. The windows are summed from what
 //! it keeps (`windows`).
 mod arrival;
+mod begun;
 mod income;
 mod row;
 mod sample;
@@ -18,6 +19,7 @@ use super::choke::{Choke, ChokeWatch, Corridor, Moves, Traffic, Walker};
 use aoe_core::PlayerId;
 use aoe_simulation::GameWorld;
 use arrival::{Orders, Seen};
+pub(super) use begun::Begun;
 pub(super) use income::Income;
 use std::time::Duration;
 
@@ -27,11 +29,10 @@ pub(super) struct Recorder {
     /// The orders a staged scenario gave before its first tick: they count in that tick.
     staged: TickRow,
     income: Income,
-    /// The highest unit and building id seen: ids only grow, so an id above
-    /// it is a unit or building that did not exist before.
+    /// The highest unit id seen: ids only grow, so an id above it is a unit
+    /// that did not exist before.
     max_unit: u32,
-    max_building: u32,
-    buildings_born: u64,
+    begun: Begun,
     /// The watch at the choke of a staged scenario, and the units that fought for the first time
     /// since the last row (told by `blows`, which the driver calls after each tick).
     choke: Option<ChokeWatch>,
@@ -52,8 +53,7 @@ impl Recorder {
             staged: TickRow::default(),
             income: Income::new(tick_hz),
             max_unit: 0,
-            max_building: 0,
-            buildings_born: 0,
+            begun: Begun::after(std::iter::empty()),
             choke: None,
             traffic: None,
             fighters_new: 0,
@@ -92,8 +92,7 @@ impl Recorder {
         if self.choke.is_some() {
             self.staged = given;
         }
-        self.count_new_buildings(world);
-        self.buildings_born = 0;
+        self.begun = Begun::after(world.buildings().map(|building| building.id.0));
         self.sample(world, 0);
     }
 
@@ -119,8 +118,13 @@ impl Recorder {
 
     /// The census and the cumulative counters now.
     pub fn sample(&mut self, world: &GameWorld, counter_attacks: u64) {
-        self.buildings_born += self.count_new_buildings(world);
-        let mut sample = sample::capture(world, self.seats, self.buildings_born);
+        self.begun.see(
+            world
+                .buildings()
+                .map(|building| (building.id.0, building.kind)),
+        );
+        let mut sample = sample::capture(world, self.seats, self.begun.total());
+        sample.counters.extend(self.begun.counters());
         sample.choke = self.choke.as_ref().map(ChokeWatch::totals);
         sample.necks_watched = self.traffic.as_ref().map(|traffic| traffic.len() as u64);
         sample.counter_attacks = counter_attacks;
@@ -221,17 +225,5 @@ impl Recorder {
         row.alive_by_seat = moves.alive;
         row.fighters_new = std::mem::take(&mut self.fighters_new);
         row
-    }
-
-    fn count_new_buildings(&mut self, world: &GameWorld) -> u64 {
-        let (mut born, mut highest) = (0, self.max_building);
-        for building in world.buildings() {
-            if building.id.0 > self.max_building {
-                born += 1;
-                highest = highest.max(building.id.0);
-            }
-        }
-        self.max_building = highest;
-        born
     }
 }

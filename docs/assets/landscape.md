@@ -33,8 +33,8 @@ No original pixels, generated manifests, or screenshots are public fixtures.
 | Cliffs 227–234 | graphics.drs | 25 each | 227 (slots 8,22,23) and 228 (10,11,20,21) are thin rims of cliffs seen from behind; 229–232 hold one corner piece each; 233/234 one small crag each. Mostly placeholders; 227 slot 7 is a 329×718 frame. Unpromoted. |
 | Cliff 235 | graphics.drs | 1 | 154×79, hotspot (96,32); metadata only. |
 
-The remaining 10 discovery entries live in `catalog::candidates::UNAPPROVED_SOURCES`;
-conifer/palm prefixes and the four ground sheets have moved to the reviewed optional load list. Their
+The possible shadows and cliffs 227 to 235 are not loaded; conifer/palm prefixes and the four
+ground sheets are in the reviewed optional load list. Their
 resource variants are constrained to the subsets above. Names or equal frame
 counts never establish roles or shadow pairing. Viewer screenshots are inspection
 evidence, not backend/packing qualification. An explicit native private-manifest

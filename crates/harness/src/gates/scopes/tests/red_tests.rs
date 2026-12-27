@@ -1,5 +1,5 @@
 //! The commit hook compiles nothing; only the `checks` leg and `make preflight` run clippy.
-use super::super::checks::{Step, clippy_args, steps};
+use super::super::checks::{Step, steps};
 
 #[test]
 fn the_commit_hook_steps_compile_nothing() {
@@ -14,9 +14,16 @@ fn the_compiling_steps_add_clippy_over_every_target_and_the_wasm_check() {
     let all = steps(true);
     assert_eq!(&all[..4], steps(false).as_slice());
     assert_eq!(&all[4..], [Step::Clippy, Step::WasmCheck]);
-    let args = clippy_args();
+    let args = crate::native::CLIPPY;
     assert!(args.contains(&"--all-targets") && args.contains(&"--workspace"));
     assert!(args.contains(&"--locked"));
+    let features = args
+        .windows(2)
+        .find(|pair| pair[0] == "--features")
+        .unwrap()[1];
+    for bench in ["aoe-simulation/callgrind", "aoe-server/bench-fixtures"] {
+        assert!(features.split(',').any(|feature| feature == bench));
+    }
     assert_eq!(&args[args.len() - 2..], ["-D", "warnings"]);
 }
 
