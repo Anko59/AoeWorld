@@ -15,6 +15,7 @@ use std::{
 };
 
 mod bridges;
+pub(crate) mod buildings;
 mod land;
 mod units;
 
@@ -40,7 +41,7 @@ pub struct World {
     /// The newest subscription asked for.
     pub(crate) asked: u64,
     pub(crate) units: units::Units,
-    pub(crate) buildings: BTreeMap<EntityId, GameplayBuildingState>,
+    pub(crate) buildings: buildings::Buildings,
     pub(crate) bridges: aoe_map::ResourceOverlay,
     land_index: land::SharedLand,
     land_revision: u64,
@@ -94,7 +95,7 @@ impl World {
             subscription: 0,
             asked: 0,
             units: units::Units::default(),
-            buildings: BTreeMap::new(),
+            buildings: buildings::Buildings::default(),
             bridges: Default::default(),
             land_index: Default::default(),
             land_revision: 0,
@@ -150,7 +151,6 @@ impl World {
                     self.bridges = overlay;
                     self.reset_land_index();
                 }
-                self.buildings = buildings.into_iter().map(|b| (b.id, b)).collect();
                 self.dying_seen = self
                     .units
                     .values()
@@ -160,6 +160,7 @@ impl World {
                 if self.me.is_none() {
                     self.me = self.identify(&players);
                 }
+                self.buildings = buildings::Buildings::snapshot(buildings, self.me);
                 self.economy = players.into_iter().find(|p| Some(p.player) == self.me);
                 self.snapshot_seen = true;
             }
@@ -387,8 +388,7 @@ impl World {
     /// resource snapshots, path caches and tree node overhead are excluded.
     pub fn mirror_storage_bytes(&self) -> usize {
         let units = self.units.storage_bytes();
-        let buildings =
-            self.buildings.len() * (size_of::<EntityId>() + size_of::<GameplayBuildingState>());
+        let buildings = self.buildings.storage_bytes();
         let amounts = if Arc::strong_count(&self.amounts) == 1 {
             self.amounts.len() * (size_of::<u64>() + size_of::<u16>())
         } else {

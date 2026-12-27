@@ -78,3 +78,84 @@ fn the_mirror_counts_private_entries_and_remembers_exact_bits_after_the_window_m
         }
     }
 }
+
+#[test]
+fn the_plain_building_list_is_compact_and_the_optional_parts_survive_observations() {
+    use crate::{Mirror, Observation};
+    use aoe_protocol::{
+        BuildingUpkeep, GarrisonUnitState, ProductionKind, ProductionState, RallyPoint, RallyTarget,
+    };
+    let mut mirror = Mirror::new(&welcome()).unwrap();
+    let mut farm = building(66, ME, ConstructionState::Complete);
+    farm.kind = BuildingKind::Farm;
+    farm.flags = 3u8.try_into().unwrap();
+    farm.food_remaining = Some(0);
+    farm.farm_reseeds = 3;
+    farm.upkeep = Some(BuildingUpkeep {
+        from: Tick(123),
+        price: 37,
+    });
+    let base = mirror.world().mirror_storage_bytes();
+    let observe = |mirror: &mut Mirror, b: GameplayBuildingState, full: bool| {
+        mirror.observe(Observation {
+            tick: Tick(mirror.world().tick() + 1),
+            players: vec![player(0, Age::Dark)],
+            buildings: vec![b.clone()],
+            buildings_full: full,
+            ..Default::default()
+        });
+        let world = mirror.world();
+        assert_eq!(world.building(b.id).unwrap().state, b);
+        assert!(world.buildings.get(&b.id).unwrap() == &b);
+        assert_eq!(world.my_buildings(None).len(), usize::from(b.player == ME));
+        world.mirror_storage_bytes()
+    };
+    let plain = observe(&mut mirror, farm.clone(), true);
+    assert!((plain - base) * 2 < size_of::<GameplayBuildingState>() + size_of::<EntityId>());
+    let mut detailed = [(); 5].map(|_| farm.clone());
+    detailed[0].garrison.push(GarrisonUnitState {
+        id: EntityId(21),
+        kind: UnitKind::Villager,
+        hp: 12,
+        max_hp: 25,
+        steward: None,
+        vassal: None,
+        governor: None,
+    });
+    detailed[1].production_queue.push(ProductionState {
+        id: 11,
+        kind: ProductionKind::Unit(UnitKind::Scout),
+        progress_ticks: 7,
+        total_ticks: 15,
+    });
+    detailed[2].rally_point = Some(RallyPoint {
+        position: WorldPosition::new(2048, 1024),
+        target: RallyTarget::Building(EntityId(101)),
+    });
+    detailed[3].last_hit = Some(HitState {
+        tick: Tick(3),
+        attacker: EntityId(17),
+    });
+    detailed[4].bridge_span =
+        aoe_core::BridgeSpan::new(TileCoord::new(10, 10), TileCoord::new(30, 30));
+    for (i, b) in detailed.into_iter().enumerate() {
+        let bytes = observe(&mut mirror, b.clone(), i % 2 == 0);
+        assert!(bytes > plain);
+        assert_eq!(observe(&mut mirror, b.clone(), i % 2 != 0), bytes);
+        let held = mirror.world().clone();
+        assert_eq!(observe(&mut mirror, farm.clone(), false), plain);
+        assert_eq!(held.building(b.id).unwrap().state, b);
+    }
+    let mut captured = farm.clone();
+    captured.player = FOE;
+    observe(&mut mirror, captured, false);
+    assert_eq!(mirror.world().buildings.own(), 0);
+    observe(&mut mirror, farm.clone(), true);
+    assert_eq!(mirror.world().buildings.own(), 1);
+    mirror.observe(Observation {
+        building_removals: vec![farm.id],
+        ..Default::default()
+    });
+    assert_eq!(mirror.world().mirror_storage_bytes(), base);
+    assert_eq!(mirror.world().buildings.own(), 0);
+}

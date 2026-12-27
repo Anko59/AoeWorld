@@ -143,14 +143,15 @@ impl World {
             .collect()
     }
 
-    fn wrap_building(&self, state: &aoe_protocol::GameplayBuildingState) -> Building {
+    #[inline]
+    fn wrap_building(&self, state: &crate::world::buildings::Record) -> Building {
         let mine = Some(state.player) == self.me;
         let f = state.footprint;
         let visible = mine
             || (f.min.y..f.max.y)
                 .any(|y| (f.min.x..f.max.x).any(|x| self.fog.visible_now(TileCoord::new(x, y))));
         Building {
-            state: state.clone(),
+            state: state.state(),
             mine,
             visible,
         }
@@ -170,7 +171,13 @@ impl World {
 
     /// `own_buildings` as a list.
     pub fn my_buildings(&self, kind: Option<BuildingKind>) -> Vec<Building> {
-        self.own_buildings(kind).collect()
+        let mut buildings = Vec::with_capacity(if kind.is_none() {
+            self.buildings.own()
+        } else {
+            0
+        });
+        buildings.extend(self.own_buildings(kind));
+        buildings
     }
 
     /// Own buildings that are finished.
@@ -306,7 +313,7 @@ impl World {
             .then_some(b.footprint);
             // A diagonal span reserves its rasterized lane, even during construction.
             let deck = b
-                .bridge_span
+                .bridge_span()
                 .into_iter()
                 .flat_map(|span| span.tiles())
                 .map(|tile| TileRect::from_xywh(tile.x, tile.y, 1, 1));

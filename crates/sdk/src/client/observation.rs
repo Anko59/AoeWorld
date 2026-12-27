@@ -212,8 +212,8 @@ impl Mirror {
 /// the ordered map about every entry and built a set of the list's ids to ask
 /// about every key: three searches per unit, at every observation of a realm
 /// with thousands of them. A list out of order is still answered that way.
-pub(super) fn difference<T: PartialEq + Clone>(
-    held: &BTreeMap<EntityId, T>,
+pub(super) fn difference<T: Clone>(
+    held: &BTreeMap<EntityId, impl PartialEq<T>>,
     seen: &[T],
     id: impl Fn(&T) -> EntityId,
 ) -> (Vec<T>, Vec<EntityId>) {
@@ -237,14 +237,14 @@ pub(super) fn difference<T: PartialEq + Clone>(
 }
 
 /// `difference` for a list in any order, one search per entry and per key.
-pub(super) fn difference_by_lookup<T: PartialEq + Clone>(
-    held: &BTreeMap<EntityId, T>,
+pub(super) fn difference_by_lookup<T: Clone>(
+    held: &BTreeMap<EntityId, impl PartialEq<T>>,
     seen: &[T],
     id: impl Fn(&T) -> EntityId,
 ) -> (Vec<T>, Vec<EntityId>) {
     let changed = seen
         .iter()
-        .filter(|entry| held.get(&id(entry)) != Some(entry))
+        .filter(|entry| held.get(&id(entry)).is_none_or(|old| old != *entry))
         .cloned()
         .collect();
     let kept: BTreeSet<EntityId> = seen.iter().map(&id).collect();
@@ -276,13 +276,18 @@ fn tick_message(
         difference_by_lookup(world.units.index(), &observation.units, |unit| unit.id)
     };
     let (changed_buildings, building_removals) = if observation.buildings_full {
-        difference(&world.buildings, &observation.buildings, |b| b.id)
+        difference(world.buildings.records(), &observation.buildings, |b| b.id)
     } else {
         // A few changed buildings: ask about each, and leave the rest alone.
         let changed = observation
             .buildings
             .iter()
-            .filter(|building| world.buildings.get(&building.id) != Some(building))
+            .filter(|building| {
+                world
+                    .buildings
+                    .get(&building.id)
+                    .is_none_or(|old| old != *building)
+            })
             .cloned()
             .collect();
         (changed, observation.building_removals.clone())
