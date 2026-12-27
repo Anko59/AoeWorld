@@ -267,20 +267,12 @@ impl GameWorld {
                 points = self.resource_work_positions(id, node.tile);
             }
             attempted = true;
-            // A replacement owes the same approach as a fresh assignment.
-            // Reserve its spot before sending an unseen worker into a crowd.
-            // The first delivery includes the walk from the previous post.
-            let mut next = GatherTask::new(node.id, node.tile, task.kind, None);
-            let parked = dropoff.is_some() && self.office_approach(id, &mut next);
-            if parked || self.approach_work_spots(id, &points, true).is_ok() {
+            if self.approach_work_spots(id, &points, true).is_ok() {
                 task.work_position = self
                     .movement_order(id)
                     .map(|o| o.destination)
                     .or_else(|| self.unit(id).map(|u| u.position));
-                task.office_spot = next.office_spot;
-                if parked {
-                    task.walk_started = None;
-                }
+                task.office_spot = None;
                 task.node = node.id;
                 task.tile = node.tile;
                 task.fish = self.fish_object(node.id);
