@@ -3,13 +3,13 @@ the per-decision job cap and abandoned foundations."""
 
 import pytest
 
-from aoeworld import Age, BuildingKind, CommandResult, Tech, UnitKind, UnitTask
+from aoeworld import Age, BuildingKind, CommandResult, ResourceKind, Tech, UnitKind, UnitTask
 
 from aoe_ai import Brain
 from aoe_ai.context import Context
 from aoe_ai.play.economy import MAX_ASSIGN_PER_DECISION
 
-from fakes import FakeClient, FakeWorld, base, building, decision, economy, order_result, unit
+from fakes import FakeClient, FakeWorld, base, building, decision, economy, node, order_result, unit
 from test_logic import play
 
 
@@ -215,6 +215,58 @@ def test_castle_saving_redirects_empty_gold_workers_to_food_without_losing_loade
         assert not [a for a in client.named("gather") if a[0] == loaded.id]
         if soldiers == 12:
             assert not client.named("train")
+
+
+def waits_for_the_castle_age(gold=195, food=1060, soldiers=12, miners=0, researching=None):
+    """Seed 1 of #910 at minute 23: a Steward keeps every free hand on scarce wood."""
+    units, buildings = base(26)
+    for worker in units[:26]:
+        worker.task, worker.idle, worker.gathering = UnitTask.MOVING, False, ResourceKind.STONE
+    farmer = unit(700, tile=(46, 46), task=UnitTask.FARMING)
+    cutters = [unit(701 + i, tile=(70 + i, 50), task=UnitTask.GATHERING, gathering=ResourceKind.WOOD)
+               for i in range(3)]
+    cutters[0].carrying = ResourceKind.WOOD
+    for worker in (farmer, *cutters):
+        worker.managed_by = 800
+    for i in range(miners):
+        units[i].gathering = ResourceKind.GOLD
+    buildings[0] = building(500, BuildingKind.TOWN_CENTER, researching=researching)
+    buildings += [building(600, BuildingKind.ARCHERY_RANGE), building(601, BuildingKind.BLACKSMITH),
+                  building(602, BuildingKind.MINING_CAMP, tile=(40, 40)),
+                  building(603, BuildingKind.FARM, tile=(45, 45))]
+    return FakeWorld(units + armed(soldiers) + [farmer, *cutters], buildings,
+                     nodes=[node(900, ResourceKind.GOLD, (42, 42)), node(901, ResourceKind.WOOD, (74, 50))],
+                     eco=economy(food=food, wood=20, gold=gold, population=46, cap=55, age=Age.FEUDAL,
+                                 researched=[Tech.LOOM, Tech.FEUDAL_AGE]))
+
+
+def miners_sent(world, brain=None):
+    brain, client = play(world, brain=brain)
+    managed = {worker.id for worker in world.my_units() if worker.managed_by}
+    return brain, [worker for worker, target in client.named("gather") if target == 900 and worker in managed]
+
+
+def test_the_nearest_two_mine_when_only_gold_is_missing_for_the_castle_age():
+    world = waits_for_the_castle_age()
+    brain, sent = miners_sent(world)
+    assert sent == [700], "the farmer beside the mine, one worker per decision"
+    assert 603 not in brain.board.farmers, "another worker may take the farm"
+    for expected in ([702], []):
+        for worker in world.my_units():
+            if worker.id in sent:
+                worker.gathering, worker.task, worker.managed_by = ResourceKind.GOLD, UnitTask.MOVING, None
+        world.tick += 10
+        _, sent = miners_sent(world, brain)
+        assert sent == expected, "then the nearest empty-handed woodcutter, then nobody"
+    assert brain.board.stats["castle_gold_workers"] == 2
+
+
+@pytest.mark.parametrize("change", [
+    {"gold": 200}, {"food": 799}, {"soldiers": 11}, {"miners": 2}, {"researching": Tech.CASTLE_AGE},
+])
+def test_nobody_is_sent_unless_gold_alone_holds_up_the_castle_age(change):
+    _, sent = miners_sent(waits_for_the_castle_age(**change))
+    assert sent == []
 
 
 def test_castle_preparation_defers_optional_upgrades_while_the_feudal_army_forms():

@@ -19,6 +19,7 @@ from aoeworld import (
 )
 
 from . import buildorder
+from .castle_savings import castle_food, castle_gold
 from .constructor import Constructor
 from .naval import food_reachable
 from .reseeding import queue_reseeds
@@ -75,7 +76,8 @@ class EconomyManager:
             return
         self.forget_farmers(ctx)
         self.drop_stuck_hunts(ctx)
-        self.castle_food(ctx)
+        castle_food(self, ctx)
+        castle_gold(self, ctx)
         self.assign_idle(ctx)
         self.rebalance(ctx)
         queue_reseeds(ctx)
@@ -117,22 +119,6 @@ class EconomyManager:
             self.constructor.ensure_camp(ctx, kind, node, worker)
         elif can_build or known_destination:
             ctx.reserve(cost)
-
-    def castle_food(self, ctx: Context) -> None:
-        """Keep gold for the age and its first army upgrade before moving miners."""
-        food, _, gold, _ = tech_cost(Tech.CASTLE_AGE)
-        if not buildorder.wants_castle_food(ctx) or ctx.economy.food >= food or ctx.economy.gold < gold + tech_cost(Tech.CROSSBOWMAN)[2]:
-            return
-        pause = ctx.config.worker_dwell_seconds * ctx.world.tick_hz
-        for worker in ctx.villagers:
-            if (worker.gathering == ResourceKind.GOLD and worker.carrying is None
-                    and not worker.moving and worker.task == UnitTask.GATHERING
-                    and worker.id not in ctx.busy and worker.id not in ctx.board.builders
-                    and ctx.tick - ctx.board.assigned.get(worker.id, -pause) >= pause
-                    and self.send_to_food(ctx, worker)):
-                ctx.board.assigned[worker.id] = ctx.tick
-                ctx.board.bump("castle_food_workers")
-                return
 
     def train_villagers(self, ctx: Context) -> None:
         train_villagers(ctx)

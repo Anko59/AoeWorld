@@ -28,6 +28,8 @@ class Config:
     #: Save 800 food and 200 gold after the Feudal production buildings stand.
     castle_villagers: int = 28
     castle_army_min: int = 12
+    #: Miners wanted while the age waits for nothing but its gold.
+    castle_gold_miners: int = 2
     castle_knight_weight: float = 1.0
     #: Save 1000 food and 800 gold for Imperial Age with this many villagers,
     #: a standing Castle Age army and two Castle Age buildings.
