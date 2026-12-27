@@ -438,6 +438,7 @@ async fn stepped_seats_keep_distinct_cadences_after_reordering() {
 }
 
 mod fog;
+mod pacts;
 
 #[tokio::test]
 async fn the_merged_winner_plays_its_seat_and_todays_ai_the_other() {

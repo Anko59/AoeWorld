@@ -215,8 +215,9 @@ pub(crate) fn run(options: Options) -> Result<()> {
                 // A unit sheltered in a building, or on ground that closed, goes to the nearest
                 // free tile; one with none near is skipped.
                 eprintln!(
-                    "benchmark-stages: laid the checkpoint of tick {}: {} buildings and {} units placed ({} moved to the nearest free tile), {} and {} skipped",
+                    "benchmark-stages: laid the checkpoint of tick {}: {} used trees and mines, {} buildings and {} units placed ({} moved to the nearest free tile), {} and {} skipped",
                     stored.tick,
+                    applied.resources_placed,
                     applied.buildings_placed,
                     applied.units_placed,
                     applied.units_moved,

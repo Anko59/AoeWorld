@@ -28,6 +28,31 @@ fn ask(messages: &[(&str, &str, i32)]) -> (Result<String, String>, Vec<Duration>
 const REPLY: &str = "AOE-REVIEW-BEGIN\n{\"findings\": []}\nAOE-REVIEW-END";
 
 #[test]
+fn review_cleanup_targets_only_the_attempt_that_ended() {
+    use super::super::runner::clean_up;
+    let id = "a".repeat(64);
+    let other = "b".repeat(64);
+    let mut calls = Vec::new();
+    clean_up("123-1-2", |args| {
+        calls.push(args.join(" "));
+        Ok(format!("{id}\n{other}\n"))
+    })
+    .unwrap();
+    assert_eq!(
+        calls[0],
+        "ps -aq --no-trunc --filter label=aoe.reviewer=123-1-2"
+    );
+    assert_eq!(calls[1], format!("rm -f {id} {other}"));
+    for output in ["", "other-worktree"] {
+        let result = clean_up("123-1-3", |args| {
+            assert_eq!(args[0], "ps");
+            Ok(output.into())
+        });
+        assert_eq!(result.is_ok(), output.is_empty());
+    }
+}
+
+#[test]
 fn reviewer_rate_limits_retry_the_process_with_bounded_backoff() {
     for message in [
         "exceeded retry limit, last status: 429 Too Many Requests",

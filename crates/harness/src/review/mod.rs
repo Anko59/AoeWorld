@@ -246,11 +246,11 @@ fn review_with_branch(
     // (docs/plans/README.md): one more reviewer, whose task text holds the plan.
     let mut subject = subject;
     let conformance = if closing {
-        None
+        Vec::new()
     } else {
         crate::planning::plan::conform::for_ship(root)
     };
-    crate::planning::plan::conform::apply(conformance.as_ref(), &mut personas, &mut subject.task);
+    crate::planning::plan::conform::apply(&conformance, &mut personas, &mut subject.task);
     let started = now();
     let mut findings: Vec<Finding> = Vec::new();
     let mut failures = Vec::new();

@@ -154,11 +154,19 @@ with Tasks.
 
 ## Ship
 
-`make ship SHIP_ISSUE=N` puts `Issue: #N` in the merge commit's trailers and ends the
-description with `Closes #N`, so GitHub closes the issue when the pull request merges and
-moves its status, for a Task, a Bug or a Story with no open sub-issue and no unticked box (one read of N). For a
-Goal, an untyped issue or an issue with work left it writes `Refs #N`, so the
-merge never closes what it only advances: tick a box of N, with its proof, before the ship that delivers it (give an untyped issue a type for the merge to close it). A change that edits game code, whatever its lane,
+Use `make ship SHIP_ISSUE=12,34,56` for several issues or `make ship SHIP_ISSUE=12` for one.
+Every number must be distinct, open and readable before the gates run. For a batch, the
+merge commit has one `Issue: #12, #34, #56` trailer. The plan reviewer gets each distinct
+Story plan once. Only single issues can qualify for the small-fix or follow-up lane.
+
+Ship checks each named issue again after review. It adds a separate `Closes #N` line
+for each finished Task, Bug or Story with no open sub-issues or unticked boxes.
+Goals, untyped issues, unreadable issues and unfinished work get `Refs #N`.
+Tick boxes with proof before shipping. Mentioning another issue in a commit, title or
+description cannot add it to the list. Ship converts handwritten closing directives
+like `Fixes #78` to `See #78` in the published description and squash message.
+
+A change that edits game code, whatever its lane,
 is refused without `SHIP_ISSUE=N`; `SHIP_ISSUE=none:<reason>` is accepted only for a change
 without game code (harness, docs, a bump), and its reason goes in the For AI section.
 Neither the duel's commits nor a passed plan is required: any branch ships through the review and CI.

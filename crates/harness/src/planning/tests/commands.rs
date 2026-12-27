@@ -214,18 +214,18 @@ fn ship_issue_closes_the_issue_once() {
     let path = dir.path().join("body.md");
     std::fs::write(&path, "## Why\nx\n").unwrap();
     let agent = crate::ship::Contributor {
-        issue: Some(1601),
+        issues: vec![1601],
         ..Default::default()
     };
-    crate::ship::close_issue(&path, Some(&agent), true).unwrap();
-    crate::ship::close_issue(&path, Some(&agent), true).unwrap();
+    crate::ship::close_issue(&path, Some(&agent), |_| true).unwrap();
+    crate::ship::close_issue(&path, Some(&agent), |_| true).unwrap();
     assert_eq!(
         std::fs::read_to_string(&path).unwrap(),
         "## Why\nx\n\nCloses #1601\n"
     );
     let none = crate::ship::Contributor::default();
-    crate::ship::close_issue(&path, Some(&none), true).unwrap();
-    crate::ship::close_issue(&path, None, true).unwrap();
+    crate::ship::close_issue(&path, Some(&none), |_| true).unwrap();
+    crate::ship::close_issue(&path, None, |_| true).unwrap();
     assert_eq!(
         std::fs::read_to_string(&path).unwrap(),
         "## Why\nx\n\nCloses #1601\n"

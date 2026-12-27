@@ -151,6 +151,7 @@ impl Economy {
         for id in &self.open_gates {
             hash.update(&id.0.to_le_bytes());
         }
+        let hash = &mut crate::game_world::hash::Stream::new(hash);
         hash.update(&(self.buildings.len() as u64).to_le_bytes());
         for stored in self.buildings.values() {
             let building = self.queues.project(self.construction.project(stored));
@@ -183,7 +184,7 @@ impl Economy {
             ] {
                 hash.update(&coord.to_le_bytes());
             }
-            crate::game_world::combat::hash_hit(hash, building.last_hit);
+            hash.hit(building.last_hit);
             hash.update(&[building.state as u8, building.los]);
             for value in [building.work_done, building.work_total] {
                 hash.update(&value.to_le_bytes());

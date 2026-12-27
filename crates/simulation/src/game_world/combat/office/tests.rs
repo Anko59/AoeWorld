@@ -1,6 +1,7 @@
 //! Held battles: plausibility against detail combat (spec section 6), the
 //! transition back to detail when a person looks, and the clash entry point.
 mod clocks;
+mod places;
 mod reach;
 mod splash;
 mod targets;
@@ -60,8 +61,8 @@ pub(super) fn alive(world: &GameWorld, ids: &[EntityId]) -> usize {
 }
 
 /// Losses of each side and the ticks until one side is gone.
-fn fight(kinds: [&[(UnitKind, i32)]; 2], watched: bool) -> ([usize; 2], u32, u64) {
-    let (mut world, sides) = armies(kinds, 6);
+fn fight(kinds: [&[(UnitKind, i32)]; 2], gap: i32, watched: bool) -> ([usize; 2], u32, u64) {
+    let (mut world, sides) = armies(kinds, gap);
     look(&mut world, watched);
     for (mine, theirs) in [(&sides[0], &sides[1]), (&sides[1], &sides[0])] {
         for (n, &id) in mine.iter().enumerate() {
@@ -105,14 +106,26 @@ const LARGE: [&[(UnitKind, i32)]; 2] = [
     ],
 ];
 
+/// The means of `fight` from five distances. The last men of an even fight
+/// fall one way or the other when a single step of it changes.
+fn fights(kinds: [&[(UnitKind, i32)]; 2], watched: bool) -> ([f64; 2], f64) {
+    let mut sum = ([0.0; 2], 0.0);
+    for gap in 5..10 {
+        let (losses, ticks, folded) = fight(kinds, gap, watched);
+        assert_eq!(folded > 0, !watched, "held only while nobody looks");
+        sum.0[0] += losses[0] as f64 / 5.0;
+        sum.0[1] += losses[1] as f64 / 5.0;
+        sum.1 += f64::from(ticks) / 5.0;
+    }
+    sum
+}
+
 #[test]
 fn an_unwatched_fight_ends_within_twenty_percent_of_the_watched_one() {
     for (name, armies) in [("melee", MELEE), ("mixed", MIXED), ("large", LARGE)] {
-        let (watched, watched_ticks, folded) = fight(armies, true);
-        assert_eq!(folded, 0, "{name}: a watched fight was held");
-        let (unwatched, unwatched_ticks, folded) = fight(armies, false);
-        assert!(folded > 0, "{name}: the unwatched fight was never held");
-        let kills = |l: [usize; 2]| (l[0] + l[1]) as f64;
+        let (watched, watched_ticks) = fights(armies, true);
+        let (unwatched, unwatched_ticks) = fights(armies, false);
+        let kills = |l: [f64; 2]| l[0] + l[1];
         let gap = (kills(unwatched) - kills(watched)) / kills(watched);
         eprintln!(
             "{name}: watched losses {watched:?} in {watched_ticks} ticks, \
@@ -125,14 +138,14 @@ fn an_unwatched_fight_ends_within_twenty_percent_of_the_watched_one() {
             gap * 100.0
         );
         for side in 0..2 {
-            let (w, u) = (watched[side] as f64, unwatched[side] as f64);
+            let (w, u) = (watched[side], unwatched[side]);
             let size: i32 = armies[side].iter().map(|&(_, n)| n).sum();
             assert!(
                 (u - w).abs() <= (0.2 * w).max(0.1 * f64::from(size)).max(2.0),
                 "{name}: side {side} lost {u} held against {w} watched"
             );
         }
-        let pace = f64::from(unwatched_ticks) / f64::from(watched_ticks);
+        let pace = unwatched_ticks / watched_ticks;
         assert!(
             (0.5..=1.5).contains(&pace),
             "{name}: the held fight took {pace:.2} times as long"
@@ -222,7 +235,7 @@ fn two_idle_groups_that_clash_unwatched_fight_it_out() {
 
 #[test]
 fn held_battles_are_deterministic() {
-    let run = || fight(MIXED, false);
+    let run = || fight(MIXED, 6, false);
     assert_eq!(run(), run());
 }
 

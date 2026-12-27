@@ -97,6 +97,7 @@ fn the_raze_task_uses_the_class_and_price_of_the_defenders_building() {
     let applied = world.apply_stage_list(&StageList {
         version: STAGE_VERSION,
         tick: 0,
+        resources: None,
         players: players
             .into_iter()
             .map(|player| StagePlayer {
