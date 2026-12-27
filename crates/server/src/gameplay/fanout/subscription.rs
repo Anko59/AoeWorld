@@ -57,14 +57,20 @@ impl Delivery {
                 .latest
                 .lock()
                 .unwrap_or_else(|error| error.into_inner());
-            if latest.replace(view).is_some() {
+            let previous = latest.replace(view);
+            // The worker clears busy under this same lock after finding
+            // nothing to drain. Only that transition needs a wake permit.
+            let was_busy = delivery
+                .busy
+                .swap(true, std::sync::atomic::Ordering::AcqRel);
+            drop(latest);
+            if previous.is_some() {
                 count("replaced_subscription", 1);
             }
-            delivery
-                .busy
-                .store(true, std::sync::atomic::Ordering::Release);
-            count("notify_subscription", 1);
-            delivery.wake.notify_one();
+            if !was_busy {
+                count("notify_subscription", 1);
+                delivery.wake.notify_one();
+            }
             return true;
         }
         let latest = Arc::new(Mutex::new(None::<View>));
