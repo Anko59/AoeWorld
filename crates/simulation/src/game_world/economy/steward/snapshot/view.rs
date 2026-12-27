@@ -240,6 +240,7 @@ impl GameWorld {
             helpers: None,
             starting_village: None,
             no_way: Default::default(),
+            doors: None,
             offer: None,
         };
         ReadView {

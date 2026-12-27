@@ -4,6 +4,7 @@
 
 mod building;
 mod expedition;
+mod woods;
 
 use super::*;
 use crate::HumanView;
