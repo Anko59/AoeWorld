@@ -455,3 +455,24 @@ fn offers_and_war_are_private_notices_and_no_op_orders_are_silent() {
             .is_err()
     );
 }
+
+#[test]
+fn an_alliance_deal_cannot_bypass_a_declaration_of_war() {
+    use aoe_core::{DealAction, DealTerms};
+
+    let mut w = world();
+    let alliance = DealAction::Offer(DealTerms {
+        stance: Some(DiplomaticStance::Ally),
+        ..Default::default()
+    });
+    w.deal_order(FIRST, SECOND, alliance.clone()).unwrap();
+    let offer = w.open_deals(SECOND).next().unwrap().id;
+    w.declare_stance(SECOND, FIRST, DiplomaticStance::Enemy)
+        .unwrap();
+    assert!(
+        w.deal_order(SECOND, FIRST, DealAction::Accept { offer })
+            .is_err()
+    );
+    assert!(w.at_war(FIRST, SECOND));
+    assert!(w.deal_order(FIRST, SECOND, alliance).is_err());
+}

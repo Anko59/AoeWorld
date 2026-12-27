@@ -94,3 +94,29 @@ fn terms_are_valued_from_the_receivers_side_and_short_peace_does_not_buy_a_town(
     terms.give.resources[1] = u32::MAX;
     assert_eq!(response(&mut world, terms, [3, 1]), refuse);
 }
+
+#[test]
+fn a_realm_that_is_not_losing_gives_no_peace_away() {
+    let mut world = besieged();
+    let refuse = DealAction::Refuse { offer: 7 };
+    let alliance = DealTerms {
+        stance: Some(aoe_sdk::DiplomaticStance::Ally),
+        ..Default::default()
+    };
+    // Not for nothing, and not for a payment in the middle of a fight.
+    assert_eq!(response(&mut world, alliance.clone(), [0, 0]), refuse);
+    let mut paid = alliance.clone();
+    paid.give.resources = [10_000; 4];
+    assert_eq!(response(&mut world, paid.clone(), [0, 0]), refuse);
+    world.enemies.clear();
+    let truce = DealTerms {
+        truce_seconds: PEACE_SECONDS,
+        ..Default::default()
+    };
+    assert_eq!(response(&mut world, truce.clone(), [0, 0]), refuse);
+    assert_eq!(response(&mut world, alliance, [0, 0]), refuse);
+    assert_eq!(
+        response(&mut world, paid, [0, 0]),
+        DealAction::Accept { offer: 7 }
+    );
+}

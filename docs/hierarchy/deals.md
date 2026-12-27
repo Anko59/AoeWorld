@@ -25,7 +25,8 @@ in `give`. Both sides can put land and resources in the same offer.
 * A truce lasts 1 to 86,400 game seconds. Neither realm can attack the other
   during it. A shorter truce cannot cut an existing one short. Zero leaves
   the timer alone. A bilateral stance can be ally, neutral or enemy. An
-  enemy declaration conflicts with a new or active truce. Omit the stance
+  enemy declaration conflicts with a new or active truce. An alliance requires
+  the war to have ended before both offer and acceptance. Omit the stance
   to keep the current relationship when the truce runs out.
 
 A request for seats returns one private list with the owner, seat IDs, tiles
@@ -33,7 +34,9 @@ and eligible Governor IDs. Request one owner at a time and wait for the
 answer before asking for the next. The list describes that instant. Refresh
 it after a conquest. A foreign seat must be in sight, and a foreign province
 must be fully visible to request it. A counter may also refer to the land
-the other side just offered. There is no shared vision.
+the other side just offered. Both parties can list that land while the offer
+is open. Only the owner sees which seat is excluded for holding the King.
+There is no shared vision.
 
 ## Negotiation
 
@@ -116,7 +119,10 @@ The computer counts each resource and values each domain at the cost of
 building a Town Center. It compares visible troops attacking its people or
 buildings with its field army at replacement cost. Against a stronger attack,
 ten minutes of relief is worth up to one town, proportionally less for a
-shorter truce. It refuses to give away its last town, declare war or promise
-resources it lacks. Otherwise it accepts when what it receives covers what
-it gives. With a spare town and no pending negotiation it can offer that
+shorter truce. While it is not losing, the same amount is the price it asks
+for a truce, and a town's worth for a new stance without one. It refuses to
+give away its last town or the King's seat, declare war, promise resources it
+lacks, ally with a realm that is attacking it or give anything, peace
+included, for nothing. Otherwise it accepts when what it receives covers what
+it gives and asks. With a spare town and no pending negotiation it can offer that
 town to a stronger attacker for ten minutes of peace.

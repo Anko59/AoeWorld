@@ -63,7 +63,20 @@ impl GameWorld {
         {
             return Err(EconomyError::InvalidDiplomaticSeat);
         }
-        let capital = self.king(owner).and_then(|(_, site)| site);
+        // Only its owner is told which seat holds the King.
+        let capital = self
+            .king(owner)
+            .and_then(|(_, site)| site)
+            .filter(|_| owner == player);
+        // Land an open offer names is already disclosed to the other side.
+        let offered = self
+            .diplomacy
+            .peace
+            .deals
+            .pairs
+            .get(&seat_pair(owner, player))
+            .and_then(|state| state.pending.as_ref())
+            .map(|p| &p.land[usize::from(p.from != owner)].seats);
         let home = self
             .king(player)
             .and_then(|(_, site)| self.building(site?))
@@ -78,7 +91,9 @@ impl GameWorld {
             let tile = town.footprint.min;
             let province = self.economy.provinces.at(tile);
             if Some(town.id) == capital
-                || owner != player && !self.building_visible_to(player, town.footprint)
+                || owner != player
+                    && !offered.is_some_and(|ids| ids.binary_search(&town.id).is_ok())
+                    && !self.building_visible_to(player, town.footprint)
             {
                 unavailable.extend(province);
                 continue;
@@ -197,7 +212,9 @@ impl GameWorld {
                 return Err(invalid);
             }
         }
-        if capital.is_some_and(|id| seats.contains(&id)) {
+        // Refusing a request for it would tell the asker where the King sits:
+        // only the owner's side is checked, at signing at the latest.
+        if matches!(access, Access::Owner) && capital.is_some_and(|id| seats.contains(&id)) {
             return Err(invalid);
         }
         for &id in &seats {

@@ -191,14 +191,19 @@ export function initDeals(panel, send) {
     });
   });
 
-  const describe = (clauses, owner) => {
+  const describe = (clauses, owner, unnamed) => {
     const parts = clauses.resources.flatMap((amount, i) => amount ? [`${amount} ${resources[i].toLowerCase()}`] : []);
     const known = seats.get(owner) ?? [];
     for (const id of clauses.domains) {
       const seat = known.find(other => other.id === id);
       parts.push(seat ? `the ${townName(seat, known, mapSide).replace(/^Town/, 'town')}` : 'a town');
     }
-    if (clauses.provinces.length) parts.push(`${clauses.provinces.length} province${clauses.provinces.length > 1 ? 's' : ''}`);
+    for (const id of clauses.provinces) {
+      const seat = known.find(other => other.governor === id);
+      const name = seat && provinceName(seat, mapSide);
+      if (!name) unnamed();
+      parts.push(name ? `all of ${name}` : 'an unidentified province');
+    }
     return parts.join(', ') || 'nothing';
   };
 
@@ -217,8 +222,10 @@ export function initDeals(panel, send) {
   const offerRow = offer => {
     const mine = offer.from === viewer;
     const other = players.get(mine ? offer.to : offer.from)?.name ?? 'Unknown realm';
-    const gives = describe(offer.terms.give, offer.from);
-    const wants = describe(offer.terms.want, offer.to);
+    let missing = false;
+    const unnamed = () => { missing = true; };
+    const gives = describe(offer.terms.give, offer.from, unnamed);
+    const wants = describe(offer.terms.want, offer.to, unnamed);
     const length = offer.terms.truce_seconds ? `, truce ${clock(offer.terms.truce_seconds)}` : '';
     const pact = offer.terms.stance === 'Ally' ? ', alliance' : offer.terms.stance === 'Neutral' ? ', neutrality' : '';
     const text = mine
@@ -230,8 +237,10 @@ export function initDeals(panel, send) {
     if (mine) {
       line.append(button('Withdraw', () => send(offer.to, { Withdraw: { offer: offer.id } })));
     } else {
+      const accept = button('Accept', () => send(offer.from, { Accept: { offer: offer.id } }));
+      accept.disabled = missing;
       line.append(
-        button('Accept', () => send(offer.from, { Accept: { offer: offer.id } })),
+        accept,
         button('Refuse', () => send(offer.from, { Refuse: { offer: offer.id } })),
         button('Counter', () => counter(offer)),
       );
@@ -258,6 +267,19 @@ export function initDeals(panel, send) {
 
   const truces = element('p', undefined, { id: 'deal-truces' });
   open.before(truces);
+  // An open offer may name land we haven't listed yet. Ask the other realm once.
+  const asked = new Set();
+  const nameOffered = () => {
+    for (const id of asked) if (!rows.has(id)) asked.delete(id);
+    const unnamed = offer => {
+      const land = offer.from === viewer ? offer.terms.want : offer.terms.give;
+      return !asked.has(offer.id) && land.domains.length + land.provinces.length > 0;
+    };
+    const offer = offers.find(unnamed);
+    if (!offer) return;
+    asked.add(offer.id);
+    send(offer.from === viewer ? offer.to : offer.from, 'Seats');
+  };
   const listTruces = list => {
     truces.textContent = list.map(([player, seconds]) => `Truce with ${players.get(player)?.name ?? 'a realm'}: ${clock(seconds)}`).join(' · ');
     truces.hidden = !list.length;
@@ -304,6 +326,8 @@ export function initDeals(panel, send) {
         if (player === viewer && next !== null) {
           send(next, 'Seats');
           next = null;
+        } else if (next === null) {
+          nameOffered();
         }
       }
       listOffers();

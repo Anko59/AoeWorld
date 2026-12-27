@@ -242,6 +242,10 @@ fn the_king_moving_in_cancels_a_sale_and_seats_respect_sight() {
     terms.want.domains.clear();
     terms.give.domains.push(seat);
     let id = offer(&mut w, terms.clone());
+    w.deal_order(SECOND, FIRST, Seats).unwrap();
+    let listed = w.listed_seats(SECOND).unwrap().1;
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].id, seat);
     let king = w
         .spawn_kind(FIRST, crate::UnitKind::King, at(89, 101))
         .unwrap();
@@ -467,4 +471,27 @@ fn the_same_exchange_and_following_ticks_match_on_one_and_four_workers() {
             })
     }
     assert_eq!(run(1), run(4));
+}
+
+#[test]
+fn another_realm_lists_and_is_asked_for_its_capital_like_any_town() {
+    let mut w = world();
+    let foe = w.player_building_ids(SECOND)[0];
+    let king = w
+        .spawn_kind(SECOND, crate::UnitKind::King, at(89, 101))
+        .unwrap();
+    assert!(w.shelter_restored(king, foe, Default::default()));
+    let centre = w.building(foe).unwrap().footprint.min;
+    w.spawn_villager(FIRST, at(centre.x - 1, centre.y - 1))
+        .unwrap();
+    w.advance();
+    w.deal_order(FIRST, SECOND, Seats).unwrap();
+    assert!(w.listed_seats(FIRST).unwrap().1.iter().any(|s| s.id == foe));
+    let mut terms = peace();
+    terms.give.domains.push(town(&mut w, FIRST, 90));
+    terms.want.domains.push(foe);
+    let id = offer(&mut w, terms);
+    // The owner learns it at signing: the capital never changes hands.
+    assert!(w.deal_order(SECOND, FIRST, Accept { offer: id }).is_err());
+    assert_eq!(w.building(foe).unwrap().player, SECOND);
 }

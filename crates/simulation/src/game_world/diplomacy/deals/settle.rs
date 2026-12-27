@@ -31,6 +31,9 @@ impl GameWorld {
         b: PlayerId,
         terms: &DealTerms,
     ) -> Result<(), EconomyError> {
+        if terms.stance == Some(DiplomaticStance::Ally) && self.at_war(a, b) {
+            return Err(EconomyError::DiplomacyAtWar);
+        }
         if terms.stance == Some(DiplomaticStance::Enemy) && self.truce_until(a, b).is_some() {
             return Err(EconomyError::DiplomacyTruce);
         }
