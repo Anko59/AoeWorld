@@ -28,6 +28,7 @@ fn the_whole_province_passes_with_its_governor_and_a_changed_province_needs_new_
     let offer = w.open_deals(other).next().unwrap();
     assert_eq!(offer.domain_counts, [2, 0]);
     w.deal_order(other, P0, Accept { offer: offer.id }).unwrap();
+    assert_eq!(w.counters()["domains_traded"], 2);
     assert_eq!(w.province_governor(other, 2), Some(governor));
     assert_eq!(w.province_rule(2), ProvinceRule::Governed(other));
     assert_eq!(w.building(first).unwrap().player, P0);

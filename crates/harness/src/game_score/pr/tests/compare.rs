@@ -77,8 +77,8 @@ fn a_number_only_one_side_has_is_not_moved() {
         let diffs = compare(Some(base), branch);
         let early = find(&diffs, "natural", "early");
         assert!(early.changed.is_empty(), "{:?}", paths(early));
-        assert_eq!(early.one_sided, 1);
-        assert_eq!(find(&diffs, "natural", "middle").one_sided, 0);
+        assert_eq!(early.one_sided.len(), 1);
+        assert_eq!(find(&diffs, "natural", "middle").one_sided.len(), 0);
     }
     assert_eq!(one_sided_note(0), "");
     assert!(one_sided_note(3).contains("3 new or retired on this branch"));

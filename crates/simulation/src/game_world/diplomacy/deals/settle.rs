@@ -143,6 +143,8 @@ impl GameWorld {
         self.economy.players.insert(a, first);
         self.economy.players.insert(b, second);
         self.record_diplomacy_event(a, b, DiplomacyEventKind::Deal { offer: p.id });
+        // One event per seat, including every seat of a province on either side.
+        self.diplomacy.domains_traded += events.len() as u64;
         for (owner, recipient, event) in events {
             self.record_diplomacy_event(owner, recipient, event);
         }

@@ -301,6 +301,9 @@
   {"path": "fights.attack_searches", "label": "firing-position searches", "kind": "effect", "better": "neither"},
   {"path": "fights.first_blows", "label": "first blows after contact", "kind": "effect", "better": "neither"},
   {"path": "fights.first_blow_wait_ticks", "label": "ticks the first blows waited", "kind": "effect", "better": "neither"},
+  {"path": "counters.domains_captured", "label": "Town Centers and Castles taken in battle", "kind": "effect", "better": "neither"},
+  {"path": "counters.domains_traded", "label": "Town Centers and Castles handed over in deals", "kind": "effect", "better": "neither"},
+  {"path": "counters.truces_started", "label": "truces begun between realms", "kind": "effect", "better": "neither"},
   {"path": "fights.capture_percent", "label": "domains captured against seats razed (% taken intact)", "kind": "effect", "better": "neither"},
   {"path": "fights.kills", "label": "kills", "kind": "effect", "better": "neither", "key": true},
   {"path": "counters.building_volleys", "label": "volleys shot by towers, Castles and Town Centers", "kind": "effect", "better": "neither"},
@@ -350,7 +353,6 @@
   {"path": "cost.viewer_ms.delivery", "label": "viewers: handing views to sockets (ms)", "kind": "timing", "better": "lower"}
  ],
  "hidden": [
-  {"path": "counters.domains_captured", "why": "the numerator of fights.capture_percent, also available in the window JSON"},
   {"path": "counters.seats_razed", "why": "the remaining fallen seats in fights.capture_percent, also available in the window JSON"},
   {"path": "counters.ai_march_reversals_*", "why": "per-seat breakdown of the displayed march reversals, available in the window JSON"},
   {"path": "counters.ai_army_idle_minutes_*", "why": "per-seat breakdown of the displayed idle minutes, available in the window JSON"},

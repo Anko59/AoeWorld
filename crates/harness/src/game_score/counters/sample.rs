@@ -78,6 +78,7 @@ pub(in crate::game_score) struct Sample {
     /// waited so far, and the longest wait (ticks).
     pub waiting: u64,
     pub wait_p95_ticks: u64,
+    pub wait_p95_requester: Option<String>,
     pub oldest_wait_ticks: u64,
     pub routes: RouteTotals,
     /// The engine's named cumulative counters (`GameWorld::counters`), copied whole: a new
@@ -180,6 +181,7 @@ pub(in crate::game_score) fn capture(
         in_watched_province: census.in_watched_province,
         waiting: census.waiting,
         wait_p95_ticks: census.wait_p95_ticks,
+        wait_p95_requester: census.wait_p95_requester.map(str::to_owned),
         oldest_wait_ticks: stats.oldest_wait_ticks,
         routes: RouteTotals {
             orders: metrics.orders,

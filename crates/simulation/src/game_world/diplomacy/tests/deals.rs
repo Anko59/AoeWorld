@@ -157,6 +157,8 @@ fn an_exchange_moves_each_domain_once_and_settles_all_resources_both_ways() {
     for game in [&mut w, &mut copy] {
         game.deal_order(SECOND, FIRST, Accept { offer: id })
             .unwrap();
+        assert_eq!(game.counters()["domains_traded"], 2);
+        assert_eq!(game.counters()["domains_captured"], 0);
         assert_eq!(game.building(a).unwrap().player, SECOND);
         assert_eq!(game.building(b).unwrap().player, FIRST);
         assert_eq!(game.unit(left).unwrap().player, SECOND);
@@ -223,6 +225,7 @@ fn a_fallen_seat_or_empty_treasury_on_either_side_changes_nothing_else() {
         assert!(w.diplomacy_events().is_empty());
         assert_eq!(outcome(&w), DealOutcome::Invalidated);
         assert_eq!(w.deals_accepted(), 0);
+        assert_eq!(w.counters()["domains_traded"], 0);
     }
 }
 
@@ -370,6 +373,8 @@ fn two_hundred_realms_only_receive_their_own_offers_and_due_events() {
         }
     }
     assert_eq!(w.counters()["deals_accepted"], 50);
+    assert_eq!(w.counters()["domains_traded"], 0);
+    assert_eq!(w.counters()["truces_started"], 50);
     w.tick.0 = u64::from(w.config().tick_hz) * u64::from(DEAL_SECONDS) - 1;
     w.advance();
     for i in 0..200 {

@@ -107,6 +107,8 @@ impl GameWorld {
         let pair = seat_pair(a, b);
         if let Some(old) = self.diplomacy.peace.truces.insert(pair, end) {
             self.diplomacy.truce_dates.cancel(pair, old);
+        } else {
+            self.diplomacy.truces_started += 1;
         }
         self.diplomacy.truce_dates.start(pair, end);
         self.diplomacy.last_hostile_ticks.remove(&pair);

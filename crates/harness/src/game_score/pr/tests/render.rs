@@ -375,3 +375,14 @@ fn the_instruction_note_says_the_slice_and_whether_a_count_repeats() {
         "{apart}"
     );
 }
+
+#[test]
+fn a_new_counter_is_visible_from_its_first_game_without_a_comparison() {
+    let base = standard();
+    let mut branch = base.clone();
+    window_mut(&mut branch, "natural", "early")["service"]["counters"]["domains_traded"] = json!(3);
+    let (section, _) = pages(Some(&base), &branch, &hit());
+    assert!(section.contains("| Town Centers and Castles handed over in deals | none → 3 |"));
+    assert!(section.contains("**same game**"));
+    assert!(section.contains("1 new or retired"));
+}

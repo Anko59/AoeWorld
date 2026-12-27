@@ -150,6 +150,7 @@ fn route_work_is_counted_by_kind() {
     assert!(saved.issue_move(mover, center(75, 30)).unwrap());
     assert!(saved.route_metrics.route_work_other > 0);
     assert!(saved.waiting_for_route(saved.lookup[&mover]));
+    assert_eq!(saved.state_census().wait_p95_requester, Some("single_move"));
     let (mut restored, _) = super::super::snapshot_roundtrip::roundtrip(&saved, wide_world());
     for _ in 0..60 {
         if restored.route_metrics.route_work_restored > 0 {

@@ -45,6 +45,8 @@ pub struct StateCensus {
     /// so far (ticks): the census stand-in for order-to-first-step.
     pub waiting: u64,
     pub wait_p95_ticks: u64,
+    /// Order of the mover at that rank, ties broken by unit index.
+    pub wait_p95_requester: Option<&'static str>,
     /// Villagers walking between a fixed patch (wood, gold, stone, berries:
     /// no farm) and a drop-off, and those of them no screen shows: the
     /// candidates of segments on shared commutes (#978 step 4a).
@@ -129,7 +131,7 @@ impl GameWorld {
                 census.fighters += 1;
             }
             if self.waiting_for_route(index) {
-                waits.push(self.tick.0.saturating_sub(stored.planning_since));
+                waits.push((self.tick.0.saturating_sub(stored.planning_since), index));
             }
             census.threats += u64::from(threat);
             census.seen += u64::from(self.seen_by_human_seat(index));
@@ -162,10 +164,10 @@ impl GameWorld {
         }
         census.waiting = waits.len() as u64;
         waits.sort_unstable();
-        census.wait_p95_ticks = waits
-            .get((waits.len() * 95 / 100).min(waits.len().saturating_sub(1)))
-            .copied()
-            .unwrap_or(0);
+        if let Some(&(wait, index)) = waits.get(waits.len() * 95 / 100) {
+            census.wait_p95_ticks = wait;
+            census.wait_p95_requester = Some(crate::ROUTE_REQUESTERS[self.route_requester(index)]);
+        }
         for (&(cx, cy), units) in &by_chunk {
             for &(player, tile, threat) in units {
                 let (mut simple, mut narrow) = (false, false);
