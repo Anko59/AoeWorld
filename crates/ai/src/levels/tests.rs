@@ -154,7 +154,8 @@ fn this_build_has_todays_ai_and_the_winner_and_unique_ids() {
             "Harvest Ledger",
             "Iron Castle Tide",
             "Wind behind the Swords",
-            "Knight Wave Harvest"
+            "Knight Wave Harvest",
+            "Storm and Tide"
         ]
     );
     let mut all: Vec<_> = LEVELS.iter().map(|entry| entry.id).collect();
