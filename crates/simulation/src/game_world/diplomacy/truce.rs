@@ -2,7 +2,7 @@
 //! cannot be broken. And what happened between realms, for whoever watches.
 use std::collections::{BTreeMap, BTreeSet};
 
-use aoe_core::{PlayerId, REFERENCE_HZ};
+use aoe_core::{EntityId, PlayerId, REFERENCE_HZ};
 use serde::{Deserialize, Serialize};
 
 use super::seat_pair;
@@ -109,11 +109,73 @@ impl GameWorld {
             self.diplomacy.truce_dates.cancel(pair, old);
         } else {
             self.diplomacy.truces_started += 1;
+            self.cease_fire(a, b);
         }
         self.diplomacy.truce_dates.start(pair, end);
         self.diplomacy.last_hostile_ticks.remove(&pair);
         let until = self.reference_tick(end);
         self.record_diplomacy_event(a, b, DiplomacyEventKind::Truce { until });
+    }
+
+    /// Direct orders can target a neutral. Drop them now, even when the truce
+    /// ends before the next reload, held round or projectile impact. Only
+    /// weapons in use need a look, once when the pair signs.
+    fn cease_fire(&mut self, a: PlayerId, b: PlayerId) {
+        let between = |player, target| {
+            let other = if player == a {
+                b
+            } else if player == b {
+                a
+            } else {
+                return false;
+            };
+            self.combat_owner(target) == Some(other)
+        };
+        let fighters: Vec<_> = self
+            .combat
+            .attackers
+            .iter()
+            .filter_map(|(&id, attack)| {
+                between(self.combat_owner(id)?, attack.target).then_some(id)
+            })
+            .collect();
+        let towers: Vec<_> = self
+            .combat
+            .tower_targets
+            .iter()
+            .filter_map(|(&id, &target)| between(self.combat_owner(id)?, target).then_some(id))
+            .collect();
+        let shots: Vec<_> = self
+            .projectiles()
+            .filter(|p| between(p.player, p.target))
+            .map(|p| p.id)
+            .collect();
+        let mut changed = Vec::new();
+        self.leave_groups(&fighters);
+        for id in fighters {
+            self.release_held_attacker(id, &mut changed);
+            self.demand_cancelled(id);
+            self.end_attack(id, &mut changed);
+            self.set_movement_error(self.lookup[&id], None);
+        }
+        for id in towers {
+            self.combat.tower_targets.remove(&id);
+        }
+        for id in shots {
+            if let Some(p) = self.combat.projectiles.remove(&id) {
+                self.combat.impacts.remove(&(p.impact, id));
+                self.combat
+                    .records
+                    .finish_attack((p.attacker, p.player), self.statistics_tick());
+            }
+        }
+    }
+
+    pub(in crate::game_world) fn combat_owner(&self, id: EntityId) -> Option<PlayerId> {
+        self.lookup
+            .get(&id)
+            .map(|&i| self.units[i].state.player)
+            .or_else(|| self.economy.buildings.get(&id).map(|b| b.player))
     }
 
     /// The tick the truce between `a` and `b` ends at, while one runs.

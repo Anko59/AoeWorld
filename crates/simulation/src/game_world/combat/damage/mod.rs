@@ -225,6 +225,14 @@ impl GameWorld {
         changed: &mut Vec<EntityId>,
     ) {
         let (attacker_id, attacker_player) = source;
+        // A shot aimed at a third realm can still reach a truce partner
+        // through a blast or pass-through. Even friendly fire must spare it.
+        if self.diplomacy.peace.any()
+            && let Some(owner) = self.combat_owner(target)
+            && self.truce_until(attacker_player, owner).is_some()
+        {
+            return;
+        }
         let mut power = power;
         let HitPower {
             attack,

@@ -143,3 +143,25 @@ fn a_loaded_vassal_leaves_the_soldier_his_owner_took_from_him() {
     assert_eq!(loaded.vassal_controller(free), Some(v), "he still recruits");
     assert_eq!(loaded.vassal_controller(taken), None);
 }
+
+#[test]
+fn a_truce_ends_the_guards_fight_without_removing_him_from_duty() {
+    let (mut w, vassal, _, guard) = soldier();
+    let (ours, theirs) = (PlayerId(0), PlayerId(1));
+    let enemy = w.spawn_kind(theirs, UnitKind::Knight, at(99, 100)).unwrap();
+    w.issue_stance(theirs, &[enemy], CombatStance::NoAttack)
+        .unwrap();
+    w.economy.stewards.automatic = true;
+    w.issue_attack(ours, guard, enemy).unwrap();
+    w.economy.stewards.automatic = false;
+    w.advance();
+    assert_eq!(w.vassal_controller(guard), Some(vassal));
+    assert_eq!(w.unit(guard).unwrap().attack_target, Some(enemy));
+    let hp = w.unit(enemy).unwrap().hp;
+    w.agree_truce(ours, theirs, 150).unwrap();
+    assert_eq!(w.unit(guard).unwrap().attack_target, None);
+    advance(&mut w, 100);
+    assert_eq!(w.vassal_controller(guard), Some(vassal));
+    assert_eq!(w.movement_failure(guard), None);
+    assert_eq!(w.unit(enemy).unwrap().hp, hp);
+}

@@ -148,6 +148,14 @@ impl GameWorld {
         for (owner, recipient, event) in events {
             self.record_diplomacy_event(owner, recipient, event);
         }
+        // The shot and its target still belong to the realms that signed.
+        if *truce_seconds != 0 {
+            self.start_truce(
+                a,
+                b,
+                u64::from(*truce_seconds) * u64::from(self.config.tick_hz),
+            );
+        }
         let mut changed = Vec::new();
         for plan in [left, right].into_iter().flatten() {
             self.commit_handover(plan, &mut changed);
@@ -156,13 +164,6 @@ impl GameWorld {
             for (from, to) in [(a, b), (b, a)] {
                 self.apply_stance(from, to, stance);
             }
-        }
-        if *truce_seconds != 0 {
-            self.start_truce(
-                a,
-                b,
-                u64::from(*truce_seconds) * u64::from(self.config.tick_hz),
-            );
         }
         Ok(())
     }

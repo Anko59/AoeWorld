@@ -1,3 +1,5 @@
+mod fighting;
+
 use super::*;
 use crate::game_world::{DiplomacyEventKind, EconomyError};
 
