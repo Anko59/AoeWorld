@@ -30,7 +30,7 @@ extern "C" {
 #[derive(Default)]
 pub(super) struct Diplomacy {
     pub(super) crown: Option<aoe_core::CrownState>,
-    deals: String,
+    deals: (Vec<f64>, Vec<f64>, Vec<f64>),
     relations: Vec<(PlayerId, DiplomaticStance)>,
     market: Option<EntityId>,
     /// Allied Markets and Docks by position, the only way to name them.

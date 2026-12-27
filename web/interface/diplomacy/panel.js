@@ -1,6 +1,7 @@
 import { diplomacyMessages } from './messages.js';
 import { initMatchChat } from './chat.js';
 import { initDeals } from './deals.js';
+import { decodeView, encodeAction } from './wire.js';
 import { icon } from '/interface/ui-art.js';
 import { playerLabel, scoreboard, stances } from './scoreboard.js';
 
@@ -96,7 +97,7 @@ export function initDiplomacy() {
       pending = { action: dealAction, message: action.Offer ? 'Offer sent.' : 'Answer sent.' };
       status('Sending…');
     }
-    window.aoeBuildings.deal?.(player, JSON.stringify(action));
+    window.aoeBuildings.deal?.(player, encodeAction(action));
   });
   function row(player, stance, theirStance, offer, colour, name, hasMarket) {
     const line = element('tr');
@@ -192,7 +193,7 @@ export function initDiplomacy() {
       window.dispatchEvent(new CustomEvent('aoe-scores', { detail: Array.from(values) }));
     },
     log(entries) { messages.log(entries); },
-    deals(view) { deals.update(JSON.parse(view)); },
+    deals(offers, seats, truces) { deals.update(decodeView(offers, seats, truces)); },
     bindChat: matchChat.bind,
     chat: matchChat.update,
     chatResult: matchChat.result,
