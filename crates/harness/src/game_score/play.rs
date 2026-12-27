@@ -101,10 +101,11 @@ impl Game {
             let (game, applied) = HeadlessMatch::from_stage(&headless, &stored.list).await?;
             // A unit sheltered in a building, or on ground that closed, finds no room.
             eprintln!(
-                "game score: laid the {stage} stage of {} (tick {}, commit {}): {} buildings and {} units placed ({} moved to the nearest free tile), {} and {} skipped",
+                "game score: laid the {stage} stage of {} (tick {}, commit {}): {} used trees and mines, {} buildings and {} units placed ({} moved to the nearest free tile), {} and {} skipped",
                 stored.place,
                 stored.tick,
                 &stored.commit[..12.min(stored.commit.len())],
+                applied.resources_placed,
                 applied.buildings_placed,
                 applied.units_placed,
                 applied.units_moved,
@@ -237,7 +238,10 @@ async fn play(
     // Every window of the scenario: a counted play stops after its last slice.
     // From a snapshot, the one slice follows the re-settle that ends it.
     let from_ticks: Vec<u64> = if plan.snapshot_in.is_some() {
-        vec![plan.ticks.saturating_sub(plan.count_slice)]
+        vec![
+            plan.ticks
+                .saturating_sub(super::counted::span(plan.count_slice)),
+        ]
     } else {
         scenario
             .spans_for(u64::MAX)

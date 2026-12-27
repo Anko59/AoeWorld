@@ -68,6 +68,9 @@ pub(in crate::game_score) struct Sample {
     pub completed_town_centers: u64,
     pub villagers: u64,
     pub idle_villagers: u64,
+    /// Those of computer players on closed ground (`StateCensus::villagers_shut_in`).
+    #[serde(default)]
+    pub villagers_shut_in: u64,
     /// Units in a watched province (`StateCensus::in_watched_province`).
     #[serde(default)]
     pub in_watched_province: u64,
@@ -173,6 +176,7 @@ pub(in crate::game_score) fn capture(
         visible_tiles: world.visible_tile_count(),
         villagers: census.villagers,
         idle_villagers: census.idle_villagers,
+        villagers_shut_in: census.villagers_shut_in,
         in_watched_province: census.in_watched_province,
         waiting: census.waiting,
         wait_p95_ticks: census.wait_p95_ticks,

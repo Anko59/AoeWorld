@@ -4,6 +4,7 @@
 use super::driver::{Messages, Seat, dispatch};
 use crate::{AppState, GameplayService, maps::SeatTerrain};
 use rayon::prelude::*;
+use std::collections::BTreeSet;
 
 /// How a failure names its seat. `make ai-games` reads "(candidate N)" back to
 /// blame only that candidate (`ai_games/runner.rs`).
@@ -117,8 +118,20 @@ impl SteppedSeats {
         if programs.len() != self.seats.len() {
             return Err("expected one program per AI seat".to_owned());
         }
-        for seat in &mut self.seats {
-            seat.run_program(game, &programs[seat.index]).await?;
+        let barred: Vec<BTreeSet<_>> = self
+            .seats
+            .iter()
+            .map(|seat| {
+                let others = self.seats.iter().filter(|o| o.player != seat.player);
+                others
+                    .filter(|o| programs[seat.index].barred_from(&programs[o.index]))
+                    .map(|o| o.player)
+                    .collect()
+            })
+            .collect();
+        for (seat, barred) in self.seats.iter_mut().zip(barred) {
+            seat.run_program(game, &programs[seat.index], barred)
+                .await?;
         }
         Ok(())
     }

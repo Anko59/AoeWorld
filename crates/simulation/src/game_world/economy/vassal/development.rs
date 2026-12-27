@@ -29,39 +29,6 @@ impl GameWorld {
         self.replaces_at(player, site.kind, roads::footprint_of(site), site.tile)
     }
 
-    /// Idle domain soldiers crowding a foundation's edge kept its builders
-    /// from reaching it (a tower by the castle stalled at zero work behind
-    /// twenty militia): they walk to the muster point beside the castle.
-    fn clear_vassal_soldiers(&mut self, id: EntityId, footprint: TileRect) {
-        let Some(d) = self.economy.vassals.domains.get(&id) else {
-            return;
-        };
-        let muster = TileCoord::new(d.center.x, d.center.y + 4);
-        let near = TileRect::new(
-            TileCoord::new(footprint.min.x - 2, footprint.min.y - 2),
-            TileCoord::new(footprint.max.x + 2, footprint.max.y + 2),
-        );
-        if near.contains(muster) {
-            return;
-        }
-        let crowd: Vec<_> = d
-            .soldiers
-            .iter()
-            .copied()
-            .filter(|s| {
-                self.unit(*s).is_some_and(|u| {
-                    u.task == UnitTask::Idle && !u.moving && near.contains(u.position.tile_floor())
-                })
-            })
-            .collect();
-        for s in crowd {
-            if let Ok(to) = WorldPosition::from_tile_center(muster) {
-                self.record_vassal_decision();
-                let _ = self.issue_move(s, to);
-            }
-        }
-    }
-
     /// The deliveries a Vassal's reserve follows; at the default speed it is
     /// a fixed one.
     pub(super) fn works_income(&self, id: EntityId, settings: VassalSettings) -> [u64; 4] {
@@ -121,7 +88,6 @@ impl GameWorld {
             && waiting_work
             && d.pending.is_none()
             && !self.works_paused(d);
-        let has_soldiers = !d.soldiers.is_empty();
         work.order_preview();
         let Some(d) = self.economy.vassals.domains.get_mut(&id) else {
             return;
@@ -138,13 +104,6 @@ impl GameWorld {
             VassalWait::Building
         };
         if enabled && !developed {
-            if has_soldiers {
-                for &(building, _) in &work.open {
-                    if let Some(footprint) = self.building(building).map(|b| b.footprint) {
-                        self.clear_vassal_soldiers(id, footprint);
-                    }
-                }
-            }
             self.observe_vassal_progress(id, &work);
             self.vassal_build(id, &work, march_goals);
         }

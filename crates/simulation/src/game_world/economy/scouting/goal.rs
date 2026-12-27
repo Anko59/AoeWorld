@@ -29,6 +29,8 @@ pub(super) struct Search {
     rounds: Rounds,
     salt: u64,
     best: Option<Choice>,
+    /// It passed over a goal that is left alone for a while.
+    avoided: bool,
 }
 
 /// The way it counts for, the tie-breaker and the tile.
@@ -37,6 +39,8 @@ type Choice = (u64, u64, TileCoord);
 pub(super) enum Found {
     Pending,
     Goal(TileCoord),
+    /// Only goals that are left alone for a while.
+    Avoided,
     Nothing,
 }
 
@@ -60,6 +64,7 @@ impl Search {
             rounds: Rounds::new(player, from),
             salt,
             best: None,
+            avoided: false,
         }
     }
 
@@ -78,7 +83,7 @@ impl Search {
             hash.update(&cost.to_le_bytes());
             super::hash_tile(hash, TileCoord::new(x, y));
         }
-        hash.update(&[u8::from(self.best.is_some())]);
+        hash.update(&[u8::from(self.best.is_some()), u8::from(self.avoided)]);
         if let Some((cost, tie, tile)) = self.best {
             hash.update(&cost.to_le_bytes());
             hash.update(&tie.to_le_bytes());
@@ -147,9 +152,11 @@ impl GameWorld {
                     visit.filter(|v| search.best.is_none_or(|(best, ..)| v.cost < best))
                 else {
                     // Everything farther on costs more than the best.
-                    let found = search
-                        .best
-                        .map_or(Found::Nothing, |best| Found::Goal(best.2));
+                    let found = match search.best {
+                        Some(best) => Found::Goal(best.2),
+                        None if search.avoided => Found::Avoided,
+                        None => Found::Nothing,
+                    };
                     return (found, read);
                 };
                 let view = ChunkView::of(self, player, visit.chunk);
@@ -157,10 +164,11 @@ impl GameWorld {
                 // Near the scout one square holds goals to two sides.
                 let mut squares = BTreeMap::<(u8, i32, i32), Choice>::new();
                 for tile in view.border() {
-                    if tile == mind.from
-                        || !layer.visited(&visit, tile)
-                        || job.avoids(tile, self.tick.0)
-                    {
+                    if tile == mind.from || !layer.visited(&visit, tile) {
+                        continue;
+                    }
+                    if job.avoids(tile, self.tick.0) {
+                        search.avoided = true;
                         continue;
                     }
                     let way = way_to(mind.from, &visit, tile);

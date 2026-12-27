@@ -77,18 +77,17 @@ pub(super) fn run(source: &Path, kind: Kind, compile: bool) -> Result<()> {
     let target = target.to_str().ok_or("non-UTF-8 Cargo target path")?;
     // Cache/outputs are outside the exported input; ignored evidence is not copied.
     let sequence = Sequence::start(&snapshot)?;
-    let cargo = |name: &str, args: &[&str], budget: u64| -> Result<()> {
+    let cargo_with = |name: &str, args: &[&str], budget: u64, more: &[(&str, &str)]| {
+        let mut environment = vec![("CARGO_TARGET_DIR", target), ("CARGO_HOME", home)];
+        environment.extend(more);
         sequence.check(name, |root| {
-            crate::process::run_in(
-                root,
-                "cargo",
-                args,
-                &[("CARGO_TARGET_DIR", target), ("CARGO_HOME", home)],
-                Duration::from_secs(budget),
-            )?;
+            let budget = Duration::from_secs(budget);
+            crate::process::run_in(root, "cargo", args, &environment, budget)?;
             Ok(())
         })
     };
+    let cargo = |name: &str, args: &[&str], budget: u64| cargo_with(name, args, budget, &[]);
+    let jobs = crate::native::whole_workspace_jobs();
     for step in steps(compile) {
         match step {
             Step::Fmt => {
@@ -103,7 +102,14 @@ pub(super) fn run(source: &Path, kind: Kind, compile: bool) -> Result<()> {
                 crate::architecture::check_with_source(root, &source)
             })?,
             Step::Docs => sequence.check("docs", crate::gates::docs_gate)?,
-            Step::Clippy => cargo("clippy native", &clippy, 600)?,
+            Step::Clippy => {
+                cargo_with(
+                    "clippy native",
+                    &clippy,
+                    600,
+                    &[("CARGO_BUILD_JOBS", &jobs)],
+                )?;
+            }
             Step::WasmCheck => cargo("wasm check", &crate::native::wasm_check_args(), 600)?,
         }
     }

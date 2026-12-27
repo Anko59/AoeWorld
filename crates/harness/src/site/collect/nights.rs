@@ -16,7 +16,7 @@ fn row(comment: &Value) -> Option<Row> {
     let night = Night::read(of("/body")?)?;
     let id = format!("{}|{}", night.run, night.place);
     json!({"id": id, "when": of("/created_at")?, "place": night.place, "list": night.list,
-        "sha": night.sha, "units": night.units, "per_tick": night.per_tick})
+        "sha": night.sha, "units": night.units, "per_tick": night.per_tick, "over": night.over})
     .as_object()
     .cloned()
 }

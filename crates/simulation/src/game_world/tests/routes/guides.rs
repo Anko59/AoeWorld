@@ -31,7 +31,7 @@ fn the_second_wait_for_a_chunk_walks_a_guide_and_an_attacker_keeps_its_search() 
         w.clear_planner(w.lookup[&id]);
     }
     let mut waiting = BTreeMap::from([(PlayerId(0), vec![first, second, attacker])]);
-    let (mut budget, mut changed) = (u32::MAX, Vec::new());
+    let (mut budget, mut changed) = (None, Vec::new());
     w.serve_from_fields(&mut waiting, &mut budget, &mut changed);
     // The first wait only marks the chunk; the second is routed by a guide
     // and searches its last leg; the attacker keeps waiting for its search.
@@ -57,7 +57,7 @@ fn a_unit_holding_a_search_is_answered_by_a_guide_and_one_asker_never_builds_it(
     w.issue_move(first, at(170, 45)).unwrap();
     w.issue_move(second, at(180, 40)).unwrap();
     // Both keep the search their order started: a guide still answers them.
-    let (mut budget, mut changed) = (u32::MAX, Vec::new());
+    let (mut budget, mut changed) = (None, Vec::new());
     for _ in 0..3 {
         let mut waiting = BTreeMap::from([(PlayerId(0), vec![first])]);
         w.serve_from_fields(&mut waiting, &mut budget, &mut changed);

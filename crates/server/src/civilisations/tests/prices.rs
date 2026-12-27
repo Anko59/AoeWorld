@@ -72,6 +72,7 @@ fn world(
     let applied = world.apply_stage_list(&StageList {
         version: STAGE_VERSION,
         tick: 0,
+        resources: None,
         players: vec![StagePlayer {
             player: PLAYER,
             stockpile: prices(300, 300, 300, 300),
@@ -161,6 +162,7 @@ fn native_research_discount_uses_the_players_current_age_and_refunds_the_paid_pr
         let applied = world.apply_stage_list(&StageList {
             version: STAGE_VERSION,
             tick: 0,
+            resources: None,
             players: vec![StagePlayer {
                 player: PLAYER,
                 stockpile: initial,

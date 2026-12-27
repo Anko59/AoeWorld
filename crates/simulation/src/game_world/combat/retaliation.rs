@@ -94,10 +94,16 @@ impl GameWorld {
         }
     }
 
-    /// Eight local escape endpoints, with ordinary bounded movement planning.
     fn flee_from(&mut self, id: EntityId, danger: Goal) {
+        self.flee(id, |at| danger.distance_squared(at));
+    }
+
+    /// Eight local escape endpoints, with ordinary bounded movement planning.
+    /// It goes where `away` is most, and only to more than it has; false when
+    /// it cannot.
+    pub(crate) fn flee(&mut self, id: EntityId, away: impl Fn(WorldPosition) -> i64) -> bool {
         let Some(unit) = self.unit(id) else {
-            return;
+            return false;
         };
         let from = unit.position.tile_floor();
         let mut candidates = Vec::new();
@@ -121,16 +127,14 @@ impl GameWorld {
             {
                 continue;
             }
-            let d = danger.distance_squared(at);
-            if d > danger.distance_squared(unit.position) {
+            let d = away(at);
+            if d > away(unit.position) {
                 candidates.push((std::cmp::Reverse(d), tile.y, tile.x, at));
             }
         }
         candidates.sort_unstable_by_key(|&(d, y, x, _)| (d, y, x));
-        for (_, _, _, at) in candidates {
-            if self.issue_task_move(id, at).is_ok() {
-                break;
-            }
-        }
+        candidates
+            .into_iter()
+            .any(|(_, _, _, at)| self.issue_task_move(id, at).is_ok())
     }
 }

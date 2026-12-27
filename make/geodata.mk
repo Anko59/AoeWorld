@@ -157,7 +157,7 @@ night-game-film: browser-deps ship-tools orchestrator-tools
 	@if ls local-assets/night/part-* >/dev/null 2>&1; then cat local-assets/night/part-* | zstd -dcq 2>/dev/null | tar -xf - --exclude=local-assets/map-packages local-assets 2>/dev/null || { echo 'night-game-film: the art could not be unpacked'; exit 1; }; rm -rf local-assets/night; fi
 	@[ -z "$(NIGHT_NEEDS_ART)" ] || [ -d local-assets/packs ] || { echo 'night-game-film: the newest release holds no art packed as *.tar.zst'; exit 1; }
 	@$(BENCHMARK_REFERENCE_RUN) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness -- night-moments --directory $(call MOUNT_QUOTE,$(abspath $(NIGHT_STAGES))) --packages $(call MOUNT_QUOTE,$(abspath $(NIGHT_MAPS)))
-	@$(subst $(RESOURCE_CAP),$(HOSTED_CAP),$(BROWSER_RUN)) node night/game/shoot.mjs $(call MOUNT_QUOTE,$(abspath $(NIGHT_STAGES))) $(call MOUNT_QUOTE,$(abspath $(NIGHT_MAPS))) $(call MOUNT_QUOTE,$(abspath $(NIGHT_FILM_OUT))/shots)
+	@$(subst $(RESOURCE_CAP),$(HOSTED_CAP),$(BROWSER_RUN)) node night/game/shoot.mjs $(call MOUNT_QUOTE,$(abspath $(NIGHT_STAGES))) $(call MOUNT_QUOTE,$(abspath $(NIGHT_MAPS))) $(call MOUNT_QUOTE,$(abspath $(NIGHT_FILM_OUT))/shots) $(NIGHT_FILM_BEGAN) || [ -s $(call MOUNT_QUOTE,$(abspath $(NIGHT_FILM_OUT))/shots/film.json) ]
 	@$(MAKE) --no-print-directory nightly-film NIGHT_NOTES=$(call MOUNT_QUOTE,$(abspath $(NIGHT_FILM_OUT))/shots)
 	@rm -rf $(call MOUNT_QUOTE,$(abspath $(NIGHT_FILM_OUT))/shots)
 

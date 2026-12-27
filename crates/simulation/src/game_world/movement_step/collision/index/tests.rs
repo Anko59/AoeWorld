@@ -324,3 +324,32 @@ fn a_crowd_belongs_to_one_player_only_while_all_of_it_does() {
     assert_eq!(index.crowd(tile, false).len(), CELL_LIMIT);
     assert!(!index.crowd_of(tile, own), "no crowd any more");
 }
+
+#[test]
+fn the_sweep_policy_is_read_once_per_actor_and_origin() {
+    let index = CollisionIndex::default();
+    let from = WorldPosition::new(12_000, 15_000);
+    let cells = index.neighborhood(from, false, 0);
+    let mut reads = 0;
+    for (actor, origin) in [
+        (0, from),
+        (1, from),
+        (1, WorldPosition::new(12_001, 15_000)),
+    ] {
+        for _ in 0..8 {
+            cells.policy(actor, origin, || {
+                reads += 1;
+                super::super::SweepPolicy {
+                    file: false,
+                    soft: false,
+                    held_up: false,
+                    work_squeeze: false,
+                    stalled_work: false,
+                    narrow_water: false,
+                    blocked: 37,
+                }
+            });
+        }
+    }
+    assert_eq!(reads, 3);
+}

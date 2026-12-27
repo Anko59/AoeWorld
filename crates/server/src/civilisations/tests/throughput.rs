@@ -243,6 +243,7 @@ fn the_operating_site_uses_the_native_building_record_for_its_current_age() {
     let applied = world.apply_stage_list(&StageList {
         version: STAGE_VERSION,
         tick: 0,
+        resources: None,
         players: vec![StagePlayer {
             player,
             stockpile: Stockpile {

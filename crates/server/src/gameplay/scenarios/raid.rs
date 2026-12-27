@@ -20,6 +20,7 @@ impl GameplayService {
         let stage = StageList {
             version: STAGE_VERSION,
             tick: 0,
+            resources: None,
             players: Vec::new(),
             buildings: vec![
                 StageBuilding {

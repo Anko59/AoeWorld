@@ -3,6 +3,7 @@
 use super::*;
 use aoe_core::{Seed, WorldConfig};
 
+mod marches;
 mod places;
 
 #[test]

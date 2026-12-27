@@ -5,6 +5,8 @@ use crate::{GameWorld, UnitKind, UnitTask};
 use aoe_core::WorldPosition;
 
 mod around;
+mod boxed;
+pub(super) use boxed::Boxed;
 #[path = "collision/bridge.rs"]
 mod bridge;
 mod crowd;
@@ -12,6 +14,7 @@ mod index;
 mod oracle;
 mod terrain;
 pub(in crate::game_world) use around::Around;
+pub(super) use around::Contact;
 pub(crate) use index::{CellHasher, CollisionIndex, Neighborhood, key};
 
 /// Hard shares of the radii sum: friendly traffic 50%, workers 75%, others 100%.
@@ -281,7 +284,13 @@ impl GameWorld {
                 stalled_work,
                 narrow_water,
                 blocked,
-            } = *policy.get_or_insert_with(|| self.sweep_policy(index, from, unit));
+            } = *policy.get_or_insert_with(|| {
+                let read = || self.sweep_policy(index, from, unit);
+                match neighbors {
+                    Some(cells) => cells.policy(index, from, read),
+                    None => read(),
+                }
+            });
             if other.player == unit.player
                 && (file
                     || through

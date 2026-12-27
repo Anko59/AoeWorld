@@ -69,6 +69,7 @@ impl GameWorld {
                 unit.kind,
                 unit.player,
             )
+            && !self.blocked_route_start(unit.kind, origin)
         {
             let caller = Some(std::panic::Location::caller());
             self.units[index].route_renewals = 0;

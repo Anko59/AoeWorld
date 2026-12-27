@@ -231,9 +231,13 @@ impl GameWorld {
         // Otherwise builders continuing nearby skip it and never free a slot.
         if self.foundation_has_blocker(id) {
             let moved = changed.len();
-            self.clear_foundation(id, changed);
+            let blocked = self.clear_foundation(id, changed).is_some();
             self.moved_applicants(rosters, &changed[moved..]);
-            return (0, 0);
+            // Hire on the last step out. By the next sweep the same march
+            // can be crossing this still walkable plan again.
+            if blocked {
+                return (0, 0);
+            }
         }
         // A full crew still takes villagers its Steward found no work for:
         // the crew limit keeps gatherers gathering, and these gather nothing.

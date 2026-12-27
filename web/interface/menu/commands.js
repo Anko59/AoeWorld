@@ -23,15 +23,20 @@ const stances = ['Aggressive', 'Defensive', 'Stand Ground', 'No Attack'];
 const ageNames = ['Dark Age', 'Feudal Age', 'Castle Age', 'Imperial Age'];
 
 // A scout stands idle only when no unexplored ground is left that it can reach.
-// Its card says so, for one that waits closed in by trees looks forgotten.
-export const scoutTask = (card, { scoutsDone }) =>
-  card.type === 'unit' && scoutsDone ? 'No way to unexplored ground' : card.task;
+// Its card says so, for one that waits closed in by trees looks forgotten. One
+// that keeps off a danger or a failed way for a while says that it waits.
+export const scoutTask = (card, { scoutsDone, scoutsWait }) => {
+  if (card.type !== 'unit') return card.task;
+  if (scoutsDone) return 'No way to unexplored ground';
+  return scoutsWait ? 'Waits before it rides on' : card.task;
+};
 
-const scoutTitle = ({ scouts, scouting, scoutsDone }) => {
-  const title = scouting === scouts ? 'Stop auto-scout' : 'Auto-scout';
-  if (!scoutsDone) return title;
-  const who = scouting === 1 ? 'it can' : `${scoutsDone} of ${scouting} can`;
-  return `${title} · nothing left to explore that ${who} reach`;
+export const scoutTitle = ({ scouts, scouting, scoutsDone, scoutsWait }) => {
+  const parts = [scouting === scouts ? 'Stop auto-scout' : 'Auto-scout'];
+  const alone = scouting === 1;
+  if (scoutsWait) parts.push(alone ? 'it waits before it rides on' : `${scoutsWait} of ${scouting} waiting before riding on`);
+  if (scoutsDone) parts.push(`nothing left to explore that ${alone ? 'it' : `${scoutsDone} of ${scouting}`} can reach`);
+  return parts.join(' · ');
 };
 
 export function describeCommands(card, state, shelter, rules, { page, stance, formation }) {

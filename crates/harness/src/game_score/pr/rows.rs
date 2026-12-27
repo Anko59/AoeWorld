@@ -148,13 +148,15 @@ pub(super) fn counted_note(
                 failed: its log says why)"
             .to_owned();
     }
-    let slice = counted(branch)
-        .first()
-        .and_then(|counted| counted["slice_ticks"].as_u64())
-        .unwrap_or(0);
+    let first = |key: &str| {
+        let counted = counted(branch);
+        counted.first().and_then(|counted| counted[key].as_u64())
+    };
+    let slice = first("slice_ticks").unwrap_or(0);
+    let over = first("over_ticks").unwrap_or(slice);
     let mut line = format!(
-        "instructions: Callgrind counts the first {slice} ticks of each window at one worker, the \
-         ticks alone; they are the cost rows that compare"
+        "instructions: Callgrind counts {slice} ticks spread over the first {over} of each window at \
+         one worker, the ticks alone; they are the cost rows that compare"
     );
     let twice: Vec<(u64, u64)> = [Some(branch), base]
         .into_iter()
