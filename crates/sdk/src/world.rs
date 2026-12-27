@@ -43,6 +43,7 @@ pub struct World {
     pub(crate) units: units::Units,
     pub(crate) buildings: buildings::Buildings,
     pub(crate) bridges: aoe_map::ResourceOverlay,
+    pub(crate) site_search: crate::query::SiteSearch,
     land_index: land::SharedLand,
     land_revision: u64,
     pub(crate) relics: Option<aoe_protocol::RelicView>,
@@ -97,6 +98,7 @@ impl World {
             units: units::Units::default(),
             buildings: buildings::Buildings::default(),
             bridges: Default::default(),
+            site_search: Default::default(),
             land_index: Default::default(),
             land_revision: 0,
             animals: BTreeMap::new(),
@@ -139,6 +141,7 @@ impl World {
                 players,
                 buildings,
             } if self.answers(revision) => {
+                self.site_search.clear();
                 self.subscription = revision;
                 self.tick = tick.0;
                 self.units = units::Units::Indexed(units.into_iter().map(|u| (u.id, u)).collect());
@@ -171,6 +174,8 @@ impl World {
                 entered,
                 left,
             } if self.answers(revision) => {
+                // A new revision can hide the previous view's ground relics.
+                self.site_search.clear();
                 self.subscription = revision;
                 self.tick = tick.0;
                 if let Some(view) = &mut self.diplomacy {
@@ -196,6 +201,9 @@ impl World {
                 changed_buildings,
                 building_removals,
             } if revision == self.subscription => {
+                if !changed_buildings.is_empty() || !building_removals.is_empty() {
+                    self.site_search.clear();
+                }
                 let previous_tick = self.tick;
                 self.tick = tick.0;
                 for unit in changed_units {
@@ -227,6 +235,9 @@ impl World {
                 self.diplomacy = Some(view);
             }
             M::Relics(view) if view.revision == self.subscription => {
+                if self.relics().is_some_and(|held| held.ground != view.ground) {
+                    self.site_search.clear();
+                }
                 self.relics = Some(view);
             }
             M::WildlifeState {
@@ -243,6 +254,9 @@ impl World {
                 let size = (self.width, self.height);
                 let toggled = self.fog.disabled() != fog.disabled;
                 let changed = Arc::make_mut(&mut self.fog).apply(fog, size);
+                if toggled || !changed.is_empty() {
+                    self.site_search.clear();
+                }
                 if toggled {
                     self.reset_land_index();
                 } else {
@@ -252,11 +266,19 @@ impl World {
             }
             M::FogDelta(delta) if delta.revision == self.subscription => {
                 if let Some(changed) = Arc::make_mut(&mut self.fog).apply_delta(&delta) {
+                    if !changed.is_empty() {
+                        self.site_search.clear();
+                    }
                     self.invalidate_areas(changed.into_values());
                     self.fog_dirty = true;
                 }
             }
             M::ResourceState(state) => {
+                // A positive amount still blocks the tile. A cut tree or
+                // replacement of the starting kit can open a site.
+                if state.from_revision.is_none() || state.changes.iter().any(|c| c.remaining == 0) {
+                    self.site_search.clear();
+                }
                 if state.from_revision.is_none()
                     && state.snapshot_page.is_none_or(|(offset, _)| offset == 0)
                 {
@@ -353,6 +375,8 @@ impl World {
     }
 
     fn refresh_observed_land(&mut self, key: (i32, i32)) {
+        // A node beyond the explored edge can still be in the requested gap.
+        self.site_search.clear();
         if self.fog.disabled() || self.fog.exact_chunk(key).is_some() {
             self.invalidate_land([key]);
         }

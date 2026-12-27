@@ -2,6 +2,7 @@
 mod roster;
 mod sites;
 use roster::roster;
+pub(crate) use sites::SiteSearch;
 
 use crate::{
     model::{

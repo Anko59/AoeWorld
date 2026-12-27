@@ -16,6 +16,7 @@ mod land;
 mod observed;
 mod pockets;
 mod seen;
+mod sites;
 #[path = "steward.rs"]
 mod steward;
 mod storage;

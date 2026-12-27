@@ -186,6 +186,7 @@ impl Mirror {
         }));
         match observation.resources {
             Some(ResourceObservation::Snapshot(snapshot)) => {
+                world.site_search.clear();
                 world.amounts = snapshot.amounts;
                 world.starting = snapshot.starting;
             }

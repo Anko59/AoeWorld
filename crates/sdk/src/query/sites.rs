@@ -2,6 +2,54 @@
 use crate::catalog::Ground;
 use crate::{model::BuildingKind, world::World};
 use aoe_core::{TileCoord, TileRect};
+use std::sync::Mutex;
+
+/// One unsuccessful search without exclusions. A narrower search with
+/// more constraints cannot turn up a site until the slot learns of a
+/// change to the ground or an obstacle. Never keep a caller's avoid list.
+#[derive(Debug, Default)]
+pub(crate) struct SiteSearch(Mutex<Option<Search>>);
+
+#[derive(Debug, Clone, Copy)]
+struct Search {
+    kind: BuildingKind,
+    origins: TileRect,
+    gap: i32,
+}
+
+impl Clone for SiteSearch {
+    fn clone(&self) -> Self {
+        // A guest may keep querying an older view during the next delivery.
+        Self::default()
+    }
+}
+
+impl SiteSearch {
+    pub(crate) fn clear(&mut self) {
+        *self = Self::default();
+    }
+
+    fn remember_miss(&self, query: Search) {
+        if let Ok(mut last) = self.0.try_lock() {
+            *last = Some(query);
+        }
+    }
+
+    fn rules_out(&self, query: Search) -> bool {
+        // Queries of the same view can run concurrently. A busy cache
+        // just means this reader will do its own search.
+        self.0.try_lock().is_ok_and(|last| {
+            last.is_some_and(|old| {
+                old.kind == query.kind
+                    && old.gap <= query.gap
+                    && old.origins.min.x <= query.origins.min.x
+                    && old.origins.min.y <= query.origins.min.y
+                    && old.origins.max.x >= query.origins.max.x
+                    && old.origins.max.y >= query.origins.max.y
+            })
+        })
+    }
+}
 
 impl World {
     /// A tile for a new `kind` building near `near`, or `None`: every footprint
@@ -41,6 +89,10 @@ impl World {
         if origins.width() <= 0 || origins.height() <= 0 {
             return None;
         }
+        let query = Search { kind, origins, gap };
+        if self.site_search.rules_out(query) {
+            return None;
+        }
         // Obstacles in the gap still count, including those outside the fog bounds.
         let pad = gap.max(0);
         let area = TileRect::new(
@@ -51,8 +103,10 @@ impl World {
             ),
         );
         let mut blocked = self.blocked_origins(origins, area, kind, gap);
+        let mut excluded = false;
         for &tile in avoid {
-            if origins.contains(tile) {
+            if origins.contains(tile) && !blocked.contains(tile) {
+                excluded = true;
                 blocked.mark(TileRect::from_xywh(tile.x, tile.y, 1, 1));
             }
         }
@@ -83,6 +137,9 @@ impl World {
                     dx += if full { 1 } else { 2 * radius };
                 }
             }
+        }
+        if !excluded {
+            self.site_search.remember_miss(query);
         }
         None
     }
