@@ -40,6 +40,9 @@ fn only_work_moved(held: &GameplayBuildingState, now: &GameplayBuildingState) ->
         && held.footprint == now.footprint
         && held.last_hit == now.last_hit
         && held.flags == now.flags
+        // A capital may stay occupied while its King leaves or a Steward
+        // enters. Keep the roster current without sending each healing tick.
+        && held.garrison.iter().map(|g| g.id).eq(now.garrison.iter().map(|g| g.id))
 }
 
 /// What changed, at most `limit` entries: the wire's bound of one message.
