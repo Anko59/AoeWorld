@@ -14,7 +14,7 @@ import urllib.request
 from pathlib import Path
 
 from .. import build, store
-from . import briefs, lineage
+from . import briefs, lineage, sittings
 
 SILENT_SECONDS = 170  # without a first answer
 LIMIT_WORDS = re.compile(r"usage limit|rate.?limit|quota|limit reached|out of (extra )?usage|overloaded|log ?in", re.I)
@@ -135,6 +135,8 @@ class Mutator:
         (self.dir / "src").mkdir(parents=True)
         (self.dir / "tmp").mkdir()
         shutil.copy(Path(__file__).with_name("minimal.rs"), self.dir / "src" / "ai.rs")
+        if job.get("previous"):
+            sittings.restore(self, job["previous"])
         (self.dir / "LESSONS.md").write_text(lessons)
         (self.dir / "NOTEBOOK.md").write_text(notebook)
         extra = "" if budget is None else f"Budget USD {budget:.2f}."
@@ -145,9 +147,11 @@ class Mutator:
             engine=store.ENGINE / "src", tool=TOOL, candidates=store.CANDIDATES,
             code=Path(__file__).parents[1], root=store.ROOT,
         )
+        if job.get("previous"):
+            self.prompt += f"\nSitting {job['sitting']} of four for {job['previous']}. Source, card and notes restored. Results in LESSONS.md.\n"
         (self.dir / "BRIEF.md").write_text(self.prompt)
         self.started, self.waited, self.plays, self.checks = time.time(), 0.0, 0, 0
-        self.large, self.named, self.practice = 0, 0, []  # games of 20 realms, against rivals it named; what its games gave
+        self.large, self.named, self.practice = job.get("large", 0), 0, []  # games of 20 realms, against rivals it named; what its games gave
         self.ran = {}  # the programs that went through a whole game, with that game
         store.write(self.dir / "job.json", {**job, "started_at": store.now()})
         self.out = open(self.dir / "agent.out", "wb")
@@ -164,7 +168,7 @@ class Mutator:
         """A mutator that a crash or a shutdown ended: what it wrote is still in its directory."""
         self = cls.__new__(cls)
         self.job, self.dir, self.budget = info, store.WORK / info["id"], None
-        self.large, self.named, self.practice, self.ran = 0, 0, [], {}
+        self.large, self.named, self.practice, self.ran = info.get("large", 0), 0, [], {}
         self.waited, self.plays, self.checks, self.early = 0.0, info.get("played", 0), info.get("checked", 0), True
         self.started = time.time() - info.get("seconds", 0)
         return self
@@ -174,7 +178,7 @@ class Mutator:
         info = store.read(self.dir / "job.json")
         seconds = round(time.time() - self.started - self.waited)
         store.write(self.dir / "job.json", {**info, "played": self.plays, "checked": self.checks, "seconds": seconds,
-                                               "usd": self.usd()})
+                                               "usd": self.usd(), "large": getattr(self, "large", 0)})
 
     def request(self):
         """What the mutator asked its `tool` for, once."""
@@ -205,7 +209,7 @@ class Mutator:
             self.kill()
             return True
         # Time spent waiting for the machine is not the mutator's.
-        if time.time() - self.started - self.waited > self.job["minutes"] * 100:
+        if time.time() - self.started - self.waited > self.job["minutes"] * 60:
             self.early = True
             self.kill()
             return True
@@ -323,7 +327,7 @@ class Mutator:
             "author": {
                 **job["model"], "tokens": self.tokens(), "usd": round(self.usd(), 4),
                 "seconds": round(time.time() - self.started - self.waited),
-                "waited": round(self.waited), "plays": self.plays, "checks": self.checks,
+                "waited": round(self.waited), "plays": self.plays, "checks": self.checks, "large": getattr(self, "large", 0),
             },
             "round": job["round"],
             "created": store.now(),
@@ -356,6 +360,8 @@ class Mutator:
             source = self.good()  # it was cut off, maybe in the middle of a change
         if self.job.get("kind") == "open":
             lineage.identify(card, source)
+        if self.job.get("previous"):
+            card["previous"] = self.job["previous"]
         home = store.CANDIDATES / card["id"]
         home.mkdir(parents=True)
         self.copy(source, home / "src")

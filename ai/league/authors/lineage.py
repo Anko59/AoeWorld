@@ -48,9 +48,19 @@ def relate(card, source, known):
         shared = len(own & other)
         if (own and own == other) or (shared >= 12 and shared >= 0.5 * min(len(own), len(other))):
             measured[name] = round(shared / len(own | other), 4)
-    card["from"] = card["parents"]
+    # A shared library inherited by sixty siblings is evidence for one source.
+    # Prefer a declared match on ties, then require distinct code for each extra parent.
+    declared_names = set(card["parents"])
     card["similarity"] = measured
-    card["parents"] = list(dict.fromkeys([*card["from"], *sorted(measured, key=measured.get, reverse=True)]))
+    card["parents"] = []
+    remaining = own.copy()
+    for name in sorted(measured, key=lambda n: (-measured[n], n not in declared_names, n)):
+        other = archived(name, store.CANDIDATES)
+        if card["parents"] and len(remaining & other) < max(12, 0.1 * min(len(own), len(other))):
+            continue
+        card["parents"].append(name)
+        remaining -= other
+    card["from"] = [name for name in card["parents"] if name in declared_names]
 
 
 def resolve(rows, cards):

@@ -10,7 +10,7 @@ import traceback
 from concurrent import futures
 
 from . import build, dashboard, engine, finals, games, guests, rating, store
-from .authors import desk, events, lineage, mutators, practice, study
+from .authors import desk, events, lineage, mutators, practice, sittings, study
 from .league import BUILT_IN, League
 from .store import free_memory, guest
 
@@ -221,8 +221,7 @@ class Service:
     # ----- mutators -------------------------------------------------------------------------
 
     def enter(self, mutator):
-        card = mutator.deliver()
-        self.league.cards[card["id"]] = card
+        card = sittings.submit(self.league, mutator)
         lineage.resolve(self.league.practice, {card["id"]: card})
         return card
 
@@ -404,8 +403,9 @@ class Service:
             if job:
                 model = job["model"]
                 try:
-                    self.mutators.append(mutators.Mutator(
-                        job, self.league.lessons(), self.league.notebook(), parents, self.league.allowance(model, spent, job["trial"])))
+                    budget = self.league.allowance(model, spent, job["trial"], job.get("spent", 0))
+                    lessons = self.league.lessons() + sittings.results(self.league, job)
+                    self.mutators.append(mutators.Mutator(job, lessons, self.league.notebook(), parents, budget))
                 except RuntimeError as error:  # no key: the others go on
                     self.closed[login(model)] = time.time() + 1200
                     self.league.postpone(job)

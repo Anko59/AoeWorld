@@ -20,7 +20,7 @@ fn mind(entry: Option<&Entry>) -> (AiConfig, Option<Winner>) {
     match entry.map(|entry| entry.play) {
         None => (AiConfig::default(), None),
         Some(Play::Brain(config)) => (config(), None),
-        Some(Play::Player { decision_hz, make }) => (
+        Some(Play::Player { decision_hz, make } | Play::Pool { decision_hz, make }) => (
             AiConfig {
                 decision_hz,
                 ..AiConfig::default()
@@ -38,13 +38,39 @@ impl Seat {
         stepped: bool,
         record: bool,
     ) -> Option<Self> {
-        let (config, winner) = mind(game.chosen_ai(slot.player));
+        let entry = game.chosen_ai(slot.player);
+        let optional = entry.is_some_and(|e| matches!(e.play, Play::Pool { .. }));
+        let (config, winner) = if optional {
+            std::panic::catch_unwind(|| mind(entry)).unwrap_or_else(|_| {
+                fallback(&game.ai_seats, slot.player);
+                mind(None)
+            })
+        } else {
+            mind(entry)
+        };
         let mut seat = Self::connect(game, slot, stepped, config, record).await?;
+        if optional && winner.is_some() {
+            seat.optional = Some(std::sync::Arc::downgrade(&game.ai_seats));
+        }
         seat.winner = winner;
         Some(seat)
     }
 
     pub(super) fn decide_winner(&mut self) -> Messages {
+        if self.optional.is_some() {
+            return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.play_winner()))
+                .unwrap_or_else(|_| {
+                    if let Some(seats) = self.optional.take().and_then(|weak| weak.upgrade()) {
+                        fallback(&seats, self.player);
+                    }
+                    self.winner = None;
+                    Messages::new()
+                });
+        }
+        self.play_winner()
+    }
+
+    fn play_winner(&mut self) -> Messages {
         let events = std::mem::take(&mut self.events);
         let mut orders = Orders::starting(self.next_sequence);
         if let Some(player) = &mut self.winner {
@@ -59,5 +85,20 @@ impl Seat {
         let mut messages: Vec<_> = self.mirror.take_subscribe().into_iter().collect();
         messages.extend(sent.messages);
         messages
+    }
+}
+
+fn fallback(seats: &super::super::AiSeats, player: aoe_core::PlayerId) {
+    let entry = seats
+        .chosen
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .remove(&player);
+    if let Some(entry) = entry {
+        tracing::warn!(
+            ai = entry.name,
+            seat = player.0,
+            "pool AI failed, today's AI takes the seat"
+        );
     }
 }

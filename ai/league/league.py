@@ -5,7 +5,7 @@ import math
 import random
 
 from . import finals, games, pick, rating, store, style
-from .authors import cost, lineage, mutators, practice
+from .authors import cost, lineage, mutators, practice, sittings
 
 RANKED = "ffa20"  # the games that make the ranking: all against all on large maps
 KNOWN = 200  # starts after which an AI is well known
@@ -71,6 +71,8 @@ class League:
     def add(self, row):
         if row["purpose"] != "practice" and (why := self.notable(row)):
             row["notable"] = why
+        if row.get("counts"):  # the author callback still uses the job id
+            row = {**row, "counts": dict(row["counts"])}
         lineage.resolve([row], self.cards)
         with open(store.ROOT / "games.jsonl", "a") as out:
             out.write(json.dumps(row) + "\n")
@@ -358,10 +360,15 @@ class League:
         made = {"count": 0, **store.read(store.ROOT / "jobs.json", {})}
         settings = store.control()
         models = {m["name"]: m for m in free}
+        if returning := sittings.take(self, models, settings["round"], JOB_USD):
+            return returning, []
         pending = next((j for j in made.get("again", []) if j["model"]["name"] in models), None)
         if pending:
             made["again"].remove(pending)
             model = models[pending["model"]["name"]]
+            if pending.get("previous"):
+                store.write(store.ROOT / "jobs.json", made)
+                return {**pending, "model": model}, []
             trial = pending.get("trial", False)
             ident = pending["id"] if pending.get("kind") == "open" else f"r{settings['round']}_{made['count']:03}_open"
             if pending.get("kind") != "open":
@@ -391,10 +398,10 @@ class League:
         store.write(store.ROOT / "jobs.json", made)
         return job, []
 
-    def allowance(self, model, spent, trial=False):
+    def allowance(self, model, spent, trial=False, used=0):
         """What the job just given out may cost, in US dollars; `None` on a subscription."""
         left = mutators.left(model, spent)
-        return None if left is None else min(TRIAL_USD if trial else JOB_USD, left)
+        return None if left is None else min(TRIAL_USD if trial else JOB_USD - used, left)
 
     def give_back(self, job):
         """A job that ended with nothing through no fault of its mutator: the same brief comes again."""

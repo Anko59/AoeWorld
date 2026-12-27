@@ -51,11 +51,16 @@ nothing checked this, and nine games of the second final were played on flat gro
 furthest behind its share writes next, and the games go on beside them.
 One mutator of a family works at a time, or as many as its entry says with `at_once` (never more than one that costs
 money). Practice games leave the last place to a ranked game while none is played. With `"trial": true` a model first gets a small job; if that yields no working
-AI, its jobs go to the first model of its family. Every author receives the same brief and an empty Player implementation.
+AI, its jobs go to the first model of its family. Every new author receives the same brief and an empty Player implementation.
 Authors choose their starting points and list their IDs in the card's `from` array. The league also
 compares sampled windows of 24 source tokens and records substantial code overlap in `similarity`.
-Both declared and measured ancestry contribute to family membership. The author names the submission.
-No job has a preselected parent or a suggested strategy.
+Only sources with measured code overlap count as parents, including undeclared copies.
+After eight ranked games or removal, a returning author has priority over a new job.
+Up to four sittings share time, practice games, large games and spend. Each restores
+the submitted source, card and notes and lists results for all versions. FINISHED
+or unchanged code keeps the last entry. A replacement retires it from the draw
+and leaves its source and results in the archive.
+No new job has a preselected parent or a suggested strategy.
 
 - `claude` and `codex` run on the owner's subscriptions. When one runs out, its mutator hands in what it has
   once it has played a game, otherwise its brief comes back later, and the others go on.

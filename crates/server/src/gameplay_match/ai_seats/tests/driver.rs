@@ -464,3 +464,5 @@ async fn the_merged_winner_plays_its_seat_and_todays_ai_the_other() {
     .await
     .expect("both realms give orders the game accepts");
 }
+
+mod optional;

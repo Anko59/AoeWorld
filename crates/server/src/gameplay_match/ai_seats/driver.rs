@@ -62,6 +62,7 @@ pub(super) struct Seat {
     brain: Brain,
     /// A tournament winner's player, which then decides instead of `brain`.
     winner: Option<winner::Winner>,
+    optional: Option<Weak<super::AiSeats>>,
     next_sequence: u64,
     last_decision: Option<u64>,
     chunks: Vec<(Chunk, ChunkLoad)>,
@@ -153,6 +154,7 @@ impl Seat {
             period,
             brain: Brain::new(config),
             winner: None,
+            optional: None,
             next_sequence: 1,
             last_decision: None,
             last_command_tick: 0,
