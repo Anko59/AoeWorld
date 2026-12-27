@@ -266,21 +266,14 @@ impl GameWorld {
                     .map(|d| (obstacle, d, enemy))
             }));
         }
-        // Men who come out of a gap abreast each have another house nearest.
-        // They break one together and march on, instead of two at half the
-        // pace. A comrade's house is known also to him who cannot see it.
+        // Concentrate on a house already under attack only among this
+        // soldier's contacts. A nearby ally can have orders across the map.
         let begun = begun.get_or_insert_with(|| self.houses_begun(army.player, looker.tile));
-        let mut together = if seen.is_empty() {
-            Vec::new()
-        } else {
-            begun
-                .iter()
-                .filter_map(|&house| {
-                    let goal = Goal::Building(self.building(house)?.footprint);
-                    Some((false, goal.distance_squared(unit.position), house))
-                })
-                .collect()
-        };
+        let mut together = seen
+            .iter()
+            .copied()
+            .filter(|&(_, _, house)| begun.contains(&house))
+            .collect::<Vec<_>>();
         let target = self
             .reachable_group_contact(refusals, looker.id, &mut together)
             .or_else(|| self.reachable_group_contact(refusals, looker.id, seen))?;

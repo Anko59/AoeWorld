@@ -262,3 +262,52 @@ fn separate_player_orders_keep_their_own_destinations_out_of_view() {
         assert!(w.unit(id).unwrap().position.x > 62 * 1024);
     }
 }
+
+#[test]
+fn a_rider_at_his_column_slot_has_no_catch_up_credit() {
+    let mut w = GameWorld::new(WorldConfig::new(256, 256, aoe_core::Seed(1)).unwrap()).unwrap();
+    let at = |x| WorldPosition::new(x * 1024 + 512, 100 * 1024 + 512);
+    let player = PlayerId(0);
+    let rider = w.spawn_kind(player, UnitKind::Knight, at(100)).unwrap();
+    let foot = w.spawn_kind(player, UnitKind::Militia, at(101)).unwrap();
+    let ids = [rider, foot];
+    w.issue_formation_move(player, &ids, Formation::Line, at(150), false, false)
+        .unwrap();
+    let index = w.lookup[&rider];
+    let group = w.formations.get_mut(&rider).unwrap();
+    group.pace = (10, 1);
+    group.progress = 8192;
+    group.packing_files = 1;
+    group.long_files = false;
+    group.column_back = 4096;
+    let slot = group.slot_offset(&group.members[0]);
+    assert!(slot.y < group.members[0].offset.y);
+    group.members[0].progress = group.progress + i64::from(slot.y);
+    assert_eq!(w.formation_motion(index).unwrap().budget, 10);
+    w.formations.get_mut(&rider).unwrap().members[0].progress -= 1;
+    assert_eq!(w.formation_motion(index).unwrap().budget, 15);
+}
+
+#[test]
+fn a_nearby_archers_distant_order_does_not_redirect_a_march() {
+    let mut w = GameWorld::new(WorldConfig::new(256, 256, aoe_core::Seed(1)).unwrap()).unwrap();
+    w.set_fog_disabled(true);
+    let at = |x| WorldPosition::new(x * 1024 + 512, 100 * 1024 + 512);
+    let player = PlayerId(0);
+    let archer = w.spawn_kind(player, UnitKind::Archer, at(99)).unwrap();
+    let soldier = w.spawn_kind(player, UnitKind::Militia, at(100)).unwrap();
+    let mut house = |x| {
+        let rect = aoe_core::TileRect::from_xywh(x, 101, 2, 2);
+        w.insert_building(PlayerId(1), BuildingKind::House, rect, true)
+            .unwrap()
+    };
+    let distant = house(40);
+    let local = house(103);
+    w.issue_attack(player, archer, distant).unwrap();
+    w.issue_formation_move(player, &[soldier], Formation::Line, at(150), false, true)
+        .unwrap();
+    w.tick.0 = (4 - u64::from(soldier.0) % 4) % 4;
+    w.engage_formations(&mut Vec::new());
+    assert_eq!(w.unit(archer).unwrap().attack_target, Some(distant));
+    assert_eq!(w.unit(soldier).unwrap().attack_target, Some(local));
+}

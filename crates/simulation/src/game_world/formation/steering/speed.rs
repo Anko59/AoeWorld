@@ -65,7 +65,8 @@ impl GameWorld {
         // Catch-up belongs to a trailing body. One at its place in the ranks
         // or ahead of it goes at the pace of the slowest, on every order: a
         // rider never leaves the swordsmen of its army behind.
-        let own = if member.progress >= group.progress + i64::from(member.offset.y) {
+        let slot = group.slot_offset(member);
+        let own = if member.progress >= group.progress + i64::from(slot.y) {
             slower(group.limited_speed(own), group.pace)
         } else {
             own
