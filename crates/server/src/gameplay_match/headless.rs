@@ -436,6 +436,11 @@ impl HeadlessMatch {
         std::mem::take(&mut *self.phase_totals.lock().unwrap_or_else(|e| e.into_inner()))
     }
 
+    /// The longest single span of each part since the last call, microseconds.
+    pub fn take_longest_parts(&self) -> std::collections::BTreeMap<&'static str, u64> {
+        self.gameplay.probe().take_part_longest()
+    }
+
     fn add_phases(&self, phases: impl IntoIterator<Item = (&'static str, u64)>) {
         let mut totals = self.phase_totals.lock().unwrap_or_else(|e| e.into_inner());
         for (name, micros) in phases {

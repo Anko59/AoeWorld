@@ -143,6 +143,8 @@ impl Recorder {
         row.first_blow_wait_ticks = combat.first_hit_wait_ticks;
         row.steward = world.steward_work().into();
         row.general = world.general_work().into();
+        let scouts = world.scout_work();
+        row.scouts = [scouts.searching, scouts.regions, scouts.longest];
         let mut recent = [0_u64; 4];
         for seat in 0..self.seats {
             for (total, amount) in recent

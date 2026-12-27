@@ -16,9 +16,8 @@ scripted person who watches like a browser and gives a few orders ([below](#the-
 the headless driver schedules the AI clients in game time before calling the
 tick. Live matches run the same brains asynchronously and can apply orders on
 different ticks across runs. Replays use the applied order stream.
-`march` and
-`battle` are staged at a real choke of the map, with no AI seat
-([the choke scenarios](game-score-chokes.md)).
+`march` and `battle` are staged at a real choke of the map, with no AI seat
+([the choke scenarios](game-score-chokes.md)). A fifth, `scouts`, is played by hand only.
 Instructions are counted by Callgrind in a short slice of every window
 ([below](#counted-instructions)). The `game-score` job of CI
 writes the game score into the pull request's performance comment ([below](#in-ci)).
@@ -44,7 +43,7 @@ container sees. Any other package works too, down to a synthetic one.
 
 | flag | meaning | default |
 | --- | --- | --- |
-| `--scenario` | `natural`, `late`, `march` or `battle`; one flag, one scenario | every scenario of the map |
+| `--scenario` | `natural`, `late`, `march`, `battle` or `scouts`; one flag, one scenario | every scenario of the map but `scouts` |
 | `--package-directory` | where `<hash>.json` and its pages are | `packages` of the shared home |
 | `--map-hash` | the package to play on | the only package of the directory |
 | `--seats` | seats, all played by the Rust AI (a staged scenario has the seats of its armies) | 100 |
@@ -73,6 +72,7 @@ The whole run is always reported too, as the window `whole`.
 | `late` | the owner's late game on every village (`late_game.rs`) at 100 percent: about 9,600 units; 100 seats | 1,200 (2 minutes) | `late` 600 to 1,200 | the first minute is the warm-up: 3,800 villagers walk to work at once and the AI brains take their first decisions. The Steward and the General start working and the armies meet in the second minute |
 | `march` | 800 Militia on one bank of a real choke (a river ford), one formation move to the other | 2,400 (4 minutes) | `crossing` | the ability to cross a choke, with nothing else going on ([chokes](game-score-chokes.md)) |
 | `battle` | two armies of 400 (melee and ranged) sent across the same choke from opposite banks, attack-moving | 4,500 (7.5 minutes) | `fight` | a fight that always happens, in the narrows |
+| `scouts` | `late` with 400 scouts more, four a seat, that explore on their own; played only when named, by hand | 1,200 (2 minutes) | `start` 0 to 600, `riding` 600 to 1,200 | a change of how scouts choose where to ride: the rows `scout_regions`, `scout_rides`, `scout_failures` and `scout_escapes` show next to nothing in the other scenarios |
 
 `late` runs at the full recipe: it starts in 7 s, so the scenario takes under a
 minute at one worker (see the measured times below). Nothing is scaled and no

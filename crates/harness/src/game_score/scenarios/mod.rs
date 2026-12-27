@@ -17,6 +17,9 @@ pub(super) enum Start {
     /// The owner's late game seeded around every village (`late_game.rs`),
     /// at this scale in percent.
     LateGame { percent: u32 },
+    /// The late game of `LateGame`, and this many scouts more in every seat, all on automatic
+    /// exploration.
+    Scouts { percent: u32, per_seat: u32 },
     /// No village and no AI seat: armies placed and ordered by hand at a real choke of the map
     /// (`staging`), played with the clock and nothing else.
     Staged(&'static Staging),
@@ -102,6 +105,35 @@ pub(super) const LATE: Scenario = Scenario {
     note: "",
 };
 
+/// The late game with 400 scouts more, four a seat, that explore on their own among its 9,600
+/// units: what choosing where to ride costs, and whether they ride. The first minute, when all
+/// of them start at once, is a window too. Played by hand only.
+pub(super) const SCOUTS: Scenario = Scenario {
+    id: "scouts",
+    what: "the late-game recipe with 400 scouts more that explore on their own",
+    start: Start::Scouts {
+        percent: 100,
+        per_seat: 4,
+    },
+    ticks: 1_200,
+    spans: &[
+        Span {
+            id: "start",
+            from: 0,
+            to: 600,
+        },
+        Span {
+            id: "riding",
+            from: 600,
+            to: 1_200,
+        },
+    ],
+    hash_every: 10,
+    sample_every: 50,
+    fixed_workers: None,
+    note: "",
+};
+
 /// An army of Militia crosses the real choke of `anatolia::CHOKE`, ordered to the far side as one
 /// formation: the ability to cross a choke, with nothing else going on. The window is the whole
 /// run: the army has crossed and arrived long before its end (about 1,100 ticks, measured).
@@ -181,7 +213,7 @@ pub(super) const STAGE_LATE: Scenario = from_stage(
 );
 
 /// Every scenario, in the order of the report.
-pub(super) const ALL: [&Scenario; 7] = [
+pub(super) const ALL: [&Scenario; 8] = [
     &NATURAL,
     &LATE,
     &MARCH,
@@ -189,6 +221,7 @@ pub(super) const ALL: [&Scenario; 7] = [
     &STAGE_EARLY,
     &STAGE_MIDDLE,
     &STAGE_LATE,
+    &SCOUTS,
 ];
 
 pub(super) fn find(id: &str) -> Result<&'static Scenario, String> {
@@ -202,17 +235,22 @@ pub(super) fn find(id: &str) -> Result<&'static Scenario, String> {
 }
 
 /// The scenarios `make game-score` plays when none is named, on the map `map_hash`: every one that
-/// is a scenario of that map (the staged ones are scenarios of one map each). The stage scenarios
-/// are played only by name: they need the nightly game's lists.
+/// is a scenario of that map (the staged ones are scenarios of one map each) and not `by_name`.
 pub(super) fn pull_request_set(map_hash: &str) -> Vec<&'static Scenario> {
     ALL.iter()
         .copied()
-        .filter(|scenario| !matches!(scenario.start, Start::Stage(_)))
+        .filter(|scenario| !scenario.by_name())
         .filter(|scenario| scenario.applies_to(map_hash).is_ok())
         .collect()
 }
 
 impl Scenario {
+    /// Whether it is played only when named: the stages need the nightly game's lists, and the
+    /// scouts are for a change of the scouts.
+    pub fn by_name(&self) -> bool {
+        matches!(self.start, Start::Stage(_) | Start::Scouts { .. })
+    }
+
     /// The windows of a run of `ticks` ticks: those of the scenario that fit,
     /// then the whole run (`whole`).
     pub fn spans_for(&self, ticks: u64) -> Vec<Span> {
@@ -248,7 +286,9 @@ impl Scenario {
     pub fn late_percent(&self, over: Option<u32>) -> Option<u32> {
         match self.start {
             Start::Fresh | Start::Staged(_) | Start::Stage(_) => None,
-            Start::LateGame { percent } => Some(over.unwrap_or(percent)),
+            Start::LateGame { percent } | Start::Scouts { percent, .. } => {
+                Some(over.unwrap_or(percent))
+            }
         }
     }
 
@@ -257,7 +297,7 @@ impl Scenario {
     pub fn map(&self) -> Option<&'static str> {
         match self.start {
             Start::Staged(staging) => Some(staging.map),
-            Start::Fresh | Start::LateGame { .. } | Start::Stage(_) => None,
+            _ => None,
         }
     }
 
@@ -280,7 +320,7 @@ impl Scenario {
     pub fn seats(&self, requested: usize) -> usize {
         match self.start {
             Start::Staged(staging) => staging.seats(),
-            Start::Fresh | Start::LateGame { .. } | Start::Stage(_) => requested,
+            _ => requested,
         }
     }
 

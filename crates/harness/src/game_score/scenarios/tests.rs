@@ -1,5 +1,5 @@
 use super::{
-    ALL, BATTLE, LATE, MARCH, NATURAL, STAGE_EARLY, STAGE_LATE, STAGE_MIDDLE, Start, find,
+    ALL, BATTLE, LATE, MARCH, NATURAL, SCOUTS, STAGE_EARLY, STAGE_LATE, STAGE_MIDDLE, Start, find,
     pull_request_set,
 };
 use std::collections::BTreeSet;
@@ -163,6 +163,20 @@ fn a_flag_scales_the_late_recipe_and_never_a_fresh_start() {
         panic!("late is a late game");
     };
     assert_eq!(LATE.late_percent(None), Some(percent));
+}
+
+#[test]
+fn hundreds_of_scouts_explore_among_the_late_game_only_when_named() {
+    let Start::Scouts { percent, per_seat } = SCOUTS.start else {
+        panic!("scouts sends scouts");
+    };
+    assert!(per_seat * 100 >= 200, "hundreds of scouts in 100 seats");
+    assert_eq!(SCOUTS.late_percent(None), LATE.late_percent(None));
+    assert_eq!(SCOUTS.late_percent(None), Some(percent));
+    assert_eq!((SCOUTS.seats(100), SCOUTS.map()), (100, None));
+    assert_eq!(find("scouts").expect("scouts").id, "scouts");
+    let set = pull_request_set(super::anatolia::MAP);
+    assert!(set.iter().all(|kept| kept.id != "scouts"));
 }
 
 #[test]

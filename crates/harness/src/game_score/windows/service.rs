@@ -14,7 +14,10 @@ mod fights;
 mod group_activity;
 use group_activity::{issuer_between, routes_between};
 mod quantiles;
-pub(in crate::game_score) use self::{battle::Battle, fights::Fights, quantiles::Quantiles};
+mod scouts;
+pub(in crate::game_score) use self::{
+    battle::Battle, fights::Fights, quantiles::Quantiles, scouts::Scouts,
+};
 
 /// Everything a run recorded, to read windows from.
 #[derive(Clone, Copy)]
@@ -234,6 +237,8 @@ pub(in crate::game_score) struct Service {
     #[serde(default)]
     pub ai_commands: BTreeMap<String, u64>,
     pub management: Management,
+    #[serde(default)]
+    pub scouts: Scouts,
     pub fights: Fights,
     pub diplomacy_messages: u64,
     pub diplomacy_flares: u64,
@@ -451,6 +456,7 @@ pub(in crate::game_score) fn service(
             failed_route_samples: last.failed_route_samples.clone(),
         },
         counters: group_activity::counters_between(first, last),
+        scouts: Scouts::of(rows),
         terrain_compositions: grew(first.terrain_compositions, last.terrain_compositions),
         management: Management {
             steward,
