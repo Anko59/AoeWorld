@@ -3,6 +3,7 @@ use aoe_sdk::{DealAction, DealOutcome, DealTerms, DiplomacyMessage, DiplomacyNot
 
 async fn update(
     client: &Client,
+    step: &str,
     test: impl Fn(&aoe_sdk::DiplomacyView) -> bool,
 ) -> aoe_sdk::DiplomacyView {
     tokio::time::timeout(std::time::Duration::from_secs(12), async {
@@ -16,7 +17,7 @@ async fn update(
         }
     })
     .await
-    .expect("private diplomacy update")
+    .expect(step)
 }
 
 #[tokio::test]
@@ -26,7 +27,9 @@ async fn the_two_clients_can_withdraw_and_refuse_each_others_offers() {
         &url,
         SECRET,
         &MatchMap::flat(500, 3),
-        &[SlotKind::Ai, SlotKind::Ai],
+        // The two clients must be the only authors of orders. An Ai slot
+        // here also starts the built-in envoy, which can accept immediately.
+        &[SlotKind::Human, SlotKind::Human],
     )
     .await
     .unwrap();
@@ -51,17 +54,20 @@ async fn the_two_clients_can_withdraw_and_refuse_each_others_offers() {
         ..Default::default()
     };
     a.send(first(DealAction::Offer(terms.clone())));
-    let view = update(&b, |v| !v.offers.is_empty()).await;
+    let view = update(&b, "receive the first offer", |v| !v.offers.is_empty()).await;
     assert_eq!(view.offers[0].terms, terms);
     let offer = view.offers[0].id;
     a.send(first(DealAction::Withdraw { offer }));
-    update(&b, |v| v.offers.is_empty()).await;
+    update(&b, "see the withdrawal", |v| v.offers.is_empty()).await;
     b.send(second(DealAction::Offer(terms)));
-    let next = update(&a, |v| v.offers.iter().any(|o| o.from == PlayerId(1))).await;
+    let next = update(&a, "receive the return offer", |v| {
+        v.offers.iter().any(|o| o.from == PlayerId(1))
+    })
+    .await;
     let id = next.offers[0].id;
     assert_ne!(id, offer);
     a.send(first(DealAction::Refuse { offer: id }));
-    let refused = update(&b, |v| {
+    let refused = update(&b, "see the refusal", |v| {
         v.log.iter().any(|e| {
             matches!(
                 e.message,
