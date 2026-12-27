@@ -148,6 +148,13 @@ fn a_loaded_vassal_leaves_the_soldier_his_owner_took_from_him() {
 fn a_truce_ends_the_guards_fight_without_removing_him_from_duty() {
     let (mut w, vassal, _, guard) = soldier();
     let (ours, theirs) = (PlayerId(0), PlayerId(1));
+    w.insert_building(
+        theirs,
+        BuildingKind::TownCenter,
+        TileRect::from_xywh(195, 190, 4, 4),
+        true,
+    )
+    .unwrap();
     let enemy = w.spawn_kind(theirs, UnitKind::Knight, at(99, 100)).unwrap();
     w.issue_stance(theirs, &[enemy], CombatStance::NoAttack)
         .unwrap();

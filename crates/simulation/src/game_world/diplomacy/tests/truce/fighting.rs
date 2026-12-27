@@ -65,7 +65,6 @@ fn melee_breaks_off_on_acceptance_and_needs_a_fresh_order_to_attack_neutrals() {
 fn peace_disarms_an_arrow_and_a_stone_in_flight_even_after_reloading() {
     for (kind, distance) in [(UnitKind::Archer, 4), (UnitKind::Mangonel, 6)] {
         let mut w = world();
-        w.set_fog_disabled(true);
         let shooter = w.spawn_kind(FIRST, kind, at(100, 100)).unwrap();
         let target = w
             .spawn_kind(SECOND, UnitKind::Knight, at(100 + distance, 100))
@@ -83,6 +82,7 @@ fn peace_disarms_an_arrow_and_a_stone_in_flight_even_after_reloading() {
         let save = w.snapshot([0; 32]).unwrap();
         let mut loaded = GameWorld::new(w.config()).unwrap();
         loaded.restore_snapshot(&save, [0; 32], &|| false).unwrap();
+        assert_eq!(w.canonical_hash(), loaded.canonical_hash());
         check_peace(&mut loaded, &[shooter, target]);
         check_peace(&mut w, &[shooter, target]);
         assert_eq!(w.canonical_hash(), loaded.canonical_hash());
