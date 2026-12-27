@@ -232,7 +232,7 @@ async fn play(
         start_tick = world.tick().0;
         recorder.start(world);
         digests.push(replay_digest(world, hash_every, plan.ticks));
-        print_overlaps(world);
+        print_overlaps(world, 0);
     })
     .await;
     let mut tick_time = Duration::ZERO;
@@ -301,7 +301,9 @@ async fn play(
             (&game, stretches.iter().find(|(_, to)| *to == n))
         {
             print_phases(&game.take_phase_totals(), from, n);
-            game.gameplay().inspect_scale_world(print_overlaps).await;
+            game.gameplay()
+                .inspect_scale_world(|world| print_overlaps(world, n))
+                .await;
         }
         if n % 500 == 0 {
             eprintln!(
@@ -415,13 +417,13 @@ pub(super) fn print_phases(
     }
 }
 
-/// How many units stand inside another one. A stage list keeps no orders: who marched in close
-/// order when it was taken stands idle in the same spot once it is laid.
-pub(super) fn print_overlaps(world: &GameWorld) {
+/// How many units stand inside another one at `tick`, counted as in the phase lines beside it: a
+/// world laid from a list starts its own count at zero. A stage list keeps no orders: who marched
+/// in close order when it was taken stands idle in the same spot once it is laid.
+pub(super) fn print_overlaps(world: &GameWorld, tick: u64) {
     let [(standing, all_standing), (marching, all_marching)] = world.overlapped_units();
     eprintln!(
-        "overlapped at tick {}: {standing} of {all_standing} standing units, {marching} of {all_marching} marching units",
-        world.tick().0
+        "overlapped at tick {tick}: {standing} of {all_standing} standing units, {marching} of {all_marching} marching units"
     );
 }
 
