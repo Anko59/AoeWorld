@@ -100,6 +100,11 @@ fn only_parties_receive_one_offer_per_pair_and_clients_cannot_report_success() {
             ..Default::default()
         })
     };
+    for counts in [[1, 1], [3, 0], [3, 2]] {
+        let mut bad = offered.clone();
+        bad.domain_counts = counts;
+        assert!(encode_server(&view(1, vec![bad])).is_err());
+    }
     let good = view(1, vec![offered.clone()]);
     assert_eq!(decode_server(&encode_server(&good).unwrap()).unwrap(), good);
     assert!(encode_server(&view(2, vec![offered.clone()])).is_err());

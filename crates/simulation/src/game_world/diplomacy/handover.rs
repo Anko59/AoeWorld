@@ -35,6 +35,15 @@ fn centre(rect: TileRect) -> WorldPosition {
     )
 }
 
+/// A read-only decision about one side of an exchange. No walking query
+/// or other fallible operation remains once both plans are ready.
+pub(super) struct Handover {
+    from: PlayerId,
+    to: PlayerId,
+    buildings: Vec<EntityId>,
+    units: Vec<EntityId>,
+}
+
 impl GameWorld {
     /// Hands the domain seated at `seat` from whoever owns it to `to`.
     /// Stockpiles and soldiers stay. A peaceful handover keeps the manager.
@@ -50,11 +59,22 @@ impl GameWorld {
             .filter(|b| b.kind.is_domain_seat() && b.is_complete())
             .map(|b| b.player)
             .ok_or(HandoverError::NotASeat)?;
+        let plan = self.plan_handover(from, to, &[seat])?;
+        Ok(self.commit_handover(plan, changed))
+    }
+
+    /// The caller has checked that the sorted seats belong to this realm.
+    pub(super) fn plan_handover(
+        &self,
+        from: PlayerId,
+        to: PlayerId,
+        selected: &[EntityId],
+    ) -> Result<Handover, HandoverError> {
         if from == to || !self.economy.players.contains_key(&to) || self.defeated(to) {
             return Err(HandoverError::NoReceiver);
         }
         let capital = self.king(from).and_then(|(_, site)| site);
-        if capital == Some(seat) {
+        if capital.is_some_and(|id| selected.binary_search(&id).is_ok()) {
             return Err(HandoverError::Capital);
         }
 
@@ -81,11 +101,35 @@ impl GameWorld {
         let owners = self
             .domain_owners(from, &seats, targets)
             .ok_or(HandoverError::GroundUnavailable)?;
-        let inside = |(id, tile)| (owners.get(&tile) == Some(&seat)).then_some(id);
+        let inside = |(id, tile)| {
+            owners
+                .get(&tile)
+                .is_some_and(|owner| selected.binary_search(owner).is_ok())
+                .then_some(id)
+        };
         let mut buildings: Vec<_> = sites.into_iter().filter_map(inside).collect();
-        buildings.push(seat);
+        buildings.extend_from_slice(selected);
         buildings.sort_unstable();
         let units: Vec<_> = workers.into_iter().filter_map(inside).collect();
+        Ok(Handover {
+            from,
+            to,
+            buildings,
+            units,
+        })
+    }
+
+    pub(super) fn commit_handover(
+        &mut self,
+        plan: Handover,
+        changed: &mut Vec<EntityId>,
+    ) -> DomainHandover {
+        let Handover {
+            from,
+            to,
+            buildings,
+            units,
+        } = plan;
         for &id in &buildings {
             self.evacuate_domain_guard(id, changed);
         }
@@ -110,9 +154,9 @@ impl GameWorld {
         }
         self.refresh_population_cap(from);
         self.refresh_population_cap(to);
-        Ok(DomainHandover {
+        DomainHandover {
             buildings: buildings.len() as u32,
             people,
-        })
+        }
     }
 }

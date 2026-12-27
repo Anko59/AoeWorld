@@ -22,8 +22,8 @@ mod clamp;
 mod combat;
 mod diplomacy;
 pub use diplomacy::{
-    DEAL_SECONDS, DealAction, DealClauses, DealOutcome, DealSeat, DealTerms, MAX_TRUCE_SECONDS,
-    OpenDeal,
+    DEAL_SECONDS, DealAction, DealClauses, DealOutcome, DealSeat, DealTerms, MAX_LISTED_SEATS,
+    MAX_TRUCE_SECONDS, OpenDeal,
 };
 mod match_chat;
 pub use match_chat::{

@@ -81,7 +81,7 @@ impl GameWorld {
         if !snapshot.diplomacy_history.valid(&players)
             || !snapshot.chat.valid(&players)
             || !snapshot.conquests.valid(&players)
-            || !snapshot.peace.valid(&players)
+            || !snapshot.peace.valid(&players, snapshot.tick)
             || !snapshot.conquests.valid_crowns(&snapshot)
             || !snapshot.flares.valid(
                 &players,
@@ -130,6 +130,7 @@ impl GameWorld {
         self.diplomacy.history = take(&mut snapshot.diplomacy_history);
         self.diplomacy.chat = take(&mut snapshot.chat);
         self.diplomacy.peace = take(&mut snapshot.peace);
+        self.diplomacy.rebuild_deadlines();
         // The spawn guard must see an empty throne when placing a saved
         // travelling King. Stewards already need their realm's AI flag.
         self.diplomacy

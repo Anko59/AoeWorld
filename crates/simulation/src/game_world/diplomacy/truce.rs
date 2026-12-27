@@ -28,6 +28,10 @@ pub enum DiplomacyEventKind {
     },
     Alliance,
     War,
+    /// An exchange was signed. Only the participants see its terms.
+    Deal {
+        offer: u32,
+    },
     /// A domain changed hands; its seat stood at this tile.
     Land {
         x: i32,
@@ -38,7 +42,8 @@ pub enum DiplomacyEventKind {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Peace {
     /// The tick each pair's truce ends at.
-    truces: BTreeMap<(PlayerId, PlayerId), u64>,
+    pub(super) truces: BTreeMap<(PlayerId, PlayerId), u64>,
+    pub(super) deals: super::deals::Deals,
     events: Vec<DiplomacyEvent>,
 }
 
@@ -53,19 +58,22 @@ impl Peace {
     }
 
     pub(crate) fn retime(&mut self, at: impl Fn(u64) -> u64) {
+        self.deals.retime(&at);
         for end in self.truces.values_mut() {
             *end = at(*end);
         }
     }
 
-    pub(crate) fn valid(&self, players: &BTreeSet<PlayerId>) -> bool {
+    pub(crate) fn valid(&self, players: &BTreeSet<PlayerId>, now: u64) -> bool {
         let known =
             |a: PlayerId, b: PlayerId| a != b && players.contains(&a) && players.contains(&b);
-        self.truces.keys().all(|&(a, b)| a < b && known(a, b))
+        self.deals.valid(players, now)
+            && self.truces.keys().all(|&(a, b)| a < b && known(a, b))
             && self.events.iter().all(|e| known(e.from, e.to))
     }
 
     pub(crate) fn hash(&self, hash: &mut blake3::Hasher) {
+        self.deals.hash(hash);
         if !self.truces.is_empty() {
             hash.update(b"truces\0");
             hash.update(&(self.truces.len() as u64).to_le_bytes());
@@ -87,16 +95,23 @@ impl GameWorld {
         ticks: u64,
     ) -> Result<(), EconomyError> {
         self.validate_diplomacy_pair(a, b)?;
+        self.start_truce(a, b, ticks);
+        Ok(())
+    }
+
+    pub(super) fn start_truce(&mut self, a: PlayerId, b: PlayerId, ticks: u64) {
         let end = self.tick.0.saturating_add(ticks);
         if ticks == 0 || self.truce_until(a, b).is_some_and(|old| old >= end) {
-            return Ok(());
+            return;
         }
         let pair = seat_pair(a, b);
-        self.diplomacy.peace.truces.insert(pair, end);
+        if let Some(old) = self.diplomacy.peace.truces.insert(pair, end) {
+            self.diplomacy.truce_dates.cancel(pair, old);
+        }
+        self.diplomacy.truce_dates.start(pair, end);
         self.diplomacy.last_hostile_ticks.remove(&pair);
         let until = self.reference_tick(end);
         self.record_diplomacy_event(a, b, DiplomacyEventKind::Truce { until });
-        Ok(())
     }
 
     /// The tick the truce between `a` and `b` ends at, while one runs.
@@ -138,19 +153,7 @@ impl GameWorld {
 
     /// Ends the truces whose time is up: those who waited look again.
     pub(crate) fn advance_truces(&mut self) {
-        if !self.diplomacy.peace.any() {
-            return;
-        }
-        let now = self.tick.0;
-        let over: Vec<_> = self
-            .diplomacy
-            .peace
-            .truces
-            .iter()
-            .filter(|&(_, &end)| end <= now)
-            .map(|(&pair, _)| pair)
-            .collect();
-        for pair in over {
+        while let Some(pair) = self.diplomacy.truce_dates.pop_due(self.tick.0) {
             self.diplomacy.peace.truces.remove(&pair);
             for player in [pair.0, pair.1] {
                 self.combat.quiet.rouse_player(player);

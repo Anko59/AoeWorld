@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 mod capture;
 mod chat;
 mod crown;
+mod deals;
 mod demo;
 mod flares;
 mod handover;
@@ -35,6 +36,10 @@ pub(crate) struct Diplomacy {
     pub(crate) conquests: Conquests,
     pub(crate) chat: Chat,
     pub(crate) peace: Peace,
+    deal_dates: deals::Deadlines,
+    truce_dates: deals::Deadlines,
+    // Snapshot of the last seat-list query. It never grants access to land.
+    listings: BTreeMap<PlayerId, (u64, PlayerId, Vec<aoe_core::DealSeat>)>,
     pub(crate) domains_captured: u64,
     pub(crate) seats_razed: u64,
     // Live minimap markers and a diagnostic counter for this run.
@@ -173,6 +178,11 @@ impl GameWorld {
         if stance == DiplomaticStance::Enemy && self.truce_until(from, to).is_some() {
             return Err(EconomyError::DiplomacyTruce);
         }
+        self.apply_stance(from, to, stance);
+        Ok(())
+    }
+
+    fn apply_stance(&mut self, from: PlayerId, to: PlayerId, stance: DiplomaticStance) {
         self.diplomacy.offers.remove(&(to, from));
         self.diplomacy.offers.remove(&(from, to));
         let current = self.diplomatic_stance(from, to);
@@ -204,7 +214,6 @@ impl GameWorld {
             self.combat.quiet.rouse_player(from);
             self.wake_parked_formations(Some(from));
         }
-        Ok(())
     }
 
     pub fn alliance_requests(&self, player: PlayerId) -> impl Iterator<Item = PlayerId> + '_ {

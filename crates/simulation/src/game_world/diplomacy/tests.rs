@@ -1,6 +1,7 @@
 mod chat;
 mod conquest;
 mod crown;
+mod deals;
 mod flares;
 mod handover;
 mod truce;
