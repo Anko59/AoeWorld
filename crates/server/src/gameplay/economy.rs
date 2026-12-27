@@ -24,6 +24,21 @@ pub(super) use seen::subscription_buildings;
 pub(super) use seen::{building_in_camera, buildings, first_buildings, overlaps};
 use vassal::{wire_governor, wire_vassal};
 
+/// A camera following the next tick needs only an admission decision.
+/// Count all touched chunks and offscreen units. Overlap, embarked units and
+/// fog can only reduce the total. If in doubt, the caller checks the exact set.
+pub(super) fn view_bound(world: &GameWorld, player: PlayerId, region: TileRect) -> usize {
+    let extra = if world.player_economy(player).is_some() {
+        world.player_units(player).len()
+    } else {
+        1 // The primary unit, wherever it stands.
+    };
+    world
+        .query_candidate_count(region)
+        .saturating_add(extra)
+        .min(world.units().len())
+}
+
 /// Owned economy units remain selectable offscreen; population workloads use spatial queries.
 pub(super) fn query_units(
     world: &GameWorld,
@@ -35,12 +50,19 @@ pub(super) fn query_units(
     let player = sight.player;
     let mut units = world.query(region).0;
     if world.player_economy(player).is_some() {
-        units.extend(
-            world
-                .units()
-                .filter(|unit| unit.player == player)
-                .take(MAX_SUBSCRIBED_UNITS + 1),
-        );
+        let owned = world.player_units(player);
+        let take = MAX_SUBSCRIBED_UNITS + 1;
+        if owned.len() <= take {
+            units.extend(owned);
+        } else {
+            // Only on overflow does storage order affect the selected ids.
+            units.extend(
+                world
+                    .units()
+                    .filter(|unit| unit.player == player)
+                    .take(take),
+            );
+        }
     } else if let Some(primary) = world.unit(primary_id) {
         units.push(primary);
     }

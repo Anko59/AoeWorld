@@ -307,6 +307,20 @@ impl<T> Reports<T> {
 }
 
 impl GameWorld {
+    /// Player's spatial records in id order, including embarked and dying
+    /// units. Counting them does not walk the store or visit other players.
+    pub fn player_units(
+        &self,
+        player: PlayerId,
+    ) -> impl ExactSizeIterator<Item = crate::GameUnit> + '_ {
+        self.units
+            .owned
+            .get(&player)
+            .map(BTreeMap::values)
+            .unwrap_or_default()
+            .map(|&slot| self.units[slot as usize].state)
+    }
+
     /// End-of-tick ids whose state, report or storage membership may differ.
     /// Removed ids remain present so adapters can invalidate retained indexes.
     pub fn unit_changes(&self) -> &[EntityId] {

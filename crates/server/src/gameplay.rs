@@ -483,15 +483,18 @@ impl Session {
         Sight::of(world, self.viewer, self.everything)
     }
 
-    /// The units this client sees in `region`, and how many more it may get.
-    /// `None` when there are too many already.
+    fn room(count: usize) -> Option<usize> {
+        MAX_SUBSCRIBED_UNITS.checked_sub(count)
+    }
+
+    /// The units in `region` and how many more fit, or `None` on overflow.
     fn admitted(
         &self,
         world: &GameWorld,
         region: TileRect,
     ) -> Option<(Vec<aoe_simulation::GameUnit>, usize)> {
         let units = economy::query_units(world, region, self.primary_unit_id, self.sight(world));
-        let remaining = MAX_SUBSCRIBED_UNITS.checked_sub(units.len())?;
+        let remaining = Self::room(units.len())?;
         Some((units, remaining))
     }
 }

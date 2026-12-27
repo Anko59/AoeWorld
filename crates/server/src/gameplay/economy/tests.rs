@@ -42,3 +42,60 @@ fn worker_activity_ignores_stale_moving_and_gathering_tasks_without_orders() {
         UnitTask::Moving
     );
 }
+
+#[test]
+fn a_camera_can_prove_admission_but_never_skips_an_overflow() {
+    let mut world = GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
+    world.set_fog_disabled(true);
+    let owner = PlayerId(0);
+    let primary = world
+        .initialize_village(owner, TileCoord::new(200, 200))
+        .unwrap();
+    let other = PlayerId(1);
+    let scout = world.spawn_unit(other, at(10, 10)).unwrap();
+    for x in 40..110 {
+        world.spawn_unit(other, at(x, 70)).unwrap();
+    }
+    world.advance();
+    let region = TileRect::new(TileCoord::new(0, 0), TileCoord::new(20, 20));
+    assert_eq!(world.query_candidate_count(region), 1);
+    let limit = world.player_units(owner).len() + 1;
+    let visible = query_units(&world, region, primary, owner).len();
+    assert_eq!(view_bound(&world, owner, region), limit);
+    world.spawn_unit(owner, at(230, 230)).unwrap();
+    assert_eq!(view_bound(&world, owner, region), limit + 1);
+    assert_eq!(
+        query_units(&world, region, primary, owner).len(),
+        visible + 1
+    );
+    // The primary unit also stands inside the camera. The bound counts it
+    // twice, so admission at a limit of one must use the exact query.
+    assert!(world.player_economy(other).is_none());
+    assert_eq!(query_units(&world, region, scout, other).len(), 1);
+    assert_eq!(view_bound(&world, other, region), 2);
+    for camera in [
+        region,
+        TileRect::new(TileCoord::new(-1, -2), TileCoord::new(96, 95)),
+    ] {
+        for (player, id) in [(owner, primary), (other, scout)] {
+            let actual = query_units(&world, camera, id, player);
+            let mut expected = world.query(camera).0;
+            expected.extend(world.units().filter(|u| {
+                if player == owner {
+                    u.player == owner
+                } else {
+                    u.id == id
+                }
+            }));
+            expected.sort_unstable_by_key(|u| u.id);
+            expected.dedup_by_key(|u| u.id);
+            expected.retain(|u| world.unit_visible_to(u.player, u.id));
+            assert_eq!(actual, expected);
+            for limit in 0..=world.units().len() {
+                if view_bound(&world, player, camera) <= limit {
+                    assert!(actual.len() <= limit);
+                }
+            }
+        }
+    }
+}
