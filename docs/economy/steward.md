@@ -83,9 +83,9 @@ Towns nobody watches keep no such labels. There a visit asks the land itself, on
 each two pieces of ground, before it orders a building or a field; it used to send
 the order and have it refused at every place it tried. When the population limit asks
 for a house, a villager who can walk to the Town Center builds it, not one shut in.
-Ships are not restricted.
 The same holds for work at a tree or a mine: villagers are not sent where no way leads,
 and a domain's short list of known ones takes only those with a way from the Town Center.
+Ships are not restricted.
 
 **Stalls.** An active Steward samples managed villagers and ships once per
 visit. Movement, route search work, a changed load and work applied to construction
