@@ -4,6 +4,7 @@ use aoe_core::{ChunkCoord, DiplomacyMessage, DiplomacyNotice, EntityId, PlayerId
 use aoe_map::ResourceKind;
 use std::collections::{BTreeMap, BTreeSet};
 
+mod army;
 mod capture;
 mod chat;
 mod crown;

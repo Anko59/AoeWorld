@@ -28,6 +28,7 @@ impl GameWorld {
         from: aoe_core::PlayerId,
         to: aoe_core::PlayerId,
     ) {
+        let mut eyes = Vec::new();
         for (&id, animal) in &mut self.wildlife.animals {
             if animal.state.owner == Some(from) {
                 animal.state.owner = Some(to);
@@ -35,7 +36,11 @@ impl GameWorld {
                 animal.speed_carry = 0;
                 animal.state.moving = false;
                 self.wildlife.engaged.insert(id);
+                eyes.push((id, super::ai::observer(&animal.state)));
             }
+        }
+        for (id, eye) in eyes {
+            self.update_observer(id, eye);
         }
     }
 

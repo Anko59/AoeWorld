@@ -96,7 +96,7 @@ impl<'a> Neighbours<'a> {
 
 const FLEE_TILES: u8 = 2;
 
-fn observer(a: &GameAnimal) -> Option<(PlayerId, TileCoord, u8)> {
+pub(super) fn observer(a: &GameAnimal) -> Option<(PlayerId, TileCoord, u8)> {
     a.owner
         .filter(|_| a.hp > 0)
         .map(|p| (p, a.position.tile_floor(), a.kind.rules().los_tiles))

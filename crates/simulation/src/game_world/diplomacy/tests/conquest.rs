@@ -361,3 +361,73 @@ fn a_captured_castles_vassal_serves_the_winner() {
         "the winner cannot command him"
     );
 }
+
+#[test]
+fn the_kingdom_changes_colours_in_place_and_leaves_the_dead_with_their_owner() {
+    use crate::TileVisibility;
+    let mut game = world();
+    let tile = TileCoord::new(95, 175);
+    let mut formation = Vec::new();
+    for x in 95..123 {
+        formation.push(game.spawn_militia(SECOND, at(x, 175)).unwrap());
+    }
+    let fallen = game.spawn_militia(SECOND, at(130, 176)).unwrap();
+    game.kill_unit(game.lookup[&fallen]);
+    let first = formation[0];
+    let last = *formation.last().unwrap();
+    let slot = game.lookup[&first];
+    let bucket = game.units[slot].bucket;
+    let cell = game.units[slot].wildlife_slot;
+    assert_eq!(game.visibility(FIRST, tile), TileVisibility::Unexplored);
+    assert_eq!(game.visibility(SECOND, tile), TileVisibility::Visible);
+    let mut changes = Vec::new();
+    game.transfer_conquered_assets(SECOND, FIRST, &mut changes);
+    assert_eq!(game.lookup[&first], slot);
+    assert_eq!(game.units[slot].wildlife_slot, cell);
+    assert_eq!(game.lookup.bucket_owner(last), FIRST);
+    assert_eq!(game.lookup.bucket_owner(fallen), SECOND);
+    assert_eq!(
+        game.units.matching(SECOND, |_| true),
+        vec![game.lookup[&fallen]]
+    );
+    assert_eq!(game.units.matching(FIRST, |_| true).len(), formation.len());
+    assert_eq!(game.visibility(FIRST, tile), TileVisibility::Visible);
+    assert_eq!(game.visibility(SECOND, tile), TileVisibility::Explored);
+    assert_eq!(
+        game.chunks.presence.players(bucket).collect::<Vec<_>>(),
+        vec![FIRST]
+    );
+    assert_eq!(changes, formation);
+    assert_eq!(
+        game.unit_census()[&FIRST][UnitKind::Militia as usize] as usize,
+        formation.len()
+    );
+    assert!(game.issue_move(last, at(130, 180)).is_ok());
+    game.advance();
+}
+
+#[test]
+fn the_inherited_army_watches_for_the_winners_enemies() {
+    use aoe_core::DiplomaticStance;
+    let mut game = world();
+    let third = PlayerId(2);
+    game.place_town_center(third, TileCoord::new(100, 30))
+        .unwrap();
+    game.set_diplomatic_stance(SECOND, third, DiplomaticStance::Neutral)
+        .unwrap();
+    let stranger = game.spawn_militia(third, at(110, 150)).unwrap();
+    let near = game.spawn_militia(SECOND, at(111, 150)).unwrap();
+    let distant = game.spawn_militia(SECOND, at(52, 150)).unwrap();
+    assert!(game.combat.quiet.resting(near));
+    assert!(game.combat.quiet.resting(distant));
+    game.transfer_conquered_assets(SECOND, FIRST, &mut Vec::new());
+    assert!(!game.combat.quiet.resting(near));
+    assert!(game.combat.quiet.resting(distant));
+    // Idle acquisition is phased by unit id over one game second.
+    for _ in 0..game.config.ticks(20) {
+        game.advance();
+    }
+    assert_eq!(game.unit(near).unwrap().attack_target, Some(stranger));
+    game.spawn_militia(third, at(53, 150)).unwrap();
+    assert!(!game.combat.quiet.resting(distant));
+}

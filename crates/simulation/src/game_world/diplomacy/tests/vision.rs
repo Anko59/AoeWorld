@@ -120,3 +120,64 @@ fn only_complete_allied_market_positions_are_listed_without_sharing_sight() {
         crate::TileVisibility::Unexplored
     );
 }
+
+#[test]
+fn a_conquered_army_passes_current_sight_once_without_donating_exploration() {
+    use crate::{Age, Tech, UnitKind};
+    for humans in [&[][..], &[FIRST], &[SECOND], &[FIRST, SECOND]] {
+        let mut game = world();
+        game.set_human_seats(humans);
+        let winner = game.economy.players.get_mut(&FIRST).unwrap();
+        winner.age = Age::Feudal;
+        winner.researched |= Tech::FeudalAge.bit();
+        let old = TileCoord::new(73, 158);
+        let gone = game.spawn_militia(SECOND, at(old.x, old.y)).unwrap();
+        game.kill_unit(game.lookup[&gone]);
+        let tile = TileCoord::new(96, 95);
+        let own = game.spawn_militia(FIRST, at(tile.x, tile.y)).unwrap();
+        let mut soldiers = vec![];
+        for _ in 0..300 {
+            soldiers.push(game.spawn_militia(SECOND, at(tile.x, tile.y)).unwrap());
+        }
+        // A Scout gains two tiles in the new realm. Its disc must be
+        // recalculated even when the Militia can pass theirs unchanged.
+        let scout = game
+            .spawn_kind(SECOND, UnitKind::Scout, at(135, 95))
+            .unwrap();
+        let before = game.unit_observer(&game.unit(scout).unwrap()).unwrap().2;
+        let touches = game.vision_storage(FIRST).2;
+        game.transfer_conquered_assets(SECOND, FIRST, &mut Vec::new());
+        let after = game.unit_observer(&game.unit(scout).unwrap()).unwrap().2;
+        assert_eq!(after, before + 2);
+        if humans.len() != 1 {
+            assert!(
+                game.vision_storage(FIRST).2 - touches < 300 * 5,
+                "avoid replaying every disc"
+            );
+        }
+        assert_eq!(game.visibility(FIRST, old), TileVisibility::Unexplored);
+        assert_eq!(game.visibility(SECOND, old), TileVisibility::Explored);
+        assert_eq!(game.visibility(SECOND, tile), TileVisibility::Explored);
+        let visible = |game: &GameWorld| {
+            (80..112)
+                .flat_map(|y| {
+                    (80..155).map(move |x| {
+                        game.visibility(FIRST, TileCoord::new(x, y)) == TileVisibility::Visible
+                    })
+                })
+                .collect::<Vec<_>>()
+        };
+        let observed = visible(&game);
+        for id in soldiers {
+            game.kill_unit(game.lookup[&id]);
+        }
+        assert_eq!(game.visibility(FIRST, tile), TileVisibility::Visible);
+        assert_eq!(visible(&game), observed);
+        game.kill_unit(game.lookup[&own]);
+        assert_eq!(game.visibility(FIRST, tile), TileVisibility::Explored);
+        let remaining = visible(&game);
+        game.set_fog_disabled(true);
+        game.set_fog_disabled(false);
+        assert_eq!(visible(&game), remaining);
+    }
+}

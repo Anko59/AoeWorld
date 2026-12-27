@@ -73,12 +73,13 @@ impl GameWorld {
         to: PlayerId,
         changed: &mut Vec<EntityId>,
     ) {
-        let units: Vec<_> = self
+        let mut units: Vec<_> = self
             .units
             .matching(from, |unit| unit.hp > 0)
             .into_iter()
             .map(|at| self.units[at].state.id)
             .collect();
+        let retained = self.inherit_field_army(from, to, &mut units, changed);
         self.transfer_units(from, to, &units, changed);
 
         self.transfer_conquered_buildings(from, to);
@@ -103,6 +104,10 @@ impl GameWorld {
             self.change_unit_census(to, None, Some(kind), 1);
         }
         self.transfer_conquered_herds(from, to);
+        if retained {
+            let _sight = self.part_span("inherit_sight");
+            self.finish_army_sight(from, to);
+        }
         let Some(loser) = self.economy.players.get_mut(&from) else {
             return;
         };

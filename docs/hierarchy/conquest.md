@@ -84,8 +84,13 @@ if their clocks coincide. A King alone does not start a tower target search.
 `make conquest-bench` runs one synthetic release-mode kill on flat ground
 with fog and 100,000 independently tracked militia. It prints the handover
 and whole tick, including the cost of returning the changed units, in microseconds against the 100,000 µs budget at 10 Hz.
-It checks both armies' sight and every survivor's owner. This workload
-does not qualify a complete game, populated country map or specific hardware.
+It checks both armies' sight and every survivor's owner.
+
+In one run the transfer took 58.365 ms and the entire tick took 77.610 ms.
+Before the owner and watch indexes moved in bulk, the same workload took
+111.155 ms for the transfer and 127.865 ms for the tick. These are single
+measurements on a shared machine with a stationary army. They do not
+qualify a complete game, populated country map or specific hardware.
 
 The scale row `fights.capture_percent` divides captured domains by captured
 domains plus razed completed seats in the measured window. It reports no
