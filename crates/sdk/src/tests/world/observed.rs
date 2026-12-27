@@ -138,6 +138,66 @@ fn repeated_ids_keep_the_last_change_relative_to_the_held_record() {
 }
 
 #[test]
+fn unchanged_casualties_stay_quiet_after_the_death_history_fills() {
+    let mut mirror = Mirror::new(&welcome()).unwrap();
+    let mut socket = World::from_welcome(&welcome()).unwrap();
+    socket.subscription = 1;
+    let players = vec![player(0, Age::Dark)];
+    mirror.observe(Observation {
+        players: players.clone(),
+        ..Default::default()
+    });
+    socket.apply(M::Snapshot {
+        revision: 1,
+        tick: Tick(0),
+        units: vec![],
+        buildings: vec![],
+        players,
+    });
+    // More simultaneous casualties than the bounded set can remember.
+    // Only the socket's first tick lists them all as changed.
+    let mut units: Vec<_> = (1..=9_000)
+        .map(|id| {
+            let mut u = unit(1, FOE, UnitKind::Scout);
+            u.id = EntityId(id);
+            u.hp = 0;
+            u.task = UnitTask::Dying;
+            u.death_tick = Some(Tick(1));
+            u
+        })
+        .collect();
+    for n in 1..=4 {
+        let changed_units = match n {
+            1 => units.clone(),
+            3 => {
+                units[0].facing = 1;
+                vec![units[0]]
+            }
+            _ => vec![],
+        };
+        let events = mirror.observe(Observation {
+            tick: Tick(n),
+            units: units.clone(),
+            ..Default::default()
+        });
+        let reference = socket.apply(M::Tick {
+            revision: 1,
+            tick: Tick(n),
+            changed_units,
+            removals: vec![],
+            changed_players: vec![],
+            changed_buildings: vec![],
+            building_removals: vec![],
+        });
+        assert_eq!(events.len(), reference.len(), "tick {n}");
+        assert_eq!(events, reference);
+        if n == 2 || n == 4 {
+            assert!(events.is_empty());
+        }
+    }
+}
+
+#[test]
 fn a_whole_observation_keeps_the_received_records_in_place() {
     let mut mirror = Mirror::new(&welcome()).unwrap();
     let mut last = None;
