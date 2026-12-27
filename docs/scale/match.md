@@ -226,7 +226,8 @@ starting limit, so only about 16 of the 100 villages had a full kit; that limit 
 Measured 2026-10-22 at revision 99526a24 plus the commit that follows it (far-land start fallback, container stats fix) on the 12-core development machine while other agents ran
 gates and benchmarks (1-minute load average 13 to 15 throughout), so every number
 is pessimistic by an unknown amount. The harness container had 6 CPUs (one heavy
-slot); the bot containers had none capped. Reports: `reports/scale/match/match-*.json`.
+slot); the bot containers had none capped. The raw reports (`reports/scale/match/match-*.json`)
+were deleted; commit `2232e1db2` still holds them.
 
 | Run | What | Tick p50 / p95 (ms) | Missed | Units | Game speed |
 |---|---|---|---|---|---|

@@ -176,6 +176,11 @@ impl GameWorld {
             return;
         };
         let work = planner.work();
+        // A waiter may have had no share yet. Leave its first poll to
+        // recover a blocked start, as an order issued immediately would.
+        if work == 0 && self.blocked_route_start(unit.state.kind, planner.origin()) {
+            return;
+        }
         let (kind, sample) = (unit.state.kind, planner.clone());
         self.route_metrics.stuck += 1;
         self.route_metrics.sample("stuck", kind, &sample);

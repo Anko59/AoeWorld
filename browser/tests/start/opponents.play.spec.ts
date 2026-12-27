@@ -174,8 +174,9 @@ test("with two AI levels, one can be chosen for all 99 players or for each", asy
   const server = await skirmish(page, [
     {
       phase: "placing_villages",
-      levels: ["light", "middle", "heavy"],
+      levels: ["light", "middle", "heavy", "mix"],
       usual_level: "middle",
+      mix: ["Harvest Ledger", "Iron Castle Tide"],
     },
   ]);
   await completedJob(page, hash);
@@ -189,10 +190,12 @@ test("with two AI levels, one can be chosen for all 99 players or for each", asy
     "Light",
     "Middle",
     "Heavy",
+    "Mix of the best",
   ]);
+  await expect(panel).toContainText("Harvest Ledger, Iron Castle Tide");
   await expect(every).toHaveValue("middle");
   await expect(page.locator("#opponent-level-rows select")).toHaveCount(99);
-  await every.selectOption("heavy");
+  await every.selectOption("mix");
   await panel.getByText("Each AI player", { exact: true }).click();
   await page.getByLabel("Level of AI player 99").selectOption("light");
   await expect(every).toHaveValue("mixed");
@@ -203,7 +206,7 @@ test("with two AI levels, one can be chosen for all 99 players or for each", asy
       {
         map_hash: hash,
         opponents: 99,
-        levels: [...Array<string>(98).fill("heavy"), "light"],
+        levels: [...Array<string>(98).fill("mix"), "light"],
       },
     ]);
 });

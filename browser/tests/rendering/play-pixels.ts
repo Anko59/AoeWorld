@@ -7,12 +7,8 @@ export async function bluePixels(canvas: ReturnType<Page["locator"]>) {
 
 // WebGL retains its last frame when the renderer skips an unchanged scene.
 // Read that frame without waiting on the page compositor under GPU pressure.
-export async function retainedBluePixels(canvas: ReturnType<Page["locator"]>) {
-  const png = await canvas.evaluate(
-    (element) =>
-      (element as HTMLCanvasElement).toDataURL("image/png").split(",")[1] ?? "",
-  );
-  return countBlue(Buffer.from(png, "base64"));
+export function retainedBluePixels(dataUrl: string) {
+  return countBlue(Buffer.from(dataUrl.split(",")[1] ?? "", "base64"));
 }
 
 function countBlue(png: Buffer) {

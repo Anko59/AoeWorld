@@ -4,6 +4,7 @@ use crate::gameplay::Access;
 use crate::{HeadlessMatch, HeadlessPlan};
 use aoe_core::PlayerId;
 use aoe_simulation::GameWorld;
+use std::collections::BTreeMap;
 
 /// A catalogue of two invented civilisations whose Scouts differ.
 fn catalogue(folder: &Path) -> PathBuf {
@@ -309,7 +310,10 @@ async fn a_moment_of_a_match_plays_on_without_orders() {
         (world.tick().0, units, buildings)
     };
     let service = game.gameplay();
-    service.save_moment(&folder).await.unwrap();
+    service
+        .save_moment(&folder, service.seat_names())
+        .await
+        .unwrap();
     let saved = {
         let world = service.world.read().await;
         living(&world)
@@ -338,4 +342,46 @@ async fn a_moment_of_a_match_plays_on_without_orders() {
         assert!(step.is_ok_and(|step| step.commands.is_empty()));
     }
     assert!(reader.step(start + 40).unwrap().is_err(), "it ends there");
+}
+
+/// The later hours of the night are laid from a list, which leaves out who has fallen and tells no
+/// name: its moments still show every realm under the name it started with.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_moment_after_a_realm_fell_names_the_others_as_before() {
+    let maps = tempfile::tempdir().unwrap();
+    let games = tempfile::tempdir().unwrap();
+    let folder = games.path().join("moment");
+    let plan = HeadlessPlan {
+        package_directory: maps.path().to_owned(),
+        map_hash: HeadlessMatch::store_square_package(maps.path(), 128, 5).unwrap(),
+        seats: 3,
+        seed: 5,
+        late_game_percent: None,
+        record_orders: false,
+        human: true,
+    };
+    let game = HeadlessMatch::start(&plan).await.unwrap();
+    let list = |world: &aoe_simulation::GameWorld| world.stage_list();
+    let mut list = game.gameplay().inspect_scale_world(list).await;
+    list.units.retain(|unit| unit.player != PlayerId(1));
+    let (later, _) = HeadlessMatch::from_stage(&plan, &list).await.unwrap();
+    let service = later.gameplay();
+    assert_eq!(service.slots.len(), 2);
+
+    let names: BTreeMap<_, _> = (0..3)
+        .map(|id| (PlayerId(id), format!("Realm {id}")))
+        .collect();
+    service.save_moment(&folder, names.clone()).await.unwrap();
+    let hz = service.tick_hz().await;
+    GameplayService::record_moment(&folder, maps.path(), hz, 5)
+        .await
+        .unwrap();
+    let shown = GameplayService::from_recorded_game(&folder, maps.path())
+        .await
+        .unwrap();
+    assert_eq!(shown.seat_names(), names);
+    for slot in service.slots.iter() {
+        let same = shown.slots.iter().find(|seat| seat.player == slot.player);
+        assert_eq!(same.unwrap().primary_unit_id, slot.primary_unit_id);
+    }
 }

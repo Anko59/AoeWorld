@@ -74,6 +74,12 @@ fn tests_benchmarks_examples_and_notes_of_a_game_crate_do_not_run_it() {
     ] {
         assert!(!runs(&[path]).0, "{path}");
     }
+    let test = "crates/simulation/tests/replay.rs";
+    let source = "crates/simulation/src/lib.rs";
+    for paths in [[test, source], [source, test]] {
+        let (mixed, reason) = runs(&paths);
+        assert!(mixed && reason.contains(source), "{reason}");
+    }
     let (mixed, reason) = runs(&["crates/simulation/tests/replay.rs", "crates/ai/src/lib.rs"]);
     assert!(mixed, "one path that counts is enough: {reason}");
 }

@@ -22,7 +22,7 @@ pub(crate) fn interrupted(listing: &str, now: Duration) -> Vec<(String, u64)> {
         .collect()
 }
 
-fn docker(arguments: &[&str]) -> Result<String, Box<dyn Error>> {
+pub(crate) fn docker(arguments: &[&str]) -> Result<String, Box<dyn Error>> {
     let mut command = Command::new("docker");
     command.args(arguments);
     let captured = process::capture_command(command, DOCKER_DEADLINE, &Cancellation::default());

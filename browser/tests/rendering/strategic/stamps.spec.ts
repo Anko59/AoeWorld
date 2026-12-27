@@ -158,7 +158,23 @@ test("a long pan paints only what comes in, and shows what a fresh painting woul
     let wrong = 0;
     let most = 0;
     let steps = 0;
+    // A browser without the graphics card is slow to draw a canvas onto itself.
+    let selfDraws = 0;
+    const drawImage = Reflect.get(
+      CanvasRenderingContext2D.prototype,
+      "drawImage",
+    );
+    CanvasRenderingContext2D.prototype.drawImage = function (
+      ...args: unknown[]
+    ) {
+      if (args[0] === this.canvas) selfDraws++;
+      Reflect.apply(drawImage, this, args);
+    };
+    // Another layer moves the other way and is let go once.
+    const other = createPicture(margin);
     for (const [at, [x, y]] of path.entries()) {
+      if (at === 30) other.clear();
+      other.draw(context, new DOMMatrix([4, 0, 0, 4, -x, -y]), 1, paint);
       if (at === 20) {
         shade = 255;
         picture.spoil([[0, 0, 10, 10]]);
@@ -173,9 +189,11 @@ test("a long pan paints only what comes in, and shows what a fresh painting woul
       const fresh = pixels(createPicture(margin), x, y);
       for (let i = 0; i < kept.length; i++) if (kept[i] !== fresh[i]) wrong++;
     }
-    return { wrong, share: most / (width * height), steps, of: path.length };
+    const share = most / (width * height);
+    return { wrong, share, steps, of: path.length, selfDraws };
   });
   expect(seen.wrong).toBe(0);
+  expect(seen.selfDraws).toBe(0);
   expect(seen.share, "no step paints a whole screen").toBeLessThan(0.7);
   expect(seen.steps).toBeGreaterThan(5);
   expect(seen.steps, "most steps paint nothing").toBeLessThan(seen.of * 0.7);

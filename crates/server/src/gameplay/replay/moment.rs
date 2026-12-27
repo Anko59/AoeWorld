@@ -4,6 +4,8 @@
 use super::Result;
 use super::game::{GameHeader, GameRecorder, Marks};
 use crate::GameplayService;
+use aoe_core::PlayerId;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// The one save in `folder`.
@@ -16,10 +18,15 @@ fn save_in(folder: &Path) -> Result<PathBuf> {
 }
 
 impl GameplayService {
-    /// Saves this match as it stands into the new `folder`.
-    pub async fn save_moment(&self, folder: &Path) -> Result<()> {
+    /// Saves this match as it stands into the new `folder`, with the `names` its realms started with:
+    /// a match laid from a list has forgotten them.
+    pub async fn save_moment(
+        &self,
+        folder: &Path,
+        names: BTreeMap<PlayerId, String>,
+    ) -> Result<()> {
         std::fs::create_dir_all(folder)?;
-        self.save_game(folder.to_owned(), "moment".to_owned())
+        self.save_game_of(folder.to_owned(), "moment".to_owned(), names)
             .await?;
         Ok(())
     }

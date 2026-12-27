@@ -52,6 +52,43 @@ fn decide_small(items: &[&str]) -> (E2eTier, u32, Vec<String>, String) {
 }
 
 #[test]
+fn the_nightly_film_is_checked_by_node_and_is_no_input_to_playwright() {
+    use super::super::decide::BrowserScope;
+    let film = "browser/night/game/shoot.mjs";
+    let server = "crates/server/src/lib.rs";
+    let decision = pull_request(&[film]);
+    assert!(decision.jobs["browser"] && !decision.jobs["e2e"]);
+    assert_eq!(decision.scopes.browser, BrowserScope::Check);
+    assert_eq!(e2e(&[film, server]), e2e(&[server]));
+    let mixed = pull_request(&[film, "crates/client/src/lib.rs"]);
+    assert!(mixed.jobs["e2e"]);
+    assert_eq!(mixed.scopes.browser, BrowserScope::Full);
+
+    // Revisit this rule if any browser test starts using night/ scripts.
+    let imports = Command::new("git")
+        .current_dir(root())
+        .args([
+            "grep",
+            "-nE",
+            "(^|[^[:alnum:]_])night/",
+            "--",
+            "browser/tests",
+            "browser/*.ts",
+            "web",
+            "crates/client",
+            "crates/rendering",
+        ])
+        .output()
+        .expect("git grep");
+    assert_eq!(
+        imports.status.code(),
+        Some(1),
+        "{}",
+        String::from_utf8_lossy(&imports.stdout)
+    );
+}
+
+#[test]
 fn every_spec_file_on_disk_has_exactly_one_tier_and_every_listed_path_exists() {
     let problems = crate::gates::pins::e2e_tiers(&root()).expect("pin");
     assert!(
@@ -122,12 +159,14 @@ fn the_pull_request_tier_fits_the_smallest_split() {
         .iter()
         .map(|spec| tiers.seconds[spec])
         .sum();
-    let room = u64::from(tiers.shards.min) * tiers.shards.target_seconds;
+    let room = 2 * tiers.shards.target_seconds;
+    assert_eq!(room, 1200);
+    let mut expected = tiers.pull_request.clone();
+    expected.sort();
+    assert_eq!(e2e(&["crates/server/src/lib.rs"]).2, expected);
     assert!(
         seconds <= room,
-        "the tier holds {seconds} s of Playwright, more than {} shards of {} s: move specs to post_merge",
-        tiers.shards.min,
-        tiers.shards.target_seconds
+        "the tier holds {seconds} s of Playwright, more than {room} s of test weights"
     );
 }
 
@@ -246,17 +285,16 @@ fn the_summary_and_the_reason_name_the_tier_and_where_the_rest_runs() {
 #[test]
 fn the_scope_travels_in_the_manifest_as_json_the_workflow_and_the_harness_read() {
     let scope = pull_request(&["crates/simulation/src/lib.rs"]).scopes.e2e;
-    let json = serde_json::to_value(&scope).unwrap();
-    assert_eq!(json["tier"], "pull-request");
-    assert_eq!(json["count"], 2);
-    assert_eq!(json["shards"], serde_json::json!([1, 2]));
-    assert!(
-        json["specs"]
-            .as_array()
-            .is_some_and(|specs| !specs.is_empty())
-    );
-    let back: E2eScope = serde_json::from_value(json).unwrap();
-    assert_eq!(back, scope);
+    let (split, _) = small().decide(&paths(&["crates/simulation/src/lib.rs"]), false);
+    for (scope, shards) in [(scope, vec![1]), (split, vec![1, 2])] {
+        let json = serde_json::to_value(&scope).unwrap();
+        assert_eq!(json["tier"], "pull-request");
+        assert_eq!(json["count"], shards.len());
+        assert_eq!(json["shards"], serde_json::json!(shards));
+        assert!(json["specs"].as_array().is_some_and(|s| !s.is_empty()));
+        let back: E2eScope = serde_json::from_value(json).unwrap();
+        assert_eq!(back, scope);
+    }
 }
 
 #[test]

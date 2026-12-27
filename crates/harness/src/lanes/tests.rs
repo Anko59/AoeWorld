@@ -201,10 +201,13 @@ fn game_code_is_under_the_game_folders_outside_harness_paths_and_manifests() {
         "crates/simulation/src/game_movement.rs",
         "crates/client/src/lib.rs",
         "web/src/main.ts",
+        "browser/nightly/game.js",
+        "browser/tests/play.spec.ts",
     ] {
         assert!(rules.product(path), "{path}");
     }
     for path in [
+        "browser/night/game/shoot.mjs",
         "crates/harness/src/lanes/mod.rs",
         "gates/benchmark/rows.json",
         "docs/planning.md",
