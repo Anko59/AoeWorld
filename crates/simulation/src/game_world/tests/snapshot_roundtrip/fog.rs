@@ -118,3 +118,50 @@ fn saved_fog_keeps_what_each_player_last_knew_of_resources() {
     );
     assert!(restored.known_resource_amounts(PlayerId(1)).is_empty());
 }
+
+/// The part of a game's hash that says what each player sees and remembers.
+fn sight(world: &GameWorld) -> blake3::Hash {
+    let mut hash = blake3::Hasher::new();
+    world.vision.update_hash(&mut hash);
+    hash.finalize()
+}
+
+#[test]
+fn a_game_without_fog_and_its_save_remember_the_same_buildings() {
+    let mut saved = world();
+    let owner = PlayerId(0);
+    let mut house = |player, x| {
+        let ground = TileRect::from_xywh(x, 64, 2, 2);
+        saved
+            .insert_building(player, BuildingKind::House, ground, true)
+            .unwrap()
+    };
+    let own = house(owner, 64);
+    let enemy = house(PlayerId(1), 68);
+    let observer = WorldPosition::from_tile_center(TileCoord::new(67, 67)).unwrap();
+    saved.spawn_unit(owner, observer).unwrap();
+    saved.advance();
+    assert!(saved.remembered_building(owner, enemy).is_some());
+    let hp = saved.remembered_building(owner, own).unwrap().hp;
+    saved.set_fog_disabled(true);
+    // Without fog no memory is refreshed, not even of the owner's own house.
+    saved.building_mut(own).unwrap().hp -= 100;
+    saved.advance();
+    assert_eq!(saved.remembered_building(owner, own).unwrap().hp, hp);
+
+    let (mut restored, _) = roundtrip(&saved, world());
+    assert!(restored.fog_disabled());
+    assert_eq!(sight(&restored), sight(&saved), "as loaded");
+    for world in [&mut saved, &mut restored] {
+        world.remove_building(enemy);
+        world.advance();
+    }
+    assert_eq!(sight(&restored), sight(&saved), "after a building fell");
+    for world in [&mut saved, &mut restored] {
+        world.set_fog_disabled(false);
+        world.advance();
+        assert!(world.remembered_building(owner, enemy).is_none());
+        assert_eq!(world.remembered_building(owner, own).unwrap().hp, hp - 100);
+    }
+    assert_eq!(sight(&restored), sight(&saved), "once the fog is back");
+}
