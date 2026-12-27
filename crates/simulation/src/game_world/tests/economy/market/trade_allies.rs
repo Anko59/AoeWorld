@@ -2,14 +2,14 @@
 //! its owner alone is paid.
 use super::super::buildings::{set_stock, stock};
 use super::super::*;
-use super::trade::{feudal_world_with_markets, gold, train_cart};
+use super::trade::{feudal_world_with_market, feudal_world_with_markets, gold, train_cart};
 use crate::DiplomaticStance;
 
 const ALLY: PlayerId = PlayerId(1);
 
 /// A world with an own market `a` and an allied one `b`, `far` tiles apart.
 fn allied_world(far: i32, allied: bool) -> (GameWorld, EntityId, EntityId) {
-    let (mut world, a, _) = feudal_world_with_markets(40);
+    let (mut world, a) = feudal_world_with_market();
     let rect = TileRect::from_xywh(90 + far, 120, 4, 4);
     let b = world
         .insert_building(ALLY, BuildingKind::Market, rect, true)
@@ -80,7 +80,7 @@ fn only_allied_markets_are_accepted() {
         .set_diplomatic_stance(PlayerId(0), ALLY, DiplomaticStance::Ally)
         .unwrap();
     world.issue_trade(PlayerId(0), cart, b).unwrap();
-    // Breaking the alliance sends the cart back to run between its own markets.
+    // Breaking the alliance sends the cart home, to wait for another friend.
     world
         .set_diplomatic_stance(PlayerId(0), ALLY, DiplomaticStance::Enemy)
         .unwrap();
@@ -88,8 +88,7 @@ fn only_allied_markets_are_accepted() {
         world.advance();
     }
     let run = world.economy.trade[&cart];
-    assert_ne!(run.to, Some(b));
-    assert_ne!(run.from, b);
+    assert_eq!((run.from, run.to), (a, None));
 }
 
 #[test]

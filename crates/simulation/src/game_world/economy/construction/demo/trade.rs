@@ -1,8 +1,23 @@
 //! Local accelerated coast for the Trade Cart, Trade Cog and Wonder: Imperial
-//! Age, two far-apart Markets and two Docks, builders and a full treasury.
+//! Age, a Market and a Dock, a friend's of each far away, builders and a full
+//! treasury.
 use super::kingdom::{clear_kingdom_plot, coastal_world, kingdom_building, kingdom_position};
-use crate::{BuildingKind, EconomyError, GameWorld, Stockpile, Tech, UnitKind};
+use crate::{BuildingKind, DiplomaticStance, EconomyError, GameWorld, Stockpile, Tech, UnitKind};
 use aoe_core::{EntityId, PlayerId, Seed, TileCoord, TileRect};
+
+/// The realm at the far end of the routes.
+const FRIEND: PlayerId = PlayerId(1);
+
+fn friend_building(
+    world: &mut GameWorld,
+    kind: BuildingKind,
+    at: TileCoord,
+) -> Result<EntityId, EconomyError> {
+    world.validate_building_placement(PlayerId(0), kind, at)?;
+    let rules = kind.rules();
+    let rect = TileRect::from_xywh(at.x, at.y, rules.side, rules.depth);
+    world.insert_building(FRIEND, kind, rect, true)
+}
 
 impl GameWorld {
     /// The first free site of `kind` scanning rows down from `from_y`, `xs` along each.
@@ -52,9 +67,8 @@ impl GameWorld {
                 first.y + 60,
             )
             .ok_or(EconomyError::InvalidFootprint)?;
-        for at in [first, second] {
-            kingdom_building(&mut w, BuildingKind::Market, at)?;
-        }
+        kingdom_building(&mut w, BuildingKind::Market, first)?;
+        friend_building(&mut w, BuildingKind::Market, second)?;
         let dock = w
             .trade_site(BuildingKind::Dock, (4, w.config.width_tiles - 4), shore.y)
             .ok_or(EconomyError::InvalidFootprint)?;
@@ -65,8 +79,10 @@ impl GameWorld {
                 dock.y + 40,
             )
             .ok_or(EconomyError::InvalidFootprint)?;
-        for at in [dock, far_dock] {
-            kingdom_building(&mut w, BuildingKind::Dock, at)?;
+        kingdom_building(&mut w, BuildingKind::Dock, dock)?;
+        friend_building(&mut w, BuildingKind::Dock, far_dock)?;
+        for (from, to) in [(PlayerId(0), FRIEND), (FRIEND, PlayerId(0))] {
+            w.set_diplomatic_stance(from, to, DiplomaticStance::Ally)?;
         }
         let mut primary = None;
         for i in 0..6 {
