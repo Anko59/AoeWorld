@@ -1,15 +1,14 @@
 //! Which scouts read the map in a tick. Each begins a search on a tick of its
-//! own, so scouts that all start at once do not all search at once; one whose
-//! ride ended or that was hit does not wait for it. Of
-//! the searches that go on after their first turn a player has one at a time:
-//! when it ends with nothing, that answers the others on the same ground.
+//! own, so scouts that all start at once do not all search at once; one on its
+//! way, or whose ride ended, or that was hit does not wait for it. A search
+//! once begun goes on every tick. When it ends with nothing, that answers the
+//! player's others on the same ground.
 use super::goal::{Found, Search};
 use super::goals::Goals;
 use super::{REGIONS_PER_TURN, REST_TICKS, START_TICKS};
 use crate::{GameWorld, UnitKind};
 use aoe_core::{EntityId, PlayerId, TileCoord};
 use aoe_map::{LandBucket, Rounds};
-use std::collections::BTreeSet;
 
 /// A player and what its units move over: water, or land for their size.
 type Ground = (PlayerId, Option<LandBucket>);
@@ -37,47 +36,29 @@ impl GameWorld {
     pub(super) fn search_scouts(&mut self, changed: &mut Vec<EntityId>) {
         let now = self.tick.0;
         self.economy.scouted_out.retain(|_, land| land.until > now);
-        if self.economy.scout_searches.is_empty() {
+        let searching: Vec<_> = self.economy.scout_searches.iter().copied().collect();
+        if searching.is_empty() {
             return;
         }
+        let asked = searching
+            .iter()
+            .filter_map(|id| Some(self.economy.scouts.get(id)?.asked));
+        let longest = asked.min().map_or(0, |asked| now - asked + 1);
+        let work = &mut self.economy.scout_work;
+        (work.searching, work.longest) = (searching.len() as u64, longest);
         let mut goals = Goals::of(self);
-        let mut busy = BTreeSet::<Ground>::new();
-        for (_, id) in self.waiting_scouts() {
-            if self.scout_has_turn(id, &mut busy) {
+        for id in searching {
+            if self.scout_has_turn(id) {
                 self.search_scout(id, &mut goals, changed);
             }
         }
     }
 
-    /// The scouts that look for a goal, the longest waiting first.
-    fn waiting_scouts(&mut self) -> Vec<(u64, EntityId)> {
-        let now = self.tick.0;
-        let searches = self.economy.scout_searches.iter();
-        let mut waiting: Vec<_> = searches
-            .map(|&id| {
-                (
-                    self.economy.scouts.get(&id).map_or(now, |job| job.asked),
-                    id,
-                )
-            })
-            .collect();
-        waiting.sort_unstable();
-        let work = &mut self.economy.scout_work;
-        work.searching = waiting.len() as u64;
-        work.longest = waiting.first().map_or(0, |&(asked, _)| now - asked + 1);
-        waiting
-    }
-
-    /// `busy` is the ground on which a player's long search had its turn.
-    fn scout_has_turn(&self, id: EntityId, busy: &mut BTreeSet<Ground>) -> bool {
-        let (Some(unit), Some(job)) = (self.unit(id), self.economy.scouts.get(&id)) else {
-            return true;
-        };
-        let Some(search) = &job.search else {
-            return job.at_once || self.scout_turn(id, START_TICKS);
-        };
-        let ground = (unit.player, ground_of(unit.kind));
-        self.scouted_out(ground, unit.kind, search.start()) || busy.insert(ground)
+    /// Only the first turn of a search waits for the scout's own tick.
+    fn scout_has_turn(&self, id: EntityId) -> bool {
+        self.economy.scouts.get(&id).is_none_or(|job| {
+            job.search.is_some() || job.at_once || self.scout_turn(id, START_TICKS)
+        })
     }
 
     /// Whether another scout just found that no dark ground is left from here.

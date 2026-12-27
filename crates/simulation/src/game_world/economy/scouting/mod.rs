@@ -44,7 +44,8 @@ pub(crate) struct AutoScout {
     search: Option<Search>,
     /// When it began to look for a goal.
     asked: u64,
-    /// Its ride just ended or it was hit: it looks at once, not on its own tick.
+    /// It rides, its ride just ended or it was hit: it looks at once, not on
+    /// its own tick.
     at_once: bool,
     goal: Option<TileCoord>,
     /// Which way it rode last.
@@ -252,6 +253,7 @@ impl GameWorld {
         // Standing at it and still beside the dark: there is no seeing in.
         let missed =
             goal.is_some_and(|goal| near(at, goal) > 1 || self.beside_dark(unit.player, goal));
+        let rides = self.units[index].order.is_some() || unit.planning;
         let Some(job) = self.economy.scouts.get_mut(&id) else {
             return;
         };
@@ -293,7 +295,7 @@ impl GameWorld {
                     return;
                 }
             },
-            Due::Search => {}
+            Due::Search => job.at_once |= rides,
         }
         let first = job.rests == 0;
         if self.economy.scout_searches.insert(id) {

@@ -15,8 +15,7 @@ fn scout(w: &mut GameWorld, player: u16, x: i32, y: i32) -> EntityId {
     id
 }
 
-/// Every scout has gone over all its land and nothing is left. One search a
-/// player reads it all; its other scouts wait for that and read little.
+/// Every scout looks over all its land and nothing is left.
 #[test]
 fn the_wait_with_nothing_left_grows_neither_with_the_players_nor_with_their_scouts() {
     const PLAYERS: u16 = 12;
@@ -43,18 +42,37 @@ fn the_wait_with_nothing_left_grows_neither_with_the_players_nor_with_their_scou
             let newcomer = scout(&mut w, PLAYERS, 512, 512);
             next_goal(&mut w, newcomer);
             ticks += own_tick;
-        } else if ticks > own_tick {
-            let most = (u64::from(PLAYERS) + 1) * turn;
-            assert!(work.regions <= most, "{work:?} in tick {ticks}");
         }
         let longest = regions / turn + 2 * own_tick + 2;
         assert!(ticks <= longest, "{work:?} in tick {ticks}");
     }
-    let all = u64::from(PLAYERS) * regions;
-    let read = w.route_metrics.scout_regions;
-    assert!(read < all * 5 / 4, "{read} regions of {all}");
     let waits = |id| w.unit(id).unwrap().task == UnitTask::Moving;
     assert!(scouts.iter().all(|&id| waits(id)), "one look is not enough");
+}
+
+/// The ticks until `count` scouts of one player ride out of a large known land,
+/// and what they read.
+fn ride_out_of_known_land(count: i32) -> (u64, u64) {
+    let mut w = land(1024);
+    reveal(&mut w, PlayerId(0), 0..700, &[]);
+    let scouts: Vec<_> = (0..count)
+        .map(|step| scout(&mut w, 0, 100 + 4 * step, 100))
+        .collect();
+    let mut ticks = 0;
+    while scouts.iter().any(|&id| w.movement_order(id).is_none()) {
+        w.advance();
+        ticks += 1;
+        assert!(ticks < 1_000, "{:?}", w.scout_work());
+    }
+    (ticks, w.route_metrics.scout_regions)
+}
+
+#[test]
+fn ten_scouts_in_a_large_known_land_ride_about_as_soon_as_one() {
+    let (alone, read) = ride_out_of_known_land(1);
+    assert!(read > 8 * u64::from(REGIONS_PER_TURN), "{read} regions");
+    let (ten, _) = ride_out_of_known_land(10);
+    assert!(ten <= 2 * alone, "{ten} ticks, one alone {alone}");
 }
 
 #[test]

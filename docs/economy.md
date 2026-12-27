@@ -280,8 +280,8 @@ arrives, so it does not stop. It reads map regions (connected ground of a 32×32
 reaches them and weighs the way, how much is dark round the goal (a crumb counts as 32 tiles farther), 48 tiles
 of distance to the goals of the player's other scouts, and 12 tiles for turning back. Tiles it cannot see are never
 goals; whether a half-known chunk is connected is read from the map, as every move order does. A scout begins
-to search on its own tick, one in a quarter of a second (at once after a ride or a hit), and reads 32 regions a tick. Of longer searches a
-player has one at a time; when it finds nothing, that answers its other scouts on the same land for 20 seconds. A ride that ended early, or did not get on for ten seconds, is not tried again for a minute. A hit scout neither fights nor stops: it rides on
+to search on its own tick, one in a quarter of a second (at once in or after a ride or a hit), and reads 32 regions a tick.
+When it finds nothing, that answers its other scouts on the same land for 20 seconds. A ride that ended early, or did not get on for ten seconds, is not tried again for a minute. A hit scout neither fights nor stops: it rides on
 another way and keeps 14 tiles off that place for 90 seconds. When only such ground is left it leaves the danger
 and waits, looking again every 20 seconds. With no dark ground in reach it waits 20 seconds too, as a way may have
 opened behind its search; after a second such search it is idle and looks again after 40, then every 80 seconds.
