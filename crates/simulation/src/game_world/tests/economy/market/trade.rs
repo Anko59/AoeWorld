@@ -167,6 +167,11 @@ pub(super) fn earns(world: &mut GameWorld, ticks: u32) -> bool {
 /// A Market nobody can walk to: walls stand all round it.
 fn sealed_market(world: &mut GameWorld, owner: PlayerId, x: i32) -> EntityId {
     let id = market(world, owner, x, 80);
+    seal_market(world, owner, x);
+    id
+}
+
+fn seal_market(world: &mut GameWorld, owner: PlayerId, x: i32) {
     let rect = TileRect::from_xywh(x, 80, 4, 4);
     for tile in crate::game_world::economy::placement::perimeter(rect) {
         let wall = TileRect::from_xywh(tile.x, tile.y, 1, 1);
@@ -174,7 +179,20 @@ fn sealed_market(world: &mut GameWorld, owner: PlayerId, x: i32) -> EntityId {
             .insert_building(owner, BuildingKind::StoneWall, wall, true)
             .unwrap();
     }
-    id
+}
+
+#[test]
+fn a_cart_refused_the_return_leg_waits_empty_and_idle() {
+    let (mut world, a, _) = feudal_world_with_markets(60);
+    let cart = train_cart(&mut world, a);
+    while world.unit(cart).unwrap().position.tile_floor().x < 110 {
+        world.advance();
+    }
+    seal_market(&mut world, PlayerId(0), 90);
+    set_stock(&mut world, 0, 0, 0, 0);
+    assert!(earns(&mut world, 4_000));
+    let unit = world.unit(cart).unwrap();
+    assert_eq!((unit.carried, unit.task), (None, crate::UnitTask::Idle));
 }
 
 #[test]

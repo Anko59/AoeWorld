@@ -425,7 +425,6 @@ impl GameWorld {
             };
             changed.push(id);
         }
-        let mut wait = MOVE_TICKS;
         if let Some(target) = run.to
             && let Some(footprint) = self.economy.buildings.get(&target).map(|b| b.footprint)
             && !super::placement::adjacent(footprint, at)
@@ -440,7 +439,7 @@ impl GameWorld {
                 Err(_) => {
                     run.refused = self.partner_rank(run.from, target);
                     run.to = None;
-                    wait = RETRY_TICKS;
+                    return Some(self.trade_waits(id, run, changed));
                 }
             }
         }
@@ -458,7 +457,7 @@ impl GameWorld {
             changed.push(id);
         }
         self.economy.trade.insert(id, run);
-        Some(wait)
+        Some(MOVE_TICKS)
     }
 }
 
