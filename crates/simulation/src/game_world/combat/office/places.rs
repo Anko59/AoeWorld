@@ -84,6 +84,14 @@ impl GameWorld {
             .then(|| unit.kind.collision_radius())
     }
 
+    /// Whether a hand weapon struck last round: who has an enemy but no
+    /// ground beside him waits in his rank with his weapon ready.
+    pub(super) fn strikes_by_hand(&self, unit: &GameUnit, member: &Member) -> bool {
+        self.combat.attackers.contains_key(&unit.id)
+            && self.hand_radius(unit).is_some()
+            && member.charge < self.strike_period(unit)
+    }
+
     /// The men of one file, the front man among them.
     pub(super) fn men(&self, id: EntityId) -> u64 {
         1 + u64::from(self.ranks.count(id))
@@ -95,9 +103,13 @@ impl GameWorld {
             .iter()
             .map(|b| self.unit(b.id).map_or(0, |u| u.kind.collision_radius()))
             .collect();
-        // His comrades beside him are those of the formation he came in.
+        // His comrades beside him are those of the formation he came in who
+        // have not gone out of it to strike.
         let mut ranks = Cells::default();
-        for (k, body) in field.bodies.iter().enumerate().filter(|b| !b.1.building) {
+        for (k, body) in field.bodies.iter().enumerate() {
+            if body.building || body.strikes {
+                continue;
+            }
             let near = ranks.entry(key(cell(body.entered))).or_default();
             near.push(k as u32);
         }
@@ -140,9 +152,13 @@ impl GameWorld {
 
     /// How much of the way round body `k` its comrades and allies leave free:
     /// of the points beside it that a watched attacker looks at, those where
-    /// one of its own size would stand clear of them.
+    /// one of its own size would stand clear of them. Who strikes has gone out
+    /// to his enemy, and nobody hems him in there.
     fn free_round(&self, field: &Field, ranks: &Cells, radii: &[i32], k: usize) -> i32 {
         let body = &field.bodies[k];
+        if body.strikes {
+            return self.men(body.id) as i32 * ROUND;
+        }
         let radius = radii[k];
         let beside = 2 * radius + 8;
         let points = circle_positions(body.entered, beside);

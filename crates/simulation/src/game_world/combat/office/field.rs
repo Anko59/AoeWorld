@@ -20,6 +20,8 @@ pub(super) struct Body {
     pub(super) at: WorldPosition,
     /// Where he entered the battle.
     pub(super) entered: WorldPosition,
+    /// He strikes by hand: he has left his rank for it.
+    pub(super) strikes: bool,
     pub(super) building: bool,
 }
 
@@ -79,17 +81,18 @@ impl GameWorld {
         let now = self.tick.0;
         for (&id, member) in &entry.members {
             let Some(spot) = self.spot(id) else { continue };
-            let (at, entered) = self.unit(id).map_or_else(
+            let (at, entered, strikes) = self.unit(id).map_or_else(
                 || {
                     let corner = WorldPosition::new(
                         spot.at.x * FIXED_SUBUNITS_PER_TILE,
                         spot.at.y * FIXED_SUBUNITS_PER_TILE,
                     );
-                    (corner, corner)
+                    (corner, corner, false)
                 },
                 |u| {
                     let left = member.from.saturating_sub(now);
-                    (self.come_to(&u, member.way, left), u.position)
+                    let strikes = left == 0 && self.strikes_by_hand(&u, member);
+                    (self.come_to(&u, member.way, left), u.position, strikes)
                 },
             );
             let k = field.bodies.len() as u32;
@@ -98,6 +101,7 @@ impl GameWorld {
                 player: spot.player,
                 at,
                 entered,
+                strikes,
                 building: spot.building,
             });
             field.cells.entry(key(cell(at))).or_default().push(k);
