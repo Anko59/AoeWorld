@@ -80,6 +80,9 @@ test("the admin panel shows the world, its wars, its economy, its realms and the
     "held until 1:41",
   );
   await expect(panel(page, "Memory").locator("path.line")).toHaveCount(2);
+  await expect(
+    panel(page, "Marches in vain").locator("tbody tr").first(),
+  ).toHaveText(/Eastmere\s*4,325\s*12\s*1\.5\s*0\.3\s*0\.5\s*90/);
   const cut = await page
     .locator(".panel, .figure")
     .evaluateAll((all) =>
@@ -182,22 +185,77 @@ test("the wheel comes closer and in the end opens the live map there", async ({
   await expect(page).toHaveURL(/spectate=1#x=51\d&y=51\d/);
 });
 
-test("conquests and pacts are told in words, on the timeline and on the map", async ({
+test("pacts and wars are told in words, on the timeline and on the map", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
   await openPanel(page);
   const story = panel(page, "What happened");
-  await expect(story.locator("li")).toHaveCount(3);
-  await expect(story).toContainText("Ashford killed the king of Eastmere");
-  await expect(story).toContainText(
-    "Cresmoor and Birkhall made a truce until 1:50",
+  await expect(story.locator("li")).toHaveText([
+    /1:50.*Ashford went to war with Dunwick/,
+    /1:20.*Birkhall and Cresmoor made a truce/,
+    /0:58.*Ashford and Dunwick became allies/,
+  ]);
+  await expect(page.locator(".mark.alliance title")).toHaveText(
+    /0:58: Ashford and Dunwick became allies/,
   );
-  await expect(page.locator(".mark.king title")).toHaveText(
-    /0:58: Ashford killed the king/,
+  await expect(page.locator(".legend")).toContainText(
+    "Green: truces. Blue: alliances. Black: wars that began.",
   );
-  await page.getByRole("button", { name: "Conquest and pacts" }).click();
+  await page.getByRole("button", { name: "Pacts", exact: true }).click();
   await expect(page.locator(".map-note")).toContainText("truces in green");
+});
+
+test("only what the match has events of is promised", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await openPanel(page, [], {
+    "/admin/events": () => ({
+      events: [{ tick: 110 * 1200, kind: "war", id: 1, with: 4 }],
+    }),
+  });
+  await expect(page.locator(".legend")).toContainText("wars that began");
+  await expect(page.locator(".legend")).not.toContainText("truces");
+  await expect(
+    page.getByRole("button", { name: "Pacts", exact: true }),
+  ).toHaveCount(0);
+  const track = page.locator(".track > svg");
+  const box = await boxOf(track);
+  await track.click({ position: { x: box.width * 0.35, y: box.height / 2 } });
+  await expect(panel(page, "What happened")).toContainText(
+    "No pact and no war is recorded until 0:4",
+  );
+});
+
+test("the focus stays in the panel, whatever is drawn anew", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  const { view } = await openPanel(page);
+  await view("War");
+  await expect(
+    page.getByRole("button", { name: "War", exact: true }),
+  ).toBeFocused();
+  await view("Realms");
+  const people = page.getByRole("button", { name: "People", exact: true });
+  await people.click();
+  await expect(people).toBeFocused();
+  // The button that closed a card is gone with it.
+  await page.locator(".card button").first().click();
+  await expect(page.locator("#overseer")).toBeFocused();
+});
+
+test("with no realm to compare the charts say so", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  const { errors, view } = await openPanel(page);
+  await view("Realms");
+  for (let left = 4; left > 0; left -= 1) {
+    await expect(page.locator(".card")).toHaveCount(left);
+    await page.locator(".card button").first().click();
+  }
+  await expect(page.locator(".charts .nothing")).toHaveText(
+    Array(4).fill("Choose a realm on the left."),
+  );
+  expect(errors).toEqual([]);
 });
 
 test("a thread tells its realm's name, and a click pins it", async ({

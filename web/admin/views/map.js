@@ -1,13 +1,11 @@
 // The whole world without fog: who holds which land, where the armies stand
 // and where men die. Drawn from summaries; no unit is loaded for it.
 import { clamp, h, short, whole } from '../dom.js';
-import { COLOURS, groupOf, happened, pactsAt } from '../story.js';
+import { pactsAt } from '../story.js';
 
 const FULL = Math.PI * 2;
 /** How much larger than the whole world the map gets before the live map takes over. */
 const CLOSEST = 8;
-/** Minutes of the game a conquest stays on the map. */
-const RECENT = 30;
 
 /** Names by province number: a label names the province it stands on, whatever the map's side. */
 export function provinceNames({ ids, side, labels = [], names }) {
@@ -52,7 +50,7 @@ export function ashore(match, { ids, side }, x, y) {
   return match.realms.flatMap(realm => realm.tcs).sort((a, b) => far(a) - far(b))[0] ?? [x, y];
 }
 
-export const LENSES = [['land', 'Land'], ['armies', 'Armies'], ['fights', 'Fights'], ['size', 'Size'], ['story', 'Conquest and pacts']];
+export const LENSES = [['land', 'Land'], ['armies', 'Armies'], ['fights', 'Fights'], ['size', 'Size'], ['story', 'Pacts']];
 
 export function worldMap(match, state, tools) {
   const { ground: { ground, ids, side }, go } = tools;
@@ -130,16 +128,7 @@ export function worldMap(match, state, tools) {
         ink.setLineDash([]);
       };
       picture(political);
-      for (const pact of pactsAt(match, state.at)) line(home(pact.id), home(pact.with), COLOURS[pact.kind] ?? COLOURS.pact, 2.2, pact.kind === 'truce' ? [6, 4] : []);
-      for (const event of happened(match)) {
-        const age = (state.at - event.at) * match.minutes;
-        if (age < -match.minutes / 2 || age > RECENT || event.x === undefined) continue;
-        ink.globalAlpha = 1 - (0.75 * Math.max(0, age)) / RECENT;
-        const winner = match.realms[event.by];
-        if (winner) line(home(winner.id), [event.x, event.y], winner.colour, 1.5);
-        disc(atX(event.x), atY(event.y), groupOf(event) === 'king' ? 9 : 5, winner?.colour ?? COLOURS.land, groupOf(event) === 'king' ? '#ffe08a' : '#fff6e0');
-        ink.globalAlpha = 1;
-      }
+      for (const pact of pactsAt(match, state.at)) line(home(pact.id), home(pact.with), pact.kind === 'truce' ? '#8fd39a' : '#86b6ff', 2.2, pact.kind === 'truce' ? [6, 4] : []);
     },
     /** The area of a disc is the land the realm held at that moment. */
     size() {

@@ -3,7 +3,7 @@
 import { arms } from '../arms.js';
 import { areaChart } from '../charts/areas.js';
 import { gridLines, unrecorded } from '../charts/lines.js';
-import { ceiling, clock, h, marks, nothing, panel, plot, s, short, whole } from '../dom.js';
+import { ceiling, clock, cut, h, marks, nothing, panel, plot, s, short, whole } from '../dom.js';
 
 const PHASES = [['movement', 'Movement', '#2f6596'], ['planning', 'Routes', '#5f93bd'], ['steward_economy', 'Stewards', '#7d5a33'], ['combat', 'Combat', '#a8322a'], ['gathering', 'Gathering', '#c78a12'], ['construction', 'Building', '#8f7d4a'], ['spacing', 'Spacing', '#6f8f5a'], ['orders', 'Orders', '#7b4a9c']];
 
@@ -47,23 +47,19 @@ const ms = value => `${value >= 10 ? whole(value) : +value.toFixed(value < 1 ? 2
 const GB = 2 ** 30;
 const gigabytes = value => `${value.toFixed(1)} GB`;
 
-/** The stores the server counts itself, where the whole memory was not recorded. */
-function stores(match) {
-  const parts = [['Snapshots for the page', match.snapshots.live_bytes], ['Ground kept ready', match.terrain.resident_bytes], ['Ways between places', match.memory.portal_cache.retained_bytes], ['Trees, mines and herds', match.memory.resource_cache.retained_bytes]];
-  const most = Math.max(...parts.map(([, bytes]) => bytes));
-  return h('div', { class: 'memory' }, parts.map(([name, bytes]) => h('div', {}, h('span', {}, name), h('i', { style: `width:${(56 * bytes) / most}%` }), h('b', {}, `${whole(bytes / 2 ** 20)} MB`))),
-    h('p', {}, 'These are the stores the server counts itself. The whole memory of the server, the computer players and the page through time was not recorded in this match; it is recorded from the next one on.'));
-}
+const WASTE = [['route_searches', 'Searches', 'Ways looked for'], ['march_reversals', 'Turned', 'Marches turned back'], ['stuck_unit_minutes', 'Stuck', 'Minutes units stood stuck'], ['army_idle_minutes', 'Idle', 'Minutes armies stood idle'], ['armies_spent', 'Spent', 'Worth of the soldiers lost']];
+/** Beside a bar of numbers there is room for one more digit only where it says something. */
+const small = value => (value < 10 ? value.toFixed(1) : short(Math.round(value)));
 
-/** Whose armies walk in vain: turned back, stuck or idle, and what their routes cost. */
+/** Whose armies walk in vain: turned back, stuck or idle, what their routes cost and what they lost. */
 function waste(match, count) {
   const worst = match.realms.filter(realm => realm.waste).sort((a, b) => b.waste.route_work - a.waste.route_work).slice(0, count);
   if (!worst.length) return nothing('Not measured in this match.');
   const most = Math.max(1, worst[0].waste.route_work);
-  return h('table', { class: 'ledger' }, h('thead', {}, h('tr', {}, ['Realm', 'Route work', 'Turned', 'Stuck'].map((name, i) => h('th', { class: i > 1 && 'number' }, name)))),
-    h('tbody', {}, worst.map(realm => h('tr', {}, h('td', {}, h('span', { class: 'who' }, arms(realm, 16), realm.name)),
-      h('td', { class: 'bar' }, h('i', { style: `width:${(50 * realm.waste.route_work) / most}%;background:${realm.colour}` }), h('span', {}, short(realm.waste.route_work))),
-      ['march_reversals', 'stuck_unit_minutes'].map(name => h('td', { class: 'number' }, realm.waste[name].toFixed(1)))))));
+  return h('table', { class: 'ledger' }, h('thead', {}, h('tr', {}, h('th', {}, 'Realm'), h('th', { title: 'Work spent on finding ways' }, 'Route work'), WASTE.map(([, name, meaning]) => h('th', { class: 'number', title: meaning }, name)))),
+    h('tbody', {}, worst.map(realm => h('tr', {}, h('td', {}, h('span', { class: 'who' }, arms(realm, 16), cut(realm.name, 15))),
+      h('td', { class: 'bar' }, h('i', { style: `width:${(36 * realm.waste.route_work) / most}%;background:${realm.colour}` }), h('span', {}, short(realm.waste.route_work))),
+      WASTE.map(([key]) => h('td', { class: 'number' }, small(realm.waste[key] ?? 0)))))));
 }
 
 /** Whether the game kept its pace, in words: nothing is claimed that was not measured. */
@@ -101,5 +97,5 @@ export function machineView(match, { at }) {
     measured && panel('Memory', 'gigabytes', chart(rows, { format: value => value.toFixed(1), lines: [{ name: 'the server', value: row => row.memory && (row.memory.process + row.memory.process_swap) / GB, colour: '#a8322a' }, { name: 'free', value: row => row.memory && row.memory.free / GB, colour: '#4f7f1f' }] })),
     panel('What a tick is spent on', 'milliseconds; 100 is the limit for full speed', plot((width, height) => phases(match, rows, at, width, height))),
     panel('Your page', 'milliseconds for one picture', !pages.length ? nothing('No page has reported yet.') : chart(pages, { max: 600, lines: [{ name: 'usual', value: row => row.f[0], colour: '#2f7d6b' }, { name: 'one in twenty', value: row => row.f[1], colour: '#c78a12' }] })),
-    measured || !match.snapshots ? panel('Marches in vain', 'each minute, all realms', waste(match, 7)) : panel('Memory of the server', 'at the last reading', stores(match)));
+    panel('Marches in vain', 'each minute; point at a heading for its meaning', waste(match, 7)));
 }

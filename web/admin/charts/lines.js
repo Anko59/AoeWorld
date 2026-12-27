@@ -36,10 +36,10 @@ export function apart(wished, gap, low, high) {
 
 /** `lines`: [{ realm | colour, name, values, quiet? }], one value for each step of time. */
 export function lineChart(lines, { width, height, minutes, at, format = short, max: fixed, labels = true, empty = 'Nothing recorded yet.' }) {
+  if (!lines.some(line => line.values.some(value => value))) return nothing(empty);
   const left = 46, top = 10, bottom = height - 22, right = width - (labels ? 140 : 10);
   const last = lines[0].values.length - 1;
   const max = fixed ?? ceiling(Math.max(...lines.flatMap(line => line.values.map(value => value ?? 0))));
-  if (!lines.some(line => line.values.some(value => value))) return nothing(empty);
   const x = i => left + ((right - left) * i) / last;
   const y = value => bottom - ((bottom - top) * Math.min(value, max)) / max;
   const path = values => values.map((value, i) => (value == null ? '' : `${i && values[i - 1] != null ? 'L' : 'M'}${x(i).toFixed(1)} ${y(value).toFixed(1)}`)).join('');

@@ -27,7 +27,7 @@ export function readMatch(data) {
   const peace = at => (since !== undefined && at < since ? `Who killed whom is only recorded ${sinceWhen}.` : 'Nobody has killed anybody yet.');
   /** When each fallen realm gave up, or lost its last man. */
   const falls = realms.flatMap(realm => {
-    const told = data.events?.find(event => ['defeat', 'kingdom'].includes(event.kind) && event.id === realm.id);
+    const told = data.events?.find(event => event.kind === 'defeat' && event.id === realm.id);
     const alone = series.pop[realm.id].findLastIndex(value => value > 0) + 1;
     // Fallen before the record began: its people tell when, the event only that it was no later.
     if (told?.before && alone > 0 && alone <= Math.round(told.at)) return [{ realm, at: alone }];

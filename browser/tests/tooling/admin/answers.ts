@@ -123,16 +123,10 @@ export const answers: Record<string, (query: URLSearchParams) => unknown> = {
   "/admin/events": () => ({
     events: [
       { tick: 20 * MINUTE, kind: "age", id: 1, age: 1 },
-      { tick: 50 * MINUTE, kind: "seat", id: 13, by: 1, x: 820, y: 500 },
-      { tick: 58 * MINUTE, kind: "king", id: 13, by: 1, x: 820, y: 500 },
+      { tick: 58 * MINUTE, kind: "alliance", id: 1, with: 10 },
       { tick: 60 * MINUTE, kind: "defeat", id: 13, by: 1 },
-      {
-        tick: 80 * MINUTE,
-        kind: "truce",
-        id: 7,
-        with: 4,
-        until: 110 * MINUTE,
-      },
+      { tick: 80 * MINUTE, kind: "truce", id: 4, with: 7 },
+      { tick: 110 * MINUTE, kind: "war", id: 1, with: 10 },
     ],
   }),
   "/admin/land": () => ({

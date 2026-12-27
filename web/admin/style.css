@@ -8,6 +8,7 @@
 .overseer *, .overseer *::before { box-sizing: border-box; }
 .overseer :is(h1, h2, p, ul, ol) { margin: 0; padding: 0; }
 .overseer button { font: inherit; cursor: pointer; }
+.overseer:focus { outline: none; }
 .overseer button:focus-visible, .overseer input:focus-visible { outline: 2px solid #ffd976; outline-offset: 1px; }
 .overseer .topbar { display: flex; align-items: center; gap: 22px; margin: 0 -10px; padding: 0 22px; background: linear-gradient(#4a1712, #2c0c09); border-bottom: 3px solid var(--edge); color: var(--cream); }
 .overseer h1 { font: 600 27px var(--font-heading); letter-spacing: .05em; color: #ffe3a1; text-shadow: 0 2px 2px #000; }
@@ -146,7 +147,7 @@
 .overseer .machine .figures { grid-column: 1 / -1; }
 .overseer .machine > .panel { grid-column: span 4; }
 .overseer .machine > :nth-child(5) { grid-column: span 6; }
-.overseer .machine > :nth-child(n + 6) { grid-column: span 3; }
+.overseer .machine > :nth-child(6) { grid-column: span 2; }
 .overseer .measured > :nth-child(-n + 5) { grid-column: span 3; }
 .overseer .machine.unmeasured { grid-template-rows: 1fr; }
 .overseer .machine.unmeasured > .panel { grid-column: 1 / -1; }
@@ -156,10 +157,6 @@
 .overseer .machine.measured > :nth-child(6) { grid-column: span 5; }
 .overseer .machine.measured > :nth-child(7) { grid-column: span 3; }
 .overseer .machine.measured > :nth-child(8) { grid-column: span 4; }
-.overseer .memory { flex: 1; display: grid; align-content: space-around; font-size: 16px; }
-.overseer .memory div span { display: block; }
-.overseer .memory i { display: inline-block; height: 18px; background: #7d5a33; vertical-align: -4px; margin-right: 9px; }
-.overseer .memory p { font-size: 14px; color: var(--ink-soft); }
 .overseer .timeline { flex-direction: row; align-items: center; gap: 14px; height: 118px; position: relative; }
 .overseer .play { width: 46px; height: 46px; flex: none; border-radius: 50%; border: 2px solid var(--edge); background: radial-gradient(#7a2a1c, #45110b); color: #ffe3a1; font-size: 16px; }
 .overseer .moment { width: 88px; flex: none; text-align: center; }
@@ -179,9 +176,9 @@
 .overseer .thread-name small { display: block; font-size: 14px; font-weight: 400; color: var(--ink-soft); }
 .overseer .mark { stroke: #2a1c0e; stroke-width: .8; }
 .overseer .chronicle { flex: 1; display: grid; align-content: space-around; list-style: none; font-size: 16px; }
-.overseer .chronicle li { display: grid; grid-template-columns: 42px auto minmax(0, 1fr) auto; gap: 9px; align-items: center; }
+.overseer .chronicle li { display: grid; grid-template-columns: 42px auto auto minmax(0, 1fr); gap: 9px; align-items: center; }
 .overseer .chronicle time { font: 600 16px var(--font-heading); }
-.overseer :is(.chronicle, .thing) button { padding: 3px 13px; border: 1px solid #3a2716; background: linear-gradient(#7a5a32, #4a3218); color: var(--cream); font-weight: 700; }
+.overseer .thing button { padding: 3px 13px; border: 1px solid #3a2716; background: linear-gradient(#7a5a32, #4a3218); color: var(--cream); font-weight: 700; }
 .overseer .world .picked { grid-row: 2 / 4; }
 .overseer .thing { display: flex; align-items: center; gap: 8px; padding: 2px 4px 9px; font-size: 18px; }
 .overseer .thing button { font-size: 15px; }

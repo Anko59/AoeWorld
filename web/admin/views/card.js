@@ -1,7 +1,7 @@
 // The card of one realm: how it stands against the best, its army, its stores,
 // its wars and its pacts. Beside the map it also tells what was clicked.
 import { arms } from '../arms.js';
-import { clock, h, plural, s, short, whole } from '../dom.js';
+import { h, plural, s, short, whole } from '../dom.js';
 import { pactsAt } from '../story.js';
 
 export const GOODS = [['food', 'Food', '#b04a38'], ['wood', 'Wood', '#7d5a33'], ['gold', 'Gold', '#d3a01f'], ['stone', 'Stone', '#7f8890']];
@@ -53,5 +53,5 @@ export function pickedCard(match, picked, at, { close, go, compare }) {
       return h('li', {}, h('span', { class: 'who' }, arms(enemy, 16), enemy.name), h('span', {}, `killed ${whole(won)}, lost ${whole(lost)}`));
     })) : h('p', {}, match.since === undefined ? 'It has fought nobody yet.' : 'It has fought nobody.'),
     pacts.length > 0 && [h('h2', {}, 'Its pacts'), h('ul', {}, pacts.map(event => h('li', {}, h('span', { class: 'who' }, arms(other(event), 16), other(event).name),
-      h('span', {}, event.kind === 'truce' ? `truce${event.until ? ` until ${clock(event.until * match.minutes)}` : ''}` : 'ally'))))]));
+      h('span', {}, event.kind === 'truce' ? 'truce' : 'ally'))))]));
 }

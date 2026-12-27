@@ -93,7 +93,7 @@ export function arrange(answers) {
     war: (pairs?.pairs ?? []).filter(([p, q]) => index.has(p) && index.has(q)).map(([p, q, total, , parts]) => [index.get(p), index.get(q), total, parts ?? [[0, total]]]),
     armies: now.armies.filter(({ player }) => index.has(player)).map(({ player, size, x, y }) => [index.get(player), size, x, y]),
     fights: now.fights.map(({ x, y, fighters, players }) => [x, y, fighters, Object.fromEntries(Object.entries(players).filter(([id]) => index.has(+id)).map(([id, men]) => [index.get(+id), men]))]).sort((p, q) => q[2] - p[2]),
-    events: (events?.events ?? []).filter(known).map(event => ({ ...event, at: at(event.tick), until: event.until == null ? undefined : at(event.until), id: index.get(event.id), by: index.get(event.by), with: index.get(event.with) })),
+    events: (events?.events ?? []).filter(known).map(event => ({ ...event, at: at(event.tick), id: index.get(event.id), by: index.get(event.by), with: index.get(event.with) })),
     land: land?.changes.length ? land.changes.map(([when, province, holder]) => [at(when), province, index.get(holder)]) : undefined,
     battles: battles && { largest: battles.battles.map(battleOf), fought: battles.fought },
     work: minutes && minutes.minutes.map(({ tick: when, realms: rows }) => ({ at: at(when), work: rows.reduce((all, { work }) => all.map((men, i) => men + work[i]), Array(7).fill(0)) })),

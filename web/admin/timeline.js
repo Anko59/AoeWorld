@@ -2,21 +2,19 @@
 // and the moment all displays show. Drag it, or let the match run again.
 import { arms } from './arms.js';
 import { clamp, clock, h, marks, plot, s, short } from './dom.js';
-import { COLOURS, CROWN, groupOf, happened, words } from './story.js';
+import { COLOURS, happened, legend, words } from './story.js';
 
-/** Conquests and pacts of one step in one mark, the larger the more; a fallen king is a crown. */
+/** The events of one kind and one step in one mark, the larger the more. */
 function mentions(match, story, now, x, y) {
   const steps = new Map();
   for (const event of story) {
-    const key = `${Math.round(event.at)} ${groupOf(event)}`;
+    const key = `${Math.round(event.at)} ${event.kind}`;
     steps.set(key, [...(steps.get(key) ?? []), event]);
   }
   return [...steps].map(([key, events]) => {
-    const [at, group] = key.split(' ');
+    const [at, kind] = key.split(' ');
     const told = s('title', {}, `${clock(at * match.minutes)}: ${events.slice(0, 6).map(event => words(match, event)).join('; ')}${events.length > 6 ? ` and ${events.length - 6} more` : ''}`);
-    const look = { class: `mark ${group}`, fill: COLOURS[group], opacity: at > now ? 0.3 : null };
-    return group === 'king' ? s('path', { ...look, d: CROWN, transform: `translate(${x(at) - 7} ${y - 6})` }, told)
-      : s('circle', { ...look, cx: x(at), cy: y, r: 2.5 + Math.min(4, Math.sqrt(events.length)) }, told);
+    return s('circle', { class: `mark ${kind}`, fill: COLOURS[kind], opacity: at > now ? 0.3 : null, cx: x(at), cy: y, r: 2.5 + Math.min(4, Math.sqrt(events.length)) }, told);
   });
 }
 
@@ -56,5 +54,5 @@ export function timeline(match, state, set) {
   return h('footer', { class: 'timeline panel' },
     h('button', { type: 'button', class: 'play', 'aria-label': state.running ? 'Stop' : 'Run the match again', onclick: () => set({ running: !state.running, at: !state.running && state.at === match.last ? 0 : state.at }) }, state.running ? '❚❚' : '▶'),
     h('div', { class: 'moment' }, h('b', {}, clock(state.at * match.minutes)), h('span', {}, state.at === match.last ? 'now' : 'looking back')), track,
-    h('p', { class: 'legend' }, 'Bars: the dead. Shields: realms that fell.', happened(match).length > 0 && ' Brown: towns taken. Crowns: kings killed. Green: pacts.'));
+    h('p', { class: 'legend' }, 'Bars: the dead. Shields: realms that fell.', legend(match)));
 }

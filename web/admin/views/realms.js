@@ -1,7 +1,7 @@
 // Realms: all of them at one glance through time, and up to four side by side.
 import { arms } from '../arms.js';
 import { apart, lineChart } from '../charts/lines.js';
-import { clock, h, marks, panel, plot, short } from '../dom.js';
+import { clock, h, marks, nothing, panel, plot, short } from '../dom.js';
 import { realmCard } from './card.js';
 
 const MEASURES = [['tiles', 'Land'], ['pop', 'People'], ['value', 'Army'], ['kills', 'Killed'], ['vil', 'Villagers']];
@@ -66,11 +66,11 @@ export function realmsView(match, state, tools) {
     const found = match.realms.find(realm => realm.name.toLowerCase() === event.target.value.trim().toLowerCase());
     if (found && !state.pinned.includes(found.id)) toggle(found);
   } });
-  const chart = ([key, name]) => panel(name, key === 'kills' && match.since !== undefined ? match.sinceWhen : null, plot((width, height) => lineChart(pinned.map(realm => ({ realm, values: match.series[key][realm.id] })), { width, height, minutes: match.minutes, at: state.at, empty: key === 'kills' ? 'None of them has killed anybody yet.' : undefined })));
+  const chart = ([key, name]) => panel(name, key === 'kills' && match.since !== undefined ? match.sinceWhen : null, plot((width, height) => lineChart(pinned.map(realm => ({ realm, values: match.series[key][realm.id] })), { width, height, minutes: match.minutes, at: state.at, empty: !pinned.length ? 'Choose a realm on the left.' : key === 'kills' ? 'None of them has killed anybody yet.' : undefined })));
   return h('div', { class: 'view realms' },
     panel(`All ${match.realms.length} realms`, 'point at a thread for its name, click to compare it',
       h('div', { class: 'seg' }, MEASURES.map(([key, name]) => h('button', { type: 'button', 'aria-pressed': String(state.measure === key), onclick: () => tools.set({ measure: key }) }, name))), threads(match, state, toggle)),
     h('div', { class: 'compare' }, h('div', { class: 'finder' }, search, names, h('span', {}, 'Up to four side by side. The outer ring is the best realm of the world.')),
-      h('div', { class: 'cards' }, pinned.map(realm => realmCard(match, realm, state.at, { close: toggle }))),
+      h('div', { class: 'cards' }, !pinned.length && nothing('Choose a realm on the left, or find it by its name.'), pinned.map(realm => realmCard(match, realm, state.at, { close: toggle }))),
       h('div', { class: 'charts' }, MEASURES.slice(0, 4).map(chart))));
 }

@@ -23,7 +23,7 @@ export function start(root, { ground, go, map, opened = () => {} }) {
   /** The page is drawn for 1920 by 1080; a larger screen gets larger text, not emptier panels. */
   const zoom = () => Math.max(.65, Math.min(innerWidth / 1920, innerHeight / 1080));
   const fit = () => root.style.setProperty('--zoom', zoom());
-  const main = h('main', {}), bottom = h('div', {}), tabs = h('nav', { 'aria-label': 'Views' }), told = h('p', {});
+  const main = h('main', {}), bottom = h('div', {}), ways = VIEWS.map(([key, name]) => h('button', { type: 'button', onclick: () => set({ view: key }) }, name)), tabs = h('nav', { 'aria-label': 'Views' }, ways), told = h('p', {});
   const provinces = provinceNames(ground);
   let timer = 0, match = null;
 
@@ -37,10 +37,20 @@ export function start(root, { ground, go, map, opened = () => {} }) {
   }
   const tools = { ground, zoom, go, set, compare: realm => set({ view: 'realms', pinned: [...new Set([...state.pinned, realm.id])].slice(-compared) }) };
 
+  /** The one control that took the place of `gone`; none where several look alike. */
+  function same(gone) {
+    const named = one => (one.classList.contains('play') ? 'play' : `${one.className} ${one.getAttribute('aria-label') ?? ''} ${one.textContent}`);
+    const alike = [...root.querySelectorAll(gone.localName)].filter(one => named(one) === named(gone));
+    return alike.length === 1 ? alike[0] : null;
+  }
+
   function draw() {
-    tabs.replaceChildren(...VIEWS.map(([key, name]) => h('button', { type: 'button', 'aria-current': state.view === key && 'page', onclick: () => set({ view: key }) }, name)));
+    const held = root.contains(document.activeElement) && document.activeElement;
+    for (const [i, [key]] of VIEWS.entries()) state.view === key ? ways[i].setAttribute('aria-current', 'page') : ways[i].removeAttribute('aria-current');
     main.replaceChildren(VIEWS.find(([key]) => key === state.view)[2](match, state, tools));
     bottom.replaceChildren(timeline(match, state, set));
+    // Drawn anew, a button is another one: the focus stays in the panel, else the keys would go to the game below.
+    if (held && !held.isConnected) (same(held) ?? root).focus({ preventScroll: true });
   }
 
   /** A newer reading of the match: who looks at the present stays there, who looks back keeps the moment. */
@@ -60,6 +70,7 @@ export function start(root, { ground, go, map, opened = () => {} }) {
     const { seen } = state, [x, y] = seen ?? match.you.tcs[0] ?? [match.side / 2, match.side / 2];
     map(...(seen && !state.picked ? ashore(match, ground, x, y) : [x, y]), Boolean(seen));
   };
+  root.tabIndex = -1;
   root.replaceChildren(h('div', { class: 'topbar' }, h('h1', {}, 'The Overseer'), told, tabs, h('div', { class: 'ways' }, h('button', { type: 'button', class: 'back', onclick: live }, 'Map without fog'), h('button', { type: 'button', class: 'back', onclick: () => go() }, 'Back to my game'))), main, bottom);
   fit();
   addEventListener('resize', fit);

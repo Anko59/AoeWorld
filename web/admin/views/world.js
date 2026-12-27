@@ -65,26 +65,25 @@ const NOTES = {
   armies: () => 'Every army with a General; the larger, the more men.',
   fights: () => 'Where men fight now; the brighter, the more fighters.',
   size: (_, at) => `Land held at ${at}: the larger the disc, the more land.`,
-  story: (_, at) => `Until ${at}: towns taken in the last half hour, truces in green, allies in blue.`,
+  story: (_, at) => `Who held a pact at ${at}: truces in green, allies in blue.`,
 };
 
-/** The latest conquests and pacts before the moment that is looked at. */
-function chronicle(match, at, count, { go }) {
+/** The latest pacts and wars before the moment that is looked at. */
+function chronicle(match, at, count) {
   const told = happened(match).filter(event => event.at <= at + 0.5).slice(-count).reverse();
-  if (!told.length) return nothing('No town was taken and no pact was made yet.');
-  return h('ol', { class: 'chronicle' }, told.map(event => h('li', {}, h('time', {}, clock(event.at * match.minutes)), arms(match.realms[event.by ?? event.with ?? event.id], 18), h('span', {}, words(match, event)),
-    event.x !== undefined && h('button', { type: 'button', onclick: () => go(event.x, event.y) }, 'Go'))));
+  if (!told.length) return nothing(`No pact and no war is recorded until ${clock(at * match.minutes)}.`);
+  return h('ol', { class: 'chronicle' }, told.map(event => h('li', {}, h('time', {}, clock(event.at * match.minutes)), arms(match.realms[event.id], 18), arms(match.realms[event.with], 18), h('span', {}, words(match, event)))));
 }
 
 export function worldView(match, state, tools) {
   const map = worldMap(match, state, tools), at = clock(state.at * match.minutes);
   const story = happened(match).length > 0;
-  const lenses = h('div', { class: 'seg' }, LENSES.filter(([key]) => key !== 'story' || story).map(([key, label]) => h('button', { type: 'button', 'aria-pressed': String(state.lens === key), onclick: () => tools.set({ lens: key }) }, label)));
+  const lenses = h('div', { class: 'seg' }, LENSES.filter(([key]) => key !== 'story' || match.events?.some(event => ['truce', 'alliance'].includes(event.kind))).map(([key, label]) => h('button', { type: 'button', 'aria-pressed': String(state.lens === key), onclick: () => tools.set({ lens: key }) }, label)));
   const leaders = match.best('tiles', state.at, 8);
   const table = panel('The greatest realms', `by the land they hold${match.since === undefined ? '' : `; killed ${match.sinceWhen}`}`, greatest(match, state.at, 10, realm => tools.set({ picked: { id: realm.id, kind: 'land', x: realm.tcs[0]?.[0], y: realm.tcs[0]?.[1] } })));
   const land = panel('Land through time', 'tiles held', plot((width, height) => lineChart(leaders.map(realm => ({ realm, values: match.series.tiles[realm.id] })), { width, height, minutes: match.minutes, at: state.at })));
   const fights = panel('Largest fights now', 'men fighting', fightsNow(match, 7, tools));
-  const last = story && state.lens !== 'fights' ? panel('What happened', 'towns, kings and pacts', chronicle(match, state.at, 9, tools)) : fights;
+  const last = story && state.lens !== 'fights' ? panel('What happened', 'pacts made and wars begun', chronicle(match, state.at, 9)) : fights;
   return h('div', { class: 'view world' },
     h('section', { class: 'panel atlas' }, map.box, lenses, h('p', { class: 'map-note' }, NOTES[state.lens](match, at), h('small', {}, 'Scroll to come closer; closest opens the live map. Click for a card.'))),
     figures(match, state.at),
