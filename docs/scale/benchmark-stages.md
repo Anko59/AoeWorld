@@ -220,3 +220,60 @@ they were compared with. They are read from the performance comments among the r
 - With fewer than four such games the stage is "too new to compare".
 
 It is information: it fails nothing and needs no explanation.
+
+## Short comparison of tick workers
+
+For a local comparison (#2437, #2842), use one frozen list and the matching
+map package for both builds. A scripted person takes the first seat. The
+other seats use stepped Rust decisions. This exercises the simulation, view
+construction and the in-memory delivery queue. Live decision timers, sockets,
+encoding time and browser rendering are outside the timed interval.
+
+Keep the inputs and both binaries out of Git. In the checkout that will run
+the comparison, put the package directory at `.cache/thread-stage/map`
+and a full stage document at `.cache/thread-stage/late.json`. Both revisions
+need the same example and Make targets. Build in advance on each revision
+with `make thread-stage-build`. Copy the earlier
+`target/release/examples/thread_stage` to `.cache/thread-stage/before` in
+the later checkout. Run this once in the later checkout on an idle machine.
+
+```sh
+make thread-stage THREAD_STAGE_TICKS=160
+```
+
+The command has an 890-second limit. Each pair gets its own two processes,
+adjacent in time. The order alternates across widths of 12, 1, 4 and 2.
+Each process settles for 32 ticks, times the requested ticks, then counts
+dispatches for 16 more. It compares all eight runs against the first on
+three world hashes, the ordered AI command log, and the number and encoded
+size of messages to the person each tick. A mismatch fails the command.
+
+Each `.cache/thread-stage/{before,after}-{width}.json` contains the following.
+
+- `per_tick` gives mean, median and p95 wall time, process CPU time in
+  microseconds, inherited user instructions and instructions per unit.
+  An unavailable or multiplexed counter yields `null`.
+- `timed_us` gives individual tick times. `phases_us` gives phase totals.
+  The fan-out wait includes work that overlaps between branches.
+- On Linux, `switches` reports voluntary and involuntary context switches
+  in that order, grouped by pool, across the measured ticks.
+- `hand_off` gives the number of blocking jobs and their item counts
+  during the census. Times in nanoseconds separate waiting to start,
+  execution and waiting to resume the async caller. Delivery and
+  subscription counts have no timings. A headless game has no socket
+  flushes. A live driver using the same census can also count the
+  frames per socket flush.
+- At width one, `serial_work` reports the simulation instruction meter's
+  totals per call site for the same 16 ticks. `largest_parts` sums each
+  call's most expensive part. The readings include the cost of the meter,
+  especially for many cheap items. Metered loops bypass normal dispatch.
+- `dispatch` groups batches by source line. `helpers` counts jobs submitted
+  to the sleeping workers, excluding the caller. Each job already owns a
+  part of the batch. A worker can take a job without sleeping first, so
+  the job count is an upper bound on wakeups. `inline` counts batches that
+  requested no helper or found all helpers occupied. Nested batches have
+  their own records.
+
+A short stage is useful for comparing scheduling costs. Use the longer
+benchmark above for the nightly game and a separate live profile to
+measure real socket and decision traffic.

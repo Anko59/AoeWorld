@@ -138,9 +138,11 @@ where
     S: Sink<Message> + Unpin,
 {
     while let Some(first) = receiver.recv().await {
+        let mut frames = 0;
         let mut queued = Some(first);
         let mut reset = false;
         while let Some(message) = queued {
+            frames += 1;
             reset = matches!(message, GameplayServerMessage::WorldReset { .. });
             let bytes = degrade::encode(message)?;
             within_send_timeout(sink.feed(Message::Binary(bytes.into()))).await?;
@@ -154,6 +156,7 @@ where
             };
         }
         within_send_timeout(sink.flush()).await?;
+        crate::gameplay::probe::handoff::count("socket_flush", frames);
         if reset {
             break;
         }

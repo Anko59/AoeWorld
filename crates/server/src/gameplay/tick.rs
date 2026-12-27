@@ -1,5 +1,5 @@
 use super::fanout::{self, AI_FOG_TICKS, Built, Changed, View, build_for_seats};
-use super::{GameplayService, Session, deliver::deliver_on};
+use super::{GameplayService, Session, deliver::deliver_on, probe::handoff};
 use aoe_core::PlayerId;
 use aoe_protocol::GameplayServerMessage;
 use aoe_simulation::OrderIssuer;
@@ -117,7 +117,7 @@ impl GameplayService {
         let recorded = self.record_inputs(&pending);
         // Attack-position and construction validation can be CPU work. Keep
         // it off the async runtime so one order cannot starve socket I/O.
-        let applied = tokio::task::spawn_blocking(move || {
+        let applied = handoff::blocking("orders", orders, move || {
             let mut acknowledgements = BTreeMap::<u64, Vec<GameplayServerMessage>>::new();
             world.set_human_views(&views);
             let all = everything || world.fog_disabled();
@@ -299,7 +299,7 @@ impl GameplayService {
             })
             .collect();
         let seat_ids: std::collections::BTreeSet<u64> = seats.keys().copied().collect();
-        let built = tokio::task::spawn_blocking(move || {
+        let built = handoff::blocking("views", views.len(), move || {
             let built = build_for_seats(&world, &slots, &views, &changes, last, &seats);
             built.map(|mut built| {
                 let seen =
@@ -409,6 +409,14 @@ impl GameplayService {
             resources = Some(built_resources);
         }
         let delivery_started = std::time::Instant::now();
+        handoff::count(
+            if overlapped {
+                "overlapped_delivery"
+            } else {
+                "delivery"
+            },
+            built.sessions.len(),
+        );
         let mut failed = deliver_on(&mut sessions, &built, acknowledgements, !overlapped);
         if let Some((ready, closed)) = resources {
             failed.extend(closed);

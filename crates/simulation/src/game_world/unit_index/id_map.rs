@@ -110,6 +110,7 @@ impl<V> IdMap<V> {
         self.len() == 0
     }
     /// `f` of every entry in ascending order, a block of ids a task.
+    #[track_caller]
     pub(crate) fn par_filter_map<R: Send>(
         &self,
         f: impl Fn(EntityId, &V) -> Option<R> + Sync + Send,

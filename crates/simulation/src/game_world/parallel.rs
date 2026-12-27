@@ -4,6 +4,8 @@
 //! threads and runs the same code in order.
 
 #[cfg(not(target_arch = "wasm32"))]
+pub mod dispatch;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod meter;
 
 #[cfg(not(target_arch = "wasm32"))]

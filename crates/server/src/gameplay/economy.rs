@@ -1,6 +1,6 @@
 #[path = "economy/holdings.rs"]
 pub(super) mod holdings;
-use super::GameplayService;
+use super::{GameplayService, probe::handoff};
 #[path = "economy/discounts.rs"]
 mod discounts;
 #[path = "economy/kinds.rs"]
@@ -386,6 +386,7 @@ impl GameplayService {
         let journal = self.resource_journal.clone();
         let probe = self.probe.clone();
         let history = self.history.clone();
+        let units = world.units().len();
         let advance = move || {
             let recovery_before_tick = persistence
                 .as_ref()
@@ -431,7 +432,7 @@ impl GameplayService {
             world
         };
         if self.map_content_hash.is_some() {
-            tokio::task::spawn_blocking(advance).await.ok()
+            handoff::blocking("advance", units, advance).await.ok()
         } else {
             Some(advance())
         }

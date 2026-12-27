@@ -53,6 +53,7 @@ impl Buildings {
         self.0.values().map(Arc::as_ref)
     }
 
+    #[track_caller]
     pub(crate) fn par_filter_map<R: Send>(
         &self,
         f: impl Fn(EntityId, &GameBuilding) -> Option<R> + Sync + Send,

@@ -1,4 +1,5 @@
 //! One ordered in-flight view and one replaceable latest view per session.
+use crate::gameplay::probe::handoff::count;
 use aoe_protocol::GameplayServerMessage;
 use std::sync::{Arc, Mutex};
 use tokio::{
@@ -46,6 +47,7 @@ impl Delivery {
                 }
             }
             if waiting.is_none() {
+                count("inline_subscription", 1);
                 return true;
             }
         }
@@ -55,10 +57,13 @@ impl Delivery {
                 .latest
                 .lock()
                 .unwrap_or_else(|error| error.into_inner());
-            *latest = Some(view);
+            if latest.replace(view).is_some() {
+                count("replaced_subscription", 1);
+            }
             delivery
                 .busy
                 .store(true, std::sync::atomic::Ordering::Release);
+            count("notify_subscription", 1);
             delivery.wake.notify_one();
             return true;
         }
@@ -67,6 +72,7 @@ impl Delivery {
         let busy = Arc::new(std::sync::atomic::AtomicBool::new(true));
         let (next, notified, active) = (latest.clone(), wake.clone(), busy.clone());
         let sender = sender.clone();
+        count("start_subscription", 1);
         let worker = tokio::spawn(async move {
             loop {
                 for message in view {

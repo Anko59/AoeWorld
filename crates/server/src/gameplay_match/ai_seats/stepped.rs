@@ -2,6 +2,7 @@
 //! tick, so separate benchmark runs can compare worker counts. All waiting
 //! happens in this caller, before it invokes the gameplay tick.
 use super::driver::{Messages, Seat, dispatch};
+use crate::gameplay::probe::handoff;
 use crate::{AppState, GameplayService, maps::SeatTerrain};
 use rayon::prelude::*;
 use std::collections::BTreeSet;
@@ -194,7 +195,7 @@ impl SteppedSeats {
         let limit = self.decision_wall;
         let stats = game.ai_seats.stats.clone();
         // A failed batch owns the removed seats. Never resume this match without them.
-        let decided = tokio::task::spawn_blocking(move || {
+        let decided = handoff::blocking("stepped_ai", due.len(), move || {
             due.into_par_iter()
                 .map(|(mut seat, loaded, observation)| {
                     let mut exceeded = None;

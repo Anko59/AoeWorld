@@ -280,3 +280,12 @@ balance-match-steps:
 waste-bench: resource-bootstrap
 	@$(RESOURCE_LONG) waste-bench -- $(MAKE) --no-print-directory analysis-tools
 	@$(RESOURCE_LONG) waste-bench -- $(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(CALLGRIND_ENV) -e CARGO_PROFILE_BENCH_DEBUG=1 $(ROOT_MOUNTS) -w $(ROOT) $(ANALYSIS_IMAGE) $(RESOURCE_OBSERVER) cargo bench --locked -p aoe-simulation --jobs 1 --bench waste -- --output-format=json --save-summary=json
+
+# Build each revision first. The comparison itself runs just the two binaries.
+.PHONY: thread-stage-build thread-stage
+thread-stage-build: resource-bootstrap
+	@$(DOCKER_RUN) cargo build --release --locked --jobs 1 -p aoe-server --example thread_stage
+
+THREAD_STAGE_TICKS ?= 160
+thread-stage: resource-bootstrap
+	@$(subst --init,--init --cap-add PERFMON,$(DOCKER_RUN)) timeout 890 target/release/examples/thread_stage $(call MOUNT_QUOTE,$(THREAD_STAGE_TICKS))
