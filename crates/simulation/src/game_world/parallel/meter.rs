@@ -23,7 +23,7 @@ static SITES: Mutex<BTreeMap<String, Site>> = Mutex::new(BTreeMap::new());
 #[derive(Clone, Debug, Default)]
 pub struct Site {
     pub calls: u64,
-    /// Calls too small for a pool to split (below `2 * SHARD`, or under 2 items).
+    /// Calls below this site’s threshold for two participants.
     pub below_threshold: u64,
     pub items: u64,
     pub instructions: u64,

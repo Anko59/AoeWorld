@@ -67,7 +67,7 @@ impl GameWorld {
             .as_ref()
             .and_then(|p| p.movement_span("columns_propose"));
         let leaders = self.formations.active.keys().copied().collect::<Vec<_>>();
-        let proposed = crate::game_world::parallel::par_map_each(&leaders, |leader| {
+        let proposed = crate::game_world::parallel::map_with_grain(&leaders, 1, |leader| {
             let &index = self.lookup.get(leader)?;
             let group = self.formations.active.get(leader)?;
             let mut step = ColumnStep::default();

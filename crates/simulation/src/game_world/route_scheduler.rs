@@ -185,7 +185,7 @@ impl GameWorld {
                     .is_none_or(|planner| !planner.has_route_continuation()))
             .then(|| (id, unit.state.player, world.route_wait_expired(index)))
         };
-        let found = crate::game_world::parallel::par_map_each(&ids, waits);
+        let found = crate::game_world::parallel::scan(&ids, waits);
         for (id, player, over) in found.into_iter().flatten() {
             if over {
                 expired.push(id);

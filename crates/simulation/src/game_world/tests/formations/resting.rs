@@ -155,6 +155,34 @@ fn an_unseen_unit_being_attacked_is_not_a_bystander() {
     );
 }
 
+#[test]
+fn a_shared_target_stays_marked_until_the_last_pursuer_switches() {
+    let mut w = wide_world();
+    w.set_human_seats(&[PlayerId(1)]);
+    w.set_fog_disabled(true);
+    let first = w.spawn_villager(PlayerId(0), center(30, 50)).unwrap();
+    let second = w.spawn_villager(PlayerId(0), center(30, 54)).unwrap();
+    let p = PlayerId(2);
+    let a = w.spawn_militia(p, center(24, 50)).unwrap();
+    let b = w.spawn_militia(p, center(24, 54)).unwrap();
+    w.prepare_navigation(&|| false).unwrap();
+    let rebuild = |w: &mut GameWorld| {
+        w.park_unseen_movers(&mut Vec::new(), &mut Vec::new());
+        (
+            w.combat.chased.contains(first),
+            w.combat.chased.contains(second),
+        )
+    };
+    w.issue_attack(p, a, first).unwrap();
+    w.issue_attack(p, b, first).unwrap();
+    w.combat.chased.clear();
+    assert_eq!(rebuild(&mut w), (true, false));
+    w.issue_attack(p, a, second).unwrap();
+    assert_eq!(rebuild(&mut w), (true, true));
+    w.issue_attack(p, b, second).unwrap();
+    assert_eq!(rebuild(&mut w), (false, true));
+}
+
 /// A group nobody watches arrives by placement (B3, #978): its route ends
 /// with every member on its final slot, so the returning camera finds the
 /// group formed, within the ordinary march's time budget.

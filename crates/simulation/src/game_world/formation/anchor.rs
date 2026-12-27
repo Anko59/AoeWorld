@@ -33,7 +33,7 @@ impl GameWorld {
             .filter_map(|leader| Some((leader, self.formations.get(leader)?)))
             .filter(|(_, group)| group.members.iter().all(|m| !m.detached))
             .collect::<Vec<_>>();
-        let decided = crate::game_world::parallel::par_map_each(&groups, |&(&leader, group)| {
+        let decided = crate::game_world::parallel::check_groups(&groups, |&(&leader, group)| {
             let pace = AnchorPace {
                 speed: self.group_speed(group),
                 brake: self.formation_brake(group),

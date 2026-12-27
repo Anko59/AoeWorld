@@ -158,7 +158,10 @@ impl GameWorld {
 #[cfg(not(target_arch = "wasm32"))]
 fn in_parallel<T: Send>(keys: Vec<Key>, sample: impl Fn(Key) -> Option<T> + Send + Sync) -> Vec<T> {
     use rayon::prelude::*;
-    keys.into_par_iter().filter_map(sample).collect()
+    crate::workers::collect(keys.into_par_iter().map(sample), 1)
+        .into_iter()
+        .flatten()
+        .collect()
 }
 
 #[cfg(target_arch = "wasm32")]

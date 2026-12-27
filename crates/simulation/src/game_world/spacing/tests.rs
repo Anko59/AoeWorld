@@ -1,5 +1,43 @@
 use super::*;
 
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn independent_piles_keep_the_same_steps_and_publication_order_at_every_width() {
+    use aoe_core::{PlayerId, Seed, WorldConfig};
+
+    let replay = || {
+        let mut world = GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
+        world.set_fog_disabled(true);
+        let mut expected = Vec::new();
+        // The last of every four bodies has the same spacing phase.
+        // Ninety-seven piles give twelve uneven parts in a single round.
+        for i in 0..97 {
+            let tile = TileCoord::new(10 + i % 10 * 10, 10 + i / 10 * 10);
+            let at = WorldPosition::from_tile_center(tile).unwrap();
+            for _ in 0..3 {
+                world.spawn_villager(PlayerId(0), at).unwrap();
+            }
+            expected.push(world.spawn_villager(PlayerId(0), at).unwrap());
+        }
+        world.tick.0 = u64::from(expected[0].0) % 4;
+        let mut changed = Vec::new();
+        world.advance_spacing(&mut changed);
+        assert_eq!(changed, expected);
+        world.canonical_hash()
+    };
+    let run = |width| {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(width)
+            .build()
+            .unwrap()
+            .install(replay)
+    };
+    let serial = run(1);
+    for width in [2, 4, 12] {
+        assert_eq!(run(width), serial);
+    }
+}
+
 #[test]
 fn the_first_short_exit_needs_only_one_clearance_check() {
     let mut visits = vec![];

@@ -12,6 +12,14 @@ impl GameWorld {
         TileRect::new(cut(rect.min), cut(rect.max))
     }
 
+    /// Upper bound for the size of `query(rect).0`, without copying units,
+    /// filtering partial chunks or ordering the result.
+    pub fn query_candidate_count(&self, rect: TileRect) -> usize {
+        let mut count = 0;
+        self.visit_buckets(self.cut_to_map(rect), |bucket| count += bucket.len());
+        count
+    }
+
     pub fn query(&self, rect: TileRect) -> (Vec<GameUnit>, GameQueryStats) {
         let rect = self.cut_to_map(rect);
         let mut candidates = BTreeSet::new();
