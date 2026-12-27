@@ -60,6 +60,19 @@ impl Scan {
     fn check(&self, view: &FogState, fog: &crate::FogMemory, chunks: &[Chunk]) {
         assert_eq!(fog.overview(), view.overview);
         assert_eq!(fog.known_chunks_for_test(), chunks);
+        let bounds = if view.disabled {
+            Some(TileRect::from_xywh(0, 0, self.side, self.side))
+        } else {
+            let x = || self.tiles.iter().map(|t| t.x);
+            let y = || self.tiles.iter().map(|t| t.y);
+            x().min().map(|left| {
+                TileRect::new(
+                    TileCoord::new(left, y().min().unwrap()),
+                    TileCoord::new(x().max().unwrap() + 1, y().max().unwrap() + 1),
+                )
+            })
+        };
+        assert_eq!(fog.explored_bounds(), bounds);
         let pixel = |v| (2 * v + 1) * 128 / self.side;
         let rect = view.region;
         for y in 0..self.side {

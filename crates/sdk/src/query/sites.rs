@@ -25,41 +25,52 @@ impl World {
         }
         let side = kind.side();
         let depth = kind.depth();
-        // Only what overlaps the farthest candidate grown by its gap can block.
-        let reach = max_radius.max(0) + side.max(depth) + gap.max(0);
-        let area = TileRect::new(
-            TileCoord::new(near.x - reach, near.y - reach),
-            TileCoord::new(near.x + reach + 1, near.y + reach + 1),
-        );
-        // A legal top-left tile leaves the whole footprint two tiles
-        // inside the map. A refused site rules out only that exact origin.
+        // The entire footprint must fit in the explored bounds and leave
+        // two tiles at the map edge. Still test every hole inside the bounds.
+        let seen = self.fog.explored_bounds()?;
         let origins = TileRect::new(
-            TileCoord::new((near.x - max_radius).max(2), (near.y - max_radius).max(2)),
             TileCoord::new(
-                (near.x + max_radius + 1).min(self.width - side - 1),
-                (near.y + max_radius + 1).min(self.height - depth - 1),
+                (near.x - max_radius).max(2).max(seen.min.x),
+                (near.y - max_radius).max(2).max(seen.min.y),
+            ),
+            TileCoord::new(
+                (near.x + max_radius + 1).min(seen.max.x.min(self.width - 2) - side + 1),
+                (near.y + max_radius + 1).min(seen.max.y.min(self.height - 2) - depth + 1),
             ),
         );
         if origins.width() <= 0 || origins.height() <= 0 {
             return None;
         }
+        // Obstacles in the gap still count, including those outside the fog bounds.
+        let pad = gap.max(0);
+        let area = TileRect::new(
+            TileCoord::new(origins.min.x - pad, origins.min.y - pad),
+            TileCoord::new(
+                origins.max.x + side - 1 + pad,
+                origins.max.y + depth - 1 + pad,
+            ),
+        );
         let mut blocked = self.blocked_origins(origins, area, kind, gap);
         for &tile in avoid {
             if origins.contains(tile) {
                 blocked.mark(TileRect::from_xywh(tile.x, tile.y, 1, 1));
             }
         }
-        // Candidates and their footprints stay within `reach` of `near`; the
-        // chunks under them are looked up once each, as the search needs them.
+        // Keep the square ring order. Skip whole rings and rows that
+        // cannot contain an explored footprint.
         let mut chunks = SiteChunks::new(self, area);
-        for radius in 0..=max_radius {
-            for dy in -radius..=radius {
+        let (left, right) = (origins.min.x - near.x, origins.max.x - 1 - near.x);
+        let (top, bottom) = (origins.min.y - near.y, origins.max.y - 1 - near.y);
+        let first = 0.max(left).max(-right).max(top).max(-bottom);
+        let last = (-left).max(right).max(-top).max(bottom);
+        for radius in first..=last {
+            for dy in top.max(-radius)..=bottom.min(radius) {
                 // A ring: its top and bottom rows whole, else its two ends.
-                let step = if dy.abs() == radius { 1 } else { 2 * radius };
-                let mut dx = -radius;
-                while dx <= radius {
+                let full = dy.abs() == radius;
+                let mut dx = if full { left.max(-radius) } else { -radius };
+                while dx <= right.min(radius) {
                     let origin = TileCoord::new(near.x + dx, near.y + dy);
-                    if origins.contains(origin)
+                    if dx >= left
                         && !blocked.contains(origin)
                         && Self::suitable_ground(
                             kind,
@@ -69,7 +80,7 @@ impl World {
                     {
                         return Some(origin);
                     }
-                    dx += step.max(1);
+                    dx += if full { 1 } else { 2 * radius };
                 }
             }
         }

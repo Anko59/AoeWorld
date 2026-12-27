@@ -52,6 +52,8 @@ pub struct FogMemory {
     view: Option<FogState>,
     /// Explored chunks: 0 unexplored, 1 explored (never downgraded).
     explored: BTreeMap<(i32, i32), Box<Explored>>,
+    /// Bounds of exact discoveries. There can still be holes inside.
+    bounds: Option<TileRect>,
     /// Pixels of the strategic overview ever seen explored: the slot's whole
     /// map memory at coarse resolution, whatever window it subscribed to.
     overview_explored: overview::Overview,
@@ -172,7 +174,22 @@ impl FogMemory {
                 }
             }
         }
+        for &area in changed.values() {
+            let bounds = self.bounds.get_or_insert(area);
+            bounds.min.x = bounds.min.x.min(area.min.x);
+            bounds.min.y = bounds.min.y.min(area.min.y);
+            bounds.max.x = bounds.max.x.max(area.max.x);
+            bounds.max.y = bounds.max.y.max(area.max.y);
+        }
         changed
+    }
+
+    pub(crate) fn explored_bounds(&self) -> Option<TileRect> {
+        if self.disabled() {
+            Some(TileRect::from_xywh(0, 0, self.size.0, self.size.1))
+        } else {
+            self.bounds
+        }
     }
 
     pub(crate) fn terrain_revision(&self) -> u64 {
