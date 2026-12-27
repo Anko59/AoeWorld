@@ -48,12 +48,16 @@ impl GameWorld {
         let footprint = shelter.footprint;
         let occupants = std::mem::take(&mut shelter.garrison);
         let (mut retained, mut exits) = (Vec::new(), Exits::default());
+        // They choose another farm once all the others are back at theirs.
+        let mut displaced = Vec::new();
         for occupant in occupants {
             if occupant.unit.kind.is_councillor()
                 || !matches(&occupant)
                 || !self.eject_occupant(footprint, &occupant, false, &mut exits)
             {
                 retained.push(occupant);
+            } else if resume && self.sheltered_farm_taken(occupant.unit.id, occupant.intent) {
+                displaced.push(occupant);
             } else if resume {
                 self.resume_sheltered_work(occupant.unit.player, occupant.unit.id, occupant.intent);
             }
@@ -62,6 +66,9 @@ impl GameWorld {
             shelter.garrison = retained;
         } else {
             self.release_destroyed_garrison(building, footprint, retained, &mut Vec::new());
+        }
+        for GarrisonedUnit { unit, intent, .. } in displaced {
+            self.resume_sheltered_work(unit.player, unit.id, intent);
         }
         self.refresh_garrison_fire(building);
         self.remember_changed_buildings();
