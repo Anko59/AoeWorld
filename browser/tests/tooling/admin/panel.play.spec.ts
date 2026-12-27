@@ -222,7 +222,7 @@ test("only what the match has events of is promised", async ({ page }) => {
   const box = await boxOf(track);
   await track.click({ position: { x: box.width * 0.35, y: box.height / 2 } });
   await expect(panel(page, "What happened")).toContainText(
-    "No pact and no war is recorded until 0:4",
+    "No new pact and no new war is recorded until 0:4",
   );
 });
 
@@ -319,6 +319,7 @@ test("a game loaded without its record claims nothing about the time before", as
       events: [
         { tick: first, kind: "age", id: 1, age: 3, before: true },
         { tick: first, kind: "defeat", id: 13, before: true },
+        { tick: first, kind: "alliance", id: 1, with: 4, before: true },
       ],
     }),
     "/admin/encounters": () => ({ pairs: [[1, 4, 500, 0, [[11, 500]]]] }),
@@ -340,6 +341,14 @@ test("a game loaded without its record claims nothing about the time before", as
   await expect(
     page.locator(".timeline title", { hasText: "Eastmere fell at 1:0" }),
   ).toHaveCount(1);
+  // An alliance from before the record holds on the map and is no news.
+  await expect(page.locator(".mark")).toHaveCount(0);
+  await expect(page.locator(".legend")).not.toContainText("alliances");
+  await page.getByRole("button", { name: "Pacts", exact: true }).click();
+  await expect(page.locator(".map-note")).toContainText("allies in blue");
+  await panel(page, "The greatest realms").locator("tbody tr").first().click();
+  await expect(page.locator(".picked")).toContainText(/Its pacts.*Birkhall/);
+  await expect(page.locator(".picked")).toContainText("ally");
   await view("Economy");
   await expect(panel(page, "The ages")).toContainText("not recorded");
   await expect(panel(page, "The ages")).toContainText("Imperial 1");

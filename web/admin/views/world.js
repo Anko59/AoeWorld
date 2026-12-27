@@ -65,13 +65,13 @@ const NOTES = {
   armies: () => 'Every army with a General; the larger, the more men.',
   fights: () => 'Where men fight now; the brighter, the more fighters.',
   size: (_, at) => `Land held at ${at}: the larger the disc, the more land.`,
-  story: (_, at) => `Who held a pact at ${at}: truces in green, allies in blue.`,
+  story: (match, at, step) => (step + 0.5 < match.since ? `Pacts are only recorded ${match.sinceWhen}.` : `Who held a pact at ${at}: truces in green, allies in blue.`),
 };
 
 /** The latest pacts and wars before the moment that is looked at. */
 function chronicle(match, at, count) {
   const told = happened(match).filter(event => event.at <= at + 0.5).slice(-count).reverse();
-  if (!told.length) return nothing(`No pact and no war is recorded until ${clock(at * match.minutes)}.`);
+  if (!told.length) return nothing(`No new pact and no new war is recorded until ${clock(at * match.minutes)}.`);
   return h('ol', { class: 'chronicle' }, told.map(event => h('li', {}, h('time', {}, clock(event.at * match.minutes)), arms(match.realms[event.id], 18), arms(match.realms[event.with], 18), h('span', {}, words(match, event)))));
 }
 
@@ -85,7 +85,7 @@ export function worldView(match, state, tools) {
   const fights = panel('Largest fights now', 'men fighting', fightsNow(match, 7, tools));
   const last = story && state.lens !== 'fights' ? panel('What happened', 'pacts made and wars begun', chronicle(match, state.at, 9)) : fights;
   return h('div', { class: 'view world' },
-    h('section', { class: 'panel atlas' }, map.box, lenses, h('p', { class: 'map-note' }, NOTES[state.lens](match, at), h('small', {}, 'Scroll to come closer; closest opens the live map. Click for a card.'))),
+    h('section', { class: 'panel atlas' }, map.box, lenses, h('p', { class: 'map-note' }, NOTES[state.lens](match, at, state.at), h('small', {}, 'Scroll to come closer; closest opens the live map. Click for a card.'))),
     figures(match, state.at),
     state.picked ? [pickedCard(match, { ...state.picked, place: state.picked.x === undefined ? undefined : provinceAt(match, tools.ground, state.picked.x, state.picked.y) }, state.at, { close: () => tools.set({ picked: null }), go: state.picked.x === undefined ? null : tools.go, compare: tools.compare }), land, last]
       : [table, land, panel('The deadliest wars', `killed by each side ${match.sinceWhen}`, tugs(match, state.at, 9)), last]);

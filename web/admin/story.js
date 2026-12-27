@@ -6,7 +6,9 @@ export const COLOURS = { truce: '#3f7a4d', alliance: '#2f6596', war: '#1f140b' }
 const SHADES = { truce: 'Green', alliance: 'Blue', war: 'Black' };
 
 /** The events of `/admin/events` between two realms; ages and falls have displays of their own. */
-export const happened = match => (match.events ?? []).filter(event => event.kind in COLOURS);
+const between = match => (match.events ?? []).filter(event => event.kind in COLOURS);
+/** Those whose moment is known: what already held when the record began is no news of that moment. */
+export const happened = match => between(match).filter(event => !event.before);
 
 export function words(match, event) {
   const [one, other] = [event.id, event.with].map(id => match.realms[id]?.name ?? 'nobody');
@@ -23,7 +25,7 @@ export const legend = match => Object.keys(COLOURS).filter(kind => happened(matc
 /** The truces and alliances that hold at a moment: a war ends them. */
 export function pactsAt(match, at) {
   const held = new Map();
-  for (const event of happened(match)) {
+  for (const event of between(match)) {
     if (event.at > at + 0.5) break;
     const key = [event.id, event.with].sort((a, b) => a - b).join('-');
     if (event.kind === 'war') held.delete(key);
