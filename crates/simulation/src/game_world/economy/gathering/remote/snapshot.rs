@@ -22,9 +22,12 @@ impl GameWorld {
                 SavedWork::ShortLoad(load, trip.short)
             };
         }
-        // A walk to one drop-off its owner chose names the building in the farm's place.
-        let ordered = self.economy.gatherers.get(&id);
-        let ordered = ordered.and_then(|task| task.ordered_dropoff);
+        // A walk to one drop-off its owner chose names the building in the farm's place, unless it
+        // fell since: then the load goes to the nearest one, as it would without the save.
+        let ordered = self
+            .unit(id)
+            .zip(self.economy.gatherers.get(&id))
+            .and_then(|(unit, task)| self.chosen_dropoff(unit.player, task));
         SavedWork::Assigned((site.0, ordered.or(site.1)))
     }
 

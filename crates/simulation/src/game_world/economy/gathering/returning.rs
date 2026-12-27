@@ -71,15 +71,13 @@ impl GameWorld {
         // Nearest first; a building's eligibility is checked only when the
         // attempts reach it (#978: checking the player's every drop-off for
         // each return was most of gathering on the 5x save).
-        let order = task
-            .ordered_dropoff
-            .filter(|&to| self.takes_load(unit.player, to, task.kind))
-            .map_or_else(
-                || self.dropoff_order(unit.player, from, task.kind),
-                |to| vec![to],
-            );
+        let chosen = self.chosen_dropoff(unit.player, task);
+        let order = chosen.map_or_else(
+            || self.dropoff_order(unit.player, from, task.kind),
+            |to| vec![to],
+        );
         // Its owner's choice may be a Dock whatever food the villager carries.
-        let fish = task.fish.is_some() || task.ordered_dropoff.is_some();
+        let fish = task.fish.is_some() || chosen.is_some();
         let mut has_dropoff = false;
         self.count_gather(Count::Returns, 1);
         let farmer = u64::from(task.farm.is_some());

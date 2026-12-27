@@ -155,7 +155,8 @@ impl GameWorld {
         let own = self.economy.buildings.get(&from)?.player == player;
         let seats = self.economy.players.keys().copied();
         seats
-            .filter(|&seat| (seat == player) != own)
+            // Seats first: most realms of a large game are no partners.
+            .filter(|&seat| (seat == player) != own && (!own || self.trades_with(player, seat)))
             .filter_map(|seat| self.economy.dropoffs.get(&(seat, building)))
             .flatten()
             .copied()

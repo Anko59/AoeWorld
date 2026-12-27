@@ -173,6 +173,10 @@ fn all_orders() -> Vec<Order> {
             units: vec![id(1), id(2)],
             building: id(7),
         },
+        Order::DropOffSelection {
+            units: vec![id(1), id(2)],
+            building: id(7),
+        },
         Order::TrainBatch {
             buildings: vec![id(7), id(7), id(8)],
             kind: UnitKind::Militia,

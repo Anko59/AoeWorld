@@ -18,8 +18,14 @@ impl GameWorld {
         })
     }
 
+    /// The building the owner chose for the load of `task`, while it takes it.
+    pub(super) fn chosen_dropoff(&self, player: PlayerId, task: &GatherTask) -> Option<EntityId> {
+        task.ordered_dropoff
+            .filter(|&to| self.takes_load(player, to, task.kind))
+    }
+
     /// Sends one worker to `building`: with a load it takes, to unload there and be free, else to
-    /// stand beside it and keep what it carries. The order replaces its job.
+    /// stand beside it and keep what it carries. The order replaces its job, a Steward's too.
     pub fn issue_drop_off(
         &mut self,
         player: PlayerId,
@@ -30,18 +36,25 @@ impl GameWorld {
             .unit(id)
             .filter(|u| u.hp > 0 && !self.embarked(id))
             .ok_or(EconomyError::UnknownEntity)?;
-        let owner = self
+        let (owner, kind) = self
             .economy
             .buildings
             .get(&building)
-            .map(|b| b.player)
+            .map(|b| (b.player, b.kind))
             .ok_or(EconomyError::UnknownEntity)?;
         if unit.player != player || owner != player {
             return Err(EconomyError::NotOwner);
         }
-        if !matches!(unit.kind, UnitKind::Villager | UnitKind::FishingShip) {
+        let goes = match unit.kind {
+            UnitKind::FishingShip => kind == super::super::BuildingKind::Dock,
+            // An Engineer carries nothing and walks there with the others.
+            worker => worker.builds(),
+        };
+        if !goes {
             return Err(EconomyError::WrongUnitKind);
         }
+        // Before the places are chosen: a Steward's worker may go no farther than its domain.
+        self.player_override(id);
         if unit
             .carried
             .is_some_and(|load| self.takes_load(player, building, load.kind))
