@@ -1,25 +1,33 @@
 use super::*;
-use aoe_core::DiplomacyMessage;
+use aoe_core::{ConquestEvent, ConquestKind};
 use serde::{Deserialize, Serialize};
-
-const SURRENDER_ARMY_THRESHOLD: u32 = 5;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Conquests {
     pub(crate) ai_seats: BTreeSet<PlayerId>,
-    // Last seat to destroy a Town Center while the defender has no other one.
-    candidates: BTreeMap<PlayerId, PlayerId>,
-    surrendered: BTreeMap<PlayerId, PlayerId>,
+    pub(super) crowns: BTreeMap<PlayerId, super::crown::Crown>,
+    pub(super) pending: Vec<super::capture::Fall>,
+    pub(super) history: Vec<ConquestEvent>,
+    pub(super) unclaimed: BTreeSet<PlayerId>,
+    pub(super) surrendered: BTreeMap<PlayerId, PlayerId>,
 }
 
 impl Conquests {
     pub(crate) fn valid(&self, players: &BTreeSet<PlayerId>) -> bool {
-        self.candidates
-            .iter()
-            .chain(&self.surrendered)
-            .all(|(&loser, &winner)| {
-                loser != winner && players.contains(&loser) && players.contains(&winner)
-            })
+        let pair = |loser, winner| {
+            loser != winner && players.contains(&loser) && players.contains(&winner)
+        };
+        self.unclaimed.is_subset(players)
+            && self.crowns.keys().all(|owner| players.contains(owner))
+            && self
+                .history
+                .iter()
+                .all(|e| pair(e.loser, e.winner) && e.at.x >= 0 && e.at.y >= 0)
+            && self.pending.iter().all(|f| pair(f.loser, f.winner))
+            && self
+                .surrendered
+                .iter()
+                .all(|(&loser, &winner)| pair(loser, winner))
             && self.surrendered.keys().all(|&loser| {
                 let mut next = loser;
                 for _ in 0..self.surrendered.len() {
@@ -32,24 +40,28 @@ impl Conquests {
             })
     }
 
-    /// Realms about to give up no longer are.
-    pub(crate) fn forget_pending(&mut self) {
-        self.candidates.clear();
+    /// A cut retains only the Kings still in the scene.
+    pub(crate) fn cut(&mut self, units: &BTreeSet<EntityId>) {
+        self.crowns.retain(|_, c| units.contains(&c.king));
+        self.pending.clear();
     }
 
     pub(super) fn hash(&self, hash: &mut blake3::Hasher) {
-        if !self.candidates.is_empty() || !self.surrendered.is_empty() {
+        if !self.crowns.is_empty() {
+            hash.update(b"crowns\0");
+            for (player, crown) in &self.crowns {
+                hash.update(&player.0.to_le_bytes());
+                hash.update(&crown.king.0.to_le_bytes());
+                hash.update(&crown.capital.map_or(u32::MAX, |id| id.0).to_le_bytes());
+                hash.update(&crown.since.to_le_bytes());
+            }
+        }
+        if (!self.pending.is_empty() || !self.surrendered.is_empty() || !self.unclaimed.is_empty())
+            && let Ok(bytes) =
+                postcard::to_allocvec(&(&self.pending, &self.surrendered, &self.unclaimed))
+        {
             hash.update(b"diplomacy conquests\0");
-            hash.update(&(self.candidates.len() as u64).to_le_bytes());
-            for (&loser, &winner) in &self.candidates {
-                hash.update(&loser.0.to_le_bytes());
-                hash.update(&winner.0.to_le_bytes());
-            }
-            hash.update(&(self.surrendered.len() as u64).to_le_bytes());
-            for (&loser, &winner) in &self.surrendered {
-                hash.update(&loser.0.to_le_bytes());
-                hash.update(&winner.0.to_le_bytes());
-            }
+            hash.update(&bytes);
         }
     }
 }
@@ -66,53 +78,41 @@ impl GameWorld {
         self.diplomacy.conquests.surrendered.get(&player).copied()
     }
 
-    fn has_town_center(&self, player: PlayerId) -> bool {
-        self.player_buildings_of(player, BuildingKind::TownCenter)
-            .any(|b| b.is_complete() && b.hp > 0)
-    }
-
-    pub(crate) fn town_center_conquered(&mut self, loser: PlayerId, winner: PlayerId) {
-        if self.diplomacy.conquests.ai_seats.contains(&loser)
-            && self.is_enemy(winner, loser)
-            && self.validate_diplomacy_pair(loser, winner).is_ok()
-            && !self.has_town_center(loser)
-        {
-            self.diplomacy.conquests.candidates.insert(loser, winner);
-        }
+    pub fn defeated(&self, player: PlayerId) -> bool {
+        self.surrendered_to(player).is_some()
+            || self.diplomacy.conquests.unclaimed.contains(&player)
     }
 
     pub(crate) fn has_pending_conquest(&self) -> bool {
-        !self.diplomacy.conquests.candidates.is_empty()
+        !self.diplomacy.conquests.pending.is_empty()
     }
 
+    /// The first blow to cross a threshold wins it. Commit in combat order
+    /// after every attack, so reindexing villagers cannot invalidate a hit.
     pub(crate) fn advance_surrender(&mut self, changed: &mut Vec<EntityId>) {
         let _span = self.part_span("combat_surrender");
         if !self.has_pending_conquest() {
             return;
         }
-        let candidates = std::mem::take(&mut self.diplomacy.conquests.candidates);
-        for (loser, winner) in candidates {
-            if self.has_town_center(loser) || self.allied_seats(loser, winner) {
+        let fallen = std::mem::take(&mut self.diplomacy.conquests.pending);
+        for mut fall in fallen {
+            if self.defeated(fall.loser) {
                 continue;
             }
-            let Some(winner) = self.conquest_successor(loser, winner) else {
+            let Some(winner) = self.conquest_successor(fall.loser, fall.winner) else {
+                // In a mutual kill there is no living claimant. A dead
+                // King cannot win by inheriting his own killer's realm.
+                if !fall.seat {
+                    self.diplomacy.conquests.unclaimed.insert(fall.loser);
+                }
                 continue;
             };
-            let army = self.unit_census().get(&loser).map_or(0, |counts| {
-                counts
-                    .iter()
-                    .zip(crate::UNIT_COMBAT)
-                    .filter(|(_, stats)| {
-                        stats.attack > 0 && stats.kind != crate::UnitKind::Villager
-                    })
-                    .map(|(&count, _)| count)
-                    .sum()
-            });
-            if army >= SURRENDER_ARMY_THRESHOLD {
-                self.diplomacy.conquests.candidates.insert(loser, winner);
-            } else {
-                self.concede(loser, winner, changed);
+            fall.winner = winner;
+            if fall.seat && !self.capture_seat(fall, changed) {
+                continue;
             }
+            self.concede(fall.loser, winner, changed);
+            self.report_conquest(fall.event(ConquestKind::KingdomTaken, self.statistics_tick()));
         }
     }
 
@@ -120,7 +120,7 @@ impl GameWorld {
         while let Some(next) = self.surrendered_to(winner) {
             winner = next;
         }
-        (winner != loser).then_some(winner)
+        (winner != loser && !self.defeated(winner)).then_some(winner)
     }
 
     fn concede(&mut self, loser: PlayerId, winner: PlayerId, changed: &mut Vec<EntityId>) {
@@ -154,6 +154,5 @@ impl GameWorld {
             self.refresh_team_bonuses(ally);
         }
         self.update_relic_victory();
-        self.log_diplomacy(loser, winner, DiplomacyMessage::Surrender);
     }
 }

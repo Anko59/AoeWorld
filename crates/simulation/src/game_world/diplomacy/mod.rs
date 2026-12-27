@@ -4,7 +4,9 @@ use aoe_core::{ChunkCoord, DiplomacyMessage, DiplomacyNotice, EntityId, PlayerId
 use aoe_map::ResourceKind;
 use std::collections::{BTreeMap, BTreeSet};
 
+mod capture;
 mod chat;
+mod crown;
 mod demo;
 mod flares;
 mod handover;
@@ -33,6 +35,8 @@ pub(crate) struct Diplomacy {
     pub(crate) conquests: Conquests,
     pub(crate) chat: Chat,
     pub(crate) peace: Peace,
+    pub(crate) domains_captured: u64,
+    pub(crate) seats_razed: u64,
     // Live minimap markers and a diagnostic counter for this run.
     flares: flares::Flares,
     stances: BTreeMap<(PlayerId, PlayerId), DiplomaticStance>,
@@ -149,8 +153,8 @@ impl GameWorld {
 
     fn validate_diplomacy_pair(&self, from: PlayerId, to: PlayerId) -> Result<(), EconomyError> {
         if from == to
-            || self.surrendered_to(from).is_some()
-            || self.surrendered_to(to).is_some()
+            || self.defeated(from)
+            || self.defeated(to)
             || !self.economy.players.contains_key(&from)
             || !self.economy.players.contains_key(&to)
         {

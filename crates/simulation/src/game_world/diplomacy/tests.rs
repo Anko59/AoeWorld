@@ -1,5 +1,6 @@
 mod chat;
 mod conquest;
+mod crown;
 mod flares;
 mod handover;
 mod truce;
@@ -299,9 +300,8 @@ fn allied_requests_are_private_validated_and_answered_once() {
 }
 
 #[test]
-fn conquest_waits_for_a_weak_army_and_persists_the_conqueror() {
+fn a_king_falls_even_with_an_army_and_the_conqueror_persists() {
     let mut world = world();
-    world.set_diplomacy_ai_seats(&[SECOND]);
     let center = world
         .player_buildings_of(SECOND, BuildingKind::TownCenter)
         .next()
@@ -311,26 +311,21 @@ fn conquest_waits_for_a_weak_army_and_persists_the_conqueror() {
     let defenders: Vec<_> = (0..5)
         .map(|index| world.spawn_militia(SECOND, at(200 + index, 70)).unwrap())
         .collect();
-    world.resolve_hit(
-        (attacker, FIRST),
-        center,
-        10_000,
-        0,
-        crate::DamageKind::Melee,
-        &mut Vec::new(),
-    );
+    let king = world
+        .spawn_kind(SECOND, crate::UnitKind::King, at(189, 30))
+        .unwrap();
+    world.issue_garrison(SECOND, king, center).unwrap();
     world.advance();
-    assert_eq!(world.surrendered_to(SECOND), None);
     let checkpoint = world.snapshot([0; 32]).unwrap();
-
     let mut restored = GameWorld::new(world.config()).unwrap();
     restored
         .restore_snapshot(&checkpoint, [0; 32], &|| false)
         .unwrap();
     for game in [&mut world, &mut restored] {
+        assert_eq!(game.king(SECOND), Some((king, Some(center))));
         game.resolve_hit(
             (attacker, FIRST),
-            defenders[0],
+            center,
             10_000,
             0,
             crate::DamageKind::Melee,
@@ -338,15 +333,22 @@ fn conquest_waits_for_a_weak_army_and_persists_the_conqueror() {
         );
         game.advance();
         assert_eq!(game.surrendered_to(SECOND), Some(FIRST));
-        for &id in &defenders[1..] {
+        assert_eq!(game.king(SECOND), None);
+        for &id in &defenders {
             assert_eq!(game.unit(id).unwrap().player, FIRST);
         }
+        let mut loaded = GameWorld::new(game.config()).unwrap();
+        loaded
+            .restore_snapshot(&game.snapshot([0; 32]).unwrap(), [0; 32], &|| false)
+            .unwrap();
+        assert_eq!(loaded.surrendered_to(SECOND), Some(FIRST));
+        assert_eq!(loaded.conquest_events(), game.conquest_events());
     }
     assert_eq!(world.diplomacy_log(FIRST), restored.diplomacy_log(FIRST));
 }
 
 #[test]
-fn only_a_conquered_ai_surrenders() {
+fn the_last_seat_lost_defeats_a_human_too() {
     let mut world = world();
     world.set_diplomacy_ai_seats(&[SECOND]);
     let human_home = world
@@ -370,8 +372,9 @@ fn only_a_conquered_ai_surrenders() {
     );
     world.destroy_building(ai_home);
     world.advance();
-    assert_eq!(world.surrendered_to(FIRST), None);
+    assert_eq!(world.surrendered_to(FIRST), Some(SECOND));
     assert_eq!(world.surrendered_to(SECOND), None);
+    assert_eq!(world.building(human_home).unwrap().player, SECOND);
 }
 
 #[cfg(not(target_arch = "wasm32"))]

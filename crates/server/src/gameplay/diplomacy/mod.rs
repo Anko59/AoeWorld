@@ -58,7 +58,8 @@ pub(super) fn view(
             .collect::<Vec<_>>()
     };
     let log = world.diplomacy_log(viewer);
-    let surrendered_to = world.surrendered_to(viewer);
+    let defeated = world.defeated(viewer);
+    let crown = world.crown_state(viewer);
     let allied_victory = world.allied_victory(viewer);
     let mut flares: Vec<_> = world
         .allied_flares(viewer)
@@ -71,7 +72,8 @@ pub(super) fn view(
     let chat: Vec<_> = world.match_chat_log(viewer).cloned().collect();
     if seats.is_empty()
         && log.is_empty()
-        && surrendered_to.is_none()
+        && !defeated
+        && crown.is_none()
         && flares.is_empty()
         && chat.is_empty()
         && !allied_victory
@@ -97,7 +99,8 @@ pub(super) fn view(
         seats,
         markets,
         log: log.to_vec(),
-        surrendered_to,
+        defeated,
+        crown,
         allied_victory,
         offers: Vec::new(),
         seats_listed: None,
@@ -150,7 +153,7 @@ fn seats_scores(
             player,
             team: scores.teams[&player],
             toward_viewer: world.diplomatic_stance(player, viewer),
-            surrendered: world.surrendered_to(player).is_some(),
+            surrendered: world.defeated(player),
             points,
         })
         .collect()

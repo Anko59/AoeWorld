@@ -16,6 +16,7 @@ impl super::UnitKind {
                     | Self::Ranger
                     | Self::Captain
                     | Self::Merchant
+                    | Self::King
                     | Self::Pioneer
                     | Self::Chancellor
                     | Self::Marshal

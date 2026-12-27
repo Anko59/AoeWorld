@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use super::super::gathering::BLOCK_TILES;
+mod domains;
 mod field;
 mod ground;
 mod groups;

@@ -51,7 +51,7 @@ pub(in crate::gameplay) fn prepare_batch<'a>(
                 destination: Some(destination),
                 queued,
                 attack_move,
-            } if world.surrendered_to(player).is_none() => Some(FormationMoveRequest {
+            } if !world.defeated(player) => Some(FormationMoveRequest {
                 player,
                 ids: unit_ids,
                 form: *formation,

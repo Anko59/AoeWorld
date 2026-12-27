@@ -1,8 +1,5 @@
 use super::*;
-pub(super) fn wood_domain(
-    (mut w, node, worker): (GameWorld, ResourceNode, EntityId),
-    workers: usize,
-) -> (GameWorld, ResourceNode, EntityId, EntityId) {
+pub(super) fn wood_domain(mut w: GameWorld, node: ResourceNode) -> (GameWorld, EntityId) {
     let near = TileCoord::new(node.tile.x + 14, node.tile.y + 14);
     w.initialize_village(PlayerId(0), near).unwrap();
     let tc = w
@@ -41,6 +38,8 @@ pub(super) fn wood_domain(
     };
     // With no drop-off left, the manager must build one through normal orders.
     w.destroy_building(tc);
+    let king = w.king(PlayerId(0)).unwrap().0;
+    assert!(w.shelter_restored(king, town_center, Default::default()));
     let exit = (at.y - 1..=at.y + 4)
         .flat_map(|y| (at.x - 1..=at.x + 4).map(move |x| TileCoord::new(x, y)))
         .find(|t| w.tile_free(*t))
@@ -54,14 +53,6 @@ pub(super) fn wood_domain(
         .unwrap();
 
     w.issue_garrison(PlayerId(0), id, town_center).unwrap();
-    for _ in 1..workers {
-        w.spawn_villager(PlayerId(0), w.unit(worker).unwrap().position)
-            .unwrap();
-    }
     advance(&mut w, 2);
-    (w, node, worker, id)
+    (w, id)
 }
-
-// The bundle combines automatic Steward jobs with eco2 reservations and perf3
-// walking proposals. Managed orders must maintain the ordinary target index,
-// including workers approaching a tree or returning with a load.

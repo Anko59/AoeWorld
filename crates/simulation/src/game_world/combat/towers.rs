@@ -34,10 +34,15 @@ impl GameWorld {
             .clamp(0, 16) as u32;
         let maximum = maximum + bonus;
         if !b.kind.is_tower() {
-            if b.kind == BuildingKind::TownCenter && b.garrison.is_empty() {
+            let archers = b
+                .garrison
+                .iter()
+                .filter(|g| g.unit.kind != crate::UnitKind::King)
+                .count();
+            if b.kind == BuildingKind::TownCenter && archers == 0 {
                 return 0;
             }
-            return (base as usize + bonus as usize + b.garrison.len()).min(maximum as usize) as u8;
+            return (base as usize + bonus as usize + archers).min(maximum as usize) as u8;
         }
         // All current eligible reload periods divide 600 centiseconds exactly.
         let power: u32 = b

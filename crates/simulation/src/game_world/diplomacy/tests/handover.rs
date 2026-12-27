@@ -102,3 +102,46 @@ fn a_castle_takes_what_is_nearest_to_it_and_leaves_the_town() {
         assert_eq!(world.building(id).unwrap().player, owner);
     }
 }
+
+#[test]
+fn barring_a_short_walk_moves_the_boundary_and_never_takes_the_guard() {
+    let mut world = world();
+    let town = world.player_building_ids(SECOND)[0];
+    let castle = building(&mut world, BuildingKind::Castle, 190, 60, 4);
+    let worker = world.spawn_villager(SECOND, at(192, 41)).unwrap();
+    let soldier = world.spawn_militia(SECOND, at(189, 62)).unwrap();
+    assert!(world.shelter_restored(soldier, castle, Default::default()));
+    // The worker is nine tiles from the town and 21 from the Castle.
+    // Reaching the town now requires a long detour round the wall.
+    for x in 169..214 {
+        building(&mut world, BuildingKind::StoneWall, x, 38, 1);
+    }
+    let mut changed = Vec::new();
+    let passed = world.transfer_domain(castle, FIRST, &mut changed).unwrap();
+    assert_eq!(passed.people, 1);
+    assert_eq!(world.building(town).unwrap().player, SECOND);
+    assert_eq!(world.unit(worker).unwrap().player, FIRST);
+    assert_eq!(world.unit(soldier).unwrap().player, SECOND);
+    assert!(changed.contains(&soldier));
+    assert!(world.building(castle).unwrap().garrison.is_empty());
+}
+
+#[test]
+fn a_capital_cannot_be_given_away_or_pass_with_the_nearest_seat() {
+    let mut world = world();
+    let town = world.player_building_ids(SECOND)[0];
+    let king = world
+        .spawn_kind(SECOND, UnitKind::King, at(189, 30))
+        .unwrap();
+    assert!(world.shelter_restored(king, town, Default::default()));
+    assert_eq!(
+        world.transfer_domain(town, FIRST, &mut Vec::new()),
+        Err(HandoverError::Capital)
+    );
+    world.issue_ungarrison(SECOND, town, Some(king)).unwrap();
+    let palace = building(&mut world, BuildingKind::Wonder, 180, 40, 5);
+    assert!(world.shelter_restored(king, palace, Default::default()));
+    world.transfer_domain(town, FIRST, &mut Vec::new()).unwrap();
+    assert_eq!(world.king(SECOND), Some((king, Some(palace))));
+    assert_eq!(world.building(palace).unwrap().player, SECOND);
+}

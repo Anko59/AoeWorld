@@ -64,6 +64,9 @@ impl GameWorld {
             .unit(unit)
             .filter(|u| u.hp > 0)
             .ok_or(EconomyError::UnknownEntity)?;
+        if self.embarked(unit) {
+            return Err(EconomyError::InvalidTarget);
+        }
         let shelter = self.building(building).ok_or(EconomyError::UnknownEntity)?;
         if actor.player != player || shelter.player != player {
             return Err(EconomyError::NotOwner);
@@ -297,6 +300,9 @@ impl GameWorld {
                     intent,
                 },
             );
+            if unit.kind == UnitKind::King {
+                self.crown_at(unit.player, id, Some(building));
+            }
             if unit.kind == UnitKind::Vassal {
                 self.activate_vassal(id, building);
             }
@@ -308,7 +314,9 @@ impl GameWorld {
             }
             self.economy.occupied_garrisons.insert(building);
             self.wake_garrison(building);
-            self.combat.tower_ready.entry(building).or_insert(0);
+            if unit.kind != UnitKind::King {
+                self.combat.tower_ready.entry(building).or_insert(0);
+            }
         }
         self.advance_garrison_healing();
         // Rare blocked destruction exits retry once per second, retaining units.
@@ -363,6 +371,9 @@ impl GameWorld {
                 intent,
             },
         );
+        if unit.kind == UnitKind::King {
+            self.crown_at(unit.player, id, Some(building));
+        }
         if unit.kind == UnitKind::Vassal {
             self.activate_vassal(id, building);
         }
@@ -374,7 +385,9 @@ impl GameWorld {
         }
         self.economy.occupied_garrisons.insert(building);
         self.wake_garrison(building);
-        self.combat.tower_ready.entry(building).or_insert(0);
+        if unit.kind != UnitKind::King {
+            self.combat.tower_ready.entry(building).or_insert(0);
+        }
         true
     }
 }

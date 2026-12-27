@@ -32,8 +32,8 @@ pub use match_chat::{
 };
 mod economy_kinds;
 pub use diplomacy::{
-    DiplomacyEntry, DiplomacyLog, DiplomacyMessage, DiplomacyNotice, MAX_DIPLOMACY_LOG,
-    ResourceKind,
+    ConquestEvent, ConquestKind, CrownState, DiplomacyEntry, DiplomacyLog, DiplomacyMessage,
+    DiplomacyNotice, MAX_DIPLOMACY_LOG, ResourceKind,
 };
 pub use economy_kinds::UnitClass;
 mod coordinates;

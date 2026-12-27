@@ -30,8 +30,8 @@ macro_rules! define_unit_kinds {
         }
 
         impl UnitKind {
-            pub const ALL: [Self; 74] = [$(Self::$builtin,)*];
-            pub const CODES: [Self; 418] = [$(Self::$builtin,)* $(Self::$land,)* $(Self::$naval,)*];
+            pub const ALL: [Self; 75] = [$(Self::$builtin,)*];
+            pub const CODES: [Self; 419] = [$(Self::$builtin,)* $(Self::$land,)* $(Self::$naval,)*];
             /// Every unit code, built in or imported; per-kind tables hold this many rows.
             pub const COUNT: usize = Self::CODES.len();
             const IMPORTED_LAND: [Self; 320] = [$(Self::$land,)*];
@@ -81,7 +81,7 @@ macro_rules! define_unit_kinds {
                 match self {
                     Self::LightCavalry | Self::Hussar => $crate::UnitClass::Scout,
                     Self::Abbot => $crate::UnitClass::Monk,
-                    Self::Vassal | Self::General | Self::Steward | Self::Governor
+                    Self::King | Self::Vassal | Self::General | Self::Steward | Self::Governor
                     | Self::Ranger | Self::Captain | Self::Merchant | Self::Pioneer
                     | Self::Spy | Self::Chancellor | Self::Marshal | Self::Admiral
                     | Self::Spymaster | Self::HighChaplain | Self::MasterOfCoin
@@ -117,6 +117,7 @@ macro_rules! define_unit_kinds {
                         | Self::TransportShip
                         | Self::Steward
                         | Self::Governor
+                        | Self::King
                         | Self::Abbot
                         | Self::Ranger
                         | Self::Captain

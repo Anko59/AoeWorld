@@ -72,19 +72,27 @@ impl GameWorld {
             if kind == crate::BuildingKind::TownCenter {
                 self.economy.diffusion.neighbours_dirty = true;
             }
-            // A Vassal inside leaves the service of the old realm here and enters the new
-            // one's below: his domain and his office name the realm they serve.
-            let vassals: Vec<_> = self.building(id).map_or_else(Vec::new, |castle| {
-                castle
-                    .garrison
-                    .iter()
-                    .map(|occupant| occupant.unit)
-                    .filter(|unit| unit.kind == crate::UnitKind::Vassal && unit.player == from)
-                    .map(|unit| unit.id)
-                    .collect()
-            });
-            for &vassal in &vassals {
-                self.deactivate_vassal(vassal);
+            // All surviving officers take their seats in the new realm.
+            // A captured seat has already lost its own holders.
+            let managers: Vec<_> = self.economy.buildings[&id]
+                .garrison
+                .iter()
+                .map(|occupant| occupant.unit)
+                .filter(|unit| {
+                    unit.player == from
+                        && matches!(
+                            unit.kind,
+                            UnitKind::Vassal | UnitKind::Steward | UnitKind::Governor
+                        )
+                })
+                .collect();
+            for unit in &managers {
+                match unit.kind {
+                    UnitKind::Vassal => self.deactivate_vassal(unit.id),
+                    UnitKind::Steward => self.forget_steward(unit.id),
+                    UnitKind::Governor => self.unseat_governor(unit.id),
+                    _ => {}
+                }
             }
             let upkeep = self.end_upkeep(id);
             let Some(building) = self.building_mut(id) else {
@@ -106,6 +114,7 @@ impl GameWorld {
                         occupant.intent = Default::default();
                         occupant.steward = None;
                         occupant.vassal = None;
+                        occupant.governor = None;
                     }
                     (occupant.unit.id, old, kind)
                 })
@@ -127,8 +136,16 @@ impl GameWorld {
             }
             self.index_new_building(id, to, footprint);
             self.steward_building_added(id, to, kind, footprint);
-            for vassal in vassals {
-                self.activate_vassal(vassal, id);
+            for unit in managers {
+                match unit.kind {
+                    UnitKind::Vassal => self.activate_vassal(unit.id, id),
+                    UnitKind::Steward => {
+                        self.register_steward(unit.id, to, unit.position);
+                        self.set_steward_town_center(unit.id, Some(id));
+                    }
+                    UnitKind::Governor => self.seat_governor(unit.id, id),
+                    _ => {}
+                }
             }
             self.update_building_vision(id);
             self.mark_building_changed(id);

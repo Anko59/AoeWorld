@@ -40,12 +40,16 @@ macro_rules! define_building_kinds {
                 self as usize >= Self::ALL.len()
             }
 
+            pub const fn is_domain_seat(self) -> bool {
+                matches!(self, Self::TownCenter | Self::Castle)
+            }
+
             /// Protocol upper bound when a seat supplies a building's services.
             pub const fn garrison_capacity(self) -> u8 {
                 match self {
                     Self::TownCenter => 15,
                     Self::Castle => 20,
-                    Self::Wonder => 6,
+                    Self::Wonder => 7,
                     Self::WatchTower | Self::GuardTower | Self::Keep => 5,
                     $(Self::$imported => 20,)*
                     _ => 0,
@@ -60,6 +64,9 @@ macro_rules! define_building_kinds {
             }
 
             pub const fn admits_class(self, unit: UnitKind, class: $crate::UnitClass) -> bool {
+                if matches!(unit, UnitKind::King) {
+                    return matches!(self, Self::TownCenter | Self::Castle | Self::Wonder);
+                }
                 if matches!(self, Self::Wonder) || unit.is_councillor() {
                     return matches!(self, Self::Wonder) && unit.is_councillor();
                 }

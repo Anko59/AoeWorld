@@ -29,11 +29,17 @@ fn fixture_sized(
     for id in old {
         w.remove_building(id);
     }
+    // Removing the start village releases the King. Seat him again so
+    // the river towns start with exactly the requested field workers.
+    let crown = w.king(PlayerId(0)).unwrap().0;
     w.economy.players.get_mut(&PlayerId(0)).unwrap().age = Age::Castle;
     reserves(&mut w, 20_000, 20_000, 20_000, 20_000);
     let mut workers = Vec::new();
     for &(x, base_y) in &[(48, 40), (120, 40), (48, 160), (120, 160)][..domains] {
         let town_center = place_near(&mut w, BuildingKind::TownCenter, TileCoord::new(x, base_y));
+        if workers.is_empty() {
+            assert!(w.shelter_restored(crown, town_center, Default::default()));
+        }
         for y in [20, 25, 30, 35] {
             place_near(
                 &mut w,

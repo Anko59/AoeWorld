@@ -116,6 +116,7 @@ impl UnitKind {
                 | Self::Abbot
                 | Self::Captain
                 | Self::Merchant
+                | Self::King
                 | Self::Pioneer
                 | Self::Chancellor
                 | Self::Marshal

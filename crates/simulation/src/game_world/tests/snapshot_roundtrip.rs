@@ -327,11 +327,11 @@ fn sheltered_units_and_garrison_orders_in_progress_survive_a_save() {
         .unwrap();
     for _ in 0..800 {
         saved.advance();
-        if saved.building(center).unwrap().garrison.len() == 1 {
+        if saved.building(center).unwrap().garrison.len() == 2 {
             break;
         }
     }
-    assert_eq!(saved.building(center).unwrap().garrison.len(), 1);
+    assert_eq!(saved.building(center).unwrap().garrison.len(), 2);
     saved
         .issue_garrison(PlayerId(0), villagers[1], center)
         .unwrap();
@@ -345,10 +345,11 @@ fn sheltered_units_and_garrison_orders_in_progress_survive_a_save() {
     let building = restored.building(center).unwrap();
     assert_eq!(
         building.garrison.len(),
-        1,
-        "the sheltered unit stays inside"
+        2,
+        "the King and sheltered villager stay inside"
     );
-    assert_eq!(building.garrison[0].unit.id, villagers[0]);
+    assert!(building.garrison.iter().any(|g| g.unit.id == villagers[0]));
+    assert_eq!(restored.king(PlayerId(0)), saved.king(PlayerId(0)));
     assert_eq!(
         restored.economy.garrison_orders.get(&villagers[1]),
         Some(&center),

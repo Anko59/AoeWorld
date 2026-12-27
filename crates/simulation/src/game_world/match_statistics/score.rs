@@ -33,7 +33,7 @@ impl GameWorld {
             .map(|player| {
                 let Some(bank) = self
                     .player_economy(player)
-                    .filter(|_| self.surrendered_to(player).is_none())
+                    .filter(|_| !self.defeated(player))
                 else {
                     return (player, [0; 4]);
                 };

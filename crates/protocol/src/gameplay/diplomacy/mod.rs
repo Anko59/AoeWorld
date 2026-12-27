@@ -68,7 +68,7 @@ pub struct DiplomacyView {
     pub tribute_fee_permyriad: u16,
     #[serde(deserialize_with = "bounded_log")]
     pub log: Vec<DiplomacyEntry>,
-    pub surrendered_to: Option<PlayerId>,
+    pub defeated: bool,
     #[serde(deserialize_with = "bounded_scoreboard")]
     pub scoreboard: Vec<ScoreboardSeat>,
     #[serde(deserialize_with = "bounded_flares")]
@@ -79,6 +79,7 @@ pub struct DiplomacyView {
     #[serde(deserialize_with = "deals::bounded_offers")]
     pub offers: Vec<OpenDeal>,
     pub seats_listed: Option<ListedSeats>,
+    pub crown: Option<aoe_core::CrownState>,
 }
 
 impl DiplomacyView {
@@ -107,9 +108,15 @@ impl DiplomacyView {
                 entry.id != 0
                     && entry.from != entry.to
                     && (entry.from == self.viewer || entry.to == self.viewer)
-                    && entry.message.valid_entry()
+                    && entry.valid_message()
             })
-            && self.surrendered_to != Some(self.viewer)
+            && self.crown.is_none_or(|crown| {
+                !self.defeated
+                    && match crown {
+                        aoe_core::CrownState::Seated { king, capital } => king != capital,
+                        aoe_core::CrownState::Away { exile_at, .. } => exile_at > 0,
+                    }
+            })
             && self.seats.len() <= MAX_ECONOMY_PLAYERS
             && (self.scoreboard.is_empty()
                 || (self.scoreboard.len() == self.seats.len()

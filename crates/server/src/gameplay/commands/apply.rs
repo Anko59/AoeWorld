@@ -59,8 +59,7 @@ fn apply_with_slots(
     if world.relic_winner().is_some() {
         return CommandResult::RejectedInvalidTarget;
     }
-    if world.surrendered_to(player).is_some() && !matches!(&action, PendingAction::MatchChat { .. })
-    {
+    if world.defeated(player) && !matches!(&action, PendingAction::MatchChat { .. }) {
         return CommandResult::RejectedNotOwner;
     }
     let commanded = commanded_units(&action);

@@ -103,7 +103,7 @@ impl Flares {
 
 impl GameWorld {
     pub fn signal_allies(&mut self, player: PlayerId, tile: TileCoord) -> Result<(), EconomyError> {
-        if self.surrendered_to(player).is_some() || !self.economy.players.contains_key(&player) {
+        if self.defeated(player) || !self.economy.players.contains_key(&player) {
             return Err(EconomyError::InvalidDiplomaticSeat);
         }
         if !(0..self.config.width_tiles).contains(&tile.x)

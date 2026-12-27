@@ -101,13 +101,18 @@ fn a_fallen_realm_leaves_its_groups_at_once() {
 }
 
 #[test]
-fn a_conquest_uses_the_current_army_after_another_transfer_in_the_same_tick() {
+fn conquest_of_a_conqueror_transfers_both_armies_in_the_same_tick() {
     let mut world = world();
     let third = PlayerId(2);
     let third_home = world
         .place_town_center(third, TileCoord::new(110, 100))
         .unwrap();
     world.set_diplomacy_ai_seats(&[SECOND, third]);
+    let king = world
+        .spawn_kind(third, UnitKind::King, at(109, 100))
+        .unwrap();
+    world.issue_garrison(third, king, third_home).unwrap();
+    world.advance();
     let second_home = world
         .player_buildings_of(SECOND, BuildingKind::TownCenter)
         .next()
@@ -140,9 +145,10 @@ fn a_conquest_uses_the_current_army_after_another_transfer_in_the_same_tick() {
     assert_eq!(world.surrendered_to(SECOND), Some(third));
     assert_eq!(
         world.surrendered_to(third),
-        None,
-        "the second candidate just acquired three more soldiers"
+        Some(FIRST),
+        "a newly inherited army cannot save a realm with no seats"
     );
+    assert_eq!(world.unit(conqueror).unwrap().player, FIRST);
 }
 
 #[test]
@@ -163,6 +169,14 @@ fn destroying_a_replacement_foundation_does_not_steal_conquest_credit() {
     let defenders: Vec<_> = (0..5)
         .map(|index| world.spawn_militia(SECOND, at(200 + index, 70)).unwrap())
         .collect();
+    let castle = world
+        .insert_building(
+            SECOND,
+            BuildingKind::Castle,
+            TileRect::from_xywh(210, 80, 4, 4),
+            true,
+        )
+        .unwrap();
     lethal_hit(&mut world, (attacker, FIRST), center);
     world.advance();
     assert_eq!(world.surrendered_to(SECOND), None);
@@ -179,6 +193,9 @@ fn destroying_a_replacement_foundation_does_not_steal_conquest_credit() {
     lethal_hit(&mut world, (rival_attacker, rival), foundation);
     assert!(world.building(foundation).is_none());
     lethal_hit(&mut world, (attacker, FIRST), defenders[0]);
+    world.advance();
+    assert_eq!(world.surrendered_to(SECOND), None);
+    lethal_hit(&mut world, (attacker, FIRST), castle);
     world.advance();
     assert_eq!(world.surrendered_to(SECOND), Some(FIRST));
 }
@@ -307,10 +324,13 @@ fn losing_an_ai_town_center_transfers_survivors_and_stock_to_its_destroyer() {
         Stockpile::default()
     );
     assert_eq!(world.surrendered_to(SECOND), Some(FIRST));
-    assert_eq!(
+    assert!(matches!(
         world.diplomacy_log(FIRST).last().unwrap().message,
-        DiplomacyMessage::Surrender
-    );
+        DiplomacyMessage::Conquest(aoe_core::ConquestEvent {
+            kind: aoe_core::ConquestKind::KingdomTaken,
+            ..
+        })
+    ));
 }
 
 #[test]

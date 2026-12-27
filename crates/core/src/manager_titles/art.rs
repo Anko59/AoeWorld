@@ -176,7 +176,7 @@ fn heroes(civ: &str) -> Option<[u16; 3]> {
 /// `civ`. `None` keeps the role's stock pose.
 pub fn unit_for(civ: &str, role: &str) -> Option<u16> {
     match role {
-        "Governor" | "Pioneer" => Some(KING),
+        "King" | "Governor" | "Pioneer" => Some(KING),
         "Steward" | "Merchant" => Some(MERCHANT),
         "Abbot" => Some(MONK),
         "Ranger" => Some(ENVOY),
