@@ -21,7 +21,30 @@ impl World {
         self.civilisation.as_deref()
     }
 
-    /// Private deals and messages, stances and truces across subscriptions.
+    /// The living King, including when off the map in a seat or a ship.
+    pub fn king(&self) -> Option<crate::CrownState> {
+        self.diplomacy()?.crown
+    }
+
+    /// Own finished Town Centers and Castles in entity order.
+    pub fn domain_seats(&self) -> impl Iterator<Item = Building> {
+        self.own_buildings(None).filter(|b| {
+            b.complete() && matches!(b.kind(), BuildingKind::TownCenter | BuildingKind::Castle)
+        })
+    }
+
+    /// Recent outcomes involving this realm, in delivery order.
+    pub fn conquests(&self) -> impl Iterator<Item = crate::ConquestEvent> {
+        self.diplomacy()
+            .into_iter()
+            .flat_map(|view| &view.log)
+            .filter_map(|entry| match entry.message {
+                crate::DiplomacyMessage::Conquest(event) => Some(event),
+                _ => None,
+            })
+    }
+
+    /// Private deals and messages, stances, truces and the viewer’s own crown.
     pub fn diplomacy(&self) -> Option<&aoe_protocol::DiplomacyView> {
         // Diplomacy is match-wide. Changing the camera does not reset a stance.
         self.diplomacy.as_ref()
