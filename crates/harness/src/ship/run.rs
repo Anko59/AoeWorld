@@ -289,21 +289,33 @@ fn run_once(
     reader: &load::Reader<'_>,
     observe: bool,
 ) -> Run {
-    let mut command = Command::new("sh");
-    command.arg("-c").arg(&gate.command).current_dir(root);
-    command.envs(slot.env());
-    if let (Some(base), "test-unit") = (select, gate.id.as_str()) {
-        command.env("AOE_TEST_SELECT", base);
-    }
+    let run = |script: &str, seconds: u32| {
+        let mut command = Command::new("sh");
+        command
+            .args(["-c", script])
+            .current_dir(root)
+            .envs(slot.env());
+        if let (Some(base), "test-unit") = (select, gate.id.as_str()) {
+            command.env("AOE_TEST_SELECT", base);
+        }
+        capture_command(
+            command,
+            Duration::from_secs(seconds.into()),
+            &Cancellation::default(),
+        )
+    };
+    // A cold judge can take longer than the entire report budget. A failed
+    // preparation is a failed attempt, subject to the same admission retries.
+    const BUILD: u32 = 600;
+    let failure = (gate.id == "check-fixtures-report")
+        .then(|| run("make fixtures-loader", BUILD))
+        .filter(|result| !matches!(result.exit, CaptureExit::Success));
+    let preparing = failure.is_some();
     let stage = format!("gate/{}", gate.id);
     if observe {
         crate::timeline::mark(root, &stage, "start", serde_json::json!({}));
     }
-    let captured = capture_command(
-        command,
-        Duration::from_secs(u64::from(gate.budget_s)),
-        &Cancellation::default(),
-    );
+    let captured = failure.unwrap_or_else(|| run(&gate.command, gate.budget_s));
     if observe {
         crate::timeline::mark(
             root,
@@ -336,7 +348,14 @@ fn run_once(
         summary = format!("interrupted by a host suspend at {at}; {summary}");
     }
     if timed_out {
-        summary = over_budget(gate.budget_s, &summary, &|| load);
+        summary = over_budget(
+            if preparing { BUILD } else { gate.budget_s },
+            &summary,
+            &|| load,
+        );
+    }
+    if preparing {
+        summary = format!("preparing fixture loader: {summary}");
     }
     let tail = if passed {
         String::new()

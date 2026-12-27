@@ -75,13 +75,17 @@ fn the_game_score_job_reads_the_release_dependencies_of_the_performance_leg_and_
     let make = read("make/jobs.mk");
     let goal = make.split_once("\nperf-bundle:").expect("goal").1;
     let goal = goal.split_once("\n\n").unwrap().0;
+    let writer = goal
+        .find("$(if $(filter push:refs/heads/dev,$(GITHUB_EVENT_NAME):$(GITHUB_REF)),")
+        .expect("only dev publishes the perf cache");
     let build = goal
         .find("$(if $(filter true,$(RUST_CACHE_EXACT)),,$(DOCKER_RUN) cargo build --release")
         .expect("release dependencies");
     let run = goal
         .find("cargo run --locked -p aoe-harness -- perf-bundle")
         .expect("debug comparison");
-    assert!(build < run);
+    assert!(writer < build && build < run);
+    assert_eq!(goal.matches("cargo build --release").count(), 1);
 }
 
 #[test]

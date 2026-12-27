@@ -9,6 +9,15 @@ the host directory; use an absolute path outside worktrees).
 `make compile-cache-stats` prints its cumulative hit/miss
 and non-cacheable counts. CI keeps its existing Cargo/target caching.
 
+The daemon accepts messages up to 64 MiB. Compressing a local simulation
+development library and its metadata separately with zstd level 3 produced
+about 35 MiB combined. Even the library alone exceeds the 8 MiB default in
+[sccache's transport](https://github.com/mozilla/sccache/blob/v0.19.0/src/server.rs#L1056-L1064).
+If startup reports a different limit, wait for builds to finish, then run
+`make compile-cache-stop` and `make compile-cache-start`. Stop removes the
+container and keeps the cache directory. Start checks the setting without
+interrupting other worktrees. The service still has a 512 MiB memory cap.
+
 Build containers use client-side compilation and a shared Unix socket: the
 daemon never compiles another container's source. Clients mount storage read-only.
 One daemon owns the disk

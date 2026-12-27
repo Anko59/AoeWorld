@@ -54,7 +54,7 @@ on the shipping machine.
 On a ship into `dev`, auto-merge gets the squash commit body: the branch's
 messages as GitHub writes them (one commit: its body; several: `* ` items), then
 the trailers `Agent-Session`, `Agent-Runtime`, `Agent-Model`, `Lane` and, with
-`SHIP_ISSUE=N`, `Issue: #N`. The runtime and session come from the runtime's own
+`SHIP_ISSUE=12,34`, `Issue: #12, #34` ([issue checks](planning.md#ship)). The runtime and session come from the runtime's own
 markers: `CLAUDECODE` with `CLAUDE_CODE_SESSION_ID`, `CODEX_THREAD_ID`, and
 `PI_CODING_AGENT` (pi names no session). No runtime puts its model in the environment: `SHIP_MODEL` gives it, and when it is unset a Claude Code
 session's model is read from its own transcript (the newest `<session>.jsonl` under the Mac's

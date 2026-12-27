@@ -78,6 +78,7 @@
     { "effect": "outside-workspace", "globs": [] },
     { "effect": "checks", "globs": ["deny.toml"] },
     { "effect": "static", "globs": [".gitignore", "ai/**"] },
+    { "effect": "reads", "globs": ["browser/night/**"], "jobs": ["browser"] },
     { "effect": "reads", "globs": ["browser/**", "web/**"], "jobs": ["browser", "e2e"] },
     { "effect": "reads", "globs": ["baselines/**"], "jobs": ["target-performance"] },
     { "effect": "reads", "globs": ["qa/**", "reports/**"] },
