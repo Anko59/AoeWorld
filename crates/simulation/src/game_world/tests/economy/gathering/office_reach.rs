@@ -15,8 +15,22 @@ fn lumber_camp(w: &mut GameWorld) -> EntityId {
 
 /// A closed wall round the camp and the ring of tiles it is served from.
 fn wall_round_camp(w: &mut GameWorld) -> Vec<EntityId> {
-    let (min_x, min_y) = (CAMP.x - 2, CAMP.y - 2);
-    let (max_x, max_y) = (CAMP.x + 3, CAMP.y + 3);
+    let (x, y) = (CAMP.x, CAMP.y);
+    wall_ring(w, (x - 2, y - 2), (x + 3, y + 3))
+}
+
+/// A closed wall round the Town Center and the villagers parked beside it,
+/// west of the forest.
+fn wall_round_town(w: &mut GameWorld) -> Vec<EntityId> {
+    let (x, y) = (TOWN.x, TOWN.y);
+    wall_ring(w, (x - 4, y - 12), (x + 14, y + 16))
+}
+
+fn wall_ring(
+    w: &mut GameWorld,
+    (min_x, min_y): (i32, i32),
+    (max_x, max_y): (i32, i32),
+) -> Vec<EntityId> {
     let mut walls = Vec::new();
     for y in min_y..=max_y {
         for x in min_x..=max_x {
@@ -111,4 +125,34 @@ fn a_running_trip_leaves_a_camp_when_its_way_closes() {
     wall_round_camp(&mut w);
     advance(&mut w, 1_600);
     assert_eq!(w.running_trip_dropoff(ids[0]), Some(town));
+}
+
+/// The villagers park beside the Town Center and are held to work in the
+/// forest. A wall between the two leaves the camp beside the forest theirs.
+#[test]
+fn villagers_parked_behind_a_wall_still_deliver_beside_their_work() {
+    let (mut w, ids) = camp_world(16, false);
+    let camp = lumber_camp(&mut w);
+    advance(&mut w, 1_600);
+    assert_eq!(w.running_trip_dropoff(ids[0]), Some(camp));
+    wall_round_town(&mut w);
+    advance(&mut w, 1_600);
+    for id in ids {
+        assert_eq!(w.running_trip_dropoff(id), Some(camp), "{id:?}");
+    }
+}
+
+/// Without that camp their wood would have to cross the wall.
+#[test]
+fn wood_cut_outside_a_wall_is_not_banked_at_the_town_center_inside() {
+    let (mut w, ids) = camp_world(16, false);
+    let town = town_center(&w);
+    advance(&mut w, 1_600);
+    assert_eq!(w.running_trip_dropoff(ids[0]), Some(town));
+    wall_round_town(&mut w);
+    // The loads under way are still paid.
+    advance(&mut w, 1_600);
+    let paid = wood(&w);
+    advance(&mut w, 3_000);
+    assert_eq!(wood(&w), paid);
 }

@@ -154,6 +154,7 @@ impl GameWorld {
                 return;
             };
             let (kind, tile, woodlot) = (task.kind, task.tile, task.woodlot);
+            let origin = task.trip_origin(trip.unit.position);
             let carried = trip.unit.carried.map_or(0, |cargo| cargo.amount);
             let fish = task.fish.is_some();
             let map_node = task.farm.is_none() && !fish;
@@ -213,7 +214,7 @@ impl GameWorld {
                     .economy
                     .buildings
                     .get(&trip.dropoff)
-                    .is_some_and(|b| self.trip_way_proved(&trip.unit, b.footprint));
+                    .is_some_and(|b| self.trip_way_proved(&trip.unit, origin, b.footprint));
             if !stands {
                 self.economy
                     .gatherers
@@ -270,7 +271,8 @@ impl GameWorld {
             return false;
         }
         let site = (task.tile, task.kind, task.fish.is_some());
-        let Some((dropoff, footprint)) = self.trip_dropoff_at(&unit, site) else {
+        let origin = task.trip_origin(unit.position);
+        let Some((dropoff, footprint)) = self.trip_dropoff_at(&unit, site, origin) else {
             return false;
         };
         let Some(task) = self.economy.gatherers.get(&id) else {
