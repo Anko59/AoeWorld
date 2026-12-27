@@ -164,3 +164,36 @@ fn a_way_kept_from_before_a_road_is_planned_again_once_it_stands() {
     assert_eq!(unheard, 0);
     assert!(second_soldier(GameWorld::road_finished) > 0);
 }
+
+#[test]
+fn a_short_stretch_of_road_still_saves_time() {
+    let race = |length| {
+        let mut w = land(None, true);
+        for x in 30..30 + length {
+            w.economy.roads.insert(TileCoord::new(x, 61));
+        }
+        let id = w
+            .spawn_kind(PlayerId(0), UnitKind::Militia, centre(20, 60))
+            .unwrap();
+        let goal = centre(50, 60);
+        w.issue_move(id, goal).unwrap();
+        let mut on = 0;
+        for tick in 1..1_000 {
+            w.advance();
+            let at = w.unit(id).unwrap().position;
+            on += u64::from(w.on_road(UnitKind::Militia, at));
+            if at.tile_floor() == goal.tile_floor() {
+                return (tick, on);
+            }
+        }
+        panic!("soldier did not reach the goal tile");
+    };
+    let (open, _) = race(0);
+    // Six steps at 5/8 cost, less two diagonal approaches, save
+    // about 1.4 tiles of walking.
+    let (road, on) = race(7);
+    assert!(
+        on > 0 && road < open,
+        "{on} road ticks, arrived in {road} against {open}"
+    );
+}
