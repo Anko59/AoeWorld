@@ -4,7 +4,7 @@ import calendar
 import time
 
 from . import finals, games, pick, rating, store
-from .authors import mutators
+from .authors import cost, mutators
 
 
 def shown(card, champion):
@@ -156,8 +156,12 @@ class Report:
             return
         self.rated = True
         at, none, kinds = store.now(), {"games": 0, "wins": 0}, by_kind(league)
+        costs = cost.report(league)
         rows = [
-            {"id": name, "rating": round(points), "error": round(error), **league.counts.get(name, none),
+            {"id": name, "rating": round(points), "play_cost": costs.get(name),
+             "thinking_us_per_decision": costs.get(name, {}).get("thinking_us_per_decision"),
+             "selection_us_per_decision": league.cards.get(name, {}).get("cost", {}).get("cpu_us_per_decision"),
+             "error": round(error), **league.counts.get(name, none),
              "starts": league.starts.get(name), "by_kind": kinds.get(name, {})}
             for name, (points, error) in league.ratings.items()
         ]

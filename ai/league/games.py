@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 
 from . import store, style
+from .authors import cost
 
 TICK_HZ = 10
 # Memory limit in MB, seats, longest game in minutes of game time and wall limit in seconds.
@@ -424,6 +425,7 @@ def summary(spec, line, wall, began):
         "planned": spec.get("minutes"),
         **({} if spec.get("pacts", True) else {"no_pacts": True}),
         "wall_seconds": wall,
+        **cost.sample(spec, line),
         "began_at": began,
         "failed": failed,
         "score": [round(row["closeness"], 3) for row in last],
