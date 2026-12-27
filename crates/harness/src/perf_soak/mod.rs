@@ -1,4 +1,5 @@
 //! Repeated target-scale network lifecycle and retained-memory evidence.
+pub(crate) mod game;
 use crate::perf::{self, ClientResult, Verdict};
 use aoe_scenario::TARGET_DISTRIBUTED;
 use serde::Serialize;
