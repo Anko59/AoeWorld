@@ -56,7 +56,7 @@ impl GameWorld {
         // Most movers simply step: workers name them, and only the others are
         // looked at in order.
         let world = &*self;
-        let steps = crate::game_world::parallel::par_map_each(movers, |&id| world.surely_steps(id));
+        let steps = crate::game_world::parallel::scan(movers, |&id| world.surely_steps(id));
         let mut steps = steps.into_iter();
         movers.retain(|&id| {
             if steps.next() == Some(true) {
@@ -407,7 +407,7 @@ impl GameWorld {
             return;
         }
         let on_turn = &self.formations.on_turn;
-        let sits = crate::game_world::parallel::par_map_each(movers, |id| {
+        let sits = crate::game_world::parallel::scan(movers, |id| {
             self.lookup.get(id).is_some_and(|&index| {
                 self.units[index]
                     .formation

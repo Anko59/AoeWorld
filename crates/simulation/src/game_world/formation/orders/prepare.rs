@@ -49,7 +49,7 @@ impl GameWorld {
         &self,
         requests: &[Option<FormationMoveRequest<'_>>],
     ) -> Vec<Option<PreparedFormationMove>> {
-        crate::game_world::parallel::par_map_each(requests, |request| {
+        crate::game_world::parallel::map_with_grain(requests, 1, |request| {
             self.prepare_formation_move((*request)?)
         })
     }

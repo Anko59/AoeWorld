@@ -9,16 +9,23 @@ pub mod dispatch;
 pub mod meter;
 
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn background_available() -> bool {
-    // The metered runner executes each task locally to count all its work.
-    rayon::current_num_threads() > 1 && meter::reader().is_none()
+mod team;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod workers;
+
+#[cfg(not(target_arch = "wasm32"))]
+#[track_caller]
+pub(crate) fn speculate(work: impl FnOnce() + Send + 'static) {
+    if meter::reader().is_none() {
+        team::speculate(work);
+    }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) use rayon::join;
+pub(crate) use workers::join;
 
 #[cfg(target_arch = "wasm32")]
-pub(crate) fn join<A, B>(a: impl FnOnce() -> A, b: impl FnOnce() -> B) -> (A, B) {
+pub(crate) fn join<A, B>(_: bool, a: impl FnOnce() -> A, b: impl FnOnce() -> B) -> (A, B) {
     (a(), b())
 }
 
@@ -50,16 +57,17 @@ pub(crate) fn par_map_into<T: Send>(
         region.end();
         return;
     }
-    if count < 2 * SHARD || rayon::current_num_threads() == 1 {
+    if count < 2 * SHARD || team::width() == 1 {
+        dispatch::record(std::panic::Location::caller(), count, 0);
         out.clear();
         out.extend((0..count).map(f));
         return;
     }
-    (0..count)
-        .into_par_iter()
-        .with_min_len(SHARD)
-        .map(f)
-        .collect_into_vec(out);
+    workers::collect_into(
+        (0..count).into_par_iter().with_min_len(SHARD).map(f),
+        SHARD,
+        out,
+    );
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -88,10 +96,11 @@ pub(crate) fn par_each_mut<T: Send>(items: &mut [T], f: impl Fn(&mut T) + Sync +
         region.end();
         return;
     }
-    if rayon::current_num_threads() == 1 {
+    if items.len() < 2 || team::width() == 1 {
+        dispatch::record(std::panic::Location::caller(), items.len(), 0);
         items.iter_mut().for_each(f);
     } else {
-        items.par_iter_mut().for_each(f);
+        workers::collect(items.par_iter_mut().map(f), 1);
     }
 }
 
@@ -100,34 +109,49 @@ pub(crate) fn par_each_mut<T: Send>(items: &mut [T], f: impl Fn(&mut T) + Sync +
     items.iter_mut().for_each(f);
 }
 
-/// `f` of every item, collected in item order.
-#[cfg(not(target_arch = "wasm32"))]
+/// The common case is a group or a chunk of records. A scan of individual
+/// units needs a longer run per participant; independent route searches can
+/// pay for a helper even when there are only two.
 #[track_caller]
 pub(crate) fn par_map_each<T: Sync, R: Send>(
     items: &[T],
     f: impl Fn(&T) -> R + Sync + Send,
 ) -> Vec<R> {
+    map_with_grain(items, 4, f)
+}
+
+#[track_caller]
+pub(crate) fn scan<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync + Send) -> Vec<R> {
+    map_with_grain(items, 128, f)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[track_caller]
+pub(crate) fn map_with_grain<T: Sync, R: Send>(
+    items: &[T],
+    grain: usize,
+    f: impl Fn(&T) -> R + Sync + Send,
+) -> Vec<R> {
     use rayon::prelude::*;
+    let small = items.len() < 2 * grain;
     if let Some(read) = meter::reader() {
-        let mut region = meter::Region::begin(
-            read,
-            std::panic::Location::caller(),
-            items.len(),
-            items.len() < 2,
-        );
+        let mut region =
+            meter::Region::begin(read, std::panic::Location::caller(), items.len(), small);
         let out = items.iter().map(|item| region.task(|| f(item))).collect();
         region.end();
         return out;
     }
-    if rayon::current_num_threads() == 1 {
+    if small || team::width() == 1 {
+        dispatch::record(std::panic::Location::caller(), items.len(), 0);
         return items.iter().map(f).collect();
     }
-    items.par_iter().map(f).collect()
+    workers::collect(items.par_iter().with_min_len(grain).map(f), grain)
 }
 
 #[cfg(target_arch = "wasm32")]
-pub(crate) fn par_map_each<T: Sync, R: Send>(
+pub(crate) fn map_with_grain<T: Sync, R: Send>(
     items: &[T],
+    _: usize,
     f: impl Fn(&T) -> R + Sync + Send,
 ) -> Vec<R> {
     items.iter().map(f).collect()
@@ -136,7 +160,7 @@ pub(crate) fn par_map_each<T: Sync, R: Send>(
 /// A small number per worker thread, for diagnostics kept per worker.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn worker_slot() -> usize {
-    rayon::current_thread_index().map_or(0, |index| index + 1)
+    team::slot()
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -149,7 +173,7 @@ impl crate::GameWorld {
     pub fn movement_worker_count(&self) -> usize {
         #[cfg(not(target_arch = "wasm32"))]
         {
-            rayon::current_num_threads()
+            team::width()
         }
         #[cfg(target_arch = "wasm32")]
         {
@@ -157,3 +181,7 @@ impl crate::GameWorld {
         }
     }
 }
+
+#[cfg(not(target_arch = "wasm32"))]
+#[cfg(test)]
+mod tests;

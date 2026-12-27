@@ -23,6 +23,7 @@ thiserror.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 rayon = "1.12"
+yastl = "0.1.2"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 gungraun = { version = "=0.19.4", features = ["client_requests"] }
