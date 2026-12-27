@@ -269,7 +269,7 @@ impl GameWorld {
                 continue;
             }
             if self.steward_node_closed(node.tile, s) {
-                self.route_metrics.closed_trees += 1;
+                self.route_metrics.closed_trees += u64::from(node.kind != ResourceKind::Food);
                 continue;
             }
             offer(self, node);

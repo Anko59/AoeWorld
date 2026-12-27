@@ -2,7 +2,7 @@
 //! time. Only AI realms know the map. A survey belongs to the town, so an
 //! empty desert is crossed once for the crew, not once per idle villager.
 use super::*;
-use aoe_map::CHUNK_TILES;
+use aoe_map::{CHUNK_TILES, RegionReachability};
 use std::collections::BTreeSet;
 
 const CHUNKS: usize = 8;
@@ -35,6 +35,23 @@ pub(super) fn probe_stand(
         }
     }
     Stand::Exhausted
+}
+
+// A bounded search can run out of work even when the next tree on
+// the same ground has a clear straight path. Only share a proved refusal.
+pub(super) fn probe_ground(
+    grounds: Vec<(u32, u16)>,
+    closed: &mut BTreeSet<(u32, u16)>,
+    walk: impl FnOnce() -> RegionReachability,
+) -> Option<bool> {
+    if grounds.iter().all(|ground| closed.contains(ground)) {
+        return None;
+    }
+    let way = walk();
+    if way == RegionReachability::Unreachable {
+        closed.extend(grounds);
+    }
+    Some(way.is_reachable())
 }
 
 // Slots and depletion change between visits. Resume by the inclusive sort key
@@ -82,9 +99,7 @@ impl GameWorld {
         );
     }
 
-    /// Whether `worker` can walk to a tree, asked for the first one on each
-    /// piece of ground in `asked`. A tree amid a wood stands on none. Asked for
-    /// each tree, a wood across a river took every probe of many meetings.
+    /// Skip trees enclosed by other trees or across a known barrier.
     pub(super) fn timber_probe(
         &self,
         worker: EntityId,
@@ -93,11 +108,9 @@ impl GameWorld {
         work: &mut StewardWork,
     ) -> Option<bool> {
         let grounds = self.grounds_beside(tree.tile);
-        let known = asked.len();
-        asked.extend(grounds);
-        (asked.len() > known).then(|| {
+        probe_ground(grounds, asked, || {
             work.timber_checks += 1;
-            self.walking_resource_reachable(worker, tree.tile)
+            self.resource_way(worker, tree.tile, |_| true)
         })
     }
 

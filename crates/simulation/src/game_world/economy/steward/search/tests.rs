@@ -121,3 +121,15 @@ fn distant_resume_survives_depletion_before_or_at_the_next_tree() {
     resume_stand(&mut available, center, next);
     assert_eq!(available, trees[5..]);
 }
+
+#[test]
+fn an_inconclusive_walk_does_not_rule_out_a_clear_ray_on_the_same_ground() {
+    use super::expedition::probe_ground;
+    use aoe_map::RegionReachability::{Straight, Unknown, Unreachable};
+    let mut closed = std::collections::BTreeSet::new();
+    let mut probe = |answer| probe_ground(vec![(3, 1)], &mut closed, || answer);
+    assert_eq!(probe(Unknown), Some(false));
+    assert_eq!(probe(Straight), Some(true));
+    assert_eq!(probe(Unreachable), Some(false));
+    assert_eq!(probe(Unreachable), None);
+}
