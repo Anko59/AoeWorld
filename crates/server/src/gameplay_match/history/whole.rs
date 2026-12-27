@@ -196,7 +196,12 @@ pub(super) fn minutes(
 }
 
 /// Every change of a province's holder, in time order; `None` when nobody holds it.
-pub(super) fn land(segments: &Segments, until: u64) -> io::Result<Vec<(u64, u64, Option<u16>)>> {
+/// Who held a province before `from` is told as a change at `from`.
+pub(super) fn land(
+    segments: &Segments,
+    from: u64,
+    until: u64,
+) -> io::Result<Vec<(u64, u64, Option<u16>)>> {
     let mut held = BTreeMap::<u64, u16>::new();
     let mut changes = Vec::new();
     for (_, tick, row) in rows::<Land>(segments, "land", 0, until)? {
@@ -210,25 +215,32 @@ pub(super) fn land(segments: &Segments, until: u64) -> io::Result<Vec<(u64, u64,
         }
         held = next;
     }
-    Ok(changes)
+    let later = changes.partition_point(|(tick, _, _)| *tick < from);
+    let holders: BTreeMap<u64, Option<u16>> = changes
+        .drain(..later)
+        .map(|(_, province, by)| (province, by))
+        .collect();
+    let holders = holders.into_iter().filter(|(_, by)| by.is_some());
+    let mut told: Vec<_> = holders.map(|(province, by)| (from, province, by)).collect();
+    told.append(&mut changes);
+    Ok(told)
 }
 
-/// Every new pact and declared war, in time order. What the first record holds
-/// is how the match began, no event.
+/// Every new pact and declared war, in time order. The last value tells what the
+/// first record already held.
 pub(super) fn pacts(
     segments: &Segments,
     until: u64,
-) -> io::Result<Vec<(u64, PlayerId, PlayerId, DiplomaticStance)>> {
+) -> io::Result<Vec<(u64, PlayerId, PlayerId, DiplomaticStance, bool)>> {
     let mut held: Option<BTreeMap<(PlayerId, PlayerId), DiplomaticStance>> = None;
     let mut news = Vec::new();
     for (_, tick, row) in rows::<Pacts>(segments, "pacts", 0, until)? {
         let next: BTreeMap<_, _> = row.into_iter().map(|(a, b, pact)| ((a, b), pact)).collect();
-        if let Some(held) = &held {
-            let new = next
-                .iter()
-                .filter(|(pair, pact)| held.get(*pair) != Some(*pact));
-            news.extend(new.map(|(&(a, b), &pact)| (tick, a, b, pact)));
-        }
+        let known = |pair| held.as_ref().and_then(|held| held.get(pair));
+        let new = next
+            .iter()
+            .filter(|(pair, pact)| known(*pair) != Some(*pact));
+        news.extend(new.map(|(&(a, b), &pact)| (tick, a, b, pact, held.is_none())));
         held = Some(next);
     }
     Ok(news)

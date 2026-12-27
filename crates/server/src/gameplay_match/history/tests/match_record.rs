@@ -71,7 +71,7 @@ fn the_parts_of_a_saved_match_are_read_as_one() {
     assert_eq!(joined[1].1[0].value_lost, 20, "both minutes' losses");
 
     assert_eq!(
-        whole::land(&segments, 3 * MINUTE).unwrap(),
+        whole::land(&segments, 0, 3 * MINUTE).unwrap(),
         [
             (0, 7, Some(0)),
             (0, 8, Some(1)),
@@ -82,7 +82,17 @@ fn the_parts_of_a_saved_match_are_read_as_one() {
     let ally = aoe_core::DiplomaticStance::Ally;
     assert_eq!(
         whole::pacts(&segments, 3 * MINUTE).unwrap(),
-        [(3 * MINUTE, PlayerId(0), PlayerId(1), ally)]
+        [(3 * MINUTE, PlayerId(0), PlayerId(1), ally, false)]
+    );
+    assert_eq!(
+        whole::land(&segments, MINUTE, 2 * MINUTE).unwrap(),
+        [(MINUTE, 7, Some(0)), (MINUTE, 8, Some(1))],
+        "who held it when the time asked for began"
+    );
+    assert_eq!(
+        whole::pacts(&segments[1..], 3 * MINUTE).unwrap().len(),
+        1,
+        "a first record without a pact tells none"
     );
     let fights = whole::fights(&segments, 0, 3 * MINUTE).unwrap();
     assert_eq!(fights.len(), 1);
@@ -170,5 +180,20 @@ fn what_was_so_before_the_first_record_of_a_running_game_has_no_moment() {
     assert_eq!(
         marks(&[minute(MINUTE, 1, None)]),
         [("\"age\"".to_owned(), false)]
+    );
+}
+
+#[test]
+fn a_pact_older_than_the_record_is_told_as_already_made() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut writer = whole::Writer::new(folder.path());
+    for tick in [100 * MINUTE, 101 * MINUTE] {
+        writer.minute(minute(tick, &[(7, 0)], Vec::new())).unwrap();
+    }
+    let segments = [(folder.path().to_owned(), 101 * MINUTE)];
+    let ally = aoe_core::DiplomaticStance::Ally;
+    assert_eq!(
+        whole::pacts(&segments, 101 * MINUTE).unwrap(),
+        [(100 * MINUTE, PlayerId(0), PlayerId(1), ally, true)]
     );
 }

@@ -23,22 +23,24 @@ const table = {
   fights: [{ fighters: 9, x: 500, y: 510, players: { "2": 3, "3": 6 } }],
 };
 
+const panelPage = `<button id="see-everything" aria-pressed="false"></button>
+  <span id="connection">connected</span>
+  <button id="reconnect" onclick="this.dataset.clicks = Number(this.dataset.clicks || 0) + 1; document.getElementById('connection').textContent = 'connecting'"></button>
+  <aside id="spectator" hidden data-player="1">
+    ${["pause", "slower", "faster", "fights"].map((name) => `<button data-part="${name}"></button>`).join("")}
+    ${["time", "speed", "clock", "note"].map((name) => `<span data-part="${name}"></span>`).join("")}
+    <select data-part="army"></select>
+    <form data-part="seek"><input data-part="minutes"></form>
+    <table><tbody data-part="players"></tbody></table>
+  </aside>`;
+
 test("a followed army or fight is shown through the eyes of a player who sees it", async ({
   page,
 }) => {
   await page.route("**/spectate-test**", (route) =>
     route.fulfill({
       contentType: "text/html",
-      body: `<button id="see-everything" aria-pressed="false"></button>
-        <span id="connection">connected</span>
-        <button id="reconnect" onclick="this.dataset.clicks = Number(this.dataset.clicks || 0) + 1; document.getElementById('connection').textContent = 'connecting'"></button>
-        <aside id="spectator" hidden data-player="1">
-          ${["pause", "slower", "faster", "fights"].map((name) => `<button data-part="${name}"></button>`).join("")}
-          ${["time", "speed", "clock", "note"].map((name) => `<span data-part="${name}"></span>`).join("")}
-          <select data-part="army"></select>
-          <form data-part="seek"><input data-part="minutes"></form>
-          <table><tbody data-part="players"></tbody></table>
-        </aside>`,
+      body: panelPage,
     }),
   );
   await page.route("**/spectate", (route) => route.fulfill({ json: table }));
@@ -152,4 +154,60 @@ test("a click opens the card after the client has put another canvas in place", 
   const box = await page.locator("#scene").boundingBox();
   await page.mouse.click((box?.x ?? 0) + 200, (box?.y ?? 0) + 150);
   await expect(page.locator("#playground > div")).toHaveCount(1);
+});
+
+test("without the secret a match is refused once and a click opens no card", async ({
+  page,
+}) => {
+  let refused = true;
+  await page.clock.install();
+  await page.route("**/spectate-test**", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `${panelPage}<div id="playground"><canvas id="scene" width="400" height="300"></canvas></div>
+        <section id="minimap" data-camera-x="100" data-camera-y="100" data-zoom="0.5"></section>`,
+    }),
+  );
+  await page.route("**/spectate", (route) =>
+    refused
+      ? route.fulfill({ status: 403, body: "a person plays this match" })
+      : route.fulfill({ json: table }),
+  );
+  await page.route("**/admin/session", (route) =>
+    route.fulfill({
+      json: { configured: true, access: false, watch: !refused },
+    }),
+  );
+  const open = async () => {
+    await page.goto("/spectate-test?spectate=1");
+    await page.evaluate(async () => {
+      // @ts-expect-error Served browser module.
+      const { initSpectator } = await import("/interface/spectate/panel.js");
+      initSpectator();
+    });
+  };
+  await open();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.locator('[data-part="note"]')).toHaveText(
+    "a person plays this match",
+  );
+  await page.clock.runFor(10_000);
+  await expect(dialog).toHaveCount(0);
+
+  // A match open to all shows its table, but the record behind a card stays closed.
+  refused = false;
+  await open();
+  await expect(page.locator("#spectator tbody tr")).toHaveCount(3);
+  await page.evaluate(() => {
+    const scene = document.getElementById("scene");
+    if (scene)
+      scene.dataset.actors = JSON.stringify([
+        { player: 1, kind: "Militia", hp: 40, x: 200, y: 150 },
+      ]);
+  });
+  await page.locator("#scene").click({ position: { x: 200, y: 150 } });
+  await page.clock.runFor(3000);
+  await expect(page.locator("#playground > div")).toHaveCount(0);
+  await expect(dialog).toHaveCount(0);
 });
