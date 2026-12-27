@@ -12,8 +12,8 @@ use masks::Masks;
 mod repair;
 
 const RADIUS: i32 = super::super::super::steward::STEWARD_RULES.radius_tiles;
-const ORTHOGONAL: u16 = 5;
-const DIAGONAL: u16 = 7;
+pub(super) const ORTHOGONAL: u16 = 5;
+pub(super) const DIAGONAL: u16 = 7;
 pub(super) const REACH: u16 = RADIUS as u16 * ORTHOGONAL;
 
 #[derive(Debug, Eq, PartialEq)]
@@ -435,7 +435,7 @@ impl Field {
 
 /// The steps of `from` into barrier `tile`, and the diagonals cutting its
 /// corner unless a bridge carries them.
-fn barrier_bits(
+pub(super) fn barrier_bits(
     from: TileCoord,
     tile: TileCoord,
     overlay: Option<&aoe_map::ResourceOverlay>,
@@ -469,7 +469,7 @@ fn local_index(bounds: TileRect, tile: TileCoord) -> usize {
     ((tile.y - bounds.min.y) * bounds.width() + tile.x - bounds.min.x) as usize
 }
 
-fn center(origin: TileRect) -> TileCoord {
+pub(super) fn center(origin: TileRect) -> TileCoord {
     TileCoord::new(
         (origin.min.x + origin.max.x) / 2,
         (origin.min.y + origin.max.y) / 2,

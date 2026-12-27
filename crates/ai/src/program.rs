@@ -88,7 +88,7 @@ fn waiting(view: &DiplomacyView) -> bool {
 impl Player for Diplomat {
     fn decide(&mut self, world: &World, events: &[Event], orders: &mut Orders) {
         let view = world.diplomacy();
-        if view.is_some_and(|view| view.surrendered_to.is_some()) {
+        if view.is_some_and(|view| view.defeated) {
             return; // the realm obeys another one now
         }
         self.player.decide(world, events, orders);

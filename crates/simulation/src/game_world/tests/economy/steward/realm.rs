@@ -31,7 +31,12 @@ fn an_ai_start_town_center_holds_a_steward_for_the_start_kit() {
     // One office per Town Center, nothing more is granted later.
     advance(&mut w, 120 * hz);
     let stewards = w.units().filter(|u| u.kind == UnitKind::Steward).count()
-        + w.building(town_center).unwrap().garrison.len();
+        + w.building(town_center)
+            .unwrap()
+            .garrison
+            .iter()
+            .filter(|g| g.unit.kind == UnitKind::Steward)
+            .count();
     assert_eq!(stewards, 1);
 }
 

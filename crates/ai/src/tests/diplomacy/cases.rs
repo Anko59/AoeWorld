@@ -444,3 +444,24 @@ fn an_attack_on_a_far_town_ends_neutrality_too() {
         stance: DiplomaticStance::Enemy,
     }));
 }
+
+#[test]
+fn the_fallen_realm_gives_no_orders_even_if_a_last_decision_still_sees_its_village() {
+    let (units, buildings) = base(6);
+    let mut world = FakeWorld::new(units, buildings);
+    world.diplomacy = Some(DiplomacyView {
+        revision: 1,
+        seats: vec![DiplomacySeat {
+            player: PlayerId(1),
+            name: None,
+            stance: DiplomaticStance::Enemy,
+            offer: AllianceOffer::Received,
+        }],
+        ..Default::default()
+    });
+    let (_, active) = play_fresh(&world);
+    assert!(!active.orders.is_empty());
+    world.diplomacy.as_mut().unwrap().defeated = true;
+    let (_, defeated) = play_fresh(&world);
+    assert!(defeated.orders.is_empty());
+}

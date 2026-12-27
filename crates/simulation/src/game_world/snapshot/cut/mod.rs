@@ -8,6 +8,9 @@ use std::collections::BTreeSet;
 
 /// How many a record stands for: a file of soldiers is one record.
 fn people(record: &UnitRecord) -> usize {
+    if record.unit.kind == crate::UnitKind::King {
+        return 0;
+    }
     match &record.management {
         Some(Management::Ranks { soldiers, .. }) => 1 + soldiers.len(),
         _ => 1,
@@ -74,10 +77,13 @@ impl WorldSnapshot {
             .retain(|(site, vassal)| here(site) && vassal.as_ref().is_none_or(here));
         self.dispatch_cursor = self.dispatch_cursor.filter(here);
         self.shelters.bells.retain(|id| buildings.contains(id));
+        self.shelters
+            .healing
+            .retain(|(site, unit, _)| buildings.contains(site) && units.contains(unit));
         self.steward_idle_since
             .retain(|(_, id, ..)| units.contains(id));
         self.navy = Default::default();
-        self.conquests.forget_pending();
+        self.conquests.cut(&units);
         self.relics.cut(&units, &buildings);
 
         if let Some(resources) = &mut self.resources {

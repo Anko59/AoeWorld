@@ -177,13 +177,22 @@ fn slow_siege_is_named_and_a_conquered_realm_is_told_what_was_taken() {
         .collect();
     let has = |line: String| assert!(told.contains(&line), "{line}: {told:?}");
     has(format!(
-        "1 lost TownCenter {} 0 {} TrebuchetUnpacked",
+        "1 seat_captured TownCenter {} 0 {} TrebuchetUnpacked",
         center.0, siege.0
     ));
+    has(format!(
+        "1 kingdom_taken TownCenter {} 0 {} TrebuchetUnpacked",
+        center.0, siege.0
+    ));
+    has(format!("0 captured TownCenter {} 1  ", center.0));
+    has(format!("1 taken TownCenter {} 0  ", center.0));
     has(format!("0 converted Villager {} 1  ", villager.0));
     has(format!("1 taken Villager {} 0  ", villager.0));
     let seen = |row: &Vec<String>| row[0] == "seen" && row[2] == "0" && row[4] == "TownCenter";
-    assert!(rows(&path).iter().any(seen), "the siege sees what it razes");
+    assert!(
+        rows(&path).iter().any(seen),
+        "the siege sees what it captures"
+    );
 }
 
 #[test]

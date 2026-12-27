@@ -1,9 +1,9 @@
 //! One domain passes whole from one realm to another, for a deal between them
 //! or a rule of conquest: its seat (a Town Center or a Castle), the buildings
 //! and villagers that lie nearer to it than to any other seat of the realm, and
-//! whoever is inside. Soldiers in the field stay with the old realm.
+//! its seated officers. The old realm keeps its soldiers, even in shelter.
 use super::*;
-use crate::{BuildingKind, UnitKind};
+use crate::UnitKind;
 use aoe_core::{FIXED_SUBUNITS_PER_TILE, TileRect, WorldPosition};
 
 /// Why a domain stayed where it was.
@@ -14,18 +14,18 @@ pub enum HandoverError {
     /// The receiver already owns it, or is no player of this match who still
     /// rules.
     NoReceiver,
+    /// The King must leave before the realm can give this seat away.
+    Capital,
+    /// The walk cannot be established because terrain could not be read.
+    GroundUnavailable,
 }
 
 /// What passed with a domain.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct DomainHandover {
     pub buildings: u32,
-    /// Villagers and boats outside, and everyone sheltered in the buildings.
+    /// Civilian workers and any officers who remained in their seat.
     pub people: u32,
-}
-
-const fn is_seat(kind: BuildingKind) -> bool {
-    matches!(kind, BuildingKind::TownCenter | BuildingKind::Castle)
 }
 
 fn centre(rect: TileRect) -> WorldPosition {
@@ -35,96 +35,73 @@ fn centre(rect: TileRect) -> WorldPosition {
     )
 }
 
-fn square(a: WorldPosition, b: WorldPosition) -> i64 {
-    let (x, y) = (i64::from(a.x - b.x), i64::from(a.y - b.y));
-    x * x + y * y
-}
-
 impl GameWorld {
     /// Hands the domain seated at `seat` from whoever owns it to `to`.
-    /// Stockpiles stay. Whoever is inside a passing building goes along: a
-    /// rule that kills a manager with his seat does so before the call.
+    /// Stockpiles and soldiers stay. A peaceful handover keeps the manager.
+    /// A hostile capture kills him before the call.
     pub fn transfer_domain(
         &mut self,
         seat: EntityId,
         to: PlayerId,
         changed: &mut Vec<EntityId>,
     ) -> Result<DomainHandover, HandoverError> {
-        let (from, home) = self
+        let from = self
             .building(seat)
-            .filter(|b| is_seat(b.kind) && b.is_complete())
-            .map(|b| (b.player, centre(b.footprint)))
+            .filter(|b| b.kind.is_domain_seat() && b.is_complete())
+            .map(|b| b.player)
             .ok_or(HandoverError::NotASeat)?;
-        if from == to
-            || !self.economy.players.contains_key(&to)
-            || self.surrendered_to(to).is_some()
-        {
+        if from == to || !self.economy.players.contains_key(&to) || self.defeated(to) {
             return Err(HandoverError::NoReceiver);
         }
-        let others: Vec<_> = self
-            .player_buildings(from)
-            .filter(|b| b.id != seat && is_seat(b.kind) && b.is_complete())
-            .map(|b| centre(b.footprint))
-            .collect();
-        let inside = |at: WorldPosition| {
-            let near = square(at, home);
-            others.iter().all(|&other| near <= square(at, other))
-        };
-        let buildings: Vec<_> = self
-            .player_buildings(from)
-            .filter(|b| {
-                b.id == seat || !(is_seat(b.kind) && b.is_complete()) && inside(centre(b.footprint))
-            })
-            .map(|b| b.id)
-            .collect();
-        let units: Vec<_> = self
+        let capital = self.king(from).and_then(|(_, site)| site);
+        if capital == Some(seat) {
+            return Err(HandoverError::Capital);
+        }
+
+        let mut seats = Vec::new();
+        let mut sites = Vec::new();
+        for b in self.player_buildings(from) {
+            if b.kind.is_domain_seat() && b.is_complete() {
+                seats.push((b.id, b.footprint));
+            } else if Some(b.id) != capital {
+                sites.push((b.id, centre(b.footprint).tile_floor()));
+            }
+        }
+        let workers: Vec<_> = self
             .units
-            .matching(from, |unit| {
-                unit.hp > 0
-                    && matches!(unit.kind, UnitKind::Villager | UnitKind::FishingShip)
-                    && inside(unit.position)
+            .matching(from, |u| {
+                u.hp > 0 && matches!(u.kind, UnitKind::Villager | UnitKind::FishingShip)
             })
             .into_iter()
-            .map(|at| self.units[at].state.id)
+            .map(|i| self.units[i].state)
+            .filter(|u| !self.embarked(u.id))
+            .map(|u| (u.id, u.position.tile_floor()))
             .collect();
-
-        // A Steward and a Governor are known by where they sit: they leave
-        // that seat of the old realm and take it again in the new one.
-        let mut seated = Vec::new();
+        let targets = sites.iter().chain(&workers).map(|&(_, tile)| tile);
+        let owners = self
+            .domain_owners(from, &seats, targets)
+            .ok_or(HandoverError::GroundUnavailable)?;
+        let inside = |(id, tile)| (owners.get(&tile) == Some(&seat)).then_some(id);
+        let mut buildings: Vec<_> = sites.into_iter().filter_map(inside).collect();
+        buildings.push(seat);
+        buildings.sort_unstable();
+        let units: Vec<_> = workers.into_iter().filter_map(inside).collect();
         for &id in &buildings {
-            let Some(building) = self.building(id) else {
-                continue;
-            };
-            let own = building.garrison.iter().filter(|g| g.unit.player == from);
-            seated.extend(own.map(|g| (id, g.unit.id, g.unit.kind)));
-        }
-        for &(_, id, kind) in &seated {
-            match kind {
-                UnitKind::Steward => self.forget_steward(id),
-                UnitKind::Governor => self.unseat_governor(id),
-                _ => {}
-            }
+            self.evacuate_domain_guard(id, changed);
         }
 
         let mut people = self.transfer_units(from, to, &units, changed);
-        self.transfer_buildings(from, to, &buildings);
-        people += seated.len() as u32;
-
-        for &(building, id, kind) in &seated {
-            match kind {
-                UnitKind::Steward => {
-                    let Some(at) = self.building(building).map(|b| centre(b.footprint)) else {
-                        continue;
-                    };
-                    self.register_steward(id, to, at);
-                    self.set_steward_town_center(id, Some(building));
+        for id in &buildings {
+            if let Some(site) = self.economy.buildings.get(id) {
+                for occupant in &site.garrison {
+                    if occupant.unit.player == from && !occupant.unit.kind.is_councillor() {
+                        changed.push(occupant.unit.id);
+                        people += 1;
+                    }
                 }
-                UnitKind::Governor => self.seat_governor(id, building),
-                _ => {}
             }
-            changed.push(id);
         }
-
+        self.transfer_buildings(from, to, &buildings);
         if let Some(giver) = self.economy.players.get_mut(&from) {
             giver.population_used = giver.population_used.saturating_sub(people);
         }

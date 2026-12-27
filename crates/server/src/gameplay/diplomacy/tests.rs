@@ -188,3 +188,24 @@ async fn a_private_chat_frame_reaches_only_the_authenticated_sender_and_addresse
     aoe_protocol::encode_gameplay_server(&GameplayServerMessage::Diplomacy(recipient_view))
         .unwrap();
 }
+
+#[test]
+fn even_an_ai_with_no_allies_or_messages_sees_its_own_crown() {
+    let (mut world, _) = GameWorld::default_with_village(Seed(11));
+    let player = PlayerId(0);
+    let (king, home) = world.king(player).unwrap();
+    let capital = home.unwrap();
+    for ai in [true, false] {
+        let frame = view(&world, &[], player, 7, ai, None).unwrap();
+        assert_eq!(
+            frame.crown,
+            Some(aoe_core::CrownState::Seated { king, capital })
+        );
+        assert!(!frame.defeated);
+    }
+    world.issue_ungarrison(player, capital, Some(king)).unwrap();
+    let frame = view(&world, &[], player, 8, true, None).unwrap();
+    assert!(
+        matches!(frame.crown, Some(aoe_core::CrownState::Away { king: id, exile_at }) if id == king && exile_at > 0)
+    );
+}

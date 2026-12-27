@@ -89,20 +89,20 @@ fn assigned(w: &GameWorld, steward: EntityId, workers: &[EntityId], kind: Resour
 }
 
 pub(super) fn wood_realm(count: usize) -> (GameWorld, EntityId, Vec<EntityId>, ResourceNode) {
-    wood_realm_in(resource_world(ResourceKind::Wood), count)
+    wood_realm_in(resource_site(ResourceKind::Wood), count)
 }
 
 /// `wood_realm` on the map of seed 5, for the scenes that need room beside the
 /// town: a second domain far off, or farms and camps that both towns can place.
 fn roomy_wood_realm(count: usize) -> (GameWorld, EntityId, Vec<EntityId>, ResourceNode) {
-    wood_realm_in(resource_world_seeded(ResourceKind::Wood, 5).unwrap(), count)
+    wood_realm_in(resource_site_seeded(ResourceKind::Wood, 5).unwrap(), count)
 }
 
 fn wood_realm_in(
-    world: (GameWorld, ResourceNode, EntityId),
+    (world, node, _): (GameWorld, ResourceNode, TileCoord),
     count: usize,
 ) -> (GameWorld, EntityId, Vec<EntityId>, ResourceNode) {
-    let (mut w, node, _, steward) = super::resources::wood_domain(world, 1);
+    let (mut w, steward) = super::resources::wood_domain(world, node);
     w.set_fog_disabled(true);
     let wolves: Vec<_> = w
         .animals()

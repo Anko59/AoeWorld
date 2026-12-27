@@ -345,6 +345,8 @@
   {"path": "cost.viewer_ms.delivery", "label": "viewers: handing views to sockets (ms)", "kind": "timing", "better": "lower"}
  ],
  "hidden": [
+  {"path": "counters.domains_captured", "why": "the numerator of fights.capture_percent, also available in the window JSON"},
+  {"path": "counters.seats_razed", "why": "the remaining fallen seats in fights.capture_percent, also available in the window JSON"},
   {"path": "counters.ai_march_reversals_*", "why": "per-seat breakdown of the displayed march reversals, available in the window JSON"},
   {"path": "counters.ai_army_idle_minutes_*", "why": "per-seat breakdown of the displayed idle minutes, available in the window JSON"},
   {"path": "counters.ai_stuck_unit_minutes_*", "why": "per-seat breakdown of the displayed stuck minutes, available in the window JSON"},

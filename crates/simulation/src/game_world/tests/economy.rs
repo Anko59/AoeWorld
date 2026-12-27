@@ -49,23 +49,33 @@ fn village() -> (GameWorld, EntityId, EntityId) {
 /// The first flat map, from this thread's seed on, with a reachable `kind`, and a
 /// villager beside it: a quarter of the gold cells hold no patch.
 fn resource_world(kind: ResourceKind) -> (GameWorld, ResourceNode, EntityId) {
+    let (mut world, node, tile) = resource_site(kind);
+    let id = world
+        .spawn_villager(PlayerId(0), WorldPosition::from_tile_center(tile).unwrap())
+        .unwrap();
+    (world, node, id)
+}
+
+/// A town fixture supplies its own population. Find the site without
+/// introducing a worker that would immediately be removed from play.
+fn resource_site(kind: ResourceKind) -> (GameWorld, ResourceNode, TileCoord) {
     let first = crate::game_world::terrain_fixtures::FLAT_SEED
         .get()
         .unwrap_or(aoe_map::MapRequest::default().seed);
     (first..first + 16)
-        .find_map(|seed| resource_world_seeded(kind, seed))
+        .find_map(|seed| resource_site_seeded(kind, seed))
         .unwrap_or_else(|| panic!("fixture needs an accessible resource of {kind:?}"))
 }
 
-fn resource_world_seeded(
+fn resource_site_seeded(
     kind: ResourceKind,
     seed: u64,
-) -> Option<(GameWorld, ResourceNode, EntityId)> {
+) -> Option<(GameWorld, ResourceNode, TileCoord)> {
     let (package, pages, water) = fixture::flat_fixture_seeded(false, seed);
     let generator = package
         .generator_with_environment(pages.clone(), water.clone(), Vec::new(), Vec::new())
         .unwrap();
-    let mut world = GameWorld::from_prepared_map(package, pages, water, Vec::new(), Vec::new())
+    let world = GameWorld::from_prepared_map(package, pages, water, Vec::new(), Vec::new())
         .unwrap()
         .without_loose_rocks();
     for y in 0..8 {
@@ -88,13 +98,7 @@ fn resource_world_seeded(
                         }
                         let tile = TileCoord::new(node.tile.x + dx, node.tile.y + dy);
                         if world.terrain().passable(tile, world.config()) {
-                            let id = world
-                                .spawn_villager(
-                                    PlayerId(0),
-                                    WorldPosition::from_tile_center(tile).unwrap(),
-                                )
-                                .unwrap();
-                            return Some((world, node, id));
+                            return Some((world, node, tile));
                         }
                     }
                 }

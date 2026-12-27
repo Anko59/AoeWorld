@@ -67,11 +67,15 @@ fn diplomacy_messages_pin_the_current_wire() {
             expires_at: 37,
         }],
         allied_victory: true,
+        crown: Some(aoe_core::CrownState::Seated {
+            king: EntityId(10),
+            capital: EntityId(6),
+        }),
         ..DiplomacyView::default()
     });
     let bytes = [
         15, 7, 0, 1, 2, 1, 4, 76, 121, 111, 110, 2, 0, 1, 2, 6, 8, 9, 1, 9, 0, 1, 1, 2, 0, 6, 1, 0,
-        1, 2, 2, 2, 0, 5, 15, 30, 60, 1, 2, 6, 8, 37, 0, 1,
+        1, 2, 2, 2, 0, 5, 15, 30, 60, 1, 2, 6, 8, 37, 0, 1, 1, 0, 10, 6,
     ];
     assert_eq!(encode_server(&view).unwrap(), bytes);
     assert_eq!(decode_server(&bytes).unwrap(), view);
@@ -224,4 +228,38 @@ fn diplomacy_includes_the_last_of_five_hundred_opponents() {
     let overflow = view(501);
     assert!(encode_server(&overflow).is_err());
     assert!(decode_server(&postcard::to_allocvec(&overflow).unwrap()).is_err());
+}
+
+#[test]
+fn conquests_are_server_outcomes_for_exactly_the_two_realms() {
+    let event = aoe_core::ConquestEvent {
+        attacker: None,
+        tick: 100,
+        winner: PlayerId(0),
+        loser: PlayerId(1),
+        kind: aoe_core::ConquestKind::KingKilled,
+        entity: EntityId(24),
+        at: TileCoord::new(1, 2),
+    };
+    let message = DiplomacyMessage::Conquest(event);
+    assert!(!message.valid_request());
+    let frame = |viewer, from| {
+        ServerMessage::Diplomacy(DiplomacyView {
+            revision: 1,
+            viewer,
+            log: vec![DiplomacyEntry {
+                id: 2,
+                from,
+                to: event.winner,
+                message,
+            }],
+            ..Default::default()
+        })
+    };
+    for viewer in [event.winner, event.loser] {
+        let view = frame(viewer, event.loser);
+        assert_eq!(decode_server(&encode_server(&view).unwrap()).unwrap(), view);
+    }
+    assert!(encode_server(&frame(PlayerId(2), event.loser)).is_err());
+    assert!(encode_server(&frame(event.winner, PlayerId(2))).is_err());
 }

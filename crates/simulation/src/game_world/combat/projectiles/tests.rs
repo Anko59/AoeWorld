@@ -264,7 +264,15 @@ fn surrender_reclaims_a_dead_shooters_cancelled_attack() {
     assert_eq!(w.projectiles().count(), 1);
     w.kill_unit(w.lookup[&archer]);
     assert!(w.death_combat_records(loser, &[archer]).is_empty());
-    w.town_center_conquered(loser, winner);
+    let king = w.spawn_kind(loser, crate::UnitKind::King, from).unwrap();
+    w.resolve_hit(
+        (survivor, winner),
+        king,
+        10_000,
+        0,
+        crate::DamageKind::Melee,
+        &mut Vec::new(),
+    );
     w.advance_surrender(&mut Vec::new());
     assert_eq!(w.surrendered_to(loser), Some(winner));
     assert_eq!(w.projectiles().count(), 0);

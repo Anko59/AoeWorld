@@ -85,7 +85,7 @@ fn answer(ctx: &mut Context<'_>, request: DiplomacyEntry, allied: bool) {
                 false
             }
             HoldOffensive => allied,
-            Reply { .. } | Surrender | Notice(_) => return,
+            Reply { .. } | Conquest(_) | Notice(_) => return,
         },
     };
     if ctx

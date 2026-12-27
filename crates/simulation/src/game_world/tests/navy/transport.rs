@@ -289,3 +289,62 @@ fn converting_a_transport_strands_no_passenger_aboard_a_ship_that_is_gone() {
         "a living passenger rides a ship that does not exist"
     );
 }
+
+#[test]
+fn the_king_aboard_cannot_be_deleted_and_the_ships_killer_wins() {
+    let (owner, enemy) = (PlayerId(0), PlayerId(1));
+    let mut game = coast();
+    let home = game
+        .place_town_center(owner, TileCoord::new(10, 10))
+        .unwrap();
+    game.place_town_center(enemy, TileCoord::new(10, 30))
+        .unwrap();
+    let (land, water) = bank(&game);
+    let transport = ship(&mut game, UnitKind::TransportShip, water, 0);
+    let king = game.spawn_kind(owner, UnitKind::King, at(land)).unwrap();
+    game.issue_load(owner, &[king], transport).unwrap();
+    assert!(game.issue_delete(owner, &[transport]).is_err());
+    assert_eq!(game.transport_cargo(transport), &[king]);
+    let attacker = ship(
+        &mut game,
+        UnitKind::Galley,
+        TileCoord::new(water.x + 2, water.y),
+        1,
+    );
+    let saved = game.snapshot([0; 32]).unwrap();
+    game.resolve_hit(
+        (attacker, enemy),
+        transport,
+        10000,
+        0,
+        crate::DamageKind::Pierce,
+        &mut Vec::new(),
+    );
+    game.advance();
+    assert_eq!(game.surrendered_to(owner), Some(enemy));
+    let event = game
+        .conquest_events()
+        .iter()
+        .find(|e| e.kind == aoe_core::ConquestKind::KingKilled)
+        .unwrap();
+    assert_eq!((event.entity, event.attacker), (king, Some(attacker)));
+
+    let mut at_sea = coast();
+    at_sea.restore_snapshot(&saved, [0; 32], &|| false).unwrap();
+    assert_eq!(at_sea.transport_cargo(transport), &[king]);
+    at_sea.tick.0 += 180 * u64::from(at_sea.config.tick_hz);
+    assert!(at_sea.king_in_exile(owner));
+    at_sea.resolve_hit(
+        (attacker, enemy),
+        home,
+        10000,
+        0,
+        crate::DamageKind::Pierce,
+        &mut Vec::new(),
+    );
+    at_sea.advance();
+    assert_eq!(at_sea.surrendered_to(owner), Some(enemy));
+    assert_eq!(at_sea.unit(transport).unwrap().player, enemy);
+    assert!(at_sea.transport_cargo(transport).is_empty());
+    assert_eq!(at_sea.unit(king).unwrap().hp, 0);
+}
