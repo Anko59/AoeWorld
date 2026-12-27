@@ -91,7 +91,7 @@ Each is a whole number per window (`service`), the same at any worker count.
 | number | how it is measured |
 | --- | --- |
 | units alive, buildings standing, villagers, villagers standing idle | the census at the end of the window; idle is a mean of the samples inside |
-| units and buildings produced | ids that showed for the first time (ids only grow, so no count of deaths is needed) |
+| units produced, buildings begun | ids that showed for the first time (ids only grow, so no count of deaths is needed); a building counts as soon as its foundation stands, and by kind in `counters.buildings_begun_<kind>` |
 | arrival: marches given and how they ended, share arrived, march to arrival (p50, p95 in ticks); short orders and chases apart | [marches, short orders and chases](game-score-orders.md) |
 | order to first step (p50, p95 in ticks) | ticks from an order showing to the unit's position changing. An order the engine answers when given steps in the same tick: 0 |
 | movement and planning work | route orders, searches started, answers when given, cache hits, orders stuck, expired and approached (differences of `RouteMetrics`); movers waiting for a route, their wait p95 and the longest wait, at the end and the worst at a sample |

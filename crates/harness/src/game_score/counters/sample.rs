@@ -139,7 +139,7 @@ pub(in crate::game_score) struct Sample {
 }
 
 /// The sample of `world`; `buildings_born` is the running count the caller
-/// keeps (ids above the highest seen so far).
+/// keeps (`Begun`).
 pub(in crate::game_score) fn capture(
     world: &GameWorld,
     seats: usize,
