@@ -132,3 +132,18 @@ fn build_times_of_five_ten_and_twenty_builders() {
         }
     }
 }
+
+#[test]
+fn a_lone_builder_facing_a_free_wall_walks_straight_to_it() {
+    let mut world = GameWorld::new(WorldConfig::new(96, 96, Seed(7)).unwrap()).unwrap();
+    let rect = TileRect::from_xywh(30, 30, 2, 2);
+    let site = world
+        .insert_building(PLAYER, BuildingKind::House, rect, false)
+        .unwrap();
+    let at = position(TileCoord::new(26, 30)).unwrap();
+    let worker = world.spawn_villager(PLAYER, at).unwrap();
+    assert!(world.assign_builders(&[worker], |_| site));
+    let goal = world.movement_order(worker).unwrap().destination;
+    assert_eq!(goal.y, at.y);
+    assert!(gap(goal, world.building(site).unwrap().footprint) <= 309);
+}

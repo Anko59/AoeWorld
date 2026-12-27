@@ -276,7 +276,7 @@ impl GameWorld {
         self.advance_vassal_plans();
         drop(span);
         if self.tick.0.is_multiple_of(PASS_TICKS) && !self.economy.vassals.returns.is_empty() {
-            self.finish_vassal_returns(changed);
+            self.finish_vassal_returns();
         }
         let span = self.steward_span("vassal_castellans");
         self.advance_castellans(changed);

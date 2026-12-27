@@ -45,6 +45,8 @@ export const names = {
   Spies: 'Spies/Treason', DoubleBitAxe: 'Double-Bit Axe',
   Sheep: 'Sheep', Deer: 'Deer', Boar: 'Boar', Wolf: 'Wolf',
 };
+// What a Trade Cart or Cog needs before it earns anything.
+export const tradeSite = { TradeCart: 'Market', TradeCog: 'Dock' };
 export const FARM_TIP = 'hold Shift over a Town Center or Mill to lay farms around it';
 export const buildingNames = buildingKinds.map(kind => names[kind]);
 export const techName = kind => kind === 'WarGalley' ? 'Medium Warships' : names[kind];

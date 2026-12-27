@@ -198,6 +198,8 @@
   {"path": "counters.steward_gather_danger", "label": "Steward gather orders refused: an enemy is near", "kind": "effect", "better": "neither"},
   {"path": "counters.steward_gather_crowded", "label": "Steward gather orders refused: no free place at the node", "kind": "effect", "better": "neither"},
   {"path": "counters.steward_gather_repeats", "label": "Steward gather orders refused again for the same villager and node", "kind": "effect", "better": "neither"},
+  {"path": "counters.steward_gather_unsent", "label": "Steward gather orders not sent, as the town had asked and no way leads there", "kind": "effect", "better": "neither"},
+  {"path": "counters.closed_trees", "label": "trees and mines without a way from the town, left out of its list", "kind": "effect", "better": "neither"},
   {"path": "counters.paused_sites", "label": "Paid sites recovered on a transition to paused AI planning", "kind": "effect", "better": "neither"},
   {"path": "counters.sites_without_street", "label": "foundations ordered against another building, no street between", "kind": "effect", "better": "neither"},
   {"path": "counters.wall_tiles_skipped", "label": "tiles of wall lines skipped because no piece fitted", "kind": "effect", "better": "neither"},

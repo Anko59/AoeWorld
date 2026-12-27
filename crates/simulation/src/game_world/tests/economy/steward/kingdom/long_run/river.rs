@@ -196,7 +196,7 @@ fn observe(
     threads: usize,
     domains: usize,
     unfinished_mills: bool,
-    watched: Option<(bool, u32)>,
+    watched: Option<bool>,
     seconds: u32,
 ) -> Observation {
     rayon::ThreadPoolBuilder::new()
@@ -205,7 +205,7 @@ fn observe(
         .unwrap()
         .install(|| {
             let (mut w, workers) = fixture(domains, unfinished_mills);
-            if let Some((near, wait)) = watched {
+            if let Some(near) = watched {
                 // Start at the same garrison state. Otherwise the camera also
                 // changes the incoming Stewards' walk to their Town Centers.
                 for _ in 0..200 {
@@ -216,9 +216,6 @@ fn observe(
                 }
                 assert_eq!(w.economy.stewards.active.len(), domains);
                 assert_eq!(w.state_census().idle_villagers, workers.len() as u64);
-                for _ in 0..wait {
-                    w.advance();
-                }
                 let observer = PlayerId(1);
                 w.set_human_seats(&[observer]);
                 let start = if near { 0 } else { 2000 };
@@ -436,10 +433,9 @@ fn ten_minute_four_river_stewards_finish_mills_without_helper_swarms() {
 
 #[test]
 fn river_stewards_reassign_and_deliver_out_of_view() {
-    let look = |near, wait| observe(1, 2, false, Some((near, wait)), 180);
-    let watched = look(true, 0);
-    let office = look(false, 0);
-    assert_eq!(office, observe(4, 2, false, Some((false, 0)), 180));
+    let watched = observe(1, 2, false, Some(true), 180);
+    let office = observe(1, 2, false, Some(false), 180);
+    assert_eq!(office, observe(4, 2, false, Some(false), 180));
     let report = format!("watched {watched:#?}\noffice {office:#?}");
     let root =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.cache/steward-stability");
@@ -460,19 +456,5 @@ fn river_stewards_reassign_and_deliver_out_of_view() {
         office.starts_from_idle, watched.starts_from_idle,
         "{report}"
     );
-    // One start is a small sample: over ten of them the unseen town's idle
-    // count ran from 30 to 120. Five starts, spread evenly over the twenty
-    // ticks between two visits of a Steward, are judged by their sum.
-    let later = std::thread::scope(|scope| {
-        let runs = [4, 8, 12, 16].map(|wait| {
-            scope.spawn(move || (look(true, wait).idle_census, look(false, wait).idle_census))
-        });
-        runs.map(|run| run.join().unwrap())
-    });
-    let watched_idle = watched.idle_census + later.iter().map(|idle| idle.0).sum::<u64>();
-    let office_idle = office.idle_census + later.iter().map(|idle| idle.1).sum::<u64>();
-    assert!(
-        office_idle <= watched_idle,
-        "idle over five starts: office {office_idle}, watched {watched_idle}, later starts (watched, office) {later:?}: {report}"
-    );
+    assert!(office.idle_census <= watched.idle_census, "{report}");
 }

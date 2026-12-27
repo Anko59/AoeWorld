@@ -143,7 +143,12 @@ impl GameWorld {
 
     /// A builder beside the site whose place somebody took meanwhile walks to
     /// the nearest free one instead of pushing at the worker.
-    pub(super) fn shuffle_to_free_place(&mut self, id: EntityId, footprint: TileRect) {
+    pub(super) fn shuffle_to_free_place(
+        &mut self,
+        id: EntityId,
+        target: EntityId,
+        footprint: TileRect,
+    ) {
         let Some(&index) = self.lookup.get(&id) else {
             return;
         };
@@ -165,8 +170,30 @@ impl GameWorld {
             && !self.work_place_free(id, goal)
             && self.foundation_has_free_place(id, footprint)
         {
-            let _ = self.approach_building(id, footprint, 0);
+            let _ = self.approach_building(
+                id,
+                footprint,
+                0,
+                self.room_for_direct_approach(id, target, 0),
+            );
         }
+    }
+
+    /// A worker between two ring positions can block both. Use the ring
+    /// itself when space is tight, and keep bridge entrances clear.
+    pub(super) fn room_for_direct_approach(
+        &self,
+        id: EntityId,
+        target: EntityId,
+        incoming: usize,
+    ) -> bool {
+        let crew = self.economy.builders.assigned_count(target) + incoming;
+        let Some(unit) = self.unit(id) else {
+            return false;
+        };
+        self.economy.buildings.get(&target).is_some_and(|b| {
+            b.kind != BuildingKind::Bridge && 2 * crew <= self.site_room(unit.kind, b.footprint)
+        })
     }
 
     /// Walk to a reachable place beside `footprint`, a free one first. Rotate
@@ -176,11 +203,24 @@ impl GameWorld {
         id: EntityId,
         footprint: TileRect,
         skip: usize,
+        direct: bool,
     ) -> Result<(), GameWorldError> {
         let unit = self.unit(id).ok_or(GameWorldError::UnknownEntity)?;
         let origin = self.route_origin(unit.kind, unit.position).tile_floor();
         let ship = unit.kind == UnitKind::FishingShip;
         let mut places = self.work_places(unit.kind, footprint).inner.clone();
+        // A worker facing a wall can head straight for it. Keep the
+        // evenly spaced ring as the fallback for corners and occupied places.
+        let p = unit.position;
+        let r = unit.kind.collision_radius() + 8;
+        let x = p.x.clamp(footprint.min.x * 1024, footprint.max.x * 1024);
+        let y = p.y.clamp(footprint.min.y * 1024, footprint.max.y * 1024);
+        if direct && !ship && (x == p.x) != (y == p.y) {
+            let at = WorldPosition::new(x + (p.x - x).signum() * r, y + (p.y - y).signum() * r);
+            if self.interaction_point_free(id, at) && !places.contains(&at) {
+                places.push(at);
+            }
+        }
         places.sort_unstable_by_key(|&at| (squared(unit.position, at), at.y, at.x));
         let (mut candidates, taken): (Vec<_>, Vec<_>) = places
             .into_iter()

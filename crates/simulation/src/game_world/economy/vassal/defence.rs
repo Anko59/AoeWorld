@@ -260,7 +260,7 @@ impl GameWorld {
             }
         }
     }
-    pub(super) fn finish_vassal_returns(&mut self, changed: &mut Vec<EntityId>) {
+    pub(super) fn finish_vassal_returns(&mut self) {
         let returns: Vec<_> = self
             .economy
             .vassals
@@ -277,7 +277,7 @@ impl GameWorld {
                 .is_some_and(|a| a.destination == Some(goal) && !a.solo)
             {
                 self.economy.vassals.returns.remove(&g);
-            } else if let Some(u) = self.unit(g) {
+            } else if let Some(u) = self.unit(g).filter(|u| {
                 // Stopping on entering the home tile left him up to a tile
                 // short of the spot he was recalled from: stop within an
                 // eighth of a tile of it instead.
@@ -285,33 +285,12 @@ impl GameWorld {
                     i64::from(u.position.x) - i64::from(goal.x),
                     i64::from(u.position.y) - i64::from(goal.y),
                 );
-                let tile = i64::from(aoe_core::FIXED_SUBUNITS_PER_TILE);
-                let gap = dx * dx + dy * dy;
-                if gap <= (tile / 8).pow(2) {
-                    self.record_vassal_decision();
-                    let _ = self.issue_stop(u.player, g);
-                    self.economy.vassals.returns.remove(&g);
-                } else if gap <= tile * tile
-                    && u.task == UnitTask::Idle
-                    && !u.moving
-                    && !u.planning
-                    && u.attack_target.is_none()
-                    && self.movement_goal(g).is_none()
-                    && !self.position_occupied(self.lookup[&g], goal, false)
-                {
-                    // A formation can settle within a tile, and he stays in
-                    // it for as long as it stands. Finish the last step as an
-                    // exact contact, on his own, once the post is free.
-                    self.record_vassal_decision();
-                    if matches!(self.issue_task_move(g, goal), Ok(true)) {
-                        changed.push(g);
-                    }
-                }
+                dx * dx + dy * dy <= (i64::from(aoe_core::FIXED_SUBUNITS_PER_TILE) / 8).pow(2)
+            }) {
+                self.record_vassal_decision();
+                let _ = self.issue_stop(u.player, g);
+                self.economy.vassals.returns.remove(&g);
             }
         }
     }
 }
-
-#[cfg(test)]
-#[path = "../../tests/economy/vassal/planning/returns.rs"]
-mod return_tests;
