@@ -167,7 +167,7 @@ html:is([data-lod=map],[data-lod=markers]) #scoreboard[open]::details-content {
 #deal-offers button { margin-left: 6px; }
 .deal-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; flex: 1 0 100%; }
 .deal-sides fieldset { border: 1px solid #896e45; min-width: 0; margin: 0; padding: 6px 10px; }
-.deal-sides legend { color: #e5c888; }
+.deal-sides legend { color: inherit; font-weight: 700; }
 #deal-form .deal-sides label { justify-content: space-between; }
 #deal-form input[type=number] { width: 100px; }
 .deal-lands { max-height: 16vh; overflow: auto; }

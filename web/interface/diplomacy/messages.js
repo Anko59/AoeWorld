@@ -76,6 +76,24 @@ export function diplomacyMessages(order, amount, resource, resources, panel) {
     }
   }
 
+  // `from` is the realm that acted, or made the offer that lapsed.
+  function dealText(from, to, outcome) {
+    const mine = from === viewer;
+    const who = mine ? 'You' : name(from);
+    const other = to === viewer ? 'you' : name(to);
+    const theirs = to === viewer ? 'your' : `${name(to)}’s`;
+    const verb = (yours, their) => `${who} ${mine ? yours : their}`;
+    return [
+      `${verb('offer', 'offers')} a deal to ${other}.`,
+      `${verb('make', 'makes')} a counter-offer to ${other}.`,
+      `${verb('accept', 'accepts')} ${theirs} deal.`,
+      `${verb('refuse', 'refuses')} ${theirs} deal.`,
+      `${verb('withdraw', 'withdraws')} the offer to ${other}.`,
+      `${mine ? 'Your' : `${who}’s`} offer to ${other} has lapsed.`,
+      `The deal between ${mine ? 'you' : who} and ${other} can no longer be kept.`,
+    ][outcome];
+  }
+
   function text(entry, requestsById) {
     const [,, from, to, kind, detail, extra] = entry;
     if (kind === 6) {
@@ -88,12 +106,7 @@ export function diplomacyMessages(order, amount, resource, resources, panel) {
         `${won} took ${lost} kingdom.`,
       ][detail];
     }
-    if (kind === 16) {
-      const other = to === viewer ? 'you' : name(to);
-      const what = ['offers a deal to', 'makes a counter-offer to', 'and its deal is accepted:', 'refuses the deal of',
-        'withdraws the offer to', 'lets the offer lapse to', 'can no longer keep the deal with'][extra];
-      return `${name(from)} ${what} ${other}.`;
-    }
+    if (kind === 16) return dealText(from, to, extra);
     let body = requestText(entry);
     if (kind === 4 || kind === 5) {
       body = kind === 4 ? 'Accepted' : 'Declined';

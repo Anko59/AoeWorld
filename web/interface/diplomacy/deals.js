@@ -118,7 +118,7 @@ function side(title, label) {
 }
 
 export function initDeals(panel, send) {
-  let viewer, players = new Map(), offers = [], last = '', mapSide = 0;
+  let viewer, players = new Map(), offers = [], last = '', mapSide = 0, settled = '';
   const seats = new Map();
 
   const root = element('section', undefined, { id: 'diplomacy-deals', 'aria-label': 'Make peace' });
@@ -252,6 +252,13 @@ export function initDeals(panel, send) {
 
   return {
     opened: ask,
+    // A settled deal moves towns: ask for both lists again.
+    log(entries) {
+      const done = entries.filter(row => row[4] === 16 && row[6] === 2).map(row => `${row[0]}:${row[1]}`).join();
+      if (done === settled) return;
+      settled = done;
+      if (done) ask();
+    },
     pick: picking.pick,
     marks: picking.marks,
     place: picking.place,

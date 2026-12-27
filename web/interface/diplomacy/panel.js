@@ -76,7 +76,7 @@ export function initDiplomacy() {
 
   const order = (action, code, player, count, message) => {
     if (pending) return;
-    pending = { action, message };
+    pending = { action, code, message };
     status('Sending…');
     window.aoeBuildings.command(action, code, player, count);
   };
@@ -194,7 +194,10 @@ export function initDiplomacy() {
       // The far view names the strongest realms and spares allies from fights.
       window.dispatchEvent(new CustomEvent('aoe-scores', { detail: Array.from(values) }));
     },
-    log(entries) { messages.log(entries); },
+    log(entries) {
+      messages.log(entries);
+      deals.log(entries);
+    },
     deals(offers, seats, truces) { deals.update(decodeView(offers, seats, truces)); },
     pick: deals.pick,
     marks: deals.marks,
@@ -207,7 +210,8 @@ export function initDiplomacy() {
       if (!pending) return;
       if (!accepted && pending.action === alliedVictoryAction) victory.checked = confirmedVictory;
       status(accepted ? pending.message
-        : pending.action === 21 ? 'Diplomacy order refused. End fighting before offering an alliance.'
+        : pending.action === 21 && pending.code === 0 ? 'War cannot be declared while a truce runs.'
+          : pending.action === 21 ? 'Diplomacy order refused. End fighting before offering an alliance.'
           : pending.action === 22 ? 'Tribute refused. Check your Market and available resources.'
             : pending.action === alliedVictoryAction ? 'Allied Victory could not be changed.'
             : pending.action === dealAction ? 'The deal was refused: something in it can no longer be given.'

@@ -20,7 +20,8 @@ function landAt(realms, point, reach, mapSide) {
     const governed = towns.find(seat => seat.governor != null);
     if (governed) return { side, province: governed.governor };
   }
-  return inside.length ? { side: inside[0].side, towns: inside[0].towns } : null;
+  // With towns of both realms here the click does not say whose are meant.
+  return inside.length === 1 ? inside[0] : null;
 }
 
 export function initPicking(panel, give, want) {
@@ -42,7 +43,8 @@ export function initPicking(panel, give, want) {
   const count = () => {
     // With nothing picked the client sends no places: clear the old marks here.
     if (!give.towns().length && !want.towns().length) marks.replaceChildren();
-    words.textContent = `Click a town or a province. You give ${give.towns().length} towns, you get ${want.towns().length}.`;
+    const towns = n => `${n} town${n === 1 ? '' : 's'}`;
+    words.textContent = `Click a town or a province. You give ${towns(give.towns().length)}, you get ${towns(want.towns().length)}.`;
   };
   const stop = () => {
     bar.hidden = true;
