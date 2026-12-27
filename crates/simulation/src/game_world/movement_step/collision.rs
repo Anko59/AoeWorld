@@ -438,10 +438,8 @@ impl GameWorld {
         // passing clearance as an independent mover. Group membership must not
         // make parked friendly bodies an unbreakable wall.
         let obstruction = self.units[index].obstruction;
-        let passing = obstruction.is_some_and(|o| o.pass_until > self.tick.0);
-        let held_up = attack.is_none() && passing;
+        let held_up = attack.is_none() && obstruction.is_some_and(|o| o.pass_until > self.tick.0);
         let soft = crowded
-            || (attack.is_some() && passing && self.squeezes_to_strike(unit))
             || (attack.is_none()
                 && obstruction.is_some_and(|o| {
                     let (x, y) = (

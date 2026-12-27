@@ -195,13 +195,6 @@ impl crate::GameWorld {
         Self::uses_melee_position(unit.kind)
     }
 
-    /// A pair of friends can seal the approach even when there are too few
-    /// bodies for a crowded ring. A stalled melee fighter on land may use the
-    /// ordinary temporary squeeze; enemy radii stay whole.
-    pub(crate) fn squeezes_to_strike(&self, unit: &crate::GameUnit) -> bool {
-        !unit.kind.is_naval() && self.melee_attack_positions(unit)
-    }
-
     pub(crate) fn unit_damage_profile(
         &self,
         player: aoe_core::PlayerId,
