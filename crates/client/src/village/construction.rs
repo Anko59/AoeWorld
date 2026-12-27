@@ -421,6 +421,21 @@ fn builder_group_fits(client: &mut Client, count: usize) -> bool {
     false
 }
 
+/// Sends `builder_ids` to build or repair one building.
+pub(super) fn work_on(client: &mut Client, builder_ids: Vec<EntityId>, building_id: EntityId) {
+    if builder_group_fits(client, builder_ids.len()) {
+        let sequence = client.next_sequence;
+        send(
+            client,
+            Message::ConstructOrder {
+                sequence,
+                builder_ids,
+                building_id,
+            },
+        );
+    }
+}
+
 /// Foundations take precedence over gather/move; completed farms receive a farmer.
 pub(super) fn target(
     client: &Client,
@@ -463,18 +478,7 @@ pub(super) fn interact(client: &mut Client, point: ScreenPoint) -> bool {
         matches!(b.kind, BuildingKind::Farm | BuildingKind::FishTrap),
     );
     if unfinished {
-        if !builder_group_fits(client, ids.len()) {
-            return true;
-        }
-        let sequence = client.next_sequence;
-        send(
-            client,
-            Message::ConstructOrder {
-                sequence,
-                builder_ids: ids,
-                building_id: id,
-            },
-        );
+        work_on(client, ids, id);
     } else if farm {
         // An Engineer lays and repairs a farm; only a villager works it.
         let crew = if trap { ids } else { villagers(client) };

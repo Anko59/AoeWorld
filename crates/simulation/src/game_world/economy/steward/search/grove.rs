@@ -67,7 +67,11 @@ impl GameWorld {
         if shortage {
             self.recruit_woodcutters(s, &mut crew);
         }
-        let Some(&first) = crew.first() else {
+        // Asked for one shut in, the survey would find no tree for anybody.
+        let home = &self.economy.steward_homes[&s.steward];
+        let shut_in = |worker: &EntityId| home.unemployed.get(worker).is_some_and(|u| u.closed_in);
+        let free = crew.iter().find(|&worker| !shut_in(worker));
+        let Some(&first) = free.or(crew.first()) else {
             return false;
         };
         self.route_metrics.wood_surveys += 1;
@@ -93,9 +97,9 @@ impl GameWorld {
         if seeking {
             // Reserve two checks for the expedition once every local offer failed.
             let mut local = CHECKS / 2;
-            match probe_stand(&trees, &mut local, |node| {
-                work.timber_checks += 1;
-                self.walking_resource_reachable(first, node.tile)
+            let mut asked = std::collections::BTreeSet::new();
+            match probe_stand(&trees, &mut local, |tree| {
+                self.timber_probe(first, tree, &mut asked, work)
             }) {
                 Stand::Resume(next) => {
                     s.home.resources.local_trees = trees.split_off(next);
@@ -160,15 +164,20 @@ impl GameWorld {
             let reachable = ranked.partition_point(|bid| bid.0 <= limit);
             self.route_metrics.distant_timber += (bids.len() - reachable) as u64;
             // Try this worker's bids in order; the accepted tree stays for the
-            // next worker, the refused ones do not.
-            let mut failed = 0;
+            // next worker, the refused ones do not. One he cannot walk to
+            // stays: that says where he stands, not what the tree is worth.
+            let mut spent = Vec::new();
             for &(_, _, index) in ranked
                 .iter()
                 .take(if seeking { bids.len() } else { reachable })
             {
                 let (_, node) = bids[index];
-                failed += 1;
                 if !budget.inspect(work, 1) || !self.known_work_slot(node.id, node.kind, worker) {
+                    spent.push(index);
+                    continue;
+                }
+                if self.walking_resource_refused_noted(worker, node.tile, &mut s.no_way) {
+                    self.route_metrics.unsent_gathers += 1;
                     continue;
                 }
                 let accepted = self
@@ -178,6 +187,7 @@ impl GameWorld {
                 self.steward_resource_result(worker, kind, node.id, accepted, s);
                 if !accepted {
                     self.route_metrics.tree_refusals += 1;
+                    spent.push(index);
                     continue;
                 }
                 self.count_woodlot(worker);
@@ -190,13 +200,12 @@ impl GameWorld {
                 s.forget_jobs();
                 changed.push(worker);
                 taken.insert(worker);
-                // Recheck remaining slots for the next villager.
-                failed -= 1;
+                // The next villager checks its remaining places again.
                 break;
             }
             // From the back, so the other indices stay right.
-            ranked[..failed].sort_unstable_by_key(|bid| std::cmp::Reverse(bid.2));
-            for &(_, _, index) in &ranked[..failed] {
+            spent.sort_unstable_by_key(|&index| std::cmp::Reverse(index));
+            for index in spent {
                 bids.swap_remove(index);
             }
             if bids.is_empty() {
@@ -257,6 +266,10 @@ impl GameWorld {
             budget.queried_nodes(work, 1);
             self.steward_remember_fish(node, s, budget, work);
             if !self.steward_node_known(node, s) {
+                continue;
+            }
+            if self.steward_node_closed(node.tile, s) {
+                self.route_metrics.closed_trees += u64::from(node.kind != ResourceKind::Food);
                 continue;
             }
             offer(self, node);

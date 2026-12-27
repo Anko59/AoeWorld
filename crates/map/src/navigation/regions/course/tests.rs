@@ -206,12 +206,13 @@ impl RegionGround for Wall {
 }
 
 #[test]
-fn rounds_go_through_a_gap_that_opens_behind_them() {
+fn a_gap_that_opens_behind_a_walk_is_found_by_the_next_one() {
     let wall = Wall {
         gap: std::cell::Cell::new(false),
     };
     let mut regions = Regions::new(SIDE, SIDE, LandBucket::Small);
-    let mut rounds = Rounds::new(crate::ANY_PLAYER, TileCoord::new(90, 16));
+    let from = TileCoord::new(90, 16);
+    let mut rounds = Rounds::new(crate::ANY_PLAYER, from);
     let mut beside_wall = false;
     for _ in 0..6 {
         let visit = regions.next_round(&wall, &mut rounds, &|_| true).unwrap();
@@ -222,12 +223,103 @@ fn rounds_go_through_a_gap_that_opens_behind_them() {
     wall.gap.set(true);
     let gap = TileCoord::new(100, 16);
     regions.invalidate(gap, TileCoord::new(101, 17));
+    let mut left = 0;
+    while regions.next_round(&wall, &mut rounds, &|_| true).is_some() {
+        left += 1;
+    }
+    // Four columns of eight chunks lie on this side; six were read.
+    assert_eq!(left, 4 * 8 - 6);
+    let mut rounds = Rounds::new(crate::ANY_PLAYER, from);
     let mut beyond = 0;
     while let Some(visit) = regions.next_round(&wall, &mut rounds, &|_| true) {
         beyond += usize::from(visit.chunk.0 > 3);
     }
     // All four columns of chunks east of the wall's.
     assert_eq!(beyond, 4 * 8);
+}
+
+/// Open ground, a wall at x = 100 and in it a gate of player 2.
+struct Gated;
+
+const GATE: TileCoord = TileCoord::new(100, 16);
+
+impl RegionGround for Gated {
+    fn tile(&self, tile: TileCoord) -> RegionTile {
+        let inside = (0..SIDE).contains(&tile.x) && (0..SIDE).contains(&tile.y);
+        match tile {
+            GATE => RegionTile::Gate(7),
+            _ if inside && tile.x != GATE.x => RegionTile::Open,
+            _ => RegionTile::Blocked,
+        }
+    }
+    fn edge_clear(&self, _: TileCoord, _: TileCoord) -> bool {
+        true
+    }
+    fn gate_owner(&self, _: u32) -> u32 {
+        2
+    }
+}
+
+#[test]
+fn a_finished_walk_speaks_for_its_own_ground_but_not_for_a_foreign_gate() {
+    let (west, east) = (TileCoord::new(20, 200), TileCoord::new(220, 40));
+    let walk = |player, from| {
+        let mut regions = Regions::new(SIDE, SIDE, LandBucket::Small);
+        let mut rounds = Rounds::new(player, from);
+        while regions.next_round(&Gated, &mut rounds, &|_| true).is_some() {}
+        [west, GATE, east].map(|at| regions.seen_all_from(&Gated, &rounds, at))
+    };
+    // Player 1 does not pass the gate, and its owner does.
+    assert_eq!(walk(1, west), [true, false, false]);
+    assert_eq!(walk(2, west), [true, true, true]);
+    // From inside it player 1 left to both sides: whoever stands on one of
+    // them reaches no more than that, one in the gate asks for itself.
+    assert_eq!(walk(1, GATE), [true, false, true]);
+}
+
+/// Open ground that counts how many of its tiles were read.
+struct Counted(std::cell::Cell<u32>);
+
+impl RegionGround for Counted {
+    fn tile(&self, tile: TileCoord) -> RegionTile {
+        self.0.set(self.0.get() + 1);
+        if (0..SIDE).contains(&tile.x) && (0..SIDE).contains(&tile.y) {
+            RegionTile::Open
+        } else {
+            RegionTile::Blocked
+        }
+    }
+    fn edge_clear(&self, _: TileCoord, _: TileCoord) -> bool {
+        true
+    }
+    fn gate_owner(&self, _: u32) -> u32 {
+        ANY_PLAYER
+    }
+}
+
+#[test]
+fn the_last_step_of_a_walk_reads_no_more_ground_than_the_others() {
+    let ground = Counted(std::cell::Cell::new(0));
+    let mut regions = Regions::new(SIDE, SIDE, LandBucket::Small);
+    let mut rounds = Rounds::new(crate::ANY_PLAYER, TileCoord::new(16, 16));
+    let mut steps = Vec::new();
+    loop {
+        // All ground may have changed since the last step.
+        regions.invalidate(TileCoord::new(0, 0), TileCoord::new(SIDE, SIDE));
+        ground.0.set(0);
+        let visit = regions.next_round(&ground, &mut rounds, &|_| true);
+        steps.push(ground.0.get());
+        if visit.is_none() {
+            break;
+        }
+    }
+    let last = steps.pop().unwrap();
+    assert_eq!(steps.len(), 64);
+    let most = steps.into_iter().max().unwrap();
+    assert!(
+        last <= most,
+        "the last read {last} tiles, others up to {most}"
+    );
 }
 
 #[test]

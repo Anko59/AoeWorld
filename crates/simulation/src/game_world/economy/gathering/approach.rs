@@ -213,7 +213,7 @@ impl GameWorld {
     /// What one short search of the land says about the walk to `target`.
     /// Asked to the end, a single tree over a long way round read a whole
     /// continent within one step (#2434).
-    fn resource_way(
+    pub(in super::super) fn resource_way(
         &self,
         id: EntityId,
         target: TileCoord,

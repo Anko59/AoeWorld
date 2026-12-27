@@ -53,8 +53,10 @@ projectile flight, hit-distance checks, armour and death handling still apply.
 No extra targeting queries or per-tick fan calculations are added.
 Entry/ejection cycles preserve the building's reload timer.
 
-Right-click an eligible healthy shelter or use Garrison to enter a damaged
-one; ordinary right-click on a damaged building still repairs it. The building
+Units enter a building only after the Garrison button: click it, then the
+building. A right-click on an own drop-off building unloads instead: every
+selected villager whose load the building takes brings it there and is then
+free, the others walk beside it, or repair it when it is damaged. The building
 panel shows owner-visible occupants, their HP and ejection controls. The
 current bounded protocol carries occupant records only in their building;
 Rust and Python SDKs send the same Garrison/Ungarrison orders as the browser.

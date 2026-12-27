@@ -260,7 +260,7 @@ pub(crate) fn run(options: Options) -> Result<()> {
             // The ticks before a stage are timed, as many as a pull request measures after it.
             let next = stages.stages.iter().find(|stage| stage.tick > tick);
             if next.is_some_and(|stage| stages.timed_from(stage.tick, restarted) == Ok(tick)) {
-                let _ = take_phases(&game);
+                let _ = (take_phases(&game), game.take_longest_parts());
             }
             game.tick().await?;
             let _ = game.take_delivered().await;
@@ -285,7 +285,7 @@ pub(crate) fn run(options: Options) -> Result<()> {
             };
             if let Some(stage) = stage {
                 match stages.timed_from(tick, restarted) {
-                    Ok(from) => super::play::print_phases(&take_phases(&game), from, tick),
+                    Ok(from) => super::play::print_phases(&take_phases(&game), &game.take_longest_parts(), from, tick),
                     Err(ago) => eprintln!(
                         "phases before tick {tick}: not measured: restarted {ago} ticks before"
                     ),

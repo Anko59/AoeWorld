@@ -169,8 +169,7 @@ impl Options {
             None => {
                 let set = scenarios::pull_request_set(map_hash);
                 let in_set = |scenario: &Scenario| set.iter().any(|kept| kept.id == scenario.id);
-                let staged_elsewhere =
-                    |s: &Scenario| !in_set(s) && !matches!(s.start, scenarios::Start::Stage(_));
+                let staged_elsewhere = |s: &Scenario| !in_set(s) && !s.by_name();
                 for left_out in scenarios::ALL
                     .iter()
                     .copied()

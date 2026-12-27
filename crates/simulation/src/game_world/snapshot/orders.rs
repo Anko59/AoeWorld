@@ -103,6 +103,10 @@ impl GameWorld {
                 let result = self.issue_hunt(player, &[id], prey);
                 self.restore_hunting_swing(id, record.swing_started);
                 result
+            } else if let Some((super::super::economy::DELIVERY_ONLY, Some(to))) =
+                record.gather.site()
+            {
+                self.issue_drop_off(player, id, to)
             } else if let Some((_, Some(farm))) = record.gather.site() {
                 self.issue_farm(player, id, farm)
             } else if let Some((node, None)) = record.gather.site() {

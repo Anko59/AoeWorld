@@ -3,12 +3,14 @@
 // without the art.
 
 // Indexed by the codes of crates/client/src/village/presentation/cursor.rs:
-// the value of #scene's data-command-cursor and, for work, data-gather-kind.
+// the value of #scene's data-command-cursor and, for work, data-gather-kind
+// or data-unload-kind.
 export const COMMANDS = ['', 'gather', 'move', 'forbidden', 'attack', 'hunt',
   'gather', 'gather', 'gather', 'gather', 'build', 'garrison', 'board',
   'relic-pickup', 'relic-drop', 'gather', 'gather', 'repair', 'unload', 'trade',
-  'convert', 'rally'];
+  'convert', 'rally', 'drop-off', 'drop-off', 'drop-off', 'drop-off'];
 export const GATHER_KINDS = { 6: 'fish', 7: 'forage', 8: 'chop', 9: 'gold', 15: 'stone', 16: 'meat' };
+export const UNLOAD_KINDS = { 22: 'food', 23: 'wood', 24: 'gold', 25: 'stone' };
 
 const command = name => `#scene[data-command-cursor="${name}"]`;
 const gather = kind => `${command('gather')}[data-gather-kind="${kind}"]`;

@@ -301,6 +301,12 @@ pub enum Order {
         units: Vec<EntityId>,
         building: EntityId,
     },
+    /// Villagers unload at one own drop-off building; those whose load it does not take walk
+    /// beside it. Fishing Ships unload only at a Dock.
+    DropOffSelection {
+        units: Vec<EntityId>,
+        building: EntityId,
+    },
     /// One unit of `kind` at each building; a building listed twice queues two.
     TrainBatch {
         buildings: Vec<EntityId>,
