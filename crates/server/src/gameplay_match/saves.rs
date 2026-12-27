@@ -16,6 +16,7 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::BTreeMap,
     path::{Path as FsPath, PathBuf},
     sync::Arc,
 };
@@ -66,16 +67,18 @@ impl GameplayService {
         directory: PathBuf,
         name: String,
     ) -> Result<SaveCard, String> {
+        self.save_game_of(directory, name, self.seat_names()).await
+    }
+
+    /// `save_game` of a match whose seats go by other `names`.
+    pub(crate) async fn save_game_of(
+        &self,
+        directory: PathBuf,
+        name: String,
+        names: BTreeMap<PlayerId, String>,
+    ) -> Result<SaveCard, String> {
         let hash = self.map_hash().ok_or("this game has no map to save")?;
-        let seats: Vec<SaveSeat> = self
-            .slots
-            .iter()
-            .map(|slot| SaveSeat {
-                primary_unit_id: slot.primary_unit_id.0,
-                human: slot.human,
-                name: slot.name.clone(),
-            })
-            .collect();
+        let seats = format::seats(&self.slots, &names);
         let ai = self.chosen_ai_ids();
         let guard = self.world.clone().read_owned().await;
         let started = std::time::Instant::now();

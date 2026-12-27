@@ -157,6 +157,7 @@ impl GameWorld {
         counters.insert("army_soldiers".to_owned(), routes.army_soldiers);
         counters.insert("radial_visits".to_owned(), routes.radial_visits);
         counters.insert("field_rallies".to_owned(), routes.field_rallies);
+        counters.insert("fighters_turned".to_owned(), routes.fighters_turned);
         counters.insert("town_recesses".to_owned(), routes.town_recesses);
         counters.insert("woodlot_returns".to_owned(), routes.woodlot_returns);
         counters.insert("distant_timber".to_owned(), routes.distant_timber);

@@ -71,6 +71,8 @@ pub struct RouteMetrics {
     pub(crate) column_proposals: u64,
     pub(crate) radial_visits: u64,
     pub(crate) field_rallies: u64,
+    /// Fighters held up behind others who took an enemy they could walk up to.
+    pub(crate) fighters_turned: u64,
     /// Soldiers trained by orders to raise an army.
     pub(crate) army_soldiers: u64,
     pub(crate) town_recesses: u64,

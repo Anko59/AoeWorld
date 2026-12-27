@@ -116,11 +116,28 @@ impl GameWorld {
 
     /// Melee contact uses the fine movement cells around the attacker.
     pub(super) fn contact_target(&self, area: &TargetArea) -> ContactLook {
+        let mut best = None;
+        let scanned = self.visit_near_enemies(area, |key| {
+            best = Some(best.map_or(key, |old| std::cmp::min(old, key)));
+        });
+        ContactLook {
+            target: best.map(|(_, _, id)| id),
+            scanned,
+        }
+    }
+
+    /// Every enemy unit of the area in the cells round the attacker, civilians
+    /// marked to come last; how many bodies were read.
+    pub(super) fn visit_near_enemies(
+        &self,
+        area: &TargetArea,
+        mut visit: impl FnMut((u8, i64, EntityId)),
+    ) -> u32 {
         if area.buildings_only {
-            return ContactLook::default();
+            return 0;
         }
         let Goal::Unit(at, _) = area.source else {
-            return ContactLook::default();
+            return 0;
         };
         let reach = i32::try_from(area.max).unwrap_or(i32::MAX);
         let naval = self.collisions.maximum_radii()[1] != 0;
@@ -128,7 +145,6 @@ impl GameWorld {
         let rounds = &self.combat.target_rounds;
         let round = rounds.get(&area.actor).copied().unwrap_or_default();
         let salt = round.wrapping_add(u64::from(area.actor.0));
-        let mut best = None;
         let mut scanned = 0;
         for water in [false, true].into_iter().take(if naval { 2 } else { 1 }) {
             self.collisions.blocked(
@@ -156,17 +172,13 @@ impl GameWorld {
                             | UnitKind::FishingShip
                             | UnitKind::TransportShip
                     );
-                    let key = (u8::from(civilian), area.distance(goal), id);
-                    best = Some(best.map_or(key, |old| std::cmp::min(old, key)));
+                    visit((u8::from(civilian), area.distance(goal), id));
                     false
                 },
                 |_| false,
             );
         }
-        ContactLook {
-            target: best.map(|(_, _, id)| id),
-            scanned,
-        }
+        scanned
     }
 
     fn visit_unit_targets(
