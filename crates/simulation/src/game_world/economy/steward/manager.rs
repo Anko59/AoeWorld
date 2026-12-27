@@ -1,6 +1,7 @@
 mod bulk;
 mod capacity;
 mod claims;
+pub(super) mod domains;
 mod idle;
 mod market;
 mod openings;

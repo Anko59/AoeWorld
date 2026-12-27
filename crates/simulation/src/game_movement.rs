@@ -25,14 +25,12 @@ impl GameWorld {
         // Rejoin before either movement batch snapshots its actors. A detached
         // body must spend this tick in exactly one of the two phases.
         self.rejoin_detached_members();
-        // Waiting units search first, fairly per player, so a route found now
-        // is walked this tick; walking units plan ahead from what is left.
+        // A route found now can be walked this tick. Only tests hold back
+        // work. In play every search, including lookahead, has its own slice.
         let mut changed = Vec::new();
-        // One tick budget in all: what issued orders left of it (at least the
-        // reserve) is shared here; orders issued later this tick get none.
         self.advance_columns(&mut changed);
-        let fair_budget = self.planning_budget.take().unwrap_or(u32::MAX);
-        let lookahead_budget = self.serve_route_searches(fair_budget, &mut changed);
+        let hold = self.planning_budget.take();
+        let lookahead_budget = self.serve_route_searches(hold, &mut changed);
         let mut scratch = std::mem::take(&mut self.movement_scratch);
         // Take movers in id order. The loop replaces them with `still_moving`.
         let mut movers = std::mem::take(&mut scratch.movers);
@@ -141,7 +139,7 @@ impl GameWorld {
                     interpolate(order, order.travelled)
                 };
                 let (position, skipped) =
-                    self.refine_occupied_step(index, &mut order, proposed, step, scratch.stopper);
+                    self.refine_occupied_step(index, &mut order, proposed, step, &scratch.blocked);
                 if waypoint == 0 {
                     self.census_apply(index, position);
                 }

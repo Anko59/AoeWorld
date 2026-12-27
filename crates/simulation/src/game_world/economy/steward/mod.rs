@@ -130,6 +130,8 @@ pub(crate) struct Manager {
     pub(super) by_player: BTreeMap<PlayerId, BTreeMap<EntityId, WorldPosition>>,
     /// Every home per player, seated or not; derived from `steward_homes`.
     pub(super) homes: BTreeMap<PlayerId, IdList>,
+    /// All domains, including vacant seats, by centre cell. Derived on demand.
+    domains: Option<manager::domains::Domains>,
     pub(crate) controlled: crate::game_world::changes::Reports<(EntityId, ResourceKind)>,
     /// Reverse owner of each bounded resource-refusal context.
     pub(super) refusal_owners: IdMap<EntityId>,
@@ -172,6 +174,12 @@ impl GameWorld {
             .entry(player)
             .or_default()
             .insert(id);
+        if let Some(domains) = &mut self.economy.stewards.domains {
+            if let Some(old) = self.economy.steward_homes.get(&id) {
+                domains.remove(id, old.center);
+            }
+            domains.insert(id, center);
+        }
         self.economy.steward_homes.insert(
             id,
             Home {
@@ -289,6 +297,12 @@ impl GameWorld {
             }
             h.town_center = town_center;
             if let Some(center) = center {
+                if center != h.center
+                    && let Some(domains) = &mut self.economy.stewards.domains
+                {
+                    domains.remove(id, h.center);
+                    domains.insert(id, center);
+                }
                 h.center = center;
             }
         }
@@ -387,9 +401,13 @@ impl GameWorld {
     pub(crate) fn forget_steward(&mut self, id: EntityId) {
         self.forget_steward_worker(id);
         self.set_steward_town_center(id, None);
-        if let Some(home) = self.economy.steward_homes.remove(&id)
-            && let Some(own) = self.economy.stewards.homes.get_mut(&home.player)
-        {
+        let Some(home) = self.economy.steward_homes.remove(&id) else {
+            return;
+        };
+        if let Some(domains) = &mut self.economy.stewards.domains {
+            domains.remove(id, home.center);
+        }
+        if let Some(own) = self.economy.stewards.homes.get_mut(&home.player) {
             own.remove(&id);
             if own.is_empty() {
                 self.economy.stewards.homes.remove(&home.player);
@@ -450,5 +468,6 @@ impl Manager {
             + self.relocated.storage_bytes()
             + self.member_of.storage_bytes()
             + self.sites.storage_bytes()
+            + self.domains.as_ref().map_or(0, |d| d.storage_bytes())
     }
 }
