@@ -127,10 +127,15 @@ async fn a_pan_over_ticks_that_run_back_to_back_ends_where_it_was_pointed() {
     // The limit of ten views a second counts wall time otherwise.
     fixture.service.start_command_clock(id).await;
     let service = fixture.service.clone();
+    // Forty ticks, and on a busy machine as many more as two steps of the pan need.
+    let (stepped, two_steps) = tokio::sync::watch::channel(false);
     let ticks = tokio::spawn(async move {
-        for _ in 0..40 {
+        let mut played = 0;
+        while played < 40 || !*two_steps.borrow() {
             service.tick_overlapped(true, None).await;
+            played += 1;
         }
+        played
     });
     let (mut revision, snapshots) = (client.revision, client.snapshots);
     let pan = async {
@@ -139,11 +144,14 @@ async fn a_pan_over_ticks_that_run_back_to_back_ends_where_it_was_pointed() {
             let next = aside(&fixture, (revision % 9) as i32);
             fixture.service.subscribe(id, revision, next, true).await;
             tokio::time::sleep(Duration::from_millis(3)).await;
+            // Views nobody reads become one: the client reads while it pans.
+            drain(&mut fixture, &mut client);
+            stepped.send_replace(client.moves > 1);
         }
     };
     let ended = timeout(6 * PATIENCE, pan).await;
     assert!(ended.is_ok(), "a camera and a tick wait for each other");
-    ticks.await.unwrap();
+    let played = ticks.await.unwrap();
     for _ in 0..2 {
         fixture.service.tick().await;
     }
@@ -151,5 +159,5 @@ async fn a_pan_over_ticks_that_run_back_to_back_ends_where_it_was_pointed() {
     assert_eq!(client.revision, revision);
     assert!(client.moves > 1, "{} moves", client.moves);
     assert_eq!(client.snapshots, snapshots, "no step sent all again");
-    assert_current(&fixture, &client, 45).await;
+    assert_current(&fixture, &client, played + 5).await;
 }

@@ -1,12 +1,17 @@
 //! The AI levels a new game offers: for each weight class of the tournament
 //! (docs/ai-league.md) the best AI this build has, with the rating the league gave it.
 //! A level is the computing time an AI may take per decision, not a measure of its
-//! strength.
+//! strength. The mix gives the seats of a game several of the strongest AIs, each of
+//! another family.
 use aoe_sdk::program::Player;
 
 use crate::Config;
 
 pub(crate) mod harvest_ledger;
+pub(crate) mod iron_castle_tide;
+pub(crate) mod knight_wave_harvest;
+pub(crate) mod storm_and_tide;
+pub(crate) mod wind_behind_the_swords;
 
 /// The id of today's AI, the one a seat without an entry plays.
 pub const TODAY: &str = "default";
@@ -59,6 +64,8 @@ pub struct Entry {
     pub rating: f64,
     /// One standard deviation of the rating.
     pub uncertainty: f64,
+    /// The family of an AI that plays in the mix, one AI of each; `None` keeps it out.
+    pub family: Option<&'static str>,
     pub play: Play,
 }
 
@@ -71,6 +78,7 @@ pub const LEVELS: &[Entry] = &[
         name: TODAY_NAME,
         rating: 1500.0,
         uncertainty: 0.0,
+        family: None,
         play: Play::Brain(Config::default),
     },
     Entry {
@@ -79,9 +87,58 @@ pub const LEVELS: &[Entry] = &[
         name: "Harvest Ledger",
         rating: 1620.6,
         uncertainty: 21.5,
+        family: Some("economy first"),
         play: Play::Player {
             decision_hz: 2.0,
             make: harvest_ledger::player,
+        },
+    },
+    Entry {
+        level: Level::Light,
+        id: "r3_113_a_better_early_castle_tide",
+        name: "Iron Castle Tide",
+        rating: 1624.0,
+        uncertainty: 22.0,
+        family: Some("infantry tide"),
+        play: Play::Player {
+            decision_hz: 2.0,
+            make: iron_castle_tide::player,
+        },
+    },
+    Entry {
+        level: Level::Light,
+        id: "r3_117_wind_over_the_forts_and_war",
+        name: "Wind behind the Swords",
+        rating: 1594.0,
+        uncertainty: 25.0,
+        family: Some("horse archer"),
+        play: Play::Player {
+            decision_hz: 2.0,
+            make: wind_behind_the_swords::player,
+        },
+    },
+    Entry {
+        level: Level::Light,
+        id: "r2_039_guarded_knight_wave_and_harv",
+        name: "Knight Wave Harvest",
+        rating: 1586.0,
+        uncertainty: 17.0,
+        family: Some("knight wave"),
+        play: Play::Player {
+            decision_hz: 2.0,
+            make: knight_wave_harvest::player,
+        },
+    },
+    Entry {
+        level: Level::Middle,
+        id: "r3_087_arrow_storm_and_infantry_tid",
+        name: "Storm and Tide",
+        rating: 1601.0,
+        uncertainty: 24.0,
+        family: Some("arrow storm"),
+        play: Play::Player {
+            decision_hz: 2.0,
+            make: storm_and_tide::player,
         },
     },
 ];
@@ -121,6 +178,38 @@ pub fn usual(list: &[Entry]) -> Option<&Entry> {
     offered
         .into_iter()
         .max_by(|one, other| one.rating.total_cmp(&other.rating))
+}
+
+/// The AIs of the mix: nothing unless there are two.
+pub fn mix(list: &[Entry]) -> Vec<&Entry> {
+    let mix: Vec<_> = list.iter().filter(|entry| entry.family.is_some()).collect();
+    if mix.len() < 2 { Vec::new() } else { mix }
+}
+
+/// The AI of each of `seats` seats of a mix: every AI plays as many as any other, or one
+/// more, and the seed says who sits where. The same seed gives the same seats.
+pub fn deal(list: &[Entry], seats: usize, seed: u64) -> Vec<&Entry> {
+    let mut state = seed;
+    let mut order = mix(list);
+    shuffle(&mut order, &mut state);
+    let mut dealt: Vec<_> = order.into_iter().cycle().take(seats).collect();
+    shuffle(&mut dealt, &mut state);
+    dealt
+}
+
+fn shuffle<T>(items: &mut [T], state: &mut u64) {
+    for last in (1..items.len()).rev() {
+        items.swap(last, (splitmix(state) % (last as u64 + 1)) as usize);
+    }
+}
+
+/// The next number of a `SplitMix64` sequence.
+fn splitmix(state: &mut u64) -> u64 {
+    *state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
+    let mut z = *state;
+    z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    z ^ (z >> 31)
 }
 
 /// The offered entry of the level a request names, or why there is none.

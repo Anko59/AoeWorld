@@ -11,6 +11,8 @@ rust-version.workspace = true
 content-source = []
 # Data factories for profiling only; movement has one implementation.
 bench-fixtures = []
+# Only the two instruction benchmarks need Valgrind's client bindings.
+callgrind = ["dep:gungraun"]
 
 [dependencies]
 aoe-core.workspace = true
@@ -24,14 +26,14 @@ thiserror.workspace = true
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 rayon = "1.12"
 yastl = "0.1.2"
-
-[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
-gungraun = { version = "=0.19.4", features = ["client_requests"] }
+gungraun = { version = "=0.19.4", features = ["client_requests"], optional = true }
 
 [[bench]]
 name = "group_instructions"
 harness = false
+required-features = ["callgrind"]
 
 [[bench]]
 name = "waste"
 harness = false
+required-features = ["callgrind"]

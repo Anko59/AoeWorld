@@ -136,6 +136,7 @@ fn stock_unit_effects_unlock_native_research_and_apply_after_completion() {
     let applied = world.apply_stage_list(&StageList {
         version: STAGE_VERSION,
         tick: 0,
+        resources: None,
         players: vec![StagePlayer {
             player,
             stockpile: Stockpile::default(),

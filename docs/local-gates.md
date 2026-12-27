@@ -50,6 +50,11 @@ docs-check or the generated `docs/gates.md`) is judged locally by dev's version 
 own. Run the gate with `AOE_BRANCH_GATES=1 make <gate>` to test the branch's version. A gate the
 branch adds is unknown to dev's judge until the branch merges.
 
+Before timing `check-fixtures-report`, ship runs `make fixtures-loader`. It
+starts the same judge with `check-fixtures --help` so a cold build gets its
+own 600 seconds. A failed preparation stops the report. The game loaders
+still have 120 seconds for the actual files.
+
 ## Data pins
 
 `make docs-check` also runs the data pins (`crates/harness/src/gates/pins`): checks that read only

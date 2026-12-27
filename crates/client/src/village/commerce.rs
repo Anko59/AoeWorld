@@ -132,10 +132,10 @@ pub(super) fn offered(client: &Client) -> Vec<(UnitKind, u8)> {
     units(super::own_buildings(client, owner), player, owner)
 }
 
-/// Right-clicking a complete Market or Dock, own or allied, with Trade Carts or
-/// Cogs selected sends them shuttling between it and the farthest other own one
-/// (an allied one: between it and the nearest own one). An allied building is
-/// known by position only, so it is named by its tile.
+/// Right-clicking a complete Market or Dock, own or a friend's, with Trade Carts or
+/// Cogs selected sends them shuttling between it and the farthest one of a friend
+/// (a friend's: between it and the nearest own one). A friend's building is known
+/// by position only, so it is named by its tile.
 pub(super) fn trade_interact(client: &mut Client, point: aoe_core::ScreenPoint) -> bool {
     let Some((building_id, tile, ids)) = trade_target(client, point) else {
         return false;
@@ -160,7 +160,7 @@ pub(super) fn trade_interact(client: &mut Client, point: aoe_core::ScreenPoint) 
     true
 }
 
-/// An own building by id or an allied one by tile, and the selected traders.
+/// An own building by id or a friend's by tile, and the selected traders.
 type TradeTarget = (Option<EntityId>, Option<TileCoord>, Vec<EntityId>);
 
 /// The trade a right-click at `point` would order; none without traders for it.

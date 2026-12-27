@@ -20,6 +20,13 @@ a `SHIP_TIER` below the floor before any gate runs. A full review passes at
 7/10 or more with no blocking finding: no confirmed major or critical, and no disputed
 critical (a disputed finding counts one severity lower). The bar is 7 since 2026-10-19.
 
+Each reviewer attempt gets a separate `AOE_REVIEW_RUN`. Its Make workloads
+and browser containers carry that value in the `aoe.reviewer` label. When
+the reviewer exits, even on timeout, the runner removes containers with
+that exact label before retrying or returning. Other reviewers and the
+ship's gates may be using the same checkout. A Docker cleanup error is
+reported on stderr.
+
 ## Tiers
 
 `gates/review.json` holds the tiers, the model family of each runtime and the

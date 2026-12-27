@@ -53,3 +53,60 @@ fn an_enemy_killed_since_the_look_is_replaced_by_the_next_one() {
     w.units[index].state.hp = 0;
     assert_eq!(refresh(&mut w, actor, look), next);
 }
+
+/// A Militia after a distant enemy, another enemy a tile to his left, held up
+/// for `ticks`; with a comrade before that one if `shut`.
+fn held_up(ticks: u16, ordered: bool, shut: bool) -> (GameWorld, EntityId, [EntityId; 2]) {
+    let mut w = GameWorld::new(WorldConfig::default()).unwrap();
+    w.set_fog_disabled(true);
+    let centre = WorldPosition::from_tile_center(TileCoord::new(50, 50)).unwrap();
+    let mut spawn = |player, x, y| {
+        let at = WorldPosition::new(centre.x + x, centre.y + y);
+        w.spawn_kind(PlayerId(player), UnitKind::Militia, at)
+            .unwrap()
+    };
+    let actor = spawn(0, 0, 0);
+    let distant = spawn(1, 5 * 1024, 0);
+    let beside = spawn(1, -1300, 0);
+    if shut {
+        for y in [-450, 0, 450] {
+            spawn(0, -650, y);
+        }
+    }
+    if ordered {
+        w.issue_attack(PlayerId(0), actor, distant).unwrap();
+    } else {
+        w.begin_autonomous_attack(actor, distant, centre);
+    }
+    let index = w.lookup[&actor];
+    for _ in 0..ticks {
+        w.record_obstruction_towards(index, WorldPosition::new(centre.x + 4600, centre.y));
+        w.tick.0 += 1;
+    }
+    (w, actor, [distant, beside])
+}
+
+#[test]
+fn a_fighter_held_up_takes_the_enemy_he_can_walk_up_to() {
+    let target_of = |ticks, ordered, shut| {
+        let (mut w, actor, enemies) = held_up(ticks, ordered, shut);
+        let attacker = w.combat.attackers[&actor];
+        let index = w.lookup[&actor];
+        let turned = w.turn_to_reachable_enemy(index, attacker, &mut Vec::new());
+        assert_eq!(w.unit(actor).unwrap().attack_target, Some(turned.target));
+        enemies.iter().position(|&id| id == turned.target)
+    };
+    let step = GameWorld::new(WorldConfig::default())
+        .unwrap()
+        .config
+        .reference_ticks_per_tick();
+    let long = (2 * PASS_AFTER_TICKS).div_ceil(step);
+    assert_eq!(target_of(long, false, false), Some(1));
+    assert_eq!(target_of(long - 1, false, false), Some(0), "a short wait");
+    assert_eq!(target_of(long, true, false), Some(0), "an ordered attack");
+    assert_eq!(
+        target_of(long, false, true),
+        Some(0),
+        "a comrade before him"
+    );
+}

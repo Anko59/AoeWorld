@@ -105,7 +105,7 @@ critical), an incomplete review, or a closing review
    with the review appended (creates it here for the unchanged stacked/no-review
    paths); posts the marker and `harness/review`, marks the draft ready (`gh pr
    ready`), then arms auto-merge into `dev` with the contributor trailers in the squash commit
-   ([delivery data](post-push.md#delivery-data): `SHIP_MODEL`, `SHIP_ISSUE`). Reads CI
+   ([delivery data](post-push.md#delivery-data) with `SHIP_MODEL` and [one or more issues](planning.md#ship) such as `SHIP_ISSUE=12,34`). Reads CI
    for the pushed head once, without waiting, recording `ci-state`. Passed/running
    CI succeeds; a missing run is pending, and unreadable CI is an explicit error.
    Already failed jobs make ship exit non-zero with their names, run

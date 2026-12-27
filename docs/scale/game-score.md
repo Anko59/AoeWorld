@@ -91,7 +91,7 @@ Each is a whole number per window (`service`), the same at any worker count.
 | number | how it is measured |
 | --- | --- |
 | units alive, buildings standing, villagers, villagers standing idle | the census at the end of the window; idle is a mean of the samples inside |
-| units and buildings produced | ids that showed for the first time (ids only grow, so no count of deaths is needed) |
+| units produced, buildings begun | ids that showed for the first time (ids only grow, so no count of deaths is needed); a building counts as soon as its foundation stands, and by kind in `counters.buildings_begun_<kind>` |
 | arrival: marches given and how they ended, share arrived, march to arrival (p50, p95 in ticks); short orders and chases apart | [marches, short orders and chases](game-score-orders.md) |
 | order to first step (p50, p95 in ticks) | ticks from an order showing to the unit's position changing. An order the engine answers when given steps in the same tick: 0 |
 | movement and planning work | route orders, searches started, answers when given, cache hits, orders stuck, expired and approached (differences of `RouteMetrics`); movers waiting for a route, their wait p95 and the longest wait, at the end and the worst at a sample |
@@ -293,9 +293,9 @@ make game-score-pr          # by hand: the same table, played on this machine (n
    path in the build closure of `aoe-server` (simulation, Rust AI, map, protocol, SDK, core, scenario),
    or one of the rule's inputs, or the harness's `game_score` and `perf_comment` modules. A push to
    `dev` always runs it, and leaves its numbers as the reference for pull requests (below).
-2. **The stages and their map.** The stages of the nightly benchmark game play in two `game-stage`
-   jobs, early then middle (150 minutes at most) and late (180), 240 and 300 when counted by phase (every stage counts
-   instructions), then `game-score`, which joins their sections into the comment (`make game-score-join`, [stages](benchmark-stages.md#pull-requests)).
+2. **The stages and their map.** The stages of the nightly benchmark game play one after the other in one
+   `game-stage` job on an ordinary pull request (60, 90 and 180 minutes at most). A push and a run by hand play them in
+   two: early then middle (150) and late (180), 240 and 300 when counted by phase (every stage counts instructions). Then `game-score` joins their sections into the comment (`make game-score-join`, [stages](benchmark-stages.md#pull-requests)).
    A stage job restores the newest `benchmark-stages-…` entry of the Actions cache: the stage lists
    and the map of their place, stored by `benchmark-nightly.yml`; nothing derived from the geodata
    is published. Without a list its part says "not played" and the job passes. The owner's

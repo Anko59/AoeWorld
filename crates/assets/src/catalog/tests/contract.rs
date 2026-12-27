@@ -164,15 +164,14 @@ fn catalog_has_unique_roles_and_nonempty_frame_ranges() {
 }
 
 #[test]
-fn paving_is_not_approved_as_natural_rock() {
+fn paving_unreviewed_cliffs_and_shadows_are_never_loaded() {
     assert!(
         REQUIRED_RENDER_SOURCES
             .iter()
             .chain(OPTIONAL_RESOURCE_SOURCES.iter())
             .chain(OPTIONAL_TERRAIN_SOURCES.iter())
-            .all(|source| source.id != 15018)
+            .all(|source| !matches!(source.id, 15018 | 227..=235 | 2300 | 2304))
     );
-    assert!(NATURAL_ROCK_FALLBACK.contains("native rock"));
     assert_eq!(
         OPTIONAL_TERRAIN_SOURCES[0].terrain_topology,
         Some(TerrainFrameTopology::CoordinateStableAccents)

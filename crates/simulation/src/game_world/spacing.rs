@@ -3,6 +3,8 @@ use super::{GameWorld, GameWorldError};
 use aoe_core::{ChunkCoord, EntityId, TileCoord, WorldPosition};
 
 mod cells;
+mod census;
+use census::Turn;
 mod scoring;
 use scoring::{Lower, separation_step};
 mod selection;
@@ -29,7 +31,11 @@ impl GameWorld {
     }
 
     pub(crate) fn advance_spacing(&mut self, changed: &mut Vec<EntityId>) {
-        self.finish_spacing_orders(changed);
+        {
+            let _span = self.part_span("spacing_orders");
+            self.finish_spacing_orders(changed);
+        }
+        let span = self.part_span("spacing_woken");
         // Only actual radius overlaps receive bounded spawn correction.
         // Tile membership selects candidates, never a required unit spacing.
         let mut turns = self
@@ -39,6 +45,7 @@ impl GameWorld {
             .filter_map(|id| self.lookup.get(&id).copied())
             .collect::<Vec<_>>();
         turns.sort_unstable();
+        drop(span);
         self.advance_spacing_turns(changed, &turns);
     }
 
@@ -59,16 +66,29 @@ impl GameWorld {
             self.idle_spacing.inspected_units = turns.len();
         }
         let (mut stepped, mut decided) = (Vec::new(), Vec::new());
-        for round in self.spacing_rounds(turns) {
-            // A body can score 96 candidate steps against all its neighbours.
-            // Share independent decisions in eights. The short rounds at
-            // the tail of a stack stay on the caller.
+        let span = self.part_span("spacing_rounds");
+        let rounds = self.spacing_rounds(turns);
+        drop(span);
+        self.idle_spacing.census.rounds += rounds.len() as u64;
+        for round in rounds {
+            // A heap decides in many rounds of a few bodies each: those stay
+            // on this thread, waking the others would take longer.
             let world = &*self;
+            let span = world.part_span("spacing_decide");
+            // A live server times no body, and is asked once a round.
+            let timed = span.is_some();
             super::parallel::par_map_into_with_grain(round.len(), 8, &mut decided, |k| {
+                let _span = timed.then(|| world.spacing_turn_span(round[k])).flatten();
                 world.spacing_turn(round[k])
             });
+            drop(span);
+            let _span = self.part_span("spacing_step");
             for (index, turn) in round.into_iter().zip(decided.drain(..)) {
-                if turn.is_some_and(|turn| self.take_spacing_turn(index, turn)) {
+                let Some(turn) = turn else {
+                    continue;
+                };
+                self.idle_spacing.census.note(&turn);
+                if self.take_spacing_turn(index, turn) {
                     stepped.push(index);
                 }
             }
@@ -77,15 +97,24 @@ impl GameWorld {
         changed.extend(stepped.into_iter().map(|index| self.units[index].state.id));
     }
 
+    /// Gatherers and idle bodies apart: they decide in different ways.
+    fn spacing_turn_span(&self, index: usize) -> Option<Box<dyn aoe_map::NavigationSpan>> {
+        let working = self.units[index].state.task == crate::UnitTask::Gathering;
+        self.part_span(if working {
+            "spacing_gatherers"
+        } else {
+            "spacing_idle"
+        })
+    }
+
     /// Whether the body stepped.
-    fn take_spacing_turn(&mut self, index: usize, turn: (Separation, bool)) -> bool {
-        let (decision, complete) = turn;
+    fn take_spacing_turn(&mut self, index: usize, turn: Turn) -> bool {
         let unit = self.units[index].state;
-        if !complete {
+        if !turn.complete {
             // A stack is only partly seen: stay awake until a whole look.
             self.idle_spacing.wake(unit.id);
         }
-        match decision {
+        match turn.decision {
             Separation::Step(dx, dy) => {
                 let at = WorldPosition::new(unit.position.x + dx, unit.position.y + dy);
                 self.take_spacing_step(index, at);
@@ -121,7 +150,7 @@ impl GameWorld {
 
     /// What the body at `index` does about the ones it overlaps, and whether it
     /// saw all of them. Nothing for a body that takes no part.
-    fn spacing_turn(&self, index: usize) -> Option<(Separation, bool)> {
+    fn spacing_turn(&self, index: usize) -> Option<Turn> {
         let unit = self.units[index].state;
         // Working villagers keep their gentle legacy nudge: the work
         // timings of a crowded mine depend on where they stand.
@@ -217,7 +246,9 @@ impl GameWorld {
         let cells = std::cell::OnceCell::new();
         let around = std::cell::OnceCell::new();
         let mut tiles = StepTiles::default();
+        let mut tries = 0;
         let mut clear = |dx, dy, squeeze: bool| {
+            tries += 1;
             let at = WorldPosition::new(unit.position.x + dx, unit.position.y + dy);
             let cells = cells.get_or_init(|| {
                 self.collisions
@@ -238,7 +269,12 @@ impl GameWorld {
         } else {
             separation_step(&mut lowers, clear)
         };
-        Some((decision, complete))
+        Some(Turn {
+            decision,
+            complete,
+            working,
+            tries,
+        })
     }
 
     pub(super) fn finish_spacing_orders(&mut self, changed: &[EntityId]) {

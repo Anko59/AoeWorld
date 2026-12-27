@@ -221,6 +221,16 @@ impl GameWorld {
         disconnected
     }
 
+    /// A missing start region proves nothing about the ground the body
+    /// can walk back onto (#1040). Ask only on a refusal. A gate's access
+    /// belongs to the player and must still be decided by the region layer.
+    pub(super) fn blocked_route_start(&self, kind: UnitKind, tile: TileCoord) -> bool {
+        !kind.is_naval()
+            && !self.economy.gate_tiles.contains_key(&tile)
+            && (self.economy.blocked_tiles.contains(&tile)
+                || matches!(self.unit_tile_passable(kind, tile, &|| false), Ok(false)))
+    }
+
     pub(crate) fn next_map_route(
         &mut self,
         origin: TileCoord,
@@ -266,6 +276,11 @@ impl GameWorld {
             _ => false,
         };
         if refused {
+            // Same answer as the planner's first validation, without
+            // starting a search. order_route retries from walkable ground.
+            if self.blocked_route_start(kind, origin) {
+                return Some(MapRoutePlan::Outcome(MovementOutcome::InvalidDestination));
+            }
             self.route_metrics.stuck += 1;
             self.route_metrics
                 .attribution

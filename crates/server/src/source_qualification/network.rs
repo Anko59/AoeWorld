@@ -91,7 +91,7 @@ async fn gameplay_websocket(
     upgrade
         .max_message_size(GAMEPLAY_MAX_MESSAGE)
         .on_upgrade(move |socket: WebSocket| {
-            crate::gameplay_transport::handle_socket(service, socket)
+            crate::gameplay_transport::handle_socket(service, socket, false)
         })
 }
 

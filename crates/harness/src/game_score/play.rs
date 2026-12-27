@@ -101,10 +101,11 @@ impl Game {
             let (game, applied) = HeadlessMatch::from_stage(&headless, &stored.list).await?;
             // A unit sheltered in a building, or on ground that closed, finds no room.
             eprintln!(
-                "game score: laid the {stage} stage of {} (tick {}, commit {}): {} buildings and {} units placed ({} moved to the nearest free tile), {} and {} skipped",
+                "game score: laid the {stage} stage of {} (tick {}, commit {}): {} used trees and mines, {} buildings and {} units placed ({} moved to the nearest free tile), {} and {} skipped",
                 stored.place,
                 stored.tick,
                 &stored.commit[..12.min(stored.commit.len())],
+                applied.resources_placed,
                 applied.buildings_placed,
                 applied.units_placed,
                 applied.units_moved,
@@ -231,6 +232,7 @@ async fn play(
         start_tick = world.tick().0;
         recorder.start(world);
         digests.push(replay_digest(world, hash_every, plan.ticks));
+        print_overlaps(world, 0);
     })
     .await;
     let mut tick_time = Duration::ZERO;
@@ -299,6 +301,9 @@ async fn play(
             (&game, stretches.iter().find(|(_, to)| *to == n))
         {
             print_phases(&game.take_phase_totals(), from, n);
+            game.gameplay()
+                .inspect_scale_world(|world| print_overlaps(world, n))
+                .await;
         }
         if n % 500 == 0 {
             eprintln!(
@@ -395,7 +400,11 @@ fn stretches(windows_from: &[u64], ticks: u64) -> Vec<(u64, u64)> {
 /// Where the ticks after `from` up to `to` went, by server phase, milliseconds per tick (largest
 /// first): phases nest, so they overlap and do not add up to the tick; one that several workers
 /// run at once sums their time; `ai_seats` is the seats' decisions before the tick.
-fn print_phases(totals: &std::collections::BTreeMap<&'static str, u64>, from: u64, to: u64) {
+pub(super) fn print_phases(
+    totals: &std::collections::BTreeMap<&'static str, u64>,
+    from: u64,
+    to: u64,
+) {
     let ticks = to - from;
     eprintln!("phases of ticks {} to {to}:", from + 1);
     let mut phases: Vec<_> = totals.iter().filter(|(_, micros)| **micros > 0).collect();
@@ -406,6 +415,16 @@ fn print_phases(totals: &std::collections::BTreeMap<&'static str, u64>, from: u6
             *micros as f64 / 1e3 / ticks.max(1) as f64
         );
     }
+}
+
+/// How many units stand inside another one at `tick`, counted as in the phase lines beside it: a
+/// world laid from a list starts its own count at zero. A stage list keeps no orders: who marched
+/// in close order when it was taken stands idle in the same spot once it is laid.
+pub(super) fn print_overlaps(world: &GameWorld, tick: u64) {
+    let [(standing, all_standing), (marching, all_marching)] = world.overlapped_units();
+    eprintln!(
+        "overlapped at tick {tick}: {standing} of {all_standing} standing units, {marching} of {all_marching} marching units"
+    );
 }
 
 #[cfg(test)]

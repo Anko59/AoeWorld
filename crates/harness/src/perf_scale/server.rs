@@ -119,7 +119,7 @@ async fn session_run(
             None => service.register(None, sender).await.0,
         };
         if label == "person_sees_everything" && index == 0 {
-            service.see_everything(id, true).await;
+            service.set_sight(id, true).await;
         }
         let center = players[index % players.len()].center;
         service.subscribe(id, 1, region(center, side), true).await;

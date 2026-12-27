@@ -305,6 +305,7 @@ fn a_seed_is_an_order_of_the_units_and_keeps_every_unit() {
     let list = aoe_simulation::StageList {
         version: 1,
         tick: 0,
+        resources: None,
         players: Vec::new(),
         buildings: Vec::new(),
         units: (0..40)

@@ -27,8 +27,8 @@ impl GameWorld {
         &mut self,
         id: EntityId,
         index: usize,
-        attacker: Attacker,
-        goal: Goal,
+        mut attacker: Attacker,
+        mut goal: Goal,
         now: u64,
         changed: &mut Vec<EntityId>,
     ) {
@@ -50,6 +50,12 @@ impl GameWorld {
         // order would restart that search, and a chase whose search needs
         // longer than the repath interval would never move at all.
         if now >= attacker.repath_tick && !self.waiting_for_route(index) {
+            let turned = self.turn_to_reachable_enemy(index, attacker, changed);
+            if turned.target != attacker.target
+                && let Some(other) = self.attack_order_goal(turned.target, before.player, true)
+            {
+                (attacker, goal) = (turned, other);
+            }
             let interval = self.approach_period(before.player, before.position, goal);
             // A passing column can leave reach during an extra half second.
             // Keep the first deadline as well as later ones for a chase.
