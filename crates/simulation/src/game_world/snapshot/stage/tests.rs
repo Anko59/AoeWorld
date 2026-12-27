@@ -1,6 +1,7 @@
 use super::*;
 use crate::LateGameSeat;
 use aoe_core::{Seed, TileCoord};
+use aoe_map::{MapPackage, MapRequest, ObjectKind};
 
 /// A village of player 0 with a late-game seat around it, and the scout's tile.
 fn seeded() -> GameWorld {
@@ -72,6 +73,48 @@ fn stage_list_keeps_each_players_age_and_stockpile() {
     assert_eq!(
         (economy.age, economy.stockpile),
         (Age::Castle, owner.stockpile)
+    );
+}
+
+#[test]
+fn a_villager_in_a_clearing_does_not_come_back_among_trees() {
+    let package = MapPackage::new(1, MapRequest::default(), Vec::new()).expect("a map");
+    let generator = package.generator();
+    let mut source = GameWorld::from_map(package.clone()).expect("a world");
+    let tree = (0..16)
+        .flat_map(|y| (0..16).map(move |x| (x, y)))
+        .flat_map(|(x, y)| generator.chunk(x, y).expect("a chunk").resources)
+        .filter(|node| node.object == ObjectKind::Tree)
+        .find(|node| {
+            source
+                .prepare_resource_depletion(node.id, node.initial_amount)
+                .expect("a tree to fell")
+                .commit();
+            source.tile_passable(node.tile)
+        })
+        .expect("a tree on ground");
+    let clearing = WorldPosition::from_tile_center(tree.tile).expect("a tile");
+    source
+        .spawn_villager(PlayerId(0), clearing)
+        .expect("room where the tree stood");
+    let list = source.stage_list();
+
+    let mut target = GameWorld::from_map(package).expect("the same map");
+    assert!(!target.tile_passable(tree.tile));
+    let applied = target.apply_stage_list(&list);
+    assert!(applied.resources_placed > 0, "{applied:?}");
+    assert_eq!(
+        (applied.resources_skipped, applied.units_moved),
+        (0, 0),
+        "{applied:?}"
+    );
+    assert_eq!(target.resource_remaining(tree.id), Some(0));
+    assert_eq!(
+        StageList {
+            tick: 0,
+            ..target.stage_list()
+        },
+        StageList { tick: 0, ..list }
     );
 }
 
