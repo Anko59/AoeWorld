@@ -1,4 +1,7 @@
 // Peace and other deals: what you give, what you want and for how long.
+import { provinceAt, provinceWords } from '/navigation/landscape/provinces/names.js';
+import { initPicking } from './land.js';
+
 const resources = ['Food', 'Wood', 'Gold', 'Stone'];
 const element = (tag, text, attributes = {}) => {
   const node = document.createElement(tag);
@@ -31,47 +34,91 @@ function side(title, label) {
     root.append(line);
     return input;
   });
+  const search = element('input', undefined, { type: 'search', placeholder: 'Search towns', 'aria-label': `${label} search` });
   const lands = element('div', undefined, { class: 'deal-lands', role: 'group', 'aria-label': `${label} land` });
-  root.append(lands);
-  const checked = kind => [...lands.querySelectorAll(`input[data-kind="${kind}"]:checked`)].map(box => Number(box.value));
-  const check = (kind, id, text) => {
+  root.append(search, lands);
+  const picked = { domain: new Set(), province: new Set() };
+  let seats, mapSide = 0;
+  // A town whose province is picked goes with it, and is not named twice.
+  const covered = seat => seat.governor != null && picked.province.has(seat.governor);
+  const provinces = () => new Map((seats ?? []).filter(seat => seat.governor != null)
+    .map(seat => [seat.governor, seat]));
+  const named = seat => provinceWords(`Province ${provinceAt(seat.tile.x, seat.tile.y, mapSide)}`, seat.tile, mapSide);
+  const townName = seat => (provinceAt(seat.tile.x, seat.tile.y, mapSide) ? `${seatName(seat)}, ${named(seat)}` : seatName(seat));
+  const filter = () => {
+    const wanted = search.value.trim().toLowerCase();
+    for (const line of lands.querySelectorAll('label')) line.hidden = !line.textContent.toLowerCase().includes(wanted);
+  };
+  search.addEventListener('input', filter);
+  search.addEventListener('keydown', event => { if (event.key === 'Enter') event.preventDefault(); });
+  const check = (kind, id, text, inside) => {
     const line = element('label');
-    const box = element('input', undefined, { type: 'checkbox', value: id, 'data-kind': kind });
-    line.append(box, text);
+    const box = element('input', undefined, { type: 'checkbox', value: id });
+    box.checked = inside || picked[kind].has(id);
+    box.disabled = Boolean(inside);
+    box.addEventListener('change', () => {
+      if (box.checked) picked[kind].add(id);
+      else picked[kind].delete(id);
+      render();
+    });
+    line.append(box, inside ? `${text} (in the province)` : text);
     lands.append(line);
+  };
+  const render = () => {
+    search.hidden = !(seats?.length > 8);
+    lands.replaceChildren();
+    if (!seats) return lands.append(element('small', 'Asking for the list of towns…'));
+    for (const [governor, seat] of provinces()) check('province', governor, `All of ${named(seat)}`);
+    for (const seat of seats) check('domain', seat.id, townName(seat), covered(seat));
+    if (!seats.length) lands.append(element('small', 'No town to hand over.'));
+    filter();
+  };
+  const flip = (set, ids) => {
+    const remove = ids.every(id => set.has(id));
+    for (const id of ids) {
+      if (remove) set.delete(id);
+      else set.add(id);
+    }
   };
   return {
     root,
+    get seats() { return seats; },
+    // Every listed town that would change hands.
+    towns: () => (seats ?? []).filter(seat => covered(seat) || picked.domain.has(seat.id)),
     clauses: () => ({
-      domains: checked('domain'),
-      provinces: checked('province'),
+      domains: (seats ?? []).filter(seat => !covered(seat) && picked.domain.has(seat.id)).map(seat => seat.id),
+      provinces: [...provinces().keys()].filter(id => picked.province.has(id)),
       resources: amounts.map(input => Math.max(0, Math.floor(input.valueAsNumber || 0))),
     }),
-    // Keeps what is ticked while the list of seats is refreshed.
-    list(seats, wanted) {
-      const ticked = wanted ?? { domains: checked('domain'), provinces: checked('province') };
-      lands.replaceChildren();
-      if (!seats) return lands.append(element('small', 'Asking for the list of towns…'));
-      const governors = new Map();
-      for (const seat of seats) {
-        if (seat.governor != null && !governors.has(seat.governor)) governors.set(seat.governor, seat);
-      }
-      for (const [governor, seat] of governors) check('province', governor, `Province of the ${seatName(seat).toLowerCase()}`);
-      for (const seat of seats) check('domain', seat.id, seatName(seat));
-      if (!seats.length) lands.append(element('small', 'No town to hand over.'));
-      for (const box of lands.querySelectorAll('input')) {
-        box.checked = ticked[`${box.dataset.kind}s`].includes(Number(box.value));
-      }
+    // A click on the map: a town, a whole province or the towns in one.
+    toggle({ seat, province, towns }) {
+      if (province != null) flip(picked.province, [province]);
+      else if (towns) flip(picked.domain, towns.map(town => town.id));
+      else if (covered(seat)) {
+        // Taking one town out leaves the rest of its province picked.
+        picked.province.delete(seat.governor);
+        for (const other of seats) if (other.governor === seat.governor && other !== seat) picked.domain.add(other.id);
+        picked.domain.delete(seat.id);
+      } else flip(picked.domain, [seat.id]);
+      render();
+    },
+    // What is picked stays while the list of seats is refreshed.
+    list(next, side = mapSide) {
+      seats = next;
+      mapSide = side;
+      render();
     },
     set(clauses) {
       amounts.forEach((input, i) => { input.value = clauses.resources[i]; });
-      this.list(this.seats, clauses);
+      picked.domain = new Set(clauses.domains);
+      picked.province = new Set(clauses.provinces);
+      render();
     },
   };
 }
 
 export function initDeals(panel, send) {
-  let viewer, players = new Map(), offers = [], last = '';
+  let viewer, players = new Map(), offers = [], last = '', mapSide = 0;
   const seats = new Map();
 
   const root = element('section', undefined, { id: 'diplomacy-deals', 'aria-label': 'Make peace' });
@@ -95,15 +142,15 @@ export function initDeals(panel, send) {
   truceLabel.append(truce);
   const sides = element('div', undefined, { class: 'deal-sides' });
   sides.append(give.root, want.root);
-  form.append(withLabel, sides, truceLabel, stance, element('button', 'Offer', { type: 'submit' }));
+  const picking = initPicking(panel, give, want);
+  form.append(withLabel, sides, button('Pick on the map', () => picking.start()), truceLabel, stance,
+    element('button', 'Offer', { type: 'submit' }));
   root.append(element('h3', 'Make peace'), open, form);
   panel.querySelector('header').after(root);
 
   const listSides = () => {
-    give.seats = seats.get(viewer);
-    want.seats = seats.get(Number(partner.value));
-    give.list(give.seats);
-    want.list(want.seats);
+    give.list(seats.get(viewer), mapSide);
+    want.list(seats.get(Number(partner.value)), mapSide);
   };
   // One list of towns comes per server step: the other realm's is asked after yours.
   let next = null;
@@ -205,7 +252,11 @@ export function initDeals(panel, send) {
 
   return {
     opened: ask,
-    setPlayers(you, list) {
+    pick: picking.pick,
+    marks: picking.marks,
+    place: picking.place,
+    setPlayers(you, list, side) {
+      mapSide = side;
       viewer = you;
       players = list;
       const others = [...list].filter(([id]) => id !== you);

@@ -2,21 +2,62 @@
 //! flat numbers (`web/interface/diplomacy/wire.js` reads and writes them).
 use std::{cell::RefCell, rc::Rc};
 
-use aoe_core::{EntityId, PlayerId, TileCoord};
+use aoe_core::{EntityId, PlayerId, ScreenPoint, TileCoord};
 use aoe_protocol::{
     DealAction, DealClauses, DealTerms, DiplomacyView, DiplomaticStance, GameplayClientMessage,
 };
 use wasm_bindgen::prelude::*;
 
 use super::{Client, orders};
+use crate::playground::game::{map, strategic};
 
 #[wasm_bindgen(inline_js = r#"
 export function diplomacy_deals(offers, seats, truces) { window.aoeDiplomacy?.deals(offers, seats, truces); }
 export function deals_bind(order) { if (window.aoeBuildings) window.aoeBuildings.deal = order; }
+export function deals_pick(x, y, reach, side) { return window.aoeDiplomacy?.pick(x, y, reach, side) ?? false; }
+export function deals_marks() { return window.aoeDiplomacy?.marks() ?? new Float64Array(0); }
+export function deals_place(points) { window.aoeDiplomacy?.place(points); }
 "#)]
 extern "C" {
     fn diplomacy_deals(offers: &[f64], seats: &[f64], truces: &[f64]);
     fn deals_bind(order: &js_sys::Function);
+    fn deals_pick(x: f64, y: f64, reach: f64, side: f64) -> bool;
+    fn deals_marks() -> Vec<f64>;
+    fn deals_place(points: &[f64]);
+}
+
+/// The width of a town's hit area on screen, in canvas pixels.
+const PICK_PIXELS: f64 = 28.0;
+
+/// A click while land is being picked for a deal, in either view.
+pub(crate) fn pick_land(client: &Client, point: ScreenPoint) -> bool {
+    let beside = ScreenPoint {
+        x: point.x + PICK_PIXELS,
+        y: point.y,
+    };
+    let (Some(at), Some(edge)) = (
+        map::world_at_screen(client, point),
+        map::world_at_screen(client, beside),
+    ) else {
+        return false;
+    };
+    let reach = (edge[0] - at[0]).hypot(edge[1] - at[1]).max(3.0);
+    deals_pick(at[0], at[1], reach, client.config.width_tiles as f64)
+}
+
+/// Keeps the marks of picked towns on their tiles as the camera moves.
+pub(crate) fn place_marks(client: &Client) {
+    let tiles = deals_marks();
+    if tiles.is_empty() {
+        return;
+    }
+    let [width, height] = client.camera.viewport;
+    let mut points = Vec::with_capacity(tiles.len());
+    for tile in tiles.chunks_exact(2) {
+        let screen = strategic::screen_position(client, [tile[0], tile[1]]);
+        points.extend([screen.x / width, screen.y / height]);
+    }
+    deals_place(&points);
 }
 
 pub(crate) fn install(shared: Rc<RefCell<Client>>) {

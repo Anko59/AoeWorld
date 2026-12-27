@@ -12,6 +12,13 @@ export function setProvinceMap(next) {
 // Changes when the names do, for text already on screen.
 export const provinceNamesVersion = () => version;
 
+// The province id at a tile of a map `side` tiles wide; 0 when there is none.
+export function provinceAt(x, y, side) {
+  if (!map || !(side > 0)) return 0;
+  const cell = at => Math.max(0, Math.min(map.samples - 1, Math.floor(at * map.samples / side)));
+  return map.grid[cell(y) * map.samples + cell(x)];
+}
+
 // Province id -> name: the label standing on that province's ground.
 function byId(side) {
   if (named?.side === side) return named.names;

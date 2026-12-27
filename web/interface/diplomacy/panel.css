@@ -172,3 +172,16 @@ html:is([data-lod=map],[data-lod=markers]) #scoreboard[open]::details-content {
 #deal-form input[type=number] { width: 100px; }
 .deal-lands { max-height: 16vh; overflow: auto; }
 #deal-form .deal-lands label { justify-content: flex-start; }
+.deal-sides input[type=search] { width: 100%; box-sizing: border-box; }
+#deal-picking {
+  position: fixed; top: 56px; left: 50%; transform: translateX(-50%); z-index: 40;
+  display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 24px);
+  padding: 8px 14px; background: #231a10f0; border: 2px solid #a48149; color: #f7e8c3;
+}
+#deal-picking[hidden] { display: none; }
+#deal-marks { position: fixed; inset: 0; pointer-events: none; z-index: 30; }
+#deal-marks span {
+  position: absolute; top: 0; left: 0; padding: 1px 6px; border: 2px solid #fff1d1; border-radius: 8px;
+  background: #8a2f23; color: #fff1d1; font-size: 13px; font-weight: 700;
+}
+#deal-marks span[data-side="want"] { background: #24613a; }

@@ -173,7 +173,7 @@ export function initDiplomacy() {
           if (player !== viewer) rows.push(row(player, stance, theirStance, offer, colour, name, hasMarket));
         }
         messages.setPlayers(viewer, seats);
-        deals.setPlayers(viewer, seats);
+        deals.setPlayers(viewer, seats, width);
         matchChat.setPlayers(viewer, seats);
         body.replaceChildren(...rows);
         scores.setPlayers(viewer, seats);
@@ -194,6 +194,9 @@ export function initDiplomacy() {
     },
     log(entries) { messages.log(entries); },
     deals(offers, seats, truces) { deals.update(decodeView(offers, seats, truces)); },
+    pick: deals.pick,
+    marks: deals.marks,
+    place: deals.place,
     bindChat: matchChat.bind,
     chat: matchChat.update,
     chatResult: matchChat.result,

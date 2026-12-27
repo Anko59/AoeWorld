@@ -289,7 +289,9 @@ pub(super) fn install(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
             if drag.moved {
                 let units = pick_box(&client, drag.start, target);
                 client.selected.units(units);
-            } else if !super::strategic::focus(&mut client, target) {
+            } else if !super::village::diplomacy::deals::pick_land(&client, target)
+                && !super::strategic::focus(&mut client, target)
+            {
                 let unit = pick(&client, target);
                 super::village::picking::click(&mut client, target, unit, event.shift_key());
             }
