@@ -125,3 +125,27 @@ test("a click finds the unit drawn there, else the army or town of the far view"
     undefined,
   ]);
 });
+
+test("a click opens the card after the client has put another canvas in place", async ({
+  page,
+}) => {
+  await page.goto("/health");
+  await page.evaluate(async () => {
+    document.body.innerHTML =
+      '<div id="playground"><canvas id="scene" width="400" height="300"></canvas></div><section id="minimap" data-camera-x="100" data-camera-y="100" data-zoom="0.5"></section>';
+    // @ts-expect-error Served browser module.
+    const { initCard } = await import("/interface/spectate/card.js");
+    initCard(() => ({ armies: [], players: [] }));
+    const next = document.createElement("canvas");
+    next.id = "scene";
+    next.width = 400;
+    next.height = 300;
+    next.dataset.actors = JSON.stringify([
+      { player: 1, kind: "Militia", hp: 40, x: 200, y: 150 },
+    ]);
+    document.getElementById("scene")?.replaceWith(next);
+  });
+  const box = await page.locator("#scene").boundingBox();
+  await page.mouse.click((box?.x ?? 0) + 200, (box?.y ?? 0) + 150);
+  await expect(page.locator("#playground > div")).toHaveCount(1);
+});

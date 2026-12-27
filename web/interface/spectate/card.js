@@ -21,14 +21,15 @@ export function thingAt(point, actors, table, camera) {
 
 /** `table()` is the last answer of `/spectate`. The displays are loaded at the first click that hits something. */
 export function initCard(table) {
-  const scene = document.getElementById('scene'), minimap = document.getElementById('minimap');
-  if (!scene || !minimap) return;
+  // The client may put another canvas in the scene's place: look it up at each click.
+  const onScene = event => event.target instanceof HTMLCanvasElement && event.target.id === 'scene';
   let from = null, card = null;
   const click = async event => {
     const start = from;
     from = null;
-    if (!start || !table() || Math.hypot(event.clientX - start[0], event.clientY - start[1]) > 4) return;
-    const box = scene.getBoundingClientRect(), { cameraX, cameraY, zoom } = minimap.dataset;
+    if (!start || !table() || !onScene(event) || Math.hypot(event.clientX - start[0], event.clientY - start[1]) > 4) return;
+    const scene = event.target, box = scene.getBoundingClientRect();
+    const { cameraX, cameraY, zoom } = document.getElementById('minimap').dataset;
     const camera = { center: [Number(cameraX), Number(cameraY)], zoom: Number(zoom), width: box.width, height: box.height };
     const thing = thingAt([event.clientX - box.left, event.clientY - box.top], JSON.parse(scene.dataset.actors || '[]'), table(), camera);
     if (!thing) { card?.hide(); return; }
@@ -41,6 +42,6 @@ export function initCard(table) {
     }
     card.show(thing).catch(() => card.hide());
   };
-  scene.addEventListener('pointerdown', event => { from = event.button === 0 ? [event.clientX, event.clientY] : null; });
-  scene.addEventListener('pointerup', click);
+  document.addEventListener('pointerdown', event => { from = event.button === 0 && onScene(event) ? [event.clientX, event.clientY] : null; });
+  document.addEventListener('pointerup', click);
 }

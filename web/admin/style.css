@@ -184,4 +184,12 @@
 .overseer .enemies { padding: 8px 4px 0; font-size: 16px; }
 .overseer .enemies ul { list-style: none; }
 .overseer .enemies li { display: flex; justify-content: space-between; padding: 2px 0; }
-.overseer.beside { display: block; position: absolute; right: 12px; top: 70px; width: 400px; min-width: 0; height: auto; padding: 0; background: none; z-index: 5; }
+.overseer.beside { display: block; position: absolute; right: 12px; top: 150px; width: 400px; min-width: 0; height: auto; padding: 0; background: none; z-index: 5; }
+
+.admin-access { width: min(440px, calc(100vw - 40px)); padding: 22px 26px; background: linear-gradient(#f0dcb8, #e2c89c); border: 2px solid #7a5a22; outline: 1px solid #f2cf73; outline-offset: -6px; box-shadow: 0 8px 30px #000; color: var(--ink); font: 17px/1.35 var(--font-body); }
+.admin-access::backdrop { background: #0d0905b8; }
+.admin-access h1 { margin: 0 0 12px; font: 600 25px var(--font-heading); }
+.admin-access input { display: block; width: 100%; box-sizing: border-box; margin-top: 6px; padding: 8px 10px; border: 1px solid #7a5a22; background: #fff6e0; color: var(--ink); font: inherit; }
+.admin-access [role=alert] { min-height: 1.35em; margin: 6px 0; color: #8f2a1c; }
+.admin-access button { padding: 7px 20px; margin-right: 8px; border: 2px outset #b8913f; background: linear-gradient(#6d4d2a, #3f2a14); color: var(--cream); font: 700 16px var(--font-body); cursor: pointer; }
+.admin-access :is(input, button):focus-visible { outline: 2px solid #1f4fb8; outline-offset: 1px; }

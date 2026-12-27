@@ -21,7 +21,7 @@ const compared = 4;
 export function start(root, { ground, go, map, opened = () => {} }) {
   const state = { view: 'world', at: 0, lens: 'land', picked: null, measure: 'tiles', running: false, pinned: null };
   /** The page is drawn for 1920 by 1080; a larger screen gets larger text, not emptier panels. */
-  const zoom = () => Math.max(1, Math.min(innerWidth / 1920, innerHeight / 1080));
+  const zoom = () => Math.max(.65, Math.min(innerWidth / 1920, innerHeight / 1080));
   const fit = () => root.style.setProperty('--zoom', zoom());
   const main = h('main', {}), bottom = h('div', {}), tabs = h('nav', { 'aria-label': 'Views' }), told = h('p', {});
   const provinces = provinceNames(ground);
