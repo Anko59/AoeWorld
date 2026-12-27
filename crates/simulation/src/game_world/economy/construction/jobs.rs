@@ -136,7 +136,7 @@ impl<'a> IntoIterator for &'a Builders {
 
 impl Builders {
     pub(crate) fn storage_bytes(&self) -> usize {
-        use crate::game_world::changes::memory::{set, tree};
+        use crate::game_world::changes::memory::set;
         self.tasks.storage_bytes()
             + self.assigned.storage_bytes()
             + self.awake.storage_bytes()
@@ -148,7 +148,6 @@ impl Builders {
                 .sum::<usize>()
             + self.dirty.storage_bytes()
             + self.sleeping.storage_bytes()
-            + tree(&self.held)
             + self.walking.storage_bytes()
             + self.retries.storage_bytes()
             + set(&self.retry_due)
