@@ -63,6 +63,8 @@ enum Due {
     Rides,
     /// One step away from a danger ended.
     Left,
+    /// It waits, but the end of a ride away has set it idle.
+    Waits,
     Search,
 }
 
@@ -197,6 +199,9 @@ impl GameWorld {
             if job.leaving {
                 return Some(Due::Left);
             }
+            if job.waits(now) && unit.state.task == UnitTask::Idle {
+                return Some(Due::Waits);
+            }
             return (!waits).then_some(Due::Search);
         }
         let every = self.config.ticks(LOOK_TICKS);
@@ -239,9 +244,14 @@ impl GameWorld {
         match due {
             Due::Gone => return,
             Due::Left => {
-                if self.leave_danger(id) {
-                    changed.push(id);
-                }
+                self.leave_danger(id);
+                self.units[index].state.task = UnitTask::Moving;
+                changed.push(id);
+                return;
+            }
+            Due::Waits => {
+                self.units[index].state.task = UnitTask::Moving;
+                changed.push(id);
                 return;
             }
             Due::Ended => {
@@ -368,6 +378,12 @@ impl GameWorld {
 }
 
 impl AutoScout {
+    /// It waits for the end of a danger or a refusal. With nothing left it has
+    /// rested at least once.
+    fn waits(&self, now: u64) -> bool {
+        self.rests == 0 && self.rest_until.is_some_and(|until| until > now)
+    }
+
     fn avoids(&self, tile: TileCoord, now: u64) -> bool {
         let within = |list: &[(TileCoord, u64)], round| {
             list.iter()

@@ -5,7 +5,7 @@ use super::super::{
 };
 use super::{at, world};
 use crate::{GameWorld, TileVisibility, UnitKind, UnitTask};
-use aoe_core::{EntityId, PlayerId, Seed, TileCoord, WorldConfig};
+use aoe_core::{EntityId, PlayerId, Seed, TileCoord, WorldConfig, WorldPosition};
 use std::ops::Range;
 
 const ME: PlayerId = PlayerId(0);
@@ -295,6 +295,7 @@ fn a_scout_hit_before_the_last_dark_ground_leaves_waits_and_comes_back() {
         if let Some(order) = w.movement_order(id) {
             assert!(near(order.target_tile, dark) > 1, "back at tick {tick}");
         }
+        assert_ne!(w.unit(id).unwrap().task, UnitTask::Idle, "tick {tick}");
         waited += u32::from(waits(&w, id));
     }
     assert!(near(place(&w), danger) > DANGER_ROUND, "{:?}", place(&w));
@@ -352,4 +353,30 @@ fn a_scout_pushed_while_it_searches_does_not_start_again() {
         w.track_unit_step(id, left, &state);
     }
     panic!("{} regions and no goal", w.route_metrics.scout_regions);
+}
+
+#[test]
+fn a_scout_hit_while_it_waits_still_waits_after_it_fled() {
+    let (dark, danger) = (TileCoord::new(48, 32), TileCoord::new(40, 32));
+    let (mut w, id) = last_dark_tile(dark);
+    w.scout_hit(id, danger);
+    let mut ticks = 0;
+    while !waits(&w, id) {
+        w.advance();
+        ticks += 1;
+        assert!(ticks < 600, "it never waited");
+    }
+    // The same enemy again: it flees, for it stands without a ride.
+    assert!(!w.scout_hit(id, danger));
+    let from = WorldPosition::from_tile_center(danger).unwrap();
+    let away = |to: WorldPosition| {
+        let (x, y) = (i64::from(to.x - from.x), i64::from(to.y - from.y));
+        x * x + y * y
+    };
+    assert!(w.flee(id, away));
+    for tick in 0..100 {
+        w.advance();
+        assert_ne!(w.unit(id).unwrap().task, UnitTask::Idle, "tick {tick}");
+    }
+    assert!(waits(&w, id));
 }
