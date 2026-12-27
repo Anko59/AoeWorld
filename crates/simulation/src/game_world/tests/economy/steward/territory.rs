@@ -175,3 +175,23 @@ fn a_free_place_waits_for_a_villager_who_still_works_next_door() {
         assert_eq!(wanted, waits, "{places} places");
     }
 }
+
+#[test]
+fn its_owner_sends_a_stewards_worker_to_a_building_outside_the_domain() {
+    let (mut w, _, b_town_center, a, _) = two_stewards();
+    let worker = at(&mut w, 110, 110);
+    pass(&mut w);
+    pass(&mut w);
+    assert_eq!(w.steward_controller(worker), Some(a));
+    w.issue_drop_off(PlayerId(0), worker, b_town_center)
+        .unwrap();
+    assert_eq!(w.steward_controller(worker), None);
+    let goal = w.building(b_town_center).unwrap().footprint.min;
+    let away = |w: &GameWorld| {
+        let at = w.unit(worker).unwrap().position.tile_floor();
+        (at.x - goal.x).abs().max((at.y - goal.y).abs())
+    };
+    let before = away(&w);
+    advance(&mut w, 200);
+    assert!(away(&w) < before, "it walks there");
+}

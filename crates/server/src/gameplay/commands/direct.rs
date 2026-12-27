@@ -63,6 +63,32 @@ pub(super) async fn dispatch(
         GameplayClientMessage::CancelArmyOrder { sequence, order } => {
             (sequence, PendingAction::CancelArmy(order))
         }
+        GameplayClientMessage::GarrisonSelectionOrder {
+            sequence,
+            entity_ids,
+            building_id,
+        } => {
+            let each = entity_ids
+                .into_iter()
+                .map(|entity_id| PendingAction::Garrison {
+                    entity_id,
+                    building_id,
+                });
+            (sequence, PendingAction::Each(each.collect()))
+        }
+        GameplayClientMessage::DropOffSelectionOrder {
+            sequence,
+            entity_ids,
+            building_id,
+        } => {
+            let each = entity_ids
+                .into_iter()
+                .map(|entity_id| PendingAction::DropOff {
+                    entity_id,
+                    building_id,
+                });
+            (sequence, PendingAction::Each(each.collect()))
+        }
         GameplayClientMessage::BuildGateOrder {
             sequence,
             builder_ids,

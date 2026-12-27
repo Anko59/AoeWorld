@@ -354,6 +354,8 @@ pub(crate) struct GatherTask {
     crowded: bool,
     credits: u64,
     dropoff: Option<EntityId>,
+    /// The building its owner clicked to bring this load to. Any near one serves without it.
+    ordered_dropoff: Option<EntityId>,
     return_target: Option<TileCoord>,
     failed_dropoffs: BTreeSet<TileCoord>,
     retry_tick: u64,

@@ -426,6 +426,14 @@ pub enum ClientMessage {
         sequence: u64,
         order: u32,
     },
+    /// Villagers bring their loads to one drop-off building; those whose load it does not take
+    /// walk beside it.
+    DropOffSelectionOrder {
+        sequence: u64,
+        #[serde(deserialize_with = "bounded_members")]
+        entity_ids: Vec<EntityId>,
+        building_id: EntityId,
+    },
 }
 
 pub const MAX_TRAIN_BATCH: usize = 5;
