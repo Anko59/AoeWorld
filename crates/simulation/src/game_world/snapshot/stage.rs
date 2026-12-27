@@ -135,7 +135,8 @@ impl GameWorld {
     fn lay(&mut self, list: &StageList) -> StageApplied {
         let mut applied = StageApplied::default();
         // Before all else: a felled tree is the ground a camp or a villager now stands on.
-        if let Some(resources) = &list.resources {
+        // Lab: as before #2979, whatever was cut or mined stands again.
+        if let Some(resources) = list.resources.as_ref().filter(|_| false) {
             let taken = resources.changes.len();
             match self.restore_resources(resources, resources.map_content_hash, &|| false) {
                 Ok(()) => applied.resources_placed = taken,
