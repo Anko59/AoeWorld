@@ -191,7 +191,7 @@ impl GameWorld {
                     from
                 }
             } else {
-                self.avoid_with_plan(index, proposed, step.sidestep.as_deref(), true)
+                self.avoid_unit_step(index, proposed, step.sidestep.as_deref(), true)
             };
             step.member = Some(
                 Motion {

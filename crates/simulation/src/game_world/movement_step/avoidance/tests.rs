@@ -115,7 +115,7 @@ fn a_sidestep_ends_in_the_same_place_with_and_without_the_look_up() {
             .map(|(slot, task, shared)| {
                 w.units[index].state.task = task;
                 let before = work(&w);
-                let end = w.avoid_with_plan(index, to, None, shared);
+                let end = w.avoid_unit_step(index, to, None, shared);
                 spent[slot] += work(&w) - before;
                 end
             });
@@ -146,19 +146,19 @@ fn a_boxed_in_body_sweeps_only_its_straight_step() {
     let before = work(&w);
     assert!(!w.straight_step_clear(index, to, &Stopper::new(Some(east))));
     let straight = work(&w) - before;
-    assert_eq!(w.avoid_unit_step(index, to), from);
+    assert_eq!(w.avoid_unplanned(index, to), from);
     assert_eq!(work(&w) - before, 2 * straight, "no sidestep is swept");
     // The next decision looks again: the way back opens, then the way on.
     for enemy in west {
         w.remove_unit(enemy);
     }
     let back = WorldPosition::new(from.x - 60, from.y);
-    assert_eq!(w.avoid_unit_step(w.lookup[&id], to), back);
+    assert_eq!(w.avoid_unplanned(w.lookup[&id], to), back);
     for enemy in sides.into_iter().chain([east]) {
         w.remove_unit(enemy);
     }
     assert_eq!(w.last_stopper(w.lookup[&id]), Some(east));
-    assert_eq!(w.avoid_unit_step(w.lookup[&id], to), to);
+    assert_eq!(w.avoid_unplanned(w.lookup[&id], to), to);
 }
 
 type Body = Option<EntityId>;
@@ -341,7 +341,7 @@ fn the_first_four_sidestep_headings_also_share_one_body_query() {
     let straight = work(&w) - before;
     assert!(straight > 0);
     let before = work(&w);
-    assert_eq!(w.avoid_unit_step(index, to), from);
+    assert_eq!(w.avoid_unplanned(index, to), from);
     assert_eq!(work(&w) - before, straight);
     let cells = w.collisions.neighborhood(from, false, 0);
     let around = w.bodies_around(index, 60, &cells).unwrap();
@@ -374,13 +374,13 @@ fn a_worker_can_prove_a_wait_but_an_opening_is_taken_on_this_tick() {
     assert_eq!(work(&w), before, "no live sweep for the wait");
     put(&mut w, back, WorldPosition::new(from.x - 1024, from.y));
     assert_eq!(w.use_sidestep(index, fan, &plan), None);
-    let next = w.avoid_with_plan(index, to, Some(&plan), true);
+    let next = w.avoid_unit_step(index, to, Some(&plan), true);
     assert_eq!(next, WorldPosition::new(from.x - 60, from.y));
     let plan = w.propose_sidestep(index, to).unwrap();
     assert_eq!(w.use_sidestep(index, fan, &plan), Some(next));
     put(&mut w, back, WorldPosition::new(from.x - 410, from.y));
     assert_eq!(w.use_sidestep(index, fan, &plan), None);
-    assert_eq!(w.avoid_with_plan(index, to, Some(&plan), true), from);
+    assert_eq!(w.avoid_unit_step(index, to, Some(&plan), true), from);
 }
 
 #[test]
