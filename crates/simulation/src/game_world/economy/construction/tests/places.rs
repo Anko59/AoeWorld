@@ -147,3 +147,37 @@ fn a_lone_builder_facing_a_free_wall_walks_straight_to_it() {
     assert_eq!(goal.y, at.y);
     assert!(gap(goal, world.building(site).unwrap().footprint) <= 309);
 }
+
+#[test]
+fn a_new_wall_invalidates_a_waypoint_in_the_open_tile_beside_it() {
+    let mut world = GameWorld::new(WorldConfig::new(96, 96, Seed(7)).unwrap()).unwrap();
+    let from = position(TileCoord::new(30, 32)).unwrap();
+    let worker = world.spawn_villager(PLAYER, from).unwrap();
+    let goal = position(TileCoord::new(26, 34)).unwrap();
+    world.issue_move(worker, goal).unwrap();
+    let index = world.lookup[&worker];
+    let mut order = world.units[index].order.unwrap();
+    // Scale seed 5: a refined waypoint exactly on the south edge of a
+    // house. The centre is outside the site but the body cannot fit.
+    order.origin = from;
+    order.waypoint = aoe_core::WorldPosition::new(from.x, 32 * 1024);
+    order.segment_length = crate::game_path::segment_length(0, -512);
+    order.travelled = 0;
+    world.clear_planner(index);
+    world.units[index].route.clear();
+    world.units[index].state.moving = true;
+    world.units[index].state.planning = false;
+    world.units[index].order = Some(order);
+    let rect = TileRect::from_xywh(30, 30, 2, 2);
+    world
+        .insert_building(PLAYER, BuildingKind::House, rect, true)
+        .unwrap();
+    for _ in 0..400 {
+        world.advance();
+        assert!(world.movement_obstruction_ticks(worker).unwrap_or(0) <= 128);
+    }
+    assert_eq!(
+        world.unit(worker).unwrap().position.tile_floor(),
+        goal.tile_floor()
+    );
+}
