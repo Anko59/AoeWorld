@@ -93,7 +93,7 @@ pub(super) fn unit(id: u32, player: PlayerId, kind: UnitKind) -> GameplayUnitSta
         auto_scout: false,
         can_auto_scout: false,
         sergeant: false,
-        cargo_count: 0,
+        cargo: 0,
         native_action: None,
         home_castle: None,
         managed_by: None,
@@ -486,4 +486,15 @@ fn resource_snapshot_pages_accumulate_and_a_new_snapshot_clears_old_amounts() {
         snapshot_page: None,
     }));
     assert!(world.amounts.is_empty());
+}
+
+#[test]
+fn transport_capacity_and_occupancy_reach_the_ai() {
+    let mut world = started();
+    let mut ship = unit(3, ME, UnitKind::TransportShip);
+    ship.cargo = u16::from_le_bytes([21, 40]);
+    tick(&mut world, 5, |d| d.units.push(ship));
+    let ships = world.my_units(Some(UnitKind::TransportShip));
+    assert_eq!(ships[0].transport_capacity(), 40);
+    assert_eq!(ships[0].cargo_count(), 21);
 }

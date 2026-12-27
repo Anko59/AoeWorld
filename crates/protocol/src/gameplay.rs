@@ -104,7 +104,8 @@ pub struct UnitState {
     pub can_auto_scout: bool,
     /// Public identity of a promoted squad officer, including its corpse.
     pub sergeant: bool,
-    pub cargo_count: u8,
+    /// Low byte is occupancy, high byte is capacity. Postcard uses one byte for non-ships.
+    pub cargo: u16,
     /// Owner-only home of a living General.
     pub home_castle: Option<EntityId>,
     /// Owner-only ID of the Steward currently managing this villager.

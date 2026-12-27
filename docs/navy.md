@@ -10,7 +10,10 @@ sea water. Its water perimeter trains Fishing Ships and Transport Ships in the
 Dark Age and the first tier of every warship line from Feudal Age; see
 [the overhaul rules](#naval-warfare-overhaul-rules) for the tiers and techs.
 
-Select up to five land units and right-click an owned Transport Ship. The
+Select up to 20 land units and right-click an owned Transport Ship. Saracens
+carry 40. The imported DE catalogue gives object 545 a garrison of 20 and
+the Saracen passive doubles attribute 2. Neither Careening (374) nor Dry
+Dock (375) changes capacity or speed. Both add pierce armour. The
 board cursor and **Board Transport Ship** hint identify the target. Units and
 ship meet at the nearest reachable land shore; boarding happens on arrival,
 not at order time. The ship shows its passenger count both above the hull and

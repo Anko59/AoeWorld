@@ -16,7 +16,7 @@ pub(super) fn arm_unload(client: &mut Client) {
         client.village.clear_move_cursor();
         client.village.unload_cursor = true;
         let _ = client.canvas.set_attribute("data-order-mode", "unload");
-        client.status = if client.units[&transport].cargo_count == 0 {
+        client.status = if client.units[&transport].cargo_count() == 0 {
             "Right-click a shore to ferry the nearby army"
         } else {
             "Right-click a shore to sail there and unload"
@@ -27,7 +27,7 @@ pub(super) fn arm_unload(client: &mut Client) {
 
 /// Land under the pointer that a loaded Transport Ship would unload onto.
 pub(super) fn shore(client: &Client, point: ScreenPoint) -> bool {
-    selected_transport(client).is_some_and(|id| client.units[&id].cargo_count > 0)
+    selected_transport(client).is_some_and(|id| client.units[&id].cargo_count() > 0)
         && crate::playground::game::map::world_at_screen(client, point).is_some_and(|p| {
             crate::playground::game::map::terrain_tile(
                 client,
@@ -65,10 +65,9 @@ pub(super) fn at_pointer(client: &mut Client, point: ScreenPoint, forced_move: b
     let Some(transport_id) = boarding_target(client, point) else {
         return false;
     };
-    let capacity = client
-        .units
-        .get(&transport_id)
-        .map_or(0, |u| 5_usize.saturating_sub(usize::from(u.cargo_count)));
+    let capacity = client.units.get(&transport_id).map_or(0, |u| {
+        usize::from(u.transport_capacity().saturating_sub(u.cargo_count()))
+    });
     let unit_ids = client
         .selected
         .units
@@ -98,17 +97,15 @@ pub(super) fn at_pointer(client: &mut Client, point: ScreenPoint, forced_move: b
 }
 
 pub(super) fn state(client: &Client, scale: f64) -> Vec<f64> {
-    let cargo = selected_transport(client)
-        .and_then(|id| client.units.get(&id))
-        .map(|u| u.cargo_count);
+    let cargo = selected_transport(client).and_then(|id| client.units.get(&id));
     let mut values = vec![
-        f64::from(u8::from(cargo.is_some())),
-        cargo.map_or(0.0, f64::from),
+        cargo.map_or(0.0, |u| f64::from(u.transport_capacity())),
+        cargo.map_or(0.0, |u| f64::from(u.cargo_count())),
     ];
     for u in client.units.values().filter(|u| {
         u.kind == UnitKind::TransportShip
             && u.hp > 0
-            && u.cargo_count > 0
+            && u.cargo_count() > 0
             && (u.player == owner(client)
                 || client
                     .fog
@@ -120,7 +117,8 @@ pub(super) fn state(client: &Client, scale: f64) -> Vec<f64> {
             f64::from(u.id.0),
             p.x * scale,
             p.y * scale,
-            f64::from(u.cargo_count),
+            f64::from(u.cargo_count()),
+            f64::from(u.transport_capacity()),
         ]);
     }
     values
@@ -131,13 +129,11 @@ pub(super) fn boarding_cursor(
     allied: bool,
     alive: bool,
     cargo: u8,
+    capacity: u8,
     passengers: bool,
 ) -> Option<f64> {
-    (kind == UnitKind::TransportShip && allied && alive && passengers).then_some(if cargo < 5 {
-        12.0
-    } else {
-        3.0
-    })
+    (kind == UnitKind::TransportShip && allied && alive && passengers)
+        .then_some(if cargo < capacity { 12.0 } else { 3.0 })
 }
 
 pub(super) fn hover(client: &Client, actor: Option<(EntityId, bool, bool)>) -> Option<f64> {
@@ -155,7 +151,8 @@ pub(super) fn hover(client: &Client, actor: Option<(EntityId, bool, bool)>) -> O
         u.kind,
         u.player == owner(client),
         u.hp > 0,
-        u.cargo_count,
+        u.cargo_count(),
+        u.transport_capacity(),
         passengers,
     )
 }

@@ -149,7 +149,7 @@ async fn nonzero_viewer_keeps_transport_control_when_the_primary_scout_is_aboard
     let mut transport = client.units.remove(&scout).unwrap();
     transport.id = EntityId(99);
     transport.kind = aoe_protocol::UnitKind::TransportShip;
-    transport.cargo_count = 1;
+    transport.cargo = u16::from_le_bytes([1, 20]);
     client.units.insert(transport.id, transport);
     assert!(!client.units.contains_key(&scout));
     assert_eq!(owner(&client), PlayerId(7));
@@ -267,7 +267,7 @@ pub(super) async fn client_with_backend(scene: &PreparedScene, backend: Option<&
                 auto_scout: false,
                 can_auto_scout: false,
                 sergeant: false,
-                cargo_count: 0,
+                cargo: 0,
                 native_action: None,
                 home_castle: None,
                 managed_by: None,

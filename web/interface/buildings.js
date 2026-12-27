@@ -58,6 +58,7 @@ function readBuildingState(v, tower) {
     market: buildingKinds[kind] === 'Market' && progress >= 1000 ? v.subarray(market, reseed) : null,
     reseed: buildingKinds[kind] === 'Mill' ? { count: v[reseed], add: v[reseed + 1] === 1, remove: v[reseed + 2] === 1, cost: v[reseed + 3] } : null,
     scouts: v[reseed + 4], scouting: v[reseed + 5], scoutsDone: v[reseed + 6], scoutsWait: v[reseed + 7],
+    transportCapacity: v[reseed + 8],
     cargo: v[reseed + 8] ? v[reseed + 9] : null,
     transport: v.subarray(reseed + 10, -1),
     waiting: v[v.length - 1] === 1,

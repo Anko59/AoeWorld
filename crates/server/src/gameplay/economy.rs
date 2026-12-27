@@ -124,7 +124,12 @@ pub(super) fn unit_state(world: &GameWorld, unit: &GameUnit) -> GameplayUnitStat
         state.planning = false;
         state.gathering = None;
     }
-    state.cargo_count = world.transport_cargo(unit.id).len() as u8;
+    if state.kind == UnitKind::TransportShip && unit.hp > 0 {
+        state.cargo = u16::from_le_bytes([
+            world.transport_cargo(unit.id).len() as u8,
+            world.transport_capacity(unit.player),
+        ]);
+    }
     state.can_auto_scout = world.can_auto_scout(unit.player, unit.kind);
     command_state(world, unit, &mut state);
     if unit.kind.is_trebuchet()
@@ -189,7 +194,7 @@ pub(super) fn wire_unit(
         // Set by `unit_state`, which has the owner's civilisation rules.
         can_auto_scout: false,
         sergeant: unit.sergeant,
-        cargo_count: 0,
+        cargo: 0,
         native_action: None,
         home_castle: None,
         managed_by: None,

@@ -36,7 +36,7 @@ impl Ferry {
                 office.player == ship.player && office.id.rank == OfficeRank::General
             })
             && self.from != self.to
-            && GameWorld::transport_accepts_manifest(self.passengers.len())
+            && world.transport_accepts_manifest(ship.player, self.passengers.len())
             && self
                 .passengers
                 .iter()

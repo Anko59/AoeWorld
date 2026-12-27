@@ -147,7 +147,15 @@ fn unit_frames_deliver_cargo_counts_and_hide_passengers_from_owners_and_enemies(
                     .iter()
                     .find(|u| u.id == transport)
                     .unwrap()
-                    .cargo_count,
+                    .transport_capacity(),
+                20
+            );
+            assert_eq!(
+                units
+                    .iter()
+                    .find(|u| u.id == transport)
+                    .unwrap()
+                    .cargo_count(),
                 1
             );
         }
@@ -164,7 +172,7 @@ fn unit_frames_deliver_cargo_counts_and_hide_passengers_from_owners_and_enemies(
                 .iter()
                 .find(|u| u.id == transport)
                 .unwrap()
-                .cargo_count,
+                .cargo_count(),
             1
         );
     }
@@ -176,7 +184,7 @@ fn unit_frames_deliver_cargo_counts_and_hide_passengers_from_owners_and_enemies(
             .iter()
             .find(|u| u.id == transport)
             .unwrap()
-            .cargo_count,
+            .cargo_count(),
         0
     );
 }

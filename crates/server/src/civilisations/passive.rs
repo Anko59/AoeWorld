@@ -274,6 +274,9 @@ fn apply_attribute(row: &mut NativeObject, op: u8, attribute: i16, value: f32) {
                 if op == 5 { value } else { value * 100.0 },
             ) as i32
         }
+        2 if row.unit_class == 20 => {
+            row.garrison = scalar(u32::from(row.garrison), op, value).min(255) as u8;
+        }
         5 => {
             if let Some(speed) = &mut row.speed_hundredths {
                 *speed = hundredths(*speed, op, value).max(0);
