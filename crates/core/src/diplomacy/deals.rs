@@ -8,6 +8,7 @@ use serde::{
 use std::fmt;
 
 pub const MAX_TRUCE_SECONDS: u32 = 24 * 60 * 60;
+pub const MAX_LISTED_SEATS: usize = 16_384;
 pub const DEAL_SECONDS: u32 = 120;
 const DOMAINS: usize = 64;
 const PROVINCES: usize = 16;
@@ -20,6 +21,17 @@ pub struct DealClauses {
     pub provinces: Vec<EntityId>,
     /// Food, wood, gold, stone.
     pub resources: [u32; 4],
+}
+
+impl DealClauses {
+    /// Each named province has at least one seat, its Governor's.
+    pub fn valid_domain_count(&self, count: usize) -> bool {
+        if self.provinces.is_empty() {
+            count == self.domains.len()
+        } else {
+            count >= self.domains.len() + self.provinces.len()
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -99,6 +111,15 @@ pub struct DealSeat {
     pub id: EntityId,
     pub tile: TileCoord,
     pub governor: Option<EntityId>,
+}
+
+impl DealSeat {
+    /// The complete answer to one query must fit one diplomacy message.
+    pub fn valid_list(seats: &[Self]) -> bool {
+        seats.len() <= MAX_LISTED_SEATS
+            && seats.windows(2).all(|pair| pair[0].id < pair[1].id)
+            && seats.iter().all(|s| s.tile.checked().is_ok())
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

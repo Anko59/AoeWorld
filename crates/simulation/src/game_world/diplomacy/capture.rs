@@ -109,6 +109,7 @@ impl GameWorld {
         else {
             if reigned {
                 // A wild animal or accident defeats the player but has no realm.
+                self.invalidate_deals(loser);
                 self.diplomacy.conquests.unclaimed.insert(loser);
                 self.raise_alert(
                     loser,

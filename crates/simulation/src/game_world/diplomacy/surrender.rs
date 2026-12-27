@@ -103,6 +103,7 @@ impl GameWorld {
                 // In a mutual kill there is no living claimant. A dead
                 // King cannot win by inheriting his own killer's realm.
                 if !fall.seat {
+                    self.invalidate_deals(fall.loser);
                     self.diplomacy.conquests.unclaimed.insert(fall.loser);
                 }
                 continue;
@@ -124,6 +125,7 @@ impl GameWorld {
     }
 
     fn concede(&mut self, loser: PlayerId, winner: PlayerId, changed: &mut Vec<EntityId>) {
+        self.invalidate_deals(loser);
         self.transfer_conquered_assets(loser, winner, changed);
         let now = self.statistics_tick();
         let spent = self

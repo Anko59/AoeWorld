@@ -9,7 +9,7 @@ pub struct ListedSeats {
 }
 
 fn bounded_domains<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<DealSeat>, D::Error> {
-    bounded::<D, _, { crate::MAX_ECONOMY_BUILDINGS }>(d)
+    bounded::<D, _, { aoe_core::MAX_LISTED_SEATS }>(d)
 }
 
 pub(super) fn bounded_offers<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<OpenDeal>, D::Error> {
@@ -33,11 +33,12 @@ impl DiplomacyView {
                     && ids.insert(o.id)
                     && (1..=aoe_core::DEAL_SECONDS).contains(&o.seconds_left)
                     && o.terms.valid()
+                    && o.terms.give.valid_domain_count(o.domain_counts[0] as usize)
+                    && o.terms.want.valid_domain_count(o.domain_counts[1] as usize)
             })
-            && self.seats_listed.as_ref().is_none_or(|list| {
-                list.seats.len() <= crate::MAX_ECONOMY_BUILDINGS
-                    && list.seats.windows(2).all(|pair| pair[0].id < pair[1].id)
-                    && list.seats.iter().all(|s| s.tile.checked().is_ok())
-            })
+            && self
+                .seats_listed
+                .as_ref()
+                .is_none_or(|list| DealSeat::valid_list(&list.seats))
     }
 }
