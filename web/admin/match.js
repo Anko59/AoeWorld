@@ -1,5 +1,5 @@
 // The match as the displays read it: realms and their measures through time.
-import { inked, light, sum } from './dom.js';
+import { clamp, inked, light, sum } from './dom.js';
 
 /** Colours of the strongest, apart for eyes that confuse red and green; the game gives the others theirs. */
 const LEADERS = ['#a8322a', '#2f7d6b', '#c78a12', '#7b4a9c', '#c4622d', '#4f7f1f', '#b0417a', '#6b4a2a', '#4a6f8f', '#8f7d1a'];
@@ -43,7 +43,9 @@ export function readMatch(data) {
     }
     return holders;
   };
+  /** How many steps before `at` make so many minutes, at least one: a step is short in a young match. */
+  const back = (minutes, at) => clamp(Math.round(minutes / data.minutes), 1, Math.max(1, at));
   /** The one who asks; where only computer players play, the largest realm. */
   const you = realms.find(realm => realm.you) ?? best('tiles', last, 1)[0];
-  return { ...data, warStep, last, of, world, best, falls, warsAt, holdersAt, you };
+  return { ...data, warStep, last, of, world, best, back, falls, warsAt, holdersAt, you };
 }

@@ -31,6 +31,13 @@ export function short(value) {
 
 /** Minutes of game time as 3:54. */
 export const clock = minutes => `${Math.floor(minutes / 60)}:${String(Math.floor(minutes % 60)).padStart(2, '0')}`;
+/** Moments for the marks of a time axis over `minutes` of the game: at most nine, at round distances. */
+export function marks(minutes) {
+  const step = [1, 2, 5, 10, 30, 60, 120, 240].find(one => minutes / one <= 8) ?? 480;
+  return Array.from({ length: Math.floor(minutes / step) + 1 }, (_, i) => i * step);
+}
+/** One town, two towns. */
+export const plural = (count, one, more = `${one}s`) => `${whole(count)} ${count === 1 ? one : more}`;
 const parts = colour => (colour.match(/^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/) ?? []).slice(1).map(Number);
 /** Whether dark writing reads better on this colour. */
 export function light(colour) {

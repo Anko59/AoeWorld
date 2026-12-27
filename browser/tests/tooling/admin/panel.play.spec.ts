@@ -178,7 +178,12 @@ test("a thread tells its realm's name, and a click pins it", async ({
   await expect(page.locator(".threads .tip")).toContainText("Eastmere");
   await expect(page.locator(".threads .tip")).toContainText("click to compare");
   await threads.click({ position: lowest });
-  await expect(page.locator(".thread-name")).toContainText(["Eastmere"]);
+  const pinned = page.locator(".thread-name.pinned");
+  await expect(pinned).toContainText(["Eastmere"]);
+  await expect(pinned).toContainText(["fallen"]);
+  // So few realms have room for every name, with its number.
+  await expect(page.locator(".thread-name")).toHaveCount(5);
+  await expect(page.locator(".thread-name").first()).toContainText("600");
 });
 
 test("a missing record leaves its place empty and the others whole", async ({
@@ -205,7 +210,7 @@ test("a missing record leaves its place empty and the others whole", async ({
   ).toHaveCount(5);
   await view("Machine");
   await expect(
-    page.getByText("The first minute is still being measured."),
+    page.getByText("The first minute has not been told yet."),
   ).toBeVisible();
   expect(errors).toEqual([]);
 });

@@ -72,6 +72,7 @@
 .overseer .ledger { flex: 1; width: 100%; border-collapse: collapse; font-size: 16px; }
 .overseer .ledger th { text-align: left; font: 600 12px var(--font-heading); color: var(--ink-soft); border-bottom: 1px solid var(--rule); padding: 2px 6px; }
 .overseer .ledger td { padding: 0 6px; border-bottom: 1px solid var(--rule-faint); white-space: nowrap; }
+.overseer .ledger .who { vertical-align: middle; }
 .overseer .ledger tbody tr { cursor: pointer; }
 .overseer .ledger tbody tr:hover { background: #fff6e066; }
 .overseer .ledger .you { font-weight: 700; background: #2f62d81f; }
@@ -146,6 +147,10 @@
 .overseer .machine > :nth-child(5) { grid-column: span 6; }
 .overseer .machine > :nth-child(n + 6) { grid-column: span 3; }
 .overseer .measured > :nth-child(-n + 5) { grid-column: span 3; }
+.overseer .machine.unmeasured { grid-template-rows: 1fr; }
+.overseer .machine.unmeasured > .panel { grid-column: 1 / -1; }
+.overseer .unmeasured .nothing { font-size: 22px; }
+.overseer .nothing { flex: 1; }
 .overseer .machine.measured > .figures { grid-column: 1 / -1; }
 .overseer .machine.measured > :nth-child(6) { grid-column: span 5; }
 .overseer .machine.measured > :nth-child(7) { grid-column: span 3; }
@@ -168,7 +173,9 @@
 .overseer .tip .arms { margin-right: 4px; }
 .overseer .plot .tip { inset: 0 auto auto 0; z-index: 2; }
 .overseer .plot .thread-line { position: absolute; inset: auto; border: 1.5px solid #1b120a; pointer-events: none; }
-.overseer .plot .thread-name { position: absolute; inset: auto; left: 0; display: flex; align-items: center; gap: 5px; height: 22px; padding: 0; border: 0; background: none; color: var(--ink); font-weight: 700; white-space: nowrap; overflow: hidden; }
+.overseer .plot .thread-name { position: absolute; inset: auto; left: 0; display: flex; align-items: center; gap: 5px; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; white-space: nowrap; overflow: hidden; }
+.overseer .thread-name.pinned { font-weight: 700; }
+.overseer .thread-name small { display: block; font-size: 14px; font-weight: 400; color: var(--ink-soft); }
 .overseer .mark { stroke: #2a1c0e; stroke-width: .8; }
 .overseer .chronicle { flex: 1; display: grid; align-content: space-around; list-style: none; font-size: 16px; }
 .overseer .chronicle li { display: grid; grid-template-columns: 42px auto minmax(0, 1fr) auto; gap: 9px; align-items: center; }

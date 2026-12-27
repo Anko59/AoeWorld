@@ -11,12 +11,12 @@ const figure = (value, label, note) => h('div', { class: 'figure' }, h('b', {}, 
 function figures(match, at) {
   const total = name => sum(match.realms.map(realm => match.of(name, realm, at)));
   const alive = match.realms.length - match.falls.filter(fall => fall.at <= at).length;
-  const men = total('pop');
+  const men = total('pop'), recent = match.back(10, at);
   const villagers = total('vil');
   return h('div', { class: 'figures' },
-    figure(`${alive}`, 'realms stand', `${match.realms.length - alive} have fallen`),
+    figure(`${alive}`, alive === 1 ? 'realm stands' : 'realms stand', `${match.realms.length - alive} have fallen`),
     figure(short(men), 'people', `${Math.round(percent(villagers, men))}% are villagers`),
-    figure(short(total('losses')), 'dead so far', `${whole(Math.round((total('losses') - sum(match.realms.map(realm => match.of('losses', realm, Math.max(0, at - 5))))) / 10))} a minute now`),
+    figure(short(total('losses')), 'dead so far', `${whole((total('losses') - sum(match.realms.map(realm => match.of('losses', realm, at - recent)))) / (recent * match.minutes))} a minute now`),
     figure(short(total('value')), 'army worth', 'food, wood, gold and stone'),
     figure(short(total('stock')), 'in the stores', `${Math.round(percent(match.of('stock', match.you, at), total('stock')))}% of it is ${match.you.you ? 'yours' : `in ${match.you.name}`}`));
 }
@@ -35,7 +35,8 @@ export function greatest(match, at, count, choose) {
 
 /** Two sides pull on one bar: the longer side has killed more. */
 export function tugs(wars, count) {
-  const most = wars[0] ? wars[0].killsA + wars[0].killsB : 1;
+  if (!wars.length) return nothing('Nobody has killed anybody yet.');
+  const most = wars[0].killsA + wars[0].killsB;
   return h('div', { class: 'tugs' }, wars.slice(0, count).map(({ a, b, killsA, killsB }) => {
     const [left, right, won, lost] = killsA >= killsB ? [a, b, killsA, killsB] : [b, a, killsB, killsA];
     return h('div', { class: 'tug' },
@@ -47,6 +48,7 @@ export function tugs(wars, count) {
 }
 
 export function fightsNow(match, count, { go, ground }) {
+  if (!match.fights.length) return nothing('Nobody is fighting now.');
   return h('ol', { class: 'fights' }, match.fights.slice(0, count).map(([x, y, fighters, players]) => {
     const [[leader], ...others] = Object.entries(players).sort((a, b) => b[1] - a[1]);
     const place = provinceAt(match, ground, x, y);

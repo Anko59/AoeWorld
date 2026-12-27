@@ -1,11 +1,11 @@
 // The match along the bottom: the dead of every moment, the realms that fell,
 // and the moment all displays show. Drag it, or let the match run again.
 import { arms } from './arms.js';
-import { clamp, clock, h, plot, s, short } from './dom.js';
+import { clamp, clock, h, marks, plot, s, short } from './dom.js';
 import { COLOURS, CROWN, groupOf, happened, words } from './story.js';
 
 /** Conquests and pacts of one step in one mark, the larger the more; a fallen king is a crown. */
-function marks(match, story, now, x, y) {
+function mentions(match, story, now, x, y) {
   const steps = new Map();
   for (const event of story) {
     const key = `${Math.round(event.at)} ${groupOf(event)}`;
@@ -29,7 +29,7 @@ export function timeline(match, state, set) {
     const rows = new Map(), story = happened(match), high = story.length ? 42 : 30;
     const drawing = s('svg', { width, height, class: 'chart' },
       dead.map((value, i) => s('rect', { x: x(i) - step * 0.36, y: bottom - (Math.max(0, value) / most) * (bottom - high), width: step * 0.72, height: (Math.max(0, value) / most) * (bottom - high), class: i <= state.at ? 'dead' : 'dead later' }, s('title', {}, `${clock(i * match.minutes)}: ${short(value)} dead in ${+match.minutes.toFixed(1)} minutes`))),
-      Array.from({ length: Math.floor((match.last * match.minutes) / 30) + 1 }, (_, i) => s('text', { x: x((i * 30) / match.minutes), y: height - 5, 'text-anchor': 'middle', class: 'tick' }, clock(i * 30))),
+      marks(match.last * match.minutes).map(t => s('text', { x: x(t / match.minutes), y: height - 5, 'text-anchor': 'middle', class: 'tick' }, clock(t))),
       match.falls.map(({ realm, at }) => {
         const row = rows.get(at) ?? 0;
         rows.set(at, row + 1);
@@ -38,7 +38,7 @@ export function timeline(match, state, set) {
         place.querySelector('title').textContent = `${realm.name} fell at ${clock(at * match.minutes)}`;
         return place;
       }),
-      marks(match, story, state.at, x, 35),
+      mentions(match, story, state.at, x, 35),
       s('line', { x1: x(state.at), x2: x(state.at), y1: 0, y2: bottom, class: 'now' }), s('circle', { cx: x(state.at), cy: bottom, r: 6, class: 'handle' }));
     const move = event => {
       const box = drawing.getBoundingClientRect();

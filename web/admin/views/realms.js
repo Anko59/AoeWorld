@@ -1,7 +1,7 @@
 // Realms: all of them at one glance through time, and up to four side by side.
 import { arms } from '../arms.js';
 import { apart, lineChart } from '../charts/lines.js';
-import { clock, h, panel, plot, short } from '../dom.js';
+import { clock, h, marks, panel, plot, short } from '../dom.js';
 import { realmCard } from './card.js';
 
 const MEASURES = [['tiles', 'Land'], ['pop', 'People'], ['value', 'Army'], ['kills', 'Killed'], ['vil', 'Villagers']];
@@ -31,7 +31,7 @@ function threads(match, state, choose) {
     ink.globalAlpha = 1;
     ink.font = "14px 'Linux Libertine', serif";
     ink.fillStyle = '#5b4429';
-    for (let t = 30; t <= last * match.minutes; t += 30) ink.fillText(clock(t), left + (t / match.minutes) * step - 10, height - 5);
+    for (const t of marks(last * match.minutes).slice(1)) ink.fillText(clock(t), left + (t / match.minutes) * step - 10, height - 5);
     ink.fillStyle = '#d9a520';
     ink.fillRect(left + state.at * step, top, 1.5, height - top - foot);
     const rowOf = event => Math.min(order.length - 1, Math.max(0, Math.floor((event.offsetY - top) / thread)));
@@ -45,12 +45,15 @@ function threads(match, state, choose) {
       tip.style.transform = `translate(${Math.min(Math.max(0, event.offsetX + 16), width - 190)}px, ${Math.min(event.offsetY + 14, height - 78)}px)`;
     });
     canvas.addEventListener('pointerleave', () => { tip.hidden = line.hidden = true; });
-    const pinned = state.pinned.map(id => match.realms[id]), wished = pinned.map(realm => top + (order.indexOf(realm) + 0.5) * thread);
-    const places = apart(wished, 22, top + 11, height - foot - 11);
-    const labels = pinned.map((realm, i) => h('button', { type: 'button', class: 'thread-name', style: `top:${places[i] - 11}px;width:${GUTTER - 10}px`, onclick: () => choose(realm) }, arms(realm, 15), realm.name));
+    // A few realms have room for every name and its number, many only for the compared ones.
+    const told = thread >= 24 ? order : state.pinned.map(id => match.realms[id]), high = thread >= 42 ? 40 : 22;
+    const wished = told.map(realm => top + (order.indexOf(realm) + 0.5) * thread);
+    const places = apart(wished, high, top + high / 2, height - foot - high / 2);
+    const labels = told.map((realm, i) => h('button', { type: 'button', class: state.pinned.includes(realm.id) ? 'thread-name pinned' : 'thread-name', style: `top:${places[i] - high / 2}px;height:${high}px;width:${GUTTER - 10}px`, onclick: () => choose(realm) },
+      arms(realm, 15), h('span', {}, realm.name, high > 22 && h('small', {}, state.at >= fell(realm) ? 'fallen' : short(values(realm)[state.at])))));
     ink.strokeStyle = '#2a1c0e';
     ink.lineWidth = 1;
-    pinned.forEach((_, i) => { ink.beginPath(); ink.moveTo(left - 9, places[i]); ink.lineTo(left - 1, wished[i]); ink.stroke(); });
+    told.forEach((_, i) => { if (Math.abs(places[i] - wished[i]) < 2) return; ink.beginPath(); ink.moveTo(left - 9, places[i]); ink.lineTo(left - 1, wished[i]); ink.stroke(); });
     return h('div', { style: `width:${width}px;height:${height}px` }, canvas, line, labels, tip);
   }, 'threads');
 }
@@ -63,7 +66,7 @@ export function realmsView(match, state, tools) {
     const found = match.realms.find(realm => realm.name.toLowerCase() === event.target.value.trim().toLowerCase());
     if (found && !state.pinned.includes(found.id)) toggle(found);
   } });
-  const chart = ([key, name]) => panel(name, null, plot((width, height) => lineChart(pinned.map(realm => ({ realm, values: match.series[key][realm.id] })), { width, height, minutes: match.minutes, at: state.at })));
+  const chart = ([key, name]) => panel(name, null, plot((width, height) => lineChart(pinned.map(realm => ({ realm, values: match.series[key][realm.id] })), { width, height, minutes: match.minutes, at: state.at, empty: key === 'kills' ? 'None of them has killed anybody yet.' : undefined })));
   return h('div', { class: 'view realms' },
     panel(`All ${match.realms.length} realms`, 'point at a thread for its name, click to compare it',
       h('div', { class: 'seg' }, MEASURES.map(([key, name]) => h('button', { type: 'button', 'aria-pressed': String(state.measure === key), onclick: () => tools.set({ measure: key }) }, name))), threads(match, state, toggle)),

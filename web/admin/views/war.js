@@ -43,15 +43,17 @@ function killMatrix(match, at, width, height) {
 /** Killed against lost, both on a scale of tens; above the line a realm trades well. */
 function exchange(match, at, width, height) {
   const left = 46, bottom = height - 34, top = 10, right = width - 12;
-  const low = 1.5, high = 3.85;
+  const top_ = Math.max(...['kills', 'losses'].map(name => match.of(name, match.best(name, at, 1)[0], at)));
+  if (!top_) return nothing('Nobody has killed anybody yet.');
+  const high = Math.log10(top_ * 1.4), low = Math.max(0, high - 2.4), least = 10 ** low;
   const place = value => clamp(Math.log10(Math.max(1, value)), low, high);
   const x = value => left + ((right - left) * (place(value) - low)) / (high - low);
   const y = value => bottom - ((bottom - top) * (place(value) - low)) / (high - low);
-  const shown = match.realms.filter(realm => match.of('kills', realm, at) + match.of('losses', realm, at) > 20);
+  const shown = match.realms.filter(realm => match.of('kills', realm, at) + match.of('losses', realm, at) > least);
   const named = new Set([match.you, ...match.best('kills', at, 7), ...match.best('losses', at, 4), ...match.best('value', at, 5)]);
   return s('svg', { width, height, class: 'chart' },
     s('path', { d: `M${left} ${bottom}L${right} ${top}L${left} ${top}Z`, class: 'favour' }),
-    [100, 1000, 5000].map(value => [
+    [1, 10, 100, 1e3, 1e4, 1e5].flatMap(ten => [ten, 3 * ten]).filter(value => value > least * 1.2 && value < 10 ** high).map(value => [
       s('line', { x1: x(value), x2: x(value), y1: top, y2: bottom, class: 'grid' }), s('line', { x1: left, x2: right, y1: y(value), y2: y(value), class: 'grid' }),
       s('text', { x: x(value), y: bottom + 15, 'text-anchor': 'middle', class: 'tick' }, short(value)), s('text', { x: left - 6, y: y(value) + 4, 'text-anchor': 'end', class: 'tick' }, short(value)),
     ]),

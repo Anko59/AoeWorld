@@ -1,7 +1,7 @@
 // The card of one realm: how it stands against the best, its army, its stores,
 // its wars and its pacts. Beside the map it also tells what was clicked.
 import { arms } from '../arms.js';
-import { clock, h, s, short, whole } from '../dom.js';
+import { clock, h, plural, s, short, whole } from '../dom.js';
 import { pactsAt } from '../story.js';
 
 export const GOODS = [['food', 'Food', '#b04a38'], ['wood', 'Wood', '#7d5a33'], ['gold', 'Gold', '#d3a01f'], ['stone', 'Stone', '#7f8890']];
@@ -22,7 +22,7 @@ function seal(match, realm, at) {
 }
 
 const spaced = name => name.replace(/([a-z])([A-Z])/g, '$1 $2');
-const standing = realm => [realm.civ, realm.alive ? `${realm.age} Age` : 'fallen', `${realm.tcs.length} towns`, realm.castles && `${realm.castles} castles`].filter(Boolean).join(', ');
+const standing = realm => [realm.civ, realm.alive ? `${realm.age} Age` : 'fallen', plural(realm.tcs.length, 'town'), realm.castles && plural(realm.castles, 'castle')].filter(Boolean).join(', ');
 /** People and computer players side by side: who, or which AI, plays this realm. */
 const player = realm => (realm.plays ? `played by ${realm.plays}` : realm.you ? 'played by you' : 'a computer player');
 
@@ -36,7 +36,7 @@ export function realmCard(match, realm, at, { close, units = 5 }) {
     h('div', { class: 'goods' }, GOODS.map(([key, name, colour]) => h('span', { title: name }, h('i', { style: `background:${colour}` }), short(realm.stock[key])))));
 }
 
-const THINGS = { army: ({ size }) => `Army of ${whole(size)} men`, town: () => 'A town', fight: ({ size }) => `A fight of ${whole(size)} men`, land: () => 'Its land', unit: ({ name }) => spaced(name ?? 'Unit') };
+const THINGS = { army: ({ size }) => `Army of ${plural(size, 'man', 'men')}`, town: () => 'A town', fight: ({ size }) => `A fight of ${plural(size, 'man', 'men')}`, land: () => 'Its land', unit: ({ name }) => spaced(name ?? 'Unit') };
 
 /** The card with its wars and pacts; `picked`: { id, kind, x, y, size, name, place }. */
 export function pickedCard(match, picked, at, { close, go, compare }) {
