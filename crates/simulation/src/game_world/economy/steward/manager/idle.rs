@@ -303,6 +303,10 @@ impl GameWorld {
         changed: &mut Vec<EntityId>,
     ) -> Vec<EntityId> {
         let mut unemployed = Vec::new();
+        if let Some(h) = self.economy.steward_homes.get_mut(&id) {
+            h.lab.at = self.tick.0;
+        }
+        let mut misses = std::collections::BTreeMap::new();
         let now = self.tick.0;
         let period = self.config.ticks(STEWARD_RULES.period_ticks);
         let full_visit = self.config.ticks(STEWARD_RULES.full_visit_ticks);
@@ -321,8 +325,6 @@ impl GameWorld {
             .chain(&s.units[..split])
             .map(|u| u.id)
             .collect();
-        // Office mode: after one full search, the domain's known offers
-        // (`bulk.rs`).
         let bulk = self.steward_domain_unwatched(s);
         let mut searched = false;
         let mut refreshed = false;
@@ -356,9 +358,6 @@ impl GameWorld {
             .map_or(now + seconds * u64::from(self.config.tick_hz), |(at, _)| at);
         let mut empty = BTreeSet::new();
         for worker in ids {
-            // Retry even if the recorded offer is unchanged: a route or
-            // work spot can clear without a change to the domain's offers.
-            // A changed offer is tried at most once per full visit: in a
             // large economy it changes on nearly every turn (#978).
             if self.economy.steward_homes[&id]
                 .unemployed
@@ -408,6 +407,7 @@ impl GameWorld {
                         (is_new, tile.x.div_euclid(width), tile.y.div_euclid(width))
                     }
                 });
+            s.trial = Default::default();
             let quick = if bulk && searched {
                 self.steward_bulk_job(worker, s, budget, work, &mut refreshed, &mut offers)
             } else {
@@ -416,6 +416,10 @@ impl GameWorld {
             };
             let job = match quick {
                 Some(None) if block.is_some_and(|k| empty.contains(&k)) => {
+                    if let Some(key) = block {
+                        s.trial = misses[&key];
+                    }
+                    s.trial.shared = true;
                     if clearing {
                         self.route_metrics.labour_neighbours += 1;
                     }
@@ -429,6 +433,7 @@ impl GameWorld {
                 Some(None) => {
                     offers = super::bulk::Offers::default();
                     s.plot_out_of_reach = false;
+                    s.trial.full = true;
                     let result = self.steward_job(worker, s, budget, work);
                     self.route_metrics.job_searches += 1;
                     self.route_metrics.job_misses += u64::from(result.is_none());
@@ -436,6 +441,7 @@ impl GameWorld {
                         && !s.plot_out_of_reach
                         && let Some(key) = block
                     {
+                        misses.insert(key, s.trial);
                         empty.insert(key);
                     }
                     result
@@ -444,6 +450,7 @@ impl GameWorld {
             };
             drop(span);
             s.avoid = None;
+            self.lab_decision(worker, s, job.is_some());
             if let Some(kind) = job {
                 s.forget_jobs();
                 empty.clear();

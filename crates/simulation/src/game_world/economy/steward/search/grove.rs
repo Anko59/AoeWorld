@@ -74,6 +74,7 @@ impl GameWorld {
         let Some(&first) = free.or(crew.first()) else {
             return false;
         };
+        self.lab_crew(s, &crew);
         self.route_metrics.wood_surveys += 1;
         let mut trees = std::mem::take(&mut s.home.resources.local_trees);
         trees.retain(|n| {
@@ -139,6 +140,7 @@ impl GameWorld {
                     .isqrt();
             bids.push((ring, node));
         }
+        self.lab_bids(s, bids.len());
         let mut taken = std::collections::BTreeSet::new();
         let mut ranked = Vec::with_capacity(bids.len());
         for worker in crew {
@@ -166,6 +168,7 @@ impl GameWorld {
             // Try this worker's bids in order; the accepted tree stays for the
             // next worker, the refused ones do not. One he cannot walk to
             // stays: that says where he stands, not what the tree is worth.
+            self.lab_outcome(s, worker, "distance limit");
             let mut spent = Vec::new();
             for &(_, _, index) in ranked
                 .iter()
@@ -173,10 +176,12 @@ impl GameWorld {
             {
                 let (_, node) = bids[index];
                 if !budget.inspect(work, 1) || !self.known_work_slot(node.id, node.kind, worker) {
+                    self.lab_outcome(s, worker, "slots or budget");
                     spent.push(index);
                     continue;
                 }
                 if self.walking_resource_refused_noted(worker, node.tile, &mut s.no_way) {
+                    self.lab_outcome(s, worker, "unreachable");
                     self.route_metrics.unsent_gathers += 1;
                     continue;
                 }
@@ -186,10 +191,12 @@ impl GameWorld {
                 budget.order(work, Errand::Gather, accepted);
                 self.steward_resource_result(worker, kind, node.id, accepted, s);
                 if !accepted {
+                    self.lab_outcome(s, worker, "refused");
                     self.route_metrics.tree_refusals += 1;
                     spent.push(index);
                     continue;
                 }
+                self.lab_outcome(s, worker, "hired then idle");
                 self.count_woodlot(worker);
                 self.route_metrics.tree_hires += 1;
                 self.economy.stewards.relocated.remove(&worker);

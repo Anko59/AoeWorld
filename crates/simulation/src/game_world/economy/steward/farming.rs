@@ -215,9 +215,11 @@ impl GameWorld {
     ) -> bool {
         let _span = self.steward_span("steward_j_food");
         if !s.complete {
+            s.trial.farm = "census";
             return false;
         }
         if self.saving_for_market(s, BuildingKind::Farm) {
+            s.trial.farm = "market";
             return false;
         }
         // A temporary avoidance is not a reason to buy a replacement plot.
@@ -248,6 +250,7 @@ impl GameWorld {
             return false;
         };
         if !s.buildings.iter().any(|b| b.kind == BuildingKind::Mill) {
+            s.trial.farm = "no mill";
             return self.steward_build_near(
                 worker,
                 BuildingKind::Mill,
@@ -264,6 +267,7 @@ impl GameWorld {
         // changing the list of offers. Give one worker another attempt.
         if s.offer.is_some_and(|o| s.home.farms_full == Some(o)) {
             if s.home.gaps_after == 0 || self.tick.0 < s.home.gaps_after {
+                s.trial.farm = "closed plots";
                 return false;
             }
             s.home.gaps_after = 0;
@@ -287,6 +291,7 @@ impl GameWorld {
             .map(|b| (b.id, b.footprint))
             .collect();
         if anchors.is_empty() {
+            s.trial.farm = "no anchor";
             return false;
         }
         // Search farm cells first. Expansion sites are eligible only once
@@ -306,6 +311,7 @@ impl GameWorld {
         let can_farm = orders(BuildingKind::Farm);
         let can_mill = !pending_mill && orders(BuildingKind::Mill);
         if !can_farm && !can_mill {
+            s.trial.farm = "cannot pay or build";
             return false;
         }
         // Fresh searches begin at the nearest drop-off. Saved indices always
@@ -328,6 +334,11 @@ impl GameWorld {
         // A whole failed round returns to the starting cursor, so it is
         // published once, on the way out. What only wood keeps from being
         // built does not close the search.
+        s.trial.farm = if can_farm {
+            "no legal plot"
+        } else {
+            "mill only"
+        };
         let mut closed = can_farm;
         let mut next = start;
         let mut placed = false;

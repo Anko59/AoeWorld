@@ -36,6 +36,7 @@ pub(super) struct Snapshot {
     /// The stalled node/kind the worker now being tasked must not choose again.
     pub avoid: Option<super::watchdog::Stall>,
     /// A dry-Food retask wants a Farm, not another wild forager.
+    pub trial: super::manager::lab::Trial,
     pub farm_first: bool,
     /// This worker could not walk to an otherwise legal field or mill.
     pub plot_out_of_reach: bool,

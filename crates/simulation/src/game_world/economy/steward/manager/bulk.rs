@@ -128,6 +128,7 @@ impl GameWorld {
             if s.avoid.is_some_and(|a| a.avoid_kind == Some(kind)) {
                 continue;
             }
+            s.trial.bulk |= 1 << (kind as u8);
             let row = rows.rows[kind as usize].get_or_insert_with(|| self.offers_for(kind, s));
             if !row.depot {
                 continue;
@@ -172,6 +173,7 @@ impl GameWorld {
                     *refreshed = true;
                     return Some(None);
                 }
+                s.trial.offered |= 1 << (kind as u8);
                 let accepted = self.issue_gather(s.player, worker, node.id).is_ok();
                 budget.order(work, Errand::Gather, accepted);
                 self.steward_resource_result(worker, kind, node.id, accepted, s);

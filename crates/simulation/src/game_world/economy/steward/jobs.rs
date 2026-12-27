@@ -158,6 +158,7 @@ impl GameWorld {
             if s.avoid.is_some_and(|a| a.avoid_kind == Some(kind)) {
                 continue;
             }
+            s.trial.tried |= 1 << (kind as u8);
             if self.steward_job_kind(worker, kind, s, budget, work) {
                 return Some(kind);
             }
@@ -193,6 +194,7 @@ impl GameWorld {
             return true;
         }
         if let Some(node) = self.steward_resource(worker, kind, s, budget, work) {
+            s.trial.found |= 1 << (kind as u8);
             let close = s.buildings.iter().any(|b| {
                 b.is_complete()
                     && b.kind != BuildingKind::Dock

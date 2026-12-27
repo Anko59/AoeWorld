@@ -18,8 +18,8 @@ const CANDIDATES: usize = 8;
 pub(super) struct Search {
     after: usize,
     /// Absolute spiral index encodes both ring and position on its perimeter.
-    timber_cursor: usize,
-    timber_retry: u64,
+    pub(super) timber_cursor: usize,
+    pub(super) timber_retry: u64,
     timber_next: Option<(i64, u64)>,
     local_trees: Vec<ResourceNode>,
     /// Queue order is authoritative: offered nodes rotate to the back, and

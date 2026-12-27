@@ -293,6 +293,14 @@ async fn play(
                 if sample {
                     recorder.sample(world, counter_attacks);
                 }
+                if [0, 30, 60]
+                    .map(|s| s * u64::from(tick_hz))
+                    .contains(&(plan.ticks - n))
+                {
+                    for line in world.lab_idle() {
+                        eprintln!("DECISION {line}");
+                    }
+                }
                 hash.then(|| replay_digest(world, hash_every, plan.ticks - n))
             })
             .await;
