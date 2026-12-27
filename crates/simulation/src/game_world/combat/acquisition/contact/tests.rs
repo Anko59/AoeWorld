@@ -110,3 +110,25 @@ fn a_fighter_held_up_takes_the_enemy_he_can_walk_up_to() {
         "a comrade before him"
     );
 }
+
+/// Six tiles behind him is the place he defends: the enemy on his other side
+/// is too far from it, though a step from him.
+#[test]
+fn a_defender_held_up_takes_nobody_he_would_leave_alone_from_his_place() {
+    let turned = |away| {
+        let (mut w, actor, [distant, beside]) = held_up(200, false, false);
+        let index = w.lookup[&actor];
+        let at = w.units[index].state.position;
+        w.units[index].state.stance = aoe_core::CombatStance::Defensive;
+        let place = WorldPosition::new(at.x + away, at.y);
+        w.combat.attackers.get_mut(&actor).unwrap().origin = Some(place);
+        let attacker = w.combat.attackers[&actor];
+        let target = w
+            .turn_to_reachable_enemy(index, attacker, &mut Vec::new())
+            .target;
+        assert!([distant, beside].contains(&target));
+        target == beside
+    };
+    assert!(turned(0));
+    assert!(!turned(6 * 1024));
+}

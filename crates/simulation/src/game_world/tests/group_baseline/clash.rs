@@ -157,9 +157,10 @@ fn forty_against_forty_melee_strike_count() {
     // Dense ranks meet at tick 139. Without the melee target cap, 50 strike
     // in the first five seconds and all 80 eventually strike. One
     // shape of the fight says little: over 96 of them as many strike as when
-    // each group looked after the last (5,962 against 5,893).
+    // each group looked after the last (5,962 against 5,893). A soldier held
+    // up for long takes another enemy, which leaves 11 alive instead of 12.
     assert_eq!(hits, (Some(139), 50, 80));
-    assert_eq!(alive, (0, 12));
+    assert_eq!(alive, (0, 11));
 }
 
 fn melee_clash(columns: usize) -> ((Option<u32>, usize, usize), (usize, usize)) {
