@@ -149,6 +149,7 @@ impl WorldSnapshot {
                 .find(|&&(one, other, _)| (one, other) == (from, to))
                 .is_none_or(|&(.., stance)| stance == DiplomaticStance::Enemy)
         };
-        a != b && (calls(a, b) || calls(b, a))
+        let truce = self.peace.until(a, b, self.tick).is_some();
+        a != b && !truce && (calls(a, b) || calls(b, a))
     }
 }

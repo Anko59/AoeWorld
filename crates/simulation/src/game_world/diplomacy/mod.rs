@@ -11,12 +11,15 @@ mod handover;
 mod messages;
 mod surrender;
 mod transfer;
+mod truce;
 pub(crate) use chat::Chat;
 pub(crate) use flares::SavedFlares;
 pub use handover::{DomainHandover, HandoverError};
 pub(crate) use messages::History;
 pub(crate) use surrender::Conquests;
 pub(crate) use transfer::reset_conquered_unit;
+pub(crate) use truce::Peace;
+pub use truce::{DiplomacyEvent, DiplomacyEventKind};
 #[cfg(test)]
 mod tests;
 
@@ -29,6 +32,7 @@ pub(crate) struct Diplomacy {
     pub(crate) history: History,
     pub(crate) conquests: Conquests,
     pub(crate) chat: Chat,
+    pub(crate) peace: Peace,
     // Live minimap markers and a diagnostic counter for this run.
     flares: flares::Flares,
     stances: BTreeMap<(PlayerId, PlayerId), DiplomaticStance>,
@@ -66,6 +70,7 @@ impl Diplomacy {
         self.flares.hash(now, hash);
         self.history.hash(hash);
         self.conquests.hash(hash);
+        self.peace.hash(hash);
         if !self.last_hostile_ticks.is_empty() {
             hash.update(b"recent hostile damage\0");
             hash.update(&(self.last_hostile_ticks.len() as u64).to_le_bytes());
@@ -114,8 +119,9 @@ impl GameWorld {
     #[inline]
     pub(crate) fn is_enemy(&self, from: PlayerId, to: PlayerId) -> bool {
         from != to
-            && (self.diplomacy.stances.is_empty()
-                || self.diplomatic_stance(from, to) == DiplomaticStance::Enemy)
+            && ((self.diplomacy.stances.is_empty() && !self.diplomacy.peace.any())
+                || (self.diplomatic_stance(from, to) == DiplomaticStance::Enemy
+                    && self.truce_until(from, to).is_none()))
     }
 
     /// Direct attacks can target neutrals. Incidental friendly fire against
@@ -134,7 +140,7 @@ impl GameWorld {
         chunk: ChunkCoord,
         from: PlayerId,
     ) -> bool {
-        if self.diplomacy.stances.is_empty() {
+        if self.diplomacy.stances.is_empty() && !self.diplomacy.peace.any() {
             presence.others(chunk, from)
         } else {
             presence.players(chunk).any(|to| self.is_enemy(from, to))
@@ -160,6 +166,9 @@ impl GameWorld {
         stance: DiplomaticStance,
     ) -> Result<(), EconomyError> {
         self.validate_diplomacy_pair(from, to)?;
+        if stance == DiplomaticStance::Enemy && self.truce_until(from, to).is_some() {
+            return Err(EconomyError::DiplomacyTruce);
+        }
         self.diplomacy.offers.remove(&(to, from));
         self.diplomacy.offers.remove(&(from, to));
         let current = self.diplomatic_stance(from, to);
@@ -176,6 +185,16 @@ impl GameWorld {
             self.refresh_team_bonuses(from);
             self.refresh_team_bonuses(to);
             self.update_relic_victory();
+        }
+        if current != stance {
+            let kind = match stance {
+                DiplomaticStance::Ally => Some(DiplomacyEventKind::Alliance),
+                DiplomaticStance::Enemy => Some(DiplomacyEventKind::War),
+                DiplomaticStance::Neutral => None,
+            };
+            if let Some(kind) = kind {
+                self.record_diplomacy_event(from, to, kind);
+            }
         }
         if stance == DiplomaticStance::Enemy && current != stance {
             self.combat.quiet.rouse_player(from);
@@ -219,7 +238,8 @@ impl GameWorld {
     pub fn at_war(&self, a: PlayerId, b: PlayerId) -> bool {
         let declared =
             |from, to| self.diplomacy.stances.get(&(from, to)) == Some(&DiplomaticStance::Enemy);
-        declared(a, b) || declared(b, a) || self.recently_fought(a, b)
+        self.truce_until(a, b).is_none()
+            && (declared(a, b) || declared(b, a) || self.recently_fought(a, b))
     }
 
     pub fn declare_stance(

@@ -456,7 +456,8 @@ fn apply_with_slots(
             E::InvalidTarget
             | E::InvalidVassalSettings
             | E::InvalidDiplomaticSeat
-            | E::DiplomacyAtWar,
+            | E::DiplomacyAtWar
+            | E::DiplomacyTruce,
         ) => CommandResult::RejectedInvalidTarget,
         Err(E::InvalidTributeAmount) => CommandResult::RejectedInvalidResource,
         Err(E::InsufficientResources) => CommandResult::RejectedInsufficientResources,

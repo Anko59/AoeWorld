@@ -81,6 +81,7 @@ impl GameWorld {
         if !snapshot.diplomacy_history.valid(&players)
             || !snapshot.chat.valid(&players)
             || !snapshot.conquests.valid(&players)
+            || !snapshot.peace.valid(&players)
             || !snapshot.flares.valid(
                 &players,
                 self.config.width_tiles,
@@ -128,6 +129,7 @@ impl GameWorld {
         self.diplomacy.history = take(&mut snapshot.diplomacy_history);
         self.diplomacy.chat = take(&mut snapshot.chat);
         self.diplomacy.conquests = take(&mut snapshot.conquests);
+        self.diplomacy.peace = take(&mut snapshot.peace);
         if !self.restore_camps(take(&mut snapshot.camps)) {
             return Err(SnapshotError::Camps);
         }

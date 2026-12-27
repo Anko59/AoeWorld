@@ -2,6 +2,7 @@ mod chat;
 mod conquest;
 mod flares;
 mod handover;
+mod truce;
 mod vision;
 
 use super::*;

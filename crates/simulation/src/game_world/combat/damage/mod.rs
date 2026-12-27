@@ -199,7 +199,7 @@ impl GameWorld {
         let after = u32::from(hp) * 4 + u32::from(*quarter);
         if let Some(victim) = victim
             && before > after
-            && (power.area_hundredths.is_none() || !self.allied_seats(player, victim))
+            && (power.area_hundredths.is_none() || !self.spared(player, victim))
         {
             self.diplomacy
                 .record_hostile_damage(player, victim, self.tick.0);
@@ -242,7 +242,7 @@ impl GameWorld {
         self.wake_formation_of(target);
         if let Some(&victim_index) = self.lookup.get(&target) {
             let victim = self.units[victim_index].state;
-            let allied = self.allied_seats(attacker_player, victim.player);
+            let allied = self.spared(attacker_player, victim.player);
             if victim.hp == 0
                 || (allied && power.area_hundredths.is_none())
                 || self.embarked(target)
@@ -363,11 +363,10 @@ impl GameWorld {
             }
         } else if let Some(building) = self.building(target).filter(|b| {
             !b.is_unstarted()
-                && (power.area_hundredths.is_some()
-                    || !self.allied_seats(attacker_player, b.player))
+                && (power.area_hundredths.is_some() || !self.spared(attacker_player, b.player))
         }) {
-            let allied = power.area_hundredths.is_some()
-                && self.allied_seats(attacker_player, building.player);
+            let allied =
+                power.area_hundredths.is_some() && self.spared(attacker_player, building.player);
             let raw = self.building_raw(attacker_player, target, &power);
             let first_damage = building.hp == building.max_hp;
             let hp = self.apply_combat_damage(

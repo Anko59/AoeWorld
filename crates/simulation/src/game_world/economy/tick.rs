@@ -114,6 +114,7 @@ impl GameWorld {
             return self.collect_changed(changed);
         }
         self.advance_garrisons(&mut changed);
+        self.advance_truces();
         self.advance_combat(&mut changed);
         self.advance_surrender(&mut changed);
         probe(TickPhase::Combat);

@@ -245,6 +245,9 @@ pub enum EconomyError {
     InvalidDiplomaticSeat,
     #[error("end the war before offering an alliance")]
     DiplomacyAtWar,
+    /// A truce runs: it cannot be broken.
+    #[error("a truce runs between these realms")]
+    DiplomacyTruce,
     #[error("the tribute amount is outside its allowed range")]
     InvalidTributeAmount,
     #[error("this Town Center already has a Steward or one in training")]
