@@ -84,6 +84,19 @@ fn compile_cache_is_wired_once_into_shared_mounts_and_environment() {
 }
 
 #[test]
+fn compile_cache_requires_the_frame_limit_on_the_running_service() {
+    check_frame_limit("OTHER=1\nSCCACHE_MAX_FRAME_LENGTH=67108864\n").unwrap();
+    for config in [
+        "",
+        "OTHER=SCCACHE_MAX_FRAME_LENGTH=67108864",
+        "SCCACHE_MAX_FRAME_LENGTH=8388608",
+    ] {
+        let error = check_frame_limit(config).unwrap_err();
+        assert!(error.to_string().contains("make compile-cache-stop"));
+    }
+}
+
+#[test]
 fn compile_cache_service_has_one_storage_owner_and_no_source_mount() {
     let args = service_arguments("/home/user/cache, with spaces", "1000:1000");
     assert!(
@@ -91,6 +104,10 @@ fn compile_cache_service_has_one_storage_owner_and_no_source_mount() {
             .any(|arg| arg == "SCCACHE_CACHE_SIZE=5368709120")
     );
     assert!(args.iter().any(|arg| arg == "SCCACHE_NO_DAEMON=1"));
+    assert!(
+        args.windows(2)
+            .any(|pair| pair == ["-e", "SCCACHE_MAX_FRAME_LENGTH=67108864"])
+    );
     assert!(args.iter().any(|arg| arg == "SCCACHE_START_SERVER=1"));
     assert!(args.iter().any(|arg| arg == "--cpus=1"));
     assert!(args.iter().any(|arg| arg == "--memory=512m"));

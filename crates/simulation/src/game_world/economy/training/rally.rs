@@ -123,7 +123,7 @@ impl GameWorld {
                         if b.kind == super::super::BuildingKind::Farm
                             && unit.kind == UnitKind::Villager =>
                     {
-                        self.issue_farm(unit.player, id, target).is_ok()
+                        self.farm_at_rally(id, unit.player, target)
                     }
                     Some(b) if unit.kind == UnitKind::Villager => {
                         let (kind, footprint) = (b.kind, b.footprint);
@@ -263,7 +263,10 @@ impl GameWorld {
     }
 }
 
-pub(crate) fn hash_rally(hash: &mut blake3::Hasher, rally: Option<RallyPoint>) {
+pub(in crate::game_world) fn hash_rally(
+    hash: &mut crate::game_world::hash::Stream<'_>,
+    rally: Option<RallyPoint>,
+) {
     let Some(r) = rally else {
         hash.update(&[0]);
         return;
@@ -284,5 +287,6 @@ pub(crate) fn hash_rally(hash: &mut blake3::Hasher, rally: Option<RallyPoint>) {
     }
 }
 
+mod farms;
 #[cfg(test)]
 mod tests;

@@ -255,7 +255,8 @@ pub enum ClientMessage {
         lots: u32,
     },
     /// Send a Trade Cart (or Cog) to shuttle between the named own, completed
-    /// Market (or Dock) and the farthest other one; manual orders end the run.
+    /// Market (or Dock) and the farthest one of an ally, never another own one;
+    /// manual orders end the run.
     TradeOrder {
         sequence: u64,
         entity_id: EntityId,
@@ -425,6 +426,14 @@ pub enum ClientMessage {
     CancelArmyOrder {
         sequence: u64,
         order: u32,
+    },
+    /// Villagers bring their loads to one drop-off building; those whose load it does not take
+    /// walk beside it.
+    DropOffSelectionOrder {
+        sequence: u64,
+        #[serde(deserialize_with = "bounded_members")]
+        entity_ids: Vec<EntityId>,
+        building_id: EntityId,
     },
 }
 

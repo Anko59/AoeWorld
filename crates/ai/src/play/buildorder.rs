@@ -222,23 +222,6 @@ pub fn unpaid_age_up_barracks(ctx: &Context<'_>) -> bool {
         && !barracks_placed(ctx)
 }
 
-/// Food expansion must leave wood for houses and the first Barracks.
-///
-/// Start saving when the villagers are ready to advance, even if food is still
-/// accumulating. A foundation or pending order has already been paid. Free
-/// food and existing farms can keep feeding us while wood accumulates.
-pub fn farm_wood_reserve(ctx: &Context<'_>) -> u32 {
-    let advancing = ctx.feudal()
-        || ctx.villagers.len() >= ctx.config.feudal_villagers as usize
-        || researching_age(ctx, Tech::FeudalAge);
-    let barracks = if advancing && !barracks_placed(ctx) {
-        ctx.building_price(BuildingKind::Barracks)[1]
-    } else {
-        0
-    };
-    ctx.config.wood_reserve + barracks
-}
-
 pub fn imperial_prerequisite_wood(ctx: &Context<'_>) -> u32 {
     if !imperial_ready(ctx) || imperial_requirement_kinds(ctx) >= 2 {
         return 0;

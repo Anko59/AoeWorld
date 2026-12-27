@@ -171,10 +171,13 @@ impl GameWorld {
         let mut collisions = std::mem::take(&mut self.collisions);
         let mut wildlife = std::mem::take(&mut self.wildlife);
         let world = &mut *self;
+        let fork = strides.len() >= 128;
         let (slots, ()) = crate::game_world::parallel::join(
+            fork,
             || wildlife.follow(strides),
             || {
                 crate::game_world::parallel::join(
+                    fork,
                     || {
                         for s in strides {
                             let u = &s.after;
@@ -196,7 +199,7 @@ impl GameWorld {
 
     fn track_strides_elsewhere(&mut self, strides: &[Stride]) {
         let world = &*self;
-        let observers = crate::game_world::parallel::par_map_each(strides, |s| {
+        let observers = crate::game_world::parallel::scan(strides, |s| {
             (s.after.position.tile_floor() != s.from).then(|| world.unit_observer(&s.after))
         });
         for (s, observer) in strides.iter().zip(observers) {

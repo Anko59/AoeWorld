@@ -162,6 +162,30 @@ fn like_for_like_multiplies_the_change_inside_each_place() {
 }
 
 #[test]
+fn like_for_like_never_multiplies_through_another_way_of_counting() {
+    let count = |when: &str, value: f64, over: Option<f64>| {
+        let mut row = stage(when, "a", "m1", 4000.0);
+        row.insert("cost.counted.per_tick".into(), json!(value));
+        row.insert("viewer.bytes_per_tick".into(), json!(value));
+        if let Some(over) = over {
+            row.insert("cost.counted.over_ticks".into(), json!(over));
+        }
+        row
+    };
+    let mut rows = vec![
+        count("2026-12-26T01:00:00Z", 100.0, None),
+        count("2026-12-26T02:00:00Z", 110.0, None),
+        count("2026-12-27T01:00:00Z", 300.0, Some(210.0)),
+        count("2026-12-27T02:00:00Z", 270.0, Some(210.0)),
+    ];
+    game::number_stretches(&mut rows);
+    let change = |path: &str| game::change(&rows, "late", path).unwrap().change;
+    // +10%, then -10%; from 110 to 300 only the way of counting changed.
+    assert_eq!(change("cost.counted.per_tick"), Some(-1.0));
+    assert_eq!(change("viewer.bytes_per_tick"), Some(170.0));
+}
+
+#[test]
 fn a_place_starting_under_twenty_or_at_zero_gives_no_change() {
     let mut rows = vec![
         stage("2026-12-03T01:00:00Z", "a", "m1", 10.0),
@@ -210,9 +234,14 @@ fn the_build_writes_every_page_and_the_history_and_passes_its_own_guard() {
         notes: vec![],
         stills: Default::default(),
         unseen: vec![],
-        nights: vec![row(
-            json!({"id": "1|pannonia", "when": "2026-12-27T10:00:00Z", "place": "pannonia", "list": "l", "sha": "a", "units": 179_432, "per_tick": 728_000_000}),
-        )],
+        nights: vec![
+            row(
+                json!({"id": "0|england", "when": "2026-12-26T10:00:00Z", "place": "england", "list": "k", "sha": "a", "units": 66_000, "per_tick": 300_000_000}),
+            ),
+            row(
+                json!({"id": "1|pannonia", "when": "2026-12-27T10:00:00Z", "place": "pannonia", "list": "l", "sha": "a", "units": 179_432, "per_tick": 728_000_000, "over": 210}),
+            ),
+        ],
         night: None,
     };
     super::write(&site, &data, &out).unwrap();
@@ -228,6 +257,13 @@ fn the_build_writes_every_page_and_the_history_and_passes_its_own_guard() {
     let index = fs::read_to_string(out.join("index.html")).unwrap();
     assert!(index.contains("<b>4,000</b> units at its end"), "{index}");
     assert!(index.contains("pannonia, 179k units"), "{index}");
+    // A line of instructions breaks where the way of counting changes, any other goes on.
+    let block = index.split(r#"id="points">"#).nth(1).unwrap();
+    let block: Value = serde_json::from_str(block.split("</script>").next().unwrap()).unwrap();
+    assert_eq!(block["graphs"]["speed"]["c"], json!(true));
+    assert_eq!(block["graphs"]["size"]["c"], json!(false));
+    // Counted another way than the newest night.
+    assert!(!index.contains("england, 66"), "{index}");
     assert!(out.join("data/stage_rows.jsonl").is_file());
     // An earlier output is replaced; anything else is never deleted.
     super::write(&site, &data, &out).unwrap();
@@ -275,18 +311,21 @@ fn a_return_to_an_earlier_place_counts_as_a_move() {
 }
 
 #[test]
-fn a_visit_ends_with_another_map_or_another_size() {
+fn a_visit_ends_with_another_map_another_size_or_another_way_of_counting() {
     let games = [
-        (Some(0), Some(148_000.0)),
-        (Some(0), None),
-        (Some(0), Some(150_000.0)),
-        (Some(0), Some(37_000.0)),
-        (Some(1), Some(37_000.0)),
-        (Some(0), Some(37_000.0)),
-        (None, None),
+        (Some(0), Some(148_000.0), Some(0)),
+        (Some(0), None, None),
+        (Some(0), Some(150_000.0), Some(0)),
+        (Some(0), Some(37_000.0), Some(0)),
+        (Some(1), Some(37_000.0), Some(0)),
+        (Some(0), Some(37_000.0), Some(0)),
+        (Some(0), Some(37_000.0), Some(210)),
+        (Some(0), Some(37_000.0), None),
+        (Some(0), Some(37_000.0), Some(210)),
+        (None, None, None),
     ];
     let visits = game::visits(games.into_iter());
-    assert_eq!(visits, [0, 0, 0, 1, 2, 3, 4]);
+    assert_eq!(visits, [0, 0, 0, 1, 2, 3, 4, 4, 4, 5]);
 }
 
 #[test]

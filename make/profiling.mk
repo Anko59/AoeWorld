@@ -1,6 +1,6 @@
 # Match telemetry stays outside Git. Mount just the chosen input as read-only: one match's
 # telemetry.jsonl, or a directory of matches (default: every game the owner's build recorded here).
-.PHONY: match-telemetry ai-games ai-games-admitted ai-runtime-bench ai-runtime-bench-admitted test-ai-games-world test-ai-games-saves
+.PHONY: match-telemetry ai-games ai-games-admitted test-ai-games-world test-ai-games-saves
 MATCH_TELEMETRY ?= local-assets/map-packages/matches
 MATCH_TELEMETRY_INPUT = $(shell realpath -e -- $(call MOUNT_QUOTE,$(MATCH_TELEMETRY)))
 match-telemetry:
@@ -20,7 +20,7 @@ perf-groups-instructions-admitted: job-bootstrap
 perf-groups-instructions-steps:
 	@$(MAKE) --no-print-directory analysis-tools
 	@mkdir -p reports/perf
-	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(CALLGRIND_ENV) -e CARGO_PROFILE_BENCH_DEBUG=1 $(ROOT_MOUNTS) -w $(ROOT) $(ANALYSIS_IMAGE) $(RESOURCE_OBSERVER) cargo bench --locked -p aoe-simulation --bench group_instructions -- --output-format=json --save-summary=json > reports/perf/group-instructions.ndjson
+	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(CALLGRIND_ENV) -e CARGO_PROFILE_BENCH_DEBUG=1 $(ROOT_MOUNTS) -w $(ROOT) $(ANALYSIS_IMAGE) $(RESOURCE_OBSERVER) cargo bench --locked -p aoe-simulation --features callgrind --bench group_instructions -- --output-format=json --save-summary=json > reports/perf/group-instructions.ndjson
 	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- perf-stage-counters
 
 GROUP_CALLGRIND ?= target/gungraun/aoe-simulation/group_instructions/simulation/movement/callgrind.movement.out
@@ -147,14 +147,6 @@ ai-games: resource-bootstrap
 
 ai-games-admitted: job-bootstrap
 	@$(DOCKER_RUN) cargo run --release --locked -p aoe-harness -- ai-games $(AI_GAMES_ARGS)
-
-# Native Rust against WASM for AI candidates (#2384): reports/perf/ai-runtime-bench.json.
-ai-runtime-bench: resource-bootstrap
-	@$(RESOURCE_LONG) ai-runtime-bench -- $(MAKE) --no-print-directory ai-runtime-bench-admitted
-
-ai-runtime-bench-admitted: job-bootstrap
-	@mkdir -p reports/perf
-	@$(DOCKER_RUN) cargo run --release --locked -p aoe-ai-runtime-bench -- --out reports/perf/ai-runtime-bench.json $(RUNTIME_BENCH_ARGS)
 
 # The game score of this branch against its merge base, by hand (CI runs `game-score-ci`): the debug harness
 # decides, then release-builds this checkout (and, on a cache miss, the merge base in the shared home) and
@@ -287,4 +279,13 @@ balance-match-steps:
 .PHONY: waste-bench
 waste-bench: resource-bootstrap
 	@$(RESOURCE_LONG) waste-bench -- $(MAKE) --no-print-directory analysis-tools
-	@$(RESOURCE_LONG) waste-bench -- $(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(CALLGRIND_ENV) -e CARGO_PROFILE_BENCH_DEBUG=1 $(ROOT_MOUNTS) -w $(ROOT) $(ANALYSIS_IMAGE) $(RESOURCE_OBSERVER) cargo bench --locked -p aoe-simulation --jobs 1 --bench waste -- --output-format=json --save-summary=json
+	@$(RESOURCE_LONG) waste-bench -- $(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(CALLGRIND_ENV) -e CARGO_PROFILE_BENCH_DEBUG=1 $(ROOT_MOUNTS) -w $(ROOT) $(ANALYSIS_IMAGE) $(RESOURCE_OBSERVER) cargo bench --locked -p aoe-simulation --features callgrind --jobs 1 --bench waste -- --output-format=json --save-summary=json
+
+# Build each revision first. The comparison itself runs just the two binaries.
+.PHONY: thread-stage-build thread-stage
+thread-stage-build: resource-bootstrap
+	@$(DOCKER_RUN) cargo build --release --locked --jobs 1 -p aoe-server --example thread_stage
+
+THREAD_STAGE_TICKS ?= 160
+thread-stage: resource-bootstrap
+	@$(subst --init,--init --cap-add PERFMON,$(DOCKER_RUN)) timeout 890 target/release/examples/thread_stage $(call MOUNT_QUOTE,$(THREAD_STAGE_TICKS))

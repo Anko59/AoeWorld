@@ -497,4 +497,4 @@ writes a JSON report with per-bot drop and rejoin counters (the scale harness us
 
 ## Scale: one human and 99 AIs
 
-See [session scaling](scale/sdk-sessions.md) (sockets, 99 seats) and [AI runtime](ai-runtime.md) (candidates run as WASM).
+See [session scaling](scale/sdk-sessions.md) (sockets, 99 seats) and [AI runtime](ai-runtime.md) (where AIs run: in the server, over the socket, or in the tournament's sandbox).

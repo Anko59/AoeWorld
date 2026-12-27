@@ -185,6 +185,13 @@ impl AppState {
         self.tick_deadline_misses.load(Ordering::Relaxed)
     }
 
+    /// What the running game keeps in memory, as `/health` reports it, but without the
+    /// diagnostic world that a health request creates.
+    pub async fn gameplay_memory(&self) -> impl Serialize + use<> {
+        let gameplay = self.gameplay.read().await.clone();
+        gameplay.memory_usage().await
+    }
+
     /// Static responses gzip-encoded so far: one per cache miss, never per request.
     pub fn static_compressions(&self) -> u64 {
         self.static_files.compressions()
@@ -253,12 +260,14 @@ async fn websocket(State(state): State<AppState>, upgrade: WebSocketUpgrade) -> 
 
 async fn gameplay_websocket(
     State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
     upgrade: WebSocketUpgrade,
 ) -> impl IntoResponse {
     let gameplay = state.gameplay.read().await.clone();
+    let admin = gameplay_match::admin::access::presents_secret(&state, &headers);
     upgrade
         .max_message_size(aoe_protocol::GAMEPLAY_MAX_MESSAGE)
-        .on_upgrade(move |socket| gameplay_transport::handle_socket(gameplay, socket))
+        .on_upgrade(move |socket| gameplay_transport::handle_socket(gameplay, socket, admin))
 }
 
 /// Ignored web copies of the generated paintings, relative to the server's root.

@@ -249,12 +249,15 @@ pub struct ResourceCatalog {
 
 impl ResourceCatalog {
     /// Chunks not yet requested, marked as requested (at most `limit`).
-    pub(crate) fn take_wanted(&mut self, wanted: &[(i32, i32)], limit: usize) -> Vec<(i32, i32)> {
+    pub(crate) fn take_wanted(
+        &mut self,
+        wanted: impl IntoIterator<Item = ChunkKey>,
+        limit: usize,
+    ) -> Vec<ChunkKey> {
         let fresh: Vec<_> = wanted
-            .iter()
+            .into_iter()
             .filter(|chunk| !self.chunks.contains_key(chunk) && !self.requested.contains(chunk))
             .take(limit)
-            .copied()
             .collect();
         self.requested.extend(fresh.iter().copied());
         fresh

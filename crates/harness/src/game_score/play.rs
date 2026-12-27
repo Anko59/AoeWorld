@@ -101,10 +101,11 @@ impl Game {
             let (game, applied) = HeadlessMatch::from_stage(&headless, &stored.list).await?;
             // A unit sheltered in a building, or on ground that closed, finds no room.
             eprintln!(
-                "game score: laid the {stage} stage of {} (tick {}, commit {}): {} buildings and {} units placed ({} moved to the nearest free tile), {} and {} skipped",
+                "game score: laid the {stage} stage of {} (tick {}, commit {}): {} used trees and mines, {} buildings and {} units placed ({} moved to the nearest free tile), {} and {} skipped",
                 stored.place,
                 stored.tick,
                 &stored.commit[..12.min(stored.commit.len())],
+                applied.resources_placed,
                 applied.buildings_placed,
                 applied.units_placed,
                 applied.units_moved,
@@ -113,9 +114,12 @@ impl Game {
             );
             return Ok(Self::Match(Box::new(game)));
         }
-        Ok(Self::Match(Box::new(
-            HeadlessMatch::start(&headless).await?,
-        )))
+        let game = HeadlessMatch::start(&headless).await?;
+        if let Start::Scouts { per_seat, .. } = scenario.start {
+            let scouts = game.gameplay().send_scouts(per_seat).await;
+            eprintln!("game score: sent {scouts} scouts to explore");
+        }
+        Ok(Self::Match(Box::new(game)))
     }
 
     /// Turns the plan's probe row on (`Unwatched`).
@@ -231,13 +235,17 @@ async fn play(
         start_tick = world.tick().0;
         recorder.start(world);
         digests.push(replay_digest(world, hash_every, plan.ticks));
+        print_overlaps(world, 0);
     })
     .await;
     let mut tick_time = Duration::ZERO;
     // Every window of the scenario: a counted play stops after its last slice.
     // From a snapshot, the one slice follows the re-settle that ends it.
     let from_ticks: Vec<u64> = if plan.snapshot_in.is_some() {
-        vec![plan.ticks.saturating_sub(plan.count_slice)]
+        vec![
+            plan.ticks
+                .saturating_sub(super::counted::span(plan.count_slice)),
+        ]
     } else {
         scenario
             .spans_for(u64::MAX)
@@ -295,7 +303,15 @@ async fn play(
         if let (Game::Match(game), Some(&(from, _))) =
             (&game, stretches.iter().find(|(_, to)| *to == n))
         {
-            print_phases(&game.take_phase_totals(), from, n);
+            print_phases(
+                &game.take_phase_totals(),
+                &game.take_longest_parts(),
+                from,
+                n,
+            );
+            game.gameplay()
+                .inspect_scale_world(|world| print_overlaps(world, n))
+                .await;
         }
         if n % 500 == 0 {
             eprintln!(
@@ -389,20 +405,36 @@ fn stretches(windows_from: &[u64], ticks: u64) -> Vec<(u64, u64)> {
     cuts.windows(2).map(|cut| (cut[0], cut[1])).collect()
 }
 
+/// Microseconds by phase.
+type Micros = std::collections::BTreeMap<&'static str, u64>;
+
 /// Where the ticks after `from` up to `to` went, by server phase, milliseconds per tick (largest
 /// first): phases nest, so they overlap and do not add up to the tick; one that several workers
-/// run at once sums their time; `ai_seats` is the seats' decisions before the tick.
-fn print_phases(totals: &std::collections::BTreeMap<&'static str, u64>, from: u64, to: u64) {
+/// run at once sums their time; a part also names its longest turn; `ai_seats` is the seats' decisions before the tick.
+pub(super) fn print_phases(totals: &Micros, longest: &Micros, from: u64, to: u64) {
     let ticks = to - from;
     eprintln!("phases of ticks {} to {to}:", from + 1);
     let mut phases: Vec<_> = totals.iter().filter(|(_, micros)| **micros > 0).collect();
     phases.sort_by_key(|(name, micros)| (std::cmp::Reverse(**micros), **name));
     for (name, micros) in phases {
+        let worst = longest.get(name).map_or(String::new(), |&micros| {
+            format!(", {:.2} ms the longest turn", micros as f64 / 1e3)
+        });
         eprintln!(
-            "phase {name:<24} {:>10.2} ms per tick",
+            "phase {name:<24} {:>10.2} ms per tick{worst}",
             *micros as f64 / 1e3 / ticks.max(1) as f64
         );
     }
+}
+
+/// How many units stand inside another one at `tick`, counted as in the phase lines beside it: a
+/// world laid from a list starts its own count at zero. A stage list keeps no orders: who marched
+/// in close order when it was taken stands idle in the same spot once it is laid.
+pub(super) fn print_overlaps(world: &GameWorld, tick: u64) {
+    let [(standing, all_standing), (marching, all_marching)] = world.overlapped_units();
+    eprintln!(
+        "overlapped at tick {tick}: {standing} of {all_standing} standing units, {marching} of {all_marching} marching units"
+    );
 }
 
 #[cfg(test)]

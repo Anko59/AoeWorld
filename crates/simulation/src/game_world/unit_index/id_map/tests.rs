@@ -164,3 +164,23 @@ fn a_large_record_starts_alone_and_an_abandoned_page_releases_its_buffer() {
     assert!(ids.is_empty());
     assert_eq!(ids.storage_bytes(), empty);
 }
+
+#[test]
+#[cfg(not(target_arch = "wasm32"))]
+fn a_sparse_filter_counts_only_the_entries_that_can_be_shared() {
+    let mut ids = IdMap::new();
+    for block in 0..32 {
+        ids.insert(EntityId(block * 4096), 0);
+    }
+    ids.clear();
+    for n in 0..1500 {
+        ids.insert(EntityId(n * 7), n);
+        ids.insert(EntityId(HIGH + n), n);
+    }
+    let here = std::thread::current().id();
+    let seen = ids.par_filter_map(|id, _| {
+        assert_eq!(std::thread::current().id(), here);
+        Some(id)
+    });
+    assert!(seen.into_iter().eq(ids.iter().map(|(&id, _)| id)));
+}

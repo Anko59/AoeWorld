@@ -69,6 +69,7 @@ pub(crate) fn cost(site: &Site, sheet: &mut Sheet) -> String {
                 .position(|p| *p == display(text(r, "place"))),
             sha: text(r, "sha").to_owned(),
             units: number(r, "units"),
+            way: Some(number(r, "over").map_or(0, |ticks| ticks as u64)),
             note: String::new(),
         });
         let runs: Vec<Run> = runs.collect();
@@ -85,6 +86,7 @@ pub(crate) fn cost(site: &Site, sheet: &mut Sheet) -> String {
                 runs: stage,
                 lines: vec![("all parts".into(), values)],
                 per_unit: true,
+                counted: true,
                 ..Graph::default()
             }),
             table(
@@ -105,7 +107,7 @@ pub(crate) fn cost(site: &Site, sheet: &mut Sheet) -> String {
         html = r#"<p class="empty">No daily count yet.</p>"#.into();
     }
     format!(
-        r#"<p class="note">Once a day CI counts instructions on all three stages, on every thread, over the first 20 ticks of the measured window, and splits them by part of the tick. Millions of instructions per tick; the share is of the latest day. A day on another place is a different game.</p>{}{html}"#,
+        r#"<p class="note">Once a day CI counts instructions on all three stages, on every thread, in 20 ticks of the measured window that lie 11 apart, and splits them by part of the tick. Millions of instructions per tick; the share is of the latest day. A day on another place is a different game. Until 26 December the 20 ticks lay side by side: days before and after do not compare.</p>{}{html}"#,
         settings(true)
     )
 }

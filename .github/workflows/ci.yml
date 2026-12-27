@@ -2,13 +2,10 @@ name: AoeWorld validation
 
 on:
   # Every base: a stacked pull request (docs/shipping.md) needs the same jobs.
-  pull_request:
-    branches: ['**']
-  push:
-    branches: [dev, main]
+  pull_request: { branches: ['**'] }
+  push: { branches: [dev, main] }
   workflow_dispatch:
-  # The one run a day that is complete whatever the pushes did (04:13 UTC, after the nightly's long jobs): with no base,
-  # `select` selects everything. It has its own concurrency group: a push neither cancels nor waits for it, and it waits for no push.
+  # The daily full run has a separate concurrency group so a push cannot cancel it.
   schedule:
     - cron: '13 4 * * *'
 
@@ -31,6 +28,7 @@ jobs:
       target_performance: ${{ steps.manifest.outputs.target_performance }}
       fuzz_smoke: ${{ steps.manifest.outputs.fuzz_smoke }}
       game_score: ${{ steps.manifest.outputs.game_score }}
+      game_stages: ${{ steps.manifest.outputs.game_stages }}
       qualification: ${{ steps.manifest.outputs.qualification }}
       exhaustive: ${{ steps.manifest.outputs.exhaustive }}
       static_parts: ${{ steps.manifest.outputs.static_parts }}
@@ -44,6 +42,7 @@ jobs:
       - id: manifest
         env:
           AOE_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          AOE_GAME_PHASES: ${{ contains(github.event.pull_request.body, 'game-score-count:') }}
         run: make ci-select
       - { uses: 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9', with: { name: ci-selection, path: reports/gates/selection.json, retention-days: 7 } }
       - uses: ./.github/actions/harness-share
@@ -156,12 +155,13 @@ jobs:
     needs: select # The stages of the nightly benchmark game against the merge base (docs/scale/benchmark-stages.md); `game-score` joins them. Reads leg perf, saves nothing; the lists and map come from the nightly cache.
     if: ${{ needs.select.outputs.game_score == 'true' }}
     runs-on: ubuntu-24.04
-    # Early and middle share one job and so one release build: together they end before late does (docs/scale/benchmark-stages.md). Every stage counts instructions (#1109 step 12c): Valgrind plays 3.7 times slower than native (late, 12-08: 35 min a side beside 22 native). 150 minutes (early 60, middle 90), 180 (late: its games run one after the other, #1408,
-    # the merge base too when `dev` has no reference); counted by phase (the daily run, or `game-score-count:` in the description, docs/scale/phases.md) adds a cold line-table build: 240 and 300.
-    timeout-minutes: ${{ ((github.event_name == 'schedule' || contains(github.event.pull_request.body, 'game-score-count:')) && (matrix.stage == 'late' && 300 || 240)) || (matrix.stage == 'late' && 180) || 150 }}
-    strategy: { fail-fast: false, matrix: { include: [{ stage: early, then: middle }, { stage: late }] } }
+    timeout-minutes: ${{ matrix.minutes }}
+    strategy: { fail-fast: false, matrix: "${{ fromJSON(needs.select.outputs.game_stages) }}" }
     permissions: { contents: read, actions: read }
-    steps: [{ uses: 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262', with: { fetch-depth: 0, persist-credentials: false } }, { uses: ./.github/actions/docker-setup }, { uses: ./.github/actions/rust-cache-restore, with: { leg: perf } }, { uses: 'actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9', with: { path: ".cache/benchmark/stages\n.cache/benchmark/map", key: benchmark-stages-, restore-keys: benchmark-stages- } }, { uses: ./.github/actions/game-stage, with: { stage: '${{ matrix.stage }}' } }, { if: "!cancelled() && matrix.then != ''", uses: ./.github/actions/game-stage, with: { stage: '${{ matrix.then }}' } }]
+    steps: [{ uses: 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262', with: { fetch-depth: 0, persist-credentials: false } }, { uses: ./.github/actions/docker-setup }, { uses: ./.github/actions/rust-cache-restore, with: { leg: perf } }, { uses: 'actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9', with: { path: ".cache/benchmark/stages\n.cache/benchmark/map", key: benchmark-stages-, restore-keys: benchmark-stages- } },
+      { timeout-minutes: "${{ matrix.first }}", uses: ./.github/actions/game-stage, with: { stage: '${{ matrix.stage }}' } },
+      { if: "!cancelled() && matrix.then != ''", timeout-minutes: "${{ matrix.second }}", uses: ./.github/actions/game-stage, with: { stage: '${{ matrix.then }}' } },
+      { if: "!cancelled() && matrix.last != ''", timeout-minutes: 180, uses: ./.github/actions/game-stage, with: { stage: '${{ matrix.last }}' } }]
   game-score:
     needs: [select, game-stage] # Joins the stages into the performance comment: checks stage faults and explanations of key regressions.
     if: ${{ !cancelled() && needs.select.outputs.game_score == 'true' }}

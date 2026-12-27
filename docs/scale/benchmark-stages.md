@@ -22,7 +22,7 @@ measured.
 ## A stage is a list, not a save
 
 A stage is a list of what is on the map: each player's age and stockpile, each
-finished building, each unit (`StageList`,
+finished building, each unit, and what was taken from each tree, bush and mine (`StageList`,
 `crates/simulation/src/game_world/snapshot/stage.rs`). A save holds the
 engine's whole state in a format whose version changes with the code. A list
 can be laid on the map again by later code: `GameWorld::apply_stage_list` on
@@ -88,6 +88,13 @@ as planned for 15:47 UTC (GitHub starts it hours later), and by hand.
 
 The lists stay in the Actions cache, never in an artifact.
 
+A leg's log gives the wall time of each phase over the last `measure` ticks before a stage, and
+how many units overlap there, standing and marching. A list keeps no orders, so all of them stand
+once it is laid: set these lines beside those of `make game-score` on the same list to tell what a
+phase costs in the game that never stopped. A leg that resumes lays its checkpoint in the same way:
+less than `settle` and `measure` ticks before a stage, it prints `not measured: restarted N ticks
+before` instead of the times, and the overlaps beside that line are those of a game just laid.
+
 ## Playing from a stage
 
 `make game-score` plays a stage by name: `--scenario stage-early`, `stage-middle` or `stage-late`,
@@ -105,9 +112,17 @@ a game minute, and the longest a unit stood still inside a neck: where armies qu
 
 ## Pull requests
 
-The `game-score` rule of `gates/ci-rules.json` runs the three stages in two `game-stage` jobs: early then middle, which
-share one release build and still end before the late stage (77 runs of 2026-12-24: 13 minutes beside 27, medians), and late. The first has
-150 minutes at most, the late stage 180 (its branch games run one after the other, about 780 s at one worker and 560 s at four, then the merge base's when `dev` has no reference; two at once do not fit the 4 GiB cap, #1408). Every stage counts instructions with Callgrind: Valgrind replays a stage at about 3.7 times its native pace, which cost 35 minutes a side on the late stage (137k units, 12-08), twice on a push to `dev`. A description line `game-score-count:` or the daily run adds the phases and the functions (a build with line tables, [phases](phases.md)). Each restores the newest `benchmark-stages-…` entry of the Actions cache (the
+On a pull request without phase profiling the `game-score` rule runs early, middle and
+late on one runner, with 60, 90 and 180 minutes respectively. They share the release
+build of the branch and, on a reference miss, of its merge base. The runner restores
+the same lists for all three and still attempts later stages if a stage fails.
+This saves one setup and up to two release builds at the cost of serial play.
+The join still requires all three outcomes.
+
+Push and dispatch runs keep two jobs (150 minutes for early and middle together,
+180 for late). A request for phase profiles or the daily run keeps two jobs with
+240 and 300 minutes because it also needs builds with line tables.
+Every stage counts instructions with Callgrind: Valgrind replays a stage at about 3.7 times its native pace, which cost 35 minutes a side on the late stage (137k units, 12-08), twice on a push to `dev`. A description line `game-score-count:` or the daily run adds the phases and the functions (a build with line tables, [phases](phases.md)). Each restores the newest `benchmark-stages-…` entry of the Actions cache (the
 lists and their place's map: a job that runs pull request code gets no token that lists the draft
 release), and runs `make game-score-ci GAME_SCORE_CI_ARGS="--stage <id> …"`: its stage against
 the merge base, keyed by the game code, the map, the scenario and the list's hash, so another
@@ -197,7 +212,7 @@ make game-score GAME_SCORE_ARGS="--scenario stage-late --map-hash <hash> \
 The first command restores the save with the ordinary loader (so it reads only saves of the
 current format), writes the list to a directory of its own per game, and prints the second
 command in full. The list keeps players,
-finished buildings and units, not the AIs' thinking, so the AIs start again from what they own,
+finished buildings, units and what was taken from trees, bushes and mines, not the AIs' thinking, so the AIs start again from what they own,
 as in every stage game. Lists stay outside Git: they lie on a map that is never public.
 
 ## The cost against recent pull requests
@@ -205,7 +220,7 @@ as in every stage game. Lists stay outside Git: they lie on a map that is never 
 The verdict judges no cost when the game is a different one, so a dearer stage could pass unsaid. The
 section therefore opens with each stage's instructions per tick against a range
 (`crates/harness/src/game_score/pr/ci/cost_range.rs`): the counts of the last 12 pull requests that played
-the stage on the same map at the same size (units alive within a factor of 1.5), and of the `dev` commits
+the stage from the same saved position (the stage list of one night, by its hash) at the same size (units alive within a factor of 1.5), and of the `dev` commits
 they were compared with. They are read from the performance comments among the repository's last 300 comments.
 
 - A count more than 2 percent outside the range stands first, with the range, the merge base's count and,
@@ -218,5 +233,81 @@ they were compared with. They are read from the performance comments among the r
   a new range, so change the label with it. A few ticks are counted and a short burst in them moves the
   number, so a stage outside is worth a look and not yet a finding.
 - With fewer than four such games the stage is "too new to compare".
+- Each stage's part names its map and saved position, and the head says when the position differs from the newest
+  earlier comment's. A comment that names none (written before #2996) counts as unknown: it enters no range.
 
 It is information: it fails nothing and needs no explanation.
+
+## Short comparison of tick workers
+
+For a local comparison (#2437, #2842), use one frozen list and the matching
+map package for both builds. A scripted person takes the first seat. The
+other seats use stepped Rust decisions. This exercises the simulation, view
+construction and the in-memory delivery queue. Live decision timers, sockets,
+encoding time and browser rendering are outside the timed interval.
+
+Keep the inputs and both binaries out of Git. In the checkout that will run
+the comparison, put the package directory at `.cache/thread-stage/map`
+and a full stage document at `.cache/thread-stage/late.json`. Both revisions
+need the same example and Make targets. Build in advance on each revision
+with `make thread-stage-build`. Copy the earlier
+`target/release/examples/thread_stage` to `.cache/thread-stage/before` in
+the later checkout. Run this once in the later checkout on an idle machine.
+
+```sh
+make thread-stage THREAD_STAGE_TICKS=160
+```
+
+The command has an 890-second limit. Each pair gets its own two processes,
+adjacent in time. The order alternates across widths of 12, 1, 4 and 2.
+Each process settles for 32 ticks, times the requested ticks, then counts
+dispatches for 32 more. It compares all eight runs against the first on
+three world hashes, the ordered AI command log, and the number, encoded
+size and digest of messages to the person each tick. The digest excludes
+the welcome, which contains a fresh token and a clock-based world ID.
+Both paths use the socket writer's encoder. The command also compares
+`wire_violations`, counts by message and rule of repairs or omissions
+before encoding. Use the same toolchain for both builds. A mismatch,
+rejected frame or skipped tick fails the command.
+
+Each `.cache/thread-stage/{before,after}-{width}.json` contains the following.
+
+- `per_tick` gives mean, median and p95 wall time, process CPU time in
+  microseconds, inherited user instructions and instructions per unit.
+  An unavailable or multiplexed counter yields `null`.
+- `timed_us` gives individual tick times. `phases_us` gives phase totals.
+  The fan-out wait includes work that overlaps between branches.
+- On Linux, `switches` reports voluntary and involuntary context switches
+  in that order, grouped by pool, across the measured ticks. For the same
+  interval, `run_ns` gives time on CPU and time runnable on a run queue,
+  in nanoseconds from each thread's `schedstat`. This includes inspection
+  between ticks. A blocked worker is off the run queue. A zero wait can
+  also mean the kernel does not track it. `available_parallelism` is the
+  operating system's estimate of the number of usable CPUs.
+- `hand_off` gives the number of blocking jobs and their item counts
+  during the census. Times in nanoseconds separate waiting to start,
+  execution and waiting to resume the async caller. The queue times of
+  `intake_lock`, `views_lock` and `delivery_lock` measure the wait for the
+  sessions at those steps. The census spans the 30-tick camera cycle.
+  `camera` includes the scripted subscription until its return.
+  Only in this untimed interval,
+  the scripted person's queue feeds the real socket writer on a Tokio
+  task with an always-ready in-memory sink. `socket_flush` counts flushes
+  and frames. `writer_wakes` counts ticks and wake requests from the writer
+  future, excluding the control signals. `writer_poll` includes the initial
+  and final polls and time spent encoding and hashing. These are queue
+  measurements. There is no network, socket backpressure or browser.
+- At width one, `serial_work` reports the simulation instruction meter's
+  totals per call site for the same 32 ticks. `largest_parts` sums each
+  call's most expensive part. The readings include the cost of the meter,
+  especially for many cheap items. Metered loops bypass normal dispatch.
+- `dispatch` groups batches by source line. `helpers` counts jobs submitted
+  to the sleeping workers, excluding the caller. Each job already owns a
+  part of the batch. A worker can take a job without sleeping first, so
+  the job count is an upper bound on wakeups. `inline` counts batches that
+  requested no helper or found all helpers occupied. Nested batches have
+  their own records.
+
+A short stage is useful for comparing scheduling costs. Use the longer
+benchmark above for the nightly game and a separate live profile to
+measure real socket and decision traffic.

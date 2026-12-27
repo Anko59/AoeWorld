@@ -33,6 +33,7 @@
     "skills/",
     "docker/",
     "crates/harness/",
+    "browser/night/",
     "Makefile"
   ],
   "game_prefixes": [

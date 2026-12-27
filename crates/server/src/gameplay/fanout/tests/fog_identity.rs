@@ -64,7 +64,7 @@ async fn seeing_everything_never_inserts_foreign_economies_into_tick_baselines()
         .subscribe(id, 1, TileRect::from_xywh(0, 0, 128, 128), true)
         .await;
     while receiver.try_recv().is_ok() {}
-    service.see_everything(id, true).await;
+    service.set_sight(id, true).await;
     let mut revealed_unit = false;
     let mut revealed_building = false;
     for _ in 0..3 {
@@ -123,7 +123,7 @@ async fn a_spectator_switch_drops_fog_built_for_the_previous_player() {
         .register_access(Access::Spectate, sender)
         .await
         .unwrap();
-    service.see_everything(id, false).await;
+    service.set_sight(id, false).await;
     service
         .subscribe(id, 1, TileRect::from_xywh(0, 0, 128, 128), true)
         .await;

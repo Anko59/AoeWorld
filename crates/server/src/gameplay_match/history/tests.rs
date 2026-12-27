@@ -1,6 +1,8 @@
 use super::*;
 use aoe_simulation::RealmStatistics;
 
+mod match_record;
+
 #[test]
 fn long_history_preserves_the_original_peak_and_rate_denominator() {
     let dir = tempfile::tempdir().unwrap();

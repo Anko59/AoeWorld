@@ -4,6 +4,10 @@
 pub(crate) mod cpu;
 pub(crate) mod lock;
 pub(crate) mod policy;
+pub(crate) fn review_label() -> Option<String> {
+    let id = std::env::var("AOE_REVIEW_RUN").ok()?;
+    (!id.is_empty()).then(|| format!("--label=aoe.reviewer={id}"))
+}
 pub(crate) fn docker_command<T: AsRef<str>>(args: &[T]) -> std::io::Result<std::process::Command> {
     let mut command = std::process::Command::new("docker");
     command.args(docker_args(args)?);
@@ -15,6 +19,7 @@ pub(crate) fn docker_args<T: AsRef<str>>(args: &[T]) -> std::io::Result<Vec<Stri
     let mut args: Vec<String> = args.iter().map(|arg| arg.as_ref().to_owned()).collect();
     if args.first().is_some_and(|arg| arg == "run") {
         policy::check()?;
+        args.splice(1..1, review_label());
         if !args.iter().any(|arg| arg.starts_with("--memory=")) {
             args.splice(1..1, policy::cap_args());
         }

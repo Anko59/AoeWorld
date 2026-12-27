@@ -142,6 +142,7 @@ impl GameWorld {
             pops: 0,
             keeps_moving: false,
             member: Some(motion),
+            sidestep: None,
         })
     }
 
@@ -190,7 +191,7 @@ impl GameWorld {
                     from
                 }
             } else {
-                self.avoid_unit_step(index, proposed)
+                self.avoid_unit_step(index, proposed, step.sidestep.as_deref(), true)
             };
             step.member = Some(
                 Motion {

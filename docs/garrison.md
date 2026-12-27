@@ -53,8 +53,10 @@ projectile flight, hit-distance checks, armour and death handling still apply.
 No extra targeting queries or per-tick fan calculations are added.
 Entry/ejection cycles preserve the building's reload timer.
 
-Right-click an eligible healthy shelter or use Garrison to enter a damaged
-one; ordinary right-click on a damaged building still repairs it. The building
+Units enter a building only after the Garrison button: click it, then the
+building. A right-click on an own drop-off building unloads instead: every
+selected villager whose load the building takes brings it there and is then
+free, the others walk beside it, or repair it when it is damaged. The building
 panel shows owner-visible occupants, their HP and ejection controls. The
 current bounded protocol carries occupant records only in their building;
 Rust and Python SDKs send the same Garrison/Ungarrison orders as the browser.
@@ -65,7 +67,10 @@ override automatic selection without resetting the reload timer. Empty Town
 Centers cannot shoot.
 
 Back to Work releases villagers and reissues their former gather, farm,
-hunt or construction order if the target still accepts it. The Town Bell
+hunt or construction order if the target still accepts it. A farmer without a
+Steward whose farm another villager works by then takes the nearest free farm
+within ten tiles, as at a [gather point](economy.md); with none they stay idle.
+This is a choice of ours, not a rule of the original game. The Town Bell
 sends nearby owned villagers within 25 tiles to the nearest eligible shelter
 with space. Ringing again cancels pending bell orders and sends sheltered
 villagers back to work. Soldiers and villagers sheltered independently keep

@@ -180,8 +180,105 @@ test("a scout that can reach nothing unexplored says so on its card", async ({
     return [
       scoutTask(card, { scoutsDone: 1 }),
       scoutTask(card, { scoutsDone: 0 }),
+      scoutTask({ ...card, task: "Moving" }, { scoutsDone: 0, scoutsWait: 1 }),
       scoutTask({ type: "units", task: "" }, { scoutsDone: 1 }),
     ];
   });
-  expect(tasks).toEqual(["No way to unexplored ground", "Idle", ""]);
+  expect(tasks).toEqual([
+    "No way to unexplored ground",
+    "Idle",
+    "Waits before it rides on",
+    "",
+  ]);
+});
+
+test("the scout button tells a scout that waits from one with nothing left", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const titles = await page.evaluate(async () => {
+    const source = "/interface/menu/commands.js";
+    const { scoutTitle } = (await import(source)) as {
+      scoutTitle: (state: Record<string, number>) => string;
+    };
+    const state = { scouts: 1, scouting: 1, scoutsDone: 0, scoutsWait: 0 };
+    return [
+      scoutTitle({ ...state, scouting: 0 }),
+      scoutTitle(state),
+      scoutTitle({ ...state, scoutsWait: 1 }),
+      scoutTitle({ ...state, scoutsDone: 1 }),
+      scoutTitle({ scouts: 5, scouting: 4, scoutsDone: 1, scoutsWait: 2 }),
+    ];
+  });
+  expect(titles).toEqual([
+    "Auto-scout",
+    "Stop auto-scout",
+    "Stop auto-scout · it waits before it rides on",
+    "Stop auto-scout · nothing left to explore that it can reach",
+    "Auto-scout · 2 of 4 waiting before riding on · nothing left to explore that 1 of 4 can reach",
+  ]);
+});
+
+test("a trader's button and card say that it needs a friend", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const words = await page.evaluate(async () => {
+    const [commands, centre, catalog, alerts] = (await Promise.all(
+      [
+        "/interface/menu/commands.js",
+        "/interface/selection/centre.js",
+        "/interface/menu/catalog.js",
+        "/interface/alerts/model.js",
+      ].map((source) => import(source)),
+    )) as [
+      {
+        describeCommands: (...args: unknown[]) => {
+          id: string;
+          reason?: string;
+        }[];
+      },
+      { chipsFor: (...args: unknown[]) => { label: string }[] },
+      { buildingKinds: string[] },
+      {
+        title: (alert: { kind: string }) => string;
+        topic: (alert: { kind: string }) => string;
+      },
+    ];
+    const cart = 35;
+    const button = commands
+      .describeCommands(
+        { building: true, owned: true, commands: [] },
+        {
+          kind: catalog.buildingKinds.indexOf("Market"),
+          progress: 1000,
+          training: [cart, 1, 0],
+          researchAvailability: [],
+          reseed: null,
+        },
+        {},
+        { units: { [cart]: { cost: [0, 100, 50, 0] } } },
+        {},
+      )
+      .find((entry) => entry.id.startsWith("train-"));
+    const card = { type: "unit", task: "Idle" };
+    const scene = { dataset: {} };
+    const actor = { owned: true, kind: "TradeCart", task: "Idle", amount: 0 };
+    const chips = (change: object) =>
+      centre
+        .chipsFor(card, scene, [{ ...actor, ...change }])
+        .map((chip) => chip.label);
+    const told = { kind: "TraderWaits" };
+    return {
+      told: [alerts.title(told), alerts.topic(told)],
+      button: button?.reason,
+      waits: chips({}),
+      trades: chips({ task: "Moving", resource: "gold", amount: 20 }),
+    };
+  });
+  expect(words.told).toEqual(["No trade partner", "towns"]);
+  expect(words.button).toBe("earns gold only with a friend's Market");
+  expect(words.waits).toContain("No trade: needs a route to a friend's Market");
+  expect(words.trades).toContain("Trade route: 20 gold per trip");
+  expect(words.trades.join()).not.toContain("friend");
 });

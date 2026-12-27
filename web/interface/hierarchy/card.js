@@ -49,7 +49,7 @@ function countBar({ n, max, what }) {
 }
 
 // The roles whose card is the whole bottom menu (card.css); the others keep the strip.
-export const MENUS = new Set(['General', 'Steward', 'Abbot']);
+export const MENUS = new Set(['General', 'Steward', 'Abbot', 'Ranger']);
 // Without its command line a Steward's card stays a strip: the Town Center keeps its queue and sliders.
 export const isMenu = manager => MENUS.has(manager?.role) && (manager.role === 'General' || Boolean(manager.chain));
 

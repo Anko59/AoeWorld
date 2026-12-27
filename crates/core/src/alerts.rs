@@ -1,4 +1,4 @@
-//! Hierarchy alerts: typed events about a manager, a town or an order, each with a place to
+//! Hierarchy alerts: typed events about a manager, a town, a trader or an order, each with a place to
 //! jump to. They are derived from simulation events, sent to the owning player only and never
 //! read back by the simulation, so they cannot change a replay.
 use crate::{EntityId, Tick, TileCoord};
@@ -34,6 +34,8 @@ pub enum AlertKind {
     OrderDone,
     /// An order could not be carried out; the text says why.
     OrderRefused,
+    /// A Trade Cart or Cog has no Market or Dock of a friend to trade with.
+    TraderWaits,
     /// A manager's own work has waited for a while; the text says for what.
     ManagerWaits,
 }
@@ -43,7 +45,9 @@ impl AlertKind {
         match self {
             Self::ManagerAttacked | Self::ManagerKilled | Self::TownLost => AlertUrgency::Urgent,
             Self::ProvinceUngoverned => AlertUrgency::Important,
-            Self::OrderDone | Self::OrderRefused | Self::ManagerWaits => AlertUrgency::Report,
+            Self::OrderDone | Self::OrderRefused | Self::TraderWaits | Self::ManagerWaits => {
+                AlertUrgency::Report
+            }
         }
     }
 }

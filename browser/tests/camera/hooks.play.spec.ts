@@ -1,7 +1,20 @@
-import { expect, type Page } from "@playwright/test";
-import { isolatedTest as test } from "../../server.js";
+import { expect, type BrowserContext, type Page } from "@playwright/test";
+import { isolatedTest } from "../../server.js";
 import { PNG } from "pngjs";
 import { gameAssets } from "../game-assets.js";
+
+// Keep both seats connected until the final raster check. Close the extra
+// context in fixture teardown, where Playwright also closes the first one.
+const test = isolatedTest.extend<{ secondContext: BrowserContext }>({
+  secondContext: async ({ browser }, use) => {
+    const context = await browser.newContext();
+    try {
+      await use(context);
+    } finally {
+      await context.close();
+    }
+  },
+});
 
 test.use({ video: { mode: "on", size: { width: 1280, height: 720 } } });
 
@@ -13,7 +26,7 @@ async function camera(page: Page, x: string, y: string, zoom: string) {
 
 test("a second page's camera fragments settle on terrain the first page opened and pan without history writes", async ({
   page,
-  browser,
+  secondContext,
   request,
 }) => {
   expect((await request.post("/maps/reset")).status()).toBe(204);
@@ -82,9 +95,8 @@ test("a second page's camera fragments settle on terrain the first page opened a
     y: Number(await minimap.getAttribute("data-camera-y")),
   };
   const beside = { x: String(town.x + 3.25), y: String(town.y - 1.75) };
-  const context = await browser.newContext();
-  try {
-    const second = await context.newPage();
+  await test.step("Join the same map from a separate seat", async () => {
+    const second = await secondContext.newPage();
     await gameAssets(second, true);
     const url = new URL(
       `/#x=${beside.x}&y=${beside.y}&zoom=2.5&renderer=canvas`,
@@ -210,9 +222,7 @@ test("a second page's camera fragments settle on terrain the first page opened a
       "href",
       /^(?:blob:|data:image)/,
     );
-  } finally {
-    await context.close();
-  }
+  });
 });
 
 test.describe("free map-edge camera", () => {

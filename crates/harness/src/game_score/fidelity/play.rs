@@ -3,6 +3,7 @@
 //! units follow the orders they had, their Generals and Stewards go on leading.
 use super::super::BoxError;
 use super::moments::Moment;
+use super::scenarios::SCENARIOS;
 use super::scene::{Figures, Scene};
 use aoe_core::{PlayerId, TileCoord, TileRect};
 use aoe_server::{HeadlessMatch, replay::ThreadInstructions};
@@ -16,8 +17,19 @@ pub(super) struct Job {
     /// Its number among the scenario's moments.
     pub moment: usize,
     pub nudge: u64,
+    /// All the time; else never, or every other minute where the scenario says so.
     pub watched: bool,
 }
+
+impl Job {
+    /// Whether the person looks in this second.
+    pub fn looks(self, second: u64) -> bool {
+        self.watched || SCENARIOS[self.scenario].glances && (second / GLANCE).is_multiple_of(2)
+    }
+}
+
+/// Seconds a person who looks now and then looks, and then looks away.
+const GLANCE: u64 = 60;
 
 /// Where everybody stands at the end: tiles from the corner of the place, and whose they are.
 pub(super) type Ends = Vec<(i32, i32, &'static str)>;
@@ -52,6 +64,17 @@ pub(super) fn bare(directory: &Path, hash: &str) -> Result<GameWorld, BoxError> 
     Ok(runtime.block_on(HeadlessMatch::bare_world(directory, hash))?)
 }
 
+/// Lays `start` on the bare `world`, which is the `map` of that hash.
+pub(super) fn lay(
+    world: &mut GameWorld,
+    map: &str,
+    start: Cow<'_, WorldSnapshot>,
+) -> Result<(), BoxError> {
+    let hash = *blake3::Hash::from_hex(map)?.as_bytes();
+    world.restore_snapshot_with_probe(start, hash, &|| false, &mut |_| {})?;
+    Ok(())
+}
+
 /// Processor time of this thread.
 fn cpu() -> Result<u64, BoxError> {
     let time = nix::time::clock_gettime(nix::time::ClockId::CLOCK_THREAD_CPUTIME_ID)?;
@@ -59,7 +82,7 @@ fn cpu() -> Result<u64, BoxError> {
 }
 
 /// What the person looks at: the whole map, single units drawn, or nothing.
-fn views(world: &GameWorld, watched: bool) -> Vec<HumanView> {
+fn views(world: &GameWorld, looks: bool) -> Vec<HumanView> {
     let config = world.config();
     let everything = TileRect::new(
         TileCoord::new(0, 0),
@@ -70,7 +93,7 @@ fn views(world: &GameWorld, watched: bool) -> Vec<HumanView> {
         region: everything,
         unit_zoom: true,
     };
-    if watched { vec![view] } else { Vec::new() }
+    if looks { vec![view] } else { Vec::new() }
 }
 
 /// The person who looks, or does not: a seat above everybody's. One that owned an army would have
@@ -86,12 +109,12 @@ fn onlooker(start: &WorldSnapshot) -> PlayerId {
 pub(super) fn play(mut world: GameWorld, moment: &Moment, job: Job) -> Result<Run, BoxError> {
     let start = moment.nudged(job.nudge);
     world.set_human_seats(&[onlooker(&start)]);
-    let views = views(&world, job.watched);
-    world.set_human_views(&views);
-    let hash = moment.content_hash()?;
-    world.restore_snapshot_with_probe(Cow::Owned(start), hash, &|| false, &mut |_| {})?;
+    let views = [false, true].map(|looks| views(&world, looks));
+    world.set_human_views(&views[usize::from(job.looks(0))]);
+    lay(&mut world, &moment.map, Cow::Owned(start))?;
     world.start_match_statistics(None);
     let mut scene = Scene::new(&world, moment);
+    scene.orders(&mut world);
     let hz = u64::from(world.config().tick_hz);
     let mut run = Run {
         scenario: job.scenario,
@@ -105,9 +128,10 @@ pub(super) fn play(mut world: GameWorld, moment: &Moment, job: Job) -> Result<Ru
     let mut counted = counter.is_some().then_some(0);
     loop {
         let units = world.units().count() as u64;
+        let views = &views[usize::from(job.looks(run.ticks / hz))];
         let from = (counter.as_mut().and_then(ThreadInstructions::read), cpu()?);
         for _ in 0..hz {
-            world.set_human_views(&views);
+            world.set_human_views(views);
             world.advance();
         }
         let to = (counter.as_mut().and_then(ThreadInstructions::read), cpu()?);
@@ -121,6 +145,7 @@ pub(super) fn play(mut world: GameWorld, moment: &Moment, job: Job) -> Result<Ru
         if scene.look(&world, run.ticks / hz) {
             break;
         }
+        scene.orders(&mut world);
     }
     run.instructions = counted;
     let counters = world.counters();

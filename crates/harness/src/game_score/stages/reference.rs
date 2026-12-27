@@ -234,7 +234,9 @@ pub(crate) fn run(options: Options) -> Result<(), BoxError> {
         let window = measured_window(&report)?;
         let counted = &window["cost"]["counted"];
         let planning = &window["service"]["planning"];
-        as_played = as_played.or(counted["per_tick"].as_u64());
+        as_played = as_played.or(counted["per_tick"]
+            .as_u64()
+            .zip(counted["over_ticks"].as_u64()));
         let _ = write!(
             daily,
             " Row {} counted {} instructions/tick ({} on the main thread).",
@@ -272,12 +274,14 @@ pub(crate) fn run(options: Options) -> Result<(), BoxError> {
     }
     fs::write(Path::new(REPORTS).join("summary.md"), summary)?;
     fs::write(DAILY, daily + "\n")?;
+    let (per_tick, over) = as_played.ok_or("the reference counted no row")?;
     let night = Night {
         run: 0,
         list: pin.asset_name(),
         sha: short.to_owned(),
         units: pin.units as u64,
-        per_tick: as_played.ok_or("the reference counted no row")?,
+        per_tick,
+        over,
         place: pin.place,
     };
     fs::write(NIGHT, serde_json::to_vec(&night)?)?;

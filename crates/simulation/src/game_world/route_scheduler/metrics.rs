@@ -4,6 +4,9 @@
 use crate::GameWorld;
 use std::fmt;
 
+mod group_work;
+pub(crate) use group_work::GroupWork;
+
 /// Work buckets: below 256, 1 Ki, 4 Ki, 16 Ki, 64 Ki, 256 Ki, and above.
 pub(crate) const WORK_BUCKETS: usize = 7;
 
@@ -71,6 +74,8 @@ pub struct RouteMetrics {
     pub(crate) column_proposals: u64,
     pub(crate) radial_visits: u64,
     pub(crate) field_rallies: u64,
+    /// Fighters held up behind others who took an enemy they could walk up to.
+    pub(crate) fighters_turned: u64,
     /// Soldiers trained by orders to raise an army.
     pub(crate) army_soldiers: u64,
     pub(crate) town_recesses: u64,
@@ -104,6 +109,10 @@ pub struct RouteMetrics {
     /// that repeat a refusal of the same villager at the same node.
     pub(crate) gather_refusals: [u64; 5],
     pub(crate) gather_repeats: u64,
+    /// Such orders not sent: the town had asked, and no way leads there.
+    pub(crate) unsent_gathers: u64,
+    /// Trees and mines without a way from the town, left out of its list.
+    pub(crate) closed_trees: u64,
     /// Full job searches for an idle villager, and those that found nothing.
     pub(crate) job_searches: u64,
     pub(crate) job_misses: u64,
@@ -131,6 +140,9 @@ pub struct RouteMetrics {
     pub(crate) posted_transfers: u64,
     pub(crate) awaiting_post: u64,
     pub(crate) departure_delay: u64,
+    /// Choices of an unwatched villager's drop-off where the nearest has no
+    /// short way to it.
+    pub(crate) trip_dropoffs_passed: u64,
     pub(crate) shared_prospects: u64,
     pub(crate) deferred_castle_zones: u64,
     pub(crate) castle_watches: u64,
@@ -344,6 +356,20 @@ pub const COLUMN_SPANS: [&str; 6] = [
     "columns_see",
 ];
 
+/// Spans of the spacing phase, timed in a headless game and never on a live
+/// server. `spacing_decide` holds the next two, summed over the workers.
+pub const SPACING_SPANS: [&str; 9] = [
+    "spacing_ships",
+    "spacing_orders",
+    "spacing_woken",
+    "spacing_rounds",
+    "spacing_decide",
+    "spacing_gatherers",
+    "spacing_idle",
+    "spacing_step",
+    "spacing_relics",
+];
+
 /// Spans inside the gathering phase, timed in a headless game and never on a
 /// live server. `gather_step` holds the next two; `gather_return` also runs
 /// when an order sends a villager to deliver.
@@ -363,7 +389,7 @@ impl GameWorld {
         self.part_span(name)
     }
 
-    /// A span of one part of a phase (`COMBAT_SPANS`, `GATHER_SPANS`).
+    /// A span of one part of a phase (`COMBAT_SPANS`, `GATHER_SPANS`, `SPACING_SPANS`).
     pub(crate) fn part_span(&self, name: &'static str) -> Option<Box<dyn aoe_map::NavigationSpan>> {
         self.planning_probe
             .as_ref()
@@ -375,108 +401,6 @@ pub(crate) struct PlanningMeasurement<'a>(pub(crate) &'a dyn PlanningProbe);
 impl Drop for PlanningMeasurement<'_> {
     fn drop(&mut self) {
         self.0.end();
-    }
-}
-
-/// Shared by parallel movement readers and their polylines. Never hashed or
-/// consulted by movement decisions. Each worker adds to its own cache line:
-/// a single shared counter took about 300,000 contended writes a tick and made
-/// the parallel proposals take turns on it. Addition is independent of order.
-#[derive(Debug, Default)]
-pub(crate) struct GroupWork {
-    shards: [GroupWorkShard; 16],
-}
-
-#[derive(Debug, Default)]
-#[repr(align(64))]
-struct GroupWorkShard {
-    members: std::sync::atomic::AtomicU64,
-    path: std::sync::atomic::AtomicU64,
-    path_writes: std::sync::atomic::AtomicU64,
-    collision: std::sync::atomic::AtomicU64,
-    overflow: std::sync::atomic::AtomicU64,
-}
-
-impl GroupWork {
-    fn shard(&self) -> &GroupWorkShard {
-        &self.shards[crate::game_world::parallel::worker_slot() % self.shards.len()]
-    }
-    pub(crate) fn members(&self, count: u64) {
-        self.shard()
-            .members
-            .fetch_add(count, std::sync::atomic::Ordering::Relaxed);
-    }
-    pub(crate) fn path(&self, count: u64) {
-        self.shard()
-            .path
-            .fetch_add(count, std::sync::atomic::Ordering::Relaxed);
-    }
-    /// Members given open ground near the goal, their own place being unusable.
-    pub(crate) fn overflow(&self, count: u64) {
-        self.shard()
-            .overflow
-            .fetch_add(count, std::sync::atomic::Ordering::Relaxed);
-    }
-    pub(crate) fn overflowed(&self) -> u64 {
-        let load = |s: &GroupWorkShard| s.overflow.load(std::sync::atomic::Ordering::Relaxed);
-        self.shards.iter().map(load).sum()
-    }
-    pub(crate) fn path_write(&self) {
-        self.shard()
-            .path_writes
-            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    }
-    pub(crate) fn collision(&self, count: u64) {
-        if self.collision_enabled() {
-            self.shard()
-                .collision
-                .fetch_add(count, std::sync::atomic::Ordering::Relaxed);
-        }
-    }
-    pub(crate) fn snapshot(&self, metrics: &mut RouteMetrics) {
-        use std::sync::atomic::Ordering::Relaxed;
-        let total = |field: fn(&GroupWorkShard) -> &std::sync::atomic::AtomicU64| {
-            self.shards.iter().map(|s| field(s).load(Relaxed)).sum()
-        };
-        metrics.group_member_work = total(|s| &s.members);
-        metrics.group_path_work = total(|s| &s.path);
-        metrics.group_path_writes = total(|s| &s.path_writes);
-        metrics.group_collision_work = total(|s| &s.collision);
-    }
-}
-
-#[cfg(not(test))]
-impl GroupWork {
-    #[inline(always)]
-    fn collision_enabled(&self) -> bool {
-        true
-    }
-}
-
-#[cfg(test)]
-thread_local! {
-    static ORACLE_COLLISIONS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-
-#[cfg(test)]
-impl GroupWork {
-    fn collision_enabled(&self) -> bool {
-        !ORACLE_COLLISIONS.get()
-    }
-
-    /// Reference validation is not engine work; nested scopes and unwinding
-    /// restore accounting before the next mover on this worker.
-    pub(crate) fn unmeasured<R>(f: impl FnOnce() -> R) -> R {
-        ORACLE_COLLISIONS.with(|flag| {
-            struct Restore<'a>(&'a std::cell::Cell<bool>, bool);
-            impl Drop for Restore<'_> {
-                fn drop(&mut self) {
-                    self.0.set(self.1);
-                }
-            }
-            let _restore = Restore(flag, flag.replace(true));
-            f()
-        })
     }
 }
 

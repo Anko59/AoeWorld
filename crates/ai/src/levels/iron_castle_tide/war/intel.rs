@@ -1,0 +1,106 @@
+//! What the war knows about unit kinds and the enemies seen lately.
+use super::super::{Ai, Turn, dangerous, near};
+use super::Profile;
+use aoe_sdk::{Unit, UnitKind, rules};
+use std::collections::BTreeMap;
+
+impl Ai {
+    /// The public tables are searched on every question, so the answers are kept.
+    pub(in crate::levels::iron_castle_tide) fn profile(&mut self, kind: UnitKind) -> Profile {
+        *self.war.profiles.entry(kind as u16).or_insert_with(|| {
+            let p = rules::unit_profile(kind);
+            let cost = rules::unit_cost(kind);
+            let price = cost.food + cost.wood + cost.gold;
+            let rider = rules::unit_counter_bonus(UnitKind::Spearman, kind) > 5;
+            // A Knight rides down more men than his price says; a ram fights nobody.
+            let edge = if p.siege {
+                0.3
+            } else if rider && price > 90 {
+                1.6
+            } else {
+                1.0
+            };
+            Profile {
+                line: p.line,
+                siege: p.siege,
+                naval: p.naval,
+                // The table says 1 for every blade.
+                ranged: p.range >= 3,
+                rider,
+                worth: if price > 0 {
+                    f64::from(price) / 70.0 * edge
+                } else {
+                    1.0
+                },
+            }
+        })
+    }
+
+    pub(super) fn worth(&mut self, units: &[Unit]) -> f64 {
+        units
+            .iter()
+            .map(|u| self.profile(u.kind()).worth * (0.3 + 0.7 * f64::from(u.health())))
+            .sum()
+    }
+
+    /// Remembers whom the view showed: Villagers to hunt, soldiers to reckon with.
+    pub(super) fn watch(&mut self, turn: &Turn<'_>, soldiers: &[Unit], enemies: &[Unit]) {
+        for e in enemies {
+            let owner = self.owner_index(e.owner());
+            if e.kind() == UnitKind::Villager {
+                self.war.prey.insert(e.id(), (owner, e.tile(), turn.now));
+            } else if dangerous(turn.world, e) {
+                let p = self.profile(e.kind());
+                if p.rider {
+                    self.war.riders.insert(e.id(), turn.now);
+                }
+                self.war
+                    .foes
+                    .insert(e.id(), (owner, turn.now, p.worth, e.kind()));
+            }
+        }
+        let (now, hz) = (turn.now, turn.hz);
+        let dead = &self.fallen;
+        self.war
+            .foes
+            .retain(|id, f| now < f.1 + 240 * hz && !dead.contains(id));
+        self.war
+            .riders
+            .retain(|id, at| now < *at + 450 * hz && !dead.contains(id));
+        self.war.prey.retain(|id, (_, tile, at)| {
+            now < *at + 200 * hz
+                && !dead.contains(id)
+                && (now < *at + 2 * hz || !soldiers.iter().any(|s| near(s.tile(), *tile, 4)))
+        });
+        self.fallen.clear();
+    }
+
+    /// Enemy riders, bowmen and blades on foot seen in the last minutes.
+    pub(in crate::levels::iron_castle_tide) fn foes_seen(&mut self) -> (usize, usize, usize) {
+        let kinds: Vec<UnitKind> = self.war.foes.values().map(|f| f.3).collect();
+        let (mut bows, mut blades) = (0, 0);
+        for kind in kinds {
+            let p = self.profile(kind);
+            if p.rider || p.siege {
+                continue;
+            } else if p.ranged {
+                bows += 1;
+            } else {
+                blades += 1;
+            }
+        }
+        (self.war.riders.len(), bows, blades)
+    }
+
+    /// The army of one realm, or of the strongest one, as far as it was seen lately.
+    pub(in crate::levels::iron_castle_tide) fn foe_strength(&self, owner: Option<u64>) -> f64 {
+        let mut sums: BTreeMap<u64, f64> = BTreeMap::new();
+        for (who, _, worth, _) in self.war.foes.values() {
+            *sums.entry(*who).or_default() += worth;
+        }
+        match owner {
+            Some(owner) => sums.get(&owner).copied().unwrap_or(0.0),
+            None => sums.into_values().fold(0.0, f64::max),
+        }
+    }
+}

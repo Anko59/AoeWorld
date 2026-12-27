@@ -71,6 +71,17 @@ impl Stages {
     pub(crate) fn read(root: &Path) -> Result<Self> {
         Ok(Self::parse(&fs::read_to_string(root.join(STAGES))?)?)
     }
+
+    /// The tick to time the phases from, ahead of the stage at `stage`. After a restart at
+    /// `restarted` the game settles first, as after any laid list: with no room left for that,
+    /// how many ticks before the stage it restarted.
+    fn timed_from(&self, stage: u64, restarted: Option<u64>) -> std::result::Result<u64, u64> {
+        let from = stage.saturating_sub(self.measure);
+        match restarted {
+            Some(at) if at + self.settle > from => Err(stage.saturating_sub(at)),
+            _ => Ok(from),
+        }
+    }
 }
 
 /// One stage list as stored: where and from which code it was played.
@@ -215,8 +226,9 @@ pub(crate) fn run(options: Options) -> Result<()> {
                 // A unit sheltered in a building, or on ground that closed, goes to the nearest
                 // free tile; one with none near is skipped.
                 eprintln!(
-                    "benchmark-stages: laid the checkpoint of tick {}: {} buildings and {} units placed ({} moved to the nearest free tile), {} and {} skipped",
+                    "benchmark-stages: laid the checkpoint of tick {}: {} used trees and mines, {} buildings and {} units placed ({} moved to the nearest free tile), {} and {} skipped",
                     stored.tick,
+                    applied.resources_placed,
                     applied.buildings_placed,
                     applied.units_placed,
                     applied.units_moved,
@@ -243,7 +255,13 @@ pub(crate) fn run(options: Options) -> Result<()> {
         let began = Instant::now();
         let last = stages.stages.last().map_or(0, |stage| stage.tick);
         let mut tick = start;
+        let restarted = resumed.as_ref().map(|_| start);
         while tick < last {
+            // The ticks before a stage are timed, as many as a pull request measures after it.
+            let next = stages.stages.iter().find(|stage| stage.tick > tick);
+            if next.is_some_and(|stage| stages.timed_from(stage.tick, restarted) == Ok(tick)) {
+                let _ = (take_phases(&game), game.take_longest_parts());
+            }
             game.tick().await?;
             let _ = game.take_delivered().await;
             tick += 1;
@@ -266,6 +284,15 @@ pub(crate) fn run(options: Options) -> Result<()> {
                 list: list.clone(),
             };
             if let Some(stage) = stage {
+                match stages.timed_from(tick, restarted) {
+                    Ok(from) => super::play::print_phases(&take_phases(&game), &game.take_longest_parts(), from, tick),
+                    Err(ago) => eprintln!(
+                        "phases before tick {tick}: not measured: restarted {ago} ticks before"
+                    ),
+                }
+                game.gameplay()
+                    .inspect_scale_world(|world| super::play::print_overlaps(world, tick))
+                    .await;
                 write(&options.out, &stage.id, &stored(&stage.id))?;
             }
             // Out of time on a stage tick too: the next job resumes from the checkpoint alone.
@@ -284,4 +311,11 @@ pub(crate) fn run(options: Options) -> Result<()> {
         eprintln!("benchmark-stages: {place} reached tick {last}");
         Ok::<(), Box<dyn std::error::Error>>(())
     })
+}
+
+/// The time of each phase since the last call, microseconds: the game that never stopped, to set
+/// beside the same phases once the stage is laid again.
+fn take_phases(game: &HeadlessMatch) -> std::collections::BTreeMap<&'static str, u64> {
+    let _ = game.take_viewer_micros();
+    game.take_phase_totals()
 }

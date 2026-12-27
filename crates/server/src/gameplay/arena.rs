@@ -7,7 +7,7 @@
 //! lets every bot decide, then steps again. A run for one seed repeats exactly.
 //! Order budgets that guard a real-time server against floods are lifted, since
 //! wall-clock rates mean nothing when time is not real.
-use crate::{AppState, Config, gameplay_match::presents_secret};
+use crate::{AppState, Config, gameplay_match::admin::access::presents_secret};
 use axum::{Json, Router, extract::State, http::HeaderMap, http::StatusCode, routing::post};
 use serde::{Deserialize, Serialize};
 use std::{

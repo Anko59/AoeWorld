@@ -40,16 +40,20 @@ fn arrived(permille: u64) -> Value {
     report
 }
 
-fn judged(first: Value, others: Option<Played>, stage: bool) -> (Outcome, Vec<u64>, Option<Value>) {
-    let home = tempfile::tempdir().expect("home");
-    let mut run = run_for(home.path());
-    run.stage = stage.then(|| Staged {
+fn staged() -> Staged {
+    Staged {
         scenario: "late".to_owned(),
         directory: "/stages".into(),
         map_hash: "map".to_owned(),
         list_hash: "list".to_owned(),
         asked: false,
-    });
+    }
+}
+
+fn judged(first: Value, others: Option<Played>, stage: bool) -> (Outcome, Vec<u64>, Option<Value>) {
+    let home = tempfile::tempdir().expect("home");
+    let mut run = run_for(home.path());
+    run.stage = stage.then(staged);
     let runner = Seeded {
         first: Scripted::new(first, standard()),
         others: RefCell::new(others),
@@ -98,6 +102,45 @@ fn a_move_that_the_other_seeds_show_too_stays_red_and_says_what_it_was_judged_on
     );
 }
 
+/// The longest wait for a route follows one unit: on `dev` 7, 1,239, 7, 26 and 7 ticks at seeds 1
+/// to 5, on a branch 166, 1,269, 389, 1 and 320 (2921). The middle values are 7 and 320.
+#[test]
+fn the_longest_wait_is_judged_by_how_far_the_merge_base_throws_it_and_a_sum_is_not() {
+    let judge = |path: &str, base: [u64; 5]| {
+        let late = |value: u64| {
+            let mut report = standard();
+            set(&mut report, "late", "late", path, json!(value));
+            report
+        };
+        let home = tempfile::tempdir().expect("home");
+        let mut run = run_for(home.path());
+        run.stage = Some(staged());
+        let runner = Seeded {
+            first: Scripted::new(late(166), late(base[0])),
+            others: RefCell::new(Some(Played {
+                branch: [1_269, 389, 1, 320].map(late).into(),
+                base: base[1..].iter().map(|&value| late(value)).collect(),
+            })),
+            asked: RefCell::default(),
+        };
+        let outcome = execute(&run, &runner, &spread(1.0)).expect("outcome");
+        assert_eq!(runner.asked.into_inner(), SEEDS);
+        outcome.regressions
+    };
+    let wait = "service.planning.wait_p95_ticks_peak";
+    assert!(judge(wait, [7, 1_239, 7, 26, 7]).is_empty());
+    let steady = judge(wait, [7, 9, 7, 26, 7]);
+    assert_eq!(steady.len(), 1, "every game of the merge base is short");
+    assert_eq!(steady[0].number, "wait-p95");
+    let sum = judge("service.planning.stuck", [7, 1_239, 7, 26, 7]);
+    assert_eq!(
+        sum.len(),
+        1,
+        "orders without a way are a sum over many units"
+    );
+    assert_eq!(sum[0].number, "stuck");
+}
+
 #[test]
 fn seeds_that_cannot_be_played_leave_the_verdict_of_the_first_and_say_so() {
     let (outcome, asked, _) = judged(worse(), None, true);
@@ -120,6 +163,19 @@ fn nothing_is_played_again_without_a_red_effect_or_outside_a_stage() {
         "within its spread"
     );
     assert!(judged(worse(), None, false).1.is_empty(), "not a stage");
+}
+
+#[test]
+fn a_stage_names_its_saved_position_beside_the_map_and_another_game_names_none() {
+    let title = |stage| judged(standard(), None, stage).0.section;
+    let staged = title(true);
+    assert!(
+        staged.contains("on map ce1c8d7e, saved position list. "),
+        "{staged}"
+    );
+    let map = title(false);
+    assert!(map.contains("on map ce1c8d7e. "), "{map}");
+    assert!(!map.contains("saved position"), "{map}");
 }
 
 #[test]

@@ -269,14 +269,14 @@ impl GameWorld {
             .map(|(owner, _, tile)| (owner, tile))
     }
 
-    /// Where allied Markets and Docks stand: what tribute and trade routes
-    /// may name without sharing sight.
+    /// Where the Markets and Docks of the realms `player` may trade with stand:
+    /// what tribute and trade routes may name without sharing sight.
     pub fn allied_trade_positions(
         &self,
         player: PlayerId,
     ) -> impl Iterator<Item = (PlayerId, BuildingKind, TileCoord)> + '_ {
         self.diplomatic_overrides(player)
-            .filter(|&(_, stance)| stance == DiplomaticStance::Ally)
+            .filter(move |&(owner, _)| self.trades_with(player, owner))
             .flat_map(move |(owner, _)| {
                 [BuildingKind::Market, BuildingKind::Dock]
                     .into_iter()

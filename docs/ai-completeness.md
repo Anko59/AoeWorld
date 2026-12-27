@@ -9,7 +9,7 @@ shown with what a program written on `aoe-sdk` can (compared by name against the
 | A human can | `aoe_sdk::Order` |
 | --- | --- |
 | move, queue moves, patrol, attack, attack-move, stop | `Move`, `MoveTo`, `QueueMove`, `Patrol`, `Attack`, `FormationMove`, `Stop` |
-| one click for a whole selection | `MoveSelection`, `AttackSelection`, `GatherSelection`, `GarrisonSelection`, `Patrol`, `TrainBatch` |
+| one click for a whole selection | `MoveSelection`, `AttackSelection`, `GatherSelection`, `GarrisonSelection`, `DropOffSelection`, `Patrol`, `TrainBatch` |
 | formations, stances, automatic scouting | `SetFormation`, `SetStance`, `AutoScout` |
 | gather, farm, reseed, hunt | `Gather`, `Farm`, `FarmReseed`, `Hunt` |
 | build, walls, bridges, help build, cancel | `Build`, `BuildWall`, `BuildBridge`, `Construct`, `CancelConstruction` |
@@ -20,6 +20,9 @@ shown with what a program written on `aoe-sdk` can (compared by name against the
 | Market, trade, tribute | `MarketBuy`, `MarketSell`, `MarketTrade`, `Trade`, `AlliedTrade`, `Tribute` |
 | diplomacy, chat, flares, allied victory | `Diplomacy`, `DiplomacyMessage`, `Chat`, `AlliedFlare`, `AlliedVictory` |
 | Steward, Vassal, General, Governor, Abbot, Ranger | `Steward...`, `Vassal...`, `General...`, `Governor...`, `Abbot...`, `Ranger...` |
+
+Trade Carts and Trade Cogs earn gold only between an own Market (Dock) and one of an ally: two own Markets are no
+route. Without an ally's Market they wait and earn nothing.
 
 No order of a human is missing. The Rust SDK has them all; the Python binding lacks the group orders, Town Bell,
 back to work, patrol, delete, chat, flares, allied trade and allied victory.

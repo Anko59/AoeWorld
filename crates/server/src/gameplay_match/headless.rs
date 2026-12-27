@@ -104,6 +104,9 @@ async fn open_source(
         map_worker: None,
         geodata_cache_directory: Config::DEFAULT_GEODATA_CACHE_DIRECTORY.into(),
     };
+    if bake {
+        super::history::settle(directory);
+    }
     let mut state =
         AppState::new(&config, "headless").map_err(|error| HeadlessError(error.to_string()))?;
     if !bake {
@@ -398,7 +401,7 @@ impl HeadlessMatch {
     /// socket encodes on its own task, so call this outside the timed tick.
     pub async fn take_delivered(&self) -> Delivered {
         match &self.human {
-            Some(human) => human.lock().await.take_delivered(),
+            Some(human) => human.lock().await.take_delivered().await,
             None => Delivered::default(),
         }
     }
@@ -431,6 +434,11 @@ impl HeadlessMatch {
     pub fn take_phase_totals(&self) -> std::collections::BTreeMap<&'static str, u64> {
         self.add_phases(self.gameplay.probe().take_part_micros());
         std::mem::take(&mut *self.phase_totals.lock().unwrap_or_else(|e| e.into_inner()))
+    }
+
+    /// The longest single span of each part since the last call, microseconds.
+    pub fn take_longest_parts(&self) -> std::collections::BTreeMap<&'static str, u64> {
+        self.gameplay.probe().take_part_longest()
     }
 
     fn add_phases(&self, phases: impl IntoIterator<Item = (&'static str, u64)>) {

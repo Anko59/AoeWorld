@@ -74,6 +74,8 @@ fn only_a_game_that_asks_times_the_parts_of_a_phase() {
             .chain(aoe_simulation::COLUMN_SPANS)
             .chain(aoe_simulation::COMBAT_SPANS)
             .chain(aoe_simulation::GATHER_SPANS)
+            .chain(aoe_simulation::SPACING_SPANS)
+            .chain(["issuer_auto_scout"])
     };
     let live = TickProbe::default();
     assert!(parts().all(|name| live.movement_span(name).is_none()));
@@ -91,6 +93,26 @@ fn only_a_game_that_asks_times_the_parts_of_a_phase() {
     assert_eq!(taken.len(), parts().count(), "a name is listed twice");
     assert!(taken.values().all(|&micros| micros >= 5), "{taken:?}");
     assert!(headless.take_part_micros().values().all(|&m| m == 0));
+}
+
+#[test]
+fn the_longest_turn_of_a_part_is_kept_beside_its_total() {
+    use aoe_simulation::PlanningProbe;
+    let probe = TickProbe::default();
+    probe.time_parts();
+    for millis in [1, 5, 1] {
+        let span = probe.movement_span("issuer_auto_scout");
+        std::thread::sleep(Duration::from_millis(millis));
+        drop(span);
+    }
+    let all = probe.take_part_micros()["issuer_auto_scout"];
+    let longest = probe.take_part_longest()["issuer_auto_scout"];
+    assert!(longest >= 5_000, "{longest}");
+    assert!(
+        all >= longest + 2_000,
+        "{all} in all, {longest} the longest"
+    );
+    assert_eq!(probe.take_part_longest()["issuer_auto_scout"], 0);
 }
 
 #[test]

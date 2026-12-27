@@ -111,11 +111,11 @@ either a unit kind or a technology. Call `client.cancel_production(building,
 entry_id)` for one entry, or set `batch=True` to remove up to five matching
 waiting units. `queue_length` counts both kinds.
 
-New workers follow the building's rally point. At a used-up node they take the nearest
-of its kind within ten tiles (trees: twenty, as woodcutters do), by ordinary admission
-and work slots. At an own finished camp or mill they do what its builders do next, unless
-a Steward employs them. After a carcass is gone, animal rallies keep their food job and
-search the same bounded wildlife cells; shepherds and hunters do not switch professions.
+New workers follow the building's rally point. At a used-up node they take the nearest of
+its kind within ten tiles (trees: twenty, as woodcutters do). Unless a Steward employs them,
+they do what its builders do next at an own finished camp or mill, and at a farm with a farmer
+take the nearest free farm within ten tiles. Animal rallies keep their food job once a carcass
+is gone and search the same bounded cells; shepherds and hunters do not switch professions.
 
 Gather, Train, Research and CancelProduction share Move's
 bounded per-session/global command queue, sequencing and role checks. Snapshot
@@ -279,13 +279,13 @@ A scout rides from goal to goal on the border of the known land and chooses the 
 arrives, so it does not stop. It reads map regions (connected ground of a 32×32 chunk) in the order a walk
 reaches them and weighs the way, how much is dark round the goal (a crumb counts as 32 tiles farther), 48 tiles
 of distance to the goals of the player's other scouts, and 12 tiles for turning back. Tiles it cannot see are never
-goals; whether a half-known chunk is connected is read from the map, as every move order does. Every
-scout searches on its own, 32 regions a tick; a longer search goes on next tick. A ride that ended early, or did
-not get on for ten seconds, is not tried again for a minute. A hit scout neither fights nor stops: it rides on
-another way and keeps 14 tiles off that place for 90 seconds. With nothing reachable left it stands idle, looks
-again after 20, 40 and then every 80 seconds. Its card and its button say so, and the finder of idle soldiers counts it.
-Move, Stop, attack, death and removal clear the toggle and its search memory.
-The cavalry command panel shows the server's toggle, including mixed groups.
+goals; whether a half-known chunk is connected is read from the map, as every move order does. A scout begins
+to search on its own tick, one in a quarter of a second (at once in or after a ride or a hit), and reads 32 regions a tick.
+When it finds nothing, that answers its other scouts on the same land for 20 seconds. A ride that ended early, or did not get on for ten seconds, is not tried again for a minute. A hit scout neither fights nor stops: it rides on
+another way and keeps 14 tiles off that place for 90 seconds. When only such ground is left it leaves the danger
+and waits, looking again every 20 seconds. With no dark ground in reach it waits 20 seconds too, as a way may have
+opened behind its search; after a second such search it is idle and looks again after 40, then every 80 seconds.
+Move, Stop, attack, death and removal clear the toggle and its search memory; card and button show all this.
 
 Start activation also surveys the whole map on a bounded coarse lattice,
 ranking connected sampled lowlands before elevation and centre distance.

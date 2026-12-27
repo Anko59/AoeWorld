@@ -117,16 +117,17 @@ fog; enemy Fishing Ships follow the same current-sight filtering as land units.
 
 ## Seeing the whole map
 
-The only person of a match can see everything from the game menu, *See the
-whole map*, live or paused, and go back the same way. It belongs to that one
-session (`SeeEverything` on the wire): no other seat or AI sees or knows more,
-and the player's own explored land and memories stay as they were. What the
-camera shows close up is played in full detail, as where the player's own units
-see (`HumanView::SEES_ALL`), so units there fight and work one by one. In a
-match with several people the server refuses it. Such a session gets the
-true units and buildings of its camera and the true amounts of every changed
-resource, also while the match is paused. Its far view shows construction and
-damage of other realms when a building changes, not at each step of progress.
+A seat always sees its own realm only: the server refuses it the rest. A
+spectator sees everything, live or paused, or one player's view
+(`SeeEverything` on the wire); where a person plays, that needs the server's
+admin secret ([watching](spectator.md)). It belongs to that one session: no
+seat or AI sees or knows more, and every player's explored land and memories
+stay as they were. What the camera shows close up is played in full detail, as
+where a player's own units see (`HumanView::SEES_ALL`), so units there fight and
+work one by one. Such a session gets the true units and buildings of its camera
+and the true amounts of every changed resource, also while the match is paused.
+Its far view shows construction and damage of all realms when a building
+changes, not at each step of progress.
 
 `AOE_FOG_DISABLED=1` is an authority-side debug/showcase switch, fixed when
 the match is created. Synthetic population workloads and Compare's owned terrain viewers explicitly disable

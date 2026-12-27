@@ -170,6 +170,7 @@ pub(super) fn run(
         Command::GameScoreSpread(options) => game_score::pr::spread::run(options)?,
         Command::PerfSoak10 => perf_soak::run(600, "soak-10")?,
         Command::PerfSoak30 => perf_soak::run(1_800, "soak-30")?,
+        Command::PerfSoakGame(options) => perf_soak::game::run(options)?,
         Command::PerfBaselinePropose => perf_size::propose()?,
         Command::PerfWasmSizeCheck => perf_size::check()?,
         Command::PerfComment => perf_comment::run()?,

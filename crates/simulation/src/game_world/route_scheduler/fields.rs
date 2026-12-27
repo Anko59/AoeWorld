@@ -8,9 +8,8 @@
 //! walking costs over the destination chunk and the chunks around it, with the
 //! player's walls and gates and every building as barriers; each step of a
 //! descent is checked on the live ground, and a dead end falls back to a
-//! search, so a guide stays valid as trees fall and buildings rise. Its
-//! build is paid from the fair route budget; it is forgotten after a minute
-//! unused.
+//! search, so a guide stays valid as trees fall and buildings rise. It is
+//! forgotten after a minute unused.
 //! Attackers keep their searches: their approach decides when a fight starts.
 use super::super::economy::RouteGuide;
 use super::GameWorld;
@@ -38,11 +37,11 @@ pub(crate) struct RouteGuides {
 
 impl GameWorld {
     /// Routes the waiting units a field can serve, before any search; they
-    /// leave `waiting`. Field builds are charged to `budget`.
+    /// leave `waiting`. A test hold includes field builds.
     pub(crate) fn serve_from_fields(
         &mut self,
         waiting: &mut BTreeMap<PlayerId, Vec<EntityId>>,
-        budget: &mut u32,
+        budget: &mut Option<u32>,
         changed: &mut Vec<EntityId>,
     ) {
         if !matches!(self.terrain, crate::Terrain::Map { .. }) {
@@ -137,7 +136,7 @@ impl GameWorld {
         &mut self,
         player: PlayerId,
         id: EntityId,
-        budget: &mut u32,
+        budget: &mut Option<u32>,
         built: &mut BTreeMap<Key, Option<RouteGuide>>,
         changed: &mut Vec<EntityId>,
     ) -> bool {
@@ -167,7 +166,9 @@ impl GameWorld {
                 let cost = (area.width() * area.height()) as u32;
                 // A build is never refused: it serves every later order
                 // to the chunk. It spends what is left of this tick.
-                *budget = budget.saturating_sub(cost);
+                if let Some(left) = budget {
+                    *left = left.saturating_sub(cost);
+                }
                 let built = built
                     .remove(&key)
                     .unwrap_or_else(|| self.route_guide(player, guide_goal(key), area));

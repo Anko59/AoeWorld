@@ -28,10 +28,8 @@ impl GameWorld {
             self.economy.trade.insert(
                 run.unit,
                 TradeRun {
-                    from: run.from,
                     visited: run.visited,
-                    to: run.to,
-                    refused: None,
+                    ..TradeRun::new(run.from, run.to)
                 },
             );
             self.agenda.schedule(Phase::Trade, run.unit, self.tick.0);

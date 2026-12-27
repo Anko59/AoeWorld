@@ -330,3 +330,79 @@ async fn human_viewport_precedes_queued_background_and_has_reserved_admission() 
     .unwrap();
     assert_eq!(order.lock().unwrap().len(), MAX_PENDING + 1);
 }
+
+#[tokio::test]
+async fn one_admission_drains_a_burst_and_a_failed_job_only_loses_its_reply() {
+    let queue = Preparation::default();
+    let mut held = queue
+        .workers
+        .clone()
+        .acquire_many_owned(WORKERS as u32)
+        .await
+        .unwrap();
+    let mut results = Vec::new();
+    for at in 0..MAX_PENDING {
+        results.push(
+            queue
+                .submit(false, move || {
+                    assert_ne!(at, 3, "one bad chunk");
+                    at
+                })
+                .unwrap(),
+        );
+    }
+    assert_eq!(queue.jobs.lock().unwrap().starts, 1);
+    drop(held.split(1).unwrap());
+    for (at, result) in results.into_iter().enumerate() {
+        let value = tokio::time::timeout(std::time::Duration::from_secs(5), result)
+            .await
+            .unwrap();
+        assert_eq!(value.ok(), (at != 3).then_some(at));
+    }
+    assert_eq!(queue.jobs.lock().unwrap().starts, 1);
+    drop(held);
+    let next = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        queue.terrain(false, || 47),
+    );
+    assert_eq!(next.await.unwrap(), Ok(47));
+}
+
+#[tokio::test]
+async fn retirement_releases_a_waiting_camera_while_both_jobs_are_running() {
+    let queue = Preparation::default();
+    let (ready, mut running) = tokio::sync::mpsc::unbounded_channel();
+    let mut release = Vec::new();
+    let mut results = Vec::new();
+    for _ in 0..WORKERS {
+        let (tx, rx) = std::sync::mpsc::channel::<()>();
+        release.push(tx);
+        let ready = ready.clone();
+        results.push(
+            queue
+                .submit(false, move || {
+                    ready.send(()).unwrap();
+                    let _ = rx.recv_timeout(std::time::Duration::from_secs(5));
+                })
+                .unwrap(),
+        );
+    }
+    for _ in 0..WORKERS {
+        tokio::time::timeout(std::time::Duration::from_secs(5), running.recv())
+            .await
+            .unwrap()
+            .unwrap();
+    }
+    let camera = queue.submit(true, || 5).unwrap();
+    queue.close();
+    assert!(
+        tokio::time::timeout(std::time::Duration::from_secs(2), camera)
+            .await
+            .unwrap()
+            .is_err()
+    );
+    drop(release);
+    for done in results {
+        done.await.unwrap();
+    }
+}

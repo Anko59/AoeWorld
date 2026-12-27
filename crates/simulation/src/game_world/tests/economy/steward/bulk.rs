@@ -4,6 +4,7 @@
 
 mod building;
 mod expedition;
+mod woods;
 
 use super::*;
 use crate::HumanView;
@@ -415,6 +416,7 @@ fn every_office_is_timed_and_the_timed_game_is_the_same_game() {
     for part in crate::COLUMN_SPANS
         .into_iter()
         .chain(crate::COMBAT_SPANS)
+        .chain(crate::SPACING_SPANS)
         .chain(gathering.filter(|part| !rare.contains(part)))
     {
         assert!(names.contains(part), "{part} is not timed");

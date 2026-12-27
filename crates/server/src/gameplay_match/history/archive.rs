@@ -17,6 +17,7 @@ pub(super) struct Writer {
     root: PathBuf,
     previous: Option<u64>,
     pending: BTreeMap<PlayerId, Vec<(u64, Window)>>,
+    pub(super) whole: super::whole::Writer,
 }
 
 fn realm(root: &Path, player: PlayerId) -> PathBuf {
@@ -37,6 +38,7 @@ impl Writer {
             root: root.to_owned(),
             previous: None,
             pending: BTreeMap::new(),
+            whole: super::whole::Writer::new(root),
         }
     }
 
@@ -59,6 +61,7 @@ impl Writer {
             self.realm(start, tick, gap, row.clone())?;
         }
         self.pairs(tick, pairs)?;
+        self.whole.kills(tick, pairs)?;
         self.previous = Some(tick);
         Ok(())
     }

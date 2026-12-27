@@ -101,6 +101,7 @@ fn first_volley(researched: bool) -> u16 {
     let stage = StageList {
         version: STAGE_VERSION,
         tick: 0,
+        resources: None,
         players: [OWNER, ENEMY]
             .map(|player| StagePlayer {
                 player,
@@ -214,6 +215,7 @@ fn yasama_adds_two_arrows_to_every_watch_tower() {
     let applied = world.apply_stage_list(&StageList {
         version: STAGE_VERSION,
         tick: 0,
+        resources: None,
         players: vec![StagePlayer {
             player: OWNER,
             stockpile: Stockpile::default(),

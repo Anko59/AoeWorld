@@ -138,7 +138,13 @@ try {
   }
   report.restored_tick = match.tick;
   report.restored_entities = entities.length;
-  report.sees_everything = true;
+  // A watcher with the administrator's cookie sees the whole map; a seat never does.
+  const entered = await page.request.post(url + "/admin/session", {
+    data: { secret: admin_token },
+  });
+  const { watch } = await request("/admin/session");
+  if (!entered.ok() || !watch) throw new Error("the match may not be watched");
+  report.sees_everything = watch;
   const backing = await page
     .locator("#scene")
     .evaluate((canvas) => [canvas.width, canvas.height]);
@@ -159,7 +165,7 @@ try {
     // Each case gets a fresh client at its starting pose. This also avoids
     // dragging the pan's in-flight requests and native cache into the hold.
     await page.goto(
-      `${url}/?play=1&scene=${name}#renderer=webgl2&x=${x}&y=${y}&zoom=${zoom}`,
+      `${url}/?play=1&spectate=1&scene=${name}#renderer=webgl2&x=${x}&y=${y}&zoom=${zoom}`,
     );
     await page.waitForSelector(
       '#playground[data-assets="aoe2-local"][data-renderer="webgl2"]',
@@ -169,13 +175,10 @@ try {
       window.aoeNavigation.strategic.skipReveal();
       window.__stutterClient = await import("/pkg/aoe_client.js");
     });
-    // This viewer alone sees everything, so the crowd's enemies are drawn too.
+    // A watcher sees everything, so the crowd's enemies are drawn too.
     await page.waitForSelector('#scene[data-connected="true"]', {
       timeout: 120000,
     });
-    await page.evaluate(() =>
-      document.querySelector("#see-everything").click(),
-    );
     await page.mouse.move(viewport.width / 2, viewport.height / 2);
     await page.waitForFunction(
       () => {

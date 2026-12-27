@@ -274,12 +274,12 @@ button.mc-link { cursor: pointer; }
   #manager-card[data-menu] .mc-pips { height: 3px; }
 }
 
-/* A short sheet has no room beside the tabs for an Abbot's order: it, the command line
+/* A short sheet has no room beside the tabs for an Abbot's or a Ranger's order: it, the command line
    and the report each move one row down, into the room a General's squads take. */
 @media (max-width: 1599px) {
-  #manager-card[data-menu][data-role=Abbot] .mc-order { grid-area: 2 / 2; flex-wrap: wrap; row-gap: 3px; padding-right: 0; }
-  #manager-card[data-menu][data-role=Abbot] .mc-chain { grid-area: 3 / 2; }
-  #manager-card[data-menu][data-role=Abbot] .mc-report { grid-area: 4 / 2; align-self: start; }
+  #manager-card[data-menu]:is([data-role=Abbot], [data-role=Ranger]) .mc-order { grid-area: 2 / 2; flex-wrap: wrap; row-gap: 3px; padding-right: 0; }
+  #manager-card[data-menu]:is([data-role=Abbot], [data-role=Ranger]) .mc-chain { grid-area: 3 / 2; }
+  #manager-card[data-menu]:is([data-role=Abbot], [data-role=Ranger]) .mc-report { grid-area: 4 / 2; align-self: start; }
 }
 
 /* The shortest sheet: ten squads stand in two rows, and the order button takes

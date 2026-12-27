@@ -7,7 +7,15 @@ fn entry(level: Level, id: &'static str, rating: f64, uncertainty: f64) -> Entry
         name: id,
         rating,
         uncertainty,
+        family: None,
         play: Play::Brain(Config::default),
+    }
+}
+
+fn of_family(id: &'static str) -> Entry {
+    Entry {
+        family: Some(id),
+        ..entry(Level::Light, id, 1600.0, 20.0)
     }
 }
 
@@ -96,8 +104,60 @@ fn a_request_resolves_only_offered_levels_and_says_why_not() {
 }
 
 #[test]
+fn a_mix_spreads_its_families_evenly_and_only_the_seed_says_who_sits_where() {
+    let list = [
+        entry(Level::Light, "outside", 1900.0, 0.0),
+        of_family("infantry"),
+        of_family("cavalry"),
+        of_family("archers"),
+    ];
+    let dealt = |seats, seed| -> Vec<_> {
+        let seats = deal(&list, seats, seed);
+        seats.into_iter().map(|entry| entry.id).collect()
+    };
+    for seed in 0..20 {
+        let seats = dealt(199, seed);
+        let mut counts = ["infantry", "cavalry", "archers"]
+            .map(|family| seats.iter().filter(|id| **id == family).count());
+        counts.sort_unstable();
+        assert_eq!(counts, [66, 66, 67], "seed {seed}");
+        assert_eq!(seats, dealt(199, seed));
+    }
+    assert_ne!(dealt(199, 1), dealt(199, 2));
+    // Fewer seats than families: nobody plays twice.
+    let mut two = dealt(2, 7);
+    two.dedup();
+    assert_eq!(two.len(), 2);
+}
+
+#[test]
+fn a_single_ai_is_no_mix() {
+    let alone = [
+        of_family("alone"),
+        entry(Level::Light, "outside", 1500.0, 0.0),
+    ];
+    assert!(mix(&alone).is_empty());
+    let mut families: Vec<_> = LEVELS.iter().filter_map(|entry| entry.family).collect();
+    let all = families.len();
+    families.sort_unstable();
+    families.dedup();
+    assert_eq!(families.len(), all, "one AI of each family");
+}
+
+#[test]
 fn this_build_has_todays_ai_and_the_winner_and_unique_ids() {
     assert_eq!(ids(LEVELS), [TODAY, "r2_024_a_better_harvest_guard_bad_s"]);
+    let mixed: Vec<_> = mix(LEVELS).iter().map(|entry| entry.name).collect();
+    assert_eq!(
+        mixed,
+        [
+            "Harvest Ledger",
+            "Iron Castle Tide",
+            "Wind behind the Swords",
+            "Knight Wave Harvest",
+            "Storm and Tide"
+        ]
+    );
     let mut all: Vec<_> = LEVELS.iter().map(|entry| entry.id).collect();
     all.sort_unstable();
     all.dedup();

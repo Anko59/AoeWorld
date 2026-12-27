@@ -29,8 +29,9 @@ pub(crate) mod formation;
 mod hash;
 mod match_statistics;
 pub use match_statistics::{
-    BattleSide, BattleStatistics, CombatRecord, EncounterStatistics, MatchStatistics,
-    RealmStatistics, SelectedCombatRecord, StatisticsCheckpoint, army_class,
+    BattleSide, BattleStatistics, CombatRecord, EncounterStatistics, Fight, FightSide,
+    MatchStatistics, MinuteStatistics, RealmMinute, RealmStatistics, SelectedCombatRecord,
+    StatisticsCheckpoint, army_class,
 };
 #[path = "game_world/orders/queue.rs"]
 mod move_queue;
@@ -75,10 +76,10 @@ pub use economy::{
     GeneralStatus, GeneralWork, HoldingSpan, LandControl, LateGameSeat, LateGameSeeded,
     MARKET_RULES, MAX_BUILD_GROUP, MarketPrices, PlayerEconomy, ProductionEntry, ProductionKind,
     RallyPoint, RallyTarget, RangerGoal, RangerOrder, RangerStatus, STEWARD_RULES, STEWARD_SPANS,
-    STEWARD_STALL_SECONDS, SquadKind, SquadStatus, StewardRules, StewardSettings, StewardStatus,
-    StewardWait, StewardWork, Stockpile, TickPhase, UnitKind, UnitTask, VASSAL_LIMIT,
-    VASSAL_RADIUS, VILLAGE_RULES, VassalEffects, VassalJob, VassalJobs, VassalSettings,
-    VassalSquad, VassalStatus, VassalWait, VillageRules, WOOD_UPKEEP_FREE_MINUTES,
+    STEWARD_STALL_SECONDS, ScoutWork, SquadKind, SquadStatus, StewardRules, StewardSettings,
+    StewardStatus, StewardWait, StewardWork, Stockpile, TickPhase, UnitKind, UnitTask,
+    VASSAL_LIMIT, VASSAL_RADIUS, VILLAGE_RULES, VassalEffects, VassalJob, VassalJobs,
+    VassalSettings, VassalSquad, VassalStatus, VassalWait, VillageRules, WOOD_UPKEEP_FREE_MINUTES,
     WOOD_UPKEEP_LEAVES, WOOD_UPKEEP_PRICE_MINUTES, WorldLimits, trainable_units,
 };
 pub use facing::{Facing, facing_for};
@@ -89,7 +90,7 @@ pub use route_scheduler::{
     COLUMN_SPANS, GATHER_SPANS, PASS_NAMES, PLANNING_SPANS, PassCount, PlanningProbe,
     ROUTE_CATEGORIES, ROUTE_DISTANCES, ROUTE_FAILURES, ROUTE_REACH, ROUTE_REQUESTERS,
     RouteAttribution, RouteCaller, RouteClass, RouteQueueBreakdown, RouteQueueCell,
-    RouteSchedulerStats,
+    RouteSchedulerStats, SPACING_SPANS,
 };
 pub use visibility::{HumanView, StateCensus, TileVisibility, UnwatchedProbe};
 pub use wildlife::*;

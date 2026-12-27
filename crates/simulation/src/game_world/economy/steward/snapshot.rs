@@ -50,6 +50,8 @@ pub(super) struct Snapshot {
     pub starting_village: Option<bool>,
     /// Grounds this visit found no way between (`steward_can_walk`).
     pub no_way: crate::game_world::NoWay,
+    /// Where villagers set out from the Town Center (`steward_doors`).
+    pub doors: Option<Vec<aoe_core::TileCoord>>,
     /// This visit's domain offer, once the job pass has computed it.
     pub offer: Option<u64>,
 }

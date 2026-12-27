@@ -84,7 +84,7 @@ places. The kingdom layer is the small council (section 8).
 | Navy | squadron of about 10 ships | **Captain**, field hero on a flagship: 3 squadrons (30 ships) | none | **Admiral**: up to 8 Captains |
 | Church | monks | **Abbot**, field hero: about 10 monks; attaches to a General (heal) or a town (relics, conversion) | none | **High Chaplain** |
 | Intelligence | scouts and outposts | **Ranger**, field hero: about 8 scouts; sweeps provinces or watches a border | none | **Spymaster** |
-| Trade | trade carts and cogs | **Merchant**, seated in a Market: routes to own and allied markets, about 40 carts | none | **Master of Coin** |
+| Trade | trade carts and cogs | **Merchant**, seated in a Market: routes from own to allied markets, about 40 carts | none | **Master of Coin** |
 
 **Pioneer**: a one-shot field hero created by the Chancellor (or trained by the player). It leads about 10 villagers
 and an escort to a far site, founds a Town Center, hands it to a Steward and dissolves. A town founded in an
