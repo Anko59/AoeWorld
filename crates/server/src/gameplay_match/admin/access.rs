@@ -12,16 +12,10 @@ use axum::{
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::time::Duration;
-use tokio::sync::Mutex;
 
 const ADMIN_TOKEN_HEADER: &str = "x-aoeworld-admin-token";
 const COOKIE: &str = "aoeworld-admin";
 const DAYS: u32 = 90;
-
-/// One try at a time, and a wrong one takes a second: nobody guesses quickly.
-static TRY: Mutex<()> = Mutex::const_new(());
-const WRONG: Duration = Duration::from_secs(1);
 
 /// The cookie's value. It outlives a restart, but not a changed secret.
 fn pass(secret: &str) -> String {
@@ -93,9 +87,7 @@ async fn enter(State(state): State<AppState>, Json(entry): Json<Entry>) -> Resul
         StatusCode::FORBIDDEN,
         "this server was started without an admin secret (AOE_MATCH_TOKEN)",
     ))?;
-    let _turn = TRY.lock().await;
     if !same_secret(secret.as_bytes(), entry.secret.trim().as_bytes()) {
-        tokio::time::sleep(WRONG).await;
         return Err((
             StatusCode::FORBIDDEN,
             "that is not this server's admin secret",

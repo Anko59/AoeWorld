@@ -4,7 +4,7 @@
 // without a seat (crates/client/src/playground_game/everything.rs).
 import { set, attribute } from '/interface/dom/update.js';
 import { actorColour } from '/minimap.js';
-import { askAccess, offerPanel } from '/admin/access.js';
+import { access, askAccess, offerPanel } from '/admin/access.js';
 import { initCard } from './card.js';
 import { openPanel } from './entry.js';
 
@@ -240,11 +240,16 @@ export function initSpectator() {
     if (town && !following) look(town.x, town.y);
   }
 
+  let polling;
   async function refresh() {
     try {
       const response = await fetch('/spectate', { headers: controller() });
       // Where a person plays, only the admin panel shows the match: ask, then join again.
-      if (response.status === 403 && await askAccess()) { location.reload(); return; }
+      if (response.status === 403) {
+        if (await askAccess()) { location.reload(); return; }
+        // Who gave up is not asked again: a reload asks anew.
+        clearInterval(polling);
+      }
       if (!response.ok) { set(part('note'), 'textContent', await response.text()); return; }
       state = await response.json();
       // The server ends the connection to show a recorded game at an earlier moment: a watcher has no
@@ -256,7 +261,8 @@ export function initSpectator() {
       draw();
     } catch (error) { /* the next poll tries again */ }
   }
-  initCard(() => state);
+  // The card draws from the administration's record: without access a click opens none.
+  access().then(({ access }) => { if (access) initCard(() => state); });
   if (part('statistics')) initStatistics(part('statistics'), (x, y) => { stopFollowing(); look(x, y); });
   const change = async (path, body) => { await post(path, body); await refresh(); };
   const speed = step => {
@@ -294,6 +300,6 @@ export function initSpectator() {
   const path = cameraPath(query.get('camera'));
   if (path.length) following = { kind: 'path', path };
   else if (query.get('camera') === 'fights') following = { kind: 'fights' };
+  polling = setInterval(refresh, POLL_MS);
   refresh();
-  setInterval(refresh, POLL_MS);
 }

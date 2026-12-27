@@ -285,7 +285,7 @@ async fn land(
     Query(asked): Query<Asked>,
 ) -> Result<Response, Error> {
     answer(state, headers, &asked, |reading| {
-        let changes = whole::land(&reading.segments, reading.until)?;
+        let changes = whole::land(&reading.segments, reading.from, reading.until)?;
         Ok(one("changes", json!(changes)))
     })
     .await
@@ -398,17 +398,19 @@ async fn events(
     answer(state, headers, &asked, |reading| {
         let minutes = whole::minutes(&reading.segments, 0, reading.until, usize::MAX)?;
         let mut events = told_events(&minutes);
-        for (tick, a, b, pact) in whole::pacts(&reading.segments, reading.until)? {
+        for (tick, a, b, pact, first) in whole::pacts(&reading.segments, reading.until)? {
             let kind = match pact {
                 DiplomaticStance::Enemy => "war",
                 DiplomaticStance::Neutral => "truce",
                 DiplomaticStance::Ally => "alliance",
             };
-            events.push((
-                tick,
-                json!({"tick": tick, "kind": kind, "id": a.0, "with": b.0}),
-            ));
+            let mut event = json!({"tick": tick, "kind": kind, "id": a.0, "with": b.0});
+            if first && tick > EARLIEST {
+                event["before"] = json!(true);
+            }
+            events.push((tick, event));
         }
+        events.retain(|(tick, _)| *tick >= reading.from);
         events.sort_by_key(|(tick, _)| *tick);
         Ok(one(
             "events",

@@ -30,21 +30,21 @@ The buttons show only on a server that has a secret.
 The page asks for the secret once. `POST /admin/session` with `{"secret": …}`
 answers with a cookie that no script can read (`HttpOnly`, `SameSite=Strict`, 90
 days); its value is derived from the secret, which cannot be had from it. A new
-secret on the server ends every cookie. A wrong secret takes a second, one try at
-a time. `GET /admin/session` says `{"configured", "access", "watch"}`, `DELETE` forgets the
+secret on the server ends every cookie. Nothing slows down
+guessing, so take a long random one. `GET /admin/session` says `{"configured", "access", "watch"}`, `DELETE` forgets the
 access of this browser. The cookie also opens the map without fog
 ([watching](spectator.md)), the clock (`/match/pause`, `/match/speed`) and every
 endpoint here.
 
 What the panel draws comes from the record of the match. It is saved and loaded
 with the game. Times are reference ticks, `hz` of them a second; `from` and
-`until` limit every answer.
+`until` limit every answer; what is counted "since the beginning" stays so.
 
 | Path | Answer |
 | --- | --- |
-| `/admin/history?fields=a,b&points=120` | Every realm's figures through time, at most 256 `points`; `fields` are `food wood gold stone` (stock), `population population_cap villagers infantry ranged cavalry siege support army_value tiles land_ppm kills losses villager_minutes` (worked since the point before), and `food_rate wood_rate gold_rate stone_rate`, brought home a minute. |
+| `/admin/history?fields=a,b&points=120` | Every realm's figures through time, at most 256 `points`; `fields` are `food wood gold stone` (stock), `population population_cap villagers infantry ranged cavalry siege support army_value tiles land_ppm kills losses` (both since the beginning), `villager_minutes` (worked since the point before), and `food_rate wood_rate gold_rate stone_rate`, brought home a minute. |
 | `/admin/minutes?points=120` | One record a minute of each realm: age, score, worth lost and destroyed since the record before, kills and losses since the beginning, units and buildings by kind (a number in `unit_kinds`, `building_kinds`), villagers by work (food, wood, gold, stone, building, idle, other), and to whom it surrendered. `fields=work` tells only what is named. |
-| `/admin/land` | Each change of a province's holder as `[tick, province, holder or null]`: the realm whose Governor alone sits there, else the one with the most finished buildings. |
+| `/admin/land` | Each change of a province's holder as `[tick, province, holder or null]`: the realm whose Governor alone sits there, else the one with the most finished buildings. Who held it before `from` is told at `from`. |
 | `/admin/encounters` | Who killed whom: `[killer, victim, units, of them aboard]`. With `step=12000` each pair ends with `[[step, units], …]`, the kills of each ten minutes, empty ones left out. |
 | `/admin/battles?top=50&least=20` | The costliest fights with place, time and each side's losses, and those `running`. Deaths within the same or a neighbouring square of 48 tiles, with no pause over a minute, are one fight. |
 | `/admin/events` | Ages reached, realms that gave up, and between two realms alliance, truce (both hold back) and declared war, to the minute. `before: true` marks what already was so when a game under way was first recorded. |
