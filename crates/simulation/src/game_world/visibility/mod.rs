@@ -186,6 +186,9 @@ impl GameWorld {
         if disabled {
             // Every viewer now sees every building, from this moment on.
             self.track_all_buildings(true);
+            // Who saw a building before says nothing any more. The return of
+            // the fog finds it out again, as a loaded game does (#3012).
+            self.vision.building_watchers.clear();
         }
         // Domains follow explored ground, which fog just redefined.
         self.management_fog_changed();
