@@ -237,7 +237,14 @@ impl GameWorld {
         self.apply_step_full(step, still_moving, changed)
     }
 
-    pub(crate) fn settle_movement_if_needed(&mut self, index: usize) -> bool {
+    /// Whether the body is done for this tick: it gave its order up, or it
+    /// booked a timed walk to another work spot. Nobody steps on such a walk:
+    /// a step could cut its way to nothing, and the walk could not be ended.
+    pub(crate) fn settle_movement_if_needed(
+        &mut self,
+        index: usize,
+        still_moving: &mut Vec<EntityId>,
+    ) -> bool {
         if self.units[index].obstruction.is_none() {
             self.assert_settling_oracle(index);
             if let Some(probe) = &self.planning_probe {
@@ -245,7 +252,15 @@ impl GameWorld {
             }
             return false;
         }
-        self.settle_obstructed_unit(index)
+        if self.settle_obstructed_unit(index) {
+            return true;
+        }
+        let id = self.units[index].state.id;
+        let booked = self.economy.commuting.contains_key(&id);
+        if booked {
+            still_moving.push(id);
+        }
+        booked
     }
 }
 

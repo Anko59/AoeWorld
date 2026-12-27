@@ -93,7 +93,7 @@ impl GameWorld {
                 continue;
             }
             if let Some(&index) = self.lookup.get(&id)
-                && self.settle_movement_if_needed(index)
+                && self.settle_movement_if_needed(index, &mut still_moving)
             {
                 changed.push(id);
                 continue;
