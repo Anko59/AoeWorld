@@ -2,7 +2,8 @@
 //! request description says `Closes #N` only when merging finishes the issue (a Task, a Bug or a
 //! Story with no open sub-issue, and no unticked box in its body) and `Refs #N` for a Goal, an
 //! untyped tracking issue or an issue with work left (an untyped issue is only referenced: give it a type for the merge to close
-//! it); a product change must name its issue or say why it has none.
+//! it), and for an issue the author keeps open with a line `Refs #N` in `SHIP_BODY`; a product change
+//! must name its issue or say why it has none.
 use crate::lanes::issue::Facts;
 
 /// Whether merging the pull request finishes an issue with these facts.
@@ -75,6 +76,21 @@ pub(crate) fn references(text: &str) -> String {
     out
 }
 
+/// Whether the author keeps issue `number` open: a line of `text` that says `Refs #N` and nothing else.
+pub(crate) fn kept_open(text: &str, number: u64) -> bool {
+    let line = format!("Refs #{number}");
+    text.lines().any(|l| l.trim().eq_ignore_ascii_case(&line))
+}
+
+/// Said before the gates: the merge will close this issue, and how to keep it open.
+pub(crate) fn warning(number: u64, facts: &Facts, body: &str) -> Option<String> {
+    (finishes(facts) && !kept_open(body, number)).then(|| {
+        format!(
+            "ship: the merge will close #{number}. If work is left on it, add the line `Refs #{number}` to SHIP_BODY and ship again"
+        )
+    })
+}
+
 /// An issue GitHub cannot answer for is only referenced.
 pub(crate) fn closes(root: &std::path::Path, number: u64) -> bool {
     match crate::lanes::issue::of_issue(root, number) {
@@ -128,12 +144,16 @@ pub(crate) fn notes(
     root: &std::path::Path,
     options: &crate::ship::Options,
     branch: &str,
+    body: &Option<String>,
 ) -> Result<Vec<String>, String> {
     let Some(contributor) = options.contributor.as_deref().filter(|_| !options.no_pr) else {
         return Ok(Vec::new());
     };
     for &number in &contributor.issues {
-        named(number, crate::lanes::issue::of_issue(root, number))?;
+        let facts = named(number, crate::lanes::issue::of_issue(root, number))?;
+        if let Some(said) = body.as_deref().and_then(|b| warning(number, &facts, b)) {
+            eprintln!("{said}");
+        }
     }
     let (_, merge_base) =
         crate::ship::git::base(root, &options.base, false).map_err(|e| e.to_string())?;
@@ -148,9 +168,9 @@ pub(crate) fn notes(
 }
 
 /// `SHIP_ISSUE=N` must name an open issue: a typo or a closed issue is refused before any gate.
-pub(crate) fn named(number: u64, read: Result<Facts, String>) -> Result<(), String> {
+pub(crate) fn named(number: u64, read: Result<Facts, String>) -> Result<Facts, String> {
     match read {
-        Ok(facts) if facts.open => Ok(()),
+        Ok(facts) if facts.open => Ok(facts),
         Ok(_) => Err(format!(
             "ship: SHIP_ISSUE={number} names a closed issue; name the open issue this change delivers"
         )),

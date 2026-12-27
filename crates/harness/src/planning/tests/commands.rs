@@ -209,6 +209,32 @@ fn taking_assigns_the_caller_and_sets_in_progress_and_refusing_changes_nothing()
 }
 
 #[test]
+fn a_refs_line_of_the_author_keeps_only_that_issue_open() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("body.md");
+    let agent = crate::ship::Contributor {
+        issues: vec![910, 91],
+        ..Default::default()
+    };
+    let shipped = |body: &str| {
+        std::fs::write(&path, body).unwrap();
+        crate::ship::close_issue(&path, Some(&agent), |_| true).unwrap();
+        std::fs::read_to_string(&path).unwrap()
+    };
+    assert_eq!(
+        shipped("## For AI\nx\n\nRefs #910\n\n## Review\ny\n"),
+        "## For AI\nx\n\nRefs #910\n\n## Review\ny\n\nCloses #91\n"
+    );
+    for words in ["#910 stays open.", "Refs #910 and more", "See Refs #910"] {
+        assert_eq!(
+            shipped(words),
+            format!("{words}\n\nCloses #910\nCloses #91\n"),
+            "only a line of its own counts"
+        );
+    }
+}
+
+#[test]
 fn ship_issue_closes_the_issue_once() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("body.md");

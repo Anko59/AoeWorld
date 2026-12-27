@@ -310,12 +310,33 @@ fn the_planning_guide_lists_every_area_source_and_priority_value() {
 }
 
 #[test]
+fn the_ship_says_first_which_issue_the_merge_will_close() {
+    let task = Facts {
+        kind: "Task".into(),
+        open: true,
+        ..Facts::default()
+    };
+    let said = ship_issue::warning(910, &task, "## Why\n#910 stays open").unwrap();
+    assert!(said.contains("will close #910"), "{said}");
+    assert!(said.contains("`Refs #910`"), "{said}");
+    assert_eq!(
+        ship_issue::warning(910, &task, "x\r\n Refs #910 \r\n"),
+        None
+    );
+    let left = Facts {
+        open_boxes: true,
+        ..task
+    };
+    assert_eq!(ship_issue::warning(910, &left, ""), None);
+}
+
+#[test]
 fn ship_issue_must_name_an_open_issue() {
     let open = Facts {
         open: true,
         ..Facts::default()
     };
-    assert!(ship_issue::named(7, Ok(open)).is_ok());
+    assert_eq!(ship_issue::named(7, Ok(open.clone())), Ok(open));
     let closed = ship_issue::named(7, Ok(Facts::default())).unwrap_err();
     assert!(closed.contains("closed issue"), "{closed}");
     let missing =

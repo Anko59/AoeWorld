@@ -162,6 +162,9 @@ Story plan once. Only single issues can qualify for the small-fix or follow-up l
 Ship checks each named issue again after review. It adds a separate `Closes #N` line
 for each finished Task, Bug or Story with no open sub-issues or unticked boxes.
 Goals, untyped issues, unreadable issues and unfinished work get `Refs #N`.
+When the change leaves work on the issue, write the line `Refs #N`, alone on its line, in `SHIP_BODY`:
+ship then adds no `Closes #N`. Words like "stays open" do not count. Before the gates, ship names
+each issue the merge will close.
 Tick boxes with proof before shipping. Mentioning another issue in a commit, title or
 description cannot add it to the list. Ship converts handwritten closing directives
 like `Fixes #78` to `See #78` in the published description and squash message.

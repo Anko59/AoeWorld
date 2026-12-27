@@ -16,3 +16,4 @@ At most two lines: what was implemented. The showcase video (SHIP_VIDEO) goes he
 <!-- For each intentional key regression, replace the placeholders on a separate line
      e.g. game-score: <scenario>/<window> <row> <signed percent> because <reason> -->
 Everything else: design decisions, alternatives rejected, risks and limits, follow-up issues.
+<!-- If the merge must not close the shipped issue N, add a line that says only: Refs #N -->

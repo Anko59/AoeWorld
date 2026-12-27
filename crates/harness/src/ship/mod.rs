@@ -334,7 +334,7 @@ pub(crate) fn ship_with(
         eprintln!("ship: lock released for the gates and the review");
     }
     let _anchor = crate::review::base::scope_at(&options.base, &base);
-    let mut notes = crate::planning::ship_issue::notes(root, options, &branch)?;
+    let mut notes = crate::planning::ship_issue::notes(root, options, &branch, &body_text)?;
     notes.extend(crate::planning::duel::ship_notes(root, options)?);
     let options = &Options {
         no_fetch: true,
