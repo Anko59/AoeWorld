@@ -50,7 +50,9 @@ fn every_make_workload_container_has_shared_caps_and_immediate_admission() {
                     path.display()
                 );
                 assert!(
-                    (line.contains("$(RESOURCE_CAP)") || line.contains("$(DOCKER_RUN)")),
+                    ["$(RESOURCE_CAP)", "$(HOSTED_CAP)", "$(DOCKER_RUN)"]
+                        .iter()
+                        .any(|caps| line.contains(caps)),
                     "no caps: {}: {line}",
                     path.display()
                 );
@@ -70,17 +72,27 @@ fn every_make_workload_container_has_shared_caps_and_immediate_admission() {
 }
 
 #[test]
-fn only_the_unit_leg_of_a_hosted_runner_has_the_larger_container() {
+fn only_three_jobs_of_a_hosted_runner_have_the_larger_container() {
     let makefile = fs::read_to_string(root().join("Makefile")).unwrap();
     assert!(makefile.contains(
         "HOSTED_CAP := $(if $(filter true,$(GITHUB_ACTIONS)),$(file <gates/container-hosted.args),$(RESOURCE_CAP))"
     ));
-    let users: Vec<_> = makefile
-        .lines()
+    let files = files();
+    let users: Vec<_> = files
+        .iter()
+        .flat_map(|(_, text)| text.lines())
         .filter(|line| line.contains("$(HOSTED_CAP)"))
         .collect();
-    assert_eq!(users.len(), 1, "{users:?}");
-    assert!(users[0].contains("preflight --part unit"));
+    // The unit leg, the build of the coverage run, and the film of the nightly game.
+    let allowed = [
+        "preflight --part unit",
+        "llvm-cov nextest",
+        "night/game/shoot.mjs",
+    ];
+    assert_eq!(users.len(), allowed.len(), "{users:?}");
+    for job in allowed {
+        assert!(users.iter().any(|line| line.contains(job)), "{job}");
+    }
     // Same policy, more memory: below the runner's 16 GB, no swap, no CPU quota.
     let caps = fs::read_to_string(root().join("gates/container-hosted.args")).unwrap();
     assert_eq!(
