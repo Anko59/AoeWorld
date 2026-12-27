@@ -364,3 +364,60 @@ fn discovery_in_a_known_column_requests_only_the_new_row() {
     mirror.apply(M::FogDelta(dusk.delta_to(&view).unwrap()));
     assert_eq!(mirror.wanted_chunks(10), [(hash, (0, 1))]);
 }
+
+#[test]
+fn batches_resume_across_words_and_restart_for_earlier_keys() {
+    let hash = [3; 32];
+    let mut greeting = welcome(Some(hash));
+    let M::Welcome {
+        width_tiles,
+        height_tiles,
+        ..
+    } = &mut greeting
+    else {
+        unreachable!()
+    };
+    // Each strategic pixel maps to exactly one chunk.
+    *width_tiles = 8192;
+    *height_tiles = 8192;
+    let mut mirror = Mirror::new(&greeting).unwrap();
+    let mut view = FogState {
+        revision: 1,
+        tick: Tick(1),
+        region: TileRect::from_xywh(0, 0, 1, 1),
+        disabled: false,
+        tiles: vec![0],
+        overview: vec![
+            (1, 1),
+            (62 * 256, 1),
+            (63 * 256, 2),
+            (64 * 256, 1),
+            (65 * 256, 1),
+        ],
+    };
+    let ask = |mirror: &mut Mirror, view: &FogState, limit| {
+        mirror.apply(M::FogState(view.clone()));
+        mirror.wanted_chunks(limit)
+    };
+    assert_eq!(
+        ask(&mut mirror, &view, 2),
+        [(hash, (0, 62)), (hash, (0, 63))]
+    );
+    assert_eq!(ask(&mut mirror, &view, 1), [(hash, (0, 64))]);
+    view.tiles[0] = 2;
+    assert_eq!(
+        ask(&mut mirror, &view, 2),
+        [(hash, (0, 0)), (hash, (0, 65))]
+    );
+    mirror.insert_chunk((0, 62), Err("failed".into()));
+    assert_eq!(mirror.wanted_chunks(2), [(hash, (0, 62)), (hash, (1, 0))]);
+    assert!(ask(&mut mirror, &view, 2).is_empty());
+
+    view.disabled = true;
+    view.tiles.clear();
+    view.overview.clear();
+    view.region = TileRect::from_xywh(32, 32, 64, 64);
+    assert_eq!(ask(&mut mirror, &view, 2), [(hash, (1, 1)), (hash, (2, 1))]);
+    assert_eq!(ask(&mut mirror, &view, 2), [(hash, (1, 2)), (hash, (2, 2))]);
+    assert!(ask(&mut mirror, &view, 2).is_empty());
+}

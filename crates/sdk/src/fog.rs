@@ -310,47 +310,67 @@ impl FogMemory {
 
     #[cfg(test)]
     pub(crate) fn known_chunks_for_test(&self) -> Vec<Chunk> {
-        self.known_chunks()
+        self.known_chunks(None).collect()
     }
 
     /// The game's request order is by (x, y), except for the fog-free
-    /// window which uses row order. Never request old window-only terrain.
-    pub(crate) fn known_chunks(&self) -> Vec<Chunk> {
-        let Some(view) = &self.view else {
-            return Vec::new();
-        };
-        let region = view.region;
-        if view.disabled {
-            return chunks_of(region);
-        }
-        let mut chunks = self.overview_explored.chunks();
-        let left = region.min.x.div_euclid(CHUNK);
-        let top = region.min.y.div_euclid(CHUNK);
-        let across = (region.max.x - 1).div_euclid(CHUNK) - left + 1;
-        let before = chunks.len();
-        for (i, &rows) in self.window.iter().enumerate() {
-            if rows != 0 {
-                let key = (left + i as i32 % across, top + i as i32 / across);
-                if chunks[..before].binary_search(&key).is_err() {
-                    chunks.push(key);
-                }
+    /// window which uses row order. Stop walking both sources as soon as
+    /// the caller has collected a batch.
+    pub(crate) fn known_chunks(&self, after: Option<Chunk>) -> impl Iterator<Item = Chunk> {
+        let disabled = self.disabled();
+        let mut live = self
+            .window_chunks()
+            .filter(move |&(x, y)| {
+                after.is_none_or(|(a, b)| {
+                    if disabled {
+                        (y, x) > (b, a)
+                    } else {
+                        (x, y) > (a, b)
+                    }
+                })
+            })
+            .peekable();
+        let mut remembered = self.overview_explored.chunks(after).peekable();
+        std::iter::from_fn(move || {
+            if disabled {
+                return live.next();
             }
-        }
-        if before != chunks.len() {
-            chunks.sort_unstable();
-        }
-        chunks
+            // Merge in order. When a chunk is in both, advance both.
+            match (live.peek(), remembered.peek()) {
+                (_, None) => live.next(),
+                (Some(a), Some(b)) if a < b => live.next(),
+                (Some(a), Some(b)) if a == b => {
+                    live.next();
+                    remembered.next()
+                }
+                _ => remembered.next(),
+            }
+        })
     }
-}
 
-fn chunks_of(region: TileRect) -> Vec<(i32, i32)> {
-    let mut chunks = Vec::new();
-    for cy in region.min.y.div_euclid(CHUNK)..=(region.max.y - 1).div_euclid(CHUNK) {
-        for cx in region.min.x.div_euclid(CHUNK)..=(region.max.x - 1).div_euclid(CHUNK) {
-            chunks.push((cx, cy));
-        }
+    fn window_chunks(&self) -> impl Iterator<Item = Chunk> {
+        self.view.iter().flat_map(move |view| {
+            let r = view.region;
+            let span = |min: i32, max: i32| min.div_euclid(CHUNK)..=(max - 1).div_euclid(CHUNK);
+            let xs = span(r.min.x, r.max.x);
+            let ys = span(r.min.y, r.max.y);
+            let width = xs.clone().count();
+            let (outer, inner) = if view.disabled { (ys, xs) } else { (xs, ys) };
+            outer.enumerate().flat_map(move |(i, a)| {
+                inner.clone().enumerate().filter_map(move |(j, b)| {
+                    if view.disabled {
+                        Some((b, a))
+                    } else {
+                        // The row mask is stored in row order, read in column order.
+                        self.window
+                            .get(j * width + i)
+                            .is_some_and(|&rows| rows != 0)
+                            .then_some((a, b))
+                    }
+                })
+            })
+        })
     }
-    chunks
 }
 
 impl FogMemory {

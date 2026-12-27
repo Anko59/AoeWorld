@@ -60,6 +60,12 @@ impl Scan {
     fn check(&self, view: &FogState, fog: &crate::FogMemory, chunks: &[Chunk]) {
         assert_eq!(fog.overview(), view.overview);
         assert_eq!(fog.known_chunks_for_test(), chunks);
+        for (i, &last) in chunks.iter().enumerate() {
+            assert!(
+                fog.known_chunks(Some(last))
+                    .eq(chunks[i + 1..].iter().copied())
+            );
+        }
         let bounds = if view.disabled {
             Some(TileRect::from_xywh(0, 0, self.side, self.side))
         } else {
@@ -233,5 +239,11 @@ fn strategic_pixels_cover_every_intersected_chunk_on_large_and_rectangular_maps(
         }
         assert!(fog.apply(view, (width, height)).is_empty());
         assert_eq!(fog.known_chunks_for_test(), wanted);
+        for (i, &last) in wanted.iter().enumerate() {
+            assert!(
+                fog.known_chunks(Some(last))
+                    .eq(wanted[i + 1..].iter().copied())
+            );
+        }
     }
 }

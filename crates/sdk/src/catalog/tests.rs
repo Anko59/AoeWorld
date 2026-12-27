@@ -5,7 +5,7 @@ fn finished_terrain_requests_leave_no_request_history() {
     let mut catalog = ResourceCatalog::default();
     for x in 0..256 {
         let wanted = [(x, 0)];
-        assert_eq!(catalog.take_wanted(&wanted, 1), wanted);
+        assert_eq!(catalog.take_wanted(wanted, 1), wanted);
         let chunk = CompactChunk::encode(&LandscapeChunk {
             x,
             y: 0,
@@ -15,7 +15,7 @@ fn finished_terrain_requests_leave_no_request_history() {
         })
         .unwrap();
         catalog.insert(&chunk).unwrap();
-        assert!(catalog.take_wanted(&wanted, 1).is_empty());
+        assert!(catalog.take_wanted(wanted, 1).is_empty());
     }
     assert_eq!(catalog.loaded_chunks(), 256);
     assert!(catalog.requested.is_empty());
