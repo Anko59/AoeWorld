@@ -130,7 +130,7 @@ impl GameWorld {
                 == crate::TileVisibility::Visible
         })
     }
-    pub(super) fn launch_projectile(
+    pub(in crate::game_world) fn launch_projectile(
         &mut self,
         attacker: EntityId,
         target: EntityId,

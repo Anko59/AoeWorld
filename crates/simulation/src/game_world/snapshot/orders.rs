@@ -100,7 +100,9 @@ impl GameWorld {
                 result
             } else if let Some(prey) = record.hunt.filter(|&prey| self.animal(prey).is_some()) {
                 // Before the gather site: one who cuts a carcass has no node there.
-                self.issue_hunt(player, &[id], prey)
+                let result = self.issue_hunt(player, &[id], prey);
+                self.restore_hunting_swing(id, record.swing_started);
+                result
             } else if let Some((super::super::economy::DELIVERY_ONLY, Some(to))) =
                 record.gather.site()
             {
