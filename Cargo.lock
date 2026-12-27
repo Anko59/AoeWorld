@@ -281,6 +281,7 @@ dependencies = [
  "aoe-simulation",
  "axum",
  "flate2",
+ "flume",
  "futures-util",
  "gungraun",
  "memmap2",
