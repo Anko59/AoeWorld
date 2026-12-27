@@ -3,6 +3,8 @@
 use super::*;
 use aoe_core::{Seed, WorldConfig};
 
+mod marches;
+
 #[test]
 fn paid_foundation_clears_friendly_bystanders_while_every_builder_is_busy() {
     let mut world = GameWorld::new(WorldConfig::new(64, 64, Seed(1)).unwrap()).unwrap();
