@@ -97,7 +97,9 @@ export function initDiplomacy() {
       pending = { action: dealAction, message: action.Offer ? 'Offer sent.' : 'Answer sent.' };
       status('Sending…');
     }
-    window.aoeBuildings.deal?.(player, encodeAction(action));
+    // The panel also asks while the client hands it a view, and the client
+    // cannot take an order until that call has returned.
+    queueMicrotask(() => window.aoeBuildings.deal?.(player, encodeAction(action)));
   });
   function row(player, stance, theirStance, offer, colour, name, hasMarket) {
     const line = element('tr');
