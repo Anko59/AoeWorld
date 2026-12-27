@@ -12,6 +12,8 @@ const SECRET: &str = "sdk-test-secret-0123456789";
 
 #[path = "local_server/connection.rs"]
 mod connection;
+#[path = "local_server/deals.rs"]
+mod deals;
 #[path = "local_server/land.rs"]
 mod land;
 #[path = "local_server/production.rs"]

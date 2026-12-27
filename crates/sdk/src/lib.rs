@@ -44,6 +44,9 @@ pub use aoe_protocol::{
     DiplomacyView, DiplomaticStance,
 };
 pub use aoe_protocol::{CombatStance, GeneralState, GeneralStatus, SquadKind, SquadStatus};
+pub use aoe_protocol::{
+    DealAction, DealClauses, DealOutcome, DealSeat, DealTerms, ListedSeats, OpenDeal,
+};
 
 /// The diffusion discount of `aoe_simulation::diffused_price`, on wire stockpiles.
 pub fn diffused_price(base: aoe_protocol::Stockpile, percent: u8) -> aoe_protocol::Stockpile {

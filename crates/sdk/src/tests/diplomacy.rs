@@ -142,3 +142,59 @@ fn neutrals_are_visible_contacts_and_never_ordinary_combat_targets() {
         [EntityId(10)]
     );
 }
+
+#[test]
+fn the_guest_can_negotiate_and_never_targets_a_truce_partner() {
+    use crate::{DealAction::*, DealTerms};
+    let mut world = started();
+    let player = PlayerId(1);
+    world
+        .units
+        .insert(EntityId(10), unit(10, player, UnitKind::Militia));
+    world.apply(S::Diplomacy(DiplomacyView {
+        revision: world.subscription,
+        viewer: world.me().unwrap(),
+        seats: vec![DiplomacySeat {
+            player,
+            name: None,
+            stance: DiplomaticStance::Enemy,
+            offer: AllianceOffer::None,
+            truce_seconds: 30,
+        }],
+        ..Default::default()
+    }));
+    assert_eq!(world.diplomacy().unwrap().truce_seconds(player), 30);
+    assert!(world.visible_enemies().is_empty());
+    assert!(world.unit(EntityId(10)).is_some());
+    for action in [
+        Seats,
+        Offer(DealTerms {
+            truce_seconds: 60,
+            ..Default::default()
+        }),
+        Accept { offer: 1 },
+        Refuse { offer: 2 },
+        Withdraw { offer: 3 },
+    ] {
+        let order = Order::Deal {
+            player,
+            action: action.clone(),
+        };
+        assert_eq!(
+            order.message(5),
+            Some(C::DealOrder {
+                sequence: 5,
+                player,
+                action
+            })
+        );
+    }
+    assert!(
+        Order::Deal {
+            player,
+            action: Offer(DealTerms::default())
+        }
+        .message(5)
+        .is_none()
+    );
+}

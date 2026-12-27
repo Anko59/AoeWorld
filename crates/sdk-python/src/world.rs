@@ -168,6 +168,49 @@ impl World {
             .find_build_site(kind.into(), TileCoord::new(x, y), max_radius, gap, &avoid)
             .map(|tile| (tile.x, tile.y))
     }
+
+    fn deals(&self) -> Vec<crate::deals::OpenDeal> {
+        self.inner
+            .diplomacy()
+            .into_iter()
+            .flat_map(|v| &v.offers)
+            .map(Into::into)
+            .collect()
+    }
+    fn listed_seats(&self) -> Option<(u16, Vec<crate::deals::DealSeat>)> {
+        let list = self.inner.diplomacy()?.seats_listed.as_ref()?;
+        Some((list.player.0, list.seats.iter().map(Into::into).collect()))
+    }
+    fn truce_seconds(&self, player: u16) -> u32 {
+        self.inner
+            .diplomacy()
+            .map_or(0, |v| v.truce_seconds(aoe_sdk::PlayerId(player)))
+    }
+    fn deal_events(&self) -> Vec<(u64, u16, u16, u32, &'static str)> {
+        use aoe_sdk::{DealOutcome::*, DiplomacyMessage, DiplomacyNotice};
+        let Some(view) = self.inner.diplomacy() else {
+            return Vec::new();
+        };
+        let mut events = Vec::new();
+        for entry in &view.log {
+            let DiplomacyMessage::Notice(DiplomacyNotice::Deal { offer, outcome }) = entry.message
+            else {
+                continue;
+            };
+            let name = match outcome {
+                Offered => "offered",
+                Countered => "countered",
+                Accepted => "accepted",
+                Refused => "refused",
+                Withdrawn => "withdrawn",
+                Expired => "expired",
+                Invalidated => "invalidated",
+            };
+            events.push((entry.id, entry.from.0, entry.to.0, offer, name));
+        }
+        events
+    }
+
     fn __repr__(&self) -> String {
         format!(
             "World(tick={}, me={:?}, units={}, buildings={})",

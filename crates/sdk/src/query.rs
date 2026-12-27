@@ -21,7 +21,7 @@ impl World {
         self.civilisation.as_deref()
     }
 
-    /// Relics and Monasteries the current subscription can see.
+    /// Private deals and messages, stances and truces across subscriptions.
     pub fn diplomacy(&self) -> Option<&aoe_protocol::DiplomacyView> {
         // Diplomacy is match-wide. Changing the camera does not reset a stance.
         self.diplomacy.as_ref()
@@ -29,11 +29,13 @@ impl World {
 
     fn hostile(&self, player: PlayerId) -> bool {
         Some(player) != self.me
-            && self
-                .diplomacy()
-                .is_none_or(|view| view.stance(player) == aoe_protocol::DiplomaticStance::Enemy)
+            && self.diplomacy().is_none_or(|view| {
+                view.stance(player) == aoe_protocol::DiplomaticStance::Enemy
+                    && view.truce_seconds(player) == 0
+            })
     }
 
+    /// Relics and Monasteries the current subscription can see.
     pub fn relics(&self) -> Option<&aoe_protocol::RelicView> {
         self.relics
             .as_ref()
