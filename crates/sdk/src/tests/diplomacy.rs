@@ -138,3 +138,45 @@ fn neutrals_are_visible_contacts_and_never_ordinary_combat_targets() {
         [EntityId(10)]
     );
 }
+
+#[test]
+fn the_king_and_recent_captures_follow_the_viewers_replacement() {
+    use crate::{
+        ConquestEvent, ConquestKind, CrownState, DiplomacyEntry, DiplomacyMessage, TileCoord,
+    };
+    let mut world = started();
+    let viewer = world.me().unwrap();
+    let crown = CrownState::Away {
+        king: EntityId(10),
+        exile_at: 2345,
+    };
+    let event = ConquestEvent {
+        attacker: None,
+        tick: 40,
+        winner: viewer,
+        loser: PlayerId(2),
+        entity: EntityId(20),
+        at: TileCoord::new(8, 3),
+        kind: ConquestKind::SeatCaptured,
+    };
+    let frame = DiplomacyView {
+        revision: world.subscription,
+        viewer,
+        ..Default::default()
+    };
+    world.apply(S::Diplomacy(DiplomacyView {
+        crown: Some(crown),
+        log: vec![DiplomacyEntry {
+            id: 2,
+            from: event.loser,
+            to: viewer,
+            message: DiplomacyMessage::Conquest(event),
+        }],
+        ..frame.clone()
+    }));
+    assert_eq!(world.king(), Some(crown));
+    assert_eq!(world.conquests().collect::<Vec<_>>(), vec![event]);
+    world.apply(S::Diplomacy(frame));
+    assert!(world.king().is_none());
+    assert_eq!(world.conquests().count(), 0);
+}

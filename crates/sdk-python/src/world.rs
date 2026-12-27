@@ -22,9 +22,11 @@ fn buildings(list: Vec<aoe_sdk::Building>) -> Vec<Building> {
     list.into_iter().map(Building::from).collect()
 }
 
+type Conquest = (u64, &'static str, u16, u16, u32, i32, i32);
+
 #[pymethods]
 impl World {
-    /// The game clock, in 20 Hz ticks.
+    /// The game clock, in simulation ticks.
     #[getter]
     fn tick(&self) -> u64 {
         self.inner.tick()
@@ -89,6 +91,46 @@ impl World {
     fn building(&self, id: u32) -> Option<Building> {
         self.inner.building(EntityId(id)).map(Building::from)
     }
+    /// (King id, capital id or None, exile tick or None).
+    #[getter]
+    fn king(&self) -> Option<(u32, Option<u32>, Option<u64>)> {
+        use aoe_sdk::CrownState;
+        Some(match self.inner.king()? {
+            CrownState::Seated { king, capital } => (king.0, Some(capital.0), None),
+            CrownState::Away { king, exile_at } => (king.0, None, Some(exile_at)),
+        })
+    }
+
+    /// Own, finished Town Centers and Castles.
+    fn domain_seats(&self) -> Vec<Building> {
+        self.inner.domain_seats().map(Building::from).collect()
+    }
+
+    /// Recent (reference tick, event, winner, loser, subject, x, y) records.
+    fn conquests(&self) -> Vec<Conquest> {
+        use aoe_sdk::ConquestKind::*;
+        self.inner
+            .conquests()
+            .map(|event| {
+                let kind = match event.kind {
+                    SeatCaptured => "seat_captured",
+                    ManagerKilled => "manager_killed",
+                    KingKilled => "king_killed",
+                    KingdomTaken => "kingdom_taken",
+                };
+                (
+                    event.tick,
+                    kind,
+                    event.winner.0,
+                    event.loser.0,
+                    event.entity.0,
+                    event.at.x,
+                    event.at.y,
+                )
+            })
+            .collect()
+    }
+
     fn town_center(&self) -> Option<Building> {
         self.inner.town_center().map(Building::from)
     }

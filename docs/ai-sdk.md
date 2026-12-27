@@ -22,7 +22,7 @@ subunits (1,024 per tile), active destination first. The Rust counterparts are
 destinations per unit. Stop and accepted replacement orders clear it.
 
 `Order::Garrison { unit, building }` walks a unit into an eligible owned shelter;
-`Order::Ungarrison { building, unit: None }` ejects all, or `Some(id)` ejects one.
+`Order::Ungarrison { building, unit: None }` leaves the [King](hierarchy/conquest.md) inside. Name his id to move him.
 `Building::garrison()` exposes owner-visible occupant records and
 `garrison_capacity()` gives the limit. Occupants leave map-unit queries while
 remaining in the player's population.
