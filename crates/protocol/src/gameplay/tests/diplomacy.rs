@@ -267,3 +267,27 @@ fn conquests_are_server_outcomes_for_exactly_the_two_realms() {
     assert!(encode_server(&frame(PlayerId(2), event.loser)).is_err());
     assert!(encode_server(&frame(event.winner, PlayerId(2))).is_err());
 }
+
+#[test]
+fn a_truce_allows_a_trade_location_without_an_alliance() {
+    let player = PlayerId(2);
+    let message = ServerMessage::Diplomacy(DiplomacyView {
+        revision: 1,
+        viewer: PlayerId(0),
+        seats: vec![DiplomacySeat {
+            player,
+            name: None,
+            stance: DiplomaticStance::Enemy,
+            offer: AllianceOffer::None,
+            truce_seconds: 30,
+        }],
+        markets: vec![AlliedMarket {
+            player,
+            tile: TileCoord::new(3, 4),
+            kind: crate::BuildingKind::Dock,
+        }],
+        ..DiplomacyView::default()
+    });
+    let bytes = encode_server(&message).unwrap();
+    assert_eq!(decode_server(&bytes).unwrap(), message);
+}

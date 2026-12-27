@@ -181,3 +181,21 @@ fn a_conquered_army_passes_current_sight_once_without_donating_exploration() {
         assert_eq!(visible(&game), remaining);
     }
 }
+
+#[test]
+fn a_truce_alone_lists_markets_and_docks_without_sharing_sight() {
+    let mut world = world();
+    for (kind, x) in [(BuildingKind::Market, 150), (BuildingKind::Dock, 160)] {
+        world
+            .insert_building(SECOND, kind, TileRect::from_xywh(x, 145, 4, 4), true)
+            .unwrap();
+    }
+    assert_eq!(world.allied_trade_positions(FIRST).count(), 0);
+    world.agree_truce(FIRST, SECOND, 2).unwrap();
+    assert_eq!(world.allied_trade_positions(FIRST).count(), 2);
+    let tile = TileCoord::new(152, 147);
+    assert_eq!(world.visibility(FIRST, tile), TileVisibility::Unexplored);
+    world.advance();
+    world.advance();
+    assert_eq!(world.allied_trade_positions(FIRST).count(), 0);
+}

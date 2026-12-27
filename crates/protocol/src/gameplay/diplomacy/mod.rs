@@ -146,7 +146,9 @@ impl DiplomacyView {
                 market.player != self.viewer
                     && market.tile.x >= 0
                     && market.tile.y >= 0
-                    && self.stance(market.player) == DiplomaticStance::Ally
+                    && self.seat(market.player).is_some_and(|seat| {
+                        seat.stance == DiplomaticStance::Ally || seat.truce_seconds > 0
+                    })
             })
             && self.flares.len() <= MAX_ECONOMY_PLAYERS
             && self

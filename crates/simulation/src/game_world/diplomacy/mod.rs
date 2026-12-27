@@ -314,8 +314,12 @@ impl GameWorld {
         player: PlayerId,
     ) -> impl Iterator<Item = (PlayerId, BuildingKind, TileCoord)> + '_ {
         self.diplomatic_overrides(player)
-            .filter(move |&(owner, _)| self.trades_with(player, owner))
-            .flat_map(move |(owner, _)| {
+            .map(|(owner, _)| owner)
+            .chain(self.truce_partners(player))
+            .filter(|&owner| self.trades_with(player, owner))
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .flat_map(move |owner| {
                 [BuildingKind::Market, BuildingKind::Dock]
                     .into_iter()
                     .flat_map(move |kind| self.player_buildings_of(owner, kind))

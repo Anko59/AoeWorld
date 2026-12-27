@@ -38,7 +38,7 @@ impl World {
             .filter(|b| b.player == me)
             .find_map(|b| {
                 let king = b
-                    .garrison
+                    .garrison()
                     .iter()
                     .find(|u| u.kind == UnitKind::King && u.hp > 0)?;
                 Some(crate::CrownState::Seated {

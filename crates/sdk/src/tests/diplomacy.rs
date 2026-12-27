@@ -248,7 +248,7 @@ fn the_first_decision_can_see_its_own_seated_king_before_the_diplomacy_frame() {
     let viewer = world.me().unwrap();
     let capital = EntityId(20);
     let king = EntityId(30);
-    let town = world.buildings.get_mut(&capital).unwrap();
+    let mut town = world.buildings.get(&capital).unwrap().state();
     town.kind = BuildingKind::TownCenter;
     town.construction = ConstructionState::Complete;
     town.progress_permille = 1000;
@@ -262,8 +262,10 @@ fn the_first_decision_can_see_its_own_seated_king_before_the_diplomacy_frame() {
         vassal: None,
     });
     town.player = PlayerId(viewer.0 + 1);
+    world.buildings.insert(capital, town.clone());
     assert_eq!(world.king(), None);
-    world.buildings.get_mut(&capital).unwrap().player = viewer;
+    town.player = viewer;
+    world.buildings.insert(capital, town);
     assert_eq!(world.king(), Some(CrownState::Seated { king, capital }));
     assert_eq!(world.domain_seats().next().unwrap().id(), capital);
     let away = CrownState::Away {
