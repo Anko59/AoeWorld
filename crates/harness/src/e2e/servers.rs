@@ -92,6 +92,8 @@ impl Fleet {
                 // The browser specs script the AI endpoints and expect a server
                 // without AI players: the Python runtime with no host command.
                 .env("AOE_AI_RUNTIME", "python")
+                // The specs of the admin panel sign in with it.
+                .env("AOE_MATCH_TOKEN", "browser-tests-admin-secret")
                 .env_remove("AOE_AI_COMMAND")
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())

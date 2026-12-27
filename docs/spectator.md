@@ -3,20 +3,24 @@
 A spectator holds no seat. It can give no order, and its camera changes nothing
 in the match: no other player, AI or simulation result notices it.
 
-Open `/?play=1&spectate=1` on the server of the match (or *Watch in a second
-window* in the game menu). The panel lists every player with score, age, people,
-army and stock. Click a name to see that player's own view, or *See the whole
-map* in the game menu to see everything again. *Follow* keeps the camera on a
-player's largest army, the list of armies on any one of them, *Follow the
-biggest fight* on the place with the most fighters; moving the camera by hand
-stops it. While one player's view is on, following an army or a fight changes to
-the view of a player who sees it.
+Anybody may watch a match nobody plays: AIs among themselves, or a recorded
+game. *Watch Game* on the main menu opens it, `/?play=1&spectate=1`. Where a
+person plays, only the holder of the server's admin secret watches, by the
+[admin panel](admin.md#the-admin-panel): any other page is refused, since a
+player would see the others that way.
 
-Anybody may watch a match with at most one person. A match between several
-people cannot be watched: one of them could look at the others that way.
+*Quit to Main Menu* leaves again and the match goes on; *Back to my game* goes
+to the seat this browser holds. The panel lists every player with score, age,
+people, army and stock (food, wood, gold, stone). A reload shows the whole map
+again. Click a name to see that player's own view, or *See the whole map* to see
+everything again. *Follow* keeps the camera on a player's largest army, the list
+of armies on any one of them, *Follow the biggest fight* on the place with the
+most fighters; moving the camera by hand stops it. While one player's view is
+on, following an army or a fight changes to the view of a player who sees it.
 
-The clock belongs to the person of the match. In a match without one (AIs among
-themselves, a recorded game) every spectator can pause it and change its speed.
+The clock belongs to the person of the match and to the holder of the admin
+secret. In a match without a person every spectator can pause it and change its
+speed.
 
 ## Recorded games
 

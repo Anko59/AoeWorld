@@ -22,7 +22,7 @@ async fn a_paused_match_sends_what_is_left_of_the_forest() {
     let (sender, mut receiver) = tokio::sync::mpsc::channel(32);
     let (id, _) = service.register(None, sender).await;
     service.set_paused(true);
-    service.see_everything(id, true).await;
+    service.set_sight(id, true).await;
     let region = aoe_core::TileRect::from_xywh(0, 0, 64, 64);
     service.subscribe(id, 1, region, true).await;
     let tick = service.world.read().await.tick();

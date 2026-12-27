@@ -57,7 +57,7 @@ fn judged_effects_need_declarations_and_unique_names_and_paths() {
 /// a battle and every issuer, so no optional part is missing.
 fn exposed() -> Vec<String> {
     use crate::game_score::{
-        counters::{ISSUERS, IssuerTotals},
+        counters::{Begun, ISSUERS, IssuerTotals},
         windows::{Battle, Cost, Crossing, Efficiency, Necks, Service, Viewer},
     };
     let mut service = Service {
@@ -86,6 +86,9 @@ fn exposed() -> Vec<String> {
         )
         .unwrap();
     service.counters = world.counters();
+    service
+        .counters
+        .extend(Begun::after(std::iter::empty()).counters());
     service.ai_commands = crate::game_score::windows::commands::KINDS
         .iter()
         .map(|kind| ((*kind).to_owned(), 0))
