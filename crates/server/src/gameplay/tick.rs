@@ -97,7 +97,7 @@ impl GameplayService {
         let mut world = self.world.clone().write_owned().await;
         self.probe.phase("world_lock", started.elapsed());
         let started = std::time::Instant::now();
-        let orders = pending.len();
+        let order_count = pending.len();
         // The tick at intake, before orders and advancement.
         let barrier = world.tick().0;
         let seat_log = self.ai_seats.log_handle();
@@ -117,7 +117,9 @@ impl GameplayService {
         let recorded = self.record_inputs(&pending);
         // Attack-position and construction validation can be CPU work. Keep
         // it off the async runtime so one order cannot starve socket I/O.
-        let applied = handoff::blocking("orders", orders, move || {
+        let advance = self.advancement();
+        let probe = self.probe.clone();
+        let applied = handoff::blocking("orders_and_advance", order_count, move || {
             let mut acknowledgements = BTreeMap::<u64, Vec<GameplayServerMessage>>::new();
             world.set_human_views(&views);
             let all = everything || world.fog_disabled();
@@ -160,18 +162,14 @@ impl GameplayService {
                     },
                 );
             }
+            probe.phase("orders", started.elapsed());
+            let advance_started = std::time::Instant::now();
+            advance(&mut world);
+            probe.record(advance_started.elapsed(), order_count);
             (world, acknowledgements)
         })
         .await;
-        let Ok((world, acknowledgements)) = applied else {
-            tracing::error!("gameplay order worker failed");
-            return;
-        };
-        self.probe.phase("orders", started.elapsed());
-        let advance_started = std::time::Instant::now();
-        let advanced = self.advance_world(world).await;
-        self.probe.record(advance_started.elapsed(), orders);
-        let Some(mut world) = advanced else {
+        let Ok((mut world, acknowledgements)) = applied else {
             tracing::error!("gameplay tick worker failed");
             return;
         };

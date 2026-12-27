@@ -1,6 +1,6 @@
 #[path = "economy/holdings.rs"]
 pub(super) mod holdings;
-use super::{GameplayService, probe::handoff};
+use super::GameplayService;
 #[path = "economy/discounts.rs"]
 mod discounts;
 #[path = "economy/kinds.rs"]
@@ -378,16 +378,14 @@ pub(super) fn wire_building_state(
 }
 
 impl GameplayService {
-    pub(super) async fn advance_world(
-        &self,
-        mut world: tokio::sync::OwnedRwLockWriteGuard<GameWorld>,
-    ) -> Option<tokio::sync::OwnedRwLockWriteGuard<GameWorld>> {
+    /// Capture just the shared handles needed by the order worker. It already
+    /// owns the world exclusively and can advance it before returning.
+    pub(super) fn advancement(&self) -> impl FnOnce(&mut GameWorld) + use<> {
         let persistence = self.resource_persistence.clone();
         let journal = self.resource_journal.clone();
         let probe = self.probe.clone();
         let history = self.history.clone();
-        let units = world.units().len();
-        let advance = move || {
+        move |world| {
             let recovery_before_tick = persistence
                 .as_ref()
                 .and_then(|_| world.resource_recovery_deadline());
@@ -417,10 +415,10 @@ impl GameplayService {
                 },
             );
             let terminal = world.relic_winner().is_some();
-            history.observe(&mut world, terminal);
+            history.observe(world, terminal);
             let journal_started = std::time::Instant::now();
             if let Some(store) = persistence {
-                store.checkpoint_recovery(&world, recovery_before_tick);
+                store.checkpoint_recovery(world, recovery_before_tick);
             }
             let changes = world.take_resource_changes();
             let mut journal = journal.lock().unwrap_or_else(|error| error.into_inner());
@@ -429,12 +427,6 @@ impl GameplayService {
             }
             drop(journal);
             probe.phase("resource_journal", journal_started.elapsed());
-            world
-        };
-        if self.map_content_hash.is_some() {
-            handoff::blocking("advance", units, advance).await.ok()
-        } else {
-            Some(advance())
         }
     }
 }
