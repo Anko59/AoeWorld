@@ -98,6 +98,9 @@ impl GameWorld {
         }
     }
 
+    /// What each player remembers and a load cannot find out again. With fog,
+    /// sight brings back the player's own buildings and those in view. Without
+    /// it nothing refreshes a memory, so a save keeps all of it (#3012).
     pub(crate) fn building_memory_records(&self) -> Vec<BuildingMemoryRecord> {
         let players: Vec<_> = self.vision.players.iter().collect();
         let records = par_map_each(&players, |&(&viewer, vision)| {
@@ -105,13 +108,13 @@ impl GameWorld {
                 .remembered
                 .values()
                 .filter(|building| {
-                    building.player != viewer
-                        && (self.vision.disabled
-                            || !self
+                    self.vision.disabled
+                        || building.player != viewer
+                            && !self
                                 .vision
                                 .building_watchers
                                 .get(&building.id)
-                                .is_some_and(|watched| watched.watchers.contains(&viewer)))
+                                .is_some_and(|watched| watched.watchers.contains(&viewer))
                 })
                 .map(|building| BuildingRecord::from(building.as_ref()))
                 .collect();
