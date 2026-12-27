@@ -472,8 +472,8 @@ footprints precisely; Without rivers remains available everywhere. The validated
 footprint is carried into sampling rather than projected again. The opened river
 layer must match the same SHA-pinned extent and query padding.
 `AOE_MAP_HYDROLOGY_MODE=vectors` requests rivers explicitly.
-`PreparedHydrology::prepare_vectors` uses prepared overview context without
-WorldCover catalog or raster work. Typed evidence and modeled water share the
+The vector step (`prepare_vectors_validated`) uses prepared overview context
+without WorldCover catalog or raster work. Typed evidence and modeled water share the
 1024 axis, as do categorical ocean and vegetation; coarse inland coverage is cleared,
 and modern land cover is class-0 nodata,
 not an observation. Axes, mode and lock counts (7 overview, 2 vector) are defined

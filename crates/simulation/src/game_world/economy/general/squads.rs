@@ -196,7 +196,14 @@ impl GameWorld {
             }
             _ => to,
         };
-        let goal = self.config.snap_ground_position(lead);
+        // A General sent back stands on his old spot again, behind his ranks:
+        // dense ranks round that very point would stand on it.
+        let goal = if self.general_returning(g) && !ids.is_empty() {
+            self.ranks_ahead_of(general.kind, lead, heading, &ids)
+        } else {
+            lead
+        };
+        let goal = self.config.snap_ground_position(goal);
         if !pending.is_empty() {
             work.orders += 1;
             let issued = self.issue_formation_move(

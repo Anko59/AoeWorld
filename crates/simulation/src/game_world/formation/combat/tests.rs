@@ -63,3 +63,61 @@ fn an_army_meets_an_enemy_the_same_way_on_one_and_four_workers() {
     };
     assert_eq!(play(1), play(4));
 }
+
+/// An army that came out of a gap abreast broke the houses on both sides of
+/// the street at once, each at half the pace, and met the defenders late.
+#[test]
+fn men_abreast_break_one_house_together() {
+    let at = |x, y| WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap();
+    let mut w = GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
+    w.set_fog_disabled(true);
+    let house = |w: &mut GameWorld, y| {
+        let ground = TileRect::from_xywh(43, y, 2, 2);
+        w.insert_building(PlayerId(1), crate::BuildingKind::House, ground, true)
+            .unwrap()
+    };
+    let houses = [house(&mut w, 41), house(&mut w, 45)];
+    let ids: Vec<_> = (40..48)
+        .map(|y| w.spawn_militia(PlayerId(0), at(41, y)).unwrap())
+        .collect();
+    w.issue_formation_move(PlayerId(0), &ids, Formation::Line, at(100, 44), false, true)
+        .unwrap();
+    w.tick.0 = (4 - u64::from(ids[0].0) % 4) % 4;
+    w.engage_formations(&mut Vec::new());
+    let targets: Vec<_> = ids
+        .iter()
+        .filter_map(|id| w.combat.attackers.get(id).map(|a| a.target))
+        .collect();
+    assert_eq!(targets.len(), ids.len(), "everybody sees a house");
+    assert!(houses.contains(&targets[0]));
+    assert!(targets.iter().all(|t| *t == targets[0]), "{targets:?}");
+}
+
+#[test]
+fn unwatched_marchers_in_one_cell_check_house_support_individually() {
+    let at = |x| WorldPosition::from_tile_center(TileCoord::new(x, 40)).unwrap();
+    let mut w = GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
+    w.set_human_seats(&[PlayerId(2)]);
+    w.set_fog_disabled(true);
+    let player = PlayerId(0);
+    let first = w.spawn_militia(player, at(43)).unwrap();
+    let second = w.spawn_militia(player, at(40)).unwrap();
+    let ally = w.spawn_kind(player, UnitKind::Archer, at(46)).unwrap();
+    let mut house = |x, y| {
+        let ground = TileRect::from_xywh(x, y, 2, 2);
+        w.insert_building(PlayerId(1), crate::BuildingKind::House, ground, true)
+            .unwrap()
+    };
+    let supported = house(51, 40);
+    let local = house(41, 42);
+    w.issue_attack(player, ally, supported).unwrap();
+    let ids = [first, second];
+    w.issue_stance(player, &ids, CombatStance::Aggressive)
+        .unwrap();
+    w.issue_formation_move(player, &ids, Formation::Line, at(100), false, true)
+        .unwrap();
+    assert!(w.marches_unseen(w.formations.get(&first).unwrap(), player));
+    w.look_on_march(&[first], &mut Vec::new());
+    assert_eq!(w.unit(first).unwrap().attack_target, Some(supported));
+    assert_eq!(w.unit(second).unwrap().attack_target, Some(local));
+}

@@ -1,9 +1,11 @@
 """Descriptive results only. These tables never feed the draw or ranking."""
 
+import json
 from collections import defaultdict
 from statistics import mean
 
 from .. import rating
+from . import cost
 
 
 def measured_class(card, game, index):
@@ -54,6 +56,8 @@ def split(league, name):
            "Rich/poor uses other AIs' mean fitness at the same start relative to this series."]
     for (key, value), samples in sorted(groups.items()):
         out.append(f"{key} | {value} | {len(samples)} | {mean(map(mean, samples.values())):.4f}")
+    if figures := cost.report(league).get(name):
+        out.append("20-realm CPU estimates and observations | " + json.dumps(figures, sort_keys=True))
     for parent in league.cards[name].get("parents", []):
         pair = rating.versus(rows, anchor=parent).get(name)
         out.append(f"Equal starts vs {parent}: {pair or '0 shared starts'}")

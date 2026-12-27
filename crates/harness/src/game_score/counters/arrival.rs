@@ -14,7 +14,7 @@ use super::row::{Delay, Events, OrderCounts, TickRow};
 use std::collections::HashMap;
 
 /// Subunits of one tile.
-const TILE: i64 = 1024;
+pub(super) const TILE: i64 = 1024;
 /// A unit within this distance of its goal has arrived.
 const ARRIVED_WITHIN: i64 = 2 * TILE;
 /// An order that begins closer to its goal than this is a short one.
@@ -27,13 +27,13 @@ const HALTED_AFTER: u64 = 600;
 
 pub(in crate::game_score) type Point = (i32, i32);
 
-fn squared(a: Point, b: Point) -> i64 {
+pub(super) fn squared(a: Point, b: Point) -> i64 {
     let x = i64::from(a.0) - i64::from(b.0);
     let y = i64::from(a.1) - i64::from(b.1);
     x * x + y * y
 }
 
-fn near(a: Point, b: Point) -> bool {
+pub(super) fn near(a: Point, b: Point) -> bool {
     squared(a, b) <= ARRIVED_WITHIN * ARRIVED_WITHIN
 }
 
