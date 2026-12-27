@@ -143,7 +143,7 @@ fn a_worker_stopped_at_the_edge_of_a_foundation_wakes_its_sleeping_crew() {
             PlayerId(0),
             &[neighbour],
             BuildingKind::House,
-            at(103, 100),
+            at(102, 102),
             false,
         )
         .unwrap();
@@ -151,8 +151,8 @@ fn a_worker_stopped_at_the_edge_of_a_foundation_wakes_its_sleeping_crew() {
     let index = w.lookup[&neighbour];
     let from = w.units[index].state.position.tile_floor();
     w.units[index].state.position = WorldPosition {
-        x: 102 * 1024 + 64,
-        y: 100 * 1024 + 512,
+        x: 102 * 1024 - 213,
+        y: 102 * 1024 + 64,
     };
     let state = w.units[index].state;
     w.track_unit_step(neighbour, from, &state);

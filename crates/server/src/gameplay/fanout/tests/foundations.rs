@@ -73,7 +73,8 @@ fn full_fanout_reveals_a_foundation_only_after_work_even_with_fog_disabled() {
     let worker = world
         .spawn_villager(
             owner,
-            WorldPosition::from_tile_center(TileCoord::new(63, 64)).unwrap(),
+            // Touching the foundation's west side: work starts on the first tick.
+            WorldPosition::new(64 * 1024 - 213, 64 * 1024 + 512),
         )
         .unwrap();
     let plan = world

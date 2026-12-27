@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn an_outpost_has_a_large_line_of_sight_and_costs_wood_and_stone() {
     let (mut world, _, _) = village();
-    let worker = villager_at(&mut world, 99, 100);
+    let worker = villager_beside(&mut world, 100, 100);
     let id = world
         .issue_build(
             PlayerId(0),

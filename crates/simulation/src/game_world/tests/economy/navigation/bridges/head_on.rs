@@ -163,8 +163,11 @@ fn two_players_meeting_on_a_one_tile_bridge() {
     // players see each other and close in. Each looks on its own turn, one
     // tick in four, no longer every tick while fewer than 128 seekers wait
     // world-wide (#1026): the last step comes 3 ticks later, 380.
+    // The builder stands against the bridge's end, no longer half a tile off
+    // it, and the first man walks round them: 178/223/383. Sent away before
+    // the march, they cost nobody a step: 175/220/327.
     assert_eq!(
         (first_cross, all_across, last_move),
-        (Some(175), Some(231), 380)
+        (Some(178), Some(223), 383)
     );
 }

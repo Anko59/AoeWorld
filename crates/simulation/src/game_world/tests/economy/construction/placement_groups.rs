@@ -166,6 +166,8 @@ fn a_builder_can_work_beside_a_steward_sharing_its_tile() {
         let mut pos = WorldPosition::from_tile_center(at(99, 100)).unwrap();
         pos.y -= 340;
         w.spawn_kind(OWNER, UnitKind::Steward, pos).unwrap();
+        // The worker touches the wall; the Steward stands in the middle.
+        pos.x = 100 * 1024 - UnitKind::Villager.collision_radius() - 8;
         pos.y += 680;
         let worker = w.spawn_villager(OWNER, pos).unwrap();
         let site = wall(&mut w, &[worker], 100)[0];

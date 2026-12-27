@@ -142,7 +142,10 @@ impl GameWorld {
                 .is_some_and(|o| o.blocked >= 2 * super::settling::PASS_AFTER_TICKS)
             && !self.near_deck(unit.position)
             && !self.near_deck(waypoint)
-            && !self.ride_segment_clear(unit.kind, unit.position, waypoint)
+            // A foundation can cover part of the body at a refined waypoint
+            // even when the waypoint itself lies in the next, open tile.
+            && (!self.body_position_clear(unit.kind, waypoint)
+                || !self.ride_segment_clear(unit.kind, unit.position, waypoint))
     }
 
     /// Past an occupied waypoint the unit walks straight to the next. At a bend

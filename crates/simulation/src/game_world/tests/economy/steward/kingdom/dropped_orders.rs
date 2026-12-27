@@ -54,10 +54,12 @@ fn house_site(w: &GameWorld, near: TileCoord) -> TileCoord {
         .expect("room for a House")
 }
 
-/// A House ordered over the villager, with a builder at its edge.
+/// A House ordered over the villager, with a builder touching its wall: a step to walk first
+/// would leave the villager time to find work and go by themselves.
 fn house_over(w: &mut GameWorld, site: TileCoord) -> EntityId {
-    let edge = TileCoord::new(site.x - 1, site.y);
-    let builder = w.spawn_villager(PlayerId(0), position(edge)).unwrap();
+    let mut edge = position(TileCoord::new(site.x - 1, site.y));
+    edge.x = site.x * 1024 - UnitKind::Villager.collision_radius() - 8;
+    let builder = w.spawn_villager(PlayerId(0), edge).unwrap();
     reserves(w, 30_000, 1_000, 30_000, 30_000);
     let house = w
         .issue_build(PlayerId(0), &[builder], BuildingKind::House, site, false)

@@ -102,7 +102,10 @@ fn men_whose_army_has_arrived_walk_off_a_new_site() {
 #[test]
 fn the_last_step_off_a_plan_gives_the_crew_the_site_before_the_next_march_step() {
     let mut w = GameWorld::new(WorldConfig::new(96, 96, Seed(7)).unwrap()).unwrap();
-    let builder = w.spawn_villager(OWNER, at(22, 21)).unwrap();
+    // The builder touches the east wall: they need no step before the work.
+    let beside = 22 * 1024 + UnitKind::Villager.collision_radius() + 8;
+    let beside = WorldPosition::new(beside, at(22, 21).y);
+    let builder = w.spawn_villager(OWNER, beside).unwrap();
     // Three 128-subunit steps from clearing the west edge, headed east.
     let from = WorldPosition::new(20 * 1024 + 240, at(20, 20).y);
     let id = w.spawn_militia(OWNER, from).unwrap();
