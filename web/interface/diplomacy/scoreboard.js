@@ -16,8 +16,8 @@ export function scoreboard() {
   const body = document.getElementById('scoreboard-players');
   const grouping = document.getElementById('scoreboard-teams');
   let viewer, players = new Map(), renderedPlayers, points = [], last = '', sort = 0, sign = -1;
-  // Which AI plays each realm: a match keeps them, so one answer serves a set of realms.
-  let playedBy = new Map(), realms = '', asked = '';
+  // Which AI plays each realm, asked anew each time the scoreboard opens: another match may have begun.
+  let playedBy = new Map(), question = 0;
   const number = new Intl.NumberFormat();
 
   function row(player, scores, toward, surrendered) {
@@ -47,24 +47,21 @@ export function scoreboard() {
   }
 
   async function askPlayers() {
-    if (asked === realms) return;
-    asked = realms;
-    const mine = asked;
+    const mine = ++question;
     try {
       const response = await fetch('/skirmish/players');
       if (!response.ok) throw new Error('The AI players are not known');
       const seats = await response.json();
-      if (asked !== mine) return;
+      if (question !== mine) return;
       playedBy = new Map(seats.map(seat => [seat.player, seat.ai]));
       render();
     } catch {
-      if (asked === mine) asked = '';
+      // Without the answer the realms stand there without their AIs until the next opening.
     }
   }
 
   function render() {
     if (!panel.open || panel.hidden) return;
-    askPlayers();
     const groups = new Map();
     for (let i = 0; i + 7 < points.length; i += 8) {
       const [id, team, toward, surrendered, ...categories] = points.slice(i, i + 8);
@@ -112,16 +109,19 @@ export function scoreboard() {
     render();
   });
   grouping.addEventListener('change', render);
-  panel.addEventListener('toggle', render);
+  panel.addEventListener('toggle', () => {
+    if (panel.open) askPlayers();
+    render();
+  });
 
   return {
     setPlayers(local, seats) {
       viewer = local;
       players = seats;
-      const now = [...seats.values()].map(seat => `${seat.id} ${seat.realm}`).join('\n');
-      if (now !== realms) playedBy = new Map();
-      realms = now;
-      if (!players.size) panel.open = false;
+      if (players.size) return;
+      panel.open = false;
+      playedBy = new Map();
+      question++;
     },
     update(values) {
       const key = values.join(',');
