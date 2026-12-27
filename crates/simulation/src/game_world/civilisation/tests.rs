@@ -296,6 +296,7 @@ mod bonuses;
 mod durability;
 mod native_combat;
 mod production;
+mod replacement;
 mod rewards;
 mod stock_effects;
 mod team_stats;

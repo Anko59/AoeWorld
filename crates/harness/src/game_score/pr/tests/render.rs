@@ -1,7 +1,7 @@
 use super::*;
 use crate::game_score::pr::{
     compare::compare,
-    fixtures::{MAP, report, scenario, set, spread, standard, window},
+    fixtures::{MAP, report, scenario, set, spread, standard, window, window_mut},
     verdict::{Facts, verdicts},
 };
 use serde_json::json;
@@ -328,16 +328,43 @@ fn a_bar_in_a_cell_cannot_break_the_table() {
 }
 
 #[test]
+fn the_total_of_another_game_is_not_the_cost_of_the_change() {
+    let counted = |mut report: Value, per_tick: u64| {
+        for (scenario, id) in [("natural", "early"), ("late", "late")] {
+            let window = window_mut(&mut report, scenario, id);
+            window["cost"]["counted"] = json!({"slice_ticks": 20, "per_tick": per_tick});
+        }
+        report
+    };
+    let base = counted(standard(), 1000);
+    let (section, _) = pages(Some(&base), &counted(changed_branch(), 1067), &hit());
+    let total = section.find("1,000 → 1,067").expect("the total");
+    let line = section[total..].lines().nth(1).expect("the row under it");
+    assert!(line.contains(rows::OTHER_GAME), "{line}");
+    let said = section.matches(rows::OTHER_GAME).count();
+    assert_eq!(said, 1, "not under the scenario whose game is the same");
+    let (section, _) = pages(Some(&base), &counted(standard(), 1067), &hit());
+    assert!(section.contains("**same game**"), "{section}");
+    assert!(
+        !section.contains(rows::OTHER_GAME),
+        "the same game's total does"
+    );
+}
+
+#[test]
 fn the_instruction_note_says_the_slice_and_whether_a_count_repeats() {
     let with = |again: u64| {
         json!({"scenarios": [{"windows": [{"cost": {"counted": {
-            "slice_ticks": 20, "instructions": 1000, "per_tick": 50, "again": again
+            "slice_ticks": 20, "over_ticks": 210, "instructions": 1000, "per_tick": 50, "again": again
         }}}]}]})
     };
     assert!(rows::counted_note(None, None).contains("left no report"));
     assert!(rows::counted_note(None, Some(&json!({"scenarios": []}))).contains("no Valgrind"));
     let same = rows::counted_note(None, Some(&with(1000)));
-    assert!(same.contains("first 20 ticks"), "{same}");
+    assert!(
+        same.contains("20 ticks spread over the first 210"),
+        "{same}"
+    );
     assert!(
         same.contains("1 of 1 windows gave the same count"),
         "{same}"

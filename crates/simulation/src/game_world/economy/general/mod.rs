@@ -47,6 +47,7 @@ pub struct GeneralWork {
 pub(crate) struct Army {
     pub castle: Option<EntityId>,
     pub home: WorldPosition,
+    /// Cached queue heads for fast capacity and composition checks.
     pub pending: BTreeMap<EntityId, UnitKind>,
     pub members: IdList,
     pub squads: Vec<squads::Squad>,
@@ -60,7 +61,7 @@ pub(crate) struct Army {
     pub micro_after: usize,
     pub scan: (usize, usize),
     /// Next bounded slice of each production-kind index.
-    pub production_scan: [usize; 5],
+    pub production_scan: Vec<usize>,
     pub retreat_until: u64,
     /// Objective whose final commander leg is admitted. Squad changes do not invalidate it.
     pub routed: Option<WorldPosition>,
@@ -80,7 +81,7 @@ pub(crate) struct Manager {
     pub armies: crate::game_world::changes::Reports<Army>,
     pub controlled: crate::game_world::changes::Reports<EntityId>,
     // Only an empty building queue can be reserved. Its front is the recruit.
-    pub recruits: IdMap<(EntityId, UnitKind)>,
+    pub recruits: IdMap<EntityId>,
     /// Soldiers the player ordered directly, with the tick of that order.
     /// Creation censuses exclude them; ordinary General orders never readmit them.
     pub manual: IdMap<u64>,
@@ -88,20 +89,6 @@ pub(crate) struct Manager {
     /// Armies a General has sent home (cumulative); the benchmark counter.
     pub retreats: u64,
     pub appearance_changes: IdTree,
-}
-/// The arm a unit serves in, by the class the game data gives it: infantry, archers, cavalry,
-/// siege or scouts. `None` for whoever is no land soldier.
-const fn arm_of_class(class: i16) -> Option<usize> {
-    Some(match class {
-        6 => 0,
-        // Foot archers, mounted gunners, mounted archers and hand cannoneers.
-        0 | 23 | 36 | 44 => 1,
-        12 => 2,
-        // Siege weapons, petards, packed and unpacked trebuchets, scorpions.
-        13 | 35 | 51 | 54 | 55 => 3,
-        47 => 4,
-        _ => return None,
-    })
 }
 /// Whether `p` lies inside a General's influence sphere centred on `centre`.
 pub(super) fn in_influence(centre: WorldPosition, p: WorldPosition) -> bool {
@@ -116,15 +103,7 @@ impl GameWorld {
     /// The arm `player`'s `kind` serves in, and so whether it is a soldier: the one answer for
     /// built-in and imported units.
     pub(crate) fn soldier_role(&self, player: PlayerId, kind: UnitKind) -> Option<usize> {
-        // The Scout's own upgrades are cavalry by class and go on as scouts.
-        if matches!(kind, UnitKind::LightCavalry | UnitKind::Hussar) {
-            return Some(4);
-        }
-        let class = kind.built_in_class().or_else(|| {
-            self.imported_unit_stats(player, kind)
-                .map(|row| row.unit_class)
-        })?;
-        arm_of_class(class)
+        self.unit_class(player, kind).soldier_role()
     }
 
     pub(crate) fn register_general(&mut self, id: EntityId) {
@@ -159,7 +138,7 @@ impl GameWorld {
                 state: GeneralState::Idle,
                 micro_after: 0,
                 scan: (0, 0),
-                production_scan: [0; 5],
+                production_scan: vec![0; self.military_sites(u.player).len()],
                 retreat_until: 0,
                 routed: None,
                 commander_march: None,

@@ -183,6 +183,14 @@ impl GameWorld {
             counters.insert(format!("steward_sent_{errand}"), sent);
             counters.insert(format!("steward_refused_{errand}"), refused);
         }
+        for (errand, counts) in ["farm", "build"].into_iter().zip(routes.steward_refusals) {
+            for (reason, count) in crate::game_world::economy::ORDER_REFUSALS
+                .into_iter()
+                .zip(counts)
+            {
+                counters.insert(format!("steward_{errand}_{reason}"), count);
+            }
+        }
         for (reason, count) in crate::game_world::economy::GATHER_REFUSALS
             .into_iter()
             .zip(routes.gather_refusals)
@@ -277,6 +285,7 @@ impl GameWorld {
         let (held_battles, held_group_clashes) = self.held_battle_totals();
         counters.insert("held_battles".to_owned(), held_battles);
         counters.insert("held_group_clashes".to_owned(), held_group_clashes);
+        counters.insert("held_waits".to_owned(), self.held_waits());
         counters.insert("held_splash_victims".to_owned(), self.held_splash_victims());
 
         for (reason, count) in self.group_ride_refusals() {

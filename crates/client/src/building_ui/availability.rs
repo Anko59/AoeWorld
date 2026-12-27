@@ -4,7 +4,7 @@ use super::{rules, stock};
 use aoe_core::PlayerId;
 use aoe_protocol::{
     Age, BuildingKind, ConstructionState, GameplayBuildingState, GameplayPlayerState,
-    ResearchDiscount, Stockpile, Tech, UnitKind,
+    ResearchDiscount, Stockpile, UnitKind,
 };
 use aoe_simulation as sim;
 use sim::civilisation::{PriceTarget, unit_production_price};
@@ -43,35 +43,18 @@ impl BuildMenu {
         let Some((stockpile, age, researched)) = self.player.filter(|_| capable) else {
             return false;
         };
-        if kind.is_imported() {
-            let native = super::content::native_roster();
-            return sim::BuildingKind::from_code(kind as u8)
-                .and_then(|kind| {
-                    let seat = native.as_ref()?.owner()?;
-                    Some((kind, seat, seat.building(kind)?))
-                })
-                .is_some_and(|(kind, seat, row)| {
-                    age as u8 >= row.age as u8
-                        && row.required.is_none_or(|tech| researched & tech.bit() != 0)
-                        && super::affordable(
-                            stockpile,
-                            stock(seat.prices().price(
-                                PriceTarget::Building(kind),
-                                researched,
-                                row.cost,
-                            )),
-                        )
-                });
-        }
         stock_build_enabled(kind, stockpile, self.completed, age, researched, count)
     }
 }
 
-/// Whether the age and the buildings `kind` needs are there, whatever it costs.
-pub(crate) fn unlocked(kind: BuildingKind, completed: u32, age: Age) -> bool {
+/// Whether the age, technologies and the buildings `kind` needs are there, whatever it costs.
+pub(crate) fn unlocked(kind: BuildingKind, completed: u32, age: Age, researched: u128) -> bool {
     let rule = rules(kind);
     rule.buildable
         && age as u8 >= rule.age
+        && rule
+            .required_tech
+            .is_none_or(|tech| researched & tech.bit() != 0)
         && rule
             .requires
             .is_none_or(|required| completed & (1 << required as u8) != 0)
@@ -85,7 +68,7 @@ pub(super) fn stock_build_enabled(
     researched: u128,
     count: u32,
 ) -> bool {
-    if !unlocked(kind, completed, age) {
+    if !unlocked(kind, completed, age, researched) {
         return false;
     }
     let rule = rules(kind);
@@ -241,15 +224,15 @@ pub(crate) fn training(
     owner: PlayerId,
     kind: UnitKind,
 ) -> Availability {
-    if kind.is_imported() {
-        return native_training(b, player, owner, kind);
-    }
     let rules = super::content::menu_rules();
-    let unit = &rules.units[kind as usize];
+    let code = sim::UnitKind::CODES[kind as usize];
+    let site = sim::BuildingKind::CODES[b.kind as usize];
+    let Some(unit) = rules.unit(code) else {
+        return Availability::Unavailable;
+    };
     if !rules
-        .buildings
-        .get(b.kind as usize)
-        .is_some_and(|site| site.trains(kind as u16))
+        .building(site)
+        .is_some_and(|row| row.trains(kind as u16))
     {
         return Availability::Unavailable;
     }
@@ -259,19 +242,10 @@ pub(crate) fn training(
     let Some(p) = player else {
         return Availability::NotOwner;
     };
-    if unit.superseded(p.researched)
-        || unit
-            .requires_tech
-            .is_some_and(|t| p.researched & (1_u128 << t) == 0)
-    {
+    if !rules.offered(site, code, p.researched) {
         return Availability::Unavailable;
     }
-    ready_to_train(
-        b,
-        p,
-        unit.age,
-        stock_training_cost(kind, &rules, p.researched),
-    )
+    ready_to_train(b, p, unit.age, training_price(kind, &rules, p.researched))
 }
 
 #[inline(never)]
@@ -293,22 +267,10 @@ fn ready_to_train(
 }
 
 pub(crate) fn training_cost(kind: UnitKind, researched: u128) -> Option<Stockpile> {
-    let native_kind = sim::UnitKind::from_code(kind as u16)?;
-    if kind.is_imported() {
-        let native = super::content::native_roster()?;
-        let owner = native.owner()?;
-        let base = owner.unit(native_kind)?.combat.training?.cost.into();
-        return Some(stock(unit_production_price(
-            Some(owner.prices()),
-            native_kind,
-            researched,
-            base,
-        )));
-    }
-    stock_training_cost(kind, &super::content::menu_rules(), researched)
+    training_price(kind, &super::content::menu_rules(), researched)
 }
 
-fn stock_training_cost(
+fn training_price(
     kind: UnitKind,
     rules: &aoe_simulation::BrowserContent,
     researched: u128,
@@ -319,7 +281,7 @@ fn stock_training_cost(
         .and_then(|catalog| catalog.owner())
         .map(|seat| seat.prices());
     let native_kind = sim::UnitKind::from_code(kind as u16)?;
-    let base = rules.units[kind as usize].combat.training?.cost.into();
+    let base = rules.unit(native_kind)?.combat.training?.cost.into();
     Some(stock(unit_production_price(
         prices,
         native_kind,
@@ -356,24 +318,16 @@ pub(crate) fn primary_training(
     b: &GameplayBuildingState,
     player: Option<&GameplayPlayerState>,
 ) -> Option<UnitKind> {
-    Some(match b.kind {
-        aoe_protocol::BuildingKind::Barracks => {
-            if player.is_some_and(|p| p.researched & Tech::Champion.bit() != 0) {
-                UnitKind::Champion
-            } else if player.is_some_and(|p| p.researched & Tech::TwoHandedSwordsman.bit() != 0) {
-                UnitKind::TwoHandedSwordsman
-            } else if player.is_some_and(|p| p.researched & Tech::LongSwordsman.bit() != 0) {
-                UnitKind::LongSwordsman
-            } else if player.is_some_and(|p| p.researched & Tech::ManAtArms.bit() != 0) {
-                UnitKind::ManAtArms
-            } else {
-                UnitKind::Militia
-            }
-        }
-        aoe_protocol::BuildingKind::Dock => UnitKind::FishingShip,
-        aoe_protocol::BuildingKind::TownCenter => UnitKind::Villager,
+    let first = match b.kind {
+        BuildingKind::Barracks => UnitKind::Militia,
+        BuildingKind::Dock => UnitKind::FishingShip,
+        BuildingKind::TownCenter => UnitKind::Villager,
         _ => return None,
-    })
+    };
+    Some(super::content::current(
+        first,
+        player.map_or(0, |p| p.researched),
+    ))
 }
 
 pub(crate) fn age_reason(age: u8) -> Availability {
@@ -382,58 +336,4 @@ pub(crate) fn age_reason(age: u8) -> Availability {
         2 => Availability::RequiresCastle,
         _ => Availability::RequiresFeudal,
     }
-}
-
-fn native_training(
-    site: &GameplayBuildingState,
-    player: Option<&GameplayPlayerState>,
-    owner: PlayerId,
-    kind: UnitKind,
-) -> Availability {
-    let catalog = super::content::native_roster();
-    let Some(rules) = catalog.as_ref().and_then(|catalog| catalog.owner()) else {
-        return Availability::Unavailable;
-    };
-    let kind_id = aoe_simulation::UnitKind::from_code(kind as u16)
-        .unwrap_or(aoe_simulation::UnitKind::Villager);
-    let Some(unit) = rules.unit(kind_id) else {
-        return Availability::Unavailable;
-    };
-    let Some(location) = unit
-        .training_sites
-        .iter()
-        .find(|(kind, _)| *kind as u8 == site.kind as u8)
-    else {
-        return Availability::Unavailable;
-    };
-    if let Some(reason) = owned_complete(site, owner) {
-        return reason;
-    }
-    let Some(p) = player else {
-        return Availability::NotOwner;
-    };
-    if [unit.required, location.1]
-        .into_iter()
-        .flatten()
-        .any(|tech| p.researched & tech.bit() == 0)
-        || unit
-            .counted_prerequisites
-            .is_some_and(|req| !req.met(p.researched))
-        || rules
-            .automatic
-            .iter()
-            .any(|(kind, requirement)| *kind == kind_id && requirement.met(p.researched))
-        || p.researched & unit.superseded_by != 0
-    {
-        return Availability::Unavailable;
-    }
-    let price = unit.combat.training.map(|training| {
-        stock(unit_production_price(
-            Some(rules.prices()),
-            kind_id,
-            p.researched,
-            training.cost.into(),
-        ))
-    });
-    ready_to_train(site, p, unit.age as u8, price)
 }

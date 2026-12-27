@@ -48,7 +48,7 @@ impl GameWorld {
         kind: UnitKind,
         position: WorldPosition,
     ) -> Result<EntityId, GameWorldError> {
-        if kind.is_imported() && self.imported_unit_stats(player, kind).is_none() {
+        if !self.has_unit_definition(player, kind) {
             return Err(GameWorldError::UnknownEntity);
         }
         if !self.config.valid_ground_position(position) {
@@ -146,7 +146,7 @@ impl GameWorld {
             self.combat.healers.insert(id);
             self.combat.healing.register(id);
         }
-        if super::combat::acquisition::autonomous_kind(state.kind) {
+        if self.autonomous_kind(state.player, state.kind) {
             self.combat.seekers.insert(id);
             self.combat.quiet.join(id);
         }

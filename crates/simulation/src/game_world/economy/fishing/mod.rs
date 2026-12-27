@@ -123,11 +123,9 @@ impl GameWorld {
         if kind == BuildingKind::Bridge {
             return Err(EconomyError::InvalidFootprint);
         }
-        let shore = kind == BuildingKind::Dock
-            || (kind.is_imported()
-                && self
-                    .imported_building_stats(player, kind)
-                    .is_some_and(|row| row.shoreline));
+        let shore = crate::civilisation::Catalogue(self.civilisation_rules(player))
+            .building(kind)
+            .is_some_and(|row| row.shoreline);
         if (shore || kind == BuildingKind::FishTrap)
             && self
                 .ground_relics()

@@ -74,10 +74,7 @@ impl GameWorld {
         let Some(worker) = self.steward_dock_builder(s, None) else {
             return;
         };
-        if self
-            .player_economy(s.player)
-            .is_none_or(|p| p.stockpile.wood < BuildingKind::Dock.rules().cost.wood)
-        {
+        if !self.steward_has_wood(s.player, BuildingKind::Dock, budget) {
             return;
         }
         // A known fish-to-TownCenter ray supplies a bounded shore anchor; ordinary
@@ -112,15 +109,16 @@ impl GameWorld {
             );
             let rect = TileRect::from_xywh(tile.x, tile.y, 3, 3);
             if !s.home.covers_shore(rect, 1)
-                || !self.steward_site_walkable(worker, rect, s)
                 || self.validate_explored_footprint(s.player, rect).is_err()
                 || self
                     .validate_building_placement(s.player, BuildingKind::Dock, tile)
                     .is_err()
+                || !self.steward_can_walk(worker, rect, &s.home, &mut s.no_way)
             {
                 continue;
             }
             let placed = self.issue_build(s.player, &[worker], BuildingKind::Dock, tile, false);
+            work.founded(&placed);
             budget.order(work, Errand::Build, placed.is_ok());
             if let Ok(id) = placed {
                 self.claim_steward_worker(s.steward, worker, ResourceKind::Food);
@@ -146,17 +144,19 @@ impl GameWorld {
 
     /// A free villager; for an existing foundation it must also be able to walk
     /// to it without leaving the territory.
-    fn steward_dock_builder(&self, s: &Snapshot, site: Option<TileRect>) -> Option<EntityId> {
+    fn steward_dock_builder(&self, s: &mut Snapshot, site: Option<TileRect>) -> Option<EntityId> {
         s.units
             .iter()
             .filter_map(|u| self.unit(u.id))
             .find(|u| {
                 !self.economy.stewards.manual.contains(&u.id)
                     && !self.economy.builders.contains_key(&u.id)
-                    && site.is_none_or(|rect| s.home.connects(u.position.tile_floor(), rect))
                     && (self.steward_worker_idle(u.id, s.steward)
                         || (self.steward_controller(u.id) == Some(s.steward)
                             && u.carried.is_none()))
+                    && site.is_none_or(|rect| {
+                        self.steward_can_walk(u.id, rect, &s.home, &mut s.no_way)
+                    })
             })
             .map(|u| u.id)
     }

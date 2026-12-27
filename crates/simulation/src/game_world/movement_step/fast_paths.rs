@@ -8,6 +8,16 @@ use aoe_core::TileCoord;
 /// asks that body first, where it stands by then: never an answer.
 pub(super) type Stopper = std::cell::Cell<Option<EntityId>>;
 
+/// A refused step is retried in order. Only reuse answers that still
+/// follow from live positions, even for an actor about to redirect.
+#[derive(Debug, Default)]
+pub(crate) struct Blocked {
+    pub(super) stopper: Option<EntityId>,
+    pub(super) sidestep: Option<Box<avoidance::Sidestep>>,
+    pub(super) boxed: Option<Box<collision::Boxed>>,
+    pub(super) detour: Option<Box<refinement::Detour>>,
+}
+
 /// What a unit observes: owner, tile and line of sight.
 pub(super) type Sight = Option<(PlayerId, TileCoord, u8)>;
 
@@ -15,11 +25,45 @@ impl GameWorld {
     /// One mover's proposal: its step, or else who stopped it.
     pub(super) fn propose(&self, index: usize, tables: &Tables, group_phase: bool) -> Proposal {
         if group_phase {
-            return self.propose_group_step(index, tables).ok_or(None);
+            let mut step = self
+                .propose_group_step(index, tables)
+                .ok_or_else(Blocked::default)?;
+            let from = self.units[index].state.position;
+            if let Some(motion) = step.member
+                && !motion.done
+                && !motion.unseen
+                && step.state.position == from
+                && from != motion.target
+            {
+                let target = if motion.obstructed {
+                    motion.center
+                } else {
+                    motion.target
+                };
+                let proposed = super::super::formation::group_step(from, target, motion.budget);
+                step.sidestep = self.propose_sidestep(index, proposed);
+            }
+            return Ok(step);
         }
-        let stopper = Stopper::new(self.last_stopper(index));
-        let step = self.propose_step(index, tables, &stopper);
-        step.ok_or(stopper.get())
+        let mut blocked = Blocked {
+            stopper: self.last_stopper(index),
+            ..Blocked::default()
+        };
+        if let Some(step) = self.propose_step(index, tables, &mut blocked) {
+            return Ok(step);
+        }
+        if self.units[index].obstruction.is_some_and(|o| {
+            o.blocked
+                .saturating_add(self.config.reference_ticks_per_tick())
+                >= 8
+                && (o.search_tick == u64::MAX || self.tick.0.saturating_sub(o.search_tick) >= 8)
+        }) {
+            blocked.boxed = self.try_boxed(index);
+            if blocked.boxed.is_none() && blocked.sidestep.is_some() {
+                blocked.detour = self.propose_detour(index);
+            }
+        }
+        Err(blocked)
     }
 
     pub(super) fn last_stopper(&self, index: usize) -> Option<EntityId> {
@@ -87,28 +131,26 @@ impl GameWorld {
         self.update_observer(id, sight);
     }
 
-    /// The proposal's body sweep still holds: a plain lone mover (no group,
-    /// attack or obstruction record, on land) reads only the bodies in its
-    /// window, and none was written there since the proposals (#978).
-    pub(super) fn sweep_still_clear(&self, index: usize, to: WorldPosition) -> bool {
+    /// Whether a step whose body sweep passed when it was proposed passes it
+    /// still. A plain lone mover (no group, attack or obstruction record, on
+    /// land) reads only where the others stand, so of them only those written
+    /// since can have changed the answer, and they alone are asked (#2434).
+    /// The full sweep stays for everybody else: a comrade who only stops
+    /// moving, or a friend who starts to work, changes theirs too.
+    pub(super) fn proposed_sweep_holds(&self, index: usize, to: WorldPosition) -> bool {
         let stored = &self.units[index];
-        let unit = stored.state;
-        let quiet = stored.formation.is_none()
+        let unit = &stored.state;
+        let written = stored.formation.is_none()
             && stored.obstruction.is_none()
             && unit.attack_target.is_none()
             && !unit.kind.is_naval()
-            && self.collisions.quiet_since_proposals(
-                unit.position,
-                to,
-                unit.kind.collision_radius(),
-                false,
-            );
-        debug_assert!(
-            !quiet || self.collision_sweep(index, unit.position, to, false, false),
-            "a quiet window changed the sweep of unit {:?}",
-            unit.id
-        );
-        quiet
+            && self.collisions.proposals_stand(unit.position, to);
+        let _span = self.fine_span("body_sweep");
+        let context = SweepContext {
+            written,
+            ..SweepContext::default()
+        };
+        self.collision_sweep_impl::<true>(index, unit.position, to, false, false, context)
     }
 
     /// Counts one ordered individual turn for the movement census.
@@ -239,7 +281,14 @@ impl GameWorld {
         self.apply_step_full(step, still_moving, changed)
     }
 
-    pub(crate) fn settle_movement_if_needed(&mut self, index: usize) -> bool {
+    /// Whether the body is done for this tick: it gave its order up, or it
+    /// booked a timed walk to another work spot. Nobody steps on such a walk:
+    /// a step could cut its way to nothing, and the walk could not be ended.
+    pub(crate) fn settle_movement_if_needed(
+        &mut self,
+        index: usize,
+        still_moving: &mut Vec<EntityId>,
+    ) -> bool {
         if self.units[index].obstruction.is_none() {
             self.assert_settling_oracle(index);
             if let Some(probe) = &self.planning_probe {
@@ -247,7 +296,15 @@ impl GameWorld {
             }
             return false;
         }
-        self.settle_obstructed_unit(index)
+        if self.settle_obstructed_unit(index) {
+            return true;
+        }
+        let id = self.units[index].state.id;
+        let booked = self.economy.commuting.contains_key(&id);
+        if booked {
+            still_moving.push(id);
+        }
+        booked
     }
 }
 

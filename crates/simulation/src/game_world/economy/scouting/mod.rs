@@ -1,17 +1,19 @@
 //! Server-owned exploration by cavalry and ships. A scout rides from goal to
 //! goal on the border of the known land (`goal.rs`) and looks for the next one
 //! before it arrives, so it does not stop. What ends a ride before its goal is
-//! left alone for a while, not for good. It stands only when no dark ground is
-//! left that it can reach, and asks again now and then.
+//! left alone for a while, not for good. It waits while only such ground is
+//! left, away from what hit it, and is idle when no dark ground is left that it
+//! can reach; both ask again now and then.
 use crate::{EconomyError, GameWorld, UnitKind, UnitTask};
 use aoe_core::{EntityId, PlayerId, TileCoord, WorldPosition};
 
 mod goal;
 mod goals;
+mod stand;
 #[cfg(test)]
 mod tests;
 mod view;
-use goal::{DANGER_ROUND, Found, Search};
+use goal::{Found, Search};
 use goals::Goals;
 
 /// Regions a search reads before it goes on with the next tick. A choice beside
@@ -48,6 +50,8 @@ pub(crate) struct AutoScout {
     /// Nothing left to explore: it looks again at this tick.
     rest_until: Option<u64>,
     rests: u32,
+    /// Its ride only takes it away from what hit it.
+    leaving: bool,
 }
 
 /// What a look at a scout says is to be done.
@@ -57,6 +61,10 @@ enum Due {
     Ended,
     /// It rides and gets on, or does not.
     Rides,
+    /// One step away from a danger ended.
+    Left,
+    /// It waits, but the end of a ride away has set it idle.
+    Waits,
     Search,
 }
 
@@ -95,32 +103,14 @@ impl UnitKind {
             )
     }
     pub fn is_cavalry(self) -> bool {
-        matches!(
-            self,
-            Self::Scout
-                | Self::Knight
-                | Self::LightCavalry
-                | Self::Cavalier
-                | Self::Paladin
-                | Self::Hussar
-                | Self::CamelRider
-                | Self::HeavyCamelRider
-                | Self::CavalryArcher
-                | Self::HeavyCavalryArcher
-        )
+        matches!(self.default_class(), Some(12 | 36 | 47))
     }
 }
 
 impl GameWorld {
-    /// Whether `player`'s `kind` may explore automatically: built-in kinds by
-    /// their line, imported kinds by the DAT class of their own rules.
+    /// A mounted unit uses the same class after conversion.
     pub fn can_auto_scout(&self, player: PlayerId, kind: UnitKind) -> bool {
-        if kind.is_imported() {
-            self.imported_unit_stats(player, kind)
-                .is_some_and(|row| row.is_cavalry())
-        } else {
-            kind.can_auto_scout()
-        }
+        kind.can_auto_scout() || matches!(self.dat_class(player, kind), Some(12 | 36 | 47))
     }
 
     /// Toggle one living cavalry unit. Manual movement, combat and Stop cancel it.
@@ -206,6 +196,12 @@ impl GameWorld {
             if job.goal.is_some() {
                 return Some(Due::Ended);
             }
+            if job.leaving {
+                return Some(Due::Left);
+            }
+            if job.waits(now) && unit.state.task == UnitTask::Idle {
+                return Some(Due::Waits);
+            }
             return (!waits).then_some(Due::Search);
         }
         let every = self.config.ticks(LOOK_TICKS);
@@ -247,6 +243,17 @@ impl GameWorld {
         };
         match due {
             Due::Gone => return,
+            Due::Left => {
+                self.leave_danger(id);
+                self.units[index].state.task = UnitTask::Moving;
+                changed.push(id);
+                return;
+            }
+            Due::Waits => {
+                self.units[index].state.task = UnitTask::Moving;
+                changed.push(id);
+                return;
+            }
             Due::Ended => {
                 if missed && let Some(goal) = goal {
                     job.refused.push((goal, refuse_until));
@@ -320,6 +327,19 @@ impl GameWorld {
                     }
                 }
             }
+            Found::Avoided => {
+                // The old ride leads to what it is to keep off.
+                let drops = job.goal.is_none() && !job.leaving;
+                self.wait_scout(id, &mut job, changed);
+                self.economy.scouts.insert(id, job);
+                if drops {
+                    if !self.leave_danger(id) {
+                        self.stop_movement(self.lookup[&id]);
+                    }
+                    changed.push(id);
+                }
+                return;
+            }
             Found::Nothing => self.rest_scout(id, &mut job, changed),
         }
         self.economy.scouts.insert(id, job);
@@ -351,64 +371,25 @@ impl GameWorld {
         job.progress = None;
         job.rest_until = None;
         job.rests = 0;
+        job.leaving = false;
         self.units[index].state.task = UnitTask::Moving;
         changed.push(id);
-    }
-
-    /// No dark ground left that it may ride to: it waits, longer each time, for
-    /// a gate, a bridge or the end of a danger.
-    fn rest_scout(&mut self, id: EntityId, job: &mut AutoScout, changed: &mut Vec<EntityId>) {
-        self.economy.scout_searches.remove(&id);
-        let now = self.tick.0;
-        let rest = now + (self.config.ticks(REST_TICKS) << job.rests.min(2));
-        let avoided = job.refused.iter().chain(&job.dangers);
-        let again = avoided.map(|&(_, until)| until).min();
-        job.rest_until = Some(again.map_or(rest, |again| again.min(rest)));
-        job.rests += 1;
-        let unit = &mut self.units[self.lookup[&id]];
-        if unit.order.is_none() && unit.state.task == UnitTask::Moving {
-            unit.state.task = UnitTask::Idle;
-            changed.push(id);
-        }
-    }
-
-    /// Something at `danger` hit a scout: it chooses another way at once and
-    /// keeps off that place for a while. False when it stands without a ride.
-    pub(crate) fn scout_hit(&mut self, id: EntityId, danger: TileCoord) -> bool {
-        let until = self.tick.0 + self.config.ticks(DANGER_TICKS);
-        let rides = self
-            .lookup
-            .get(&id)
-            .is_some_and(|&index| self.units[index].order.is_some());
-        let Some(job) = self.economy.scouts.get_mut(&id) else {
-            return rides;
-        };
-        if let Some(known) = job
-            .dangers
-            .iter_mut()
-            .find(|(at, _)| near(*at, danger) <= DANGER_ROUND / 2)
-        {
-            known.1 = until;
-            return rides;
-        }
-        job.dangers.push((danger, until));
-        job.goal = None;
-        job.search = None;
-        job.rest_until = None;
-        job.rests = 0;
-        self.route_metrics.scout_escapes += 1;
-        self.economy.scout_searches.insert(id);
-        rides
     }
 }
 
 impl AutoScout {
+    /// It waits for the end of a danger or a refusal. With nothing left it has
+    /// rested at least once.
+    fn waits(&self, now: u64) -> bool {
+        self.rests == 0 && self.rest_until.is_some_and(|until| until > now)
+    }
+
     fn avoids(&self, tile: TileCoord, now: u64) -> bool {
         let within = |list: &[(TileCoord, u64)], round| {
             list.iter()
                 .any(|&(at, until)| until > now && near(at, tile) <= round)
         };
-        within(&self.refused, REFUSED_TILES) || within(&self.dangers, DANGER_ROUND)
+        within(&self.refused, REFUSED_TILES) || within(&self.dangers, goal::DANGER_ROUND)
     }
 
     pub(super) fn update_hash(&self, hash: &mut blake3::Hasher) {
@@ -431,7 +412,7 @@ impl AutoScout {
                 hash.update(&until.to_le_bytes());
             }
         }
-        hash.update(&[u8::from(self.search.is_some())]);
+        hash.update(&[u8::from(self.search.is_some()), u8::from(self.leaving)]);
         if let Some(search) = &self.search {
             search.update_hash(hash);
         }

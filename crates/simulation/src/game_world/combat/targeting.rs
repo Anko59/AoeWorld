@@ -1,6 +1,7 @@
 //! Spatial targeting shared by troops and buildings. A look reads the
 //! enemies of the chunks it touches (see `contacts`); nothing is rationed
 //! per tick.
+use super::acquisition::ContactLook;
 use super::tick::Goal;
 use crate::{BuildingKind, GameWorld, UnitKind};
 use aoe_core::{
@@ -114,19 +115,19 @@ impl GameWorld {
     }
 
     /// Melee contact uses the fine movement cells around the attacker.
-    pub(super) fn acquire_contact_target(&mut self, area: &TargetArea) -> Option<EntityId> {
+    pub(super) fn contact_target(&self, area: &TargetArea) -> ContactLook {
         if area.buildings_only {
-            return None;
+            return ContactLook::default();
         }
         let Goal::Unit(at, _) = area.source else {
-            return None;
+            return ContactLook::default();
         };
         let reach = i32::try_from(area.max).unwrap_or(i32::MAX);
         let naval = self.collisions.maximum_radii()[1] != 0;
         // Rotate on actual probes; global tick phases can hide crowded bodies.
-        let round = self.combat.target_rounds.entry(area.actor).or_default();
+        let rounds = &self.combat.target_rounds;
+        let round = rounds.get(&area.actor).copied().unwrap_or_default();
         let salt = round.wrapping_add(u64::from(area.actor.0));
-        *round = round.saturating_add(32);
         let mut best = None;
         let mut scanned = 0;
         for water in [false, true].into_iter().take(if naval { 2 } else { 1 }) {
@@ -162,8 +163,10 @@ impl GameWorld {
                 |_| false,
             );
         }
-        self.combat.stats.targeting_scanned += scanned;
-        best.map(|(_, _, id)| id)
+        ContactLook {
+            target: best.map(|(_, _, id)| id),
+            scanned,
+        }
     }
 
     fn visit_unit_targets(

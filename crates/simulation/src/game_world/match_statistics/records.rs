@@ -1,8 +1,7 @@
 //! Credit follows the launching entity and owner, including in-flight attacks.
 use super::recent::Recent;
-use super::tally::unit_kind_name;
 use crate::game_world::IdMap;
-use crate::{GameWorld, Projectile, building_combat};
+use crate::{GameWorld, Projectile, UnitKind};
 use aoe_core::{EntityId, PlayerId};
 use serde::{Deserialize, Serialize};
 use std::{borrow::Cow, collections::BTreeMap};
@@ -50,9 +49,14 @@ pub struct SelectedCombatRecord {
 }
 
 impl SelectedCombatRecord {
-    fn new(kind: impl std::fmt::Debug) -> Self {
+    /// Accumulate the victim rows of an individual unit or an army.
+    pub fn add_kills(&mut self, victim: UnitKind, count: u32) {
+        *self.kills_by.entry(victim.actor_key()).or_default() += u64::from(count);
+    }
+
+    pub fn new(kind: String) -> Self {
         Self {
-            kind: format!("{kind:?}"),
+            kind,
             kills: 0,
             razes: 0,
             conversions: 0,
@@ -254,18 +258,18 @@ impl GameWorld {
             {
                 let row = kinds
                     .entry(unit.kind as u16)
-                    .or_insert_with(|| SelectedCombatRecord::new(unit.kind));
+                    .or_insert_with(|| SelectedCombatRecord::new(unit.kind.actor_key()));
                 row.count += 1;
                 row.alive_ticks += self.unit_alive_ticks(id);
                 (row, unit.player)
             } else if let Some(building) = self.building(id).filter(|b| {
                 b.hp > 0
-                    && (b.player != viewer || building_combat(b.kind).attack.is_some())
+                    && (b.player != viewer || self.building_attack(b.player, b.kind).is_some())
                     && self.record_visible(viewer, id, b.player)
             }) {
                 let row = kinds
-                    .entry(256 + building.kind as u16)
-                    .or_insert_with(|| SelectedCombatRecord::new(building.kind));
+                    .entry(UnitKind::COUNT as u16 + building.kind as u16)
+                    .or_insert_with(|| SelectedCombatRecord::new(building.kind.actor_key()));
                 (row, building.player)
             } else {
                 continue;
@@ -279,7 +283,7 @@ impl GameWorld {
                 row.dealt_quarters += tally.dealt;
                 row.taken_quarters += tally.taken;
                 for (&kind, &kills) in &tally.kills {
-                    *row.kills_by.entry(unit_kind_name(kind)).or_default() += u64::from(kills);
+                    row.add_kills(kind, kills);
                 }
             }
         }

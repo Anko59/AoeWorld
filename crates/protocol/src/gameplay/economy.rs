@@ -136,7 +136,7 @@ pub struct GameplayPlayerState {
     pub recent_deliveries: [u64; 4],
     /// Authoritative living units by current UnitKind, including cargo/shelters.
     #[serde(with = "census")]
-    pub unit_counts: [u32; UnitKind::ALL.len()],
+    pub unit_counts: [u32; UnitKind::COUNT],
     /// Exact owned map tiles and millionths of total map area.
     pub held_tiles: u64,
     pub held_share_ppm: u32,

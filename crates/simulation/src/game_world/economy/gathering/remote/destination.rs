@@ -1,5 +1,6 @@
 //! Cached destination choice shared by new and recurring office trips.
 use super::*;
+use aoe_core::TileRect;
 
 pub(super) fn trip_site(
     unit: &crate::GameUnit,
@@ -20,12 +21,13 @@ impl GameWorld {
     /// back to, by a return's rule (`return_dropoff_allowed`): a ship only a
     /// Dock its water reaches, a villager a Dock only with fish.
     /// The answer is kept per site (`TripDropoffs`) and read back while its
-    /// drop-off stands finished and owned.
+    /// drop-off stands finished and owned. Trips need only the id and footprint.
+    /// Neither changes when the production and construction clocks advance.
     pub(super) fn trip_dropoff(
         &mut self,
         unit: &crate::GameUnit,
         task: &GatherTask,
-    ) -> Option<crate::GameBuilding> {
+    ) -> Option<(EntityId, TileRect)> {
         let site = (task.tile, task.kind, task.fish.is_some());
         self.trip_dropoff_at(unit, site)
     }
@@ -35,25 +37,29 @@ impl GameWorld {
         &mut self,
         unit: &crate::GameUnit,
         (tile, kind, fish): (TileCoord, ResourceKind, bool),
-    ) -> Option<crate::GameBuilding> {
+    ) -> Option<(EntityId, TileRect)> {
         let key = trip_site(unit, tile, kind, fish);
         let kept = self.economy.trip_dropoffs.get(unit.player, key);
         match kept {
             Some(None) => return None,
             Some(Some(id)) => {
                 if let Some(b) = self
-                    .building(id)
+                    .economy
+                    .buildings
+                    .get(&id)
                     .filter(|b| b.player == unit.player && b.is_complete())
                 {
-                    return Some(b.into_owned());
+                    return Some((id, b.footprint));
                 }
             }
             None => {}
         }
-        let found = self.find_trip_dropoff(unit, (tile, kind, fish));
+        let found = self
+            .find_trip_dropoff(unit, (tile, kind, fish))
+            .map(|b| (b.id, b.footprint));
         self.economy
             .trip_dropoffs
-            .insert(unit.player, key, found.as_ref().map(|b| b.id));
+            .insert(unit.player, key, found.map(|(id, _)| id));
         found
     }
 
@@ -61,15 +67,15 @@ impl GameWorld {
         &self,
         unit: &crate::GameUnit,
         (from, kind, fish): (TileCoord, ResourceKind, bool),
-    ) -> Option<crate::GameBuilding> {
+    ) -> Option<&crate::GameBuilding> {
         // From the work site: a parked gatherer may stand elsewhere.
         if unit.kind != UnitKind::FishingShip {
             let id = self.nearest_land_dropoff(unit.player, from, kind, fish)?;
-            return self.building(id).map(|b| b.into_owned());
+            return self.economy.buildings.get(&id);
         }
         self.trip_dock_order(unit.player, from, kind)
             .into_iter()
-            .filter_map(|id| self.building(id))
+            .filter_map(|id| self.economy.buildings.get(&id))
             .find(|b| {
                 crate::game_world::economy::placement::perimeter(b.footprint)
                     .into_iter()
@@ -79,6 +85,5 @@ impl GameWorld {
                             && !self.naval_route_disconnected(from, tile)
                     })
             })
-            .map(|b| b.into_owned())
     }
 }

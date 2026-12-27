@@ -53,24 +53,41 @@ civilisation of its owner. The local catalogue supplies emblems, descriptions
 and the full technology tree. The gameplay menu uses the saved or newly
 compiled rules for its own seat's costs and valid commands.
 
-The runtime assigns imported codes in DAT slot order within each era, with
-separate code ranges for land units, ships, and buildings. It uses the
-owner's per-site train times, costs, and upgrade effects in simulation and
-on the command card. Research can replace actors already on the map, in
-garrisons, or in queues. Standard research applies the DAT's stat commands to
-imported units. Native unique research applies supported commands to stock
-and imported units, even if a technology only targets stock units. These
-commands determine attack, armour, health, range, sight, movement speed and
-reload time. Health upgrades keep damage already taken, and attacks in flight
-keep their launcher's researched attack values. The DAT's starting scout
-resource selects regional scouts. Direct attacks and projectile impacts use
-the participants' signed attack and armour classes and the target's default
-armour for absent classes. In-flight projectiles survive a save and restore.
+The server binds the active tree to compact codes in DAT order for each
+era. The finished Town Center and its construction object share one order.
+The seat catalogue supplies each unit's producers, training times, price,
+class, portrait, name, strength and replacement line. A second producer
+can train its own actor of the same line. A researched rank keeps the
+line's button and replaces earlier ranks on the map, in shelters and in
+queues. The General uses the same producers and classes as the two menus.
 
-The measured rules pack is 8,540,723 bytes for 62 civilisations. It defines
-192 additional unit IDs and 10 building IDs in the standard era, and 23
-additional unit IDs and one building ID in Chronicles. The DAT audit found
-matching stat commands for imported units in 34 mapped technologies.
+The world stores the roster once per seat. Units carry a 16-bit code.
+A seat indexes combatants and production queues when the world loads.
+Every code has a census entry. The wire sends occupied entries in code
+order. Kill reports and portraits share the same actor keys.
+
+The local pack of 62 civilisations has 4,818 available unit and building
+entries across its trees. The standard era adds 192 unit IDs and 12
+building IDs to the project definitions. Chronicles adds 42 and four.
+To check the installed pack, run
+
+```sh
+make test-native-focused AOE_NATIVE_TEST_PACKAGE=aoe-server \
+  AOE_NATIVE_TEST_FILTER='test(civilisations::tests::production::catalogue)'
+```
+
+The test walks the available tree nodes and compares the world, command
+card, far training list, kill report and SDK. An invented pair of trees
+exercises the same path on hosts without the private pack.
+
+Stat commands determine attack, armour, health, range, sight, movement
+speed and reload time. Health upgrades preserve damage already taken.
+Attacks in flight keep their launcher's researched attack values. The
+DAT's starting scout resource selects regional scouts. Direct attacks and
+projectile impacts use the participants' signed attack and armour classes
+and the target's default armour for absent classes. Projectiles survive a
+save and restore.
+
 The art command checks the rule pack's DAT fingerprint, follows the playable
 objects' graphic references, and attaches a separate, content-addressed
 category to the base pack. It streams native colour and mask cells through

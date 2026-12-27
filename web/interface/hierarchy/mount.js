@@ -1,5 +1,5 @@
 import { mountPanel } from '/interface/menu/render.js';
-import { managerCard, MENUS } from './card.js';
+import { managerCard, isMenu } from './card.js';
 import { generalManager, governorManager } from './sources.js';
 
 // Where the card shows: the selection centre (the panels report the selected manager here)
@@ -29,7 +29,7 @@ function paint() {
   host.toggleAttribute('data-wide', wide);
   document.getElementById('selection')?.toggleAttribute('data-board', wide);
   // A role with its own menu takes the whole sheet (card.css).
-  const menu = MENUS.has(manager?.role);
+  const menu = isMenu(manager);
   host.toggleAttribute('data-menu', menu);
   document.getElementById('selection')?.toggleAttribute('data-menu', menu);
   host.replaceChildren(...(manager ? [managerCard(manager, { size: 'full' })] : []));

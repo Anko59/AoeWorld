@@ -104,6 +104,9 @@ async fn open_source(
         map_worker: None,
         geodata_cache_directory: Config::DEFAULT_GEODATA_CACHE_DIRECTORY.into(),
     };
+    if bake {
+        super::history::settle(directory);
+    }
     let mut state =
         AppState::new(&config, "headless").map_err(|error| HeadlessError(error.to_string()))?;
     if !bake {

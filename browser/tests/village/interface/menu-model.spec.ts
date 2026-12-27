@@ -50,28 +50,31 @@ test("a full building card keeps its standard and native commands reachable", as
     const catalogSource = "/interface/menu/catalog.js";
     const commandsSource = "/interface/menu/commands.js";
     const renderSource = "/interface/menu/render.js";
-    const { buildableKinds, buildingKinds, installNative } = await import(
-      catalogSource
-    );
+    const { buildingKinds, installNative } = await import(catalogSource);
     const { describeCommands } = await import(commandsSource);
     const { commandSlots } = await import(renderSource);
     installNative([
       [1, 28, 3000, 0, 50, 0, 0, 0, "Stockade"],
       [1, 29, 3001, 0, 50, 0, 0, 0, "Storehouse"],
     ]);
-    const rules = {
-      buildings: buildingKinds.map(() => ({
-        age: 0,
-        buildable: true,
-        cost: [],
-      })),
-    };
+    const { buildSlots, gridKeys } = await import(
+      "/interface/menu/layout.js" as string
+    );
+    const buildings = buildingKinds.map((kind: string) => ({
+      age: 0,
+      cell: gridKeys.indexOf(buildSlots.economy[kind]),
+      buildable: !!buildSlots.economy[kind],
+      cost: [],
+    }));
+    for (const code of [28, 29]) {
+      buildings[code] = { age: 0, cell: code + 2, buildable: true, cost: [] };
+    }
+    const rules = { buildings };
     const commands = describeCommands(
       { villagers: true, commands: [] },
       {
         age: 0,
-        build: buildableKinds.map(() => 1),
-        native: [1, 28, 1, 1, 29, 1],
+        build: buildings.map(() => 1),
       },
       {},
       rules,
@@ -89,8 +92,8 @@ test("a full building card keeps its standard and native commands reachable", as
   expect(pages[1]).toEqual(
     expect.arrayContaining([
       "previous-commands",
-      "build-stockade-28",
-      "build-storehouse-29",
+      "build-native-building28",
+      "build-native-building29",
     ]),
   );
   expect(pages.flat()).toContain("build-bridge");
@@ -177,8 +180,41 @@ test("a scout that can reach nothing unexplored says so on its card", async ({
     return [
       scoutTask(card, { scoutsDone: 1 }),
       scoutTask(card, { scoutsDone: 0 }),
+      scoutTask({ ...card, task: "Moving" }, { scoutsDone: 0, scoutsWait: 1 }),
       scoutTask({ type: "units", task: "" }, { scoutsDone: 1 }),
     ];
   });
-  expect(tasks).toEqual(["No way to unexplored ground", "Idle", ""]);
+  expect(tasks).toEqual([
+    "No way to unexplored ground",
+    "Idle",
+    "Waits before it rides on",
+    "",
+  ]);
+});
+
+test("the scout button tells a scout that waits from one with nothing left", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const titles = await page.evaluate(async () => {
+    const source = "/interface/menu/commands.js";
+    const { scoutTitle } = (await import(source)) as {
+      scoutTitle: (state: Record<string, number>) => string;
+    };
+    const state = { scouts: 1, scouting: 1, scoutsDone: 0, scoutsWait: 0 };
+    return [
+      scoutTitle({ ...state, scouting: 0 }),
+      scoutTitle(state),
+      scoutTitle({ ...state, scoutsWait: 1 }),
+      scoutTitle({ ...state, scoutsDone: 1 }),
+      scoutTitle({ scouts: 5, scouting: 4, scoutsDone: 1, scoutsWait: 2 }),
+    ];
+  });
+  expect(titles).toEqual([
+    "Auto-scout",
+    "Stop auto-scout",
+    "Stop auto-scout · it waits before it rides on",
+    "Stop auto-scout · nothing left to explore that it can reach",
+    "Auto-scout · 2 of 4 waiting before riding on · nothing left to explore that 1 of 4 can reach",
+  ]);
 });

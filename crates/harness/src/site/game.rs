@@ -4,6 +4,7 @@
 //! the place-change index ("list"), and the like-for-like change, the change
 //! inside each stretch of one place multiplied over the stretches.
 use super::store::Row;
+use crate::game_score::stages::RESIZED;
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -219,26 +220,39 @@ pub(crate) fn stretches(
         .collect()
 }
 
-/// Units alive that differ this much from one game to the next: another size of stage.
-const RESIZED: f64 = 1.5;
+/// Whether a tracked row is a count of instructions: it compares only with counts of the same [`way`].
+pub(crate) fn counted(path: &str) -> bool {
+    path.starts_with("cost.counted.")
+}
 
-/// The visit of each game, in time order, from its map and the units alive. A
-/// visit ends when the map changes or the stage gets another size: numbers
-/// compare only within one.
-pub(crate) fn visits(games: impl Iterator<Item = (Option<usize>, Option<f64>)>) -> Vec<usize> {
-    let (mut visit, mut size) = (0, None::<f64>);
+/// Over how many ticks the counted ones of a game were spread; 0 while they lay side by side,
+/// until 27 December (#2957). `None` where nothing was counted.
+pub(crate) fn way(row: &Row) -> Option<u64> {
+    number(row, "cost.counted.per_tick")?;
+    Some(number(row, "cost.counted.over_ticks").map_or(0, |ticks| ticks as u64))
+}
+
+/// The visit of each game, in time order, from its map, the units alive and, for a count of
+/// instructions, its [`way`]. A visit ends when the map changes, the stage gets another size or
+/// the count is made another way: numbers compare only within one.
+pub(crate) fn visits(
+    games: impl Iterator<Item = (Option<usize>, Option<f64>, Option<u64>)>,
+) -> Vec<usize> {
+    let (mut visit, mut size, mut way) = (0, None::<f64>, None::<u64>);
     let mut map: Option<Option<usize>> = None;
     games
-        .map(|(now, units)| {
+        .map(|(now, units, made)| {
             let units = units.filter(|u| *u > 0.0);
             let resized = size
                 .zip(units)
                 .is_some_and(|(a, b)| (a / b).max(b / a) >= RESIZED);
-            if map.is_some_and(|m| m != now) || resized {
+            let anew = way.zip(made).is_some_and(|(a, b)| a != b);
+            if map.is_some_and(|m| m != now) || resized || anew {
                 (visit, size) = (visit + 1, None);
             }
             map = Some(now);
             size = units.or(size);
+            way = made.or(way);
             visit
         })
         .collect()
@@ -284,12 +298,16 @@ pub(crate) fn chain(points: &[(usize, f64)]) -> Vec<Option<f64>> {
 pub(crate) fn change(rows: &[Row], stage: &str, path: &str) -> Option<Change> {
     let games: Vec<&Row> = rows.iter().filter(|r| text(r, "stage") == stage).collect();
     let map = |r: &&Row| number(r, "list").map(|list| list as usize);
-    let points: Vec<(usize, f64, &str)> =
-        visits(games.iter().map(|r| (map(r), number(r, "size.units"))))
-            .into_iter()
-            .zip(&games)
-            .filter_map(|(visit, r)| Some((visit, number(r, path)?, text(r, "sha"))))
-            .collect();
+    let made = |r: &&Row| way(r).filter(|_| counted(path));
+    let points: Vec<(usize, f64, &str)> = visits(
+        games
+            .iter()
+            .map(|r| (map(r), number(r, "size.units"), made(r))),
+    )
+    .into_iter()
+    .zip(&games)
+    .filter_map(|(visit, r)| Some((visit, number(r, path)?, text(r, "sha"))))
+    .collect();
     let last = points.last()?;
     let share = path.ends_with("_permille");
     let mut sound = true;

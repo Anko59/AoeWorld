@@ -197,3 +197,57 @@ test("a 2,400-unit selection renders within the 2 ms centre budget", async ({
     `quartile ${median.quiet.toFixed(2)} ms, median ${median.median.toFixed(2)} ms, one-pass analysis ${median.pass.toFixed(2)} ms`,
   ).toBeLessThan(2);
 });
+
+test("the selected army groups full-width unit codes by their roster class", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const report = await page.evaluate(async (source) => {
+    const catalog = "/interface/menu/catalog.js";
+    const { installNative, actorKind, buildingKind, unitCodes } = await import(
+      catalog
+    );
+    const { analyse, foldClasses } = await import(source);
+    // The highest land and water codes sit immediately before the first
+    // ship and the first building respectively. Use distinct attack rates.
+    const horse = unitCodes - 25;
+    const boat = unitCodes - 1;
+    installNative([
+      [0, horse, 3001, 0, 0, 0, 0, 0, "Rider", 1, 1, 4, "Cavalry", 250],
+      [0, boat, 3002, 0, 0, 0, 0, 1, "Cutter", 0, 1, 5, "Ships", 500],
+    ]);
+    const kinds = [horse, boat, horse];
+    const rows = analyse(
+      kinds.map((code, id) => ({
+        id,
+        kind: actorKind(code),
+        player: 0,
+        colour: 0,
+        owned: true,
+        hp: 100,
+        maxHp: 100,
+        attack: 10,
+        melee: 0,
+        pierce: 0,
+        task: "Moving",
+      })),
+    );
+    return {
+      classes: foldClasses(rows).map(
+        (row: { label: string; count: number; dps: number }) => [
+          row.label,
+          row.count,
+          row.dps,
+        ],
+      ),
+      next: actorKind(unitCodes) === buildingKind(0),
+    };
+  }, model);
+  expect(report).toEqual({
+    classes: [
+      ["Cavalry", 2, 8],
+      ["Ships", 1, 2],
+    ],
+    next: true,
+  });
+});

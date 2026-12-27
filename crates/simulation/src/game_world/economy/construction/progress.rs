@@ -89,7 +89,7 @@ impl GameWorld {
         }
         if kind.is_tower()
             || kind == BuildingKind::Castle
-            || (kind.is_imported() && self.building_attack(player, kind).is_some())
+            || (kind != BuildingKind::TownCenter && self.building_attack(player, kind).is_some())
         {
             self.combat.tower_ready.insert(id, 0);
         }

@@ -392,14 +392,24 @@ Package loading and warmup are excluded; this does not qualify server paging
 or dedicated hardware. Without `AOE_MAP_SAMPLES`, the existing five-chunk
 fallback sampling remains available.
 
-## Large memory pages
+## Large memory pages and heaps
 
 A big match waits for memory more than for arithmetic, so `aoe-server` on Linux
 starts itself again with `GLIBC_TUNABLES` asking glibc for 2 MiB pages
-(`crates/server/src/main.rs`). The kernel must offer them:
+(`crates/server/src/main.rs`). It also asks for one heap (glibc: arena) per core
+instead of eight, because no heap can use what another keeps free. Measured on a
+game of 199 realms with 265,000 units, three minutes after loading: 12 heaps on
+12 cores keep 169 MB free instead of 423 MB, the server takes 2,386 MB instead
+of 2,626 MB, and a tick takes 164 ms instead of 167 ms (one game each).
+For large pages the kernel must offer them:
 `cat /sys/kernel/mm/transparent_hugepage/enabled` shows `madvise` or `always`.
 A value set by the operator is kept; to compare without large pages, start the
 server with `GLIBC_TUNABLES=glibc.malloc.hugetlb=0`.
+
+A running game writes its statistics beside the saves, in `saves/.running-*` of
+the map packages (`history/home.rs`), not in the system's temporary folder:
+where `/tmp` is a tmpfs, that history is memory. Each server locks its folder.
+A starting one removes the folders nobody holds, which a hard stop leaves.
 
 ## Live game measurements
 

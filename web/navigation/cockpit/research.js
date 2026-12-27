@@ -1,6 +1,6 @@
 import { updateButtonTooltip } from '/interface/controls/tooltip.js';
 import { icon } from '/interface/ui-art.js';
-import { buildingNames, nativeEntry } from '/interface/menu/catalog.js';
+import { buildingKind, names } from '/interface/menu/catalog.js';
 import { iconGrid } from './grid.js';
 
 // Research from the far view. Rust reports, for every technology, an availability
@@ -12,7 +12,7 @@ export function initResearch(host) {
   host.append(root);
   const status = root.querySelector('[role=status]'), empty = root.querySelector('[data-empty]');
   let groups = [], report = [], source = null, shape = '', current = new Map();
-  const siteName = site => buildingNames[site] ?? nativeEntry(1, site)?.name ?? 'Building';
+  const siteName = site => names[buildingKind(site)] ?? 'Building';
   // The list is replaced whenever the seat's rules or prices change. The grids
   // are rebuilt only when what they show changes; notes follow every report.
   function build() {

@@ -33,8 +33,8 @@ enum Kind {
 impl std::fmt::Display for Kind {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Unit(kind) => write!(f, "{kind:?}"),
-            Self::Building(kind) => write!(f, "{kind:?}"),
+            Self::Unit(kind) => write!(f, "{kind}"),
+            Self::Building(kind) => write!(f, "{kind}"),
         }
     }
 }
@@ -198,7 +198,7 @@ impl EventLog {
             let old = before(world, unit.id, |id| self.known.contains_key(id));
             let before = self.known.get(&old).map(|(owner, _)| *owner);
             if before != Some(unit.player) {
-                let kind = format!("{:?}", unit.kind);
+                let kind = unit.kind.actor_key();
                 self.known
                     .insert(unit.id, (unit.player, Kind::Unit(unit.kind)));
                 let (what, by) = match before {
@@ -221,7 +221,7 @@ impl EventLog {
             // Hunger, deletion and drowning leave an older hit or none.
             let died_at = unit.death_tick.map_or(tick, |at| at.0);
             let by = unit.last_hit.filter(|hit| hit.tick.0 + SECOND >= died_at);
-            let kind = format!("{:?}", unit.kind);
+            let kind = unit.kind.actor_key();
             let by = by.map_or(By::Nobody, |hit| By::Attacker(hit.attacker));
             let which = Some((unit.id, tile(&unit)));
             self.event(died_at, unit.player, "lost", &kind, which, by)?;
@@ -319,7 +319,7 @@ impl Standing {
     fn of(building: &GameBuilding) -> Self {
         Self {
             owner: building.player,
-            kind: format!("{:?}", building.kind),
+            kind: building.kind.actor_key(),
             at: building.footprint.min,
             complete: building.is_complete(),
         }

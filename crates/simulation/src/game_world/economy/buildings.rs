@@ -6,6 +6,8 @@ mod age;
 mod barriers;
 #[path = "buildings/fishing.rs"]
 mod fishing;
+#[path = "buildings/public.rs"]
+mod public;
 #[path = "buildings/towers.rs"]
 mod towers;
 #[path = "buildings/wonder.rs"]
@@ -478,11 +480,7 @@ impl BuildingKind {
     }
 
     pub fn rules(self) -> &'static BuildingRules {
-        if self.is_imported() {
-            &BUILDING_RULES[Self::House as usize]
-        } else {
-            &BUILDING_RULES[self as usize]
-        }
+        &public::ROWS[self as usize]
     }
     /// Can a villager carrying `kind` deposit here?
     pub fn accepts(self, kind: ResourceKind) -> bool {

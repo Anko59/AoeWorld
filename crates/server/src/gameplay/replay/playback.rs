@@ -142,7 +142,7 @@ impl GameplayService {
         }
     }
 
-    async fn restored(
+    pub(super) async fn restored(
         folder: &Path,
         save: &str,
         packages: &Path,

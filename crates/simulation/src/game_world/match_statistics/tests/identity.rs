@@ -76,3 +76,21 @@ fn waste_tracking_never_changes_the_game() {
         panic!("worlds differ from tick {}", step * 25);
     }
 }
+
+#[test]
+fn one_kill_of_each_possible_victim_has_its_own_selection_key() {
+    let mut world = GameWorld::new(Default::default()).unwrap();
+    let own = PlayerId(0);
+    let pos = WorldPosition::new(512, 512);
+    let winner = world.spawn_kind(own, UnitKind::Militia, pos).unwrap();
+    let loser = world.spawn_kind(PlayerId(1), UnitKind::Scout, pos).unwrap();
+    for kind in UnitKind::CODES {
+        world.tally_unit_death(Some(winner), loser, kind);
+    }
+    let rows = world.selected_combat_records(own, &[winner]);
+    let tally = &rows[0].kills_by;
+    assert_eq!(tally.len(), UnitKind::COUNT);
+    for kind in UnitKind::CODES {
+        assert_eq!(tally.get(&kind.actor_key()), Some(&1));
+    }
+}

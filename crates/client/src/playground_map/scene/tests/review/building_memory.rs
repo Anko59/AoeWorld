@@ -15,7 +15,7 @@ async fn remembered_building_art_uses_last_seen_age_instead_of_live_owner_age() 
         age: aoe_protocol::Age::Feudal,
         researched: aoe_protocol::Tech::FeudalAge.bit(),
         recent_deliveries: [0; 4],
-        unit_counts: [0; aoe_protocol::UnitKind::ALL.len()],
+        unit_counts: [0; aoe_protocol::UnitKind::COUNT],
         held_tiles: 0,
         held_share_ppm: 0,
         food_upkeep_per_minute: 0,

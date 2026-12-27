@@ -28,6 +28,14 @@ pub(super) const TIMES_SPREAD: f64 = 2.0;
 /// A number nobody measured is judged at this relative move.
 pub(super) const UNMEASURED_PERCENT: f64 = 25.0;
 
+/// The judged rows that one unit, or very few, decide: the longest of something, or a percentile
+/// over fewer than 100 values. Never a sum, a share or a count over many units: a row named here is
+/// judged more leniently after a replay (`Spread::or_wider`).
+pub(super) const ONE_UNIT: [&str; 2] = [
+    "planning.wait_p95_ticks_peak",
+    "necks.standing_still_inside_ticks",
+];
+
 /// What one number did across the seeds, in its own unit.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Entry {
@@ -163,6 +171,31 @@ impl Spread {
             &night.measured.commit[..12.min(night.measured.commit.len())]
         );
         (spread, line)
+    }
+
+    /// This spread with the wider of two ranges for each number that one unit decides
+    /// (`ONE_UNIT`): its own, and the one that `games` show, the merge base's very code at
+    /// several seeds. The longest wait for a route is about 7 ticks in most games and 1,239 in one
+    /// of five; the seeds measured at night may all miss that. Every other number, a sum over many
+    /// units, keeps its range.
+    pub(super) fn or_wider(&self, games: &[Value]) -> Result<Spread, BoxError> {
+        let seen = measure(games, self.measured.clone())?;
+        let mut wider = self.clone();
+        for (scenario, windows) in &mut wider.scenarios {
+            for (window, entries) in windows {
+                for path in ONE_UNIT {
+                    let Some(entry) = entries.get_mut(path) else {
+                        continue;
+                    };
+                    if let Some(seen) = seen.entry(scenario, window, path)
+                        && seen.range() > entry.range()
+                    {
+                        (entry.min, entry.max) = (seen.min, seen.max);
+                    }
+                }
+            }
+        }
+        Ok(wider)
     }
 
     pub(super) fn entry(&self, scenario: &str, window: &str, path: &str) -> Option<&Entry> {

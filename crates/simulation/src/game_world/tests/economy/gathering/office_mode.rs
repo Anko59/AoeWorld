@@ -248,3 +248,49 @@ fn a_shortened_first_load_resumes_on_its_original_tick() {
     let (trip, amount) = record.gather.trip().expect("a timed trip");
     assert_eq!((trip.due, amount), (due, short));
 }
+
+#[test]
+fn training_at_the_dropoff_preserves_the_delivery_tick_and_amount() {
+    fn delivery(train: bool) -> (u64, u16) {
+        let (mut w, _) = camp_world(4, false);
+        let player = PlayerId(0);
+        let town = w
+            .player_buildings_of(player, BuildingKind::TownCenter)
+            .next()
+            .unwrap()
+            .id;
+        // The camp starts with twenty workers and housing for five.
+        // Leave a bed for the recruit in both versions of this world.
+        for x in [120, 124, 128, 132] {
+            w.insert_building(
+                player,
+                BuildingKind::House,
+                aoe_core::TileRect::from_xywh(x, 120, 2, 2),
+                true,
+            )
+            .unwrap();
+        }
+        if train {
+            w.economy.players.get_mut(&player).unwrap().stockpile.food = 500;
+            w.issue_train(player, town, UnitKind::Villager).unwrap();
+        }
+        w.advance();
+        if train {
+            assert!(w.building(town).unwrap().production_queue[0].progress_ticks > 0);
+        }
+        let saved = w.snapshot([0; 32]).unwrap();
+        let (trip, _) = saved.units.iter().find_map(|r| r.gather.trip()).unwrap();
+        assert_eq!(trip.dropoff, town);
+        let node = trip.site.0;
+        let before = w.resource_remaining(node).unwrap();
+        for _ in 0..2_000 {
+            w.advance();
+            let taken = before - w.resource_remaining(node).unwrap();
+            if taken > 0 {
+                return (w.tick.0, taken);
+            }
+        }
+        panic!("no delivery")
+    }
+    assert_eq!(delivery(false), delivery(true));
+}

@@ -54,9 +54,10 @@ pub(super) fn research(researched: u128, discounts: &[ResearchDiscount]) -> Arra
 
 pub(super) fn values(researched: u128) -> Vec<f64> {
     let rules = building_ui::content::menu_rules();
-    let mut values = Vec::new();
-    for (building, rule) in rules.buildings.iter().zip(aoe_simulation::BUILDING_RULES) {
-        let drop_off = rule
+    let mut values = vec![rules.buildings.len() as f64];
+    for building in &rules.buildings {
+        let kind = aoe_simulation::BuildingKind::CODES[building.kind as usize];
+        let drop_off = building
             .accepts
             .into_iter()
             .enumerate()
@@ -64,21 +65,34 @@ pub(super) fn values(researched: u128) -> Vec<f64> {
                 mask | u8::from(accepted) << index
             });
         values.extend([
+            f64::from(building.kind),
+            f64::from(building.button),
             f64::from(building.age),
             f64::from(u8::from(building.buildable)),
             building.requires.map_or(-1.0, f64::from),
             f64::from(building.population_support),
             f64::from(drop_off),
         ]);
-        let cost = availability::building_price(rule.kind, building.cost, researched);
+        let cost = availability::building_price(kind, building.cost, researched);
         values.extend(stock_values(building_ui::stock(cost)));
-        let attack = aoe_simulation::building_combat(rule.kind).attack;
-        values.extend(attack.map_or([0.0; 3], |stats| {
-            [stats.attack, stats.min_range.into(), stats.range.into()].map(f64::from)
+        let actor = rules
+            .building(rules.current_building(kind, researched))
+            .unwrap_or(building);
+        values.extend(actor.attack.map_or([0.0; 4], |stats| {
+            [
+                stats.attack,
+                stats.min_range.into(),
+                stats.range.into(),
+                stats.kind as u16,
+            ]
+            .map(f64::from)
         }));
     }
-    for kind in UnitKind::ALL {
+    values.push(rules.units.len() as f64);
+    for unit in &rules.units {
+        let kind = UnitKind::CODES[unit.combat.kind as usize];
         values.extend([
+            f64::from(kind as u16),
             f64::from(u8::from(orders::can_form(kind))),
             f64::from(u8::from(orders::can_choose_stance(kind))),
         ]);

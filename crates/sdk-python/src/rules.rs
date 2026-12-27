@@ -86,6 +86,7 @@ fn villager_capacity() -> u16 {
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<Technology>()?;
     module.add_class::<UnitProfile>()?;
+    module.add_class::<Catalogue>()?;
     module.add_function(wrap_pyfunction!(training_options, module)?)?;
     module.add_function(wrap_pyfunction!(unit_profile, module)?)?;
     module.add_function(wrap_pyfunction!(unit_counter_bonus, module)?)?;
@@ -154,6 +155,9 @@ fn training_options(building: BuildingKind, age: Age, researched: Vec<Tech>) -> 
 #[pyclass(frozen, get_all, module = "aoeworld")]
 #[derive(Clone)]
 struct UnitProfile {
+    class_name: String,
+    soldier: bool,
+    strength: u64,
     line: UnitKind,
     age: Age,
     armed: bool,
@@ -163,8 +167,14 @@ struct UnitProfile {
 
 #[pyfunction]
 fn unit_profile(kind: UnitKind) -> UnitProfile {
-    let row = aoe_sdk::rules::unit_profile(kind.into());
+    profile(aoe_sdk::rules::unit_profile(kind.into()))
+}
+
+fn profile(row: aoe_sdk::rules::UnitProfile) -> UnitProfile {
     UnitProfile {
+        class_name: row.class.label().to_owned(),
+        soldier: row.class.soldier_role().is_some(),
+        strength: row.strength,
         line: row.line.into(),
         age: row.age.into(),
         armed: row.armed,
@@ -181,4 +191,55 @@ fn unit_counter_bonus(attacker: UnitKind, target: UnitKind) -> u16 {
 #[pyfunction]
 fn unit_building_bonus(attacker: UnitKind, target: BuildingKind) -> u16 {
     aoe_sdk::rules::unit_building_bonus(attacker.into(), target.into())
+}
+
+/// Public data returned for one seat by the game's rules and native routes.
+#[pyclass(frozen, module = "aoeworld")]
+struct Catalogue(aoe_sdk::rules::Catalogue);
+
+fn native_technologies(techs: Vec<Tech>) -> Vec<aoe_sdk::Tech> {
+    techs.into_iter().map(Into::into).collect()
+}
+
+#[pymethods]
+impl Catalogue {
+    #[new]
+    fn new(rules: &[u8], native: &[u8]) -> PyResult<Self> {
+        aoe_sdk::rules::Catalogue::decode(rules, native)
+            .map(Self).map_err(pyo3::exceptions::PyValueError::new_err)
+    }
+    fn buildings(&self) -> Vec<BuildingKind> {
+        self.0.buildings().into_iter().map(Into::into).collect()
+    }
+    fn building(&self, kind: BuildingKind) -> Option<(String, Option<u16>)> {
+        self.0.building(kind.into()).map(|(name, portrait)| (name.to_owned(), portrait))
+    }
+    fn current_building(&self, kind: BuildingKind, researched: Vec<Tech>) -> Option<BuildingKind> {
+        self.0.current_building(kind.into(), &native_technologies(researched)).map(Into::into)
+    }
+    fn build_place(&self, kind: BuildingKind) -> Option<u8> {
+        self.0.build_place(kind.into())
+    }
+    fn train_place(&self, site: BuildingKind, kind: UnitKind) -> Option<u8> {
+        self.0.train_place(site.into(), kind.into())
+    }
+    fn current(&self, kind: UnitKind, researched: Vec<Tech>) -> Option<UnitKind> {
+        self.0.current(kind.into(), &native_technologies(researched)).map(Into::into)
+    }
+    fn trainable(&self, site: BuildingKind) -> Vec<UnitKind> {
+        self.0.trainable(site.into()).into_iter().map(Into::into).collect()
+    }
+    fn training_options(&self, site: BuildingKind, age: Age, researched: Vec<Tech>) -> Vec<UnitKind> {
+        self.0.training_options(site.into(), age.into(), &native_technologies(researched))
+            .into_iter().map(Into::into).collect()
+    }
+    fn unit(&self, kind: UnitKind) -> Option<(String, Option<u16>, UnitProfile)> {
+        self.0.unit(kind.into()).map(|(name, portrait, row)| (name.to_owned(), portrait, profile(row)))
+    }
+    fn unit_cost(&self, kind: UnitKind, researched: Vec<Tech>) -> Option<Cost> {
+        self.0.unit_cost(kind.into(), &native_technologies(researched)).map(cost)
+    }
+    fn building_cost(&self, kind: BuildingKind, researched: Vec<Tech>) -> Option<Cost> {
+        self.0.building_cost(kind.into(), &native_technologies(researched)).map(cost)
+    }
 }

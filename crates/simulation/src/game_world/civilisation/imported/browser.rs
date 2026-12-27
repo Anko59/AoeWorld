@@ -7,6 +7,7 @@ use aoe_core::PlayerId;
 use std::collections::BTreeMap;
 
 mod codec;
+mod encode;
 #[cfg(test)]
 mod tests;
 
@@ -23,7 +24,8 @@ pub struct NativeBrowserSeat {
     pub units: Vec<(UnitKind, NativeBrowserUnit)>,
     pub buildings: Vec<(BuildingKind, NativeBrowserBuilding)>,
     pub research: Vec<(Tech, NativeBrowserResearch)>,
-    pub automatic: Vec<(UnitKind, ResearchPrerequisites)>,
+    pub replacements: Vec<TriggeredUpgrade>,
+    pub building_upgrades: Vec<crate::civilisation::BuildingUpgrade>,
     prices: NativePrices,
     price_technologies: u128,
 }
@@ -33,10 +35,10 @@ pub struct NativeBrowserUnit {
     pub name: String,
     pub age: Age,
     pub combat: UnitCombat,
-    pub training_sites: Vec<(BuildingKind, Option<Tech>)>,
+    pub training_sites: Vec<(TrainingSite, u8)>,
     pub required: Option<Tech>,
     pub counted_prerequisites: Option<ResearchPrerequisites>,
-    pub superseded_by: u128,
+    pub unit_class: i16,
     // Seven tech bits and a set flag, then two display slot bits and a multiply
     // flag, followed by a signed operand.
     stat_effects: Vec<u8>,
@@ -52,7 +54,11 @@ pub struct NativeBrowserBuilding {
     pub required: Option<Tech>,
     pub population_support: u16,
     pub shoreline: bool,
-    pub attacks: bool,
+    pub garrison: u8,
+    pub buildable: bool,
+    pub attack: Option<crate::BuildingAttack>,
+    pub accepts: [bool; 4],
+    pub button: u8,
 }
 
 /// What an imported technology is called and drawn with. Its site, age, price
@@ -73,7 +79,7 @@ impl NativeBrowserContent {
     }
 
     pub fn encode(&self) -> Vec<u8> {
-        codec::encode(self)
+        encode::encode(self)
     }
 
     /// The world's saved rules hold no card places; the server adds them
@@ -148,6 +154,12 @@ impl NativeBrowserContent {
         Some(effects::set_display_values(combat, values))
     }
 
+    pub fn any_class(&self, kind: UnitKind) -> Option<i16> {
+        self.civilisations
+            .iter()
+            .find_map(|(_, seat)| seat.unit(kind).map(|row| row.unit_class))
+    }
+
     pub fn unit(&self, player: PlayerId, kind: UnitKind) -> Option<&NativeBrowserUnit> {
         self.player(player)
             .and_then(|rules| rules.unit(kind))
@@ -156,6 +168,45 @@ impl NativeBrowserContent {
 }
 
 impl NativeBrowserSeat {
+    pub fn unit_identity(seat: Option<&Self>, kind: UnitKind) -> Option<(&str, Option<u16>)> {
+        seat.and_then(|rules| rules.unit(kind))
+            .map(|row| (row.name.as_str(), Some(row.native_id)))
+            .or_else(|| {
+                Catalogue(None)
+                    .unit(kind)
+                    .map(|row| (row.name, row.portrait))
+            })
+    }
+
+    pub fn building_identity(
+        seat: Option<&Self>,
+        kind: BuildingKind,
+    ) -> Option<(&str, Option<u16>)> {
+        seat.and_then(|rules| rules.building(kind))
+            .map(|row| (row.name.as_str(), Some(row.native_id)))
+            .or_else(|| kind.identity())
+    }
+
+    pub(crate) fn production_lines(&self) -> [UnitKind; UnitKind::COUNT] {
+        let mut lines = super::line_roots(self.replacements.iter().copied());
+        let families = super::catalogue::castle_families(
+            self.units
+                .iter()
+                .filter(|(_, row)| !row.training_sites.is_empty())
+                .map(|(kind, row)| {
+                    let castle = row
+                        .training_sites
+                        .iter()
+                        .any(|(site, _)| site.building == BuildingKind::Castle);
+                    (*kind, row.name.as_str(), row.age, castle)
+                }),
+        );
+        for (actor, primary) in families {
+            lines[actor as usize] = lines[primary as usize];
+        }
+        lines
+    }
+
     pub fn prices(&self) -> &NativePrices {
         &self.prices
     }
@@ -178,54 +229,65 @@ impl NativeBrowserSeat {
     }
 
     fn project(rules: &CivilisationRules) -> Self {
-        let mut successors = [0_u128; UnitKind::COUNT];
-        for (tech, research) in rules.imported_technologies() {
-            for upgrade in &research.upgrades {
-                successors[upgrade.from as usize] |= tech.bit();
-            }
-        }
         Self {
-            units: rules
-                .imported_units()
-                .map(|row| {
-                    (
-                        row.combat.kind,
+            units: Catalogue(Some(rules))
+                .units()
+                .filter_map(|row| {
+                    let kind = row.kind;
+                    let class = row.dat_class?;
+                    Some((
+                        kind,
                         NativeBrowserUnit {
-                            native_id: row.native_id,
-                            name: row.name.clone(),
+                            native_id: row.portrait?,
+                            name: row.name.to_owned(),
                             age: row.age,
-                            combat: row.combat,
-                            stat_effects: display_effects(row),
+                            combat: *row.combat,
+                            stat_effects: display_effects(&row),
                             training_sites: row
-                                .training_sites
+                                .sites
                                 .iter()
-                                .map(|site| (site.building, site.required))
+                                .map(|&site| {
+                                    let button = row
+                                        .buttons
+                                        .iter()
+                                        .find(|row| row.0 == site.building)
+                                        .map_or(0, |row| row.1);
+                                    (site, button)
+                                })
                                 .collect(),
                             required: row.required,
-                            counted_prerequisites: row.counted_prerequisites,
-                            superseded_by: successors[row.combat.kind as usize],
+                            counted_prerequisites: row.counted,
+                            unit_class: class,
                         },
-                    )
+                    ))
                 })
                 .collect(),
-            buildings: rules
-                .imported_buildings()
-                .map(|(kind, row)| {
-                    (
-                        kind,
+            buildings: Catalogue(Some(rules))
+                .buildings()
+                .filter(|row| {
+                    rules.building_binding(row.kind).is_some()
+                        || rules.imported_building(row.kind).is_some()
+                })
+                .filter_map(|row| {
+                    Some((
+                        row.kind,
                         NativeBrowserBuilding {
-                            native_id: row.native_id,
-                            name: row.name.clone(),
+                            native_id: row.portrait?,
+                            name: row.name.to_owned(),
                             age: row.age,
-                            cost: row.baseline.cost,
-                            footprint: row.baseline.footprint,
-                            hp: row.baseline.hp,
+                            cost: row.cost,
+                            footprint: row.footprint.map(|n| n as u8),
+                            hp: row.hp,
                             required: row.required,
                             population_support: row.population_support,
                             shoreline: row.shoreline,
-                            attacks: row.baseline.attack.is_some(),
+                            garrison: row.garrison,
+                            buildable: row.buildable,
+                            attack: row.attack,
+                            accepts: row.accepts,
+                            button: row.button,
                         },
-                    )
+                    ))
                 })
                 .collect(),
             research: rules
@@ -240,11 +302,8 @@ impl NativeBrowserSeat {
                     )
                 })
                 .collect(),
-            automatic: rules
-                .triggered_upgrades()
-                .iter()
-                .map(|row| (row.upgrade.from, row.requirement))
-                .collect(),
+            replacements: rules.replacements().collect(),
+            building_upgrades: rules.building_upgrades().to_vec(),
             prices: rules.prices().clone(),
             price_technologies: rules.prices().technologies(),
         }
@@ -274,10 +333,11 @@ impl crate::GameWorld {
     }
 }
 
-fn display_effects(row: &ImportedUnit) -> Vec<u8> {
+fn display_effects(row: &UnitEntry<'_>) -> Vec<u8> {
     let mut bytes = Vec::new();
-    for effect in &row.stat_effects {
-        let Some(slot) = effects::display_slot(effect.stat, row.combat.attack_kind) else {
+    for effect in row.effects {
+        let Some(slot) = effects::display_slot(effect.stat, row.combat.attack_kind, row.range_stat)
+        else {
             continue;
         };
         let tech = effect.tech as u8;

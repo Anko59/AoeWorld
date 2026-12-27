@@ -89,6 +89,7 @@ impl Economy {
             h.update(&home.rebalance_after.to_le_bytes());
             h.update(&home.visit_by.to_le_bytes());
             h.update(&home.council_at.to_le_bytes());
+            h.update(&home.wood_for.unwrap_or(u32::MAX).to_le_bytes());
             if let Some((at, short)) = home.labour {
                 h.update(&[1, u8::from(short)]);
                 h.update(&at.to_le_bytes());

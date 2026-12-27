@@ -87,3 +87,45 @@ fn stock_unit_class_effects_change_live_projectile_damage() {
     }
     assert_eq!(world.unit(knight).unwrap().hp, hp - 9);
 }
+
+#[test]
+fn the_impact_uses_the_shots_research_and_applies_each_class_once() {
+    let own = PlayerId(0);
+    let mut world = GameWorld::new(WorldConfig::new(100, 100, Seed(21)).unwrap()).unwrap();
+    let mut rules = CivilisationRules::new(1);
+    let archer = UnitKind::Archer;
+    let other = UnitKind::from_imported_land(294).unwrap();
+    let mut combat = *crate::unit_combat(archer);
+    combat.kind = other;
+    let tech = Tech::CastleAge;
+    let effects = [3, 8].map(|class| NativeUnitEffect {
+        tech,
+        stat: NativeUnitStat::Attack(class),
+        change: NativeStatChange::Add(300),
+    });
+    rules.set_stock_unit_effects(archer, effects.to_vec());
+    rules.add_imported_unit(ImportedUnit {
+        native_id: 2701,
+        name: "Ranger".into(),
+        combat,
+        age: Age::Dark,
+        training_sites: vec![],
+        required: None,
+        counted_prerequisites: None,
+        projectile: None,
+        windup_millis: None,
+        range_hundredths: [0, 400],
+        death_millis: None,
+        stat_effects: effects.to_vec(),
+        unit_class: 0,
+    });
+    world.set_civilisation_rules(own, rules).unwrap();
+    for kind in [archer, other] {
+        let launched = world.damage_effects(own, kind, 0);
+        let upgraded = world.damage_effects(own, kind, tech.bit());
+        assert_eq!(launched.class(NativeUnitStat::Attack(3), 4, Some(4)), 4);
+        assert_eq!(upgraded.class(NativeUnitStat::Attack(3), 4, Some(7)), 7);
+        assert_eq!(launched.class(NativeUnitStat::Attack(8), -1, None), -1);
+        assert_eq!(upgraded.class(NativeUnitStat::Attack(8), -1, None), 2);
+    }
+}

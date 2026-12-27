@@ -1,7 +1,7 @@
 //! Per-tick attack resolution for units that hold an attack order.
 #[path = "tick/pursuit.rs"]
 mod pursuit;
-use super::{Attacker, targeting::BuildingTargets, unit_combat};
+use super::{Attacker, acquisition::ContactLook, targeting::BuildingTargets, unit_combat};
 use crate::{GameWorld, UnitTask};
 use aoe_core::{CombatStance, EntityId, FIXED_SUBUNITS_PER_TILE, TileRect, WorldPosition};
 
@@ -114,18 +114,22 @@ impl GameWorld {
                     .rides
                     .since(id)
                     .map_or_else(|| !world.field_approach_waiting(id), |since| since == now))
-            .then(|| (id, world.between_blows(id, order).then_some(order.target)))
+            .then(|| {
+                let waiting = world.between_blows(id, order).then_some(order.target);
+                let look = || world.look_for_contact(id, order);
+                (id, waiting, waiting.is_none().then(look).flatten())
+            })
         });
         let ids: Vec<_> = fights
             .iter()
-            .filter_map(|&(id, waiting)| waiting.is_none().then_some(id))
+            .filter_map(|&(id, waiting, _)| waiting.is_none().then_some(id))
             .collect();
         drop(span);
         let span = self.combat_span("combat_prefetch");
         self.prefetch_attack_searches(&ids, now);
         drop(span);
         let span = self.combat_span("combat_attackers");
-        for (id, waiting) in fights {
+        for (id, waiting, looked) in fights {
             // An earlier blow may have killed this target since the workers
             // looked. The survivor must release or replace it on this tick.
             if let Some(target) = waiting
@@ -145,7 +149,7 @@ impl GameWorld {
                 self.combat.stats.attackers += 1;
                 self.combat.stats.attackers_waiting += 1;
             } else {
-                self.step_attacker(id, now, changed);
+                self.step_attacker(id, now, looked, changed);
                 self.search_reopened(now);
             }
         }
@@ -222,13 +226,20 @@ impl GameWorld {
             && distance <= range * range
             && !self.approaching_melee_slot(index)
             && ((stats.attack_kind != super::DamageKind::Pierce
-                && !unit.kind.is_imported()
+                && self.unit_projectile(unit.player, unit.kind).is_none()
                 && !unit.kind.is_artillery()
                 && !unit.kind.is_cannon_ship())
                 || self.firing_target_visible(unit.player, id, attacker.target))
     }
 
-    fn step_attacker(&mut self, id: EntityId, now: u64, changed: &mut Vec<EntityId>) {
+    /// `looked` is what a worker saw within its reach before the first turn.
+    fn step_attacker(
+        &mut self,
+        id: EntityId,
+        now: u64,
+        looked: Option<ContactLook>,
+        changed: &mut Vec<EntityId>,
+    ) {
         let (Some(&index), Some(attacker)) = (
             self.lookup.get(&id),
             self.combat.attackers.get(&id).copied(),
@@ -245,7 +256,8 @@ impl GameWorld {
         let original_goal = self.attack_order_goal(attacker.target, source.player, autonomous);
         let stats = self.unit_state_stats(&source);
         let original_target = attacker.target;
-        let attacker = self.refresh_contact_target(index, attacker, original_goal, &stats, changed);
+        let attacker =
+            self.refresh_contact_target(index, attacker, original_goal, &stats, looked, changed);
         let before = self.units[index].state;
         self.combat.stats.attackers += 1;
         let goal = if attacker.target == original_target {
@@ -271,10 +283,7 @@ impl GameWorld {
             return;
         }
         if (stats.attack_kind == super::DamageKind::Pierce
-            || (before.kind.is_imported()
-                && self
-                    .imported_unit_stats(before.player, before.kind)
-                    .is_some_and(|row| row.projectile.is_some()))
+            || self.unit_projectile(before.player, before.kind).is_some()
             || before.kind.is_artillery()
             || before.kind.is_cannon_ship())
             && !self.firing_target_visible(before.player, id, attacker.target)
@@ -429,11 +438,7 @@ impl GameWorld {
             return;
         }
         let player = self.units[attacker_index].state.player;
-        if stats.kind.is_imported()
-            && self
-                .imported_unit_stats(player, stats.kind)
-                .is_some_and(|row| row.projectile.is_some())
-        {
+        if self.unit_projectile(player, stats.kind).is_some() {
             self.launch_projectile(
                 attacker_id,
                 target,

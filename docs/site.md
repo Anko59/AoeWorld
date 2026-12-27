@@ -65,6 +65,9 @@ place and pull request. The reader chooses a period, and on the stage pages:
 As measured, a line breaks where the map changes and where the units alive change
 by half or more from one game to the next (another size of the stage). The break
 carries the new place's name; the newest is always named, an older one where it fits.
+A line of instructions also breaks, on every scale, where the counted ticks are
+spread over another span (`cost.counted.over_ticks`: side by side until 27 December
+2026, over 210 since); the nightly replays show only nights counted like the newest.
 
 The change beside a number compares only the latest stretch between two such breaks:
 the middle of its last three games against the middle of its first three, with the
@@ -181,6 +184,9 @@ minutes old.
 
 - Ratings are the tournament's own; nothing is rated twice. The range shown is 1.96 standard deviations.
 - An AI counts for its family and its author from its fifth game: before that its rating is the default.
+- A family's coat of arms follows from its place in the list, oldest first (`page/shields.js`): one of 8 colours, a light or dark
+  charge and one of 18 shapes. 36 families in a row differ without their colour, 288 in all. Colours repeat, so lines in charts end in
+  the arms, families that share a colour differ in dashes, and only the 8 strongest families are in colour.
 - A game with `purpose` `trial` is listed but counts in no figure worked out here, such as the results against others;
   the tournament's own rating weighs the duel of a new AI a little. `practice` games count like those of the league.
 - `regraded` in `status.json` is the time from which all ratings follow the rule that also counts what a fallen realm did
@@ -212,7 +218,7 @@ minutes old.
   a `game` also stands in that game's own row, where it loads when it is opened.
   The two newest stand on top of the ranking. A film with a `picture` (its still, also an attachment) loads nothing until
   it is played; one without loads its first picture. These films are never on GitHub Pages, whose size and traffic are limited;
-  only the one [film of the nightly game](scale/nightly-film.md) is, about 3 MB.
+  only the one [film of the nightly game](scale/nightly-film.md) is, at most 12 MB.
   Under the films stand the makers of the ground they show ([licences](geodata/licences.md)).
 
 `browser/tests/tooling/ai-page.spec.ts` opens every view of the page at 375, 768 and 1440 px with long names and

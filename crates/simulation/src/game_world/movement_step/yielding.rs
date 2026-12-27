@@ -211,14 +211,27 @@ impl GameWorld {
                 x * x + y * y >= clear * clear
             })
         };
-        for extra in [0, 256, 512, 768, 1024] {
-            for along in [0, 384, -384, 768, -768] {
+        // In a dense crowd the holes are small and the wide steps miss them all:
+        // a ram shut in by friends was then stuck for good (#2434). Only for a
+        // mover wider than the friend: when soldiers crossing a wood got them
+        // too, a villager who worked there lost his job.
+        let wide = [0, 256, 512, 768, 1024]
+            .into_iter()
+            .flat_map(|extra| [0, 384, -384, 768, -768].map(|along| (extra, along)));
+        let fine = (0..=8).flat_map(|row| {
+            [96, -96, 192, -192, 288, -288, 480, -480, 576, -576].map(|along| (row * 128, along))
+        });
+        let wider = from.kind.collision_radius() > body.kind.collision_radius();
+        wide.chain(fine.filter(move |_| wider))
+            .map(|(extra, along)| {
                 let out = (base + extra) * side;
-                let spot = WorldPosition::new(
+                WorldPosition::new(
                     body.position.x + ((-heading.1 * out + heading.0 * along) / length) as i32,
                     body.position.y + ((heading.0 * out + heading.1 * along) / length) as i32,
-                );
-                if spot != body.position
+                )
+            })
+            .find(|&spot| {
+                spot != body.position
                     && off_goal(spot)
                     && self.body_position_clear(body.kind, spot)
                     && !self.economy.blocked_tiles.contains(&spot.tile_floor())
@@ -226,51 +239,52 @@ impl GameWorld {
                         .unit_tile_passable(body.kind, spot.tile_floor(), &|| false)
                         .unwrap_or(false)
                     && !self.collision_occupied(at, spot, false)
-                {
-                    return Some(spot);
-                }
-            }
-        }
-        None
+            })
+    }
+
+    /// A body still walking aside or back keeps its answer; one at rest that
+    /// still blocks a mover steps aside again.
+    fn answers_already(&self, id: EntityId) -> bool {
+        self.yields
+            .active
+            .get(&id)
+            .is_some_and(|entry| entry.phase != Phase::Rest)
     }
 
     fn answer_yield_asks(&mut self) {
         let mut asks = std::mem::take(&mut self.yields.asks);
         asks.sort_unstable();
         asks.dedup();
-        for &ask in &asks {
-            let Some(&index) = self.lookup.get(&ask) else {
+        // Who stands in whose way and where each could go only reads the
+        // world: the workers look, and the answers are given in id order.
+        let world = &*self;
+        let answers = crate::game_world::parallel::par_map_each(&asks, |ask| {
+            let index = *world.lookup.get(ask)?;
+            let heading = world.yield_heading(index)?;
+            let spots = world
+                .bodies_in_the_way(index, heading)
+                .into_iter()
+                .filter(|&at| !world.answers_already(world.units[at].state.id))
+                .filter_map(|at| Some((at, world.yield_spot(at, index, heading)?)))
+                .collect::<Vec<_>>();
+            Some(spots)
+        });
+        for (at, to) in answers.into_iter().flatten().flatten() {
+            let body = self.units[at].state;
+            // Two movers may ask the same body: the first one is answered.
+            if self.answers_already(body.id) {
                 continue;
-            };
-            let Some(heading) = self.yield_heading(index) else {
-                continue;
-            };
-            for at in self.bodies_in_the_way(index, heading) {
-                let id = self.units[at].state.id;
-                // A body still walking aside or back keeps its answer; one at
-                // rest that still blocks a mover steps aside again.
-                if self
-                    .yields
-                    .active
-                    .get(&id)
-                    .is_some_and(|entry| entry.phase != Phase::Rest)
-                {
-                    continue;
-                }
-                let Some(to) = self.yield_spot(at, index, heading) else {
-                    continue;
-                };
-                self.yields.active.insert(
-                    id,
-                    Yielding {
-                        phase: Phase::Aside,
-                        to,
-                        home: self.units[at].state.position,
-                        until: self.tick.0 + self.config.ticks(ASIDE_TICKS),
-                        asked: self.tick.0,
-                    },
-                );
             }
+            self.yields.active.insert(
+                body.id,
+                Yielding {
+                    phase: Phase::Aside,
+                    to,
+                    home: body.position,
+                    until: self.tick.0 + self.config.ticks(ASIDE_TICKS),
+                    asked: self.tick.0,
+                },
+            );
         }
         asks.clear();
         self.yields.asks = asks;
@@ -391,6 +405,17 @@ impl GameWorld {
 #[cfg(test)]
 pub(crate) fn yield_candidate(world: &GameWorld, id: EntityId) -> bool {
     world.may_yield(world.lookup[&id])
+}
+
+/// Where `body` would step to let `mover` pass along `heading`.
+#[cfg(test)]
+pub(crate) fn yield_spot_for(
+    world: &GameWorld,
+    body: EntityId,
+    mover: EntityId,
+    heading: (i64, i64),
+) -> Option<WorldPosition> {
+    world.yield_spot(world.lookup[&body], world.lookup[&mover], heading)
 }
 
 impl Yields {

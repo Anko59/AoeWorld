@@ -14,7 +14,8 @@ the instructions of each call it makes (`game_score/profile.rs`).
 
 - **Own instructions, not inclusive ones.** Inclusive costs do not work here:
   work that rayon runs on its pool thread is not under the function that asked
-  for it, and Callgrind renames recursive calls (`f'2`). Own costs are exact
+  for it, Callgrind renames recursive calls (`f'2`), and on arm64 it loses the
+  call stack (#2839). Own costs are exact
   and never overlap, so the phases always add up to the instruction row.
 - **A phase is a set of source paths** (`profile::PHASES`, first match wins):
 
@@ -30,27 +31,34 @@ the instructions of each call it makes (`game_score/profile.rs`).
   | movement | `game_movement`, `movement`, `formation`, `steering`, `spacing`, `collision`, `terrain/clearance` |
   | economy | `economy`, `gather`, `construction`, `research`, `wildlife` |
   | map pages | `map_store`, `crates/map`, `server/src/maps` |
+  | library | lines of no file of the game, outside its functions |
   | other | the game's files no entry names |
 
-- **Library code is folded onto the game's code.** Allocation, hashing, copies
-  and the standard library's generic code keep their own source file. Their
-  instructions go to the game's functions that called them, along the call
-  edges, in proportion to the instructions of those calls (16 rounds up).
+- **A line counts for its own source file.** Inlined code keeps the file it was
+  written in, so one function has instructions from several files. Library code
+  inlined into a function of the game (one with `aoe_` in its name) goes with the
+  game's file that holds most of that function. Until #2917 the first file named
+  decided for the whole function. That was often a file of the standard library,
+  and it changed with the order in which the threads' files were read: one
+  profile gave the offices 0.9M to 3.8M.
+- **Other library code is a phase of its own.** Allocation, hashing, copies and
+  the standard library's generic code that was not inlined go to `library`,
+  whoever called them. Until #2917 they went to their callers, which are wrong
+  wherever Callgrind loses the call stack. In one late game it is 21% of a tick.
 - **Line tables are needed.** Callgrind knows a function's source file only in
   a build with line tables. The counted play is built with
   `CARGO_PROFILE_RELEASE_DEBUG=line-tables-only` when that variable is set (the
   `game-score-ci` target passes it through); otherwise no Rust function has a
   file and the phases are left out. The log says which share of the
-  instructions were in the game's own files: 28% to 32% on england's early
-  stage with line tables, 0% without.
+  instructions is in the phases of the game; it is 0% without line tables.
 
 ## First numbers
 
-England's early list (made locally, 4,282 units), ticks 1,201 to 1,220, on
-this Mac, every thread, 94.6M instructions a tick: map pages 18.5M, AI seats
-17.5M, route search 14.8M, other 14.2M, economy 10.5M, movement 10.0M,
-viewers 7.2M, combat 0.8M, route serving 0.7M, orders 0.25M, Steward and
-offices 0.07M.
+Counted before #2917, so only the sum is right. England's early list (made
+locally, 4,282 units), ticks 1,201 to 1,220, on this Mac, every thread, 94.6M
+instructions a tick: map pages 18.5M, AI seats 17.5M, route search 14.8M,
+other 14.2M, economy 10.5M, movement 10.0M, viewers 7.2M, combat 0.8M, route
+serving 0.7M, orders 0.25M, Steward and offices 0.07M.
 
 ## Wall time by phase
 
@@ -82,13 +90,15 @@ From a snapshot (#1109 step 12d): replaying the 1,200 ticks of lead-in under Val
 took 35 minutes a side on the late stage, so the first one-worker native play writes the
 world at the window's first tick (`--snapshot-out`) and the counted play restores it
 (`--snapshot-in`, `HeadlessMatch::from_snapshot`), lets the AIs think again for
-`counted::RESETTLE` ticks (200), then counts the slice. That is a different number from the
-replayed window's; a window with no snapshot is still counted by replay.
+`counted::RESETTLE` ticks (200), then counts the slice (every eleventh of 210 ticks).
+That is a different number from the replayed window's; a window with no snapshot is
+still counted by replay.
 
 - **On a pull request**, by one line of its description, for instance
   `game-score-count: middle late` (any of `early`, `middle`, `late`). Its own
   prefix: a `game-score:` line explains a move. Those stage jobs build the
-  branch and the merge base with line tables and count both. The job of
+  branch and the merge base with line tables and count both; the job's log
+  then names the functions of both sides, the largest difference first. The job of
   the early and middle stages has a 240-minute deadline, that of the late
   stage 300, as its counted play alone may take two hours; the comment comes
   when the slowest ends.
@@ -102,6 +112,5 @@ replayed window's; a window with no snapshot is still counted by replay.
 The same counted play provides the function profile for #1109 step 13. In each
 requested stage job's run summary, each counted window lists up to 15 functions
 from the tested revision with their source files and instructions per tick.
-Ranks use the same library-cost folding across all Callgrind threads as the
-phase totals. The profile uses the stage's existing line-table build and
+Ranks use each function's own instructions across all Callgrind threads. The profile uses the stage's existing line-table build and
 counted play.

@@ -52,7 +52,7 @@ async fn a_war_camp_close_up_loses_only_the_site_a_bush_stands_on() {
         population_used: 1,
         population_cap: 5,
         recent_deliveries: [0; 4],
-        unit_counts: [0; UnitKind::ALL.len()],
+        unit_counts: [0; UnitKind::COUNT],
         held_tiles: 0,
         held_share_ppm: 0,
         food_upkeep_per_minute: 0,

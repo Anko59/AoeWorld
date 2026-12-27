@@ -5,6 +5,14 @@ import math
 from . import pick
 
 
+def counted(games):
+    """The games as they count. Where relatives were allied with each other, as they could be until 26 December, those AIs (`pacts`
+    of its row) are strangers: a family that wins together says nothing of what one is worth. The others still compare.
+    A game without any pact (`no_pacts`) counts for its final only: in the others friendship is a strength."""
+    masked = lambda game: [pick.STRANGER if name in game["pacts"] else name for name in game["seats"]]
+    return [{**game, "seats": masked(game)} if game.get("pacts") else game for game in games if not game.get("no_pacts")]
+
+
 def starts(games):
     """How each AI does from each start, next to the others that had the very same one.
 
@@ -16,6 +24,8 @@ def starts(games):
         if not game.get("series"):
             continue
         for index, name in enumerate(game["seats"]):
+            if name == pick.STRANGER:
+                continue
             score = game["fitness"][index]
             table.setdefault((game["series"], game["arena"], index), {}).setdefault(name, []).append(score)
     found = {}
@@ -53,6 +63,8 @@ def versus(games, anchor="reference", bad=False):
     for game in games:
         if game.get("series"):
             for index, name in enumerate(game["seats"]):
+                if name == pick.STRANGER:
+                    continue
                 seats = series.setdefault(game["series"], {}).setdefault(index, {})
                 seats.setdefault(name, []).append(game["fitness"][index])
     mean, out = lambda values: sum(values) / len(values), {}

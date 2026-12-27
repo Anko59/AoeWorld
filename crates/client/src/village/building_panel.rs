@@ -87,14 +87,19 @@ pub(super) fn update(client: &Client, scale: f64) {
             .as_ref()
             .and_then(|roster| roster.owner())
             .map_or(0, |seat| seat.price_research(researched));
-    let research_changed = PRICE_RESEARCH.replace(price_research) != price_research;
+    let upgrades = building_ui::content::menu_rules().building_techs;
+    let price_research = price_research | (researched & upgrades);
+    let known = PRICE_RESEARCH.replace(price_research);
+    if (known ^ price_research) & upgrades != 0 {
+        imported::install_catalog(price_research);
+    }
+    let research_changed = known != price_research;
     let discounts_changed = PRICE_DISCOUNTS.with_borrow(|known| known.as_slice() != discounts);
     if discounts_changed {
         PRICE_DISCOUNTS.with_borrow_mut(|known| *known = discounts.to_vec());
     }
     if research_changed || discounts_changed {
         publish_catalog(price_research, discounts);
-        imported::update_prices(price_research);
     }
     let completed = construction::completed(client);
     // Age, selected kind, HP, max HP, construction, farm food,
@@ -106,6 +111,7 @@ pub(super) fn update(client: &Client, scale: f64) {
     if let Some(p) = player {
         v[0] = p.age as u8 as f64;
     }
+    let rules = building_ui::content::menu_rules();
     let b = super::production::selected(client);
     if let Some(b) = b {
         v[1] = b.kind as u8 as f64;
@@ -120,7 +126,7 @@ pub(super) fn update(client: &Client, scale: f64) {
             .filter(|site| site.player == owner(client))
             .flat_map(|site| site.queued_technologies())
             .fold(0, |mask, tech| mask | tech.bit());
-        for r in &building_ui::content::menu_rules().techs {
+        for r in &rules.techs {
             if r.building != b.kind as u8 {
                 continue;
             }
@@ -132,13 +138,11 @@ pub(super) fn update(client: &Client, scale: f64) {
     let builders = player.is_some() && construction::allows_land_placement(client);
     let ships = player.is_some() && !construction::ship_builders(client).is_empty();
     let build_menu = availability::BuildMenu::new(player, completed, builders, ships);
-    for kind in KINDS
-        .iter()
-        .copied()
-        .skip(1)
-        .chain(std::iter::once(KINDS[0]))
-    {
-        v.push(f64::from(u8::from(build_menu.enabled(kind, 1))));
+    for kind in BuildingKind::CODES {
+        let bound = aoe_simulation::BuildingKind::from_code(kind as u8)
+            .and_then(|code| rules.building(code))
+            .is_some_and(|r| r.buildable);
+        v.push(f64::from(u8::from(bound && build_menu.enabled(kind, 1))));
     }
     let viewport = client.camera.viewport.map(|size| size * scale);
     // No bar for a foundation nobody has started (a row of twenty planned
@@ -166,14 +170,26 @@ pub(super) fn update(client: &Client, scale: f64) {
     for (p, progress) in foundations {
         v.extend_from_slice(&[p[0], p[1], f64::from(progress)]);
     }
-    if b.is_some_and(|b| b.player == owner(client)) {
-        v.extend(UnitKind::ALL.map(|kind| super::production::availability(client, kind).number()));
-    } else {
-        v.resize(v.len() + UnitKind::ALL.len(), 0.0);
+    let count = v.len();
+    v.push(0.0);
+    if let Some(b) = b.filter(|b| b.player == owner(client)) {
+        let site = aoe_simulation::BuildingKind::CODES[b.kind as usize];
+        for code in rules.training_kinds() {
+            let kind = UnitKind::CODES[code as usize];
+            let reason = super::production::availability(client, kind).number();
+            if reason > 0.0 {
+                let cell = rules
+                    .train_place(site, code)
+                    .or_else(|| rules.unit(code)?.buttons.first().map(|r| r.1))
+                    .unwrap_or(0);
+                v[count] += 1.0;
+                v.extend([f64::from(code as u16), reason, f64::from(cell)]);
+            }
+        }
     }
     v.push(
         b.and_then(|b| availability::primary_training(b, player))
-            .map_or(-1.0, |kind| kind as u8 as f64),
+            .map_or(-1.0, |kind| kind as u16 as f64),
     );
     let market = b.is_some_and(|b| {
         b.kind == aoe_protocol::BuildingKind::Market
@@ -209,7 +225,6 @@ pub(super) fn update(client: &Client, scale: f64) {
             .is_some_and(|entry| entry.kind.unit().is_some())
             && player.is_some_and(|p| p.population_used >= p.population_cap),
     )));
-    imported::update(client, player, b, builders);
     let tower = b.and_then(|b| building_ui::tower_base_defence(b.kind));
     buildings_update(&v, tower.as_ref().map_or(&[][..], |stats| stats.as_slice()));
 }
@@ -258,10 +273,6 @@ fn far_commerce_order(client: &mut Client, action: u32, code: usize, target: u32
     send(client, message);
 }
 
-pub(super) const KINDS: &[BuildingKind] = BuildingKind::ALL
-    .split_at(BuildingKind::GuardTower as usize)
-    .0;
-
 // All menu controls, portraits and idle buttons enter through this callback.
 #[inline(never)]
 pub(in super::super) fn install(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
@@ -286,7 +297,7 @@ pub(in super::super) fn install(shared: Rc<RefCell<Client>>) -> Result<(), JsVal
         &catalog::values(0),
         &catalog::research(0, &[]),
     )?;
-    imported::install_catalog();
+    imported::install_catalog(0);
     callback.forget();
     Ok(())
 }
@@ -297,12 +308,8 @@ fn tech_at(code: usize) -> Option<Tech> {
 }
 
 fn menu_order(client: &mut Client, action: u32, code: u32, target: u32, lots: u32) {
-    let build_count = KINDS.len();
-    let research_end = build_count + Tech::CODE_COUNT;
+    let research_end = Tech::CODE_COUNT;
     match (action, code) {
-        (0, code) if (code as usize) < build_count => {
-            construction::arm(client, KINDS[(code as usize + 1) % build_count]);
-        }
         (0, code) if code as usize == research_end + 4 => super::automation::toggle(client),
         (0 | 2, _) => selected_building_order(client, action, code as usize),
         (1, _) => {
@@ -312,7 +319,10 @@ fn menu_order(client: &mut Client, action: u32, code: u32, target: u32, lots: u3
         }
         (27, _)
             if let Some(kind) = u8::try_from(code).ok().and_then(BuildingKind::from_code)
-                && kind.is_imported() =>
+                && building_ui::content::menu_rules()
+                    .buildings
+                    .iter()
+                    .any(|row| row.kind == kind as u8 && row.buildable) =>
         {
             construction::arm(client, kind)
         }
@@ -375,7 +385,7 @@ fn menu_order(client: &mut Client, action: u32, code: u32, target: u32, lots: u3
 pub(in super::super) fn refresh_catalog() {
     catalog::refresh(&PRICE_RESEARCH, &PRICE_DISCOUNTS);
     publish_catalog(0, &[]);
-    imported::install_catalog();
+    imported::install_catalog(0);
 }
 
 fn arm_move(client: &mut Client, mode: &str) {
@@ -397,11 +407,10 @@ fn selected_building_order(client: &mut Client, action: u32, code: usize) {
         return;
     };
     let sequence = client.next_sequence;
-    let build_count = KINDS.len();
-    let research_end = build_count + Tech::CODE_COUNT;
+    let research_end = Tech::CODE_COUNT;
     let message = match (action, code) {
         (0, i) if i < research_end => {
-            let Some(tech) = i.checked_sub(build_count).and_then(tech_at) else {
+            let Some(tech) = tech_at(i) else {
                 return;
             };
             Message::ResearchOrder {

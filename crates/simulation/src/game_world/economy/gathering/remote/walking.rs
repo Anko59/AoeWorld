@@ -75,18 +75,21 @@ impl GameWorld {
                 && task.fish.is_none()
                 && !self.known_work_slot(task.node, task.kind, id))
             || !self.task_remaining(task).is_some_and(|left| left > 0)
-            || self.gather_tick_rate(index, task) == 0
-            || self.gather_task_capacity(&unit, task) == 0
-            || self.trip_dropoff(&unit, task).is_none()
         {
             return false;
         }
+        let Some((work, _, _)) = self.trip_work(index, task) else {
+            return false;
+        };
+        let Some((_, dropoff)) = self.trip_dropoff(&unit, task) else {
+            return false;
+        };
         let spot = if task.farm.is_some() {
             aoe_core::WorldPosition::from_tile_center(task.tile)
                 .ok()
                 .map(|at| (at, 0))
         } else {
-            self.office_work_spot(index, task)
+            self.office_work_spot(index, task, work, dropoff)
         };
         let Some((spot, duty)) = spot else {
             return false;

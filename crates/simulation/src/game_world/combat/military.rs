@@ -76,7 +76,7 @@ pub(crate) fn researched_los(kind: UnitKind, base: u8, feudal: bool, researched:
 /// Apply effects to supplied base data, including the browser's runtime asset.
 pub fn apply_research_stats(mut s: UnitCombat, feudal: bool, researched: u128) -> UnitCombat {
     // Only scouts have an age effect without research.
-    if s.kind.is_imported() || researched == 0 && (!feudal || s.kind != UnitKind::Scout) {
+    if researched == 0 && (!feudal || s.kind != UnitKind::Scout) {
         return s;
     }
     let kind = s.kind;
@@ -215,19 +215,12 @@ impl GameWorld {
     pub(in crate::game_world) fn unit_state_stats(&self, unit: &crate::GameUnit) -> UnitCombat {
         let economy = self.economy.players.get(&unit.player);
         let researched = economy.map_or(0, |p| p.researched);
-        let mut stats = if unit.kind.is_imported()
-            && let Some((row, known)) =
-                self.imported_unit_with_research(unit.player, unit.kind, researched)
-        {
-            row.researched_combat(known)
-        } else {
-            let base = apply_research_stats(
-                *self.base_unit_stats(unit.player, unit.kind),
-                economy.is_some_and(|p| p.age >= crate::Age::Feudal),
-                researched,
-            );
-            self.stock_unit_combat(unit.player, researched, base)
-        };
+        let mut stats = self.researched_unit_combat(
+            unit.player,
+            unit.kind,
+            economy.is_some_and(|p| p.age >= crate::Age::Feudal),
+            researched,
+        );
         stats.los = self.team_sight(unit.player, unit.kind, stats.los);
         stats
     }

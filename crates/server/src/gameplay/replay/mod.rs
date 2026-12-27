@@ -12,6 +12,7 @@ use std::{
 };
 pub(crate) mod counter;
 mod game;
+mod moment;
 pub(crate) mod notes;
 pub(crate) mod playback;
 mod timing;

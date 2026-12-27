@@ -24,23 +24,28 @@ in Git. Rebuild the native server, browser content and WASM together after edits
   balance and prices. Null speed delegates movement to worker rules.
 - The pose group identifies idle, walk, attack and death animations.
   Villagers and fishing ships select animations by task.
-- The last field is the DE unit class. It decides whether a unit is a soldier
-  and in which arm, for managers and sheltering villagers. Imported units bring
-  theirs from the game data, so both kinds follow one rule
-  (`soldier_role` in `economy/general/mod.rs`).
+- The DE class and default card button finish a row. The class table in
+  [classes.js](../web/interface/menu/classes.js) also supplies Rust's
+  `UnitClass`. It determines who serves as a soldier and in which arm.
+  The button is one-based, with zero for automatic placement.
 
-## Consumers and remaining boundaries
+## From the tree to the player
 
-| Area | Source and responsibility |
+The server assigns each DAT object a compact command code within its era.
+A seat binds the objects in its tree to their names, portraits, producer
+locations and classes. The seat can replace a producer or add another one.
+A later rank can name the original unit in its effects and the previous rank
+in its tree. Both are valid sources for the same upgrade.
+
+| Consumer | Source |
 | --- | --- |
-| Identity | `core/src/economy_kinds/units.rs` passes the roster to simulation, protocol and the Python SDK mirror. Imported land and naval slots follow the named codes. |
-| DE input | `assets/src/dat/de_civ/units.rs` reads native objects. Server `civilisations/compile.rs` applies their values using roster bindings. |
-| Civilisation-specific units | Server `civilisations/imported/slots.rs` assigns remaining DAT IDs by era. `imported.rs` compiles their training sites, prerequisites and stats. These runtime rows still have a separate representation. |
-| Simulation | `combat/table/units.rs` constructs typed rows. `economy/buildings.rs` and protocol `gameplay/economy/rules.rs` consume the same queues. `research/content/source.rs` projects seat rules to the browser. |
-| Browser | `web/interface/menu/catalog.js` derives keys, labels and portraits. Client `unit_visuals/roster.rs` reads pose groups. Asset `de/unit_catalog/bindings.rs` still binds individual actions to DAT graphics. |
-| AI | SDK `rules/production.rs` and `rules/civilisation.rs` derive profiles and trainable options. AI `play/military.rs` still chooses lines and weights. |
-| Special rules | Simulation `research/upgrades.rs`, `combat/classes`, `navy/stats.rs` and `combat/lifecycle.rs` retain upgrade conditions, class bonuses, weapon geometry and death timing. Client `building_ui/availability.rs` chooses primary shortcuts. |
+| Simulation | `civilisation::Catalogue` projects unit and building rows from a seat or the project defaults. At installation, each seat indexes producers and classes for use during play. |
+| Protocol | Full-width command codes identify actors. The player census sends nonzero counts in code order. A unit and a building have disjoint HUD codes. |
+| Browser | `BrowserContent::bind` assembles the seat once. Both training menus use `offered` and the same active ranks. Units of a line share a producer's card position. |
+| Bots | `rules::Catalogue` in Rust and `aoeworld.Catalogue` in Python consume the same two responses as the browser. The General and the SDK calculate strength from the unit's own hit points, attack and period. |
 
-The next step is a shared projection for native and project records, including
-the remaining traits and asset actions. Keep tactical preferences and task
-behaviour separate from prices, identity and base stats.
+The server test `every_civilisation_unit_and_building_reaches_the_player`
+walks the available source nodes in an installed `local-assets/civilisations.json`.
+Generated trees cover both eras when private install data is unavailable.
+The simulation's replacement test also exercises queued orders, living units
+and the kill record after upgrading a Skirmisher across the code range.

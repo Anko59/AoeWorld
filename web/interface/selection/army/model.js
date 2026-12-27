@@ -3,38 +3,12 @@
 // idle count, work strip, summed stats); class folding and the army strength
 // block derive from those records, never from the actors again, so a
 // 2,400-unit selection costs one loop and no per-unit objects.
-import units from '/interface/menu/units.js';
+export { CLASS_ORDER, classOfKind, attackPeriod };
+import { classOrder as CLASS_ORDER, unitClass as classOfKind, unitPeriod as attackPeriod } from '/interface/menu/catalog.js';
 import { jobOf, JOBS } from '/interface/selection/jobs.js';
 
 export const BUCKETS = 10;
 export const FOLD_THRESHOLD = 8;
-
-// Class of each built-in kind (mirrors `SquadKind::for_unit` in
-// crates/protocol/src/gameplay.rs, plus Villagers, Monks, Ships and Other).
-const CLASSES = {
-  Villagers: ['Villager'],
-  Infantry: ['Militia', 'ManAtArms', 'LongSwordsman', 'Spearman', 'Pikeman',
-    'TwoHandedSwordsman', 'Champion', 'Halberdier'],
-  Ranged: ['Archer', 'Crossbowman', 'Arbalester', 'Skirmisher', 'EliteSkirmisher',
-    'HandCannoneer', 'CavalryArcher', 'HeavyCavalryArcher'],
-  Cavalry: ['Knight', 'Cavalier', 'Paladin', 'Scout', 'LightCavalry', 'Hussar',
-    'CamelRider', 'HeavyCamelRider'],
-  Siege: ['Mangonel', 'Onager', 'SiegeOnager', 'BatteringRam', 'CappedRam',
-    'SiegeRam', 'Scorpion', 'HeavyScorpion', 'BombardCannon', 'Trebuchet',
-    'TrebuchetUnpacked', 'Petard'],
-  Monks: ['Monk', 'Abbot'],
-  Ships: ['FishingShip', 'Galley', 'FireShip', 'DemolitionShip', 'TransportShip',
-    'WarGalley', 'TradeCog', 'FireGalley', 'FastFireShip', 'DemolitionRaft',
-    'HeavyDemolitionShip', 'Galleon', 'CannonGalleon', 'EliteCannonGalleon',
-    'Hulk', 'WarHulk', 'Carrack', 'CatapultGalleon'],
-};
-const CLASS_OF = new Map(Object.entries(CLASSES).flatMap(([label, kinds]) => kinds.map(kind => [kind, label])));
-export const CLASS_ORDER = [...Object.keys(CLASSES), 'Other'];
-export const classOfKind = kind => CLASS_OF.get(kind) ?? 'Other';
-
-// Seconds between two attacks, from the unit table ([period cs, speed]).
-const PERIOD = new Map(units.map(row => [row[1], row[9][0]]));
-export const attackPeriod = kind => (PERIOD.get(kind) ?? 0) / 100;
 
 // Bucket 0 holds the most hurt (below 10% health), the last the healthiest;
 // full health lands in the last bucket.

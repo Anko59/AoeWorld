@@ -1,17 +1,19 @@
 import { set } from '/interface/dom/update.js';
-import { names, trainingKinds } from '/interface/menu/catalog.js';
-import { commandButtons } from '/interface/menu/render.js';
+import { names, onNativeCatalog, unitKind } from '/interface/menu/catalog.js';
+import { commandButtons, escapeMarkup } from '/interface/menu/render.js';
 import { artReady, entityIcon, icon } from '/interface/ui-art.js';
 import { drawPlaces } from '/navigation/cockpit/places.js';
 
 // "Units here" raises an army: a number of men, the mix they are made of and
 // the place where they gather. Rust names the men of each kind, the price and
 // the food; the server trains them at the producers nearest to the place, goes
-// on until the order is complete and reports every open order. Kinds that no
-// owned building can train, or that an upgrade replaced, are not listed.
+// on until the order is complete and reports every open order. The units come
+// from Rust under the headings it names: all that an owned building trains, of
+// every civilisation alike. What an upgrade replaced does not come.
 export const reasons = ['', '', 'Feudal Age', '', 'Already queued', 'Food', 'Wood', 'Gold', 'Stone', 'Queue full', 'Under construction', 'Needs building', '', 'Castle Age', 'Unique', 'Imperial Age'];
 // What an order waits for by itself is no reason to refuse it.
 const trainable = new Set([1, 5, 6, 7, 8, 9]);
+const nameOf = code => names[unitKind(code)] ?? 'Units';
 const waits = ['', 'waits for food', 'waits for wood', 'waits for gold', 'waits for stone', 'waits for houses', 'no building can train the rest now'];
 const resources = ['food', 'wood', 'gold', 'stone'];
 const KEEP = 'aoeworld.army';
@@ -22,8 +24,8 @@ const number = value => Math.round(value).toLocaleString('en-US');
 function kept() {
   try {
     const { men, mix } = JSON.parse(localStorage.getItem(KEEP));
-    const rows = mix.filter(([kind, part]) => trainingKinds[kind] && Number.isInteger(part) && part > 0);
-    if (Number.isInteger(men) && men > 0) return { men, mix: rows.map(([kind, part]) => [kind, part]) };
+    const rows = mix.filter(([kind, part]) => Number.isInteger(kind) && kind >= 0 && Number.isInteger(part) && part > 0);
+    if (Number.isInteger(men) && men > 0) return { men, mix: rows.map(([kind, part, name]) => [kind, part, name]) };
   } catch { /* Nothing kept yet. */ }
   return { men: 50, mix: [] };
 }
@@ -40,13 +42,13 @@ export function initProduction(changed = () => {}) {
     <dl id="army-price"><div><dt>Price</dt><dd data-cost></dd></div><div><dt>Food</dt><dd data-food></dd></div></dl>
     <div class="far-row"><button type="button" class="far-act" id="units-here-destination" aria-pressed="false">Set the place</button><button type="button" class="far-act" id="army-raise">Raise the army</button></div>
     <p id="units-here-status" class="far-status" role="status">${HINT}</p>
-    </div><div class="far-grid" role="group" aria-label="Unit type"></div>`;
+    </div><div id="army-units" role="group" aria-label="Unit type"></div>`;
   const part = selector => form.querySelector(selector);
-  const count = part('input'), status = part('#units-here-status'), roster = part('.far-grid');
+  const count = part('input'), status = part('#units-here-status'), roster = part('#army-units');
   const setPlace = part('#units-here-destination'), raise = part('#army-raise'), again = part('#army-again');
   const mixList = part('#army-mix'), orderList = part('#army-orders'), cost = part('[data-cost]'), food = part('[data-food]');
   let { men, mix } = kept();
-  let codes = [], rust = null, place = null, open = [];
+  let codes = new Map(), rust = null, place = null, open = [];
   let armed = false, visible = false, available = false, waiting = -1;
   // While an army is raised the form is one button: the orders and the units
   // need the room on a small screen. A new order folds it, a click opens it.
@@ -56,23 +58,25 @@ export function initProduction(changed = () => {}) {
     try { localStorage.setItem(KEEP, JSON.stringify({ men, mix })); } catch { /* It stays for this visit. */ }
   };
   const render = commandButtons();
-  const options = trainingKinds.map((kind, id) => ({
-    id: 'units-here-unit-' + id, label: names[kind], icon: ['entity', kind], className: 'far-cell',
-  }));
-  // Code 0: nothing can train it now (an upgrade replaced it); 11: no owned
-  // building can. Both stay out of the list.
-  const listed = id => codes.length === 0 || (codes[id] !== 0 && codes[id] !== 11);
-  const ready = id => codes.length === 0 || trainable.has(codes[id]);
-  const cells = options.map((option, id) => {
-    const cell = render({ ...option, name: option.label });
-    cell.dataset.id = String(id);
+  // The code of an imported unit means another unit in another match, so its
+  // name is kept beside it. A unit this match does not know stays out of sight.
+  const chosen = () => mix.filter(([kind, , name]) => names[unitKind(kind)] === name);
+  const ready = kind => codes.size === 0 || trainable.has(codes.get(kind));
+  const why = kind => ready(kind) ? '' : reasons[codes.get(kind)] || 'No building of yours trains it';
+  const cells = new Map();
+  function cellOf(kind) {
+    if (cells.has(kind)) return cells.get(kind);
+    const cell = render({ id: 'units-here-unit-' + kind, label: nameOf(kind), className: 'far-cell' });
+    cell.dataset.id = String(kind);
     cell.addEventListener('click', () => {
-      const at = mix.findIndex(([kind]) => kind === id);
-      if (at < 0) mix.push([id, 1]); else if (!folded) mix.splice(at, 1);
+      mix = chosen();
+      const at = mix.findIndex(([own]) => own === kind);
+      if (at < 0) mix.push([kind, 1, nameOf(kind)]); else if (!folded) mix.splice(at, 1);
       keep(); fold(false);
     });
+    cells.set(kind, cell);
     return cell;
-  });
+  }
   const presets = [20, 100, 500, 2000].map(n => {
     const chip = Object.assign(document.createElement('button'), { type: 'button', className: 'far-chip', textContent: number(n) });
     chip.addEventListener('click', () => { men = n; count.value = String(n); keep(); draw(); });
@@ -83,28 +87,40 @@ export function initProduction(changed = () => {}) {
   // The men of each kind, the price and the food, as Rust counts them. It also
   // names what an upgrade made of a kind that was chosen earlier.
   function quote() {
-    const values = rust?.quote(men, Uint32Array.from(mix.flat())) ?? [];
-    if (values.length < 6 + 2 * mix.length) return null;
-    const rows = mix.map(([, parts], at) => ({ kind: values[6 + 2 * at], men: values[7 + 2 * at], parts }));
-    if (rows.some(({ kind }, at) => kind !== mix[at][0])) {
+    const own = chosen();
+    const values = rust?.quote(men, Uint32Array.from(own.flatMap(([kind, parts]) => [kind, parts]))) ?? [];
+    if (values.length < 6 + 2 * own.length) return null;
+    const rows = own.map(([, parts], at) => ({ kind: values[6 + 2 * at], men: values[7 + 2 * at], parts }));
+    if (rows.some(({ kind }, at) => kind !== own[at][0])) {
       const merged = new Map();
       for (const { kind, parts } of rows) merged.set(kind, (merged.get(kind) ?? 0) + parts);
-      mix = [...merged]; keep();
+      mix = Array.from(merged, ([kind, parts]) => [kind, parts, nameOf(kind)]); keep();
       return quote();
     }
     return { cost: values.slice(0, 4), eats: values[4], lasts: values[5], rows };
+  }
+  let offer = '', shape = '';
+  function arrange(labels, members) {
+    const held = document.activeElement;
+    roster.replaceChildren(...labels.flatMap((label, at) => {
+      const title = Object.assign(document.createElement('div'), { className: 'far-group', textContent: label });
+      const grid = Object.assign(document.createElement('div'), { className: 'far-grid' });
+      grid.append(...members[at].map(cellOf));
+      return [title, grid];
+    }));
+    if (held !== document.activeElement && roster.contains(held)) held.focus();
   }
   function fold(value) { folded = value; draw(); }
   again.addEventListener('click', () => { fold(false); queueMicrotask(() => count.select()); });
   let mixKey = '';
   function drawMix(rows) {
-    const key = JSON.stringify([rows, codes]);
+    const key = JSON.stringify([rows, rows.map(({ kind }) => why(kind))]);
     if (key === mixKey) return;
     mixKey = key;
     const held = mixList.contains(document.activeElement) ? document.activeElement.dataset.step : null;
     mixList.innerHTML = rows.map(({ kind, men: own, parts }, at) => {
-      const name = names[trainingKinds[kind]], note = ready(kind) ? '' : reasons[codes[kind]] || 'Not available';
-      return `<li data-kind="${trainingKinds[kind]}">${entityIcon(trainingKinds[kind])}<span><b>${own === null ? '' : `${number(own)} `}${name}</b>${note ? `<small>${note}</small>` : ''}</span>
+      const name = escapeMarkup(nameOf(kind)), note = why(kind);
+      return `<li data-kind="${unitKind(kind)}">${entityIcon(unitKind(kind))}<span><b>${own === null ? '' : `${number(own)} `}${name}</b>${note ? `<small>${note}</small>` : ''}</span>
         <button type="button" class="far-chip" data-step="${at},-1" aria-label="Fewer ${name}">−</button><i title="Its part of the army">${parts}</i><button type="button" class="far-chip" data-step="${at},1" aria-label="More ${name}">+</button></li>`;
     }).join('');
     if (held) mixList.querySelector(`[data-step="${held}"]`)?.focus();
@@ -112,6 +128,7 @@ export function initProduction(changed = () => {}) {
   mixList.addEventListener('click', event => {
     const step = event.target.closest('[data-step]')?.dataset.step.split(',').map(Number);
     if (!step) return;
+    mix = chosen();
     const row = mix[step[0]];
     row[1] += step[1];
     if (row[1] < 1) mix.splice(step[0], 1);
@@ -127,13 +144,13 @@ export function initProduction(changed = () => {}) {
   }
   const draw = () => later(true), drawBill = () => later(false);
   function paint() {
-    const chosen = new Set(mix.map(([kind]) => kind));
-    options.forEach((option, id) => {
-      const note = ready(id) ? '' : reasons[codes[id]] ?? '';
-      render({ ...option, name: option.label, disabled: !available || (!ready(id) && !chosen.has(id)), note, reason: note, pressed: !folded && chosen.has(id) });
-    });
-    const shown = cells.filter((_, id) => listed(id));
-    if (shown.length !== roster.children.length || shown.some((cell, at) => roster.children[at] !== cell)) roster.replaceChildren(...shown);
+    const own = new Set(chosen().map(([kind]) => kind));
+    for (const [kind] of codes) {
+      const note = why(kind), label = nameOf(kind);
+      cellOf(kind);
+      render({ id: 'units-here-unit-' + kind, label, name: label, icon: ['entity', unitKind(kind)], className: 'far-cell',
+        disabled: !available || (!ready(kind) && !own.has(kind)), note, reason: note, pressed: !folded && own.has(kind) });
+    }
     for (const [n, chip] of presets) chip.setAttribute('aria-pressed', String(n === men));
     paintBill();
   }
@@ -142,16 +159,16 @@ export function initProduction(changed = () => {}) {
     set(again, 'hidden', !folded);
     again.parentElement.toggleAttribute('data-folded', folded);
     if (folded) return;
-    const bill = men > 0 && mix.length ? quote() : null;
+    const bill = men > 0 && chosen().length ? quote() : null;
     // Without a number the chosen units stay, only their figures are gone.
-    drawMix(bill?.rows ?? mix.map(([kind, parts]) => ({ kind, men: null, parts })));
+    drawMix(bill?.rows ?? chosen().map(([kind, parts]) => ({ kind, men: null, parts })));
     const price = !bill ? '–' : resources.map((name, at) => bill.cost[at] ? `<span title="${name}">${icon('resources', name, name)}${number(bill.cost[at])}</span>` : '').join('');
     if (cost.dataset.price !== price) { cost.dataset.price = price; cost.innerHTML = price; }
     set(food, 'textContent', !bill ? '–' : `${number(bill.eats)} a minute · ${bill.lasts < 0 ? 'nobody eats' : bill.lasts === 0 ? 'the stock does not last for all of them' : `food lasts ${minutes(bill.lasts)}`}`);
     set(setPlace, 'textContent', armed ? 'Click the ground…' : place ? 'Change the place' : 'Set the place');
     set(setPlace, 'disabled', !available);
     setPlace.setAttribute('aria-pressed', String(armed));
-    set(raise, 'disabled', !available || !place || !bill || waiting >= 0 || mix.some(([kind]) => !ready(kind)));
+    set(raise, 'disabled', !available || !place || !bill || waiting >= 0 || chosen().some(([kind]) => !ready(kind)));
   }
   count.addEventListener('input', () => {
     const value = Number(count.value);
@@ -175,7 +192,7 @@ export function initProduction(changed = () => {}) {
     document.getElementById('scene')?.focus();
   });
   raise.addEventListener('click', () => {
-    waiting = rust?.raise(place[0], place[1], men, Uint32Array.from(mix.flat())) ?? -1;
+    waiting = rust?.raise(place[0], place[1], men, Uint32Array.from(chosen().flatMap(([kind, parts]) => [kind, parts]))) ?? -1;
     status.textContent = waiting < 0 ? 'The order could not be sent.' : 'Sending the order…';
     draw();
   });
@@ -203,7 +220,7 @@ export function initProduction(changed = () => {}) {
       set(node.querySelector('b'), 'textContent', `${number(trained)} of ${number(wanted)} trained`);
       const bar = node.querySelector('progress');
       set(bar, 'max', Math.max(1, wanted)); set(bar, 'value', trained);
-      set(node.querySelector('[data-kinds]'), 'textContent', order.lines.map(line => `${names[trainingKinds[line.kind]] ?? 'Units'} ${number(line.trained)}/${number(line.wanted)}`).join(' · '));
+      set(node.querySelector('[data-kinds]'), 'textContent', order.lines.map(line => `${nameOf(line.kind)} ${number(line.trained)}/${number(line.wanted)}`).join(' · '));
       set(node.querySelector('[data-state]'), 'textContent', say(order));
       return node;
     }));
@@ -217,7 +234,9 @@ export function initProduction(changed = () => {}) {
       status.textContent = 'Cancelling: the men in the queues are paid back, the trained ones stay.';
     }
   });
-  artReady.then(() => { mixKey = ''; draw(); });
+  const redraw = () => { mixKey = ''; draw(); };
+  artReady.then(redraw);
+  onNativeCatalog(redraw);
   draw();
   return {
     form,
@@ -229,9 +248,20 @@ export function initProduction(changed = () => {}) {
       if (!value) { waiting = -1; cancel(); }
       if (!same) draw(); else if (visible && !form.closest('[hidden]')) drawBill();
     },
-    units(values) {
-      if (codes.length === values.length && codes.every((code, id) => code === values[id])) return;
-      codes = Array.from(values);
+    // `labels` are the headings, `rows` holds code, heading and availability of
+    // each unit on offer, one heading after the other.
+    units(labels, rows) {
+      const next = JSON.stringify([labels, Array.from(rows)]);
+      if (next === offer) return;
+      offer = next;
+      codes = new Map();
+      const members = labels.map(() => []);
+      for (let at = 0; at + 2 < rows.length; at += 3) {
+        codes.set(rows[at], rows[at + 2]);
+        members[rows[at + 1]].push(rows[at]);
+      }
+      const layout = JSON.stringify([labels, members]);
+      if (layout !== shape) { shape = layout; arrange(labels, members); }
       draw();
     },
     armed: () => visible && armed,

@@ -15,6 +15,9 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod battles;
+pub(crate) mod moments;
+
 pub(crate) const FILE: &str = "notes.jsonl";
 /// Ticks between two notes: ten seconds of the game.
 const EVERY: u64 = 100;
@@ -30,6 +33,8 @@ pub(super) struct Notes {
     /// Who held each square at the last note; a note says only what changed.
     held: BTreeMap<i32, u16>,
     scores: Scores,
+    /// Saves for the film; none when nobody will film them.
+    moments: Option<moments::Moments>,
     spent: Duration,
     count: u64,
 }
@@ -39,6 +44,8 @@ pub(super) struct About<'a> {
     pub(super) name: &'a str,
     pub(super) packages: &'a Path,
     pub(super) package_hash: &'a str,
+    /// Ticks between two saves for the film, and the game's last tick; none when nobody films it.
+    pub(super) moments: Option<(u64, u64)>,
 }
 
 impl Notes {
@@ -71,6 +78,9 @@ impl Notes {
             columns,
             held: BTreeMap::new(),
             scores,
+            moments: about
+                .moments
+                .map(|(every, last)| moments::Moments::open(out, every, last)),
             spent: Duration::ZERO,
             count: 0,
         };
@@ -99,6 +109,11 @@ impl Notes {
             .gameplay()
             .inspect_scale_world(|world| Seen::of(world, self.columns))
             .await;
+        self.spent += began.elapsed();
+        if let Some(moments) = &mut self.moments {
+            moments.take(game, &seen, self.columns, tick).await;
+        }
+        let began = Instant::now();
         self.scores.go_on(&mut seen.realms);
         let note = seen.note(tick, self.count == 0, &self.held);
         self.held = seen.held;
@@ -395,6 +410,7 @@ mod tests {
                 name: "Umbria",
                 packages: maps.path(),
                 package_hash: &hash,
+                moments: None,
             };
             let mut notes = Notes::open(out.path(), about, &game, resumed)
                 .await

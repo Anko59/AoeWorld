@@ -4,7 +4,7 @@
 use super::game::{Tracked, group_of};
 
 /// Path, name, unit. The first eight are the ones that say how the game does.
-const NAMES: [(&str, &str, &str); 51] = [
+const NAMES: [(&str, &str, &str); 52] = [
     (
         "cost.counted.per_tick_per_unit",
         "Server work for one unit",
@@ -46,6 +46,11 @@ const NAMES: [(&str, &str, &str); 51] = [
     (
         "cost.counted.slice_ticks",
         "Ticks that were counted",
+        "ticks",
+    ),
+    (
+        "cost.counted.over_ticks",
+        "Ticks from the first counted one to the last",
         "ticks",
     ),
     ("cost.tick_seconds", "Time spent in ticks", "s"),
