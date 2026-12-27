@@ -4,9 +4,6 @@
 //! alone would send an army back to a road that ends at a river.
 use super::*;
 
-/// Tiles of walking a road has to save before a march turns off its way.
-const WORTH: u64 = 2 * crate::ORTHOGONAL_COST as u64;
-
 /// The way along a road network (`RouteTerrain::road_way`).
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RoadWay {
@@ -114,16 +111,15 @@ impl RoutePlanner {
         self.road.work
     }
 
-    /// Guides the march over a road when that costs less than `walk`, the
+    /// Guides the march over a road when that costs less than `limit`, the
     /// way without one.
     pub(super) fn take_road(
         &mut self,
         graph: Graph<'_>,
         ground: &March<'_>,
-        walk: u64,
+        limit: u64,
     ) -> Result<Choice, Terminal> {
         let (from, to) = (self.leg_origin, self.effective_destination());
-        let limit = walk.saturating_sub(WORTH);
         let kept = self.road.kept.take().filter(|kept| kept.0 == limit);
         let road = if let Some(kept) = kept {
             kept.1
