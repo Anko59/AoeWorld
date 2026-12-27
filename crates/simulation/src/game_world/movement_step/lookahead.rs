@@ -1,5 +1,5 @@
 //! Retained planning ahead gives each planner its own slice.
-use crate::game_world::parallel::par_each_mut;
+use crate::game_world::parallel::par_each_mut_with_grain;
 use crate::game_world::route_scheduler::{LookaheadWork, REGION_PROOF_STEP, ROUTE_SLICE_WORK};
 use crate::{GameWorld, UnitKind};
 use aoe_core::{EntityId, PlayerId};
@@ -78,7 +78,7 @@ impl GameWorld {
         let span = probe.as_ref().and_then(|p| p.movement_span("plan_ahead"));
         {
             let world = &*self;
-            par_each_mut(&mut searches, |search| world.plan_ahead_steps(search));
+            par_each_mut_with_grain(&mut searches, 4, |search| world.plan_ahead_steps(search));
         }
         drop(span);
         for (search, (work_before, certified_before, leg_before)) in

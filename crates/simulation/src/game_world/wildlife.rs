@@ -79,6 +79,8 @@ struct HuntJob {
     /// Earliest tick a hunter queued at a full carcass searches again.
     queue_retry_tick: u64,
     stage: HuntStage,
+    /// The tick this hunter drew its bow for the coming shot; zero before the first.
+    swing_started: u64,
 }
 
 /// AoE2 shepherding: walk to the sheep, lead it to the nearest food drop-off,

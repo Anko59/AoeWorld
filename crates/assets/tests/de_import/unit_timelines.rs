@@ -180,9 +180,10 @@ fn real_all_unit_timelines_match_de_dat_and_complete_native_sld_cells() {
         &fs::read(root.join("resources/_common/dat/empires2_x2_p1.dat")).unwrap(),
     )
     .unwrap();
-    let units = aoe_assets::dat::de_units::find(&dat, &[4, 24, 7, 6, 5, 42]).unwrap();
+    let units = aoe_assets::dat::de_units::find(&dat, &[122, 4, 24, 7, 6, 5, 42]).unwrap();
     use aoe_assets::catalog::units::{Pose, release_frame};
     for (id, pose) in [
+        (122, Pose::HunterAttack),
         (4, Pose::ArcherAttack),
         (24, Pose::CrossbowmanAttack),
         (7, Pose::SkirmisherAttack),

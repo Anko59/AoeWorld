@@ -215,12 +215,12 @@ impl HeadlessMatch {
     }
 
     /// `start_on_region` where every seat plays a civilisation of the catalogue at `civilisations`,
-    /// drawn from the plan's seed.
+    /// drawn from the plan's seed unless an explicit roster is supplied.
     pub async fn start_on_region_with(
         plan: &HeadlessPlan,
         candidates: Option<&[aoe_ai::Config]>,
         cut: Option<aoe_core::TileRect>,
-        civilisations: Option<&std::path::Path>,
+        civilisations: Option<(&std::path::Path, &[u16])>,
     ) -> Result<Self, HeadlessError> {
         Self::start_inner(plan, candidates, cut, None, civilisations, false).await
     }
@@ -247,7 +247,14 @@ impl HeadlessMatch {
         civilisations: Option<&std::path::Path>,
         to: &crate::replay::RecordTo,
     ) -> Result<Self, HeadlessError> {
-        let (state, service) = Self::launched(plan, candidates, cut, None, civilisations).await?;
+        let (state, service) = Self::launched(
+            plan,
+            candidates,
+            cut,
+            None,
+            civilisations.map(|path| (path, &[][..])),
+        )
+        .await?;
         let service = service
             .recorded(to, &plan.package_directory, cut)
             .await
@@ -296,7 +303,7 @@ impl HeadlessMatch {
         candidates: Option<&[aoe_ai::Config]>,
         cut: Option<aoe_core::TileRect>,
         stage: Option<aoe_simulation::StageList>,
-        civilisations: Option<&std::path::Path>,
+        civilisations: Option<(&std::path::Path, &[u16])>,
         record: bool,
     ) -> Result<Self, HeadlessError> {
         let (state, service) = Self::launched(plan, candidates, cut, stage, civilisations).await?;
@@ -309,7 +316,7 @@ impl HeadlessMatch {
         candidates: Option<&[aoe_ai::Config]>,
         cut: Option<aoe_core::TileRect>,
         stage: Option<aoe_simulation::StageList>,
-        civilisations: Option<&std::path::Path>,
+        civilisations: Option<(&std::path::Path, &[u16])>,
     ) -> Result<(AppState, GameplayService), HeadlessError> {
         if let Some(configs) = candidates {
             if configs.len() != plan.seats.saturating_sub(usize::from(plan.human)) {
@@ -333,9 +340,17 @@ impl HeadlessMatch {
         .with_seed(plan.seed);
         rules.cut = cut;
         rules.stage = stage;
-        if let Some(path) = civilisations {
+        if let Some((path, ids)) = civilisations {
             let catalog = crate::civilisations::Catalog::load(path).map_err(HeadlessError)?;
-            rules.civilisations = catalog.seats(None, plan.seats).dealt(plan.seed);
+            rules.civilisations = if ids.is_empty() {
+                catalog.seats(None, plan.seats).dealt(plan.seed)
+            } else {
+                let choices: Vec<_> = ids.iter().copied().map(Some).collect();
+                catalog
+                    .validate(Some(&choices), plan.seats)
+                    .map_err(HeadlessError)?;
+                catalog.seats(Some(&choices), plan.seats)
+            };
         }
         let humans = (0..plan.seats)
             .map(|slot| plan.human && slot == 0)
@@ -401,7 +416,7 @@ impl HeadlessMatch {
     /// socket encodes on its own task, so call this outside the timed tick.
     pub async fn take_delivered(&self) -> Delivered {
         match &self.human {
-            Some(human) => human.lock().await.take_delivered(),
+            Some(human) => human.lock().await.take_delivered().await,
             None => Delivered::default(),
         }
     }
@@ -434,6 +449,11 @@ impl HeadlessMatch {
     pub fn take_phase_totals(&self) -> std::collections::BTreeMap<&'static str, u64> {
         self.add_phases(self.gameplay.probe().take_part_micros());
         std::mem::take(&mut *self.phase_totals.lock().unwrap_or_else(|e| e.into_inner()))
+    }
+
+    /// The longest single span of each part since the last call, microseconds.
+    pub fn take_longest_parts(&self) -> std::collections::BTreeMap<&'static str, u64> {
+        self.gameplay.probe().take_part_longest()
     }
 
     fn add_phases(&self, phases: impl IntoIterator<Item = (&'static str, u64)>) {

@@ -33,6 +33,7 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 tower-http = { version = "0.6", features = ["fs", "set-header"] }
 flate2 = "1.1"
+flume = { version = "0.10.14", default-features = false }
 memmap2 = "0.9.12"
 tempfile = "3"
 pprof = { version = "0.15", default-features = false, optional = true }

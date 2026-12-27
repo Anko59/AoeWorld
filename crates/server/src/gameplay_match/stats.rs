@@ -62,6 +62,14 @@ impl TickProbe {
             .unwrap_or_default()
     }
 
+    /// The longest single span of each part since the last call, microseconds.
+    pub(crate) fn take_part_longest(&self) -> std::collections::BTreeMap<&'static str, u64> {
+        self.parts
+            .get()
+            .map(phases::Parts::drain_longest)
+            .unwrap_or_default()
+    }
+
     pub(crate) fn record(&self, advance: Duration, orders: usize) {
         self.advance_micros
             .store(advance.as_micros() as u64, Ordering::Relaxed);

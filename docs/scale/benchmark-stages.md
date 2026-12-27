@@ -237,3 +237,77 @@ they were compared with. They are read from the performance comments among the r
   earlier comment's. A comment that names none (written before #2996) counts as unknown: it enters no range.
 
 It is information: it fails nothing and needs no explanation.
+
+## Short comparison of tick workers
+
+For a local comparison (#2437, #2842), use one frozen list and the matching
+map package for both builds. A scripted person takes the first seat. The
+other seats use stepped Rust decisions. This exercises the simulation, view
+construction and the in-memory delivery queue. Live decision timers, sockets,
+encoding time and browser rendering are outside the timed interval.
+
+Keep the inputs and both binaries out of Git. In the checkout that will run
+the comparison, put the package directory at `.cache/thread-stage/map`
+and a full stage document at `.cache/thread-stage/late.json`. Both revisions
+need the same example and Make targets. Build in advance on each revision
+with `make thread-stage-build`. Copy the earlier
+`target/release/examples/thread_stage` to `.cache/thread-stage/before` in
+the later checkout. Run this once in the later checkout on an idle machine.
+
+```sh
+make thread-stage THREAD_STAGE_TICKS=160
+```
+
+The command has an 890-second limit. Each pair gets its own two processes,
+adjacent in time. The order alternates across widths of 12, 1, 4 and 2.
+Each process settles for 32 ticks, times the requested ticks, then counts
+dispatches for 32 more. It compares all eight runs against the first on
+three world hashes, the ordered AI command log, and the number, encoded
+size and digest of messages to the person each tick. The digest excludes
+the welcome, which contains a fresh token and a clock-based world ID.
+Both paths use the socket writer's encoder. The command also compares
+`wire_violations`, counts by message and rule of repairs or omissions
+before encoding. Use the same toolchain for both builds. A mismatch,
+rejected frame or skipped tick fails the command.
+
+Each `.cache/thread-stage/{before,after}-{width}.json` contains the following.
+
+- `per_tick` gives mean, median and p95 wall time, process CPU time in
+  microseconds, inherited user instructions and instructions per unit.
+  An unavailable or multiplexed counter yields `null`.
+- `timed_us` gives individual tick times. `phases_us` gives phase totals.
+  The fan-out wait includes work that overlaps between branches.
+- On Linux, `switches` reports voluntary and involuntary context switches
+  in that order, grouped by pool, across the measured ticks. For the same
+  interval, `run_ns` gives time on CPU and time runnable on a run queue,
+  in nanoseconds from each thread's `schedstat`. This includes inspection
+  between ticks. A blocked worker is off the run queue. A zero wait can
+  also mean the kernel does not track it. `available_parallelism` is the
+  operating system's estimate of the number of usable CPUs.
+- `hand_off` gives the number of blocking jobs and their item counts
+  during the census. Times in nanoseconds separate waiting to start,
+  execution and waiting to resume the async caller. The queue times of
+  `intake_lock`, `views_lock` and `delivery_lock` measure the wait for the
+  sessions at those steps. The census spans the 30-tick camera cycle.
+  `camera` includes the scripted subscription until its return.
+  Only in this untimed interval,
+  the scripted person's queue feeds the real socket writer on a Tokio
+  task with an always-ready in-memory sink. `socket_flush` counts flushes
+  and frames. `writer_wakes` counts ticks and wake requests from the writer
+  future, excluding the control signals. `writer_poll` includes the initial
+  and final polls and time spent encoding and hashing. These are queue
+  measurements. There is no network, socket backpressure or browser.
+- At width one, `serial_work` reports the simulation instruction meter's
+  totals per call site for the same 32 ticks. `largest_parts` sums each
+  call's most expensive part. The readings include the cost of the meter,
+  especially for many cheap items. Metered loops bypass normal dispatch.
+- `dispatch` groups batches by source line. `helpers` counts jobs submitted
+  to the sleeping workers, excluding the caller. Each job already owns a
+  part of the batch. A worker can take a job without sleeping first, so
+  the job count is an upper bound on wakeups. `inline` counts batches that
+  requested no helper or found all helpers occupied. Nested batches have
+  their own records.
+
+A short stage is useful for comparing scheduling costs. Use the longer
+benchmark above for the nightly game and a separate live profile to
+measure real socket and decision traffic.

@@ -1,6 +1,7 @@
 use crate::{EconomyError, GameWorld, TileVisibility, UnitKind};
 use aoe_core::{PlayerId, Seed, TileCoord, WorldConfig, WorldPosition};
 
+mod shared;
 mod stops;
 
 fn world() -> (GameWorld, aoe_core::EntityId) {
@@ -105,7 +106,8 @@ fn scout_crosses_a_large_explored_square_to_reach_its_frontier() {
     let regions = w.route_metrics.scout_regions;
     assert!(regions <= 17 * 17, "{regions} regions");
     // Each tick reads its share, so the scout stands for less than a second.
-    let most = regions / u64::from(super::REGIONS_PER_TURN) + 1;
+    let begins = w.config().ticks(super::START_TICKS);
+    let most = begins + regions / u64::from(super::REGIONS_PER_TURN) + 1;
     assert!(ticks <= most, "{ticks} ticks for {regions} regions");
 }
 
@@ -113,8 +115,7 @@ fn scout_crosses_a_large_explored_square_to_reach_its_frontier() {
 fn auto_scout_chooses_its_next_goal_just_before_it_arrives() {
     let (mut w, id) = world();
     w.issue_auto_scout(PlayerId(0), id, true).unwrap();
-    w.advance();
-    let goal = w.movement_order(id).expect("first frontier").target_tile;
+    let goal = stops::next_goal(&mut w, id);
     let requests = w.order_demand()[crate::OrderIssuer::AutoScout as usize].route_requests;
     for _ in 0..400 {
         w.advance();

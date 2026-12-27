@@ -164,6 +164,54 @@ async fn the_person_receives_frames_and_gives_orders_on_the_tick_and_twice_is_th
 }
 
 #[tokio::test]
+async fn frame_checks_include_content_and_ignore_new_session_credentials() {
+    let (directory, hash) = stored_package();
+    let start = HeadlessPlan {
+        human: true,
+        ..plan(&directory, &hash, 7)
+    };
+    let play = async || {
+        let game = HeadlessMatch::start(&start).await.unwrap();
+        let (welcome, empty) = game.take_checked_delivery().await.unwrap();
+        assert_eq!(welcome.messages, 1);
+        assert_eq!(
+            game.take_checked_delivery().await.unwrap(),
+            (Delivered::default(), empty)
+        );
+        game.tick().await.unwrap();
+        let (sent, digest) = game.take_checked_delivery().await.unwrap();
+        assert!(sent.bytes > 0);
+        assert_ne!(digest, empty);
+        assert_eq!(game.take_delivered().await, Delivered::default());
+        (sent, digest)
+    };
+    assert_eq!(play().await, play().await);
+}
+
+#[tokio::test]
+async fn the_census_writer_drains_exactly_the_scripted_frames_each_tick() {
+    let (directory, hash) = stored_package();
+    let start = HeadlessPlan {
+        human: true,
+        ..plan(&directory, &hash, 7)
+    };
+    let direct = HeadlessMatch::start(&start).await.unwrap();
+    let writing = HeadlessMatch::start(&start).await.unwrap();
+    assert!(
+        writing.tick_with_writer().await.is_err(),
+        "welcome is still queued"
+    );
+    direct.take_delivered().await;
+    writing.take_delivered().await;
+    for _ in 0..4 {
+        direct.tick().await.unwrap();
+        let frames = direct.take_checked_delivery().await.unwrap();
+        assert_eq!(frames, writing.tick_with_writer().await.unwrap());
+        assert_eq!(writing.take_delivered().await, Delivered::default());
+    }
+}
+
+#[tokio::test]
 async fn without_a_person_nothing_is_delivered_and_the_viewer_work_drains() {
     let (directory, hash) = stored_package();
     let game = HeadlessMatch::start(&plan(&directory, &hash, 7))
@@ -282,4 +330,33 @@ fn a_seed_is_an_order_of_the_units_and_keeps_every_unit() {
     let mut kept = one.units.clone();
     kept.sort_by_key(|unit| unit.position.x);
     assert_eq!(kept, list.units, "every unit is kept");
+}
+
+#[tokio::test]
+async fn every_town_gets_scouts_that_explore_on_their_own() {
+    let (directory, hash) = stored_package();
+    let game = HeadlessMatch::start(&HeadlessPlan {
+        late_game_percent: Some(10),
+        ..plan(&directory, &hash, 7)
+    })
+    .await
+    .expect("a headless match");
+    assert_eq!(game.gameplay().send_scouts(4).await, 3 * 4);
+    for _ in 0..20 {
+        game.tick().await.unwrap();
+    }
+    let (exploring, regions) = game
+        .gameplay()
+        .inspect_scale_world(|world| {
+            let counters = world.counters();
+            (
+                world.units().filter(|unit| unit.auto_scout).count(),
+                counters["scout_regions"],
+            )
+        })
+        .await;
+    assert!(exploring >= 12, "{exploring} scouts explore");
+    // The towns of this small map stand in closed pockets, so few can ride;
+    // but in each town they looked for a way.
+    assert!(regions >= 3, "{regions} regions read");
 }

@@ -41,7 +41,7 @@ export async function bundleProof(page: Page, url: string, film = false) {
     0,
     0,
     0,
-    cargo,
+    ...uint(kind === 20 ? 20 * 256 + cargo : 0),
     0, // Combined wire: no General home Castle.
     0, // Combined wire: no Steward manager.
     0, // Aggressive stance.
@@ -245,6 +245,6 @@ export async function bundleProof(page: Page, url: string, film = false) {
   await expect(page.locator("#garrison-count")).toHaveText("2 / 15");
   await capture("garrison-bridge");
   await select("TransportShip");
-  await expect(page.locator("#selection-load")).toHaveText("2/5 passengers");
+  await expect(page.locator("#selection-load")).toHaveText("2/20 passengers");
   await capture("ship-on-river");
 }

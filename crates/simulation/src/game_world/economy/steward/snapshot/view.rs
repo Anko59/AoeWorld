@@ -234,6 +234,7 @@ impl GameWorld {
             global_queued: 0,
             avoid: None,
             farm_first: false,
+            plot_out_of_reach: false,
             offers: Default::default(),
             prospects: Default::default(),
             attendance: None,

@@ -100,10 +100,10 @@ impl Spread {
         Ok(serde_json::from_str(text)?)
     }
 
-    /// Every judged effect in a seeded scenario needs a measured spread.
+    /// Every judged effect in a scenario of the pull request set needs a measured spread.
     pub(super) fn check_rows(&self, rows: &[numbers::Known]) -> Result<(), BoxError> {
-        use crate::game_score::scenarios::{ALL, Start};
-        for scenario in ALL.iter().filter(|s| !matches!(s.start, Start::Stage(_))) {
+        use crate::game_score::scenarios::ALL;
+        for scenario in ALL.iter().filter(|s| !s.by_name()) {
             for span in scenario.spans {
                 for path in judged_in(rows).filter(|path| scenario.measures(path)) {
                     if self.entry(scenario.id, span.id, path).is_none() {

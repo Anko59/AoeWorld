@@ -325,15 +325,18 @@ impl GameplayService {
         let limit = aoe_protocol::MAX_ECONOMY_BUILDINGS;
         // A camera that jumps asks for all of this at once.
         let computer = session.ai;
-        let ((buildings, more_buildings), (scores, (units, queues))) = rayon::join(
-            || economy::first_buildings(world, sight, region, close, limit),
-            || {
-                rayon::join(
-                    || (!computer).then(|| diplomacy::scores::Scores::new(world, &self.slots)),
-                    || fanout::whole_units(world, player, &units),
-                )
-            },
-        );
+        let ((buildings, more_buildings), (scores, (units, queues))) =
+            aoe_simulation::workers::join(
+                units.len() >= 128 || self.slots.len() >= 8,
+                || economy::first_buildings(world, sight, region, close, limit),
+                || {
+                    aoe_simulation::workers::join(
+                        !computer && units.len() >= 128,
+                        || (!computer).then(|| diplomacy::scores::Scores::new(world, &self.slots)),
+                        || fanout::whole_units(world, player, &units),
+                    )
+                },
+            );
         let snapshot = GameplayServerMessage::Snapshot {
             revision,
             tick: world.tick(),
@@ -367,7 +370,7 @@ impl GameplayService {
             && (session.subscription.is_none()
                 || self.paused.load(std::sync::atomic::Ordering::Acquire));
         session.subscription = Some(subscription);
-        session.resident = units.clone().into();
+        session.resident = units.into();
         session.resident_players = players;
         session.resident_buildings = buildings;
         session.resident_animals = animals;
@@ -480,15 +483,18 @@ impl Session {
         Sight::of(world, self.viewer, self.everything)
     }
 
-    /// The units this client sees in `region`, and how many more it may get.
-    /// `None` when there are too many already.
+    fn room(count: usize) -> Option<usize> {
+        MAX_SUBSCRIBED_UNITS.checked_sub(count)
+    }
+
+    /// The units in `region` and how many more fit, or `None` on overflow.
     fn admitted(
         &self,
         world: &GameWorld,
         region: TileRect,
     ) -> Option<(Vec<aoe_simulation::GameUnit>, usize)> {
         let units = economy::query_units(world, region, self.primary_unit_id, self.sight(world));
-        let remaining = MAX_SUBSCRIBED_UNITS.checked_sub(units.len())?;
+        let remaining = Self::room(units.len())?;
         Some((units, remaining))
     }
 }

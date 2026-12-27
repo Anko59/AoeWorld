@@ -68,6 +68,14 @@ impl Search {
         }
     }
 
+    pub(super) fn into_rounds(self) -> Rounds {
+        self.rounds
+    }
+
+    pub(super) fn start(&self) -> TileCoord {
+        self.rounds.start()
+    }
+
     pub(super) fn update_hash(&self, hash: &mut blake3::Hasher) {
         let (trail, last, open) = self.rounds.state();
         super::hash_tile(hash, self.rounds.start());

@@ -50,7 +50,7 @@ pub use projectiles::{ProjectileKind, ProjectileState};
 pub use resources::{MAX_RESOURCE_CACHE, MAX_RESOURCE_CHANGES, ResourceAmount, ResourceState};
 pub use wildlife::*;
 
-pub const VERSION: u16 = 75;
+pub const VERSION: u16 = 77;
 pub const MAX_OFFICE_ZONE_CHUNKS: usize = 64;
 /// Coordinates in 32-tile chunks, then one row of x bits per local y.
 pub type OfficeZoneChunk = (TileCoord, [u32; 32]);
@@ -104,7 +104,8 @@ pub struct UnitState {
     pub can_auto_scout: bool,
     /// Public identity of a promoted squad officer, including its corpse.
     pub sergeant: bool,
-    pub cargo_count: u8,
+    /// Low byte is occupancy, high byte is capacity. Postcard uses one byte for non-ships.
+    pub cargo: u16,
     /// Owner-only home of a living General.
     pub home_castle: Option<EntityId>,
     /// Owner-only ID of the Steward currently managing this villager.

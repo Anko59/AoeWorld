@@ -23,7 +23,7 @@ impl GameWorld {
     /// a detour of their own rejoin the column.
     pub(super) fn march_looks(&mut self, changed: &mut Vec<EntityId>) {
         let leaders = self.formations.active.keys().copied().collect::<Vec<_>>();
-        let looks = crate::game_world::parallel::par_map_each(&leaders, |leader| {
+        let looks = crate::game_world::parallel::check_groups(&leaders, |leader| {
             let &index = self.lookup.get(leader)?;
             let group = self.formations.active.get(leader)?;
             // A plain move with everyone in line has no look or detour to

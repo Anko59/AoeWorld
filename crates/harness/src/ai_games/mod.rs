@@ -57,6 +57,17 @@ pub struct Options {
     /// Imported civilisation catalogue (private game data): each seat plays one drawn from the seed.
     #[arg(long, requires = "programs")]
     civilisations: Option<PathBuf>,
+    /// Study game with an explicit catalogue ID per seat in program order.
+    #[arg(
+        long,
+        requires = "civilisations",
+        conflicts_with = "record",
+        value_delimiter = ','
+    )]
+    seat_civilisations: Vec<u16>,
+    /// Print the SDK study trees for a private catalogue and exit.
+    #[arg(long)]
+    study_trees: Option<PathBuf>,
     /// Play the labelled corpus (`all`, or one entry by name): each entry in seat 0, today's AI
     /// in every other seat (#2409, `aoe_ai::corpus`).
     #[arg(long, conflicts_with_all = ["candidates", "save", "stage_list"])]
@@ -198,6 +209,11 @@ impl Candidate {
 }
 
 pub fn run(options: Options) -> Result<(), BoxError> {
+    if let Some(path) = &options.study_trees {
+        let trees = aoe_server::civilisations::study_trees(path)?;
+        println!("{}", serde_json::to_string(&trees)?);
+        return Ok(());
+    }
     if options.budgets.enabled() {
         return budgets::run(&options);
     }

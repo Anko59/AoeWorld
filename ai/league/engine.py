@@ -39,6 +39,15 @@ def install(binary):
     shutil.copy(engine / "src" / "Cargo.lock", engine / "bot.lock")
     shutil.copy(binary, engine / "aoe-harness.new")
     (engine / "aoe-harness.new").rename(engine / "aoe-harness")
+    # Explicit study rosters can be deployed independently of a ranked round.
+    study = engine / "study-harness"
+    study.unlink(missing_ok=True)
+    study.hardlink_to(engine / "aoe-harness")
+    if games.CIVILISATIONS.is_file():
+        fresh_trees = engine / "src" / "study-trees.new"
+        with fresh_trees.open("w") as out:
+            subprocess.run([study, "ai-games", "--study-trees", games.CIVILISATIONS], stdout=out, check=True)
+        fresh_trees.replace(engine / "src" / "study-trees.json")
     registry = Path(git("rev-parse", "--path-format=absolute", "--git-common-dir").strip()) / "aoe-cargo" / "registry"
     shutil.copytree(registry, engine / "cargo" / "registry", dirs_exist_ok=True, symlinks=True)
     # Made with the engine before.

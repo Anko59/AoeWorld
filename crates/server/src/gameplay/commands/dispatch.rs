@@ -27,6 +27,8 @@ impl GameplayService {
             | GameplayClientMessage::CampOrder { .. }
             | GameplayClientMessage::RaiseArmyOrder { .. }
             | GameplayClientMessage::CancelArmyOrder { .. }
+            | GameplayClientMessage::GarrisonSelectionOrder { .. }
+            | GameplayClientMessage::DropOffSelectionOrder { .. }
             | GameplayClientMessage::BuildGateOrder { .. } => {
                 super::direct::dispatch(service, session_id, message).await
             }
@@ -102,15 +104,6 @@ impl GameplayService {
             } => {
                 service
                     .queue_patrol_selection(session_id, sequence, entity_ids, destination)
-                    .await
-            }
-            GameplayClientMessage::GarrisonSelectionOrder {
-                sequence,
-                entity_ids,
-                building_id,
-            } => {
-                service
-                    .queue_garrison_selection(session_id, sequence, entity_ids, building_id)
                     .await
             }
             GameplayClientMessage::GeneralMoveAloneSelectionOrder {

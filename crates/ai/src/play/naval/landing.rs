@@ -13,7 +13,6 @@ use shore::{Course, Objective};
 const TOWN: BuildingKind = BuildingKind::TownCenter;
 const SHIP: UnitKind = UnitKind::TransportShip;
 const DOCK: BuildingKind = BuildingKind::Dock;
-const CAPACITY: usize = 5;
 
 #[derive(Clone, Copy, Debug)]
 enum Stage {
@@ -50,7 +49,7 @@ fn settlers_ready(ctx: &Context<'_>) -> bool {
         && ctx.can_afford_building(TOWN)
 }
 
-fn recruit(ctx: &mut Context<'_>, port: Tile, mission: Objective) -> Vec<u32> {
+fn recruit(ctx: &mut Context<'_>, port: Tile, mission: Objective, capacity: usize) -> Vec<u32> {
     let (mut list, minimum) = match mission {
         Objective::Attack(_) => (
             ctx.army
@@ -66,7 +65,7 @@ fn recruit(ctx: &mut Context<'_>, port: Tile, mission: Objective) -> Vec<u32> {
             ctx.config.landing_min_soldiers,
         ),
         Objective::Settle => (
-            constructor::crew_near(ctx, port, CAPACITY)
+            constructor::crew_near(ctx, port, capacity)
                 .into_iter()
                 .filter(|u| u.alive)
                 .map(|u| (u.tile(), u.id))
@@ -84,7 +83,7 @@ fn recruit(ctx: &mut Context<'_>, port: Tile, mission: Objective) -> Vec<u32> {
         }
         if ctx.home.is_some_and(|home| ctx.land_reachable(home, tile)) {
             ids.push(id);
-            if ids.len() == CAPACITY {
+            if ids.len() == capacity {
                 break;
             }
         }
@@ -149,7 +148,14 @@ impl Expedition {
         beach: Tile,
         objective: Objective,
     ) -> Result<bool, OrderBudgetExhausted> {
-        self.crew = recruit(ctx, self.port, objective);
+        let Some(ship) = ctx.units.iter().find(|u| u.id == self.ship) else {
+            return Ok(false);
+        };
+        let seats = ship.transport_capacity.saturating_sub(ship.cargo_count);
+        if seats == 0 {
+            return Ok(false);
+        }
+        self.crew = recruit(ctx, self.port, objective, usize::from(seats));
         if self.crew.is_empty() {
             return Ok(false);
         }

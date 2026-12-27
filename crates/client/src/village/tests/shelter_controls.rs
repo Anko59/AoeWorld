@@ -1,7 +1,11 @@
 use super::buildings::building;
-use crate::playground::game::village::garrison::shelter_controls;
+use super::workers::villager;
+use crate::playground::game::village::garrison::{shelter_controls, unloads};
 use aoe_core::EntityId;
-use aoe_protocol::{BuildingKind, ConstructionState, GarrisonUnitState, UnitKind};
+use aoe_protocol::{
+    BuildingKind, CarriedResource, ConstructionState, GarrisonUnitState, ResourceKind, UnitKind,
+    UnitTask,
+};
 use wasm_bindgen_test::wasm_bindgen_test;
 
 #[wasm_bindgen_test]
@@ -26,4 +30,28 @@ fn garrison_controls_require_a_completed_center_or_sheltered_villagers() {
     shelter.construction = ConstructionState::UnderConstruction;
     shelter.garrison.clear();
     assert_eq!(shelter_controls(Some(&shelter)), (false, false));
+}
+
+#[wasm_bindgen_test]
+fn each_worker_unloads_by_its_own_load_and_a_ship_only_at_a_dock() {
+    let camp = [false, true, false, false];
+    let mut unit = villager(UnitTask::Returning);
+    unit.carried = None;
+    assert!(!unloads(BuildingKind::LumberCamp, camp, &unit));
+    let mut load = CarriedResource {
+        kind: ResourceKind::Wood,
+        amount: 4,
+    };
+    unit.carried = Some(load);
+    assert!(unloads(BuildingKind::LumberCamp, camp, &unit));
+    load.kind = ResourceKind::Food;
+    unit.carried = Some(load);
+    assert!(!unloads(BuildingKind::LumberCamp, camp, &unit));
+    unit.kind = UnitKind::FishingShip;
+    assert!(!unloads(BuildingKind::TownCenter, [true; 4], &unit));
+    assert!(unloads(
+        BuildingKind::Dock,
+        [true, false, false, false],
+        &unit
+    ));
 }

@@ -12,12 +12,13 @@ mod goals;
 mod stand;
 #[cfg(test)]
 mod tests;
+mod turns;
 mod view;
-use goal::{Found, Search};
-use goals::Goals;
+use goal::Search;
+pub(crate) use turns::ScoutedOut;
 
 /// Regions a search reads before it goes on with the next tick. A choice beside
-/// the dark reads about five; each scout searches on its own time.
+/// the dark reads about five. Whose turn it is: `turns.rs`.
 const REGIONS_PER_TURN: u32 = 32;
 /// The next goal is chosen this near to the last. Goals lie three or four tiles
 /// apart: at two tiles a scout searched after almost every tile it rode.
@@ -30,6 +31,8 @@ const OWN_SIGHT_TILES: i32 = 16;
 
 // Times in ticks of the reference rate, 20 a second.
 const LOOK_TICKS: u64 = 10;
+/// Scouts that start together begin their searches over this time.
+const START_TICKS: u64 = 5;
 const STUCK_TICKS: u64 = 10 * 20;
 const REFUSED_TICKS: u64 = 60 * 20;
 const DANGER_TICKS: u64 = 90 * 20;
@@ -39,6 +42,11 @@ const REST_TICKS: u64 = 20 * 20;
 #[derive(Debug, Default)]
 pub(crate) struct AutoScout {
     search: Option<Search>,
+    /// When it began to look for a goal.
+    asked: u64,
+    /// It rides, its ride just ended or it was hit: it looks at once, not on
+    /// its own tick.
+    at_once: bool,
     goal: Option<TileCoord>,
     /// Which way it rode last.
     heading: Option<(i32, i32)>,
@@ -52,6 +60,15 @@ pub(crate) struct AutoScout {
     rests: u32,
     /// Its ride only takes it away from what hit it.
     leaving: bool,
+}
+
+/// The searches for a goal in the last tick, all scouts together.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct ScoutWork {
+    pub searching: u64,
+    pub regions: u64,
+    /// The ticks since the first of these scouts began to look.
+    pub longest: u64,
 }
 
 /// What a look at a scout says is to be done.
@@ -162,6 +179,7 @@ impl GameWorld {
     }
 
     pub(super) fn advance_auto_scout(&mut self, changed: &mut Vec<EntityId>) {
+        self.economy.scout_work = ScoutWork::default();
         if self.economy.scouts.is_empty() {
             return;
         }
@@ -174,14 +192,12 @@ impl GameWorld {
         for (id, due) in due {
             self.settle_scout(id, due, changed);
         }
-        let searching: Vec<_> = self.economy.scout_searches.iter().copied().collect();
-        if searching.is_empty() {
-            return;
-        }
-        let mut goals = Goals::of(self);
-        for id in searching {
-            self.search_scout(id, &mut goals, changed);
-        }
+        self.search_scouts(changed);
+    }
+
+    /// What the scouts read in the last tick to choose where they ride.
+    pub fn scout_work(&self) -> ScoutWork {
+        self.economy.scout_work
     }
 
     fn scout_due(&self, id: EntityId, job: &AutoScout) -> Option<Due> {
@@ -204,8 +220,7 @@ impl GameWorld {
             }
             return (!waits).then_some(Due::Search);
         }
-        let every = self.config.ticks(LOOK_TICKS);
-        if !(now + u64::from(id.0)).is_multiple_of(every) {
+        if !self.scout_turn(id, LOOK_TICKS) {
             return None;
         }
         let goal = job.goal?;
@@ -238,6 +253,7 @@ impl GameWorld {
         // Standing at it and still beside the dark: there is no seeing in.
         let missed =
             goal.is_some_and(|goal| near(at, goal) > 1 || self.beside_dark(unit.player, goal));
+        let rides = self.units[index].order.is_some() || unit.planning;
         let Some(job) = self.economy.scouts.get_mut(&id) else {
             return;
         };
@@ -261,6 +277,7 @@ impl GameWorld {
                 }
                 job.goal = None;
                 job.progress = None;
+                job.at_once = true;
             }
             Due::Rides => match job.progress {
                 Some((last, since)) if last == at => {
@@ -270,6 +287,7 @@ impl GameWorld {
                     job.refused.extend(goal.map(|goal| (goal, refuse_until)));
                     job.goal = None;
                     job.progress = None;
+                    job.at_once = true;
                     self.route_metrics.scout_failures += 1;
                 }
                 _ => {
@@ -277,72 +295,18 @@ impl GameWorld {
                     return;
                 }
             },
-            Due::Search => {}
+            Due::Search => job.at_once |= rides,
         }
         let first = job.rests == 0;
-        self.economy.scout_searches.insert(id);
+        if self.economy.scout_searches.insert(id) {
+            job.asked = now;
+        }
         // It goes on in a moment. Only one with nothing left to do is idle.
         let unit = &mut self.units[index];
         if first && unit.order.is_none() && unit.state.task == UnitTask::Idle {
             unit.state.task = UnitTask::Moving;
             changed.push(id);
         }
-    }
-
-    /// One turn of a scout that looks for a goal.
-    fn search_scout(&mut self, id: EntityId, goals: &mut Goals, changed: &mut Vec<EntityId>) {
-        let (Some(unit), Some(mut job)) = (self.unit(id), self.economy.scouts.remove(&id)) else {
-            self.economy.scout_searches.remove(&id);
-            return;
-        };
-        let now = self.tick.0;
-        job.refused.retain(|&(_, until)| until > now);
-        job.dangers.retain(|&(_, until)| until > now);
-        let mut search = job.search.take().unwrap_or_else(|| {
-            let from = self.route_origin(unit.kind, unit.position).tile_floor();
-            let salt = self.config.seed.0
-                ^ u64::from(id.0).wrapping_mul(0x9e37_79b9_7f4a_7c15)
-                ^ u64::from(from.x as u32).rotate_left(17)
-                ^ u64::from(from.y as u32).rotate_left(41);
-            Search::new(unit.kind, unit.player, from, salt)
-        });
-        let (found, read) = if self.fog_disabled() {
-            (Found::Nothing, 0)
-        } else {
-            let mind = self.scout_mind((unit.player, id), &job, goals);
-            self.scout_search(unit.kind, &job, &mind, &mut search, REGIONS_PER_TURN)
-        };
-        self.route_metrics.scout_regions += u64::from(read);
-        match found {
-            Found::Pending => job.search = Some(search),
-            Found::Goal(tile) => {
-                let before = job.goal;
-                self.ride_scout(id, tile, &mut job, changed);
-                if job.goal != before {
-                    if let Some(before) = before {
-                        goals.remove(unit.player, id, before);
-                    }
-                    if let Some(goal) = job.goal {
-                        goals.add(unit.player, id, goal);
-                    }
-                }
-            }
-            Found::Avoided => {
-                // The old ride leads to what it is to keep off.
-                let drops = job.goal.is_none() && !job.leaving;
-                self.wait_scout(id, &mut job, changed);
-                self.economy.scouts.insert(id, job);
-                if drops {
-                    if !self.leave_danger(id) {
-                        self.stop_movement(self.lookup[&id]);
-                    }
-                    changed.push(id);
-                }
-                return;
-            }
-            Found::Nothing => self.rest_scout(id, &mut job, changed),
-        }
-        self.economy.scouts.insert(id, job);
     }
 
     fn ride_scout(
@@ -361,6 +325,7 @@ impl GameWorld {
             // It keeps its turn and looks for another one.
             let until = self.tick.0 + self.config.ticks(REFUSED_TICKS);
             job.refused.push((tile, until));
+            job.at_once = true;
             self.route_metrics.scout_failures += 1;
             return;
         }
@@ -378,10 +343,10 @@ impl GameWorld {
 }
 
 impl AutoScout {
-    /// It waits for the end of a danger or a refusal. With nothing left it has
-    /// rested at least once.
+    /// It waits for the end of a danger or a refusal, or for its second look
+    /// round. With nothing left it has rested twice.
     fn waits(&self, now: u64) -> bool {
-        self.rests == 0 && self.rest_until.is_some_and(|until| until > now)
+        self.rests < 2 && self.rest_until.is_some_and(|until| until > now)
     }
 
     fn avoids(&self, tile: TileCoord, now: u64) -> bool {
@@ -402,7 +367,8 @@ impl AutoScout {
         let since = self.progress.map_or(0, |(_, since)| since);
         let (x, y) = self.heading.unwrap_or_default();
         hash_tile(hash, TileCoord::new(x, y));
-        for tick in [since, self.rest_until.unwrap_or(0), u64::from(self.rests)] {
+        let rest = self.rest_until.unwrap_or(0);
+        for tick in [since, self.asked, rest, u64::from(self.rests)] {
             hash.update(&tick.to_le_bytes());
         }
         for list in [&self.refused, &self.dangers] {
@@ -412,7 +378,8 @@ impl AutoScout {
                 hash.update(&until.to_le_bytes());
             }
         }
-        hash.update(&[u8::from(self.search.is_some()), u8::from(self.leaving)]);
+        let flags = [self.search.is_some(), self.leaving, self.at_once];
+        hash.update(&flags.map(u8::from));
         if let Some(search) = &self.search {
             search.update_hash(hash);
         }

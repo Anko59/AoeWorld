@@ -139,7 +139,8 @@ class Game:
         stage, arena = STAGES[spec["stage"]], spec["arena"]
         store.write(self.dir / "seats.json", [{**seat(cards[name]), "families": ancestors(cards, name)} for name in spec["seats"]])
         minutes = spec.get("minutes", stage["minutes"])
-        command = [str(store.ENGINE / "aoe-harness"), "ai-games", "--games", "1"]
+        executable = "study-harness" if spec.get("seat_civilisations") else "aoe-harness"
+        command = [str(store.ENGINE / executable), "ai-games", "--games", "1"]
         command += ["--source-package", str(store.MAPS / f"{arena['package']}.json")]
         command += ["--cut", ",".join(str(n) for n in arena["cut"])]
         if start := arena.get("save"):
@@ -153,6 +154,8 @@ class Game:
             command += ["--no-pacts"]
         if CIVILISATIONS.exists() and not start:  # a realm that goes on has its own already
             command += ["--civilisations", str(CIVILISATIONS)]
+            if ids := spec.get("seat_civilisations"):
+                command += ["--seat-civilisations", ",".join(map(str, ids))]
         store.EVENTS.mkdir(parents=True, exist_ok=True)
         command += ["--events", str(self.dir / "events.tsv.gz")]
         if spec["purpose"] == "league" and not spec.get("final"):  # its maps stay unseen
@@ -231,6 +234,8 @@ class Game:
         if (self.dir / "end.json").exists():
             keep_end(self.spec, line, self.dir)
         row = summary(self.spec, line, round(time.time() - self.started, 1), self.began)
+        from .authors.results import nearest
+        row["nearest"] = nearest(store.EVENTS / f"{self.spec['id']}.tsv.gz", [s["player"] for s in line["programs"]["seats"]])
         return {**row, "memory_mb": self.memory}
 
 

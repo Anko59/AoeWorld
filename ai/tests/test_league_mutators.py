@@ -52,9 +52,10 @@ def test_one_cut_off_hands_in_its_last_ready_version(root):  # noqa: F811
     assert (one.dir / "answer.txt").read_text() == "READY\n\nMoney: $0.60 of $1.00 used."
     said(one, 0.3, 0.35)
     one.answer("READY")
-    assert "Finish now" in (one.dir / "answer.txt").read_text()
+    assert (one.dir / "answer.txt").read_text() == "READY\n\nMoney: $0.65 of $1.00 used."
     home = store.CANDIDATES / one.deliver()["id"]
     assert (home / "src" / "ai.rs").read_text() == "half a change", "it ended by itself: its own word counts"
+    home.rename(one.dir / "voluntary")  # simulate the other outcome in an empty candidate slot
     one.early = True
     one.deliver()
     assert (home / "src" / "ai.rs").read_text() == "ready"
@@ -230,9 +231,7 @@ def test_a_weak_ai_goes_and_its_new_style_stays_as_a_parent(root):
     judge.cards["good"]["state"], judge.ahead = "active", {"good": {"starts": 20}}
     judge.select()
     assert judge.cards["good"]["state"] == "active", "ahead so far, it gets the games that can show it"
-    models = {"name": "m"}
-    kids = {"parents": {"m": [n for n in judge.cards if n != "weak"]}}
-    assert judge.choose("improve", models, kids)[1][0]["id"] == "weak", "an author may still start from it"
+    assert "weak |" in judge.lessons() and judge.cards["weak"]["why"] in judge.lessons()
 
 
 def test_ranked_games_are_recorded_and_a_game_played_again_starts_a_new_recording(root, monkeypatch):
@@ -310,3 +309,35 @@ def test_an_authors_check_goes_on_beside_a_full_house(monkeypatch):
     room.games.append(game("m2-1", "practice"))
     room.width({"workers": 2, "beside": 0})
     assert ended == ["m2-1"]
+
+
+def test_silent_copy_and_declared_sources_both_contribute_to_family(root):  # noqa: F811
+    from league.authors import lineage
+
+    for name in ("declared", "silent"):
+        store.save(card(name, family=name))
+    source = store.CANDIDATES / "silent" / "src"
+    source.mkdir()
+    (source / "ai.rs").write_text("\n".join(f"fn routine{i}() {{ let n = {i}; }}" for i in range(120)))
+    child = {"id": "r3_123_open", "name": "Own Name", "parents": lineage.declared(["declared", "../oops", "missing"])}
+    lineage.identify(child, source)
+    assert child["id"] == "entry_r3_123__own_name"
+    assert child["from"] == ["declared"] and child["parents"] == ["declared", "silent"]
+    assert child["similarity"] == {"silent": 1.0}
+    row = {"counts": {"mine": "r3_123_open"}, "seats": ["r3_123_open", "reference"]}
+    lineage.resolve([row], {"child": child})
+    assert row["seats"][0] == row["counts"]["mine"] == child["id"]
+
+
+def test_pi_has_read_only_game_files(root):  # noqa: F811
+    command = mutators.command(entry("Pi", "pi", provider="test"), root)
+    for path in (store.GAMES, store.ROOT / "games.jsonl", mutators.TOOL.parent.parent):
+        assert command[command.index(str(path)) - 1] == "--ro-bind-try"
+
+
+def test_trial_names_are_distinct_from_retry_jobs(root):  # noqa: F811
+    from league.authors import lineage
+
+    child = {"id": "r3_trial_m", "name": "Again", "parents": []}
+    lineage.identify(child, root)
+    assert child["id"] != "r3_trial_m_again"

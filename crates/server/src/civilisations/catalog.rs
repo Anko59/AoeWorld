@@ -177,3 +177,68 @@ impl Catalog {
 fn hex_digest(value: &str) -> bool {
     value.len() == 64 && value.bytes().all(|b| b.is_ascii_hexdigit())
 }
+
+/// League study material, built exclusively from the public Player interface.
+/// Neither the source pack, graphics nor private import records are exported.
+pub fn study_trees(path: &Path) -> Result<BTreeMap<String, String>, String> {
+    use aoe_map::ResourceKind::{Food, Gold, Stone, Wood};
+    use aoe_sdk::rules::{Civilisation, GatherSource::*};
+    use std::fmt::Write as _;
+
+    let mut trees = BTreeMap::new();
+    for (_, (entry, rules)) in Catalog::load(path)?.civs {
+        let civ = Civilisation::from_rules(rules);
+        let mut tree = format!("{} {} {:?}\n", civ.id(), entry.era, civ.starting_scout());
+        for source in [
+            Resource(Food),
+            Resource(Wood),
+            Resource(Gold),
+            Resource(Stone),
+            Farm,
+            Hunt,
+            Herd,
+            ShoreFish,
+            FishingShip,
+        ] {
+            let _ = write!(tree, "{} ", civ.gather_multiplier(source));
+        }
+        tree.push('\n');
+        for kind in aoe_sdk::UnitKind::CODES {
+            if let Some(unit) = civ.unit(kind) {
+                let _ = writeln!(
+                    tree,
+                    "{kind:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?}",
+                    unit.name,
+                    unit.age,
+                    unit.required,
+                    unit.sites,
+                    unit.effects,
+                    civ.unit_cost(kind, &[]),
+                    civ.unit_profile(kind),
+                    civ.is_castle_unit(kind)
+                );
+            }
+        }
+        for kind in aoe_sdk::BuildingKind::CODES {
+            if let Some(site) = civ.building(kind) {
+                let _ = writeln!(
+                    tree,
+                    "{kind:?} {:?} {:?} {:?} {:?} {} {} {:?} {:?}",
+                    site.name,
+                    site.age,
+                    site.required,
+                    site.requires,
+                    civ.building_available(kind),
+                    site.hp,
+                    site.footprint,
+                    civ.building_cost(kind, &[])
+                );
+            }
+        }
+        for tech in civ.technologies() {
+            let _ = writeln!(tree, "{tech:?} {:?}", civ.tech_cost(tech.tech, &[]));
+        }
+        trees.insert(entry.name, tree);
+    }
+    Ok(trees)
+}

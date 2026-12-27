@@ -16,6 +16,7 @@ async fn outgoing_validation_and_socket_failures_are_distinguishable() {
         tick: aoe_core::Tick(0),
         projectiles: vec![],
     };
+    assert!(stage::encode(invalid.clone()).is_err());
     assert!(matches!(
         send_socket(&mut sink, invalid).await,
         Err(SendFailure::Encode(_))
@@ -63,7 +64,7 @@ async fn one_invalid_entity_does_not_freeze_the_stream() {
         auto_scout: false,
         can_auto_scout: false,
         sergeant: false,
-        cargo_count: 0,
+        cargo: 0,
         native_action: None,
         home_castle: None,
         managed_by: None,
@@ -85,6 +86,7 @@ async fn one_invalid_entity_does_not_freeze_the_stream() {
             Ok::<_, ()>(tx)
         },
     ));
+    let mut originals = Vec::new();
     for message in [
         GameplayServerMessage::Snapshot {
             revision: 1,
@@ -103,10 +105,12 @@ async fn one_invalid_entity_does_not_freeze_the_stream() {
             building_removals: vec![],
         },
     ] {
+        originals.push(message.clone());
         send_socket(&mut sink, message)
             .await
             .expect("one bad unit must not fail the delivery");
     }
+    let mut encoded = Vec::new();
     for expected in [4, 3] {
         let Some(Message::Binary(bytes)) = sent.recv().await else {
             panic!("a binary frame");
@@ -120,11 +124,16 @@ async fn one_invalid_entity_does_not_freeze_the_stream() {
         };
         assert_eq!(ids.len(), expected);
         assert!(ids.contains(&1) && ids.contains(&3));
+        encoded.push(bytes);
     }
     let seen = degrade::SEEN.lock().unwrap();
     assert!(seen[&("Snapshot", "unit.managed_by")] >= 1);
     assert!(seen[&("Snapshot", "unit.facing")] >= 1);
     assert!(seen[&("Tick", "unit.managed_by")] >= 1);
+    drop(seen);
+    for (original, sent) in originals.into_iter().zip(encoded) {
+        assert_eq!(stage::encode(original).unwrap().as_slice(), &sent[..]);
+    }
 }
 
 #[test]

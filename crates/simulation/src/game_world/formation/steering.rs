@@ -3,6 +3,7 @@
 use super::packing::block_heading;
 use super::*;
 use crate::game_world::movement_step::settling::GIVE_UP_AFTER_TICKS;
+use crate::game_world::parallel::par_each_mut_with_grain;
 
 mod arrive;
 mod columns;
@@ -82,7 +83,7 @@ impl GameWorld {
                 .filter(|(id, _)| steering.next_if_eq(*id).is_some())
                 .map(|(&id, group)| (id, group))
                 .collect::<Vec<_>>();
-            crate::game_world::parallel::par_each_mut(&mut jobs, |(leader, group)| {
+            par_each_mut_with_grain(&mut jobs, 4, |(leader, group)| {
                 self.prepare_group_targets(*leader, group);
             });
             for (_, group) in jobs {

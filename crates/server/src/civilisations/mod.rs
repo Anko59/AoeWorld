@@ -11,6 +11,7 @@ mod routes;
 mod tests;
 
 pub(crate) use catalog::Catalog;
+pub use catalog::study_trees;
 pub(crate) use homelands::SeatCivilisations;
 #[cfg(test)]
 pub(crate) use homelands::homeland;

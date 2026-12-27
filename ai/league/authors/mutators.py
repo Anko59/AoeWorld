@@ -14,7 +14,7 @@ import urllib.request
 from pathlib import Path
 
 from .. import build, store
-from . import briefs
+from . import briefs, lineage
 
 SILENT_SECONDS = 170  # without a first answer
 LIMIT_WORDS = re.compile(r"usage limit|rate.?limit|quota|limit reached|out of (extra )?usage|overloaded|log ?in", re.I)
@@ -87,7 +87,7 @@ def command(model, directory):
     # is writable and of the home directory nothing but pi itself is there. No /proc: it would show pi its key.
     node, pi = (Path(shutil.which(name) or name).resolve() for name in ("node", "pi"))
     package = next((p for p in pi.parents if p.name == "node_modules"), pi.parent)
-    seen = [store.ENGINE / "src", store.CANDIDATES, build.TEMPLATE, package, node]
+    seen = [store.ENGINE / "src", store.CANDIDATES, store.ROOT / "games.jsonl", store.GAMES, Path(__file__).parents[1], package, node]
     seen += [Path("/etc/ssl"), Path("/etc/resolv.conf").resolve(), Path("/etc/hosts")]
     box = ["bwrap", "--unshare-pid", "--unshare-ipc", "--unshare-uts", "--die-with-parent", "--cap-drop", "ALL"]
     box += ["--ro-bind", "/usr", "/usr", "--symlink", "usr/bin", "/bin", "--symlink", "usr/lib", "/lib"]
@@ -134,27 +134,16 @@ class Mutator:
         shutil.rmtree(self.dir, ignore_errors=True)
         (self.dir / "src").mkdir(parents=True)
         (self.dir / "tmp").mkdir()
-        template = build.TEMPLATE
-        shutil.copy(template / "src" / "ai.rs", self.dir / "src" / "ai.rs")
+        shutil.copy(Path(__file__).with_name("minimal.rs"), self.dir / "src" / "ai.rs")
         (self.dir / "LESSONS.md").write_text(lessons)
         (self.dir / "NOTEBOOK.md").write_text(notebook)
-        for number, parent in enumerate(parents):
-            home = self.dir / ("parent" if number == 0 else "second")
-            shutil.copytree(store.CANDIDATES / parent["id"] / "src", home / "src")
-            (home / "games.txt").write_text(parent["games"])
-        if parents:
-            shutil.copytree(self.dir / "parent" / "src", self.dir / "src", dirs_exist_ok=True)
-        extra = ""
+        extra = "" if budget is None else f"Budget USD {budget:.2f}."
         if job["model"]["cli"] == "pi":
-            extra = "\nYou have no shell: wherever this text says `tool`, call the tool `league` with the words after it.\n"
-        if budget is not None:
-            extra += (f"\nThis job may cost ${budget:.2f} in all, and every answer costs more the longer the talk gets. Write card.json "
-                      "early, make few large changes, read only what you need, and `tool check` soon: the last version that was "
-                      "READY is handed in when the money is used up. Every answer of the tool says what is left.\n")
-        play, stop = (briefs.PLAY, briefs.STOP) if job["plays"] else (briefs.NO_PLAY, briefs.NO_STOP)
+            extra += " The league tool takes the arguments shown after the executable."
         self.prompt = briefs.GUIDE.format(
-            title=job["title"], brief=job["brief"], play=play.format(tool=TOOL, plays=job["plays"]), stop=stop, minutes=job["minutes"], extra=extra,
+            minutes=job["minutes"], plays=job["plays"], extra=extra,
             engine=store.ENGINE / "src", tool=TOOL, candidates=store.CANDIDATES,
+            code=Path(__file__).parents[1], root=store.ROOT,
         )
         (self.dir / "BRIEF.md").write_text(self.prompt)
         self.started, self.waited, self.plays, self.checks = time.time(), 0.0, 0, 0
@@ -196,7 +185,6 @@ class Mutator:
         if self.budget is not None:
             used = self.usd()
             text += f"\n\nMoney: ${used:.2f} of ${self.budget:.2f} used."
-            text += " Finish now: card.json, NOTES.md, one last check." if used > 0.6 * self.budget else ""
         fresh = self.dir / "answer.new"
         fresh.write_text(text)
         fresh.replace(self.dir / "answer.txt")
@@ -319,6 +307,7 @@ class Mutator:
         """The candidate the mutator leaves behind."""
         said = store.read(self.dir / "card.json", {}) or {}
         job = self.job
+        said = said if isinstance(said, dict) else {}
         try:
             hz = min(4.0, max(0.2, float(said.get("decision_hz", 2.0))))
         except (TypeError, ValueError):
@@ -330,7 +319,7 @@ class Mutator:
             "family": job["family"],
             "kind": job["kind"],
             "brief": job["title"],
-            "parents": job["parents"],
+            "parents": lineage.declared(said.get("from", [])),
             "author": {
                 **job["model"], "tokens": self.tokens(), "usd": round(self.usd(), 4),
                 "seconds": round(time.time() - self.started - self.waited),
@@ -361,11 +350,13 @@ class Mutator:
     def deliver(self):
         """Copies the source to the candidates; returns the card."""
         card = self.card()
-        home, source = store.CANDIDATES / card["id"], self.dir / "src"
+        source = self.dir / "src"
         shutil.rmtree(self.dir / "tmp", ignore_errors=True)
         if self.early and self.good().exists():
             source = self.good()  # it was cut off, maybe in the middle of a change
-        shutil.rmtree(home, ignore_errors=True)
+        if self.job.get("kind") == "open":
+            lineage.identify(card, source)
+        home = store.CANDIDATES / card["id"]
         home.mkdir(parents=True)
         self.copy(source, home / "src")
         for name in ("NOTES.md", "BRIEF.md"):

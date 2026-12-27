@@ -78,7 +78,7 @@ fn general_summary_and_command_tags_are_bounded_owner_only_state() {
         auto_scout: false,
         can_auto_scout: false,
         sergeant: false,
-        cargo_count: 0,
+        cargo: 0,
         native_action: None,
         home_castle: Some(EntityId(9)),
         managed_by: None,

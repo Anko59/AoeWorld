@@ -11,7 +11,11 @@ pub use game_world::IdList;
 pub use game_world::apply_research_stats;
 pub use game_world::civilisation;
 #[cfg(not(target_arch = "wasm32"))]
+pub use game_world::parallel::dispatch as parallel_dispatch;
+#[cfg(not(target_arch = "wasm32"))]
 pub use game_world::parallel::meter as parallel_meter;
+#[cfg(not(target_arch = "wasm32"))]
+pub use game_world::parallel::workers;
 pub use game_world::snapshot::{Captured, RestorePhase};
 pub use game_world::snapshot::{
     STAGE_VERSION, StageApplied, StageBuilding, StageList, StagePlayer, StageUnit, TradeRecord,
@@ -67,26 +71,26 @@ pub use game_world::{
     DamageObservation, DatProjectile, EconomyError, FEUDAL_BUILDINGS,
     FISHING_SHIP_SPEED_HUNDREDTHS, Facing, FormationMoveRequest, GATHER_SPANS, GameBuilding,
     GameUnit, GameWorld, GameWorldError, GarrisonedUnit, GatherWork, GeneralState, GeneralStatus,
-    GeneralWork, GroupProbe, HitRecord, ISSUER_SPANS, LateGameSeat, LateGameSeeded, MARKET_RULES,
-    MAX_BUILD_GROUP, MarketPrices, MovementOrder, MovementWaypoint, OrderDemand, OrderIssuer,
-    OrderRedundancy, OwnerLoad, PASS_NAMES, PLANNING_SPANS, PassCount, PlanningProbe,
-    PlayerEconomy, PreparedFormationMove, PreparedResourceDepletion, ProductionEntry,
-    ProductionKind, Projectile, ProjectileKind, ROUTE_CATEGORIES, ROUTE_DISTANCES, ROUTE_FAILURES,
-    ROUTE_REACH, ROUTE_REQUESTERS, RallyPoint, RallyTarget, RangerGoal, RangerOrder, RangerStatus,
-    RouteAttribution, RouteCaller, RouteClass, RouteQueueBreakdown, RouteQueueCell,
-    RouteSchedulerStats, SPACING_SPANS, STEWARD_RULES, STEWARD_SPANS, STEWARD_STALL_SECONDS,
-    SelectionSlots, SquadKind, SquadStatus, StewardRules, StewardSettings, StewardStatus,
-    StewardWait, StewardWork, Stockpile, TECH_RULES, TREBUCHET_TRANSFORM_WORK,
-    TREBUCHET_WORK_PER_SECOND_TENTHS, Tech, TechEffect, TechMask, TechRequirement, TechRules,
-    TechTarget, TickPhase, UNIT_COMBAT, UnitCombat, UnitCost, UnitKind, UnitTask, UnitTraining,
-    VASSAL_LIMIT, VASSAL_RADIUS, VILLAGE_RULES, VassalEffects, VassalJob, VassalJobs,
-    VassalSettings, VassalSquad, VassalStatus, VassalWait, VillageRules, WOOD_UPKEEP_FREE_MINUTES,
-    WOOD_UPKEEP_LEAVES, WOOD_UPKEEP_PRICE_MINUTES, WorldLimits, build_speed_percent,
-    building_combat, building_max_hp, class_bonus, conversion_chance, convertible_building,
-    convertible_unit, damage_dealt, dat_projectile, market_commission_permyriad,
-    native_attack_windup_millis, researched_stats, trade_speed_percent, trainable_units,
-    training_speed_percent, trebuchet_transform_ticks, tribute_fee_permyriad, unit_building_bonus,
-    unit_combat, villager_capacity,
+    GeneralWork, GroupProbe, HUNTER_WINDUP_MILLIS, HitRecord, ISSUER_SPANS, LateGameSeat,
+    LateGameSeeded, MARKET_RULES, MAX_BUILD_GROUP, MarketPrices, MovementOrder, MovementWaypoint,
+    OrderDemand, OrderIssuer, OrderRedundancy, OwnerLoad, PASS_NAMES, PLANNING_SPANS, PassCount,
+    PlanningProbe, PlayerEconomy, PreparedFormationMove, PreparedResourceDepletion,
+    ProductionEntry, ProductionKind, Projectile, ProjectileKind, ROUTE_CATEGORIES, ROUTE_DISTANCES,
+    ROUTE_FAILURES, ROUTE_REACH, ROUTE_REQUESTERS, RallyPoint, RallyTarget, RangerGoal,
+    RangerOrder, RangerStatus, RouteAttribution, RouteCaller, RouteClass, RouteQueueBreakdown,
+    RouteQueueCell, RouteSchedulerStats, SPACING_SPANS, STEWARD_RULES, STEWARD_SPANS,
+    STEWARD_STALL_SECONDS, ScoutWork, SelectionSlots, SquadKind, SquadStatus, StewardRules,
+    StewardSettings, StewardStatus, StewardWait, StewardWork, Stockpile, TECH_RULES,
+    TREBUCHET_TRANSFORM_WORK, TREBUCHET_WORK_PER_SECOND_TENTHS, Tech, TechEffect, TechMask,
+    TechRequirement, TechRules, TechTarget, TickPhase, UNIT_COMBAT, UnitCombat, UnitCost, UnitKind,
+    UnitTask, UnitTraining, VASSAL_LIMIT, VASSAL_RADIUS, VILLAGE_RULES, VassalEffects, VassalJob,
+    VassalJobs, VassalSettings, VassalSquad, VassalStatus, VassalWait, VillageRules,
+    WOOD_UPKEEP_FREE_MINUTES, WOOD_UPKEEP_LEAVES, WOOD_UPKEEP_PRICE_MINUTES, WorldLimits,
+    build_speed_percent, building_combat, building_max_hp, class_bonus, conversion_chance,
+    convertible_building, convertible_unit, damage_dealt, dat_projectile,
+    market_commission_permyriad, native_attack_windup_millis, researched_stats,
+    trade_speed_percent, trainable_units, training_speed_percent, trebuchet_transform_ticks,
+    tribute_fee_permyriad, unit_building_bonus, unit_combat, villager_capacity,
 };
 pub use navigation_cache::NavigationCacheUsage;
 use std::collections::BTreeMap;

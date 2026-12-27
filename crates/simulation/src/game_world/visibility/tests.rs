@@ -6,6 +6,15 @@ mod everything;
 mod fog_cycle;
 
 #[test]
+fn viewer_batches_follow_the_volume_of_changes() {
+    use super::batch::viewer_grain;
+    assert_eq!(viewer_grain(0, 0), 1);
+    assert_eq!(viewer_grain(18, 180), 18);
+    assert_eq!(viewer_grain(17, 384), 6);
+    assert_eq!(viewer_grain(2, 1024), 1);
+}
+
+#[test]
 fn moving_sight_visits_only_the_disc_difference_in_gain_then_loss_order() {
     use super::Observer;
     use super::change::{Change, Scratch};

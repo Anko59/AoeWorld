@@ -3,6 +3,7 @@
 use std::sync::{Arc, OnceLock};
 
 /// A batch with one office has no work to distribute.
+#[track_caller]
 pub(crate) fn map_due<I: Sync, O: Send>(
     items: &[I],
     decide: impl Fn(&I) -> O + Send + Sync,
@@ -23,10 +24,10 @@ impl<I: Send + Sync + 'static, O: Clone + Send + Sync + 'static> DecisionJob<I, 
     pub(crate) fn start(input: I, decide: fn(&I) -> O, _background: bool) -> Self {
         let shared = Arc::new((input, OnceLock::new()));
         #[cfg(not(target_arch = "wasm32"))]
-        if _background && crate::game_world::parallel::background_available() {
+        if _background {
             // A late worker does not keep a finished tick's view alive.
             let pending = Arc::downgrade(&shared);
-            rayon::spawn_fifo(move || {
+            crate::game_world::parallel::speculate(move || {
                 if let Some(view) = pending.upgrade() {
                     let _ = view.1.set(decide(&view.0));
                 }

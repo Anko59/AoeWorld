@@ -89,6 +89,7 @@ impl Preparation {
     pub(super) fn close(&self) {
         self.cancelled.store(true, Ordering::Release);
         self.workers.close();
+        self.cancel_queued();
         // Callers queued for a slot (`submit_queued`) stop waiting.
         self.slots.close();
     }
