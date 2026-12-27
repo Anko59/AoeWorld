@@ -130,8 +130,8 @@ test("villager cursors use composed passability for grass, water, cliffs and bui
     [8187, 8196, "move"],
     [8195, 8188, "forbidden"],
     [8188, 8188, "forbidden"],
-    // Villagers garrison in their own Town Center, as in AoE2.
-    [8192, 8192, "garrison"],
+    // Without a load they walk beside the Town Center; only Garrison sends them in.
+    [8192, 8192, "move"],
   ] as const) {
     await page.evaluate(
       ({ x, y }) => {

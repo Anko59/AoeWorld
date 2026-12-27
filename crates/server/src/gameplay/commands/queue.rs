@@ -186,23 +186,6 @@ impl GameplayService {
         .await;
     }
 
-    pub(crate) async fn queue_garrison_selection(
-        &self,
-        session_id: u64,
-        sequence: u64,
-        entity_ids: Vec<EntityId>,
-        building_id: EntityId,
-    ) {
-        let actions = entity_ids
-            .into_iter()
-            .map(|entity_id| PendingAction::Garrison {
-                entity_id,
-                building_id,
-            })
-            .collect();
-        self.queue_each(session_id, sequence, actions).await;
-    }
-
     pub(crate) async fn queue_general_move_alone_selection(
         &self,
         session_id: u64,

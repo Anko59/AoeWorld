@@ -9,7 +9,7 @@ shown with what a program written on `aoe-sdk` can (compared by name against the
 | A human can | `aoe_sdk::Order` |
 | --- | --- |
 | move, queue moves, patrol, attack, attack-move, stop | `Move`, `MoveTo`, `QueueMove`, `Patrol`, `Attack`, `FormationMove`, `Stop` |
-| one click for a whole selection | `MoveSelection`, `AttackSelection`, `GatherSelection`, `GarrisonSelection`, `Patrol`, `TrainBatch` |
+| one click for a whole selection | `MoveSelection`, `AttackSelection`, `GatherSelection`, `GarrisonSelection`, `DropOffSelection`, `Patrol`, `TrainBatch` |
 | formations, stances, automatic scouting | `SetFormation`, `SetStance`, `AutoScout` |
 | gather, farm, reseed, hunt | `Gather`, `Farm`, `FarmReseed`, `Hunt` |
 | build, walls, bridges, help build, cancel | `Build`, `BuildWall`, `BuildBridge`, `Construct`, `CancelConstruction` |
