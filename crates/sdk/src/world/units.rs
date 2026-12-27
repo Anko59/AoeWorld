@@ -6,7 +6,7 @@ use super::{BTreeMap, EntityId, Event, GameplayUnitState as State, World, dying}
 #[derive(Clone, Debug)]
 pub(crate) enum Units {
     Indexed(BTreeMap<EntityId, State>),
-    Ordered { list: Vec<State>, own: usize },
+    Ordered { list: Vec<State>, live_own: usize },
 }
 
 impl Default for Units {
@@ -25,13 +25,13 @@ impl Units {
     }
 
     pub(crate) fn all_own(&self) -> bool {
-        matches!(self, Self::Ordered { list, own } if *own == list.len())
+        matches!(self, Self::Ordered { list, live_own } if *live_own == list.len())
     }
 
-    pub(crate) fn own_capacity(&self) -> usize {
+    pub(crate) fn living_own(&self) -> Option<usize> {
         match self {
-            Self::Ordered { own, .. } => *own,
-            Self::Indexed(_) => 0,
+            Self::Ordered { live_own, .. } => Some(*live_own),
+            Self::Indexed(_) => None,
         }
     }
 
@@ -84,9 +84,9 @@ impl World {
     pub(crate) fn observe_units(&mut self, units: Vec<State>, events: &mut Vec<Event>) {
         let held = std::mem::take(&mut self.units);
         let mut previous = held.values().peekable();
-        let mut own = 0;
+        let mut live_own = 0;
         for unit in &units {
-            own += usize::from(Some(unit.player) == self.me);
+            live_own += usize::from(Some(unit.player) == self.me && crate::Unit::living(unit));
             while previous.next_if(|u| u.id < unit.id).is_some() {}
             let old = previous.next_if(|u| u.id == unit.id);
             // An unchanged corpse is not a new death, even if the bounded
@@ -100,7 +100,10 @@ impl World {
                 self.unit_events(unit, old, self.tick, events);
             }
         }
-        self.units = Units::Ordered { list: units, own };
+        self.units = Units::Ordered {
+            list: units,
+            live_own,
+        };
         self.dying_seen.retain(|id| self.units.get(id).is_some());
     }
 

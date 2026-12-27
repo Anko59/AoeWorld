@@ -1,5 +1,7 @@
 //! Queries over a [`World`]: what a bot asks before it decides.
+mod roster;
 mod sites;
+use roster::roster;
 
 use crate::{
     model::{
@@ -70,6 +72,7 @@ impl World {
         self.economy.clone().map(|state| Economy { state })
     }
 
+    #[inline]
     pub(crate) fn wrap_unit(&self, state: aoe_protocol::GameplayUnitState) -> Unit {
         Unit {
             state,
@@ -83,19 +86,22 @@ impl World {
 
     /// Living units of the slot by id, optionally of one kind. A caller that
     /// keeps records of its own reads them one by one, without a list.
+    #[inline]
     pub fn own_units(&self, kind: Option<UnitKind>) -> impl Iterator<Item = Unit> {
-        self.units
+        let units = self
+            .units
             .values()
             .filter(move |u| Some(u.player) == self.me && kind.is_none_or(|k| u.kind == k))
             .filter(|state| Unit::living(state))
-            .map(move |state| self.wrap_unit(*state))
+            .map(move |state| self.wrap_unit(*state));
+        roster(units, self.units.living_own().filter(|_| kind.is_none()))
     }
 
     /// `own_units` as a list.
     pub fn my_units(&self, kind: Option<UnitKind>) -> Vec<Unit> {
         // The census includes passengers and sheltered units. Use it only
         // to reserve space, bounded by the roster this slot received.
-        let mut capacity = self.units.own_capacity();
+        let mut capacity = self.units.living_own().unwrap_or_default();
         if let (Some(kind), Some(player)) = (kind, &self.economy) {
             capacity = capacity.min(player.unit_counts[kind as usize] as usize);
         }
@@ -162,22 +168,19 @@ impl World {
     }
 
     /// Own buildings by id, foundations included, optionally of one kind.
+    #[inline]
     pub fn own_buildings(&self, kind: Option<BuildingKind>) -> impl Iterator<Item = Building> {
-        self.buildings
+        let buildings = self
+            .buildings
             .values()
             .filter(move |b| Some(b.player) == self.me && kind.is_none_or(|k| b.kind == k))
-            .map(move |b| self.wrap_building(b))
+            .map(move |b| self.wrap_building(b));
+        roster(buildings, kind.is_none().then_some(self.buildings.own()))
     }
 
     /// `own_buildings` as a list.
     pub fn my_buildings(&self, kind: Option<BuildingKind>) -> Vec<Building> {
-        let mut buildings = Vec::with_capacity(if kind.is_none() {
-            self.buildings.own()
-        } else {
-            0
-        });
-        buildings.extend(self.own_buildings(kind));
-        buildings
+        self.own_buildings(kind).collect()
     }
 
     /// Own buildings that are finished.
@@ -190,8 +193,10 @@ impl World {
 
     /// Hostile buildings the slot has seen (fog memory, possibly stale), by id.
     pub fn enemy_buildings(&self) -> impl Iterator<Item = Building> {
-        self.buildings
-            .values()
+        (!self.buildings.all_own())
+            .then(|| self.buildings.values())
+            .into_iter()
+            .flatten()
             .filter(move |b| self.hostile(b.player))
             .map(move |b| self.wrap_building(b))
     }

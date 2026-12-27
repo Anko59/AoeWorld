@@ -182,3 +182,55 @@ fn a_whole_observation_keeps_the_received_records_in_place() {
     assert_eq!(mirror.world().my_units(None).len(), 199);
     assert_eq!(mirror.world().visible_enemies()[0].state, newcomer);
 }
+
+#[test]
+fn a_guest_collecting_its_own_records_knows_the_remaining_count() {
+    fn check(mut records: impl Iterator, n: usize) {
+        for left in (0..=n).rev() {
+            assert_eq!(records.size_hint(), (left, Some(left)));
+            assert_eq!(records.next().is_some(), left > 0);
+        }
+    }
+
+    let mut mirror = Mirror::new(&welcome()).unwrap();
+    let mut dying = unit(3, ME, UnitKind::Scout);
+    dying.death_tick = Some(Tick(0));
+    let mut dead = unit(4, ME, UnitKind::Scout);
+    dead.hp = 0;
+    for n in 0..4 {
+        let buildings = (1..=12)
+            .map(|id| {
+                let mine = id > n * 3;
+                building(
+                    id,
+                    if mine { ME } else { FOE },
+                    ConstructionState::UnderConstruction,
+                )
+            })
+            .collect();
+        mirror.observe(Observation {
+            tick: Tick(u64::from(n)),
+            units: vec![
+                unit(1, ME, UnitKind::Villager),
+                unit(2, FOE, UnitKind::Scout),
+                dying,
+                dead,
+                unit(5, ME, UnitKind::Scout),
+            ],
+            buildings,
+            buildings_full: n == 0,
+            players: vec![player(0, Age::Dark)],
+            ..Default::default()
+        });
+        let world = mirror.world();
+        if n > 0 {
+            check(world.own_units(None).map(|u| u.id()), 2);
+        }
+        check(
+            world.own_buildings(None).map(|b| b.id()),
+            12 - 3 * n as usize,
+        );
+        assert_eq!(world.known_enemy_buildings().len(), 3 * n as usize);
+        assert_eq!(world.own_units(Some(UnitKind::Scout)).count(), 1);
+    }
+}

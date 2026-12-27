@@ -164,6 +164,10 @@ impl Buildings {
         self.own
     }
 
+    pub(crate) fn all_own(&self) -> bool {
+        self.own == self.by_id.len()
+    }
+
     pub(crate) fn records(&self) -> &BTreeMap<EntityId, Record> {
         &self.by_id
     }
