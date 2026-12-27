@@ -3,6 +3,7 @@ mod capacity;
 mod claims;
 pub(super) mod domains;
 mod idle;
+mod lab_idle;
 mod market;
 mod openings;
 mod produce;

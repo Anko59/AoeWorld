@@ -290,6 +290,11 @@ async fn play(
                 if sample {
                     recorder.sample(world, counter_attacks);
                 }
+                if n == plan.ticks {
+                    for line in world.lab_idle() {
+                        eprintln!("IDLE {line}");
+                    }
+                }
                 hash.then(|| replay_digest(world, hash_every, plan.ticks - n))
             })
             .await;
