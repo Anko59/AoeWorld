@@ -276,6 +276,7 @@ fn far_commerce_order(client: &mut Client, action: u32, code: usize, target: u32
 // All menu controls, portraits and idle buttons enter through this callback.
 #[inline(never)]
 pub(in super::super) fn install(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
+    let deals = shared.clone();
     let callback = Closure::<dyn FnMut(u32, u32, u32, u32, u32)>::new(
         move |action, code, target, lots, shift| {
             let mut client = shared.borrow_mut();
@@ -299,6 +300,7 @@ pub(in super::super) fn install(shared: Rc<RefCell<Client>>) -> Result<(), JsVal
     )?;
     imported::install_catalog(0);
     callback.forget();
+    super::diplomacy::deals::install(deals);
     Ok(())
 }
 
