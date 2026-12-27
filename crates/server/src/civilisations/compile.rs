@@ -15,6 +15,10 @@ impl Civilisation {
             rules.set_unit_available(kind, available);
             let stats_id = bindings::unit_stats_id(kind, id);
             if let Some(row) = self.objects.get(&stats_id) {
+                // The native row already includes passive garrison effects (attribute 2).
+                if kind == UnitKind::TransportShip && row.garrison > 0 {
+                    rules.transport_capacity = Some(row.garrison);
+                }
                 apply_unit(&mut rules, kind, row);
             }
         }

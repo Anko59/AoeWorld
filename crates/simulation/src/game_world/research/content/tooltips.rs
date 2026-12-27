@@ -147,6 +147,10 @@ fn rule_effect(tech: Tech, effect: RuleEffect) -> String {
             let hulk = attack_gain(tech, U::Hulk);
             format!("Infantry and melee cavalry: +{ground} attack. Hulk line: +{hulk} attack")
         }
+        Armor(ArmorClass::Ships) => format!(
+            "{}. Transport capacity and speed stay the same.",
+            armor(tech, ArmorClass::Ships)
+        ),
         Armor(class) => armor(tech, class),
         Arrows { galleys } => {
             let naval = if galleys { ", Galley line" } else { "" };

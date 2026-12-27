@@ -195,7 +195,7 @@ export function selectionCentre(send) {
       card.load = describeBuilding(card, rules.buildings[state.kind], state.tower, snapshot.upkeep);
     }
     card.task = scoutTask(card, state);
-    if (state.cargo !== null) card.load = state.cargo + '/5 passengers';
+    if (state.cargo !== null) card.load = `${state.cargo}/${state.transportCapacity} passengers`;
     identity(card, selected, kind => actorCost(kind, rules)?.reduce((sum, amount) => sum + amount, 0));
     const report = byId('group-report');
     const summary = groupReport(selected, card);

@@ -304,3 +304,16 @@ fn native_team_sight_compiles_for_stock_buildings() {
     let observed = TileRect::from_xywh(30 + i32::from(kind.rules().los) + 2, 30, 1, 1);
     assert!(world.building_visible_to(player, observed));
 }
+
+#[test]
+fn transport_capacity_uses_the_native_garrison_and_saracen_multiplier() {
+    let mut civ = invented(8, "Riverfolk", true);
+    let mut transport = super::imported::row(70);
+    transport.unit_class = 20;
+    transport.garrison = 20;
+    civ.objects.insert(545, transport);
+    assert_eq!(civ.compile_rules().transport_capacity, Some(20));
+    civ.passive = vec![(5, 545, -1, 2, 2.0)];
+    civ.apply_passive_objects().unwrap();
+    assert_eq!(civ.compile_rules().transport_capacity, Some(40));
+}
