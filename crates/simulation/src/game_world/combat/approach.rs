@@ -215,7 +215,7 @@ impl GameWorld {
             let mut nearest = None;
             for at in points.by_ref() {
                 nearest.get_or_insert(at);
-                if !self.contact_unclaimed(id, at) {
+                if !self.contact_open(&unit, goal, at) {
                     continue;
                 }
                 free.push(at);
@@ -257,7 +257,7 @@ impl GameWorld {
             return Ok(AttackSearch::to(Some(first), true));
         }
         if let Some(points) = spots {
-            free.extend(points.filter(|&at| self.contact_unclaimed(id, at)));
+            free.extend(points.filter(|&at| self.contact_open(&unit, goal, at)));
             melee = Some(free);
         }
         let _span = self

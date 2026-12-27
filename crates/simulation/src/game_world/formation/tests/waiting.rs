@@ -78,6 +78,7 @@ fn members_keep_their_targets_while_the_carrier_waits_for_a_route() {
         w.units[w.lookup[&leader]].state.planning = waiting;
         let mut group = w.formations.remove(&leader).unwrap();
         group.anchor.x += shift;
+        group.progress += i64::from(shift);
         w.prepare_group_targets(leader, &mut group);
         let targets = group.members.iter().map(|m| m.target).collect::<Vec<_>>();
         w.formations.insert(leader, group);

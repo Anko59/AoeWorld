@@ -82,7 +82,10 @@ fn armies_at_one_filled_goal_look_over_its_ground_once() {
     assert_eq!(guest.tile_floor(), TileCoord::new(137, 128));
     let together = work(&shared) - start[0];
     let each = work(&alone) - start[1];
-    assert!(together * 4 < each, "{together} together, {each} alone");
+    // Before dense ranks 41,595 together and 504,866 alone: an army that looks
+    // for ranks first no longer looks over all of the ground by itself.
+    assert!(together < 25_000, "{together} together, {each} alone");
+    assert!(together * 3 < each * 2, "{together} together, {each} alone");
 }
 
 #[test]
