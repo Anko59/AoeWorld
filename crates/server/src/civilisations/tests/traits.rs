@@ -10,6 +10,8 @@ use crate::civilisations::imported::effects::attribute_change;
 use aoe_simulation::civilisation::{NativeStatChange, NativeUnitStat};
 use std::path::PathBuf;
 
+mod dropped;
+
 const CAMEL: u16 = 2999;
 const MAGHREBI: u16 = 579;
 

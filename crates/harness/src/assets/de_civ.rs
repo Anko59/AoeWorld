@@ -1,5 +1,6 @@
 //! Local-only roster and generic rule comparison from the licensed install.
 mod comparison;
+mod dropped;
 mod game_pack;
 mod metadata;
 #[cfg(test)]

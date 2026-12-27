@@ -17,6 +17,7 @@ pub(crate) use homelands::SeatCivilisations;
 pub(crate) use homelands::homeland;
 pub(crate) use routes::routes;
 
+pub use imported::dropped::{Dropped, KNOWN, Kind, Side, Source, WaitingBonus, What, unlisted};
 pub use pack::{
     Civilisation, CivilisationPack, CivilisationTreeNode, NativeCombat, NativeEffectCommand,
     NativeLocation, NativeObject, NativeResearch, TreeKind,
