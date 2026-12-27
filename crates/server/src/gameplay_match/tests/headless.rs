@@ -283,3 +283,32 @@ fn a_seed_is_an_order_of_the_units_and_keeps_every_unit() {
     kept.sort_by_key(|unit| unit.position.x);
     assert_eq!(kept, list.units, "every unit is kept");
 }
+
+#[tokio::test]
+async fn every_town_gets_scouts_that_explore_on_their_own() {
+    let (directory, hash) = stored_package();
+    let game = HeadlessMatch::start(&HeadlessPlan {
+        late_game_percent: Some(10),
+        ..plan(&directory, &hash, 7)
+    })
+    .await
+    .expect("a headless match");
+    assert_eq!(game.gameplay().send_scouts(4).await, 3 * 4);
+    for _ in 0..20 {
+        game.tick().await.unwrap();
+    }
+    let (exploring, regions) = game
+        .gameplay()
+        .inspect_scale_world(|world| {
+            let counters = world.counters();
+            (
+                world.units().filter(|unit| unit.auto_scout).count(),
+                counters["scout_regions"],
+            )
+        })
+        .await;
+    assert!(exploring >= 12, "{exploring} scouts explore");
+    // The towns of this small map stand in closed pockets, so few can ride;
+    // but in each town they looked for a way.
+    assert!(regions >= 3, "{regions} regions read");
+}

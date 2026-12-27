@@ -279,13 +279,13 @@ A scout rides from goal to goal on the border of the known land and chooses the 
 arrives, so it does not stop. It reads map regions (connected ground of a 32×32 chunk) in the order a walk
 reaches them and weighs the way, how much is dark round the goal (a crumb counts as 32 tiles farther), 48 tiles
 of distance to the goals of the player's other scouts, and 12 tiles for turning back. Tiles it cannot see are never
-goals; whether a half-known chunk is connected is read from the map, as every move order does. Every
-scout searches on its own, 32 regions a tick; a longer search goes on next tick. A ride that ended early, or did
-not get on for ten seconds, is not tried again for a minute. A hit scout neither fights nor stops: it rides on
-another way and keeps 14 tiles off that place for 90 seconds. When only such ground is left it leaves the danger, says
-that it waits, and looks again every 20 seconds. With nothing reachable left it stands idle and looks again after 20,
-40 and then every 80 seconds. Card and button say which of the two it is; the finder of idle soldiers counts the second.
-Move, Stop, attack, death and removal clear the toggle and its search memory; the panel shows it, also for mixed groups.
+goals; whether a half-known chunk is connected is read from the map, as every move order does. A scout begins
+to search on its own tick, one in a quarter of a second (at once after a ride or a hit), and reads 32 regions a tick. Of longer searches a
+player has one at a time; when it finds nothing, that answers its other scouts on the same land for 20 seconds. A ride that ended early, or did not get on for ten seconds, is not tried again for a minute. A hit scout neither fights nor stops: it rides on
+another way and keeps 14 tiles off that place for 90 seconds. When only such ground is left it leaves the danger
+and waits, looking again every 20 seconds. With no dark ground in reach it waits 20 seconds too, as a way may have
+opened behind its search; after a second such search it is idle and looks again after 40, then every 80 seconds.
+Move, Stop, attack, death and removal clear the toggle and its search memory; card and button show all this.
 
 Start activation also surveys the whole map on a bounded coarse lattice,
 ranking connected sampled lowlands before elevation and centre distance.

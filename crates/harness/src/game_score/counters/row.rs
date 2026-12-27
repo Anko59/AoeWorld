@@ -139,6 +139,9 @@ pub(in crate::game_score) struct TickRow {
     pub income_faults: u64,
     pub steward: StewardTotals,
     pub general: GeneralTotals,
+    /// Scouts that searched for a goal, the regions they read, and the ticks the longest of these
+    /// searches has taken (a window takes the highest of each).
+    pub scouts: [u64; 3],
     /// At a choke (the staged scenarios): units that crossed the line this tick, the longest a
     /// unit has stood still inside the neck as of this tick (not additive: a window takes the
     /// highest), units that struck or were struck for the first time, and units alive after the
