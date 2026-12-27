@@ -376,10 +376,10 @@ budget ahead of extra farms, reseeds and army spending. Paid foundations and
 pending build orders do not reserve that cost twice. Existing soldiers rally
 before idle workers use the decision's bounded route-query budget.
 At the configured 28-villager Castle threshold, enough gold shifts allocation toward food;
-empty-handed miners are redirected one per decision, preserving loaded returns.
-Live resource jobs also rebalance one empty-handed worker per decision toward
-the target shares. Rally orders and resource changes can otherwise leave every
-worker busy while a wood shortage prevents army production.
+empty-handed miners are redirected one per decision, preserving loaded returns. When only gold is
+missing for the age, up to two of the nearest farmers or woodcutters mine, even under a Steward.
+Live resource jobs also rebalance one empty-handed worker per decision toward the target shares.
+Rally orders and resource changes can otherwise keep all workers busy while wood is short.
 Villager queues drain and optional upgrades wait during this preparation;
 military production is funded before extra farms until the configured Feudal
 army minimum is met, then the age receives the food reserve. At 34 workers it

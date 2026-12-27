@@ -24,6 +24,21 @@ pub(super) use seen::subscription_buildings;
 pub(super) use seen::{building_in_camera, buildings, first_buildings, overlaps};
 use vassal::{wire_governor, wire_vassal};
 
+/// A camera following the next tick needs only an admission decision.
+/// Count all touched chunks and offscreen units. Overlap, embarked units and
+/// fog can only reduce the total. If in doubt, the caller checks the exact set.
+pub(super) fn view_bound(world: &GameWorld, player: PlayerId, region: TileRect) -> usize {
+    let extra = if world.player_economy(player).is_some() {
+        world.player_units(player).len()
+    } else {
+        1 // The primary unit, wherever it stands.
+    };
+    world
+        .query_candidate_count(region)
+        .saturating_add(extra)
+        .min(world.units().len())
+}
+
 /// Owned economy units remain selectable offscreen; population workloads use spatial queries.
 pub(super) fn query_units(
     world: &GameWorld,
@@ -35,12 +50,19 @@ pub(super) fn query_units(
     let player = sight.player;
     let mut units = world.query(region).0;
     if world.player_economy(player).is_some() {
-        units.extend(
-            world
-                .units()
-                .filter(|unit| unit.player == player)
-                .take(MAX_SUBSCRIBED_UNITS + 1),
-        );
+        let owned = world.player_units(player);
+        let take = MAX_SUBSCRIBED_UNITS + 1;
+        if owned.len() <= take {
+            units.extend(owned);
+        } else {
+            // Only on overflow does storage order affect the selected ids.
+            units.extend(
+                world
+                    .units()
+                    .filter(|unit| unit.player == player)
+                    .take(take),
+            );
+        }
     } else if let Some(primary) = world.unit(primary_id) {
         units.push(primary);
     }
@@ -378,15 +400,14 @@ pub(super) fn wire_building_state(
 }
 
 impl GameplayService {
-    pub(super) async fn advance_world(
-        &self,
-        mut world: tokio::sync::OwnedRwLockWriteGuard<GameWorld>,
-    ) -> Option<tokio::sync::OwnedRwLockWriteGuard<GameWorld>> {
+    /// Capture just the shared handles needed by the order worker. It already
+    /// owns the world exclusively and can advance it before returning.
+    pub(super) fn advancement(&self) -> impl FnOnce(&mut GameWorld) + use<> {
         let persistence = self.resource_persistence.clone();
         let journal = self.resource_journal.clone();
         let probe = self.probe.clone();
         let history = self.history.clone();
-        let advance = move || {
+        move |world| {
             let recovery_before_tick = persistence
                 .as_ref()
                 .and_then(|_| world.resource_recovery_deadline());
@@ -416,10 +437,10 @@ impl GameplayService {
                 },
             );
             let terminal = world.relic_winner().is_some();
-            history.observe(&mut world, terminal);
+            history.observe(world, terminal);
             let journal_started = std::time::Instant::now();
             if let Some(store) = persistence {
-                store.checkpoint_recovery(&world, recovery_before_tick);
+                store.checkpoint_recovery(world, recovery_before_tick);
             }
             let changes = world.take_resource_changes();
             let mut journal = journal.lock().unwrap_or_else(|error| error.into_inner());
@@ -428,12 +449,6 @@ impl GameplayService {
             }
             drop(journal);
             probe.phase("resource_journal", journal_started.elapsed());
-            world
-        };
-        if self.map_content_hash.is_some() {
-            tokio::task::spawn_blocking(advance).await.ok()
-        } else {
-            Some(advance())
         }
     }
 }

@@ -10,7 +10,7 @@ import traceback
 from concurrent import futures
 
 from . import build, dashboard, engine, finals, games, guests, rating, store
-from .authors import desk, events, mutators, practice
+from .authors import desk, events, lineage, mutators, practice, study
 from .league import BUILT_IN, League
 from .store import free_memory, guest
 
@@ -223,6 +223,7 @@ class Service:
     def enter(self, mutator):
         card = mutator.deliver()
         self.league.cards[card["id"]] = card
+        lineage.resolve(self.league.practice, {card["id"]: card})
         return card
 
     def hand_in(self, mutator):
@@ -265,20 +266,7 @@ class Service:
     def answer(self, mutator, words):
         source, me = mutator.dir / "src", mutator.job["id"]
         said = str(words[1]) if len(words) > 1 else ""
-        if words[0] == "notes":
-            mutator.answer(self.league.notebook())
-            return
-        if words[0] == "note":
-            if said.strip():
-                self.league.write_down(me, said)
-            mutator.answer("Written down for everybody." if said.strip() else "Say what: tool note \"...\"")
-            return
-        if words[0] == "losses":
-            name = said or (mutator.job["parents"] or ["reference"])[0]
-            mutator.answer(desk.losses(self.league, name) or "No lost game of that AI yet.")
-            return
-        if words[0] == "games":
-            mutator.answer(events.known([*self.league.games, *mutator.practice], said or None))
+        if desk.read(self.league, mutator, words[0], said, me):
             return
         if words[0] in ("query", "state"):
             mutator.serving = "asking"
@@ -290,7 +278,9 @@ class Service:
 
             self.beside(asked, told)
             return
-        if words[0] == "play" and mutator.plays >= mutator.job["plays"]:
+        if words[0] not in ("check", "play", "study") or (words[0] == "check" and len(words) != 1):
+            return mutator.answer("Invalid request.")
+        if words[0] in ("play", "study") and mutator.plays >= mutator.job["plays"]:
             mutator.answer(practice.USED if mutator.plays else practice.NONE)
             return
         if wrong := build.problems(source):
@@ -321,6 +311,13 @@ class Service:
         asked = [str(word) for word in words[1:]]
         stage = next((word for word in asked if word in games.PRACTICE), "duel" if checking else "ffa8")
         rivals = [word for word in asked if word not in games.PRACTICE]
+        custom = None
+        if words[0] == "study":
+            try:
+                stage, size, chosen = study.prepare(self.league, mutator, asked[0])
+            except (ValueError, IndexError, RecursionError) as problem:
+                return mutator.answer(str(problem))
+            rivals, custom = [], (size, chosen)
         if wrong := practice.refused(self.league, mutator, stage, rivals):
             mutator.answer(wrong)
             return
@@ -331,7 +328,10 @@ class Service:
         if not (mutator.dir / "bot").exists():
             mutator.answer("There is no compiled AI yet.")
             return
-        card = {"id": me, "home": str(mutator.dir), "parents": mutator.job.get("parents", []), "decision_hz": mutator.card()["decision_hz"]}
+        details = mutator.card()
+        card = {"id": me, "home": str(mutator.dir), "parents": details.get("parents", []), "decision_hz": details["decision_hz"]}
+        if mutator.job.get("kind") == "open":
+            lineage.relate(card, mutator.dir / "built", self.league.cards)
         began, program = time.time(), practice.version(mutator.built, card["decision_hz"])
         if checking and getattr(mutator, "looked", None) != mutator.built:
             def then(_, trouble):
@@ -349,9 +349,9 @@ class Service:
             mutator.keep()
             mutator.answer(desk.verdict(row, me, 0, rating.HEAVY) + "This program went through a real game already: no other is needed.")
             return
-        spec = practice.spec(self.league, mutator, stage, rivals, CHECK_MINUTES if checking else None)
+        spec = practice.spec(self.league, mutator, stage, rivals, CHECK_MINUTES if checking else None, custom)
         mutator.serving = "playing"
-        mutator.plays, mutator.named = mutator.plays + (not checking), mutator.named + bool(rivals and not checking)
+        mutator.plays, mutator.named = mutator.plays + (not checking), mutator.named + bool((rivals or custom) and not checking)
         mutator.large += stage == "ffa20"
 
         def after(game, row):
@@ -402,7 +402,6 @@ class Service:
             roster = mutators.roster()
             job, parents = self.league.next_job(roster, [m for m in roster if self.may_start(m, spent)])
             if job:
-                parents = [{**p, "games": desk.losses(self.league, p["id"])} for p in parents]
                 model = job["model"]
                 try:
                     self.mutators.append(mutators.Mutator(

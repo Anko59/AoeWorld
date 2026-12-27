@@ -223,17 +223,17 @@ def test_a_brief_whose_subscription_was_out_comes_again(root):
     assert judge.next_job(both, both)[0] == first
 
 
-def test_the_jobs_never_end_and_follow_the_shares_and_a_model_gets_other_parents(root):
+def test_the_jobs_never_end_and_follow_the_shares_without_assigning_parents(root):
     judge = league.League()
     for name in "abcde":
         judge.cards[name] = card(name)
     roster = [entry("Opus", jobs=2), entry("Codex", "codex", jobs=1), entry("Off", "pi", jobs=4, on=False)]
     jobs = [judge.next_job(roster, roster[:2])[0] for _ in range(48)]
-    kinds = [job["kind"] for job in jobs]
-    assert [kinds.count(k) for k in ("improve", "combine", "scratch")] == [16, 8, 24]
+    assert {job["kind"] for job in jobs} == {"open"}
+    assert len({job["brief"] for job in jobs}) == 1
     assert sum(job["model"]["name"] == "Opus" for job in jobs) == 32
-    firsts = [job["parents"][0] for job in jobs if job["parents"] and job["model"]["name"] == "Codex"][:3]
-    assert len(set(firsts)) == 3 and len({job["id"] for job in jobs}) == 48
+    assert all(job["parents"] == [] for job in jobs)
+    assert len({job["id"] for job in jobs}) == 48
 
 
 def test_a_model_without_an_ai_has_a_trial_first_and_its_family_takes_over_when_it_fails(root):
@@ -469,3 +469,12 @@ def test_a_league_that_goes_on_shows_the_built_in_ais_as_they_are_called_now(roo
     now = league.League().cards["reference"]
     assert (now["name"], now["family"], now["style_games"]) == ("The old AI", "old AI", 7)
     assert store.candidates()["reference"] == now, "what the page reads"
+
+
+def test_notebook_excludes_central_notes_without_truncating_author_records(root):
+    authored = "- 2026-12-24T11:00:00Z `r3_002`: " + "x" * 41000 + "\n"
+    central = "- (the league) advice\n- 2026-12-26T20:49:47Z `league`: suggestion\n"
+    path = root / "notebook.md"
+    path.write_text(central + authored)
+    assert league.League().notebook() == authored
+    assert path.read_text() == central + authored

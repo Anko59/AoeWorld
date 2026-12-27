@@ -101,3 +101,54 @@ fn a_released_ram_cannot_draw_a_blow_away_from_a_remaining_soldier() {
         assert!(world.unit(other).unwrap().hp < before);
     }
 }
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn replacing_interleaved_casualties_keeps_the_same_fighters_and_targets_at_every_width() {
+    use crate::UnitKind::{Archer, Knight};
+    let round = || {
+        let (mut world, [ours, theirs]) = super::armies([&[(Archer, 24)], &[(Knight, 8)]], 2);
+        look(&mut world, false);
+        assert!(world.hold_clash(&ours, &theirs));
+        // Three ranks of eight archers. Each starts on the knight straight
+        // ahead. Remove alternate knights, leaving gaps in every rank.
+        for (i, &id) in ours.iter().enumerate() {
+            assert_eq!(world.unit(id).unwrap().attack_target, Some(theirs[i % 8]));
+        }
+        for &fallen in theirs.iter().step_by(2) {
+            let at = world.lookup[&fallen];
+            world.units[at].state.hp = 0;
+        }
+        let mut changed = Vec::new();
+        for tick in 1..=world.config.ticks(super::super::ROUND_TICKS) {
+            world.tick.0 = tick;
+            world.resolve_due_rounds(&mut changed);
+        }
+        for (i, &id) in ours.iter().enumerate() {
+            let target = world.unit(id).unwrap().attack_target.unwrap();
+            if i % 2 == 0 {
+                assert!(
+                    theirs
+                        .iter()
+                        .skip(1)
+                        .step_by(2)
+                        .any(|&knight| knight == target)
+                );
+            } else {
+                assert_eq!(target, theirs[i % 8]);
+            }
+        }
+        (world.canonical_hash(), changed)
+    };
+    let run = |width| {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(width)
+            .build()
+            .unwrap()
+            .install(round)
+    };
+    let expected = run(1);
+    for width in [2, 4, 12] {
+        assert_eq!(run(width), expected, "{width} workers");
+    }
+}

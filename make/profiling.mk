@@ -285,3 +285,12 @@ waste-bench: resource-bootstrap
 .PHONY: conquest-bench
 conquest-bench:
 	@$(DOCKER_RUN) cargo bench --locked --jobs 2 -p aoe-simulation --bench conquest
+
+# Build each revision first. The comparison itself runs just the two binaries.
+.PHONY: thread-stage-build thread-stage
+thread-stage-build: resource-bootstrap
+	@$(DOCKER_RUN) cargo build --release --locked --jobs 1 -p aoe-server --example thread_stage
+
+THREAD_STAGE_TICKS ?= 160
+thread-stage: resource-bootstrap
+	@$(subst --init,--init --cap-add PERFMON,$(DOCKER_RUN)) timeout 890 target/release/examples/thread_stage $(call MOUNT_QUOTE,$(THREAD_STAGE_TICKS))

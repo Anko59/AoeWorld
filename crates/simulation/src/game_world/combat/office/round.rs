@@ -52,22 +52,34 @@ impl GameWorld {
         // Whom each strikes is read on the workers: in a battle of thousands
         // many look for their next enemy in the same round.
         let world = &*self;
-        let own = crate::game_world::parallel::par_map_each(&kept, |&(id, _)| {
-            world.own_held_target(id, battle)
-        });
-        let mut field = own.contains(&Own::Lost).then(|| world.battle_field(battle));
-        let turns: Vec<_> = own.into_iter().zip(&kept).collect();
-        let mut picks =
-            crate::game_world::parallel::par_map_each(&turns, |&(own, &(id, _))| {
-                match (own, &field) {
-                    (Own::Target(target), _) => Some((target, None)),
-                    (Own::Lost, Some(field)) => {
-                        let (target, goal) = world.next_held_target(id, field)?;
-                        Some((target, Some(goal)))
-                    }
-                    _ => None,
+        let own =
+            crate::game_world::parallel::scan(&kept, |&(id, _)| world.own_held_target(id, battle));
+        // A current target is already an answer. Only fighters that lost
+        // theirs need to search the field. Keep their original places for
+        // the ordered application below.
+        let mut lost = Vec::new();
+        let mut picks: Vec<_> = own
+            .into_iter()
+            .enumerate()
+            .map(|(index, own)| match own {
+                Own::Target(target) => Some((target, None)),
+                Own::Lost => {
+                    lost.push(index);
+                    None
                 }
+                Own::None => None,
+            })
+            .collect();
+        let mut field = (!lost.is_empty()).then(|| world.battle_field(battle));
+        if let Some(field) = &field {
+            let found = crate::game_world::parallel::par_map_each(&lost, |&index| {
+                let (target, goal) = world.next_held_target(kept[index].0, field)?;
+                Some((target, Some(goal)))
             });
+            for (index, target) in lost.into_iter().zip(found) {
+                picks[index] = target;
+            }
+        }
         // A ram can leave after the last building falls. Soldiers may have
         // picked it on the workers, or still have it as their own target.
         // Settle departures before banking any blows, in either ID order.

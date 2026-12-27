@@ -164,6 +164,54 @@ async fn the_person_receives_frames_and_gives_orders_on_the_tick_and_twice_is_th
 }
 
 #[tokio::test]
+async fn frame_checks_include_content_and_ignore_new_session_credentials() {
+    let (directory, hash) = stored_package();
+    let start = HeadlessPlan {
+        human: true,
+        ..plan(&directory, &hash, 7)
+    };
+    let play = async || {
+        let game = HeadlessMatch::start(&start).await.unwrap();
+        let (welcome, empty) = game.take_checked_delivery().await.unwrap();
+        assert_eq!(welcome.messages, 1);
+        assert_eq!(
+            game.take_checked_delivery().await.unwrap(),
+            (Delivered::default(), empty)
+        );
+        game.tick().await.unwrap();
+        let (sent, digest) = game.take_checked_delivery().await.unwrap();
+        assert!(sent.bytes > 0);
+        assert_ne!(digest, empty);
+        assert_eq!(game.take_delivered().await, Delivered::default());
+        (sent, digest)
+    };
+    assert_eq!(play().await, play().await);
+}
+
+#[tokio::test]
+async fn the_census_writer_drains_exactly_the_scripted_frames_each_tick() {
+    let (directory, hash) = stored_package();
+    let start = HeadlessPlan {
+        human: true,
+        ..plan(&directory, &hash, 7)
+    };
+    let direct = HeadlessMatch::start(&start).await.unwrap();
+    let writing = HeadlessMatch::start(&start).await.unwrap();
+    assert!(
+        writing.tick_with_writer().await.is_err(),
+        "welcome is still queued"
+    );
+    direct.take_delivered().await;
+    writing.take_delivered().await;
+    for _ in 0..4 {
+        direct.tick().await.unwrap();
+        let frames = direct.take_checked_delivery().await.unwrap();
+        assert_eq!(frames, writing.tick_with_writer().await.unwrap());
+        assert_eq!(writing.take_delivered().await, Delivered::default());
+    }
+}
+
+#[tokio::test]
 async fn without_a_person_nothing_is_delivered_and_the_viewer_work_drains() {
     let (directory, hash) = stored_package();
     let game = HeadlessMatch::start(&plan(&directory, &hash, 7))

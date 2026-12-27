@@ -45,18 +45,16 @@ impl GameWorld {
             crate::game_world::Pass::ChasedRebuild,
             self.combat.attackers.len(),
         );
+        // Mark while reading. Splitting this pass only copied one id per
+        // attacker into temporary lists for this same caller to mark.
         self.combat.chased.clear();
-        for target in self
-            .combat
-            .attackers
-            .par_filter_map(|_, order| Some(order.target))
-        {
-            self.combat.chased.insert(target);
+        for order in self.combat.attackers.values() {
+            self.combat.chased.insert(order.target);
         }
         // Most movers simply step: workers name them, and only the others are
         // looked at in order.
         let world = &*self;
-        let steps = crate::game_world::parallel::par_map_each(movers, |&id| world.surely_steps(id));
+        let steps = crate::game_world::parallel::scan(movers, |&id| world.surely_steps(id));
         let mut steps = steps.into_iter();
         movers.retain(|&id| {
             if steps.next() == Some(true) {
@@ -367,7 +365,7 @@ impl GameWorld {
             .filter(|(_, group)| !group.settled)
             .collect::<Vec<_>>();
         let verdicts =
-            crate::game_world::parallel::par_map_each(&candidates, |&(&leader, group)| {
+            crate::game_world::parallel::check_groups(&candidates, |&(&leader, group)| {
                 self.group_turn(leader, group)
             });
         let (mut resting, mut steering, mut on_turn) = (Vec::new(), Vec::new(), Vec::new());
@@ -407,7 +405,7 @@ impl GameWorld {
             return;
         }
         let on_turn = &self.formations.on_turn;
-        let sits = crate::game_world::parallel::par_map_each(movers, |id| {
+        let sits = crate::game_world::parallel::scan(movers, |id| {
             self.lookup.get(id).is_some_and(|&index| {
                 self.units[index]
                     .formation

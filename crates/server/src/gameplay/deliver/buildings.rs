@@ -62,33 +62,46 @@ pub(super) fn diff(
     let in_view = |state: &GameplayBuildingState| {
         !sight.all || far || building_in_camera(state, session.viewer, subscription.region)
     };
-    let same = |state: &GameplayBuildingState| {
-        held.get(&state.id).is_some_and(|old| {
-            old == state || (far && state.player != session.viewer && only_work_moved(old, state))
-        })
+    let same = |old: &GameplayBuildingState, state: &GameplayBuildingState| {
+        old == state || (far && state.player != session.viewer && only_work_moved(old, state))
     };
     match buildings {
         Buildings::Full(known, private) => {
+            // Plans have first claim on the batch. The remaining public
+            // and delivered lists are in id order. Walk them together so a
+            // rebuild under the session lock does not search both trees
+            // once per building, every tick of a large transfer.
             changed = private
                 .values()
-                .chain(known.values())
-                .filter(|state| in_view(state) && !same(state))
+                .filter(|b| in_view(b) && held.get(&b.id).is_none_or(|old| !same(old, b)))
                 .take(limit + 1)
                 .cloned()
                 .collect();
-            let known_state = |id| private.get(id).or_else(|| known.get(id));
-            removals = held
-                .keys()
-                .filter(|id| known_state(*id).is_none_or(|state| !in_view(state)))
-                .take(limit + 1)
-                .copied()
-                .collect();
+            let mut public = known.values().filter(|b| in_view(b)).peekable();
+            for old in held.values() {
+                while let Some(new) = public.next_if(|b| b.id < old.id) {
+                    if changed.len() <= limit {
+                        changed.push(new.clone());
+                    }
+                }
+                if let Some(now) = public.next_if(|b| b.id == old.id) {
+                    if changed.len() <= limit && !same(old, now) {
+                        changed.push(now.clone());
+                    }
+                } else if private.get(&old.id).is_none_or(|b| !in_view(b)) {
+                    removals.push(old.id);
+                    if removals.len() > limit {
+                        break;
+                    }
+                }
+            }
+            changed.extend(public.take(limit + 1 - changed.len()).cloned());
         }
         Buildings::Changes(changes) => {
             for (id, known) in changes {
                 match known {
                     Some(state) if in_view(state) => {
-                        if !same(state) {
+                        if held.get(&state.id).is_none_or(|old| !same(old, state)) {
                             changed.push(state.clone());
                         }
                     }
@@ -105,8 +118,7 @@ pub(super) fn diff(
     removals.truncate(limit);
     changed.truncate(limit - removals.len());
     if matches!(buildings, Buildings::Full(_, private) if !private.is_empty()) {
-        // Admit owned plans first when the batch is full, then put the
-        // selected changes in the ID order required by the wire format.
+        // Put the selected plans back in id order for the wire.
         changed.sort_unstable_by_key(|state| state.id);
     }
     BuildingDiff {
@@ -115,3 +127,7 @@ pub(super) fn diff(
         more,
     }
 }
+
+#[path = "buildings/tests.rs"]
+#[cfg(test)]
+mod tests;

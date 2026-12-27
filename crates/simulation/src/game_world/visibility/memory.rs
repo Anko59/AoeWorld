@@ -12,10 +12,6 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-/// Changed buildings from which on players remember them side by side; fewer
-/// cost less than handing them to the workers.
-const SIDE_BY_SIDE: usize = 64;
-
 impl GameWorld {
     /// Authoritative last observations, including buildings destroyed unseen.
     pub fn known_buildings(&self, player: PlayerId) -> Vec<GameBuilding> {
@@ -238,11 +234,9 @@ impl GameWorld {
             .iter_mut()
             .filter_map(|(player, vision)| Some((vision, watched.remove(player)?)))
             .collect();
-        if visited < SIDE_BY_SIDE {
-            memories.iter_mut().for_each(remember);
-        } else {
-            parallel::par_each_mut(&mut memories, remember);
-        }
+        let updates = memories.iter().map(|(_, ids)| ids.len()).sum();
+        let grain = super::batch::viewer_grain(memories.len(), updates);
+        parallel::par_each_mut_with_grain(&mut memories, grain, remember);
         visited
     }
 

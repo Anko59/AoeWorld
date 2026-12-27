@@ -49,6 +49,7 @@ impl GameWorld {
         &self,
         requests: &[Option<FormationMoveRequest<'_>>],
     ) -> Vec<Option<PreparedFormationMove>> {
+        // Keep empty slots in order, but don't send each one to a helper.
         crate::game_world::parallel::par_map_each(requests, |request| {
             self.prepare_formation_move((*request)?)
         })

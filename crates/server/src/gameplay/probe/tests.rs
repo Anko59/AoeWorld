@@ -168,3 +168,26 @@ fn mappings_count_only_resident_pages_without_exposing_paths() {
     assert!(process::mappings(&b"Rss: 4 kB\n"[..]).is_none());
     assert!(process::mappings(smaps.replace("8 kB", "8 B").as_bytes()).is_none());
 }
+
+#[tokio::test]
+async fn the_census_separates_waiting_from_work_and_stops_recording() {
+    let service = GameplayService::new(Seed(31));
+    aoe_simulation::parallel_dispatch::start();
+    let result = handoff::blocking("test_job", 7, || 23).await.unwrap();
+    let lock = tokio::sync::Mutex::new(0);
+    *handoff::acquire("test_lock", lock.lock()).await = result;
+    let _ = aoe_simulation::parallel_dispatch::finish();
+    assert_eq!(*handoff::acquire("test_lock", lock.lock()).await, 23);
+    handoff::count("test_job", 1);
+    let counts = serde_json::to_value(service.take_worker_handoffs()).unwrap();
+    assert_eq!(counts["test_lock"]["calls"], 1);
+    assert_eq!(counts["test_lock"]["work_ns"], 0);
+    assert_eq!(counts["test_lock"]["resume_ns"], 0);
+    let row = &counts["test_job"];
+    assert_eq!(result, 23);
+    assert_eq!(row["calls"], 1);
+    assert_eq!(row["items"], 7);
+    for timing in ["queue_ns", "work_ns", "resume_ns"] {
+        assert!(row[timing].is_u64());
+    }
+}

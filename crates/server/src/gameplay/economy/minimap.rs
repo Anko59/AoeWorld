@@ -3,7 +3,7 @@ use crate::gameplay::sight::Sight;
 use aoe_core::PlayerId;
 use aoe_protocol::{GameplayServerMessage, UnitKind};
 use aoe_simulation::GameWorld;
-use rayon::prelude::*;
+use aoe_simulation::workers::sort_unstable_by_key;
 
 /// Holdings use even ticks for seats seen every other tick.
 pub(crate) fn holdings_due(tick: aoe_core::Tick, viewer: PlayerId) -> bool {
@@ -55,7 +55,7 @@ fn forces(men: &[(u16, PlayerId, UnitKind, u32)]) -> Vec<(u16, PlayerId, UnitKin
         for row in &mut rows {
             row.0 = center(row.0, side);
         }
-        rows.par_sort_unstable_by_key(|r| (force(r), r.2 as u16));
+        sort_unstable_by_key(&mut rows, |r| (force(r), r.2 as u16));
         rows.dedup_by(|next, kept| {
             let same = (next.0, next.1, next.2) == (kept.0, kept.1, kept.2);
             if same {
@@ -106,7 +106,7 @@ fn layers(
 /// One row for each cell and owner, in their order. Sorting the whole list
 /// once costs a small part of a tree with one look-up for each building.
 fn merged(mut layer: Layer) -> Layer {
-    layer.par_sort_unstable_by_key(|r| (r.0, r.1));
+    sort_unstable_by_key(&mut layer, |r| (r.0, r.1));
     layer.dedup_by(|next, kept| {
         let same = (next.0, next.1) == (kept.0, kept.1);
         if same {

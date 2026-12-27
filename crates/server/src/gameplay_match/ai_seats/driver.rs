@@ -3,6 +3,7 @@
 //! When a worker is free, the seat folds in its queued messages, thinks, and
 //! submits through the socket dispatch. The game takes the ready orders at
 //! ordinary intake, and warm-ups delay their orders the same way as for sockets.
+mod pool;
 mod probe;
 mod program;
 mod winner;
@@ -13,9 +14,10 @@ use aoe_core::{PlayerId, TileCoord};
 use aoe_protocol::{GameplayClientMessage, GameplayServerMessage};
 use aoe_sdk::rules::Civilisation;
 use aoe_sdk::{Event, Mirror, Observation, Order, TerrainObservation, ViewPolicy};
+use pool::pool;
 pub(in crate::gameplay_match) use probe::Probe;
 pub use program::{SeatProgram, SeatReport};
-use std::sync::{Arc, OnceLock, Weak};
+use std::sync::{Arc, Weak};
 use std::time::Duration;
 use tokio::{
     sync::{RwLock, mpsc, oneshot},
@@ -328,21 +330,6 @@ impl Drop for Seat {
 pub(super) struct Round {
     pub(super) messages: Messages,
     pub(super) wanted: Vec<terrain_cache::Key>,
-}
-
-/// A single pool for live brains and mirror work, separate from the simulation
-/// and fan-out. Leave most cores to the game and cap thread count on big hosts.
-fn pool() -> Result<&'static rayon::ThreadPool, &'static rayon::ThreadPoolBuildError> {
-    static POOL: OnceLock<Result<rayon::ThreadPool, rayon::ThreadPoolBuildError>> = OnceLock::new();
-    POOL.get_or_init(|| {
-        let cores = std::thread::available_parallelism().map_or(1, usize::from);
-        rayon::ThreadPoolBuilder::new()
-            .num_threads((cores / 4).clamp(1, 8))
-            .thread_name(|index| format!("aoe-ai-{index}"))
-            .panic_handler(|_| tracing::error!("live Rust AI worker panicked"))
-            .build()
-    })
-    .as_ref()
 }
 
 #[derive(Clone)]

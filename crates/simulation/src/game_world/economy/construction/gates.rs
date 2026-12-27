@@ -83,7 +83,7 @@ impl GameWorld {
             .collect();
         // Who stands at a gate is read on the workers: opening one moves nobody.
         let world = &*self;
-        let wanted = crate::game_world::parallel::par_map_each(&gates, |gate| {
+        let wanted = crate::game_world::parallel::scan(&gates, |gate| {
             let &(_, owner, rect, locked) = gate;
             let query = TileRect::new(
                 TileCoord::new((rect.min.x - 2).max(0), (rect.min.y - 2).max(0)),

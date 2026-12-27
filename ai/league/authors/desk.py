@@ -39,7 +39,7 @@ def tell(game, row, me, mutator):
         f"the best other {max(f for i, f in enumerate(row['fitness']) if i != seat):.2f}, after {row['game_minutes']} minutes "
         f"({'somebody won' if row['ended'] == 'won' else 'time limit'}) on {row['arena']} "
         f"against {', '.join(n for n in row['seats'] if n != me)}.",
-        f"You were realm {games.realm(row, seat)} of game {row['id']}: ask it with `tool query` and `tool state`.",
+        f"You were realm {games.realm(row, seat)} of game {row['id']}: available through `tool query` and `tool state`.",
         f"Computing: {row['cpu_us'][seat]} microseconds per decision.",
     ]
     if mutator.job.get("plays"):
@@ -48,3 +48,26 @@ def tell(game, row, me, mutator):
         lines.append(f"YOUR PROGRAM FAILED and lost at once: {failed[0]}")
     lines += ["", games.story(row["id"], seat), "", "What your program wrote with eprintln!:", said]
     return "\n".join(lines)
+
+
+def read(league, mutator, command, said, me):
+    from . import events, results, study
+
+    if command == "settings":
+        mutator.answer(study.settings(league))
+    elif command == "split":
+        mutator.answer(results.split(league, said))
+    elif command == "notes":
+        mutator.answer(league.notebook())
+    elif command == "note":
+        if said.strip():
+            league.write_down(me, said)
+        mutator.answer("Written down for everybody." if said.strip() else "Say what: tool note \"...\"")
+    elif command == "losses":
+        name = said
+        mutator.answer(losses(league, name) or "No lost game of that AI yet.")
+    elif command == "games":
+        mutator.answer(events.known([*league.games, *mutator.practice], said or None))
+    else:
+        return False
+    return True

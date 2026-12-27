@@ -18,8 +18,7 @@ impl GameWorld {
         self.route_metrics.escort_turns += escorts;
         if !self.vision.human_seats.is_empty() {
             let before = ids.len();
-            let looks =
-                crate::game_world::parallel::par_map_each(&ids, |&id| self.has_collective_look(id));
+            let looks = crate::game_world::parallel::scan(&ids, |&id| self.has_collective_look(id));
             let mut looks = looks.into_iter();
             ids.retain(|&id| {
                 if looks.next().unwrap_or(false) {
@@ -57,7 +56,7 @@ impl GameWorld {
             Rest,
             Watch((aoe_core::PlayerId, i32, i32)),
         }
-        let turns = crate::game_world::parallel::par_map_each(ids, |&id| {
+        let turns = crate::game_world::parallel::scan(ids, |&id| {
             let Some(&index) = self.lookup.get(&id) else {
                 return Turn::Gone;
             };
