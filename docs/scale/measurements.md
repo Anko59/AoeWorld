@@ -309,7 +309,7 @@ rework the server around per-player interest-managed deltas.
   so only about 41,400 of 101,111 units move. A real economy keeps more villagers
   walking. Scale the movement line accordingly (about 7 us per mover per tick).
 - One run per configuration; no variance across seeds. The recorded
-  `perf-scale.json` is a later rerun with other agents loading the machine (1-minute
+  `perf-scale.json` (in commit `19bec19fb`) is a later rerun with other agents loading the machine (1-minute
   load about 11): `advance` 413 p50 / 556 p95 / 790 max, movement 318, server tick
   with 100 sessions 663 against a 492 baseline. The tables above are the quieter
   earlier run; the verdict does not change. Ticks are measured with

@@ -38,15 +38,12 @@ pub use footprint::{
 mod hyde;
 pub use hyde::{
     GEOGRAPHIC_HISTORICAL_CORRECTION_SCHEMA_VERSION, GeographicHistoricalCorrection,
-    GeographicHistoricalCorrectionDocument, GeographicHistoricalEvidence,
-    HISTORICAL_CORRECTION_SCHEMA_VERSION, HISTORICAL_CORRECTION_TARGET_YEAR_CE,
-    HistoricalCorrection, HistoricalCorrectionDocument, HistoricalCorrectionEvidence,
-    HistoricalGridBinding, HistoricalQuantityPatch, HistoricalSourceCitation, HydeAreaAllocation,
-    HydeAreaState, HydeGeographicPoint, HydeSourceAreaCell, HydeTargetAreaCell,
-    HydeWholeCellQuantities, MAX_HISTORICAL_CORRECTION_JSON_BYTES,
-    MAX_HISTORICAL_CORRECTION_SAMPLES_PER_AXIS, MAX_HISTORICAL_GRID_SAMPLES_PER_AXIS,
-    PreparedHistoricalLandUse, allocate_hyde_area_window, prepare_hyde_600, prepare_hyde_area_600,
-    prepare_hyde_area_600_with_corrections, prepare_hyde_area_pyramid, prepare_hyde_lake_coverage,
+    GeographicHistoricalCorrectionDocument, GeographicHistoricalEvidence, HistoricalGridBinding,
+    HistoricalQuantityPatch, HistoricalSourceCitation, HydeAreaAllocation, HydeAreaState,
+    HydeGeographicPoint, HydeSourceAreaCell, HydeTargetAreaCell,
+    MAX_HISTORICAL_GRID_SAMPLES_PER_AXIS, PreparedHistoricalLandUse, allocate_hyde_area_window,
+    prepare_hyde_area_600, prepare_hyde_area_600_with_corrections, prepare_hyde_area_pyramid,
+    prepare_hyde_lake_coverage,
 };
 mod hydrology;
 pub use hydrology::{

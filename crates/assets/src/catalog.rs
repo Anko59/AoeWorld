@@ -7,7 +7,6 @@
 pub const VERSION: u8 = 29;
 
 pub mod buildings;
-pub mod candidates;
 pub mod civilisations;
 pub mod interface;
 pub mod packing;
@@ -61,10 +60,6 @@ pub const ENVIRONMENT_UNIT_IDS: [i32; 61] = [
     310, 311, 744, 745, 1041, 1042, 1043, 1044, 1045, 1046, 1047, 1858, 1849, 2734,
 ];
 pub const MAX_COMPOSITIONS: usize = GAMEPLAY_BUILDING_IDS.len() + ENVIRONMENT_UNIT_IDS.len();
-
-/// Paving and gravel are not mountain ground.
-pub const NATURAL_ROCK_FALLBACK: &str =
-    "native rock ground 15033; never substitute paved terrain 15018";
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum AssetRole {
