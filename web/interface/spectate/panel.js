@@ -99,7 +99,7 @@ function initStatistics(button, fly) {
         if (event.key === 'Escape') show(false);
       });
       root.addEventListener('admin-back', () => location.assign('/?play=1'));
-      root.addEventListener('admin-map', () => show(false));
+      root.addEventListener('admin-map', ({ detail: { x, y, chosen } }) => { show(false); if (chosen) fly(x, y); });
       root.addEventListener('admin-fly', event => { show(false); fly(event.detail.x, event.detail.y); });
       document.getElementById('playground').append(over);
       const { mount } = await import('/admin/panel.js');
@@ -231,6 +231,15 @@ export function initSpectator() {
     set(part('note'), 'textContent', notes);
   }
 
+  /** An address without a place begins at the person's capital, or the leader's: the world's middle may be open sea. */
+  let placed = film || query.has('camera') || /[#&]x=/.test(location.hash);
+  function begin() {
+    placed = true;
+    const players = ranked(state.players), realm = players.find(({ kind }) => kind === 'human') ?? players[0];
+    const [town] = realm?.town_centers ?? [];
+    if (town && !following) look(town.x, town.y);
+  }
+
   async function refresh() {
     try {
       const response = await fetch('/spectate', { headers: controller() });
@@ -242,6 +251,7 @@ export function initSpectator() {
       // place to lose, so the page connects again by itself (`connection_label` in the client).
       if (document.getElementById('connection')?.textContent.endsWith('reconnecting')) document.getElementById('reconnect')?.click();
       if (root.dataset.following === 'false' && !film) following = fight = null;
+      if (!placed) begin();
       moveCamera();
       draw();
     } catch (error) { /* the next poll tries again */ }

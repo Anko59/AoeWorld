@@ -10,6 +10,8 @@ const table = {
   players: [1, 2, 3].map((id) => ({
     id,
     name: `Realm ${id}`,
+    kind: id === 2 ? "human" : "ai",
+    town_centers: [{ x: 100 * id, y: 90 }],
     status: "active",
     score: [100 - id],
     age: "Castle",
@@ -48,6 +50,8 @@ test("a followed army or fight is shown through the eyes of a player who sees it
   });
   const panel = page.locator("#spectator");
   await expect(panel.locator("tbody tr")).toHaveCount(3);
+  // An address without a place begins at the person's capital.
+  await expect(panel).toHaveAttribute("data-x", "200");
   // Stone is the last stock column; a page that may not set the clock shows none.
   await expect(
     panel.locator("tbody tr").first().locator("td").nth(7),

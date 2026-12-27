@@ -8,14 +8,14 @@ import { arrange, askExtra, askGround, askHistory, askNow } from './load.js';
 const NOW_MS = 5_000;
 const HISTORY_MS = 60_000;
 
-/** `root` gets the panel; a click on a place sends `admin-fly`, the way to the map without fog `admin-map` (with a place to begin at), the way back `admin-back`. */
+/** `root` gets the panel; a click on a place sends `admin-fly`, the way to the map without fog `admin-map` (with a place to begin at, and whether it was `chosen` here), the way back `admin-back`. */
 export function mount(root) {
   let open = null;
 
   const send = (name, detail) => root.dispatchEvent(new CustomEvent(name, { detail, bubbles: true }));
   const go = (x, y) => (x === undefined ? send('admin-back') : send('admin-fly', { x, y }));
 
-  const map = (x, y) => send('admin-map', { x, y });
+  const map = (x, y, chosen) => send('admin-map', { x, y, chosen });
 
   async function show() {
     if (open) return;

@@ -133,6 +133,38 @@ test("a click on the map or a name shows the card of the realm", async ({
   await expect(page).toHaveURL(/spectate=1#x=280&y=500/);
 });
 
+test("the map without fog begins at my capital, or where I last looked", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await openPanel(page);
+  await page.getByRole("button", { name: "Map without fog" }).click();
+  await expect(page).toHaveURL(/spectate=1#x=100&y=500/);
+  await openPanel(page);
+  await page.getByLabel("The whole world, without fog").hover();
+  for (let turn = 0; turn < 4; turn += 1) await page.mouse.wheel(0, -100);
+  await page.getByRole("button", { name: "Map without fog" }).click();
+  await expect(page).toHaveURL(/spectate=1#x=51\d&y=51\d/);
+});
+
+test("a place at sea becomes the nearest town", async ({ page }) => {
+  await page.goto("/health");
+  const places = await page.evaluate(async () => {
+    // @ts-expect-error Served browser module.
+    const { ashore } = await import("/admin/views/map.js");
+    const match = {
+      side: 100,
+      realms: [{ tcs: [[60, 10]] }, { tcs: [[90, 90]] }],
+    };
+    const ground = { side: 2, ids: [0, 1, 0, 1] };
+    return [ashore(match, ground, 70, 40), ashore(match, ground, 20, 20)];
+  });
+  expect(places).toEqual([
+    [70, 40],
+    [60, 10],
+  ]);
+});
+
 test("the wheel comes closer and in the end opens the live map there", async ({
   page,
 }) => {

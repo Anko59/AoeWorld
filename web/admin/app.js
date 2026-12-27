@@ -4,7 +4,7 @@ import { readMatch } from './match.js';
 import { timeline } from './timeline.js';
 import { economyView } from './views/economy.js';
 import { machineView } from './views/machine.js';
-import { provinceNames } from './views/map.js';
+import { ashore, provinceNames } from './views/map.js';
 import { realmsView } from './views/realms.js';
 import { warView } from './views/war.js';
 import { worldView } from './views/world.js';
@@ -54,7 +54,13 @@ export function start(root, { ground, go, map, opened = () => {} }) {
     draw();
   }
 
-  root.replaceChildren(h('div', { class: 'topbar' }, h('h1', {}, 'The Overseer'), told, tabs, h('div', { class: 'ways' }, h('button', { type: 'button', class: 'back', onclick: () => map(...(match?.you.tcs[0] ?? [match.side / 2, match.side / 2])) }, 'Map without fog'), h('button', { type: 'button', class: 'back', onclick: () => go() }, 'Back to my game'))), main, bottom);
+  /** The live map begins at the place last looked at here, else at the asker's capital. */
+  const live = () => {
+    if (!match) return;
+    const { seen } = state, [x, y] = seen ?? match.you.tcs[0] ?? [match.side / 2, match.side / 2];
+    map(...(seen && !state.picked ? ashore(match, ground, x, y) : [x, y]), Boolean(seen));
+  };
+  root.replaceChildren(h('div', { class: 'topbar' }, h('h1', {}, 'The Overseer'), told, tabs, h('div', { class: 'ways' }, h('button', { type: 'button', class: 'back', onclick: live }, 'Map without fog'), h('button', { type: 'button', class: 'back', onclick: () => go() }, 'Back to my game'))), main, bottom);
   fit();
   addEventListener('resize', fit);
   const stop = () => { clearTimeout(timer); removeEventListener('resize', fit); };

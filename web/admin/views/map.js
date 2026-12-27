@@ -45,6 +45,13 @@ export function provinceAt(match, { ids, side }, x, y) {
   return match.provinces[ids[Math.floor((y / match.side) * side) * side + Math.floor((x / match.side) * side)]];
 }
 
+/** The place itself, or at sea the nearest town: the live map has little to show there. */
+export function ashore(match, { ids, side }, x, y) {
+  if (side < 2 || ids[Math.floor((y / match.side) * side) * side + Math.floor((x / match.side) * side)]) return [x, y];
+  const far = ([a, b]) => Math.hypot(a - x, b - y);
+  return match.realms.flatMap(realm => realm.tcs).sort((a, b) => far(a) - far(b))[0] ?? [x, y];
+}
+
 export const LENSES = [['land', 'Land'], ['armies', 'Armies'], ['fights', 'Fights'], ['size', 'Size'], ['story', 'Conquest and pacts']];
 
 export function worldMap(match, state, tools) {
@@ -182,12 +189,17 @@ export function worldMap(match, state, tools) {
     look.k = clamp(k, 1, CLOSEST);
     look.x = clamp(x, 0, 1 - 1 / look.k);
     look.y = clamp(y, 0, 1 - 1 / look.k);
+    // The place last looked at: "Map without fog" begins there.
+    state.seen = look.k > 1 ? [(look.x + 0.5 / look.k) * match.side, (look.y + 0.5 / look.k) * match.side] : null;
     paint();
   }
   canvas.addEventListener('wheel', event => {
     event.preventDefault();
     const { px, py, x, y } = where(event), k = look.k * (event.deltaY < 0 ? 1.25 : 0.8);
-    if (k > CLOSEST * 1.2) go(Math.round(x), Math.round(y));
+    if (k > CLOSEST * 1.2) {
+      const thing = thingAt(where(event));
+      go(...(thing?.kind === 'army' || thing?.kind === 'fight' ? [x, y] : ashore(match, tools.ground, x, y)).map(Math.round));
+    }
     else { const next = clamp(k, 1, CLOSEST); move(next, x / match.side - px / next, y / match.side - py / next); }
   }, { passive: false });
   let held = null, dragged = false;
@@ -207,7 +219,7 @@ export function worldMap(match, state, tools) {
   canvas.addEventListener('pointerleave', () => { tip.hidden = true; });
   canvas.addEventListener('click', event => {
     const picked = !dragged && thingAt(where(event));
-    if (picked) tools.set({ picked });
+    if (picked) tools.set({ picked, seen: [picked.x, picked.y] });
   });
   new ResizeObserver(paint).observe(box);
   return { box, paint };
