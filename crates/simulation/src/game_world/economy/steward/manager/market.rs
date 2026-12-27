@@ -79,8 +79,9 @@ impl GameWorld {
         let orders = work.orders;
         self.economy.stewards.ordering = Some(id);
         self.economy.stewards.visiting = Some((id, player));
+        let mut no_way = crate::game_world::NoWay::new();
         let hired = idle.into_iter().all(|worker| {
-            let Some(kind) = self.standing_offer(id, worker, work) else {
+            let Some(kind) = self.standing_offer(id, worker, work, &mut no_way) else {
                 return false;
             };
             self.claim_steward_worker(id, worker, kind);
@@ -116,6 +117,7 @@ impl GameWorld {
         id: EntityId,
         worker: EntityId,
         work: &mut StewardWork,
+        no_way: &mut crate::game_world::NoWay,
     ) -> Option<ResourceKind> {
         let home = &self.economy.steward_homes[&id];
         let player = home.player;
@@ -183,6 +185,10 @@ impl GameWorld {
         }
         nodes.sort_unstable_by_key(|n| (n.tile.x.abs_diff(at.x) + n.tile.y.abs_diff(at.y), n.id));
         for n in nodes {
+            if self.walking_resource_refused_noted(worker, n.tile, no_way) {
+                self.route_metrics.unsent_gathers += 1;
+                continue;
+            }
             if work.order(
                 Errand::Gather,
                 self.issue_gather(player, worker, n.id).is_ok(),
