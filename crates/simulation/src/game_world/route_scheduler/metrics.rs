@@ -346,6 +346,20 @@ pub const COLUMN_SPANS: [&str; 6] = [
     "columns_see",
 ];
 
+/// Spans of the spacing phase, timed in a headless game and never on a live
+/// server. `spacing_decide` holds the next two, summed over the workers.
+pub const SPACING_SPANS: [&str; 9] = [
+    "spacing_ships",
+    "spacing_orders",
+    "spacing_woken",
+    "spacing_rounds",
+    "spacing_decide",
+    "spacing_gatherers",
+    "spacing_idle",
+    "spacing_step",
+    "spacing_relics",
+];
+
 /// Spans inside the gathering phase, timed in a headless game and never on a
 /// live server. `gather_step` holds the next two; `gather_return` also runs
 /// when an order sends a villager to deliver.
@@ -365,7 +379,7 @@ impl GameWorld {
         self.part_span(name)
     }
 
-    /// A span of one part of a phase (`COMBAT_SPANS`, `GATHER_SPANS`).
+    /// A span of one part of a phase (`COMBAT_SPANS`, `GATHER_SPANS`, `SPACING_SPANS`).
     pub(crate) fn part_span(&self, name: &'static str) -> Option<Box<dyn aoe_map::NavigationSpan>> {
         self.planning_probe
             .as_ref()
