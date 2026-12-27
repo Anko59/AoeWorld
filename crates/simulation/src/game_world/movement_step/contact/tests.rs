@@ -63,3 +63,34 @@ fn sparse_contact_bounds_match_bodies_across_moves_and_removals() {
         check_pressure(&w, actor);
     }
 }
+
+#[test]
+fn a_stalled_melee_attack_can_pass_a_friend_but_never_cut_an_enemy_corner() {
+    use crate::game_world::movement_step::settling::PASS_AFTER_TICKS;
+    let mut w = GameWorld::new(WorldConfig::new(128, 128, Seed(1)).unwrap()).unwrap();
+    w.config.tick_hz = 20;
+    w.set_fog_disabled(true);
+    let at = |x, y| WorldPosition::new(4096 + x, 4096 + y);
+    let id = w
+        .spawn_kind(PlayerId(0), UnitKind::Militia, at(0, 0))
+        .unwrap();
+    let enemy = w
+        .spawn_kind(PlayerId(1), UnitKind::Militia, at(0, 430))
+        .unwrap();
+    w.spawn_kind(PlayerId(0), UnitKind::Militia, at(430, 0))
+        .unwrap();
+    let index = w.lookup[&id];
+    w.units[index].state.attack_target = Some(enemy);
+    let clear = |world: &GameWorld, to| world.collision_sweep(index, at(0, 0), to, false, false);
+    assert!(!clear(&w, at(44, 0)));
+    for _ in 0..PASS_AFTER_TICKS {
+        w.record_obstruction_towards(index, at(500, 300));
+        w.tick.0 += 1;
+    }
+    assert!(clear(&w, at(44, 0)));
+    assert!(!clear(&w, at(0, 44)));
+    assert!(
+        !clear(&w, at(240, 0)),
+        "even friends keep their hard radius"
+    );
+}
