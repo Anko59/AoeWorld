@@ -95,6 +95,9 @@ pub(crate) struct Status {
     /// The one of them that plays an opponent nobody chose a level for.
     #[serde(skip_serializing_if = "Option::is_none")]
     usual_level: Option<&'static str>,
+    /// The names of the AIs that share the seats of the mix.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    mix: Vec<&'static str>,
 }
 
 #[derive(Default)]
@@ -206,6 +209,7 @@ async fn status(state: &AppState) -> Status {
     if state.ai_runtime == crate::AiRuntime::Rust {
         status.levels = levels::choices(skirmish.ai_levels);
         status.usual_level = levels::usual_choice(skirmish.ai_levels);
+        status.mix = levels::mix_names(skirmish.ai_levels);
     }
     status.paused = gameplay.paused();
     status.ai_hosts = inner.fleet.as_mut().map_or(0, |fleet| fleet.hosts());
@@ -298,7 +302,7 @@ async fn start(
         request.levels.as_deref(),
         request.opponents,
         resume.is_some(),
-        state.ai_runtime,
+        (state.ai_runtime, 0),
     )
     .map_err(|error| (StatusCode::BAD_REQUEST, error))?;
     let hosted = state.skirmish.launch.is_some() || state.ai_runtime == crate::AiRuntime::Rust;
@@ -459,6 +463,7 @@ pub(super) fn routes() -> axum::Router<AppState> {
     axum::Router::new()
         .route("/skirmish", get(get_status).post(start))
         .route("/skirmish/stop", post(stop))
+        .route("/skirmish/players", get(levels::players))
         .merge(crate::civilisations::routes())
 }
 

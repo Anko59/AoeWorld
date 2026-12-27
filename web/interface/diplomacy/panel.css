@@ -132,7 +132,7 @@ html:is([data-lod=map],[data-lod=markers]) #scoreboard[open]::details-content {
 #scoreboard table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 #scoreboard :is(th, td) { padding: .3em .6em; text-align: right; white-space: nowrap; border-bottom: 1px solid #9e805252; }
 #scoreboard :is(th, td):nth-child(-n+2), #scoreboard .scoreboard-team td:first-child { text-align: left; }
-#scoreboard td small { display: block; opacity: .8; }
+#scoreboard :is(td, th) small { display: block; opacity: .8; }
 #scoreboard thead { position: sticky; top: 0; background: #21190f; }
 #scoreboard th button { background: transparent; border: 0; color: inherit; padding: 2px; font: inherit; cursor: pointer; }
 #scoreboard th[aria-sort] button::after {

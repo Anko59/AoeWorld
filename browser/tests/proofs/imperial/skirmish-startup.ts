@@ -134,7 +134,12 @@ export async function skirmishStartupProof(
       await expect(labels).toHaveCount(100);
       aiCityNames = await labels.evaluateAll((nodes) =>
         nodes
-          .map((node) => node.firstChild?.textContent?.trim() ?? "")
+          .map(
+            (node) =>
+              node
+                .querySelector(".diplomacy-name")
+                ?.firstChild?.textContent?.trim() ?? "",
+          )
           .filter((name) => name && !name.endsWith(" (you)")),
       );
       expect(aiCityNames).toHaveLength(99);

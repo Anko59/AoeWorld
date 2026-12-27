@@ -17,8 +17,8 @@ pub(super) struct StartRequest {
     /// civilisation from near its start, shared out over the roster.
     #[serde(default)]
     pub(super) civilisations: Option<Vec<Option<u16>>>,
-    /// The AI level of each opponent in setup order (`light`, `middle`, `heavy`).
-    /// A null or omitted level plays the lightest AI of the server.
+    /// The AI level of each opponent in setup order (`light`, `middle`, `heavy`,
+    /// or `mix`). A null or omitted level plays the usual AI of the server.
     #[serde(default)]
     pub(super) levels: Option<Vec<Option<String>>>,
 }
