@@ -40,6 +40,7 @@ pub(in crate::game_world::combat) const fn unit_armour(kind: UnitKind) -> Classe
         | UnitKind::Ranger
         | UnitKind::Captain
         | UnitKind::Merchant
+        | UnitKind::King
         | UnitKind::Pioneer
         | UnitKind::Chancellor
         | UnitKind::Marshal
@@ -182,6 +183,7 @@ pub(in crate::game_world::combat) const fn unit_attacks(kind: UnitKind) -> Class
         | UnitKind::Ranger
         | UnitKind::Captain
         | UnitKind::Merchant
+        | UnitKind::King
         | UnitKind::Pioneer
         | UnitKind::Chancellor
         | UnitKind::Marshal

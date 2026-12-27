@@ -9,7 +9,14 @@ const NEAREST_RADIUS: i32 = 12;
 impl GameWorld {
     pub(super) fn restore_unit(&mut self, record: &UnitRecord, report: &mut RestoreReport) {
         let state = record.unit;
-        let spawned = self.place_restored(&state, record.garrison_in);
+        let spawned = if state.kind == crate::UnitKind::King
+            && (record.garrison_in.is_some() || record.embarked_in.is_some())
+        {
+            // Neither a full shore nor a completely enclosed capital can lose its King.
+            self.spawn_placed(state.player, state.kind, state.position)
+        } else {
+            self.place_restored(&state, record.garrison_in)
+        };
         let Ok(id) = spawned else {
             report.units_lost += 1;
             return;

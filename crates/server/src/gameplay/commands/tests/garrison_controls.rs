@@ -43,6 +43,9 @@ fn garrison_orders_and_occupant_views_share_ownership_and_fog_rules() {
     let own = crate::gameplay::economy::wire_building_state(&native, Some(PlayerId(0)));
     let enemy = crate::gameplay::economy::wire_building_state(&native, Some(PlayerId(1)));
     assert_eq!(own.garrison[0].id, worker);
+    let king = world.king(PlayerId(0)).unwrap().0;
+    assert_eq!(own.garrison[1].id, king);
+    assert_eq!(own.garrison[1].kind, aoe_protocol::UnitKind::King);
     assert!(own.flags.occupied());
     assert!(
         enemy.flags.occupied(),
@@ -75,6 +78,23 @@ fn garrison_orders_and_occupant_views_share_ownership_and_fog_rules() {
         CommandResult::Accepted
     );
     assert!(world.unit(worker).is_some());
+    let capital = world.building(center).unwrap();
+    assert!(
+        crate::gameplay::economy::wire_building_state(&capital, Some(PlayerId(1)))
+            .flags
+            .occupied()
+    );
+    assert_eq!(
+        apply(
+            &mut world,
+            PlayerId(0),
+            PendingAction::Ungarrison {
+                building_id: center,
+                entity_id: Some(king)
+            }
+        ),
+        CommandResult::Accepted
+    );
     let empty = world.building(center).unwrap();
     assert!(
         !crate::gameplay::economy::wire_building_state(&empty, Some(PlayerId(1)))
@@ -98,11 +118,11 @@ fn garrison_controls_apply_to_the_ordering_players_building() {
     );
     for _ in 0..400 {
         world.advance();
-        if world.building(center).unwrap().garrison.len() == 3 {
+        if world.building(center).unwrap().garrison.len() == 4 {
             break;
         }
     }
-    assert_eq!(world.building(center).unwrap().garrison.len(), 3);
+    assert_eq!(world.building(center).unwrap().garrison.len(), 4);
     assert_eq!(
         apply(&mut world, PlayerId(1), PendingAction::BackToWork(center)),
         CommandResult::RejectedNotOwner
@@ -111,5 +131,10 @@ fn garrison_controls_apply_to_the_ordering_players_building() {
         apply(&mut world, PlayerId(0), PendingAction::BackToWork(center)),
         CommandResult::Accepted
     );
-    assert!(world.building(center).unwrap().garrison.is_empty());
+    let capital = world.building(center).unwrap();
+    assert_eq!(capital.garrison.len(), 1);
+    assert_eq!(
+        capital.garrison[0].unit.kind,
+        aoe_simulation::UnitKind::King
+    );
 }

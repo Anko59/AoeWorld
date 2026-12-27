@@ -300,11 +300,13 @@
   {"path": "fights.attack_searches", "label": "firing-position searches", "kind": "effect", "better": "neither"},
   {"path": "fights.first_blows", "label": "first blows after contact", "kind": "effect", "better": "neither"},
   {"path": "fights.first_blow_wait_ticks", "label": "ticks the first blows waited", "kind": "effect", "better": "neither"},
+  {"path": "fights.capture_percent", "label": "domains captured against seats razed (% taken intact)", "kind": "effect", "better": "neither"},
   {"path": "fights.kills", "label": "kills", "kind": "effect", "better": "neither", "key": true},
   {"path": "counters.building_volleys", "label": "volleys shot by towers, Castles and Town Centers", "kind": "effect", "better": "neither"},
   {"path": "fights.losses", "label": "units and buildings lost", "kind": "effect", "better": "neither"},
   {"path": "fights.combat_rewards", "label": "resources credited by combat rewards", "kind": "effect", "better": "neither"},
   {"path": "fights.counter_attacks", "label": "AI counter-attacks ordered after raids", "kind": "effect", "better": "neither"},
+  {"path": "counters.deals_accepted", "label": "deals carried out in full", "kind": "effect", "better": "neither"},
   {"path": "diplomacy_messages", "label": "private diplomatic messages sent", "kind": "effect", "better": "neither"},
   {"path": "diplomacy_flares", "label": "allied minimap flares sent", "kind": "effect", "better": "neither"},
   {"path": "match_chat_messages", "label": "match chat messages sent", "kind": "effect", "better": "neither"},
@@ -347,6 +349,8 @@
   {"path": "cost.viewer_ms.delivery", "label": "viewers: handing views to sockets (ms)", "kind": "timing", "better": "lower"}
  ],
  "hidden": [
+  {"path": "counters.domains_captured", "why": "the numerator of fights.capture_percent, also available in the window JSON"},
+  {"path": "counters.seats_razed", "why": "the remaining fallen seats in fights.capture_percent, also available in the window JSON"},
   {"path": "counters.ai_march_reversals_*", "why": "per-seat breakdown of the displayed march reversals, available in the window JSON"},
   {"path": "counters.ai_army_idle_minutes_*", "why": "per-seat breakdown of the displayed idle minutes, available in the window JSON"},
   {"path": "counters.ai_stuck_unit_minutes_*", "why": "per-seat breakdown of the displayed stuck minutes, available in the window JSON"},

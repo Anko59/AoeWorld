@@ -81,6 +81,8 @@ impl GameWorld {
         if !snapshot.diplomacy_history.valid(&players)
             || !snapshot.chat.valid(&players)
             || !snapshot.conquests.valid(&players)
+            || !snapshot.peace.valid(&players, snapshot.tick)
+            || !snapshot.conquests.valid_crowns(&snapshot)
             || !snapshot.flares.valid(
                 &players,
                 self.config.width_tiles,
@@ -127,7 +129,14 @@ impl GameWorld {
         snapshot.assemble_campaign(self);
         self.diplomacy.history = take(&mut snapshot.diplomacy_history);
         self.diplomacy.chat = take(&mut snapshot.chat);
-        self.diplomacy.conquests = take(&mut snapshot.conquests);
+        self.diplomacy.peace = take(&mut snapshot.peace);
+        self.diplomacy.rebuild_deadlines();
+        // The spawn guard must see an empty throne when placing a saved
+        // travelling King. Stewards already need their realm's AI flag.
+        self.diplomacy
+            .conquests
+            .ai_seats
+            .clone_from(&snapshot.conquests.ai_seats);
         if !self.restore_camps(take(&mut snapshot.camps)) {
             return Err(SnapshotError::Camps);
         }
@@ -166,6 +175,10 @@ impl GameWorld {
             self.expect_id(record.unit.id);
             self.restore_unit(record, &mut report);
         }
+        if !snapshot.conquests.restored_kings(self) {
+            return Err(SnapshotError::Diplomacy);
+        }
+        self.diplomacy.conquests = take(&mut snapshot.conquests);
         probe(RestorePhase::Units);
         self.restore_shelters(&snapshot.shelters);
         self.restore_idle_clocks(&snapshot.steward_idle_since);

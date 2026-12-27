@@ -6,7 +6,7 @@ as the browser, sees only what its fog of war allows and sends the same orders a
 person can. It cannot cheat: nothing in the SDK reads simulation state, and the
 server filters every message per slot. One Python host process can run many
 bots; the target is one human and 99 AIs on one server.
-
+See [trading land for peace](hierarchy/deals.md) for the Python and Rust orders.
 ```
  browser ──┐                                   ┌── aoe-server ───────────────┐
  (1 human) ├─ /game/ws  Hello | JoinSlot ─────►│ slot 0  slot 1 ... slot 99  │
@@ -22,7 +22,7 @@ subunits (1,024 per tile), active destination first. The Rust counterparts are
 destinations per unit. Stop and accepted replacement orders clear it.
 
 `Order::Garrison { unit, building }` walks a unit into an eligible owned shelter;
-`Order::Ungarrison { building, unit: None }` ejects all, or `Some(id)` ejects one.
+`Order::Ungarrison { building, unit: None }` leaves the [King](hierarchy/conquest.md) inside. Name his id to move him.
 `Building::garrison()` exposes owner-visible occupant records and
 `garrison_capacity()` gives the limit. Occupants leave map-unit queries while
 remaining in the player's population.

@@ -199,7 +199,7 @@ impl GameWorld {
         let after = u32::from(hp) * 4 + u32::from(*quarter);
         if let Some(victim) = victim
             && before > after
-            && (power.area_hundredths.is_none() || !self.allied_seats(player, victim))
+            && (power.area_hundredths.is_none() || !self.spared(player, victim))
         {
             self.diplomacy
                 .record_hostile_damage(player, victim, self.tick.0);
@@ -242,7 +242,7 @@ impl GameWorld {
         self.wake_formation_of(target);
         if let Some(&victim_index) = self.lookup.get(&target) {
             let victim = self.units[victim_index].state;
-            let allied = self.allied_seats(attacker_player, victim.player);
+            let allied = self.spared(attacker_player, victim.player);
             if victim.hp == 0
                 || (allied && power.area_hundredths.is_none())
                 || self.embarked(target)
@@ -363,11 +363,11 @@ impl GameWorld {
             }
         } else if let Some(building) = self.building(target).filter(|b| {
             !b.is_unstarted()
-                && (power.area_hundredths.is_some()
-                    || !self.allied_seats(attacker_player, b.player))
+                && !self.claimed_seat(target)
+                && (power.area_hundredths.is_some() || !self.spared(attacker_player, b.player))
         }) {
-            let allied = power.area_hundredths.is_some()
-                && self.allied_seats(attacker_player, building.player);
+            let allied =
+                power.area_hundredths.is_some() && self.spared(attacker_player, building.player);
             let raw = self.building_raw(attacker_player, target, &power);
             let first_damage = building.hp == building.max_hp;
             let hp = self.apply_combat_damage(
@@ -389,7 +389,7 @@ impl GameWorld {
             let occupants: Vec<_> = building.garrison.iter().map(|g| g.unit.id).collect();
             let (building_kind, footprint) = (building.kind, building.footprint);
             let complete = building.is_complete();
-            let completed_center = building_kind == crate::BuildingKind::TownCenter && complete;
+            let seat = complete && building_kind.is_domain_seat();
             let (player, killed) = (building.player, building.hp == 0);
             if first_damage && hp < building.max_hp {
                 self.note_works_damage(target);
@@ -402,13 +402,27 @@ impl GameWorld {
                     lost: None,
                 });
             }
+            let captured = seat && self.claim_seat(target, source);
             self.record_combat_hit(
                 (!allied).then_some(attacker_player),
                 player,
                 kind == super::DamageKind::Pierce,
-                killed,
+                killed && !captured,
             );
+            if captured {
+                if !power.held {
+                    self.finish_target_attack(attacker_id, target, changed);
+                }
+                return;
+            }
             if killed {
+                if complete
+                    && building_kind == crate::BuildingKind::Wonder
+                    && let Some((king, Some(home))) = self.king(player)
+                    && home == target
+                {
+                    self.kill_holder(target, king, source, changed);
+                }
                 if !allied && player != attacker_player {
                     self.credit_raze_reward(attacker_player, player, building_kind, complete);
                     self.credit_combat_record(
@@ -426,9 +440,11 @@ impl GameWorld {
                 }
                 self.note_razed(target, attacker_id);
                 self.destroy_building(target);
-                if completed_center {
-                    self.alert_town_lost(target, player, footprint.min, false);
-                    self.town_center_conquered(player, attacker_player);
+                if seat {
+                    self.diplomacy.seats_razed += 1;
+                    if building_kind == crate::BuildingKind::TownCenter {
+                        self.alert_town_lost(target, player, footprint.min, false);
+                    }
                 }
                 if !power.held {
                     self.finish_target_attack(attacker_id, target, changed);

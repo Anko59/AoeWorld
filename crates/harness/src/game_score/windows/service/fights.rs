@@ -3,6 +3,9 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 pub(in crate::game_score) struct Fights {
+    /// Completed seats taken intact as a percentage of captures plus
+    /// razes in this window. Absent if no seat fell.
+    pub capture_percent: Option<u64>,
     pub hits: u64,
     pub attacker_ticks: u64,
     pub attack_searches: u64,

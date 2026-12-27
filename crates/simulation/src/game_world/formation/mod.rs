@@ -106,16 +106,17 @@ pub(crate) struct Member {
 }
 
 impl Member {
-    /// A member aiming at `goal`, before its slot is laid out.
-    fn new(id: EntityId, origin: WorldPosition, goal: WorldPosition) -> Self {
+    /// A member standing at `stands` and aiming at `goal`, before its slot is
+    /// laid out. While the army waits for its road he stays where he is.
+    fn new(id: EntityId, stands: WorldPosition, goal: WorldPosition) -> Self {
         Self {
             id,
             offset: WorldPosition::new(0, 0),
             start_offset: WorldPosition::new(0, 0),
             goal,
-            target: origin,
-            center: origin,
-            ideal: origin,
+            target: stands,
+            center: stands,
+            ideal: stands,
             target_progress: 0,
             carry: 0,
             rank: 0,
@@ -154,15 +155,15 @@ pub(crate) struct Group {
     settled: bool,
     direct: bool,
     gap: i32,
-    narrow_gap: i32,
-    /// Derived from the hashed offsets/gap whenever ranks or membership change.
-    slots_tight: bool,
     packing_files: usize,
     /// The route's room as last sampled, with the key it was sampled under.
     /// Derived, never hashed or saved; see `steering/room.rs`.
     room_cache: Option<(RoomKey, i32)>,
     /// Long files retain their spacing across later clearance/rank changes.
     long_files: bool,
+    /// How far the column of a narrow place lies behind the middle of the
+    /// army, so that its head goes on and the others fall in after it.
+    column_back: i32,
     form_start: i64,
     form_distance: i64,
     half_width: i32,
@@ -285,7 +286,12 @@ impl GameWorld {
         Some(if group.anchor == group.destination {
             member.goal
         } else {
-            layout::oriented(group.anchor, member.offset, group.heading)
+            let block = layout::Rotation::new(group.heading);
+            steering::road::Frame::new(group, block).place(
+                &group.path,
+                member.offset,
+                member.cursor,
+            )
         })
     }
 

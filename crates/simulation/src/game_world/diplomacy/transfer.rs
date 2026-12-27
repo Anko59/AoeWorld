@@ -2,22 +2,20 @@ use super::*;
 use crate::{GameUnit, UnitKind, UnitTask};
 
 impl GameWorld {
-    pub(super) fn transfer_conquered_assets(
+    /// Passes living units on the map from `from` to `to`, with the soldiers
+    /// who march with them, and returns how many people that is.
+    pub(super) fn transfer_units(
         &mut self,
         from: PlayerId,
         to: PlayerId,
+        units: &[EntityId],
         changed: &mut Vec<EntityId>,
-    ) {
-        let units: Vec<_> = self
-            .units
-            .matching(from, |unit| unit.hp > 0)
-            .into_iter()
-            .map(|at| self.units[at].state.id)
-            .collect();
+    ) -> u32 {
+        let mut people = 0;
         // Every soldier of the realm leaves its group. One at a time, each
         // departure would rewrite all the members still in it.
-        self.leave_groups(&units);
-        for id in units {
+        self.leave_groups(units);
+        for &id in units {
             let index = self.lookup[&id];
             let mut unit = self.units[index].state;
             let transport = self.economy.embarked.get(&id).copied();
@@ -41,6 +39,7 @@ impl GameWorld {
             }
             let file = self.ranks.take(id);
             let extra = file.len() as u32;
+            people += 1 + extra;
             for soldier in &file {
                 self.forget_general(soldier.id);
             }
@@ -65,6 +64,23 @@ impl GameWorld {
             }
             changed.push(id);
         }
+        people
+    }
+
+    pub(super) fn transfer_conquered_assets(
+        &mut self,
+        from: PlayerId,
+        to: PlayerId,
+        changed: &mut Vec<EntityId>,
+    ) {
+        let mut units: Vec<_> = self
+            .units
+            .matching(from, |unit| unit.hp > 0)
+            .into_iter()
+            .map(|at| self.units[at].state.id)
+            .collect();
+        let retained = self.inherit_field_army(from, to, &mut units, changed);
+        self.transfer_units(from, to, &units, changed);
 
         self.transfer_conquered_buildings(from, to);
         let mut sheltered = Vec::new();
@@ -88,6 +104,10 @@ impl GameWorld {
             self.change_unit_census(to, None, Some(kind), 1);
         }
         self.transfer_conquered_herds(from, to);
+        if retained {
+            let _sight = self.part_span("inherit_sight");
+            self.finish_army_sight(from, to);
+        }
         let Some(loser) = self.economy.players.get_mut(&from) else {
             return;
         };

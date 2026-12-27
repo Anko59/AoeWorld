@@ -145,7 +145,9 @@ fn an_idle_sheep_refreshes_vision_after_changing_owner() {
     w.advance_wildlife(&mut vec![]);
     w.transfer_conquered_herds(PlayerId(0), PlayerId(1));
     let eye = || observer(w.animal(sheep).unwrap());
-    assert!(w.observer_stale(sheep, eye));
+    // Ownership and sight pass together, even before the next wildlife tick.
+    assert_eq!(w.animal(sheep).unwrap().owner, Some(PlayerId(1)));
+    assert!(!w.observer_stale(sheep, eye));
     w.advance_wildlife(&mut vec![]);
     assert_eq!(w.animal(sheep).unwrap().owner, Some(PlayerId(1)));
     assert!(!w.observer_stale(sheep, || observer(w.animal(sheep).unwrap())));

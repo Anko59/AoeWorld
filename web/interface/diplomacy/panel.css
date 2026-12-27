@@ -160,3 +160,15 @@ html:is([data-lod=map],[data-lod=markers]) #scoreboard[open]::details-content {
 [data-stance="2"] { color: #5cdab4; }
 .stance-legend span + span { margin-left: .5em; }
 #minimap-allied-markets { fill: #b3ffdf; stroke: #163c2d; stroke-width: .75; pointer-events: none; }
+#diplomacy-deals { margin: 12px 0; padding-bottom: 12px; border-bottom: 1px solid #c39d594a; }
+#diplomacy-deals h3 { margin: 0 0 6px; color: #ffedb8; font: 700 20px var(--font-heading); }
+#deal-offers { margin: 0; padding: 0; list-style: none; }
+#deal-offers li { padding: 4px 0; }
+#deal-offers button { margin-left: 6px; }
+.deal-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; flex: 1 0 100%; }
+.deal-sides fieldset { border: 1px solid #896e45; min-width: 0; margin: 0; padding: 6px 10px; }
+.deal-sides legend { color: #e5c888; }
+#deal-form .deal-sides label { justify-content: space-between; }
+#deal-form input[type=number] { width: 100px; }
+.deal-lands { max-height: 16vh; overflow: auto; }
+#deal-form .deal-lands label { justify-content: flex-start; }

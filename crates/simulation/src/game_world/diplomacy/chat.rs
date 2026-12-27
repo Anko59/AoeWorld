@@ -55,9 +55,7 @@ impl GameWorld {
             }
             MatchChatAudience::Allies => self
                 .diplomatic_overrides(from)
-                .filter(|&(seat, stance)| {
-                    stance == DiplomaticStance::Ally && self.surrendered_to(seat).is_none()
-                })
+                .filter(|&(seat, stance)| stance == DiplomaticStance::Ally && !self.defeated(seat))
                 .map(|(seat, _)| seat)
                 .collect(),
             MatchChatAudience::Everyone => self

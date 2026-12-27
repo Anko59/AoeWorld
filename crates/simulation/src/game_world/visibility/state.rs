@@ -1,5 +1,7 @@
 //! Per-player sight storage: exploration bitsets, dense visible counters and
 //! the strategic overview. No allocation or iteration depends on map area.
+mod transfer;
+
 use super::TileVisibility;
 use crate::game_world::IdList;
 use aoe_core::{ChunkCoord, EntityId, PlayerId, TileCoord, TileRect};

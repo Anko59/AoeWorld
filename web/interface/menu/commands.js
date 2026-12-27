@@ -92,7 +92,7 @@ export function describeCommands(card, state, shelter, rules, { page, stance, fo
   }
   if (card.ships) general.push(construction('FishTrap', buildingCode('FishTrap'), state, rules,
     second ? (card.villagers && patrol ? '1W' : '1Q') : 'Q'));
-  if (shelter.enter) general.push(command('garrison', 'Garrison · choose a friendly shelter', ['garrison', 'towncenter'], [15, 0], 'T'));
+  if (shelter.enter) general.push(command('garrison', card.kind === 'King' ? 'Seat King · choose a Town Center, Castle or Palace' : 'Garrison · choose a friendly shelter', ['garrison', 'towncenter'], [15, 0], 'T'));
   if (state.scouts) general.push(command('auto-scout',
     scoutTitle(state), ['auto-scout', 'scout'],
     [0, techCodes + 4], card.villagers ? '1E' : 'E', {
@@ -124,14 +124,17 @@ function pageLink(order, page, cell) {
 
 function buildingCommands(card, state, shelter, rules) {
   const site = buildingKind(state.kind);
-  const general = card.commands.includes('delete-units') ? [deleteCommand(site === 'TownCenter' ? 'C' : 'B')] : [];
+  const general = shelter.king == null && card.commands.includes('delete-units') ? [deleteCommand(site === 'TownCenter' ? 'C' : 'B')] : [];
   const end = techCodes;
   if (state.progress < 1000) return [...general,
     command('cancel-construction', 'Cancel construction', ['cancel', 'delete'], [0, end], 'V')];
 
+  if (shelter.king != null) {
+    general.push(entity('move-king', 'Move King · leave the capital', 'King', [15, 4, 1, shelter.king], site === 'TownCenter' ? 'C' : 'B'));
+  }
   // Council seats never leave the Palace.
   if (shelter.capacity && site !== 'Wonder') general.push(
-    command('ungarrison', 'Ungarrison all', ['ungarrison', 'move'], [15, 1], 'G', { disabled: !shelter.count }),
+    command('ungarrison', shelter.king == null ? 'Ungarrison all' : 'Ungarrison all except the King', ['ungarrison', 'move'], [15, 1], 'G', { disabled: !shelter.count || (shelter.king != null && shelter.count === 1) }),
     command('back-to-work', 'Back to Work', ['back-to-work', 'villager'], [15, 2], site === 'Castle' ? 'D' : 'F', { disabled: !shelter.backToWork }),
   );
   if (shelter.bell) general.push(command('town-bell', 'Town Bell', ['town-bell', 'towncenter'], [15, 3], 'B'));

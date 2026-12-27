@@ -34,3 +34,7 @@ harness = false
 [[bench]]
 name = "waste"
 harness = false
+
+[[bench]]
+name = "conquest"
+harness = false

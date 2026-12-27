@@ -20,7 +20,7 @@ impl History {
                         && players.contains(&entry.from)
                         && players.contains(&entry.to)
                         && (viewer == entry.from || viewer == entry.to)
-                        && entry.message.valid_entry()
+                        && entry.valid_message()
                 })
         })
     }

@@ -21,6 +21,10 @@ pub use bridge::{BridgeSpan, raster_bridge_line, snap_bridge_start};
 mod clamp;
 mod combat;
 mod diplomacy;
+pub use diplomacy::{
+    DEAL_SECONDS, DealAction, DealClauses, DealOutcome, DealSeat, DealTerms, MAX_LISTED_SEATS,
+    MAX_TRUCE_SECONDS, OpenDeal,
+};
 mod match_chat;
 pub use match_chat::{
     MAX_MATCH_CHAT, MAX_MATCH_CHAT_TEXT_BYTES, MatchChatAudience, MatchChatBody, MatchChatEntry,
@@ -28,8 +32,8 @@ pub use match_chat::{
 };
 mod economy_kinds;
 pub use diplomacy::{
-    DiplomacyEntry, DiplomacyLog, DiplomacyMessage, DiplomacyNotice, MAX_DIPLOMACY_LOG,
-    ResourceKind,
+    ConquestEvent, ConquestKind, CrownState, DiplomacyEntry, DiplomacyLog, DiplomacyMessage,
+    DiplomacyNotice, MAX_DIPLOMACY_LOG, ResourceKind,
 };
 pub use economy_kinds::UnitClass;
 mod coordinates;

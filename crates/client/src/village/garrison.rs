@@ -6,9 +6,11 @@ use aoe_protocol::{
 };
 use wasm_bindgen::prelude::wasm_bindgen;
 
-#[wasm_bindgen(inline_js = "export function garrison_update(v) { window.aoeGarrison?.update(v); }")]
+#[wasm_bindgen(
+    inline_js = "export function garrison_update(v, seconds) { window.aoeGarrison?.update(v, seconds); }"
+)]
 extern "C" {
-    fn garrison_update(v: &[f64]);
+    fn garrison_update(v: &[f64], seconds: i32);
 }
 
 fn capacity(kind: BuildingKind) -> u8 {
@@ -36,6 +38,8 @@ pub(super) fn target(client: &Client, point: ScreenPoint) -> Option<&GameplayBui
         && b.construction == ConstructionState::Complete
         && (b.hp == b.max_hp
             || client.village.garrison_cursor
+            || super::selection::owned_units(client)
+                .any(|unit| unit.kind == aoe_protocol::UnitKind::King)
             || b.kind == BuildingKind::Monastery)
         && super::selection::owned_units(client).any(|unit| admits(client, b.kind, unit)))
     .then_some(b)
@@ -128,7 +132,14 @@ pub(super) fn present(client: &Client) {
             ]);
         }
     }
-    garrison_update(&values);
+    let remaining = match client.village.diplomacy.crown {
+        Some(aoe_core::CrownState::Away { exile_at, .. }) => exile_at
+            .saturating_sub(client.village.tick)
+            .div_ceil(u64::from(client.config.tick_hz.max(1)))
+            as i32,
+        _ => -1,
+    };
+    garrison_update(&values, remaining);
 }
 
 pub(super) fn menu_action(client: &mut Client, code: u32, target: aoe_core::EntityId) {

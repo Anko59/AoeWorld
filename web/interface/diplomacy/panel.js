@@ -1,10 +1,13 @@
 import { diplomacyMessages } from './messages.js';
 import { initMatchChat } from './chat.js';
+import { initDeals } from './deals.js';
+import { decodeView, encodeAction } from './wire.js';
 import { icon } from '/interface/ui-art.js';
 import { playerLabel, scoreboard, stances } from './scoreboard.js';
 
 const resources = ['Food', 'Wood', 'Gold', 'Stone'];
 const alliedVictoryAction = 28;
+const dealAction = 30;
 const byId = id => document.getElementById(id);
 const element = (tag, text) => {
   const node = document.createElement(tag);
@@ -45,6 +48,7 @@ export function initDiplomacy() {
     window.dispatchEvent(new Event('blur'));
     dialog.showModal();
     messages.refresh();
+    if (dialog === panel) deals.opened();
   }
   toggle.addEventListener('click', () => open(panel));
   chatToggle.addEventListener('click', () => {
@@ -86,6 +90,15 @@ export function initDiplomacy() {
   });
   const messages = diplomacyMessages(order, amount, resource, resources, panel);
   const matchChat = initMatchChat(chat, messages.noteChat);
+  const deals = initDeals(panel, (player, action) => {
+    // Asking for towns is a question: it waits for no result.
+    if (action !== 'Seats') {
+      if (pending) return;
+      pending = { action: dealAction, message: action.Offer ? 'Offer sent.' : 'Answer sent.' };
+      status('Sending…');
+    }
+    window.aoeBuildings.deal?.(player, encodeAction(action));
+  });
   function row(player, stance, theirStance, offer, colour, name, hasMarket) {
     const line = element('tr');
     const label = playerLabel('th', name, player, colour);
@@ -160,6 +173,7 @@ export function initDiplomacy() {
           if (player !== viewer) rows.push(row(player, stance, theirStance, offer, colour, name, hasMarket));
         }
         messages.setPlayers(viewer, seats);
+        deals.setPlayers(viewer, seats);
         matchChat.setPlayers(viewer, seats);
         body.replaceChildren(...rows);
         scores.setPlayers(viewer, seats);
@@ -179,6 +193,7 @@ export function initDiplomacy() {
       window.dispatchEvent(new CustomEvent('aoe-scores', { detail: Array.from(values) }));
     },
     log(entries) { messages.log(entries); },
+    deals(offers, seats, truces) { deals.update(decodeView(offers, seats, truces)); },
     bindChat: matchChat.bind,
     chat: matchChat.update,
     chatResult: matchChat.result,
@@ -190,6 +205,7 @@ export function initDiplomacy() {
         : pending.action === 21 ? 'Diplomacy order refused. End fighting before offering an alliance.'
           : pending.action === 22 ? 'Tribute refused. Check your Market and available resources.'
             : pending.action === alliedVictoryAction ? 'Allied Victory could not be changed.'
+            : pending.action === dealAction ? 'The deal was refused: something in it can no longer be given.'
             : 'This diplomatic request could not be completed.');
       pending = undefined;
     }

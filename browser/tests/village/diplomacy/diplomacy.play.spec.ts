@@ -96,18 +96,15 @@ test("shows each seat's civilisation in play", async ({ page, request }) => {
   );
 });
 
-test("Lyon answers through the diplomacy log and surrenders after its Town Center falls", async ({
+test("Lyon answers through the diplomacy log and loses its kingdom when its capital falls", async ({
   page,
   request,
 }) => {
-  // The surrender waits for the cannons to bring the Town Center down in game
-  // time, which a loaded CI runner stretches well past 30 s of wall time (#2080).
   test.setTimeout(120_000);
   await gameAssets(page, true);
   expect(
     (await request.post("/maps/reset?scenario=diplomacy-conquest")).status(),
   ).toBe(204);
-  // Keep Lyon's Town Center clear of the minimap when the cannons are selected.
   await page.goto("/?play=1#x=123&y=106&zoom=.65");
   const canvas = page.locator("#scene");
   await expect(canvas).toHaveAttribute("data-connected", "true");
@@ -121,7 +118,6 @@ test("Lyon answers through the diplomacy log and surrenders after its Town Cente
   await page.mouse.dblclick(cannon.x, cannon.y);
   await expect(page.locator("#selection")).toHaveAttribute("data-count", "6");
   await page.locator("#unpause-game").click();
-  // Prevent auto-fire from destroying Lyon while the panel is still open.
   await page.locator("#stance-no-attack").click();
   await expect(canvas).toHaveAttribute("data-selected-stance", "3");
 
@@ -167,14 +163,19 @@ test("Lyon answers through the diplomacy log and surrenders after its Town Cente
   await expect(canvas).toHaveAttribute("data-command-cursor", "attack");
   await page.mouse.click(town.x, town.y, { button: "right" });
   await page.getByRole("button", { name: "Diplomacy", exact: true }).click();
-  // The log is authoritative and persistent; the eight-second toast can come
-  // and go while the AI is answering or the runner is busy.
-  await expect(log).toContainText("Lyon surrendered to you.", {
+  await expect(log).toContainText("You took Lyon’s kingdom.", {
     timeout: 60_000,
   });
+  await expect(log).toContainText("You killed Lyon’s King.");
+  await expect(log).toContainText("You captured Lyon’s seat and domain.");
   await expect
-    .poll(async () => (await actors(page)).map((actor) => actor.id))
-    .not.toContain(town.id);
+    .poll(async () => {
+      const captured = (await actors(page)).find(
+        (actor) => actor.id === town.id,
+      );
+      return captured?.owned && captured.hp === Math.floor(captured.maxHp / 4);
+    })
+    .toBe(true);
   expect(await page.evaluate(() => Reflect.get(window, "lyonNoticed"))).toBe(
     true,
   );

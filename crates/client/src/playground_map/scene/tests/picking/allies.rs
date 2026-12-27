@@ -17,6 +17,7 @@ pub(super) fn verify_attackability(client: &mut Client, enemy: PlayerId, point: 
                     name: None,
                     stance,
                     offer: aoe_protocol::AllianceOffer::None,
+                    truce_seconds: 0,
                 }],
                 ..Default::default()
             },

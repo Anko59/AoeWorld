@@ -1,10 +1,11 @@
 //! `connect`, `start_match` and the `Client` a bot holds.
 use crate::{
+    deals::{self, DealClauses},
     enums::{CombatStance, Formation, BuildingKind, Tech, TradeResource, UnitKind},
     types::Event,
     world::World,
 };
-use aoe_sdk::{ConnectOptions, EntityId, Order, SdkError, TileCoord, ViewPolicy};
+use aoe_sdk::{ConnectOptions, DealAction, EntityId, Order, SdkError, TileCoord, ViewPolicy};
 use pyo3::prelude::*;
 use std::{
     sync::Arc,
@@ -415,6 +416,31 @@ impl Client {
             buy,
             lots,
         })
+    }
+
+    #[pyo3(signature = (player, give=None, want=None, truce_seconds=0, stance=None))]
+    fn offer_deal(
+        &self,
+        player: u16,
+        give: Option<&DealClauses>,
+        want: Option<&DealClauses>,
+        truce_seconds: u32,
+        stance: Option<&str>,
+    ) -> PyResult<u64> {
+        let terms = deals::proposal(give, want, truce_seconds, stance)?;
+        Ok(self.order(deals::order(player, terms)))
+    }
+    fn accept_deal(&self, player: u16, offer: u32) -> u64 {
+        self.order(deals::order(player, DealAction::Accept { offer }))
+    }
+    fn refuse_deal(&self, player: u16, offer: u32) -> u64 {
+        self.order(deals::order(player, DealAction::Refuse { offer }))
+    }
+    fn withdraw_deal(&self, player: u16, offer: u32) -> u64 {
+        self.order(deals::order(player, DealAction::Withdraw { offer }))
+    }
+    fn list_deal_seats(&self, player: u16) -> u64 {
+        self.order(deals::order(player, DealAction::Seats))
     }
 
     #[pyo3(signature = (tile=None))]

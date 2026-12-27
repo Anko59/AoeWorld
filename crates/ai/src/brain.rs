@@ -72,11 +72,7 @@ impl Brain {
         if ctx.economy.is_none() {
             return;
         }
-        if ctx
-            .world
-            .diplomacy()
-            .is_some_and(|view| view.surrendered_to.is_some())
-        {
+        if ctx.world.diplomacy().is_some_and(|view| view.defeated) {
             return;
         }
         run_managers(&mut ctx);

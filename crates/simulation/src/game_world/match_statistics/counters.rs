@@ -38,6 +38,12 @@ impl GameWorld {
     pub fn counters(&self) -> BTreeMap<String, u64> {
         let mut counters = BTreeMap::new();
         self.waste.report(&mut counters);
+        counters.insert("deals_accepted".into(), self.deals_accepted());
+        counters.insert(
+            "domains_captured".to_owned(),
+            self.diplomacy.domains_captured,
+        );
+        counters.insert("seats_razed".to_owned(), self.diplomacy.seats_razed);
         counters.insert(
             "regrowth_deferred".to_owned(),
             self.route_metrics.regrowth_deferred,

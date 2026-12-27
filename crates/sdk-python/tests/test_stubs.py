@@ -74,7 +74,7 @@ def test_command_result_stub_contains_every_native_member():
 
 @pytest.mark.parametrize("name", ["UnitKind", "BuildingKind", "Tech"])
 def test_production_enum_stubs_include_the_current_roster(name):
-    tree = ast.parse(PRODUCTION_ENUMS.read_text())
+    tree = ast.parse((PRODUCTION_ENUMS if name == "UnitKind" else ENUMS).read_text())
     enum = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == name)
     declared = {node.target.id for node in enum.body if isinstance(node, ast.AnnAssign)}
     exported = {value for value in dir(getattr(_native, name)) if value.isupper()}

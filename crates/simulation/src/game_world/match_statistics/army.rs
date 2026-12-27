@@ -28,7 +28,15 @@ fn composition(kind: UnitKind, class: aoe_core::UnitClass) -> Option<usize> {
     use UnitKind::*;
     if matches!(
         kind,
-        Villager | Engineer | FishingShip | TradeCart | TradeCog | Steward | Vassal | TransportShip
+        Villager
+            | King
+            | Engineer
+            | FishingShip
+            | TradeCart
+            | TradeCog
+            | Steward
+            | Vassal
+            | TransportShip
     ) {
         return None;
     }

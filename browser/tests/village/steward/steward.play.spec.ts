@@ -173,7 +173,7 @@ test("train one Steward per Town Center and activate its visible economic domain
   for (const crew of ["food", "wood", "gold", "stone"])
     await expect(card.locator(`[data-crew="${crew}"]`)).toBeVisible();
   await tab(page, "Details");
-  await expect(page.locator("#garrison-count")).toHaveText("1 / 15");
+  await expect(page.locator("#garrison-count")).toHaveText("2 / 15");
   await expect(train).toBeDisabled();
   await expect(page.locator("#steward-domain")).toHaveAttribute(
     "data-active",
@@ -352,7 +352,7 @@ test("train one Steward per Town Center and activate its visible economic domain
     .toBe(0);
   await expect(page.locator("#connection")).toHaveText("connected");
   await page.locator("#ungarrison").click();
-  await expect(page.locator("#garrison-count")).toHaveText("0 / 15");
+  await expect(page.locator("#garrison-count")).toHaveText("1 / 15");
   await expect(controls).toBeHidden();
   await expect(page.locator("#steward-domain")).toHaveAttribute(
     "data-active",

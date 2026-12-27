@@ -23,6 +23,7 @@ fn invalidates_preparation(action: &PendingAction) -> bool {
             | PendingAction::TownBell(_)
             | PendingAction::Stance { .. }
             | PendingAction::StewardDismiss { .. }
+            | PendingAction::Deal(_, aoe_core::DealAction::Accept { .. })
             | PendingAction::Diplomacy { .. }
             | PendingAction::DiplomacyMessage {
                 message: DiplomacyMessage::Reply { accepted: true, .. },
@@ -51,7 +52,7 @@ pub(in crate::gameplay) fn prepare_batch<'a>(
                 destination: Some(destination),
                 queued,
                 attack_move,
-            } if world.surrendered_to(player).is_none() => Some(FormationMoveRequest {
+            } if !world.defeated(player) => Some(FormationMoveRequest {
                 player,
                 ids: unit_ids,
                 form: *formation,
