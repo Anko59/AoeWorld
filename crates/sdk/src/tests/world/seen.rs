@@ -128,7 +128,12 @@ async fn whole_game_views_match_a_full_scan_before_and_after_a_load() {
                 })
                 .await;
             let (changed, chunks) = scan.update(&view);
-            assert_eq!(fog.apply(view.clone(), (192, 192)), changed);
+            assert_eq!(
+                fog.apply(view.clone(), (192, 192))
+                    .into_keys()
+                    .collect::<BTreeSet<_>>(),
+                changed
+            );
             scan.check(&view, &fog, &chunks);
         }
         assert!(!scan.tiles.is_empty());
@@ -167,8 +172,53 @@ fn remembered_pixels_and_live_only_tiles_survive_different_changes() {
             Some(delta) if n % 2 == 0 => fog.apply_delta(&delta).unwrap(),
             _ => fog.apply(view.clone(), (99, 99)),
         };
-        assert_eq!(changed, expected, "step {n}");
+        assert_eq!(
+            changed.into_keys().collect::<BTreeSet<_>>(),
+            expected,
+            "step {n}"
+        );
         scan.check(&view, &fog, &chunks);
         previous = Some(view);
+    }
+}
+
+#[test]
+fn strategic_pixels_cover_every_intersected_chunk_on_large_and_rectangular_maps() {
+    // At the scale of the 200-realm game a single pixel spans about 50
+    // tiles in each direction. Ask each chunk if its area intersects a
+    // remembered pixel, independently of the projection of pixel endpoints.
+    let mut fog = crate::FogMemory::default();
+    let mut seen = BTreeSet::new();
+    for (width, height, fresh) in [
+        (12802, 12802, vec![0, 257, 32767, 32768, 65535]),
+        (12802, 12802, vec![257, 8192, 16383, 65534]),
+        (2048, 1517, vec![]),
+        (254, 903, vec![233, 234]),
+    ] {
+        let view = FogState {
+            revision: 1,
+            tick: Tick(1),
+            region: TileRect::from_xywh(0, 0, 1, 1),
+            disabled: false,
+            tiles: vec![0],
+            overview: fresh.iter().map(|&p| (p, 1)).collect(),
+        };
+        seen.extend(fresh.into_iter().map(i32::from));
+        let overlaps = |chunk: i32, pixel: i32, axis: i32| {
+            32 * chunk * 256 < (pixel + 1) * axis && 32 * (chunk + 1) * 256 > pixel * axis
+        };
+        let mut wanted = Vec::new();
+        for x in 0..=(width - 1) / 32 {
+            for y in 0..=(height - 1) / 32 {
+                if seen
+                    .iter()
+                    .any(|&p| overlaps(x, p % 256, width) && overlaps(y, p / 256, height))
+                {
+                    wanted.push((x, y));
+                }
+            }
+        }
+        assert!(fog.apply(view, (width, height)).is_empty());
+        assert_eq!(fog.known_chunks_for_test(), wanted);
     }
 }

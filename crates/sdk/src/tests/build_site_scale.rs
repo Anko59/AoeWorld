@@ -7,7 +7,10 @@ const SIDE: i32 = CHUNKS * 32;
 
 /// A `SIDE` x `SIDE` map: `ground(x, y)` says (passable, water) and
 /// `explored(x, y)` whether the fog knows the tile.
-fn map(ground: impl Fn(i32, i32) -> (bool, bool), explored: impl Fn(i32, i32) -> bool) -> World {
+pub(super) fn map(
+    ground: impl Fn(i32, i32) -> (bool, bool),
+    explored: impl Fn(i32, i32) -> bool,
+) -> World {
     let mut world = started();
     world.map_hash = Some([0; 32]);
     let generator = MapChunkGenerator::new([0; 32], 0, 200);

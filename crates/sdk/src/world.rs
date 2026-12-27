@@ -246,13 +246,13 @@ impl World {
                 if toggled {
                     self.reset_land_index();
                 } else {
-                    self.invalidate_land(changed);
+                    self.invalidate_areas(changed.into_values());
                 }
                 self.fog_dirty = true;
             }
             M::FogDelta(delta) if delta.revision == self.subscription => {
                 if let Some(changed) = Arc::make_mut(&mut self.fog).apply_delta(&delta) {
-                    self.invalidate_land(changed);
+                    self.invalidate_areas(changed.into_values());
                     self.fog_dirty = true;
                 }
             }

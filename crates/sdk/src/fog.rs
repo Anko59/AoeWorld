@@ -4,12 +4,13 @@
 use crate::model::Visibility;
 use aoe_core::{TileCoord, TileRect};
 use aoe_protocol::{FogDelta, FogState};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 mod overview;
 
 const CHUNK: i32 = 32;
 type Chunk = (i32, i32);
+type Discoveries = BTreeMap<Chunk, TileRect>;
 
 /// One remembered bit per cell. The live window still distinguishes
 /// visible cells from explored ones.
@@ -18,10 +19,10 @@ pub(crate) struct Explored([u64; 16]);
 
 impl Explored {
     /// A run never crosses a chunk row. Two complete rows fit in a word.
-    fn add_row(&mut self, cell: usize, mask: u64) -> bool {
+    fn add_row(&mut self, cell: usize, mask: u64) -> u64 {
         let word = &mut self.0[cell / 64];
         let bits = mask << (cell % 64);
-        let fresh = bits & !*word != 0;
+        let fresh = (bits & !*word) >> (cell % 64);
         *word |= bits;
         fresh
     }
@@ -61,8 +62,8 @@ pub struct FogMemory {
 }
 
 impl FogMemory {
-    /// Chunk coordinates whose exact exploration gained any cells.
-    pub(crate) fn apply(&mut self, fog: FogState, size: (i32, i32)) -> BTreeSet<Chunk> {
+    /// Bounds of newly explored tiles in each changed chunk.
+    pub(crate) fn apply(&mut self, fog: FogState, size: (i32, i32)) -> Discoveries {
         let resized = self.view.is_some() && self.size != size;
         self.size = size;
         let old = self.view.replace(fog);
@@ -71,13 +72,13 @@ impl FogMemory {
 
     /// A socket delta edits the held tiles in place. Never lay changes over
     /// another subscription, or over nothing.
-    pub(crate) fn apply_delta(&mut self, delta: &FogDelta) -> Option<BTreeSet<Chunk>> {
+    pub(crate) fn apply_delta(&mut self, delta: &FogDelta) -> Option<Discoveries> {
         self.view.as_mut()?.apply(delta).ok()?;
         Some(self.remember(None, delta.changes_tiles(), false))
     }
 
-    fn remember(&mut self, old: Option<&FogState>, tiles: bool, resized: bool) -> BTreeSet<Chunk> {
-        let mut changed = BTreeSet::new();
+    fn remember(&mut self, old: Option<&FogState>, tiles: bool, resized: bool) -> Discoveries {
+        let mut changed = Discoveries::new();
         let Some(view) = &self.view else {
             return changed;
         };
@@ -151,8 +152,18 @@ impl FogMemory {
                 *rows |= 1 << local;
                 let chunk = (x.div_euclid(CHUNK), cy);
                 let cell = (local * CHUNK + first) as usize;
-                if self.explored.entry(chunk).or_default().add_row(cell, mask) {
-                    changed.insert(chunk);
+                let fresh = self.explored.entry(chunk).or_default().add_row(cell, mask);
+                if fresh != 0 {
+                    // A region reads only one tile beyond its edges. An
+                    // interior discovery cannot change its neighbours.
+                    let min = x + fresh.trailing_zeros() as i32;
+                    let max = x + (64 - fresh.leading_zeros()) as i32;
+                    let area = changed
+                        .entry(chunk)
+                        .or_insert_with(|| TileRect::from_xywh(min, y, max - min, 1));
+                    area.min.x = area.min.x.min(min);
+                    area.max.x = area.max.x.max(max);
+                    area.max.y = y + 1;
                 }
             }
         }

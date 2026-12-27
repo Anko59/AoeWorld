@@ -10,13 +10,19 @@ fn unaligned_partial_rows_report_only_chunks_with_new_bits() {
     {
         let region = TileRect::from_xywh(left, top, 67, 45);
         let mut tiles = Vec::new();
-        let mut expected = std::collections::BTreeSet::new();
+        let mut expected = std::collections::BTreeMap::new();
         for y in top..top + 45 {
             for x in left..left + 67 {
                 let state = ((x * 7 + y * 31) % 5).min(2) as u8;
                 tiles.push(state);
                 if state != 0 && seen.insert((x, y)) {
-                    expected.insert((x / 32, y / 32));
+                    let area = expected
+                        .entry((x / 32, y / 32))
+                        .or_insert(TileRect::from_xywh(x, y, 1, 1));
+                    area.min.x = area.min.x.min(x);
+                    area.min.y = area.min.y.min(y);
+                    area.max.x = area.max.x.max(x + 1);
+                    area.max.y = area.max.y.max(y + 1);
                 }
             }
         }
