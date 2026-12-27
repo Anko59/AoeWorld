@@ -8,7 +8,7 @@ mod build;
 mod ensure;
 mod layout;
 mod presets;
-pub(crate) mod process;
+mod process;
 mod revision;
 mod state;
 #[cfg(test)]

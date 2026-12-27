@@ -1,7 +1,8 @@
 //! A player whose connection drops comes back while the game is busy: other
-//! clients watch the same crowd and give orders without a pause.
-use super::{Server, Socket, send};
-use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, PlayerId, TileRect, WorldPosition};
+//! clients in another seat give orders without a pause.
+use super::{Socket, send};
+use crate::match_http::{SECRET, post, server};
+use aoe_core::{EntityId, TileRect, WorldPosition};
 use aoe_protocol::{
     CommandResult, GAMEPLAY_VERSION, GameplayClientMessage, GameplayServerMessage, ResumeToken,
     decode_gameplay_server,
@@ -18,7 +19,7 @@ use std::{
 use tokio::{task::JoinSet, time::timeout};
 use tokio_tungstenite::{connect_async, tungstenite::Message};
 
-const BUSY_CLIENTS: i32 = 16;
+const BUSY_CLIENTS: u32 = 16;
 const RETURNS: u32 = 4;
 /// Orders the others must get through while the player is back, each time.
 const ORDERS_MEANWHILE: u64 = 32;
@@ -50,17 +51,39 @@ async fn open(address: SocketAddr, token: Option<ResumeToken>) -> (Socket, Gamep
     (socket, welcome)
 }
 
-async fn subscribe(socket: &mut Socket, region: TileRect) {
+/// A seat that a connection holds: its token and first unit.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Seat {
+    token: ResumeToken,
+    unit: EntityId,
+}
+
+fn seat(welcome: &GameplayServerMessage) -> Seat {
+    match welcome {
+        GameplayServerMessage::Welcome {
+            resume_token,
+            primary_unit_id,
+            ..
+        } => Seat {
+            token: *resume_token,
+            unit: *primary_unit_id,
+        },
+        other => panic!("expected a welcome, received {other:?}"),
+    }
+}
+
+/// Looks at `region`. Returns the tick of the first view and the seat's own units in it.
+async fn first_view(
+    socket: &mut Socket,
+    region: TileRect,
+    seat: Seat,
+) -> (u64, Vec<(EntityId, WorldPosition)>) {
     let subscribe = GameplayClientMessage::Subscribe {
         revision: 1,
         region,
         unit_zoom: true,
     };
     send(socket, subscribe).await;
-}
-
-/// The whole first view: its tick, and the units in it that the seat commands.
-async fn first_view(socket: &mut Socket) -> (u64, Vec<(EntityId, WorldPosition)>) {
     match receive(socket).await {
         GameplayServerMessage::Snapshot {
             revision: 1,
@@ -68,37 +91,34 @@ async fn first_view(socket: &mut Socket) -> (u64, Vec<(EntityId, WorldPosition)>
             units,
             ..
         } => {
-            let own = units.iter().filter(|unit| unit.player == PlayerId(0));
+            let first = units.iter().find(|unit| unit.id == seat.unit);
+            let player = first.expect("the seat's first unit is in view").player;
+            let own = units.iter().filter(|unit| unit.player == player);
             (tick.0, own.map(|unit| (unit.id, unit.position)).collect())
         }
         other => panic!("a new connection gets the whole view first, not {other:?}"),
     }
 }
 
-async fn order(socket: &mut Socket, sequence: u64, (id, from): (EntityId, WorldPosition)) {
-    // There and back, so that the units stay in view and keep moving.
-    let step = if sequence.is_multiple_of(2) { 0 } else { 3 };
+/// Sends one unit to the place where another one stood: the ground there can be walked on.
+async fn order(socket: &mut Socket, sequence: u64, units: &[(EntityId, WorldPosition)]) {
+    let unit = |index: u64| units[index as usize % units.len()];
     let move_order = GameplayClientMessage::MoveOrder {
         attack_move: false,
         sequence,
-        entity_id: id,
-        destination: WorldPosition::new(from.x + step * FIXED_SUBUNITS_PER_TILE, from.y),
+        entity_id: unit(sequence).0,
+        destination: unit(sequence + 1).1,
     };
     send(socket, move_order).await;
 }
 
-/// Orders its units about, one order after the other, until it is stopped.
-async fn keep_busy(address: SocketAddr, index: i32, accepted: Arc<AtomicU64>) {
-    let (mut socket, _) = open(address, None).await;
-    subscribe(
-        &mut socket,
-        TileRect::from_xywh(index * 40, index * 40, 200, 200),
-    )
-    .await;
-    let (_, units) = first_view(&mut socket).await;
-    assert!(!units.is_empty(), "client {index} sees none of its units");
-    for (sequence, unit) in (1..).zip(units.iter().cycle()) {
-        order(&mut socket, sequence, *unit).await;
+/// Orders the units of a seat about, one order after the other, until it is stopped.
+async fn keep_busy(address: SocketAddr, held: Seat, region: TileRect, accepted: Arc<AtomicU64>) {
+    let (mut socket, welcome) = open(address, Some(held.token)).await;
+    assert_eq!(seat(&welcome), held);
+    let (_, units) = first_view(&mut socket, region, held).await;
+    for sequence in 1.. {
+        order(&mut socket, sequence, &units).await;
         loop {
             if let GameplayServerMessage::CommandAck {
                 sequence: answered,
@@ -106,7 +126,7 @@ async fn keep_busy(address: SocketAddr, index: i32, accepted: Arc<AtomicU64>) {
                 ..
             } = receive(&mut socket).await
             {
-                assert_eq!(answered, sequence, "client {index} lost an answer");
+                assert_eq!(answered, sequence, "a busy client lost an answer");
                 if result == CommandResult::Accepted {
                     accepted.fetch_add(1, Ordering::Relaxed);
                 }
@@ -116,50 +136,79 @@ async fn keep_busy(address: SocketAddr, index: i32, accepted: Arc<AtomicU64>) {
     }
 }
 
-/// Plays until the other clients got through their orders. Returns the last tick seen.
-async fn play_on(socket: &mut Socket, since: u64, accepted: &AtomicU64) -> u64 {
-    let goal = accepted.load(Ordering::Relaxed) + ORDERS_MEANWHILE;
-    let (mut seen, mut ticks) = (since, 0);
-    while ticks < 2 || accepted.load(Ordering::Relaxed) < goal {
-        if let GameplayServerMessage::Tick {
-            revision: 1, tick, ..
-        } = receive(socket).await
-        {
-            assert!(tick.0 > seen, "tick {} came after {seen}", tick.0);
-            seen = tick.0;
-            ticks += 1;
-        }
-    }
-    seen
+struct Others {
+    clients: JoinSet<()>,
+    accepted: Arc<AtomicU64>,
 }
 
-fn seat(welcome: &GameplayServerMessage) -> (ResumeToken, EntityId) {
-    match welcome {
-        GameplayServerMessage::Welcome {
-            resume_token,
-            primary_unit_id,
-            ..
-        } => (*resume_token, *primary_unit_id),
-        other => panic!("expected a welcome, received {other:?}"),
+impl Others {
+    /// Receives until two ticks came and the others got through their orders.
+    /// Returns the last tick seen. Fails at once when one of the others stops.
+    async fn play_on(&mut self, player: &mut Socket, since: u64) -> u64 {
+        let goal = self.accepted.load(Ordering::Relaxed) + ORDERS_MEANWHILE;
+        let (mut seen, mut ticks) = (since, 0);
+        let play = async {
+            while ticks < 2 || self.accepted.load(Ordering::Relaxed) < goal {
+                let message = tokio::select! {
+                    ended = self.clients.join_next() => panic!("a busy client stopped: {ended:?}"),
+                    message = receive(player) => message,
+                };
+                if let GameplayServerMessage::Tick {
+                    revision: 1, tick, ..
+                } = message
+                {
+                    assert!(tick.0 > seen, "tick {} came after {seen}", tick.0);
+                    seen = tick.0;
+                    ticks += 1;
+                }
+            }
+        };
+        (timeout(PATIENCE, play).await).expect("the others get their orders through");
+        seen
     }
+}
+
+/// Starts a match with three seats for people and returns what each start looks like.
+async fn start_match(address: SocketAddr) -> Vec<TileRect> {
+    let rules = r#"{"flat":{"tiles_per_side":300,"seed":2},"slots":["human","human","human"],
+        "start_units":{"villagers":30,"militia":300}}"#;
+    let (status, body) = post(address, Some(SECRET), rules).await;
+    assert_eq!(status, 200, "{body}");
+    let game: serde_json::Value = serde_json::from_str(&body).unwrap();
+    let edge = |tile: &serde_json::Value| (tile.as_i64().unwrap() as i32 - 50).clamp(0, 200);
+    let slots = game["slots"].as_array().unwrap().iter();
+    slots
+        .map(|slot| &slot["start_tile"])
+        .map(|tile| TileRect::from_xywh(edge(&tile[0]), edge(&tile[1]), 100, 100))
+        .collect()
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_player_comes_back_to_the_same_seat_while_other_clients_keep_the_game_busy() {
-    let server = Server::start_crowded().await;
+    let server = server().await;
     let address = server.address;
-    let accepted = Arc::new(AtomicU64::new(0));
-    let mut others = JoinSet::new();
-    for index in 0..BUSY_CLIENTS {
-        others.spawn(keep_busy(address, index, accepted.clone()));
-    }
+    let regions = start_match(address).await;
 
-    let region = TileRect::from_xywh(0, 0, 200, 200);
+    // The first seat becomes free again and stays free: whoever comes without a valid
+    // token gets it. So only the token leads the player back to the second seat.
+    let (mut guest, welcome) = open(address, None).await;
+    let free = seat(&welcome);
     let (mut player, welcome) = open(address, None).await;
     let held = seat(&welcome);
-    subscribe(&mut player, region).await;
-    let (tick, _) = first_view(&mut player).await;
-    let mut seen = play_on(&mut player, tick, &accepted).await;
+    let (third, welcome) = open(address, None).await;
+    let busy = seat(&welcome);
+    assert!(free != held && held != busy && busy != free);
+    guest.close(None).await.unwrap();
+
+    let accepted = Arc::new(AtomicU64::new(0));
+    let mut clients = JoinSet::new();
+    for _ in 0..BUSY_CLIENTS {
+        clients.spawn(keep_busy(address, busy, regions[2], accepted.clone()));
+    }
+    let mut others = Others { clients, accepted };
+    let (tick, _) = first_view(&mut player, regions[1], held).await;
+    let mut seen = others.play_on(&mut player, tick).await;
+    drop(third);
 
     for round in 0..RETURNS {
         // Half of the time the page says goodbye, half of the time the line just breaks.
@@ -167,17 +216,21 @@ async fn a_player_comes_back_to_the_same_seat_while_other_clients_keep_the_game_
             player.close(None).await.unwrap();
         }
         drop(player);
+        let (stranger, welcome) = open(address, None).await;
+        assert_eq!(seat(&welcome), free, "a stranger gets the free seat");
+        drop(stranger);
+
         let welcome;
-        (player, welcome) = open(address, Some(held.0)).await;
+        (player, welcome) = open(address, Some(held.token)).await;
         assert_eq!(seat(&welcome), held, "return {round} took another seat");
-        subscribe(&mut player, region).await;
-        let (tick, units) = first_view(&mut player).await;
+        let (tick, units) = first_view(&mut player, regions[1], held).await;
         assert!(
             tick >= seen,
             "return {round} went back from {seen} to {tick}"
         );
+        seen = tick;
         // The new connection commands the seat's units, and orders start at one again.
-        order(&mut player, 1, units[0]).await;
+        order(&mut player, 1, &units).await;
         loop {
             match receive(&mut player).await {
                 GameplayServerMessage::CommandAck {
@@ -190,9 +243,6 @@ async fn a_player_comes_back_to_the_same_seat_while_other_clients_keep_the_game_
                 _ => {}
             }
         }
-        seen = play_on(&mut player, seen.max(tick), &accepted).await;
-        if let Some(ended) = others.try_join_next() {
-            panic!("a busy client stopped during return {round}: {ended:?}");
-        }
+        seen = others.play_on(&mut player, seen).await;
     }
 }

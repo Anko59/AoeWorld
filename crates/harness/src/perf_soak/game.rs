@@ -1,15 +1,11 @@
 //! One game server that stays up while clients come and go, and its memory over time.
 use super::{Result, git, rss_bytes};
-use crate::{
-    devserver::process::http_get_for,
-    perf::{ClientResult, GameServer, Verdict},
-};
+use crate::perf::{ClientResult, GameServer, Verdict};
 use aoe_scenario::{Scenario, TARGET_DISTRIBUTED};
 use serde::Serialize;
 use serde_json::Value;
 use std::{
     fs,
-    net::SocketAddr,
     path::Path,
     time::{Duration, Instant},
 };
@@ -17,7 +13,6 @@ use tokio::time::sleep;
 
 /// How long the server may take to notice that everybody left.
 const LEAVE_TIMEOUT: Duration = Duration::from_secs(20);
-const HEALTH_TIMEOUT: Duration = Duration::from_secs(20);
 
 #[derive(clap::Args, Debug)]
 pub struct Options {
@@ -56,23 +51,14 @@ struct Sample {
     server: Value,
 }
 
-/// `gameplay_memory` of the server's health report. Blocks this thread only: the
-/// server runs on the runtime's own threads.
-fn server_memory(address: SocketAddr) -> Result<Value> {
-    let body = http_get_for(address.port(), "/health", HEALTH_TIMEOUT)
-        .ok_or("the server gave no health report")?;
-    let mut health: Value = serde_json::from_str(&body)?;
-    Ok(health["gameplay_memory"].take())
-}
-
 /// Waits until the server has let go of every session, then reads the memory.
-async fn sample(address: SocketAddr, waves: u64, started: Instant) -> Result<Sample> {
+async fn sample(game: &GameServer, waves: u64, started: Instant) -> Result<Sample> {
     let left = Instant::now();
     loop {
-        let server = server_memory(address)?;
+        let server = serde_json::to_value(game.state.gameplay_memory().await)?;
         let sessions = server["sessions"]
             .as_u64()
-            .ok_or("the health report counts no sessions")?;
+            .ok_or("the memory report counts no sessions")?;
         if sessions == 0 || left.elapsed() > LEAVE_TIMEOUT {
             return Ok(Sample {
                 waves,
@@ -106,12 +92,10 @@ fn fault(scenario: Scenario, wave: &ClientResult, after: &Sample) -> Option<Stri
 async fn soak(scenario: Scenario, duration: Duration, report: &mut Report) -> Result<()> {
     let server = GameServer::start(scenario).await?;
     let started = Instant::now();
-    report
-        .samples
-        .push(sample(server.address, 0, started).await?);
+    report.samples.push(sample(&server, 0, started).await?);
     for waves in 1.. {
         let wave = server.visit().await?;
-        let after = sample(server.address, waves, started).await?;
+        let after = sample(&server, waves, started).await?;
         report.clients_connected += u64::from(wave.snapshots);
         report.encoded_bytes += wave.bytes;
         report.elapsed_ms = after.elapsed_ms;

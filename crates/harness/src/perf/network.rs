@@ -282,7 +282,8 @@ pub(crate) async fn network(scenario: Scenario) -> Result<ClientResult, Box<dyn 
 
 /// One game server in this process. Clients can come and go while it runs.
 pub(crate) struct GameServer {
-    pub(crate) address: SocketAddr,
+    pub(crate) state: AppState,
+    address: SocketAddr,
     scenario: Scenario,
     tasks: [JoinHandle<()>; 2],
 }
@@ -303,11 +304,13 @@ impl GameServer {
         };
         let state = AppState::with_gameplay_population(&config, "perf-gameplay")?;
         let ticker = tokio::spawn(state.clone().run_ticks());
+        let service = app(state.clone());
         let server = tokio::spawn(async move {
             // A server that stops shows as clients that cannot connect.
-            let _ = axum::serve(listener, app(state)).await;
+            let _ = axum::serve(listener, service).await;
         });
         Ok(Self {
+            state,
             address,
             scenario,
             tasks: [ticker, server],
