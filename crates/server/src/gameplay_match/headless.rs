@@ -401,7 +401,7 @@ impl HeadlessMatch {
     /// socket encodes on its own task, so call this outside the timed tick.
     pub async fn take_delivered(&self) -> Delivered {
         match &self.human {
-            Some(human) => human.lock().await.take_delivered(),
+            Some(human) => human.lock().await.take_delivered(|_, _| {}),
             None => Delivered::default(),
         }
     }

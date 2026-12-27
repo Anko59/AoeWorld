@@ -245,8 +245,11 @@ The command has an 890-second limit. Each pair gets its own two processes,
 adjacent in time. The order alternates across widths of 12, 1, 4 and 2.
 Each process settles for 32 ticks, times the requested ticks, then counts
 dispatches for 16 more. It compares all eight runs against the first on
-three world hashes, the ordered AI command log, and the number and encoded
-size of messages to the person each tick. A mismatch fails the command.
+three world hashes, the ordered AI command log, and the number, encoded
+size and digest of messages to the person each tick. The digest excludes
+the welcome, which contains a fresh token and a clock-based world ID.
+Use the same toolchain for both builds. A mismatch, encoding failure or
+skipped tick fails the command.
 
 Each `.cache/thread-stage/{before,after}-{width}.json` contains the following.
 

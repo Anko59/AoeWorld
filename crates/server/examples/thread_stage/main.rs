@@ -131,6 +131,7 @@ async fn play(dir: &Path, ticks: usize, counters: &mut counters::Counters) -> Re
         return Err("the list placed no units".into());
     }
     let mut hashes = Vec::new();
+    let mut previous = game.gameplay().inspect_scale_world(|w| w.tick().0).await;
     let mut delivery = Vec::new();
     let mut times = Vec::with_capacity(ticks);
     let mut cpu = Some(0);
@@ -169,10 +170,11 @@ async fn play(dir: &Path, ticks: usize, counters: &mut counters::Counters) -> Re
             work = counters::serial_work();
         }
         game.take_viewer_micros();
-        let sent = game.take_delivered().await;
-        delivery.push((sent.messages, sent.bytes));
+        let (sent, digest) = game.take_checked_delivery().await?;
+        delivery.push((sent.messages, sent.bytes, digest));
         let checkpoint = n + 1 == WARM || n + 1 == WARM + ticks || n + 1 == WARM + ticks + COUNT;
-        game.gameplay()
+        let actual = game
+            .gameplay()
             .inspect_scale_world(|world| {
                 if measured {
                     units += world.unit_count() as u64;
@@ -180,8 +182,16 @@ async fn play(dir: &Path, ticks: usize, counters: &mut counters::Counters) -> Re
                 if checkpoint {
                     hashes.push((world.tick().0, world.canonical_hash()));
                 }
+                world.tick().0
             })
             .await;
+        if actual != previous + 1 {
+            return Err(format!("expected a tick after {previous}, got {actual}").into());
+        }
+        previous = actual;
+    }
+    if units == 0 || !delivery[WARM..WARM + ticks].iter().any(|sent| sent.1 > 0) {
+        return Err("measured no live units or no view traffic".into());
     }
     let orders = game.order_log();
     let n = ticks as f64;

@@ -176,18 +176,51 @@ impl Human {
 
     /// The messages that arrived since the last call, encoded as a socket
     /// would write them.
-    pub(super) fn take_delivered(&mut self) -> Delivered {
+    pub(super) fn take_delivered(
+        &mut self,
+        mut inspect: impl FnMut(&GameplayServerMessage, Option<&[u8]>),
+    ) -> Delivered {
         let mut delivered = Delivered::default();
         while let Ok(message) = self.receiver.try_recv() {
+            let bytes = encode_gameplay_server(&message).ok();
+            inspect(&message, bytes.as_deref());
             delivered.messages += 1;
-            delivered.bytes +=
-                encode_gameplay_server(&message).map_or(0, |bytes| bytes.len() as u64);
+            delivered.bytes += bytes.map_or(0, |bytes| bytes.len() as u64);
         }
         delivered
     }
 
     pub(super) fn orders(&self) -> u64 {
         self.orders
+    }
+}
+
+impl super::HeadlessMatch {
+    /// Also compare the content and order of each tick's frames between
+    /// builds with the same toolchain. The welcome contains the wall clock
+    /// world ID and a fresh secret. Count its volume but omit its contents.
+    pub async fn take_checked_delivery(&self) -> Result<(Delivered, u64), super::HeadlessError> {
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        let Some(human) = &self.human else {
+            return Ok((Delivered::default(), 0));
+        };
+        let mut digest = DefaultHasher::new();
+        let mut failed = false;
+        let delivered = human.lock().await.take_delivered(|message, bytes| {
+            let Some(bytes) = bytes else {
+                failed = true;
+                return;
+            };
+            if !matches!(message, GameplayServerMessage::Welcome { .. }) {
+                bytes.hash(&mut digest);
+            }
+        });
+        if failed {
+            return Err(super::HeadlessError(
+                "could not encode a delivered frame".into(),
+            ));
+        }
+        Ok((delivered, digest.finish()))
     }
 }
 
