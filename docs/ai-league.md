@@ -209,7 +209,8 @@ The limits were 3 and 10 ms until every one of 40 AIs turned out to need less th
 
 "Mix of the best" gives every computer player one of the AIs of `LEVELS` that have a `family`, one AI of each family.
 Each plays as many seats as any other, or one more, and the seed of the game says who sits where (`levels::deal`).
-Beside Harvest Ledger these are Iron Castle Tide, Wind behind the Swords and Knight Wave Harvest. All three are light, but play
+Beside Harvest Ledger these are Iron Castle Tide, Wind behind the Swords, Knight Wave Harvest and Storm and Tide. Storm
+and Tide is a middle one, the other three are light; all four play
 only in the mix: a level has one AI, and the old one stays the light level, as what a player compares with.
 The scoreboard names the AI of each realm (`GET /skirmish/players`). What the seats' thinking costs is the benchmark row `cost.counted.phases.ai_seats`. The screen offers the mix when there are two such AIs.
 
