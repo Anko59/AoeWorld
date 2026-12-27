@@ -19,7 +19,9 @@ test("server validation and disconnect reasons stay visible with a reload link",
   socket.send(Buffer.from([3, 1, 15, 1]));
   await expect(
     page.getByRole("alert").filter({ hasText: "Cannot attack:" }),
-  ).toContainText("that target is unavailable, friendly, under a truce or out of range.");
+  ).toContainText(
+    "that target is unavailable, friendly, under a truce or out of range.",
+  );
   const message =
     "The server could not encode a game update. Reload to reconnect.";
   const bytes = Buffer.from(message);
