@@ -44,11 +44,14 @@ pub(super) fn view(
             .filter(|&(_, stance)| stance != DiplomaticStance::Enemy)
             .map(|(player, _)| player)
             .chain(world.alliance_requests(viewer))
+            .chain(world.truce_partners(viewer))
             .collect::<BTreeSet<_>>()
             .into_iter()
             .map(|player| seat(player, None))
             .filter(|entry| {
-                entry.stance != DiplomaticStance::Enemy || entry.offer != AllianceOffer::None
+                entry.stance != DiplomaticStance::Enemy
+                    || entry.offer != AllianceOffer::None
+                    || entry.truce_seconds > 0
             })
             .collect::<Vec<_>>()
     } else {
@@ -57,6 +60,14 @@ pub(super) fn view(
             .map(|slot| seat(slot.player, slot.name.clone()))
             .collect::<Vec<_>>()
     };
+    let offers: Vec<_> = world.open_deals(viewer).collect();
+    let seats_listed =
+        world
+            .listed_seats(viewer)
+            .map(|(player, seats)| aoe_protocol::ListedSeats {
+                player,
+                seats: seats.to_vec(),
+            });
     let log = world.diplomacy_log(viewer);
     let defeated = world.defeated(viewer);
     let crown = world.crown_state(viewer);
@@ -72,6 +83,8 @@ pub(super) fn view(
     let chat: Vec<_> = world.match_chat_log(viewer).cloned().collect();
     if seats.is_empty()
         && log.is_empty()
+        && offers.is_empty()
+        && seats_listed.is_none()
         && !defeated
         && crown.is_none()
         && flares.is_empty()
@@ -102,8 +115,8 @@ pub(super) fn view(
         defeated,
         crown,
         allied_victory,
-        offers: Vec::new(),
-        seats_listed: None,
+        offers,
+        seats_listed,
         scoreboard: scores.map_or_else(Vec::new, |scores| seats_scores(world, viewer, scores)),
         flares,
         chat,

@@ -330,3 +330,72 @@ async fn attribution_adds_two_counter_reads_per_command_and_nothing_else_to_the_
     assert_eq!(table.values().map(|v| v.0).sum::<u64>(), 3);
     assert_eq!(refused.len(), 3, "unknown vassals are refused and listed");
 }
+
+#[tokio::test]
+async fn negotiated_peace_replays_with_the_same_offer_ids_and_tick_hashes() {
+    use aoe_core::{DealAction::*, DealTerms, PlayerId};
+    use aoe_protocol::GameplayClientMessage::DealOrder;
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("deals.jsonl");
+    async fn scene() -> (GameplayService, aoe_core::EntityId) {
+        let game = GameplayService::diplomacy_demo(Seed(41), true).unwrap();
+        game.set_paused(false);
+        let town = game
+            .world
+            .write()
+            .await
+            .place_town_center(PlayerId(0), aoe_core::TileCoord::new(138, 144))
+            .unwrap();
+        (game, town)
+    }
+    let (live, town) = scene().await;
+    live.start_recording(&path, 3).await.unwrap();
+    let (a, _rx_a) = tokio::sync::mpsc::channel(16);
+    let (b, _rx_b) = tokio::sync::mpsc::channel(16);
+    let (a, _) = live.join_slot(live.slots[0].token, a).await.unwrap();
+    let (b, _) = live.join_slot(live.slots[1].token, b).await.unwrap();
+    let mut offer = DealTerms {
+        truce_seconds: 60,
+        ..Default::default()
+    };
+    offer.give.domains.push(town);
+    let counter = DealTerms {
+        want: offer.give.clone(),
+        truce_seconds: 120,
+        ..Default::default()
+    };
+    for (session, sequence, player, action) in [
+        (a, 1, 1, Offer(offer)),
+        (b, 1, 0, Offer(counter)),
+        (a, 2, 1, Accept { offer: 2 }),
+    ] {
+        live.dispatch_client_message(
+            session,
+            DealOrder {
+                sequence,
+                player: PlayerId(player),
+                action,
+            },
+        )
+        .await;
+        live.tick().await;
+    }
+    let recording = super::Recording::read(&path).unwrap();
+    assert_eq!(recording.ticks.len(), 3);
+    let (replay, same) = scene().await;
+    assert_eq!(town, same);
+    for tick in &recording.ticks {
+        assert_eq!(tick.commands.len(), 1);
+        let hash = replay
+            .replay_step(tick, super::ReplayCounting::Uncounted, &mut |_| {})
+            .await
+            .unwrap();
+        assert_eq!(hash, tick.hash);
+    }
+    for game in [live, replay] {
+        let w = game.world.read().await;
+        assert_eq!(w.deals_accepted(), 1);
+        assert_eq!(w.building(town).unwrap().player, PlayerId(1));
+        assert!(w.truce_until(PlayerId(0), PlayerId(1)).is_some());
+    }
+}

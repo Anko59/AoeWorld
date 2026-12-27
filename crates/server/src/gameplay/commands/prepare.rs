@@ -23,6 +23,7 @@ fn invalidates_preparation(action: &PendingAction) -> bool {
             | PendingAction::TownBell(_)
             | PendingAction::Stance { .. }
             | PendingAction::StewardDismiss { .. }
+            | PendingAction::Deal(_, aoe_core::DealAction::Accept { .. })
             | PendingAction::Diplomacy { .. }
             | PendingAction::DiplomacyMessage {
                 message: DiplomacyMessage::Reply { accepted: true, .. },

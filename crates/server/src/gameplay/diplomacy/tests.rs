@@ -209,3 +209,38 @@ fn even_an_ai_with_no_allies_or_messages_sees_its_own_crown() {
         matches!(frame.crown, Some(aoe_core::CrownState::Away { king: id, exile_at }) if id == king && exile_at > 0)
     );
 }
+
+#[tokio::test]
+async fn both_peers_see_identical_terms_and_truce_and_no_hidden_towns() {
+    use aoe_core::{DealAction::*, DealTerms};
+    let (a, b) = (PlayerId(0), PlayerId(1));
+    let game = super::super::GameplayService::diplomacy_demo(Seed(7), true).unwrap();
+    let mut world = game.world.write().await;
+    world.deal_order(a, b, Seats).unwrap();
+    let terms = DealTerms {
+        truce_seconds: 45,
+        ..Default::default()
+    };
+    world.deal_order(a, b, Offer(terms.clone())).unwrap();
+    let sender = view(&world, &game.slots, a, 1, false, None).unwrap();
+    let receiver = view(&world, &game.slots, b, 1, true, None).unwrap();
+    assert_eq!(sender.offers, receiver.offers);
+    assert_eq!(receiver.offers[0].terms, terms);
+    assert!(sender.seats_listed.unwrap().seats.is_empty());
+    assert!(receiver.seats_listed.is_none());
+    world
+        .deal_order(
+            b,
+            a,
+            Accept {
+                offer: receiver.offers[0].id,
+            },
+        )
+        .unwrap();
+    for (viewer, other, ai) in [(a, b, false), (b, a, true)] {
+        let frame = view(&world, &game.slots, viewer, 1, ai, None).unwrap();
+        assert!(frame.offers.is_empty());
+        assert_eq!(frame.truce_seconds(other), 45);
+        aoe_protocol::encode_gameplay_server(&GameplayServerMessage::Diplomacy(frame)).unwrap();
+    }
+}

@@ -65,6 +65,7 @@ fn apply_with_slots(
     let commanded = commanded_units(&action);
     let ordered = selections::ordered_units(&action);
     let result = match action {
+        PendingAction::Deal(other, action) => world.deal_order(player, other, action),
         PendingAction::Diplomacy {
             player: other,
             stance,
