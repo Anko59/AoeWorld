@@ -1,11 +1,12 @@
 //! Every way a scout used to stop or to ride to and fro (#2847).
 use super::super::goals::{APART_TILES, Goals};
 use super::super::{
-    DANGER_TICKS, REFUSED_TICKS, REFUSED_TILES, REST_TICKS, goal::DANGER_ROUND, near,
+    DANGER_TICKS, REFUSED_TICKS, REFUSED_TILES, REGIONS_PER_TURN, REST_TICKS, START_TICKS,
+    goal::DANGER_ROUND, near,
 };
 use super::{at, world};
-use crate::{GameWorld, TileVisibility, UnitKind, UnitTask};
-use aoe_core::{EntityId, PlayerId, Seed, TileCoord, WorldConfig, WorldPosition};
+use crate::{BuildingKind, GameWorld, TileVisibility, UnitKind, UnitTask};
+use aoe_core::{EntityId, PlayerId, Seed, TileCoord, TileRect, WorldConfig, WorldPosition};
 use std::ops::Range;
 
 const ME: PlayerId = PlayerId(0);
@@ -15,17 +16,17 @@ const HOME: TileCoord = TileCoord::new(128, 128);
 fn known_square(except: &[TileCoord]) -> (GameWorld, EntityId) {
     let mut w = GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
     let id = w.spawn_unit(ME, at(HOME.x, HOME.y)).unwrap();
-    reveal(&mut w, 104..152, except);
+    reveal(&mut w, ME, 104..152, except);
     (w, id)
 }
 
-fn reveal(w: &mut GameWorld, side: Range<i32>, except: &[TileCoord]) {
+pub(super) fn reveal(w: &mut GameWorld, player: PlayerId, side: Range<i32>, except: &[TileCoord]) {
     let observer = w.allocate_entity_id().unwrap();
     for y in side.clone() {
         for x in side.clone() {
             let tile = TileCoord::new(x, y);
             if !except.contains(&tile) {
-                w.update_observer(observer, Some((ME, tile, 0)));
+                w.update_observer(observer, Some((player, tile, 0)));
             }
         }
     }
@@ -34,6 +35,17 @@ fn reveal(w: &mut GameWorld, side: Range<i32>, except: &[TileCoord]) {
 
 fn goal(w: &GameWorld, id: EntityId) -> TileCoord {
     w.movement_order(id).expect("it rides").target_tile
+}
+
+/// Until its own tick has come and it rides, at most a quarter of a second.
+pub(super) fn next_goal(w: &mut GameWorld, id: EntityId) -> TileCoord {
+    for _ in 0..w.config().ticks(START_TICKS) {
+        w.advance();
+        if w.movement_order(id).is_some() {
+            break;
+        }
+    }
+    goal(w, id)
 }
 
 /// Ticks of `ticks` in which the scout has no ride.
@@ -75,15 +87,13 @@ fn hundreds_of_other_scouts_do_not_hold_one_up() {
 fn a_ride_that_ended_early_is_not_asked_for_again() {
     let (mut w, id) = known_square(&[]);
     w.issue_auto_scout(ME, id, true).unwrap();
-    w.advance();
-    let first = goal(&w, id);
+    let first = next_goal(&mut w, id);
     // The ride ends far from its goal, and a tree falling somewhere clears
     // the error it left.
     let index = w.lookup[&id];
     w.stop_movement(index);
     w.set_movement_error(index, None);
-    w.advance();
-    let second = goal(&w, id);
+    let second = next_goal(&mut w, id);
     assert!(
         near(first, second) > REFUSED_TILES,
         "{first:?}, then {second:?}"
@@ -95,8 +105,7 @@ fn a_ride_that_ended_early_is_not_asked_for_again() {
 fn a_ride_that_does_not_get_on_is_given_up() {
     let (mut w, id) = known_square(&[]);
     w.issue_auto_scout(ME, id, true).unwrap();
-    w.advance();
-    let first = goal(&w, id);
+    let first = next_goal(&mut w, id);
     let index = w.lookup[&id];
     // Held where it stands, as by a crowd.
     let held = w.units[index].state.position;
@@ -140,8 +149,7 @@ fn a_wide_border_comes_before_a_crumb_left_behind() {
     let crumb = [TileCoord::new(140, 128), TileCoord::new(140, 129)];
     let (mut w, id) = known_square(&crumb);
     w.issue_auto_scout(ME, id, true).unwrap();
-    w.advance();
-    let goal = goal(&w, id);
+    let goal = next_goal(&mut w, id);
     assert!(near(goal, crumb[0]) > REFUSED_TILES, "rides to the crumb");
     assert!(near(goal, HOME) >= 23, "{goal:?}");
 }
@@ -189,7 +197,9 @@ fn scouts_of_one_player_divide_the_ground() {
     for &scout in &scouts {
         w.issue_auto_scout(ME, scout, true).unwrap();
     }
-    w.advance();
+    for _ in 0..w.config().ticks(START_TICKS) {
+        w.advance();
+    }
     let goals: Vec<_> = scouts.iter().map(|&scout| goal(&w, scout)).collect();
     for (index, &one) in goals.iter().enumerate() {
         for &other in &goals[index + 1..] {
@@ -199,12 +209,20 @@ fn scouts_of_one_player_divide_the_ground() {
 }
 
 #[test]
-fn a_scout_with_nothing_left_says_so_and_reads_no_map() {
+fn a_scout_with_nothing_left_looks_twice_then_says_so_and_reads_no_map() {
     let mut w = GameWorld::new(WorldConfig::new(64, 64, Seed(7)).unwrap()).unwrap();
     let id = w.spawn_unit(ME, at(32, 32)).unwrap();
-    reveal(&mut w, 0..64, &[]);
+    reveal(&mut w, ME, 0..64, &[]);
     w.issue_auto_scout(ME, id, true).unwrap();
-    w.advance();
+    let rest = w.config().ticks(REST_TICKS);
+    for tick in 0..rest {
+        w.advance();
+        assert!(waits(&w, id), "tick {tick}");
+    }
+    // Both looks began on its own tick.
+    for _ in 0..2 * w.config().ticks(START_TICKS) {
+        w.advance();
+    }
     let unit = w.unit(id).unwrap();
     assert!(unit.auto_scout && unit.task == UnitTask::Idle && !unit.moving);
     let read = w.route_metrics.scout_regions;
@@ -216,6 +234,73 @@ fn a_scout_with_nothing_left_says_so_and_reads_no_map() {
     }
     assert_eq!(w.route_metrics.scout_regions, read);
     assert_eq!(w.unit(id).unwrap().task, UnitTask::Idle);
+}
+
+#[test]
+fn a_way_that_opens_behind_a_search_is_found_by_the_next_one() {
+    const WALL: i32 = 200;
+    let mut w = GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
+    let id = w.spawn_unit(ME, at(WALL - 10, 128)).unwrap();
+    let mut wall = Vec::new();
+    for y in 0..256 {
+        let tile = TileRect::from_xywh(WALL, y, 1, 1);
+        let built = w.insert_building(PlayerId(1), BuildingKind::StoneWall, tile, true);
+        wall.push(built.unwrap());
+    }
+    // All on this side of the wall is known, and a strip behind it.
+    let observer = w.allocate_entity_id().unwrap();
+    for (x, y) in (0..256).flat_map(|y| (0..WALL + 4).map(move |x| (x, y))) {
+        w.update_observer(observer, Some((ME, TileCoord::new(x, y), 0)));
+    }
+    w.update_observer(observer, None);
+    w.issue_auto_scout(ME, id, true).unwrap();
+    while w.route_metrics.scout_regions == 0 {
+        w.advance();
+    }
+    assert_eq!(w.route_metrics.scout_regions, 32, "it still searches");
+    // The nearest regions, those at this piece of the wall, were read.
+    w.remove_building(wall[128]);
+    let rest = w.config().ticks(REST_TICKS);
+    let mut waited = 0;
+    while w.movement_order(id).is_none() {
+        assert!(waits(&w, id), "idle after {waited} ticks");
+        assert!(waited <= rest + 10, "it did not look again");
+        w.advance();
+        waited += 1;
+    }
+    assert!(
+        waited >= rest,
+        "found after {waited} ticks, by the same search"
+    );
+    assert!(goal(&w, id).x > WALL, "{:?}", goal(&w, id));
+}
+
+#[test]
+fn a_search_reads_no_more_a_tick_on_a_larger_known_land() {
+    for side in [256, 1024] {
+        let mut w = GameWorld::new(WorldConfig::new(side, side, Seed(7)).unwrap()).unwrap();
+        let id = w.spawn_unit(ME, at(side / 2, side / 2)).unwrap();
+        reveal(&mut w, ME, 0..side, &[]);
+        w.issue_auto_scout(ME, id, true).unwrap();
+        let (mut read, mut most, mut ticks, mut late) = (0, 0, 0, 0);
+        while w.economy.scouts[&id].rests == 0 {
+            w.advance();
+            let now = w.route_metrics.scout_regions;
+            ticks += 1;
+            let work = w.scout_work();
+            assert_eq!((work.searching, work.longest), (1, ticks), "side {side}");
+            assert_eq!(work.regions, now - read);
+            most = most.max(now - read);
+            read = now;
+            late += u64::from(read == 0);
+            assert!(ticks < 100, "the search does not end");
+        }
+        // Every region once, one a chunk on open ground.
+        assert_eq!(read, (side as u64 / 32).pow(2));
+        assert_eq!(most, u64::from(REGIONS_PER_TURN), "side {side}");
+        assert_eq!(ticks - late, read / most + 1);
+        assert!(late < w.config().ticks(START_TICKS), "{late} ticks late");
+    }
 }
 
 #[test]
@@ -260,16 +345,22 @@ fn scouts_of_many_players_enabled_together_all_ride_and_divide_the_ground() {
         let goals: std::collections::BTreeSet<_> = realm.iter().map(|&id| goal(&w, id)).collect();
         assert!(goals.len() >= 8, "ten scouts ride to {goals:?}");
     }
+    // Nor does one stand where a ride ends, until its own tick comes.
+    for tick in 5..15 {
+        w.advance();
+        let stands = |id: &&EntityId| w.movement_order(**id).is_none();
+        let standing: Vec<_> = scouts.iter().filter(stands).collect();
+        assert!(standing.is_empty(), "tick {tick}: {standing:?} stand");
+    }
 }
 
 /// A small land, all of it known but one tile, and a scout riding there.
 fn last_dark_tile(dark: TileCoord) -> (GameWorld, EntityId) {
     let mut w = GameWorld::new(WorldConfig::new(64, 64, Seed(7)).unwrap()).unwrap();
     let id = w.spawn_unit(ME, at(20, 32)).unwrap();
-    reveal(&mut w, 0..64, &[dark]);
+    reveal(&mut w, ME, 0..64, &[dark]);
     w.issue_auto_scout(ME, id, true).unwrap();
-    w.advance();
-    assert!(near(goal(&w, id), dark) <= 1);
+    assert!(near(next_goal(&mut w, id), dark) <= 1);
     (w, id)
 }
 
@@ -318,7 +409,8 @@ fn a_goal_that_failed_is_tried_again_after_its_minute() {
     w.set_movement_error(index, None);
     let minute = w.config().ticks(REFUSED_TICKS);
     let mut waited = 0;
-    while waited <= minute + 2 {
+    let late = w.config().ticks(START_TICKS);
+    while waited <= minute + late {
         w.advance();
         if w.movement_order(id).is_some() {
             break;
@@ -327,7 +419,7 @@ fn a_goal_that_failed_is_tried_again_after_its_minute() {
         waited += 1;
     }
     assert!(
-        (minute - 2..=minute + 2).contains(&waited),
+        (minute - 2..=minute + late).contains(&waited),
         "waited {waited} ticks, not {minute}"
     );
     assert!(near(goal(&w, id), dark) <= 1);
@@ -337,11 +429,12 @@ fn a_goal_that_failed_is_tried_again_after_its_minute() {
 fn a_scout_pushed_while_it_searches_does_not_start_again() {
     let mut w = GameWorld::new(WorldConfig::new(512, 512, Seed(7)).unwrap()).unwrap();
     let id = w.spawn_unit(ME, at(256, 256)).unwrap();
-    reveal(&mut w, 64..448, &[]);
+    reveal(&mut w, ME, 64..448, &[]);
     w.issue_auto_scout(ME, id, true).unwrap();
     let index = w.lookup[&id];
-    // Six ticks for the known land of twelve chunks a side, and some to spare.
-    for tick in 0..10 {
+    // Six ticks for the known land of twelve chunks a side, up to four before
+    // it begins, and some to spare.
+    for tick in 0..14 {
         w.advance();
         if w.movement_order(id).is_some() {
             assert!(tick > 1, "the search was over before the push");

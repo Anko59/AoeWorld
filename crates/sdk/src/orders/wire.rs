@@ -383,6 +383,11 @@ impl Order {
                 entity_ids: units,
                 building_id: building,
             },
+            Order::DropOffSelection { units, building } => M::DropOffSelectionOrder {
+                sequence,
+                entity_ids: units,
+                building_id: building,
+            },
             Order::TrainBatch { buildings, kind } => M::TrainBatchOrder {
                 sequence,
                 kind,

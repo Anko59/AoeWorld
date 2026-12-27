@@ -35,3 +35,25 @@ fn the_share_of_seats_captured_uses_only_this_windows_falls() {
     assert_eq!(share(5, 10), Some(75));
     assert_eq!(share(10, 15), None);
 }
+
+#[test]
+fn a_window_names_the_worst_tick_of_the_scouts() {
+    let run = Run::new(20, 10, |tick, row| {
+        row.scouts = match tick {
+            5 => [400, 900, 1],
+            7 => [30, 960, 6],
+            15 => [2, 10, 2],
+            _ => [0; 3],
+        };
+    });
+    let peaks = |from, to| {
+        let scouts = service(run.record(), from, to).expect("a window").scouts;
+        [
+            scouts.searching_peak,
+            scouts.regions_peak,
+            scouts.longest_search_ticks,
+        ]
+    };
+    assert_eq!(peaks(0, 10), [400, 960, 6]);
+    assert_eq!(peaks(10, 20), [2, 10, 2]);
+}

@@ -29,6 +29,7 @@ mod returning;
 mod sleep;
 pub(crate) use sleep::GatherSleep;
 mod dozing;
+mod unloading;
 mod walking;
 mod work;
 pub use work::GatherWork;

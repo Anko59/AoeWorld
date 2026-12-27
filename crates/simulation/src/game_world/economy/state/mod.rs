@@ -152,6 +152,10 @@ pub(crate) struct Economy {
     pub(crate) trade: IdMap<super::trade::TradeRun>,
     pub(crate) scouts: IdMap<scouting::AutoScout>,
     pub(crate) scout_searches: IdTree,
+    /// Land with nothing left to explore, for the player's other scouts.
+    pub(crate) scouted_out: BTreeMap<(PlayerId, Option<aoe_map::LandBucket>), scouting::ScoutedOut>,
+    /// Of the last tick, for reports. Never hashed or saved.
+    pub(crate) scout_work: scouting::ScoutWork,
     pub(crate) gatherers: gathering::Gatherers,
     /// Only for the counter `steward_gather_repeats`. Never hashed or saved.
     pub(crate) gather_refusals: gathering::RefusedPairs,

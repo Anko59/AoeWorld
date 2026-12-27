@@ -114,9 +114,12 @@ impl Game {
             );
             return Ok(Self::Match(Box::new(game)));
         }
-        Ok(Self::Match(Box::new(
-            HeadlessMatch::start(&headless).await?,
-        )))
+        let game = HeadlessMatch::start(&headless).await?;
+        if let Start::Scouts { per_seat, .. } = scenario.start {
+            let scouts = game.gameplay().send_scouts(per_seat).await;
+            eprintln!("game score: sent {scouts} scouts to explore");
+        }
+        Ok(Self::Match(Box::new(game)))
     }
 
     /// Turns the plan's probe row on (`Unwatched`).
@@ -300,7 +303,12 @@ async fn play(
         if let (Game::Match(game), Some(&(from, _))) =
             (&game, stretches.iter().find(|(_, to)| *to == n))
         {
-            print_phases(&game.take_phase_totals(), from, n);
+            print_phases(
+                &game.take_phase_totals(),
+                &game.take_longest_parts(),
+                from,
+                n,
+            );
             game.gameplay()
                 .inspect_scale_world(|world| print_overlaps(world, n))
                 .await;
@@ -428,21 +436,23 @@ fn stretches(windows_from: &[u64], ticks: u64) -> Vec<(u64, u64)> {
     cuts.windows(2).map(|cut| (cut[0], cut[1])).collect()
 }
 
+/// Microseconds by phase.
+type Micros = std::collections::BTreeMap<&'static str, u64>;
+
 /// Where the ticks after `from` up to `to` went, by server phase, milliseconds per tick (largest
 /// first): phases nest, so they overlap and do not add up to the tick; one that several workers
-/// run at once sums their time; `ai_seats` is the seats' decisions before the tick.
-pub(super) fn print_phases(
-    totals: &std::collections::BTreeMap<&'static str, u64>,
-    from: u64,
-    to: u64,
-) {
+/// run at once sums their time; a part also names its longest turn; `ai_seats` is the seats' decisions before the tick.
+pub(super) fn print_phases(totals: &Micros, longest: &Micros, from: u64, to: u64) {
     let ticks = to - from;
     eprintln!("phases of ticks {} to {to}:", from + 1);
     let mut phases: Vec<_> = totals.iter().filter(|(_, micros)| **micros > 0).collect();
     phases.sort_by_key(|(name, micros)| (std::cmp::Reverse(**micros), **name));
     for (name, micros) in phases {
+        let worst = longest.get(name).map_or(String::new(), |&micros| {
+            format!(", {:.2} ms the longest turn", micros as f64 / 1e3)
+        });
         eprintln!(
-            "phase {name:<24} {:>10.2} ms per tick",
+            "phase {name:<24} {:>10.2} ms per tick{worst}",
             *micros as f64 / 1e3 / ticks.max(1) as f64
         );
     }

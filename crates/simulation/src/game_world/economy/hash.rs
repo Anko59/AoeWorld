@@ -118,6 +118,10 @@ impl Economy {
             hash.update(&id.0.to_le_bytes());
             job.update_hash(hash);
         }
+        hash.update(&(self.scouted_out.len() as u64).to_le_bytes());
+        for (ground, land) in &self.scouted_out {
+            land.update_hash(ground, hash);
+        }
         hash.update(&(self.players.len() as u64).to_le_bytes());
         for player in self.players.values() {
             hash.update(&player.player.0.to_le_bytes());
@@ -240,6 +244,9 @@ impl Economy {
                 None => {
                     hash.update(&[0]);
                 }
+            }
+            if let Some(id) = task.ordered_dropoff {
+                hash.update(&id.0.to_le_bytes());
             }
             match task.return_target {
                 Some(tile) => {

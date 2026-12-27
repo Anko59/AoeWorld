@@ -58,7 +58,8 @@ impl GameWorld {
     }
 
     /// No dark ground left that it can reach: it rests, longer each time, for a
-    /// gate or a bridge.
+    /// gate or a bridge. A way may have opened behind the search, so it waits
+    /// after the first one and is idle only after the second in a row.
     pub(super) fn rest_scout(
         &mut self,
         id: EntityId,
@@ -68,9 +69,13 @@ impl GameWorld {
         self.economy.scout_searches.remove(&id);
         let now = self.tick.0;
         job.rest_until = Some(now + (self.config.ticks(REST_TICKS) << job.rests.min(2)));
-        job.rests += 1;
         let unit = &mut self.units[self.lookup[&id]];
-        if unit.order.is_none() && unit.state.task == UnitTask::Moving {
+        if unit.order.is_some() || unit.state.planning {
+            // It looks again where its ride ends, not twice from there.
+            return;
+        }
+        job.rests += 1;
+        if job.rests > 1 && unit.state.task == UnitTask::Moving {
             unit.state.task = UnitTask::Idle;
             changed.push(id);
         }
@@ -98,11 +103,14 @@ impl GameWorld {
         job.dangers.push((danger, until));
         job.goal = None;
         job.search = None;
+        job.at_once = true;
         job.rest_until = None;
         job.rests = 0;
         job.leaving = false;
         self.route_metrics.scout_escapes += 1;
-        self.economy.scout_searches.insert(id);
+        if self.economy.scout_searches.insert(id) {
+            job.asked = self.tick.0;
+        }
         rides
     }
 }

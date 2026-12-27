@@ -32,13 +32,13 @@ fn the_two_sides_and_every_answer_pin_the_wire() {
         (
             Offer(terms()),
             vec![
-                66, 3, 1, 0, 1, 9, 1, 10, 2, 3, 4, 5, 1, 11, 0, 0, 0, 25, 0, 172, 2, 1, 1,
+                67, 3, 1, 0, 1, 9, 1, 10, 2, 3, 4, 5, 1, 11, 0, 0, 0, 25, 0, 172, 2, 1, 1,
             ],
         ),
-        (Accept { offer: 7 }, vec![66, 3, 1, 1, 7]),
-        (Refuse { offer: 7 }, vec![66, 3, 1, 2, 7]),
-        (Withdraw { offer: 7 }, vec![66, 3, 1, 3, 7]),
-        (Seats, vec![66, 3, 1, 4]),
+        (Accept { offer: 7 }, vec![67, 3, 1, 1, 7]),
+        (Refuse { offer: 7 }, vec![67, 3, 1, 2, 7]),
+        (Withdraw { offer: 7 }, vec![67, 3, 1, 3, 7]),
+        (Seats, vec![67, 3, 1, 4]),
     ] {
         let message = order(action);
         assert_eq!(encode_client(&message).unwrap(), bytes);

@@ -23,3 +23,12 @@ pub(in crate::game_score) struct Fights {
     /// Retaliation orders issued by Rust AI seats in the window.
     pub counter_attacks: u64,
 }
+
+pub(super) fn capture_percent(counters: &std::collections::BTreeMap<String, u64>) -> Option<u64> {
+    let count = |name: &str| counters.get(name).copied().unwrap_or_default();
+    let (captures, razes) = (count("domains_captured"), count("seats_razed"));
+    let falls = u128::from(captures) + u128::from(razes);
+    (u128::from(captures) * 100)
+        .checked_div(falls)
+        .map(|p| p as u64)
+}

@@ -15,6 +15,10 @@ pub(super) enum PendingAction {
         entity_id: EntityId,
         building_id: EntityId,
     },
+    DropOff {
+        entity_id: EntityId,
+        building_id: EntityId,
+    },
     BackToWork(EntityId),
     TownBell(EntityId),
     Ungarrison {

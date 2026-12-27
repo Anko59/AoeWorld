@@ -375,6 +375,17 @@ perf-soak-30-steps:
 	@$(MAKE) --no-print-directory orchestrator-tools
 	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- perf-soak-30
 
+perf-soak-game: resource-bootstrap
+	@$(RESOURCE_LONG) perf-soak-game -- $(MAKE) --no-print-directory perf-soak-game-admitted
+
+.PHONY: perf-soak-game-admitted
+perf-soak-game-admitted: job-bootstrap
+	@$(MAKE) --no-print-directory perf-soak-game-steps
+
+perf-soak-game-steps:
+	@$(MAKE) --no-print-directory orchestrator-tools
+	@$(DOCKER_RUN) cargo run --release --locked -p aoe-harness -- perf-soak-game $(PERF_SOAK_GAME_ARGS)
+
 # Map, perf and fuzz targets, one per line so two branches adding different ones do not conflict.
 .PHONY: \
   geodata-bootstrap \
@@ -397,6 +408,8 @@ perf-soak-30-steps:
   perf-stress \
   perf-soak-10 \
   perf-soak-30 \
+  perf-soak-game \
+  perf-soak-game-steps \
   perf-scale \
   perf-scale-smoke \
   perf-groups \

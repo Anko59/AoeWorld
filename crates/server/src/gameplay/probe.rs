@@ -164,6 +164,41 @@ impl GameplayService {
         self.world.write().await.set_unwatched_probe(probe);
     }
 
+    /// Every player with a finished Town Center gets `per_seat` scouts beside it that explore on
+    /// their own; returns how many there are. For the game score.
+    pub async fn send_scouts(&self, per_seat: u32) -> usize {
+        let mut world = self.world.write().await;
+        let mut homes = std::collections::BTreeMap::new();
+        for building in world.buildings() {
+            if building.kind == aoe_simulation::BuildingKind::TownCenter && building.is_complete() {
+                homes.entry(building.player).or_insert(building.footprint);
+            }
+        }
+        let mut sent = 0;
+        for (player, home) in homes {
+            // Out from the corner, past what stands there.
+            let places = (1..=64).map(|out| (home.max.x + out, home.max.y + out));
+            let mut left = per_seat;
+            for (x, y) in places {
+                if left == 0 {
+                    break;
+                }
+                let at = aoe_core::WorldPosition::from_tile_center(aoe_core::TileCoord::new(x, y));
+                let scout = at.ok().and_then(|at| {
+                    let kind = aoe_simulation::UnitKind::Scout;
+                    world.spawn_kind(player, kind, at).ok()
+                });
+                if let Some(scout) = scout
+                    && world.issue_auto_scout(player, scout, true).is_ok()
+                {
+                    left -= 1;
+                    sent += 1;
+                }
+            }
+        }
+        sent
+    }
+
     pub async fn set_replay_march(&self, ticks: u64, approach: u32) {
         let mut world = self.world.write().await;
         world.set_column_turn(ticks);

@@ -138,3 +138,61 @@ fn garrison_controls_apply_to_the_ordering_players_building() {
         aoe_simulation::UnitKind::King
     );
 }
+
+#[tokio::test]
+async fn unload_selection_acknowledges_the_owned_hunter_and_skips_a_foreign_worker() {
+    use crate::gameplay::SlotSetup;
+    use aoe_core::{PlayerId, TileCoord};
+    use aoe_simulation::{BehaviourScene, GameWorld};
+
+    let (mut world, hunter) = GameWorld::behaviour_demo(Seed(7), BehaviourScene::Hunt).unwrap();
+    let center = world.buildings().next().unwrap().id;
+    let at = WorldPosition::from_tile_center(TileCoord::new(115, 115)).unwrap();
+    let foreign = world.spawn_villager(PlayerId(1), at).unwrap();
+    for _ in 0..600 {
+        world.advance();
+        if world.unit(hunter).unwrap().carried.is_some() {
+            break;
+        }
+    }
+    assert!(world.unit(hunter).unwrap().carried.is_some());
+    let service = GameplayService::from_world_slots(
+        world,
+        vec![SlotSetup {
+            player: PlayerId(0),
+            primary_unit_id: hunter,
+            human: true,
+        }],
+        None,
+        None,
+    );
+    let (sender, mut receiver) = mpsc::channel(32);
+    let (session, _) = service.register(None, sender).await;
+    direct::dispatch(
+        &service,
+        session,
+        aoe_protocol::GameplayClientMessage::DropOffSelectionOrder {
+            sequence: 1,
+            entity_ids: vec![foreign, hunter],
+            building_id: center,
+        },
+    )
+    .await;
+    service.tick().await;
+    let mut replies = Vec::new();
+    while let Ok(message) = receiver.try_recv() {
+        if let GameplayServerMessage::CommandAck {
+            sequence, result, ..
+        } = message
+        {
+            replies.push((sequence, result));
+        }
+    }
+    assert_eq!(replies, [(1, CommandResult::Accepted)]);
+    let mut world = service.world.write().await;
+    for _ in 0..1500 {
+        world.advance();
+    }
+    assert!(world.unit(hunter).unwrap().carried.is_none());
+    assert_eq!(world.unit(foreign).unwrap().position, at);
+}
