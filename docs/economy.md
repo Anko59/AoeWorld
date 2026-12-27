@@ -282,10 +282,10 @@ of distance to the goals of the player's other scouts, and 12 tiles for turning 
 goals; whether a half-known chunk is connected is read from the map, as every move order does. Every
 scout searches on its own, 32 regions a tick; a longer search goes on next tick. A ride that ended early, or did
 not get on for ten seconds, is not tried again for a minute. A hit scout neither fights nor stops: it rides on
-another way and keeps 14 tiles off that place for 90 seconds. With nothing reachable left it stands idle, looks
-again after 20, 40 and then every 80 seconds. Its card and its button say so, and the finder of idle soldiers counts it.
-Move, Stop, attack, death and removal clear the toggle and its search memory.
-The cavalry command panel shows the server's toggle, including mixed groups.
+another way and keeps 14 tiles off that place for 90 seconds. When only such ground is left it leaves the danger, says
+that it waits, and looks again every 20 seconds. With nothing reachable left it stands idle and looks again after 20,
+40 and then every 80 seconds. Card and button say which of the two it is; the finder of idle soldiers counts the second.
+Move, Stop, attack, death and removal clear the toggle and its search memory; the panel shows it, also for mixed groups.
 
 Start activation also surveys the whole map on a bounded coarse lattice,
 ranking connected sampled lowlands before elevation and centre distance.
