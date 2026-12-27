@@ -5,45 +5,6 @@ pub(super) const MODERN_NOT_REQUESTED: &str =
     "modern-landcover=not-requested;modern-class=0-nodata;2021=classification-legend-only";
 
 impl PreparedHydrology {
-    /// Validates the bounded vector request and correction binding without acquisition.
-    pub fn validate_vectors_request(
-        request: MapRequest,
-        axis: u16,
-        corrections: &WaterCorrectionDocument,
-        cancelled: &AtomicBool,
-    ) -> Result<(), GeodataError> {
-        check_cancelled(cancelled)?;
-        let request = validate_vector_request(request, axis)?;
-        corrections.validate_for(request, axis).map_err(|_| {
-            GeodataError::Preparation("water corrections do not match request grid")
-        })?;
-        validate_vector_footprint(request, axis, cancelled)
-    }
-
-    /// Vector evidence using already prepared overview context. No overview,
-    /// WorldCover catalog, HEAD, ZIP, or raster is acquired by this entry point.
-    /// The caller supplies its current policy's correction document. Vector extents
-    /// remain modern mapped evidence; model target year is not an observation year.
-    pub fn prepare_vectors(
-        cache_root: PathBuf,
-        request: MapRequest,
-        samples_per_axis: u16,
-        overview_elevation_pages: &[aoe_map::ElevationPage],
-        overview_water_pages: &[aoe_map::WaterPage],
-        corrections: WaterCorrectionDocument,
-        cancelled: &AtomicBool,
-    ) -> Result<Self, GeodataError> {
-        super::prepare_hydrology_vectors(
-            cache_root,
-            request,
-            samples_per_axis,
-            overview_elevation_pages,
-            overview_water_pages,
-            corrections,
-            cancelled,
-        )
-    }
-
     /// In vector-only output the wire-required 2021 field identifies the class
     /// legend, not observed coverage. Modern pages contain only unobserved nodata.
     /// This marker also occurs in every actually acquired vector source lock.
@@ -61,32 +22,6 @@ impl PreparedHydrology {
 /// callers must retain their overview source locks when packaging both results.
 /// The returned locks describe the vector datasets actually acquired.
 /// Modern page roots remain wire-compatible, but all modern classes are nodata.
-pub fn prepare_hydrology_vectors(
-    cache_root: PathBuf,
-    request: MapRequest,
-    samples_per_axis: u16,
-    overview_elevation_pages: &[aoe_map::ElevationPage],
-    overview_water_pages: &[aoe_map::WaterPage],
-    corrections: WaterCorrectionDocument,
-    cancelled: &AtomicBool,
-) -> Result<PreparedHydrology, GeodataError> {
-    check_cancelled(cancelled)?;
-    let request = validate_vector_request(request, samples_per_axis)?;
-    corrections
-        .validate_for(request, samples_per_axis)
-        .map_err(|_| GeodataError::Preparation("water corrections do not match request grid"))?;
-    let footprint = project_river_footprint(request, samples_per_axis, cancelled)?;
-    footprint.check_binding(request, samples_per_axis)?;
-    prepare_vectors_validated(
-        cache_root,
-        footprint,
-        overview_elevation_pages,
-        overview_water_pages,
-        corrections,
-        cancelled,
-    )
-}
-
 pub(crate) fn prepare_vectors_validated(
     cache_root: PathBuf,
     footprint: RiverFootprint,
@@ -180,14 +115,6 @@ impl RiverFootprint {
         }
         Ok(())
     }
-}
-
-pub(super) fn validate_vector_footprint(
-    request: MapRequest,
-    axis: u16,
-    cancelled: &AtomicBool,
-) -> Result<(), GeodataError> {
-    project_river_footprint(request, axis, cancelled)?.check_binding(request, axis)
 }
 
 pub(crate) fn project_river_footprint(
