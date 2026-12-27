@@ -148,3 +148,37 @@ fn memory_sample_counts_retained_slots_and_does_not_consume_changes() {
     assert_eq!(after["unit_slots"], live["unit_slots"]);
     assert!(after["unit_owners"] < live["unit_owners"]);
 }
+
+#[test]
+fn the_ownership_index_handles_empty_and_scattered_armies() {
+    let mut game = world();
+    let (from, to) = (PlayerId(1), PlayerId(0));
+    game.units.change_owners(from, to, &[]);
+    assert!(game.units.owned.is_empty());
+
+    let mut passing = Vec::new();
+    let mut staying = Vec::new();
+    let mut inherited = Vec::new();
+    for x in 10..27 {
+        let player = if x % 4 == 0 { to } else { from };
+        let id = game.spawn_unit(player, at(x)).unwrap();
+        if player == to {
+            inherited.push(id);
+        } else if x % 3 == 0 {
+            passing.push(id);
+            inherited.push(id);
+        } else {
+            staying.push(id);
+        }
+    }
+    game.units.change_owners(from, to, &passing);
+    let roster = |player| {
+        game.units
+            .matching(player, |_| true)
+            .into_iter()
+            .map(|slot| game.units[slot].state.id)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(roster(to), inherited);
+    assert_eq!(roster(from), staying);
+}

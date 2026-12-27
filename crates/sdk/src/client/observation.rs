@@ -68,6 +68,8 @@ impl ResourceObservation {
 /// means the held value is still current.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Observation {
+    /// Subscription that produced this seat's view.
+    pub revision: u64,
     pub tick: Tick,
     /// Own units and the units the realm sees, by id.
     pub units: Vec<GameplayUnitState>,
@@ -133,6 +135,9 @@ impl Mirror {
     /// since the last one, as the same frames would have.
     pub fn observe(&mut self, observation: Observation) -> Vec<Event> {
         let world = &mut self.world;
+        // The seat sees the subscription move through the observation
+        // itself. There is no separate ViewMoved frame on this path.
+        world.subscription = world.subscription.max(observation.revision);
         let revision = world.subscription;
         let tick = observation.tick;
         let mut events = Vec::new();

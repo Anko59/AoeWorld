@@ -202,3 +202,43 @@ fn the_summary_uses_command_keys_for_units_and_buildings() {
     assert_eq!(seat["units"]["Scout"], 1);
     assert_eq!(seat["buildings"]["TownCenter"], 1);
 }
+
+#[test]
+fn admin_sees_the_seated_king_without_charging_housing() {
+    let (world, _) = GameWorld::default_with_village(Seed(13));
+    let state = match_state(&world, &[], world.config().tick_hz);
+    let player = &state["players"][0];
+    let (king, home) = world.king(PlayerId(0)).unwrap();
+    assert_eq!(player["crown"]["Seated"]["king"], king.0);
+    assert_eq!(player["crown"]["Seated"]["capital"], home.unwrap().0);
+    assert_eq!(
+        player["population"],
+        world.player_economy(PlayerId(0)).unwrap().population_used
+    );
+    assert_eq!(state["conquests"], json!([]));
+}
+
+#[test]
+fn the_overseer_gets_a_map_point_and_both_realms_for_each_outcome() {
+    use aoe_core::{ConquestEvent, ConquestKind::*, EntityId};
+    for (kind, label) in [
+        (SeatCaptured, "seat"),
+        (ManagerKilled, "manager"),
+        (KingKilled, "king"),
+        (KingdomTaken, "kingdom"),
+    ] {
+        let event = ConquestEvent {
+            tick: 20,
+            kind,
+            winner: PlayerId(3),
+            loser: PlayerId(5),
+            entity: EntityId(76),
+            attacker: Some(EntityId(54)),
+            at: TileCoord::new(41, 52),
+        };
+        assert_eq!(
+            conquest(&event),
+            json!({"tick":20, "kind":label, "id":5, "by":3, "entity":76, "attacker":54,"x":41,"y":52})
+        );
+    }
+}

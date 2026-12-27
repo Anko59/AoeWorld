@@ -97,12 +97,27 @@ impl GameWorld {
         buildings.sort_by_key(|b| (b.player, b.kind as u16, rect_key(&b.footprint)));
         let mut units: Vec<StageUnit> = self
             .units()
+            .filter(|unit| unit.kind != UnitKind::King || unit.hp > 0)
             .map(|unit| StageUnit {
                 player: unit.player,
                 kind: unit.kind,
                 position: unit.position,
             })
             .collect();
+        // A seated King is off the map. A position inside the building
+        // identifies the capital even after the players are shuffled.
+        for seat in &players {
+            if let Some((_, Some(home))) = self.king(seat.player)
+                && let Some(building) = self.building(home)
+                && let Ok(position) = WorldPosition::from_tile_center(building.footprint.min)
+            {
+                units.push(StageUnit {
+                    player: seat.player,
+                    kind: UnitKind::King,
+                    position,
+                });
+            }
+        }
         units.sort_by_key(|u| (u.player, u.kind as u16, u.position.x, u.position.y));
         StageList {
             version: STAGE_VERSION,
@@ -142,6 +157,18 @@ impl GameWorld {
             self.refresh_population_cap(player.player);
         }
         for unit in &list.units {
+            if unit.kind == UnitKind::King
+                && self.king(unit.player).is_none()
+                && let Some(home) = self.building_at_tile(unit.position.tile_floor())
+                && self
+                    .building(home)
+                    .is_some_and(|b| b.player == unit.player && b.kind.admits(UnitKind::King))
+                && let Ok(king) = self.spawn_placed(unit.player, unit.kind, unit.position)
+            {
+                self.shelter_restored(king, home, Default::default());
+                applied.units_placed += 1;
+                continue;
+            }
             if self
                 .spawn_kind(unit.player, unit.kind, unit.position)
                 .is_ok()

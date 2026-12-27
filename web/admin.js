@@ -31,10 +31,37 @@ function row(player) {
   return tr;
 }
 
+function conquestRow(event, hz) {
+  const item = document.createElement("li");
+  const seconds = Math.floor(event.tick / hz);
+  const time = Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+  const realm = `Seat ${event.id}’s`;
+  const action = {
+    seat: `captured ${realm} domain`,
+    manager: `killed ${realm} manager`,
+    king: `killed ${realm} King`,
+    kingdom: `took ${realm} kingdom`,
+  }[event.kind];
+  item.textContent = `${time} · Seat ${event.by} ${action} at (${event.x}, ${event.y})`;
+  return item;
+}
+
 export function render(summary) {
   const body = document.querySelector("#waste tbody");
   body.replaceChildren(...summary.players.map(row));
-  document.querySelector("#waste").hidden = false;
+  const table = document.querySelector("#waste");
+  table.hidden = false;
+  document.querySelector("#conquests")?.remove();
+  if (summary.conquests?.length) {
+    const section = document.createElement("section");
+    section.id = "conquests";
+    const title = document.createElement("h2");
+    title.textContent = "Conquests";
+    const list = document.createElement("ol");
+    list.replaceChildren(...summary.conquests.map(event => conquestRow(event, summary.conquest_tick_hz)));
+    section.append(title, list);
+    table.after(section);
+  }
 }
 
 async function load(token) {

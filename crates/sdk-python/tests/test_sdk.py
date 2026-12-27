@@ -57,6 +57,12 @@ def test_first_decision_exposes_a_typed_world(server, secret):
         assert len(world.my_units(UnitKind.SCOUT)) == 1
         center = world.town_center()
         assert center is not None and center.kind == BuildingKind.TOWN_CENTER and center.complete
+        assert world.king is not None
+        king, capital, deadline = world.king
+        assert king != center.id and capital == center.id and deadline is None
+        assert [b.id for b in world.domain_seats()] == [center.id]
+        assert world.conquests() == []
+        assert UnitKind.KING != UnitKind.STEWARD
         economy = world.economy
         assert (economy.food, economy.wood, economy.gold, economy.stone) == (200, 200, 100, 200)
         # Three villagers, a scout and the start-kit Steward (#1976).

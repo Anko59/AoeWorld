@@ -68,7 +68,7 @@ then for the measured ones. Read the second list: the settling ticks restart
 every AI, office and route. Names nest, so they do not add up. The parts of the
 offices' turn, of the marching columns, of combat and of gathering
 (`STEWARD_SPANS`, `COLUMN_SPANS`, `COMBAT_SPANS`, `GATHER_SPANS`) are timed in
-these headless games only. The `combat` phase holds garrisons and surrender. A
+these headless games only. The `combat` phase includes garrisons and conquest. A
 part that runs on several workers sums their time.
 
 The Stewards' orders are counted by kind, sent and refused

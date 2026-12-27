@@ -386,6 +386,16 @@ pub(in crate::game_score) fn service(
         bytes: row.viewer_bytes,
         bytes_per_tick: row.viewer_bytes / (rows.len() as u64).max(1),
     });
+    let counters = group_activity::counters_between(first, last);
+    let captures = counters
+        .get("domains_captured")
+        .copied()
+        .unwrap_or_default();
+    let razes = counters.get("seats_razed").copied().unwrap_or_default();
+    let falls = u128::from(captures) + u128::from(razes);
+    let capture_percent = (u128::from(captures) * 100)
+        .checked_div(falls)
+        .map(|p| p as u64);
     Ok(Service {
         ai_commands: BTreeMap::new(),
         necks: neck_numbers(rows, last),
@@ -449,7 +459,7 @@ pub(in crate::game_score) fn service(
             ),
             failed_route_samples: last.failed_route_samples.clone(),
         },
-        counters: group_activity::counters_between(first, last),
+        counters,
         terrain_compositions: grew(first.terrain_compositions, last.terrain_compositions),
         management: Management {
             steward,
@@ -469,6 +479,7 @@ pub(in crate::game_score) fn service(
             last.diffused_research_discounts,
         ),
         fights: Fights {
+            capture_percent,
             hits: row.hits,
             attacker_ticks: row.attackers,
             attack_searches: row.attack_searches,

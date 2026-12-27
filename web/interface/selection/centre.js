@@ -183,16 +183,26 @@ export function selectionCentre(send) {
     if (armyHost) armyRecord(armyHost, next);
   });
 
-  return (snapshot, resource, state, rules, scene, inside = []) => {
+  return (snapshot, resource, state, rules, scene, shelter = {}) => {
     const { selected } = snapshot;
     const card = describeSelection(selected, resource, rules.unitRules);
     production(state, card, snapshot);
-    council(card, state.progress, inside, snapshot.queue);
+    council(card, state.progress, shelter.inside ?? [], snapshot.queue);
     if (card.building && card.count === 1) {
       card.load = describeBuilding(card, rules.buildings[state.kind], state.tower, snapshot.upkeep);
     }
     card.task = scoutTask(card, state);
     if (state.cargo !== null) card.load = state.cargo + '/5 passengers';
+    if (card.owned && card.count === 1) {
+      if (shelter.king != null) {
+        card.task = 'Capital · King seated';
+        card.hint = 'Your King is here. If this capital falls, the enemy takes your kingdom.';
+      } else if (shelter.exile >= 0 && ['King', 'TownCenter', 'Castle'].includes(card.kind)) {
+        const time = Math.floor(shelter.exile / 60) + ':' + String(shelter.exile % 60).padStart(2, '0');
+        card.task = shelter.exile ? 'Exile in ' + time : 'King in exile';
+        card.load = shelter.exile ? 'Seat the King before your domains lose protection' : 'Even managed seats fall at half health';
+      }
+    }
     identity(card, selected, kind => actorCost(kind, rules)?.reduce((sum, amount) => sum + amount, 0));
     const report = byId('group-report');
     const summary = groupReport(selected, card);
