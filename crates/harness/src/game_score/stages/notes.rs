@@ -64,6 +64,11 @@ impl Notes {
             .await;
         let columns = (width + SQUARE - 1) / SQUARE;
         let goes_on = resumed && path.is_file();
+        let names = if goes_on {
+            first_names(&path)?
+        } else {
+            game.realm_names()
+        };
         let scores = Scores {
             before: goes_on.then(|| last_scores(&path)).transpose()?.flatten(),
             lost: BTreeMap::new(),
@@ -80,13 +85,12 @@ impl Notes {
             scores,
             moments: about
                 .moments
-                .map(|(every, last)| moments::Moments::open(out, every, last)),
+                .map(|(every, last)| moments::Moments::open(out, every, last, names.clone())),
             spent: Duration::ZERO,
             count: 0,
         };
         if !goes_on {
             let land = HeadlessMatch::land_picture(about.packages, about.package_hash).await?;
-            let names = game.realm_names();
             let head = head(about.name, columns, &names, &land);
             notes.line(&head)?;
         }
@@ -182,6 +186,16 @@ fn last_scores(path: &Path) -> Result<Option<BTreeMap<u16, u64>>> {
             .filter_map(|realm| Some((realm[0].as_u64()? as u16, realm[3].as_u64()?)))
             .collect(),
     ))
+}
+
+/// The names of the realms in the head of a file of notes.
+fn first_names(path: &Path) -> Result<BTreeMap<PlayerId, String>> {
+    let text = std::fs::read_to_string(path)?;
+    let head: Value = serde_json::from_str(text.lines().next().unwrap_or_default())?;
+    let names = head["names"].as_array().into_iter().flatten().zip(0..);
+    Ok(names
+        .filter_map(|(name, id)| Some((PlayerId(id), name.as_str()?.to_owned())))
+        .collect())
 }
 
 fn head(name: &str, columns: i32, names: &BTreeMap<PlayerId, String>, land: &[u8]) -> Value {
@@ -429,6 +443,8 @@ mod tests {
         assert_eq!(lines[0]["name"], "Umbria");
         assert_eq!(lines[0]["columns"], 8);
         assert_eq!(lines[0]["names"].as_array().unwrap().len(), 2);
+        let first = first_names(&out.path().join(FILE)).unwrap();
+        assert_eq!(first, game.realm_names(), "what a later leg calls them");
         assert!(lines[0]["land"].as_str().unwrap().starts_with("QVdNT"));
         for (at, whole) in [(1, true), (2, false), (3, true)] {
             assert_eq!(lines[at]["whole"], whole);
