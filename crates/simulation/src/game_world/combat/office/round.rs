@@ -111,6 +111,7 @@ impl GameWorld {
                 }
             }
         }
+        self.turn_on_strikers(&mut kept, &mut picks);
         let field = field.unwrap_or_else(|| self.battle_field(battle));
         let mut places = self.battle_places(&field);
         let striking = self.stand_beside(&field, &mut places, &kept, &mut picks);
@@ -202,6 +203,55 @@ impl GameWorld {
                 self.combat.held.blows += strikes;
                 blows -= dealt;
             }
+        }
+    }
+
+    /// Who is struck by hand on his way to another enemy turns on the one who
+    /// strikes him, as a watched soldier fights the enemy in his reach first
+    /// (`acquisition/contact.rs`). He stays where he has come to by then. Who
+    /// was ordered onto one enemy goes on to him.
+    fn turn_on_strikers(&mut self, kept: &mut [(EntityId, Member)], picks: &mut [Option<Pick>]) {
+        let now = self.tick.0;
+        let mut strikers = std::collections::BTreeMap::new();
+        for (&(id, member), pick) in kept.iter().zip(&*picks) {
+            if let &Some((target, None)) = pick
+                && member.from <= now
+                && self
+                    .unit(id)
+                    .is_some_and(|u| self.strikes_by_hand(&u, &member))
+            {
+                let first = strikers.entry(target).or_insert((member.from, id));
+                *first = (*first).min((member.from, id));
+            }
+        }
+        for ((id, member), pick) in kept.iter_mut().zip(picks) {
+            if member.from <= now || pick.is_none() {
+                continue;
+            }
+            let id = *id;
+            let (Some(&(_, by)), Some(unit)) = (strikers.get(&id), self.unit(id)) else {
+                continue;
+            };
+            if self.hand_radius(&unit).is_none() || self.held_goal(&unit, by).is_none() {
+                continue;
+            }
+            let at = self.come_to(&unit, member.way, member.from - now);
+            let Some(a) = self.combat.attackers.get_mut(&id) else {
+                continue;
+            };
+            if a.origin.is_none() && a.resume.is_none() {
+                continue;
+            }
+            a.target = by;
+            a.goal_tile = None;
+            a.far = None;
+            a.in_reach_since = None;
+            if let Some(&index) = self.lookup.get(&id) {
+                self.units[index].state.attack_target = Some(by);
+            }
+            member.from = now;
+            member.way = Way::none(at);
+            *pick = Some((by, None));
         }
     }
 

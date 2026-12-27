@@ -117,6 +117,8 @@ fn shared_order_locations_preserve_the_original_issuer_file_and_line() {
     });
     assert!(w.retained_memory_bytes()["order_diagnostics"] > 0);
     assert_eq!(w.last_order_tick(id), Some(w.tick().0));
+    assert_eq!(w.last_order_issuer(id), Some(OrderIssuer::Steward));
     w.forget_order_demand(id);
     assert_eq!(w.last_order_tick(id), None);
+    assert_eq!(w.last_order_issuer(id), None);
 }

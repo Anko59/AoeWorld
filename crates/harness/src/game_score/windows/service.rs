@@ -4,7 +4,7 @@
 use super::size::Size;
 use crate::game_score::counters::{
     Delay, Events, GeneralTotals, ISSUERS, IssuerTotals, OrderCounts, RouteTotals, Sample,
-    StewardTotals, TickRow,
+    StewardTotals, TickRow, TurnBacks,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -225,6 +225,8 @@ fn neck_numbers(rows: &[TickRow], last: &Sample) -> Option<Necks> {
 pub(in crate::game_score) struct Service {
     pub size: Size,
     pub arrival: Arrival,
+    #[serde(default)]
+    pub turn_backs: TurnBacks,
     pub planning: Planning,
     /// Growth of every engine counter in the window (`GameWorld::counters`); rows name them
     /// `counters.<name>`.
@@ -353,6 +355,7 @@ pub(in crate::game_score) fn service(
         row.marches += &tick.marches;
         row.short_orders += &tick.short_orders;
         row.chases += &tick.chases;
+        row.turn_backs += &tick.turn_backs;
         row.income_faults += tick.income_faults;
         row.viewer_messages += tick.viewer_messages;
         row.viewer_bytes += tick.viewer_bytes;
@@ -426,6 +429,7 @@ pub(in crate::game_score) fn service(
             vassal_forest_clearing_tiles: last.vassal_forest_clearing_tiles,
             trees_felled: grew(first.trees_felled, last.trees_felled),
         },
+        turn_backs: row.turn_backs,
         arrival: Arrival {
             orders_given: row.marches.given + row.short_orders.given + row.chases.given,
             marches: row.marches,

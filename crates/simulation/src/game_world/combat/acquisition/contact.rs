@@ -4,7 +4,7 @@
 use crate::GameWorld;
 use crate::game_world::combat::{Attacker, UnitCombat, targeting::TargetArea, tick::Goal};
 use crate::game_world::movement_step::settling::PASS_AFTER_TICKS;
-use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE};
+use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, WorldPosition};
 
 /// What one look round a fighter found, and how many bodies it read.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -136,7 +136,8 @@ impl GameWorld {
     /// another enemy a step away. Once his detours and the wait for a squeeze
     /// (`settling::PASS_AFTER_TICKS`, twice) have brought him no further, he
     /// takes that one if he can walk straight up to him. Who was ordered onto
-    /// one enemy keeps to him.
+    /// one enemy keeps to him, also while he breaks a wall before him, and who
+    /// defends a place takes nobody he would leave alone from there.
     pub(in crate::game_world::combat) fn turn_to_reachable_enemy(
         &mut self,
         index: usize,
@@ -155,10 +156,10 @@ impl GameWorld {
     fn reachable_enemy(&self, index: usize, attacker: &Attacker) -> Option<EntityId> {
         let stored = &self.units[index];
         let u = stored.state;
-        if (attacker.origin.is_none() && attacker.resume.is_none())
-            || stored
-                .obstruction
-                .is_none_or(|o| o.blocked < 2 * PASS_AFTER_TICKS)
+        let origin = attacker.origin?;
+        if stored
+            .obstruction
+            .is_none_or(|o| o.blocked < 2 * PASS_AFTER_TICKS)
             || u.kind.is_naval()
             || !self.melee_attack_positions(&u)
         {
@@ -179,16 +180,34 @@ impl GameWorld {
         };
         let mut enemies = Vec::new();
         self.visit_near_enemies(&area, |key| {
-            if key.2 != attacker.target && super::within_autonomous_pursuit(u.stance, key.1, range)
-            {
+            if key.2 != attacker.target {
                 enemies.push(key);
             }
         });
         enemies.sort_unstable();
-        enemies
-            .into_iter()
-            .map(|(_, _, id)| id)
-            .find(|&id| self.straight_way_to(index, id, range))
+        enemies.into_iter().map(|(_, _, id)| id).find(|&id| {
+            self.keeps_after(&u, id, origin, range) && self.straight_way_to(index, id, range)
+        })
+    }
+
+    /// Whether his stance lets him go after `target` (`pursuit_allowed`): who
+    /// defends a place measures from there, who stands his ground from himself.
+    fn keeps_after(
+        &self,
+        u: &crate::GameUnit,
+        target: EntityId,
+        origin: WorldPosition,
+        range: i64,
+    ) -> bool {
+        let from = if u.stance == aoe_core::CombatStance::Defensive {
+            origin
+        } else {
+            u.position
+        };
+        self.attack_order_goal(target, u.player, true)
+            .is_some_and(|goal| {
+                super::within_autonomous_pursuit(u.stance, goal.distance_squared(from), range)
+            })
     }
 
     /// Whether a place beside `target` is free and nothing stands before it.

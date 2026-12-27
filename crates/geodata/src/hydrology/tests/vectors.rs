@@ -1,5 +1,34 @@
 use super::*;
 
+/// The two steps of the overview worker: first the footprint, then the vectors in it.
+fn prepare_vectors(
+    cache_root: PathBuf,
+    request: MapRequest,
+    axis: u16,
+    elevation: &[aoe_map::ElevationPage],
+    water: &[aoe_map::WaterPage],
+    corrections: WaterCorrectionDocument,
+    cancelled: &AtomicBool,
+) -> Result<PreparedHydrology, GeodataError> {
+    let footprint = project_river_footprint(request, axis, cancelled)?;
+    prepare_vectors_validated(
+        cache_root,
+        footprint,
+        elevation,
+        water,
+        corrections,
+        cancelled,
+    )
+}
+
+fn check_footprint(
+    request: MapRequest,
+    axis: u16,
+    cancelled: &AtomicBool,
+) -> Result<(), GeodataError> {
+    project_river_footprint(request, axis, cancelled)?.check_binding(request, axis)
+}
+
 #[test]
 fn coverage_comes_from_the_dataset_extent_and_includes_southern_finland() {
     let cancelled = AtomicBool::new(false);
@@ -41,7 +70,7 @@ fn coverage_comes_from_the_dataset_extent_and_includes_southern_finland() {
     ] {
         for axis in [2, 15, 16, 65] {
             assert!(
-                validate_vector_footprint(request, axis, &cancelled).is_ok(),
+                check_footprint(request, axis, &cancelled).is_ok(),
                 "{request:?}, axis {axis}"
             );
         }
@@ -51,7 +80,7 @@ fn coverage_comes_from_the_dataset_extent_and_includes_southern_finland() {
         center_longitude_e7: -1_500_000_000,
         ..MapRequest::default()
     };
-    assert!(validate_vector_footprint(ocean, 16, &cancelled).is_err());
+    assert!(check_footprint(ocean, 16, &cancelled).is_err());
 }
 
 #[test]
@@ -175,7 +204,7 @@ fn vector_api_cancel_and_invalid_axis_fail_before_context_cache_or_network() {
     let request = MapRequest::default();
     let corrections = WaterCorrectionDocument::empty(request, 2).expect("corrections");
     assert!(matches!(
-        PreparedHydrology::prepare_vectors(
+        prepare_vectors(
             root.clone(),
             request,
             2,
@@ -188,7 +217,7 @@ fn vector_api_cancel_and_invalid_axis_fail_before_context_cache_or_network() {
     ));
     assert!(!root.exists());
     assert!(matches!(
-        prepare_hydrology_vectors(
+        prepare_vectors(
             root.clone(),
             request,
             1,
@@ -202,7 +231,7 @@ fn vector_api_cancel_and_invalid_axis_fail_before_context_cache_or_network() {
         ))
     ));
     assert!(
-        prepare_hydrology_vectors(
+        prepare_vectors(
             root.clone(),
             MapRequest {
                 schema_version: 2,
@@ -228,9 +257,7 @@ fn uncovered_vectors_fail_preflight_without_acquiring_inputs() {
         ..MapRequest::default()
     };
     let cancelled = AtomicBool::new(false);
-    let corrections = WaterCorrectionDocument::empty(request, 2).expect("corrections");
-    let error = PreparedHydrology::validate_vectors_request(request, 2, &corrections, &cancelled)
-        .expect_err("uncovered preflight");
+    let error = check_footprint(request, 2, &cancelled).expect_err("uncovered preflight");
     assert!(
         error
             .to_string()
@@ -271,7 +298,7 @@ fn uncovered_vector_preparation_does_not_create_a_cache() {
             })
         })
         .collect::<Vec<_>>();
-    let error = PreparedHydrology::prepare_vectors(
+    let error = prepare_vectors(
         root.clone(),
         request,
         2,
@@ -305,7 +332,6 @@ fn every_hydrology_preparation_path_rejects_uncovered_before_cache_or_inputs() {
     let mut failures = Vec::new();
     for route in [
         "vector",
-        "vector-method",
         "full",
         "detailed",
         "detailed-corrections",
@@ -318,17 +344,7 @@ fn every_hydrology_preparation_path_rejects_uncovered_before_cache_or_inputs() {
         assert!(!root.exists() && !output.exists());
         std::fs::write(&root, b"untouched").unwrap();
         let result = match route {
-            "vector" => prepare_hydrology_vectors(
-                root.clone(),
-                request,
-                2,
-                &[],
-                &[],
-                corrections.clone(),
-                &cancelled,
-            )
-            .map(|_| ()),
-            "vector-method" => PreparedHydrology::prepare_vectors(
+            "vector" => prepare_vectors(
                 root.clone(),
                 request,
                 2,
