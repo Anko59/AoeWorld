@@ -1,7 +1,6 @@
 # The site
 
-Owner, 2026-12-08: a public site on GitHub Pages that shows everything CI
-tracks, always up ([#1544](https://github.com/Anko59/AoeWorld/issues/1544)).
+GitHub Pages publishes CI results ([#1544](https://github.com/Anko59/AoeWorld/issues/1544)).
 It is served at `anko59.github.io/AoeWorld`. Maps and stage lists stay
 private: they are never part of it.
 

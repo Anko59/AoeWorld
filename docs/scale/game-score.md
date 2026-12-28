@@ -1,15 +1,8 @@
 # Game score
 
-The game score is a small set of deterministic games, played on a real map that
-is really in the game by the Rust AI that runs inside the server, and measured
-for what the game did and for what it cost. It replaces the synthetic
-instruction kernels as the thing that says whether a change is good for the
-game. The owner asked for it on 2026-11-26: the performance comment should
-measure "arrival, movement work, planning, fights, death numbers, ability to
-cross chokes, resource gathered over time, management unit works, amount of
-work at different scale scenarios (early game, middle game, late game ...) all
-of it on real maps that are really in the game". The name is "game score";
-"scoreboard" is the owner-save replay of [scoreboard](scoreboard.md).
+The game score measures what the server's Rust AI achieves on real maps
+and how much work it takes. Compare movement, combat and gathering at
+different stages. The [scoreboard](scoreboard.md) replays a saved game.
 
 Four scenarios exist. `natural` and `late` are played by the Rust AI, except seat 0: a
 scripted person who watches like a browser and gives a few orders ([below](#the-scripted-person));
@@ -112,8 +105,7 @@ The cost of a window (`cost`) is twofold:
 
 ### Counted instructions
 
-Owner, 2026-11-30: "I don't see instruction counts, just tick speed, which is
-known to be unreliable on shared runners" (#1109, step 4b). With
+Count instructions to compare shared runners (#1109, step 4b). With
 `--count-slice <ticks>`, every scenario is played once more per window at one
 worker, under `valgrind --tool=callgrind` with instrumentation off
 (`game_score/counted.rs`). Each play counts `<ticks>` ticks of its window, 11
@@ -175,8 +167,7 @@ contradicts itself is counted in `income_faults`, which stays 0.
 
 ### The scripted person
 
-Owner, 2026-11-30: one simulated human player (#1109, step 3). In a match, seat 0 is a
-person, not an AI (`crates/server/src/gameplay_match/headless/human.rs`). It joins as a
+Seat 0 simulates a human player (#1109, step 3) (`crates/server/src/gameplay_match/headless/human.rs`). It joins as a
 browser's `Hello` does, through an in-memory channel in place of the socket. It subscribes
 a 64 by 36 tile view: on its home, then each of the eight directions 40 tiles around it, one
 every 30 ticks. Every 300 ticks it moves its four lowest-id units to where it looks. All of it
@@ -270,14 +261,7 @@ lists, `.cache/benchmark/map`. The geodata sources (7 GB) stay in `.cache/geodat
 
 ## In CI
 
-The owner, 2026-11-27: "The performance comment should measure things like arrival,
-movement work, planning, fights, death numbers, ability to cross chokes, resource
-gathered over time, management unit works, amount of work at different scale scenarios
-[...] I want my coding agents to stop fighting the CI and, instead have it work on their
-side and really show if work is going in the right direction." And on 2026-11-30, when
-none of the thirty latest pull requests carried a game score: "I am limited by ram and cpu
-on the machine where my agents run. I want you to limit what agents run locally and run
-more on the CI." So the game score runs in GitHub's CI, as the `game-score` job of
+GitHub CI runs the game score as the `game-score` job of
 [`ci.yml`](../../.github/workflows/ci.yml), and its result is the first section of the
 performance comment that CI already writes on every pull request. `make ship` does not run it.
 The job checks for [unexplained key regressions](#explaining-a-move-that-was-intended). The game is deterministic,

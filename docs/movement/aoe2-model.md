@@ -38,8 +38,8 @@ size. Inspection on 2026-10-26 confirms these equal-axis radii:
 | Battering Ram, and here Mangonel and Onager (DAT 0.5) so a body fits a one-tile gap | 0.45 | 461 |
 | Fishing Ship, Galley variants, other ships | 0.5 | 512 |
 
-The table is `/home/anko/Work/projects/AoeWorld-tonight/local-assets/dat-table/table.json`;
-its source data and derived assets remain outside Git and images. These are
+The table comes from the local DAT import.
+Its source data and derived assets remain outside Git and images. These are
 verified classic DAT dimensions, not a fresh DE extraction. Simulation rules
 encode the rounded integer dimensions, as they already encode DAT combat
 values. All supported actors have equal axes, so circles need no ellipse

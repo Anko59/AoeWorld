@@ -128,7 +128,7 @@ plan's ±3% over 3 runs is not shown.
 
 ## Corridor dithering (#1381): instructions before and after (2026-12-03)
 
-Owner, 2026-12-03: "Wasn't this PR a big perf regression?" CI's game score on #1381 showed
+CI's game score on #1381 showed
 +11% instructions per tick per unit on the early stage (23,679 to 26,373), but that row is the
 first 20 ticks of a window in a game that had already diverged (more villagers reach work), it
 was inside the row's usual spread (not bold), and the whole run read -1.4%. The other rows that

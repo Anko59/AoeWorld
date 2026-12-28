@@ -1,9 +1,5 @@
 # Local gates
 
-Owner, 2026-11-30: "I am limited by ram and cpu on the machine where my agents run. I want you to
-limit what agents run locally and run more on the CI." and "I want faster delivery overall, not
-just CI."
-
 Several agents work at once on one Mac. Every container a gate starts takes memory and processor
 there, and CI runs the same gates again on GitHub's runners, where a pull request merges only when
 `required` is green. So a gate that compiles or tests runs in CI only; the Mac keeps what compiles

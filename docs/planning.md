@@ -1,6 +1,6 @@
 # Planning on GitHub
 
-Owner, 2026-12-08: the roadmap out of git and onto GitHub, "as a hierarchy"
+The roadmap lives on GitHub
 ([#1544](https://github.com/Anko59/AoeWorld/issues/1544), step 3). The plan of
 work is a tree of GitHub issues; agents read and write it through `make`
 commands (`crates/harness/src/planning/`).

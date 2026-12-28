@@ -1,7 +1,7 @@
 # Game score: the choke scenarios
 
-The owner asked for the game score to measure "the ability to cross chokes" and "fights",
-on real maps that are really in the game. `natural` and `late` (see [game score](game-score.md))
+The choke scenarios test movement and combat on real maps.
+`natural` and `late` (see [game score](game-score.md))
 play whatever the AI decides: in them the armies meet at a choke or they do not. `march` and
 `battle` stage it on purpose, so it always happens, on the real map, at one real choke.
 

@@ -1,7 +1,6 @@
 # Feudal buildings and economy
 
-The owner asked: "if you have time you can continue with the fog of war,
-fishing and the feudal age". This change is the economy/building part of Feudal;
+Feudal buildings share the economy and production queues.
 The [military roster and Blacksmith](../military.md) and [fishing](../fishing.md)
 extend these shared buildings and queues.
 Feudal buildings integrate with the authoritative fog of war.

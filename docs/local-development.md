@@ -7,7 +7,7 @@ are ignored under `.cache/`; local trial assets belong under `local-assets/`.
 `make help` lists implemented commands. The first bootstrap needs image and
 crate downloads. `make dev` builds the Rust/WASM client and server, starts this
 checkout's AoeWorld server in a detached, read-only application container, and
-waits for `http://127.0.0.1:8080/health`. Use `make status` and `make logs` to
+waits for the `/health` endpoint. Use `make status` and `make logs` to
 inspect it, then `make down` to stop only this checkout's container. The health
 endpoint and client diagnostics show the checkout commit; a modified tree adds
 `-dirty` to that build identity.
@@ -47,6 +47,22 @@ every 15 minutes (start to start), each into `<directory>/<UTC time>/`
 (`20261206T171547Z`); unset or 0 takes one window into the directory itself.
 The server checks at boot that it can write the directory and logs
 `sampling profiler armed`, or the error at once instead of after the first window.
+
+## Scenarios
+
+For a normal game choose a map in **Single Player**. To reproduce a small
+scene, use a separate disposable server. **Reset replaces the active game.**
+Send a `POST` to one of these routes on that server.
+
+| Route | Scene |
+| --- | --- |
+| `/maps/reset?scenario=diplomacy-conquest` | A fight for territory |
+| `/maps/reset?scenario=ai-raid` | A raid |
+| `/maps/reset?scenario=relics` | A monk and relics |
+
+See the [reset handler](../crates/server/src/maps/reset.rs) for more scenes.
+The server setting `AOE_SCENARIO` selects a diagnostic workload (default
+`smoke`). For tournament starting positions see [AI game starts](ai-games-starts.md).
 
 ## macOS with Colima
 
@@ -140,7 +156,7 @@ configuration, the reviewers or the gates.
   outlive it.
 - `SHIP_VIDEO` must be under `$HOME` for the VM to read it.
 - `make dev` listens in the VM; Colima forwards its loopback port to the Mac, so
-  `http://127.0.0.1:8080` works from the Mac's browser.
+  the published game link works from the Mac's browser.
 - Build output lives on the shared mount, which is slower than a Linux disk.
 - Run `make test-e2e` on its own. The browser container uses host networking,
   and Chromium aborts page loads with `net::ERR_NETWORK_CHANGED` whenever

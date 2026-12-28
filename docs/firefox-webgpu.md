@@ -47,7 +47,7 @@ printf '%s\n' 'user_pref("dom.webgpu.enabled", true);' \
 WAYLAND_DISPLAY=wayland-0 DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000 \
   __NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia \
   MOZ_LOG=WebGPU:5,console:5 /usr/bin/firefox --no-remote --new-instance \
-  --profile "$AOE_FIREFOX_PROFILE" 'http://localhost:8302/?play=1'
+  --profile "$AOE_FIREFOX_PROFILE" "$GAME_ORIGIN/?play=1"
 ```
 
 Capture the console and a page screenshot through Marionette or Playwright.

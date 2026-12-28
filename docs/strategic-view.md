@@ -20,7 +20,7 @@ The developer timing overlay uses F8 here and retains F3 at sprite zoom.
 | F3 | Economy | Steward cards and their Town Center domains |
 | F4 | Threats | Historical unit sightings, grouped by type, for two minutes |
 | F5 | Resources | Discovered deposits, retained across camera subscriptions and terrain eviction |
-| F6 | Roads & bridges | Known bridges; road-network data is unavailable |
+| F6 | Roads, walls & bridges | Known roads, walls, gates and bridges |
 | F7 | Buildings | Settlements and building plots |
 | F9 | Provinces | Borders, names and holders, on explored ground only; your colour, paler and marked "no Governor" while none sits there |
 
@@ -292,7 +292,7 @@ average gold per lot and the final price before sending, using the same rules.
 
 At far zoom, Ctrl+F1–F4 save the camera position and zoom for this world;
 Shift+F1–F4 recall them. On-screen slot buttons recall a saved view (an empty slot saves).
-Plain F1–F6 still control layers. H uses the existing main-base command.
+Plain F1–F7 and F9 still control layers. H uses the existing main-base command.
 End jumps to the largest reported owned General army (soldier count, then
 lowest General ID). Space jumps to the newest alert, at any zoom: the first blow
 of the latest battle that the minimap marked with a star
@@ -414,7 +414,7 @@ and the return to sprite zoom on the renderer projects.
 
 `tests/rendering/strategic-capture.play.spec.ts` is an opt-in original-art proof
 for this checkout's dev server on port 8153. The ignored file
-`.cache/showcase/zoom.json` supplies `{"url":"http://127.0.0.1:8153/","mode":"general"}`;
+`.cache/showcase/zoom.json` supplies `{"url":"<game origin>","mode":"general"}`;
 `steward` captures the economy demo and `large` uses the locally prepared
 8,000-tile Paris package named in `tests/proofs/strategic/large.ts`, with 99 real
 AI opponents. Packages must be installed before starting the dev server. The
@@ -423,7 +423,7 @@ game assets remain outside Git. See the [local evidence record](scale/far-zoom-e
 captures, measurements and limits.
 
 The cockpit3 source-backed take uses `.cache/showcase/cockpit3.json` with
-`{"url":"http://127.0.0.1:8155/","phase":"after"}` (or `before`). It records
+`{"url":"<game origin>","phase":"after"}` (or `before`). It records
 original art on the 8,000 × 8,000 Paris package without socket, map, actor or art
 mocks. Fog is explicitly disabled for this landscape inspection. Its moving
 camera stays within the land during frame sampling. This new-game scene has

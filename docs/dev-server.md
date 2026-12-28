@@ -27,7 +27,7 @@ with its built `aoe-server` and `aoe-map-worker`; never a user worktree),
 each build), `presets/<fingerprint>/` (prepared maps), `logs/`, `state.json`
 and `lock`. `make dev-server` fetches `origin/dev` (best effort), builds the tip
 in the tool image when its tree is missing, and starts the *play* server on
-`127.0.0.1:8091` (`AOE_DEV_SERVER_PORT`). An advisory lock serialises builds and
+loopback port 8091 (`AOE_DEV_SERVER_PORT`). An advisory lock serialises builds and
 starts, so a second session waits and then finds the server current. The build
 produces both `web/pkg` (gameplay) and `web/diagnostics-pkg` (diagnostics),
 using the same Rust build steps as compare and focused browser checks. The

@@ -4,6 +4,14 @@ Offer a spare town for ten minutes of peace, ask for a province in exchange
 for gold, or settle several things in one deal. The page, a guest program and
 a Python player all negotiate as the realm they control.
 
+## In the game
+
+Open **Diplomacy** and choose the other realm. Put your payment under
+**I give** and theirs under **I want**. Pick land on the map and set
+**Truce** for the time you need. Check the stance after the deal too.
+On an incoming offer, **Counter** lets you change the terms before sending
+them back. **Accept** applies the exchange if both sides can still pay.
+
 ## The two sides
 
 Read `give` and `want` from the sender's point of view. If the sender offers a

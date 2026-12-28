@@ -112,7 +112,7 @@ Firefox on the owner's GTX 1660 Ti, or dedicated hardware.
 
 Local original-art captures use `make dev DEV_PORT=8109` with the imported pack.
 Set ignored `.cache/ui/proof.json` to
-`{"phase":"castle","url":"http://127.0.0.1:8109/"}` and run `make ui-proof`.
+`{"phase":"castle","url":"<game origin>"}` and run `make ui-proof`.
 The proof uses ordinary age, training and construction commands and saves PNGs
 plus observed state only under `.cache/ui/`. Stop this server with `make down`.
 

@@ -1,19 +1,12 @@
 # Management hierarchy: specification
 
-Status: redesigned with the owner on 2026-12-13 (Story #1967), replacing the 11-25 ladders of abstract offices.
-Owner, 12-13: "the hierarchy was management units, like the steward and vassal. That mostly sit in a headquarter
-building. Control an area, visible in the far view, and the hierarchy layer beneath them in this area. With a
-headcount limit." Build it as written, and change this file in the same pull request when a decision changes.
-Values marked *default* are proposals the owner may change; build them until he does. Mechanics marked **LATER**
-wait for the owner; do not invent them.
+This design (#1967) includes proposed roles and later work. For controls
+available in a game, see [Governors](../village-interface.md#hold-a-kingdom),
+[conquest](conquest.md) and [land deals](deals.md). Values marked *default*
+are proposed settings. **LATER** means deferred.
 
-Why: the game targets 2M units on real country-size maps with up to 99 AI realms on one 12-core, 14 GB machine
-(the scale goal of the [issue tree](../planning.md)). No manager can look at every unit every tick, and no CPU can
-simulate every unit nobody watches. The hierarchy solves both: a strict chain of managers where each commands only
-the level below it and thinks at its own pace, and where land nobody watches is played by its managers instead of
-by its units (section 6). The player sees and commands every manager.
-
-Owner rules this spec follows:
+Each manager directs the level below and works at its own pace. Section 6
+describes the design for land outside the camera.
 
 - Every manager is a visible hero unit the player can select and order. The lowest layer (work crews, squads,
   squadrons) is never personified (12-13).
@@ -24,7 +17,7 @@ Owner rules this spec follows:
 - "Solve, not cap": no counts or budgets that hide work (11-23). Headcounts are design capacities of a manager,
   cadences are intervals, neither is a performance cap.
 - The player can always command any manager or any unit directly, and the player's order wins.
-- No supply or attrition: armies fight anywhere at full strength (owner 11-25).
+- No supply or attrition: armies fight anywhere at full strength.
 - AIs are Rust rulers (11-24); the Python SDK stays as a thin client over the same intents.
 
 ## 1. Vocabulary
@@ -366,4 +359,4 @@ are the contacts on the far map. Next, each step shipping on its own and judged 
 ## 11. Not in this spec yet
 
 - **LATER: manager growth.** Managers keep their design capacity; no growth mechanic until one is needed and agreed.
-- **LATER: a diplomacy seat** and an AI council, when the owner raises them.
+- **LATER: a diplomacy seat** and an AI council.

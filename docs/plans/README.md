@@ -3,8 +3,7 @@
 A plan is the short document an M or L Story (the Size field,
 [planning](../planning.md)) needs before its first Task. It says what the owner
 will notice, how we will know, how it will be built and in which pull requests.
-Owner, 2026-12-09: "in my head plans lived in issues". The plan lives in its
-Story's issue body, not in git: a plan needs no pull request of its own.
+Keep the plan in the Story's issue body. Updating it needs no pull request.
 
 ```sh
 make plan STORY=N          # the filled TEMPLATE.md goes below the Story's text, between plan markers

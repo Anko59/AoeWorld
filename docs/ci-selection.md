@@ -1,10 +1,7 @@
 # CI selection
 
-Owner, 2026-11-26: "I need a better test run policy, where PRs that touch different parts of the code trigger
-different tests. So everything doesn't run all the time."
-
 A pull request runs the jobs, the unit tests and the static checks its change can break, and the `select` job says why.
-Owner, 2026-11-30: "To make the CI faster, we can implement different tracks for dependency bumps, roadmap changes, and other simple changes that don't require all the tests like the performance tests. Actually, they should require much less tests. Just linters maybe." So three [tracks](#tracks) run far fewer tests than the crate rule.
+Three [tracks](#tracks) run fewer tests than the crate rule.
 The daily full run (04:13 UTC, `schedule` in `ci.yml`) runs everything; a push to `dev` runs everything but three slow jobs that feed nothing the dev build reads (see [the safety net](#safety-net)); the nightly runs its own long jobs and does not use the selection. The code is `crates/harness/src/gates/select/`; the data is
 [`gates/ci-rules.json`](../gates/ci-rules.json); `make ci-select` writes the manifest and
 [testing](testing.md) describes the jobs.
@@ -109,8 +106,6 @@ setup at the cost of waiting for both sets of tests in sequence. The tier keeps
 its 1,200 seconds of test weights. Selections with extra specs keep 600 seconds per shard, and the full
 suite keeps four shards. No test timeout or job deadline changes.
 
-Owner, 2026-11-26: "You can also defer to nightly tests that are useful but not critical and slow […] PRs that touch different parts of the code trigger different tests." Owner, 2026-11-30: "Removing tests is also a great way to get CI […] running faster."
-
 The Playwright suite was the longest wait of a pull request: four shards of about 26 minutes (about 3 of setup before the first test, about 21 of tests). [`gates/e2e-tiers.json`](../gates/e2e-tiers.json) puts every spec file in exactly one tier, by path (no spec is edited for it):
 
 - **`pull_request`**: the specs that protect the main journeys (start a game, play, order, train, build, trade, reconnect) and those that caught breakage no client change explains in the last two weeks of CI. They run on every pull request that selects the `e2e` job.
@@ -152,7 +147,7 @@ changes the base); it counts commits only, so commit before reading it.
 
 The daily full run, a run started by hand on `dev` or `main` and a push to `main` select everything: with no base there is no changed path, and no changed path selects
 everything. A push to `dev` selects everything but `native-coverage`, `qualification` and `exhaustive`
-(owner, 2026-11-26: "You can also defer to nightly tests that are useful but not critical and slow"; 2026-11-30: "I want faster delivery overall, not just CI."):
+during routine checks. In one run,
 they were 65 of the 256 runner-minutes of a push (35, 18 and 11.5) and none feeds `dev-artifacts`, which reads the e2e evidence and the performance report of its own revision. A pull request into `main` runs them, with the `ci` cadence narrowed by its changed paths (a release candidate changes most paths), so a release stays as tested as it was when the push to `dev` ran them.
 
 **What a push to `dev` no longer catches, and where it is caught instead.** A coverage drop or a failure of the instrumented suite (`native-coverage`), a failure of the slow source-qualification tests (`qualification`) and of the 16-seed and full-axis sweeps (`exhaustive`) appear on the next daily full run, at most 24 hours after the merge, or on the pull request into `main` that promotes the revision. `make dev-ci-status` handles it: a push run whose three jobs are skipped ends in success, so it reads green; a failure of one of the three on the daily run turns the tracking issue red (it names the job) and stays red through green pushes, because a push proves nothing about jobs it left out, until a later daily run passes. The push runs of a busy day replace each other while they wait, so the daily run is the one complete run

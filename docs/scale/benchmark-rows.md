@@ -1,7 +1,6 @@
 # Benchmark rows: adding a number to the comment
 
-Owner, 2026-11-30: rows and stages live in data files that other agents
-extend; the comment shows every row with both values (#1109, step 2).
+Extend the row and stage data files to compare both revisions (#1109, step 2).
 
 The game section of the performance comment prints one table per scenario.
 Its rows are the lines of [`gates/benchmark/rows.json`](../../gates/benchmark/rows.json),

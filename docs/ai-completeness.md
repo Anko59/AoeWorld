@@ -21,11 +21,11 @@ shown with what a program written on `aoe-sdk` can (compared by name against the
 | diplomacy, [deals](hierarchy/deals.md), chat, flares, allied victory | `Deal`, `Diplomacy`, `DiplomacyMessage`, `Chat`, `AlliedFlare`, `AlliedVictory` |
 | Steward, Vassal, General, Governor, Abbot, Ranger | `Steward...`, `Vassal...`, `General...`, `Governor...`, `Abbot...`, `Ranger...` |
 
-Trade Carts and Trade Cogs earn gold only between an own Market (Dock) and one of an ally: two own Markets are no
-route. Without an ally's Market they wait and earn nothing.
+Trade Carts need a Market in another realm allied to yours or under a truce.
+Trade Cogs need a Dock there. Without a partner they wait and earn nothing.
 
 No order of a human is missing. The Rust SDK has them all; the Python binding lacks the group orders, Town Bell,
-back to work, patrol, delete, chat, flares, allied trade and allied victory.
+back to work, patrol, delete, chat, flares, trade with allies or truce partners, and allied victory.
 
 Units, buildings and technologies are not a list of their own for AIs: `Train`, `Build` and `Research` take the same
 `UnitKind`, `BuildingKind` and `Tech` as the game, `rules` has their costs and requirements, and

@@ -1,5 +1,17 @@
 # Documentation
 
+## Play and watch
+
+- [Start a game](../README.md#start-a-game) and [import the art](assets.md)
+- [Run a town, choose a civilisation and save](village-interface.md)
+- [Find a province](strategic-view.md), [defend a capital](hierarchy/conquest.md)
+  or [offer land for peace](hierarchy/deals.md)
+- [Watch a game](spectator.md) or [open the Overseer](admin.md#the-admin-panel)
+- [Enter the tournament](ai-league.md#enter-the-tournament) or [lend a machine](ai-league.md#lend-a-machine)
+- [Try a scenario](local-development.md#scenarios)
+
+## Build and contribute
+
 - [Engineering guide](agent-engineering.md)
 - [Agent runtimes](agent-runtimes.md)
 - [Shipping](shipping.md)
@@ -9,7 +21,7 @@
 - [Issues](issues.md)
 - [Model ledger and usage](models.md)
 - [Planning](planning.md): the roadmap as a GitHub issue tree, `make roadmap`, `make next`
-- [Standing rules](rules.md): the owner's rules in force
+- [Standing rules](rules.md)
 - [Showcase videos](showcase.md)
 - [Shared dev server](dev-server.md)
 - [Architecture](architecture.md)
@@ -29,7 +41,6 @@
 - [Plans](plans/README.md): the short plan an M or L Story needs, `make plan`
 - [CI caches and their budget](ci-cache.md)
 - [What a CI job prepares](ci-jobs.md)
-- [Assets](assets.md)
 - [Geographic map workflow](geodata/workflow.md)
 - [Geodata sources and licences](geodata/licences.md)
 - [Release](release.md)

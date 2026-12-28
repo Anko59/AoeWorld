@@ -1,7 +1,6 @@
 # Benchmark stages: the nightly game and its stage lists
 
-Owner, 2026-11-30: nightly long games on real places that change every day,
-used as benchmarks so they never get old (#1109, step 5).
+The nightly game supplies fresh benchmark stages (#1109, step 5).
 
 The nightly game seats 99 Rust AIs and the scripted person
 ([game score](game-score.md#the-scripted-person)) on the place of the day.
