@@ -5,8 +5,8 @@ use aoe_map::ResourceNode;
 
 /// Gatherers on one tree beyond which automatic retargeting avoids it.
 pub(crate) const AUTO_TREE_CUTTERS: usize = 2;
-/// A woodcutter who finds no tree in the usual radius looks this many times as
-/// far from the last one: a wood's edge moves away as it is cut.
+/// A computer woodcutter or a new order pointing at a spent wood can
+/// reach this many times as far as a person’s uncommanded continuation.
 /// A Steward sends its own to their next work itself.
 const FARTHER_TREES: i32 = 2;
 
@@ -67,11 +67,26 @@ impl GameWorld {
     }
 
     pub(super) fn replacement_resource(&mut self, id: EntityId, task: &mut GatherTask) -> bool {
-        self.replacement_resource_in(id, task, false, task.tile, false)
+        // A person expects the cutter to wait when the local wood runs out.
+        // Computer crews still follow a receding tree line across the camp.
+        if task.kind == ResourceKind::Wood
+            && self
+                .unit(id)
+                .is_some_and(|u| !self.vision.human_seats.contains(&u.player))
+        {
+            return self.replacement_resource_in(id, task, false, task.tile, false);
+        }
+        self.replacement_between(
+            id,
+            task,
+            false,
+            task.tile,
+            false,
+            (-1, VILLAGE_RULES.replacement_radius_tiles),
+        )
     }
 
-    /// The resource of a worker without a job was used up meanwhile: it goes on
-    /// like one who finds it so at work.
+    /// A rally point or remembered order points at a spent resource.
     pub(in super::super) fn gather_on_from_spent(&mut self, id: EntityId, node: u64) {
         let Terrain::Map { generator, overlay } = &self.terrain else {
             return;
@@ -84,7 +99,13 @@ impl GameWorld {
         }
         let mut task = GatherTask::new(node, spent.tile, spent.kind, None);
         task.fish = self.fish_object(node);
-        if self.resume_resource(id, &mut task) {
+        // A new rally or Back to Work order still names the spent wood.
+        let resumed = if task.fish.is_some() {
+            self.resume_resource(id, &mut task)
+        } else {
+            self.replacement_resource_in(id, &mut task, false, spent.tile, false)
+        };
+        if resumed {
             self.stop_stray_clock(id);
             self.economy.gatherers.insert(id, task);
             self.index_destination(id);

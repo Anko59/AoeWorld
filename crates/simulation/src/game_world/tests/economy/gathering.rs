@@ -217,3 +217,66 @@ fn place_at_work(world: &mut GameWorld, id: EntityId) {
     world.track_unit_step(id, from.tile_floor(), &state);
     world.stop_movement(index);
 }
+
+#[test]
+fn the_last_berries_lead_only_to_nearby_berries_or_idle() {
+    use crate::game_world::tests::far_orders::wide_world;
+
+    for another in [false, true] {
+        let mut w = wide_world();
+        let player = PlayerId(0);
+        w.set_human_seats(&[player]);
+        w.set_fog_disabled(true);
+        w.set_unwatched_trips(false);
+        w.place_town_center(player, office_mode::TOWN).unwrap();
+        let berries = ResourceNode::starting(TileCoord::new(209, 200), ResourceKind::Food).unwrap();
+        let next = ResourceNode::starting(TileCoord::new(212, 200), ResourceKind::Food).unwrap();
+        let tree = ResourceNode::starting(TileCoord::new(209, 202), ResourceKind::Wood).unwrap();
+        if let Terrain::Map { generator, overlay } = &mut w.terrain {
+            for node in [berries, tree, next] {
+                if node.id != next.id || another {
+                    overlay.insert_starting_resource(generator, node).unwrap();
+                }
+            }
+            overlay
+                .deplete(generator, berries.id, berries.initial_amount - 1)
+                .unwrap();
+        }
+        let site = w
+            .insert_building(
+                player,
+                BuildingKind::House,
+                aoe_core::TileRect::from_xywh(207, 205, 2, 2),
+                false,
+            )
+            .unwrap();
+        w.prepare_navigation(&|| false).unwrap();
+        let id = w
+            .spawn_villager(
+                player,
+                WorldPosition::from_tile_center(TileCoord::new(206, 200)).unwrap(),
+            )
+            .unwrap();
+        let before = w.player_economy(player).unwrap().stockpile.food;
+        w.issue_gather(player, id, berries.id).unwrap();
+        for _ in 0..2000 {
+            w.advance();
+            assert!(!w.economy.builders.contains_key(&id));
+            if w.player_economy(player).unwrap().stockpile.food > before {
+                break;
+            }
+        }
+        assert_eq!(w.player_economy(player).unwrap().stockpile.food, before + 1);
+        advance(&mut w, 100);
+        assert_eq!(w.gather_target(id), another.then_some(next.id));
+        assert_eq!(w.economy.builders.assigned_count(site), 0);
+        if !another {
+            let unit = w.unit(id).unwrap();
+            assert_eq!(unit.task, UnitTask::Idle);
+            assert_eq!(w.worker_activity(&unit), UnitTask::Idle);
+            assert!(w.is_stray_idle(&unit));
+            advance(&mut w, 200);
+            assert_eq!(w.unit(id).unwrap().position, unit.position);
+        }
+    }
+}

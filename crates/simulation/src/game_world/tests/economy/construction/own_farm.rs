@@ -24,7 +24,7 @@ fn farmer(world: &GameWorld, farm: EntityId) -> Option<EntityId> {
         .map(|u| u.id)
 }
 
-/// As in the owner's towns: idle villagers beside the new farm help with it and
+/// As in the owner's towns: ordered helpers beside the new farm help with it and
 /// go on to the house and the mill, and another comes by for the mill. The one
 /// with the order becomes the farmer, whether its number is the lowest or the
 /// highest, and none of the others stands about while a foundation is open.
@@ -46,7 +46,14 @@ fn the_villager_with_the_order_works_the_farm_its_helpers_helped_to_lay() {
         world
             .issue_construct(PlayerId(0), &[ordered], farm)
             .unwrap();
+        let helpers = crowd
+            .iter()
+            .copied()
+            .filter(|&id| id != ordered)
+            .collect::<Vec<_>>();
+        world.issue_construct(PlayerId(0), &helpers, farm).unwrap();
         finish(&mut world, farm, 1600);
+        assert_eq!(farmer(&world, farm), Some(ordered));
         advance(&mut world, 5);
         for helper in crowd.iter().filter(|&&id| id != ordered) {
             assert!(world.economy.builders.contains_key(helper), "last: {last}");
@@ -97,6 +104,13 @@ fn a_steward_leaves_a_new_farm_to_the_villager_that_is_coming_back() {
         .issue_construct(PlayerId(0), &[builder], farm)
         .unwrap();
     let house = site(&mut world, BuildingKind::House, 108, 2);
+    world
+        .economy
+        .builders
+        .get_mut(&builder)
+        .unwrap()
+        .queue
+        .push(house);
     finish(&mut world, farm, 1600);
     assert_eq!(world.economy.builders[&builder].building, house);
     let other = villager_at(&mut world, 99, 106);
@@ -127,6 +141,13 @@ fn a_mill_it_helps_with_later_does_not_make_it_forget_its_farm() {
         world
             .issue_construct(PlayerId(0), &[builder], farm)
             .unwrap();
+        world
+            .economy
+            .builders
+            .get_mut(&builder)
+            .unwrap()
+            .queue
+            .push(if mill_last { house } else { mill });
         finish(&mut world, farm, 1600);
         for next in if mill_last {
             [house, mill]

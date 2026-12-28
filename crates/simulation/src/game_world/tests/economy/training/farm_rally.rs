@@ -85,7 +85,7 @@ fn a_new_villager_waits_at_a_taken_farm_with_none_free_nearby() {
     assert!(away <= 72, "waits elsewhere: {away}");
 }
 
-/// Its farmer lays the foundation beside it first and then comes back to it.
+/// Its farmer follows a queued Town Center order before coming back to it.
 #[test]
 fn a_new_villager_leaves_a_farm_that_is_kept_for_its_farmer() {
     let (mut world, center, taken) = farmed();
@@ -93,9 +93,16 @@ fn a_new_villager_leaves_a_farm_that_is_kept_for_its_farmer() {
     let kept = place(&mut world, BuildingKind::Farm, field, false);
     let side = world.building(center).unwrap().footprint.width();
     let site = room(&world, field.min, side, 5);
-    place(&mut world, BuildingKind::TownCenter, site, false);
+    let queued = place(&mut world, BuildingKind::TownCenter, site, false);
     let owner = villager_at(&mut world, field.min.x - 1, field.min.y);
     world.issue_construct(PlayerId(0), &[owner], kept).unwrap();
+    world
+        .economy
+        .builders
+        .get_mut(&owner)
+        .unwrap()
+        .queue
+        .push(queued);
     let state = world.economy.buildings.get_mut(&kept).unwrap();
     state.work_done = state.work_total - 6;
     finish(&mut world, kept, 20);

@@ -252,6 +252,14 @@ fn a_woodcutter_goes_on_to_the_next_trees_of_a_spent_wood() {
 }
 
 #[test]
+fn a_human_woodcutter_does_not_leave_a_spent_wood_for_distant_trees() {
+    let (mut world, worker, mut task) = spent_worksite(ResourceKind::Wood);
+    world.set_human_seats(&[PlayerId(0)]);
+    assert!(!world.resume_resource(worker, &mut task));
+    assert_eq!(world.gather_work().farther_trees, 0);
+}
+
+#[test]
 fn a_miner_does_not_walk_off_to_another_field() {
     let (mut world, worker, mut task) = spent_worksite(ResourceKind::Gold);
     assert!(!world.resume_resource(worker, &mut task));
