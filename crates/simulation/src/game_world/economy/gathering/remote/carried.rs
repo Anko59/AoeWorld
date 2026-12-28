@@ -27,7 +27,9 @@ impl GameWorld {
                 return;
             }
         } else if self.units[index].order.is_some()
-            || !self.trip_clock_holds(index, trip)
+            || unit.player != trip.unit.player
+            || unit.kind != trip.unit.kind
+            || unit.carried != trip.unit.carried
             || !(self.watched_tile(unit.position.tile_floor()) || self.watched_tile(task.tile))
         {
             return;
@@ -50,7 +52,7 @@ impl GameWorld {
         let carried = trip.unit.carried.map_or(0, |cargo| cargo.amount);
         let wanted = trip.load.saturating_sub(carried).saturating_sub(trip.short);
         let most = u64::from(wanted) * u64::from(self.config.tick_hz) * 1_000_000;
-        let credits = (task.credits + done * self.gather_tick_rate(index, task)).min(most);
+        let credits = (task.credits + done * trip.rate).min(most);
         if left > 0 {
             let threshold = u64::from(self.config.tick_hz) * 1_000_000;
             let pieces = (credits / threshold) as u16;
@@ -74,7 +76,12 @@ impl GameWorld {
                 changed.push(id);
             }
             self.economy.gatherers.update_progress(&id, |task| {
-                task.credits = credits % threshold;
+                // As on a timed delivery, the next tree owes the unused work.
+                task.credits = if remaining == 0 && task.farm.is_none() && task.fish.is_none() {
+                    credits - u64::from(gained) * threshold
+                } else {
+                    credits % threshold
+                };
                 if gained > 0 && (remaining == 0 || gained == wanted) {
                     task.phase = GatherPhase::WaitingDropoff;
                     task.retry_tick = 0;
