@@ -1,3 +1,5 @@
+mod world;
+
 use super::{HeadlessMatch, HeadlessPlan};
 
 #[tokio::test]

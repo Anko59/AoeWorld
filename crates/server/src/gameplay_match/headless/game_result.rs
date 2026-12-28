@@ -8,6 +8,25 @@ use aoe_map::{MAP_GENERATOR_VERSION, MapPackage, MapRequest, Ratio};
 use std::path::Path;
 
 impl HeadlessMatch {
+    /// One census for the nightly league. The scripted spectator plays but
+    /// does not compete. Keep every other original slot, including defeats.
+    pub async fn league_sample(&self) -> GameResult {
+        let players = self
+            .gameplay
+            .slot_infos()
+            .await
+            .into_iter()
+            .filter(|s| !s.human)
+            .map(|s| s.player)
+            .collect();
+        let mut log = ResultLog::new(self.gameplay.tick_hz().await, players);
+        log.saved_combat.clone_from(&self.saved_combat);
+        self.observe_result(&mut log).await;
+        let mut result = log.finish();
+        result.winners.retain(|&id| id != 0);
+        result
+    }
+
     /// Hands every AI seat to a program of its own before the first tick, in slot order.
     pub async fn run_seat_programs(&self, programs: &[SeatProgram]) -> Result<(), HeadlessError> {
         self.seats

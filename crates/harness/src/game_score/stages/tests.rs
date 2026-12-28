@@ -231,3 +231,24 @@ fn a_saved_game_is_written_for_the_map_its_card_names() {
     assert_eq!(super::save::map_hash(&card).unwrap(), hash);
     assert!(super::save::map_hash(r#"{"id": "x"}"#).is_err());
 }
+
+#[test]
+fn every_night_gets_a_new_draw_and_only_the_completed_score_sheet_leaves_the_leg() {
+    let plan = nightly_job("plan");
+    assert!(!plan.contains("lookup-only"));
+    assert!(plan.contains("github.run_id") && plan.contains("steps.ais.outputs.commit"));
+    let leg = fs::read_to_string(root().join(".github/workflows/benchmark-leg.yml")).unwrap();
+    let (fetch, play) = leg.split_once("run: make benchmark-tournament").unwrap();
+    assert_eq!(fetch.matches("persist-credentials: false").count(), 2);
+    assert_eq!(fetch.matches("GH_TOKEN").count(), 1);
+    assert!(!leg.contains("secrets.") && !play.contains("TOKEN") && !play.contains("github.token"));
+    assert_eq!(play.matches("upload-artifact").count(), 1);
+    assert!(play.contains("path: .cache/benchmark/stages/league/result.json\n"));
+    assert!(play.contains("steps.done.outputs.done == 'true'"));
+    let make = fs::read_to_string(root().join("make/geodata.mk")).unwrap();
+    let runner = make
+        .lines()
+        .find(|line| line.contains("target/release/aoe-harness benchmark-stages"))
+        .unwrap();
+    assert!(runner.contains("docker run --network none") && !runner.contains("TOKEN"));
+}

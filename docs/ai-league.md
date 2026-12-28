@@ -238,6 +238,35 @@ AI ends a light one, a heavy one must be stronger than all lighter ones, and `ra
 A near-copy that is as strong and needs at most two thirds of the time takes the place of its original. Of two alike of different levels the lighter one stays; the heavier one stays too only when it is better. In realms of
 thousands of units a decision costs more than in the league's games: that is not measured yet. Waste counters are recorded for reading only.
 
+## The nightly game
+
+The [nightly benchmark](scale/benchmark-stages.md) also plays for the ranking.
+The league publishes sources, the ranking and each card's count of large games
+to [AoeWorld-ais](https://github.com/Anko59/AoeWorld-ais) with its regular kit.
+The plan pins that commit and the engine. All maintained players from the
+engine enter, including the old AI. Add the first ten other active owner
+entries by rating and up to ten more with the fewest large games. Guests sit
+out. Only Rust source modules enter the generated offline builds. There is
+one process per seat with a 1 GiB address limit. Kit entries use the league
+template and their own diplomacy. A failed build on the nightly engine
+forfeits that entry's seats at the start of the leg. The field repeats evenly to fill 99 seats and the run
+number shuffles the starts. The scripted player has seat zero and no rating.
+The artifact records each seat's name, ID, source revision and results.
+
+In the installed league directory run `python3 -m league nightly` each morning
+with read access to GitHub Actions. It checks recent `dev` runs since this
+round's engine was installed, reads only the completed score artifact and
+leaves a file for the running service. Only the service appends to the ledger.
+A repeat fetch or a restart after appending cannot count a run twice.
+
+Each AI start counts in the separate six-hour setting `ffa100-360`, even
+when `dev` differs from the round engine. The initial weights are estimates.
+Runner CPU time stays out of laptop costs. Games gives the engine and any
+mismatch, mean fitness of the leader and the forecasts. Fit the model
+separately on ranked games of 20 and of 50 finished before the run began.
+For each size count pairs whose predicted order matches their order by mean
+nightly fitness, leaving out ties and AIs without evidence at that size.
+
 ## CPU reports for league games
 
 The league writes two CPU times per decision to ratings.json and LESSONS.md. The median for selection

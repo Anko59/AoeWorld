@@ -3,6 +3,9 @@
 Every morning the first page of the [site](../site.md) shows the film of last
 night's game (#2588): 73 seconds, drawn from small notes the game leaves while
 it plays. It holds no original art, so nobody has to give a key for it.
+The drawn film and the original-art job use the same tournament draw. The
+seat number after a name tells repeated starts apart. The scripted player
+keeps seat zero. Both jobs use the game already played on GitHub.
 
 1. **The notes.** [`benchmark-stages`](benchmark-stages.md) writes
    `notes.jsonl` beside its stage lists

@@ -69,7 +69,7 @@ class League:
         return None
 
     def add(self, row):
-        if row["purpose"] != "practice" and (why := self.notable(row)):
+        if row["purpose"] != "practice" and not row.get("notable") and (why := self.notable(row)):
             row["notable"] = why
         if row.get("counts"):  # the author callback still uses the job id
             row = {**row, "counts": dict(row["counts"])}
@@ -123,7 +123,7 @@ class League:
             card = self.cards.get(name)
             if not card:
                 continue
-            ranked = [(g, i) for g, i in rows if g["stage"] in pick.GAMES_PER_MAP]
+            ranked = [(g, i) for g, i in rows if g["stage"] in pick.RANKED]
             alone = [(g, i) for g, i in ranked if name not in g.get("pacts", []) and not g.get("no_pacts")]
             wins = sum(g["places"][i] == 1 and g["ended"] == "won" for g, i in alone)
             counts[name] = {"games": len({g["id"] for g, _ in alone}), "wins": wins}

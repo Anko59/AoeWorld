@@ -13,8 +13,8 @@ full, so the Rust caches must stay far below the limit.
 |---|---|---|---|
 | Rust build, one per leg: `checks`, `unit` (the two `static` legs), `browser`, `e2e`, `perf` (the `game-stage` jobs read it too) | `rust-shared-<leg>-<Cargo.toml>-<Cargo.lock, toolchain, tools Dockerfile>` | the job of the leg on a push to dev, when its key is new (`e2e`: shard 1 only) | the same job and the readers below. A new lock file falls back to the newest entry of the leg |
 | Docker layers, one scope per Dockerfile | BuildKit `buildkit-blob-…`, `index-<scope>-…` | every job on a push to dev (`DOCKER_BUILD_CACHE_SAVE`) | every job |
-| the nightly benchmark game's lists while it plays | `benchmark-chain-<run>-<leg>` | each leg of `benchmark-nightly.yml` | the next leg and the summary job ([stages](scale/benchmark-stages.md)) |
-| the nightly benchmark game's stage lists and the map of their place | `benchmark-stages-<place>-<game key>-<stages>` | the summary job of `benchmark-nightly.yml`, when the game reached its last stage | the plan job, to skip a night; the `game-stage` jobs of `ci.yml`, newest entry first |
+| the nightly benchmark game's lists while it plays | `benchmark-chain-<run>-<plan attempt>-<leg>` | each leg of `benchmark-nightly.yml` | the next leg and the summary job ([stages](scale/benchmark-stages.md)) |
+| the nightly benchmark game's stage lists and the map of their place | `benchmark-stages-<place>-<game key>-<stages>-<run>-<plan attempt>` | the summary job of `benchmark-nightly.yml`, when the game reached its last stage | the stage jobs of `ci.yml`, newest entry first |
 
 Sizes, compressed, measured with `gh cache list` on 2026-11-27 after the first dev push that saved the
 legs and the first `cache-trim` run: `perf` 464 MiB, `e2e` 342, `browser` 279 (saved by the pruning

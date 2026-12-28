@@ -62,7 +62,9 @@ def limits(league):
     """What the ranking does not cover, in plain sentences."""
     sizes = [f"{games.STAGES[stage]['seats']} realms on {league.arenas[stage][0]['cut'][2]} x {league.arenas[stage][0]['cut'][3]} tiles"
              for stage in pick.GAMES_PER_MAP if league.arenas.get(stage)]
-    said = [f"Ranked games have {' or '.join(sizes)}, still far smaller than the maps the AIs are meant for."] if sizes else []
+    said = [f"Regular ranked games have {' or '.join(sizes)}."] if sizes else []
+    if any(g["stage"] in pick.WORLDS for g in league.games):
+        said.append("Each night 99 AI seats count in a separate six-hour setting on the benchmark engine, even when it differs from this round. The scripted player sits out the ranking. See Games for the engine and predictions from smaller fields.")
     if not league.arenas.get("ffa50"):
         said.append("Games of 50 realms are off: there is no map for them.")
     known = [kind for kind, row in league.basis.items() if row.get("learned")]
@@ -81,7 +83,7 @@ def limits(league):
                 "ally with each other; in those games they do not count, all others do." if store.control()["pacts"] else "Alliances rest: the game refuses every pact between AIs.")
     if not games.CIVILISATIONS.exists():
         said.append("Every realm plays the same civilization.")
-    said.append(f"Ranked games stop after 60, 90 or 150 minutes of game time, those of a final after {games.FINAL_MINUTES}. Realms still standing then are told apart by their strength.")
+    said.append(f"Regular ranked games stop after 60, 90 or 150 minutes of game time, those of a final after {games.FINAL_MINUTES}. Realms still standing then are told apart by their strength.")
     return said + store.read(store.ROOT / "limits.json", [])  # what is known to be wrong in this round
 
 
@@ -91,16 +93,18 @@ def settings_told(league):
     return [{"setting": kind, "realms": games.STAGES[kind.split("-")[0]]["seats"], "minutes": pick.length(kind) if "-" in kind else None, "from_save": pick.saved(kind), "wide": pick.form(kind) == "wide",
              "core_seconds": round(seconds), "shows": round(shown, 2), "lasting_error": round(error, 3), "gain": round(found[kind] * 1e6, 2) if kind in found else None,
              **league.basis.get(kind, {})} for kind, (shown, _, seconds, error) in league.settings.items()
-            if pick.form(kind) != "wide" or league.arenas.get("ffa20-wide")]
+            if kind.split("-")[0] not in pick.WORLDS and (pick.form(kind) != "wide" or league.arenas.get("ffa20-wide"))]
 
 
 def by_kind(league):
     """{AI: {kind of map: [starts, mean fitness, as many times an even share]}} of the ranked games."""
     out = {}
     for game in rating.counted(league.games):
-        if game["stage"] not in pick.GAMES_PER_MAP or game["purpose"] != "league":
+        if game["stage"] not in pick.RANKED or game["purpose"] != "league":
             continue
         kind = f"{'water' if game.get('water') else 'land'}-{'save' if game.get('from_minute') else 'wide' if game.get('wide') else len(game['seats'])}"
+        if game["stage"] in pick.WORLDS:
+            kind = "night-100"
         even = sum(game["fitness"]) / len(game["fitness"]) or 1
         for name, own in zip(game["seats"], game["fitness"]):
             row = out.setdefault(name, {}).setdefault(kind, [0, 0.0, 0.0])

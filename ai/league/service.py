@@ -9,7 +9,7 @@ import time
 import traceback
 from concurrent import futures
 
-from . import build, dashboard, engine, finals, games, guests, rating, store
+from . import build, dashboard, engine, finals, games, guests, rating, store, worlds
 from .authors import desk, events, lineage, mutators, practice, sittings, study
 from .guest.lending import intake
 from .league import BUILT_IN, League
@@ -90,7 +90,7 @@ class Service:
             self.admit_new()
             self.serve()
             self.launch(settings)
-        if time.time() - self.refreshed > 20 and self.league.refresh():
+        if time.time() - self.refreshed > 20 and worlds.refresh(self.league):
             self.refreshed = time.time()
             events.keep()
             if said := finals.settle(self.league):
