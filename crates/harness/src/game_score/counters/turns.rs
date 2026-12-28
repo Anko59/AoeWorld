@@ -4,7 +4,8 @@
 //!
 //! He has turned back when he comes again within a tile of a point of his own track after he had
 //! been four tiles or more away from it. The way round a wood or to a bridge does not come back
-//! over itself, so it does not count. A walk ends in a fight, at its goal, and with its order.
+//! over itself, so it does not count. A walk ends at its goal and with its order; a fight ends only
+//! the track, and a new one begins when he marches on.
 use super::arrival::{Point, Seen, TILE, near, squared};
 use aoe_simulation::OrderIssuer;
 use serde::{Deserialize, Serialize};
@@ -22,6 +23,9 @@ const WITHIN: u64 = 600;
 /// A turn without a new order this soon after one is counted apart too (ten seconds): it tells how
 /// many could still be the late effect of an order. No cause depends on it.
 const SOON: u64 = 100;
+/// A soldier this far from where his way back ended has gone on. One who goes on over his own track
+/// is found there sooner.
+const ON_AGAIN: i64 = AWAY + 2 * BACK;
 /// Points of the track (about a tile each) on hard ground that make a march across it.
 const CROSSED: u8 = 3;
 
@@ -173,8 +177,8 @@ struct Walk {
     goal: Option<Point>,
     ordered: Option<u64>,
     orders: Vec<Order>,
-    /// He turned back, and has not turned to go on again.
-    back: bool,
+    /// He turned back and has not gone on again: the place farthest from his goal since then.
+    back: Option<Point>,
     watched: bool,
     hard: u8,
     seen: u64,
@@ -231,7 +235,7 @@ impl Walk {
         let out_was_back = squared(goal, turned) > squared(goal, place);
         Some(if self.ordered_at(if out_was_back { start } else { far }) {
             Cause::WentBackFirst
-        } else if out_was_back && self.back {
+        } else if out_was_back && self.back.is_some() {
             Cause::OnAgain
         } else {
             let soon = track[far].0.saturating_sub(SOON)..=track[far + 1].0;
@@ -258,8 +262,16 @@ impl Turns {
     ) {
         let (id, here) = (step.seen.id, step.seen.position);
         counts.marches += u64::from(step.began);
-        let goal = step.seen.goal.filter(|&goal| !near(here, goal));
-        let Some(goal) = goal.filter(|_| !step.seen.fighting) else {
+        if step.seen.fighting {
+            if let Some(walk) = self.0.get_mut(&id) {
+                walk.seen = tick;
+                walk.track.clear();
+                walk.orders.clear();
+                (walk.goal, walk.back) = (None, None);
+            }
+            return;
+        }
+        let Some(goal) = step.seen.goal.filter(|&goal| !near(here, goal)) else {
             self.0.remove(&id);
             return;
         };
@@ -270,7 +282,7 @@ impl Turns {
                 goal: None,
                 ordered: None,
                 orders: Vec::new(),
-                back: false,
+                back: None,
                 watched: false,
                 hard: 0,
                 seen: tick,
@@ -311,6 +323,13 @@ impl Turns {
             walk.hard += 1;
             counts.watched_hard_marches += u64::from(walk.hard == CROSSED);
         }
+        if let Some(end) = walk.back {
+            if squared(goal, here) > squared(goal, end) {
+                walk.back = Some(here);
+            } else if squared(end, here) > ON_AGAIN * ON_AGAIN {
+                walk.back = None;
+            }
+        }
         if let Some(cause) = walk.turn(goal) {
             let turned = if step.watched {
                 &mut counts.watched
@@ -319,7 +338,7 @@ impl Turns {
             };
             turned.count(cause);
             // The rest of the same way back is no second turn.
-            walk.back = cause != Cause::OnAgain;
+            walk.back = (cause != Cause::OnAgain).then_some(here);
             walk.track = VecDeque::from([(tick, here)]);
         }
     }

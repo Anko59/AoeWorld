@@ -294,3 +294,7 @@ thread-stage-build: resource-bootstrap
 THREAD_STAGE_TICKS ?= 160
 thread-stage: resource-bootstrap
 	@$(subst --init,--init --cap-add PERFMON,$(DOCKER_RUN)) timeout 890 target/release/examples/thread_stage $(call MOUNT_QUOTE,$(THREAD_STAGE_TICKS))
+
+.PHONY: ai-pool
+ai-pool:
+	@$(MAKE) --no-print-directory ai-games AI_GAMES_ARGS=--build-pool

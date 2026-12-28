@@ -75,13 +75,19 @@ fn fixture_sized(
             }
         }
         w.resource_collision_changed();
-        let king = workers_near(&mut w, TileCoord::new(x - 1, base_y), 1)[0];
-        w.kill_unit(w.lookup[&king]);
-        w.remove_unit(king);
+        // The measurement reserves one ruler per town before its Steward.
+        // The capital already has the village King. A second placeholder
+        // there shifts every Steward's id and hence its audit and retry
+        // schedule, changing the idle time we compare across views.
+        if !workers.is_empty() {
+            let placeholder = workers_near(&mut w, TileCoord::new(x - 1, base_y), 1)[0];
+            w.kill_unit(w.lookup[&placeholder]);
+            w.remove_unit(placeholder);
+        }
         // The discarded start village's seeded kit may occupy a tile beside
         // the Town Center, so the Steward takes the first free one nearby; it
         // garrisons straight away and its spawn tile is not part of the measure.
-        let king = (0..25)
+        let steward = (0..25)
             .find_map(|i| {
                 w.spawn_kind(
                     PlayerId(0),
@@ -91,7 +97,7 @@ fn fixture_sized(
                 .ok()
             })
             .unwrap();
-        w.issue_garrison(PlayerId(0), king, town_center).unwrap();
+        w.issue_garrison(PlayerId(0), steward, town_center).unwrap();
         workers.extend(workers_near(
             &mut w,
             TileCoord::new(x, base_y + 22),
@@ -462,5 +468,10 @@ fn river_stewards_reassign_and_deliver_out_of_view() {
         office.starts_from_idle, watched.starts_from_idle,
         "{report}"
     );
-    assert!(office.idle_census <= watched.idle_census, "{report}");
+    assert!(
+        office.idle_census <= watched.idle_census,
+        "idle worker ticks: {} in office against {} watched: {report}",
+        office.idle_census,
+        watched.idle_census
+    );
 }

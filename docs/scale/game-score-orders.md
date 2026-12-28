@@ -83,8 +83,9 @@ on 2026-12-25 (`dev` `b60ff58e9`), counted both ways while the same games ran:
 `turn_backs` counts soldiers who walk back over their own track on a march
 ([#1669](https://github.com/Anko59/AoeWorld/issues/1669)): within a minute a soldier comes again
 within a tile of a point he had been four tiles or more away from. The way round a wood does not come
-back over itself, so it does not count. A fight or an arrival ends the walk, so a retreat or a new
-errand is no turn back. One walk back counts once, however long it is. Ships and villagers are left out.
+back over itself, so it does not count. An arrival ends the walk, and after a fight a new
+track begins, so a new errand or a retreat is no turn back. One walk back counts once, however long
+it is, and so does going on again over it. Ships and villagers are left out.
 
 Each is counted where a person is looking (`watched`) or where nobody is, and by its cause:
 

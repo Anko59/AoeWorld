@@ -403,14 +403,10 @@ mod tests {
         assert_eq!(last_scores(&path).unwrap(), None);
     }
 
-    /// The film says who leads and who is left from these numbers, so they come from a real match.
-    #[tokio::test(flavor = "multi_thread")]
-    async fn the_notes_of_a_match_name_its_realms_and_their_ground() {
-        let maps = tempfile::tempdir().unwrap();
-        let out = tempfile::tempdir().unwrap();
-        let hash = HeadlessMatch::store_square_package(maps.path(), 128, 5).unwrap();
+    async fn small_game(maps: &Path) -> (String, HeadlessMatch) {
+        let hash = HeadlessMatch::store_square_package(maps, 128, 5).unwrap();
         let plan = aoe_server::HeadlessPlan {
-            package_directory: maps.path().to_owned(),
+            package_directory: maps.to_owned(),
             map_hash: hash.clone(),
             seats: 2,
             seed: 5,
@@ -418,7 +414,37 @@ mod tests {
             record_orders: false,
             human: false,
         };
-        let game = HeadlessMatch::start(&plan).await.unwrap();
+        (hash, HeadlessMatch::start(&plan).await.unwrap())
+    }
+
+    /// The film once called one realm by two names (#3007): the game of a later leg does not know
+    /// the names the realms started with, so its saves must take them from the notes.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_later_leg_saves_its_moments_under_the_names_of_the_notes() {
+        let maps = tempfile::tempdir().unwrap();
+        let out = tempfile::tempdir().unwrap();
+        let (hash, game) = small_game(maps.path()).await;
+        let head = json!({"names": ["Lindenwick", null, "Willowgate"]});
+        std::fs::write(out.path().join(FILE), format!("{head}\n")).unwrap();
+        let about = About {
+            name: "Umbria",
+            packages: maps.path(),
+            package_hash: &hash,
+            moments: Some((36_000, 72_000)),
+        };
+        let notes = Notes::open(out.path(), about, &game, true).await.unwrap();
+        let names = [(0, "Lindenwick"), (2, "Willowgate")];
+        let names = names.map(|(id, name)| (PlayerId(id), name.to_owned()));
+        assert_ne!(game.realm_names(), BTreeMap::from(names.clone()));
+        assert_eq!(notes.moments.unwrap().names, BTreeMap::from(names));
+    }
+
+    /// The film says who leads and who is left from these numbers, so they come from a real match.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_notes_of_a_match_name_its_realms_and_their_ground() {
+        let maps = tempfile::tempdir().unwrap();
+        let out = tempfile::tempdir().unwrap();
+        let (hash, game) = small_game(maps.path()).await;
         for resumed in [false, true] {
             let about = About {
                 name: "Umbria",

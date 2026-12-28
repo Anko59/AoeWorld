@@ -4,6 +4,7 @@ use super::{Options, run};
 
 pub(super) fn options(games: u32, seats: usize) -> Options {
     Options {
+        build_pool: false,
         cost: None,
         save_probes: false,
         probe_dir: std::path::PathBuf::new(),

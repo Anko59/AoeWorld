@@ -46,6 +46,11 @@ impl Level {
 pub enum Play {
     /// The everyday [`Brain`](crate::Brain) with these tunables.
     Brain(fn() -> Config),
+    /// An optional league player. Available in the mix only.
+    Pool {
+        decision_hz: f64,
+        make: fn() -> Box<dyn Player + Send + Sync>,
+    },
     /// A tournament winner's own player, and how often it decides per second.
     Player {
         decision_hz: f64,
@@ -143,6 +148,39 @@ pub const LEVELS: &[Entry] = &[
     },
 ];
 
+static PLAY_BUILD: std::sync::OnceLock<Vec<Entry>> = std::sync::OnceLock::new();
+
+/// Called once by the optional play binary before it starts the server.
+pub fn install_pool(pool: &[Entry]) -> Result<(), &'static str> {
+    let list = with_pool(pool)?;
+    PLAY_BUILD
+        .set(list)
+        .map_err(|_| "AI pool already installed")
+}
+
+fn with_pool(pool: &[Entry]) -> Result<Vec<Entry>, &'static str> {
+    let mut list = LEVELS.to_vec();
+    for entry in pool {
+        if entry.level == Level::Heavy
+            || entry.family.is_none()
+            || !matches!(entry.play, Play::Pool { .. })
+            || list.iter().any(|other| other.id == entry.id)
+        {
+            return Err("invalid pool entry");
+        }
+        list.push(*entry);
+    }
+    if !pool.is_empty() {
+        list[0].family = Some(TODAY);
+    }
+    Ok(list)
+}
+
+/// All playable AIs, including the optional batch when linked.
+pub fn playable() -> &'static [Entry] {
+    PLAY_BUILD.get().map_or(LEVELS, Vec::as_slice)
+}
+
 /// Whether two AIs play differently: their ratings are further apart than both
 /// uncertainties together, the league's test for "clearly better".
 pub fn differ(one: &Entry, other: &Entry) -> bool {
@@ -153,7 +191,10 @@ pub fn differ(one: &Entry, other: &Entry) -> bool {
 /// not differ from a lighter one, or its level is already taken. With fewer than two
 /// there is nothing to choose.
 pub fn offered(list: &[Entry]) -> Vec<&Entry> {
-    let mut lightest_first: Vec<&Entry> = list.iter().collect();
+    let mut lightest_first: Vec<&Entry> = list
+        .iter()
+        .filter(|e| !matches!(e.play, Play::Pool { .. }))
+        .collect();
     lightest_first.sort_by_key(|entry| entry.level);
     let mut offered: Vec<&Entry> = Vec::new();
     for entry in lightest_first {

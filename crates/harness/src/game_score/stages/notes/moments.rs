@@ -61,7 +61,7 @@ pub(super) struct Moments {
     every: u64,
     last: u64,
     /// The names the realms started with, which a later leg does not know.
-    names: BTreeMap<PlayerId, String>,
+    pub(super) names: BTreeMap<PlayerId, String>,
 }
 
 fn kept_in(folder: &Path) -> Vec<Moment> {

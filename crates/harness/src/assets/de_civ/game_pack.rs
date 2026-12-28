@@ -69,7 +69,7 @@ pub(super) fn import(
         pack.civilisations.len(),
         local.join(PACK).display(),
     );
-    Ok(())
+    dropped::report(dat, &pack)
 }
 
 fn passive_commands(

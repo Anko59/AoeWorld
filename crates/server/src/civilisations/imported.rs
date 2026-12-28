@@ -12,6 +12,7 @@ use aoe_simulation::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 
+pub(super) mod dropped;
 mod durability;
 pub(super) mod effects;
 mod prices;

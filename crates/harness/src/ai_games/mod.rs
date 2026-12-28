@@ -5,6 +5,7 @@
 mod budgets;
 mod cost;
 mod cut;
+mod pool;
 mod programs;
 mod record;
 mod registry;
@@ -27,6 +28,9 @@ const TICKS_PER_MINUTE: u64 = 60 * 10;
 
 #[derive(Args, Debug, Clone)]
 pub struct Options {
+    /// Build the optional play server with the pinned league pool.
+    #[arg(long)]
+    build_pool: bool,
     /// Measure this registry candidate on the three fixed probes.
     #[arg(long)]
     cost: Option<String>,
@@ -209,6 +213,9 @@ impl Candidate {
 }
 
 pub fn run(options: Options) -> Result<(), BoxError> {
+    if options.build_pool {
+        return pool::build();
+    }
     if let Some(path) = &options.study_trees {
         let trees = aoe_server::civilisations::study_trees(path)?;
         println!("{}", serde_json::to_string(&trees)?);

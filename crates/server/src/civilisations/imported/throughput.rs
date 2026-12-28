@@ -1,4 +1,6 @@
-use super::{Civilisation, CivilisationRules, CivilisationTreeNode, Slots, Tech, TreeKind};
+use super::{
+    Civilisation, CivilisationRules, CivilisationTreeNode, Slots, Tech, TreeKind, bindings,
+};
 use crate::civilisations::NativeEffectCommand;
 use aoe_simulation::civilisation::CreationTarget;
 
@@ -53,6 +55,10 @@ fn permyriad(factor: f64) -> Option<u32> {
     (factor != 10_000).then_some(factor)
 }
 
+fn with_ages(id: u16, [feudal, castle, imperial]: [u16; 3]) -> [Option<u16>; 4] {
+    [id, feudal, castle, imperial].map(Some)
+}
+
 fn starting_site_factors(
     civ: &Civilisation,
     target: CreationTarget,
@@ -64,8 +70,8 @@ fn starting_site_factors(
     // The DAT uses age-specific records for these operating buildings.
     // The simulation keeps one building identity across ages.
     let records = match target {
-        CreationTarget::Site(TownCenter) => [id, 71, 141, 142].map(Some),
-        CreationTarget::Site(Dock) => [id, 133, 47, 51].map(Some),
+        CreationTarget::Site(TownCenter) => with_ages(id, bindings::TOWN_CENTER_AGES),
+        CreationTarget::Site(Dock) => with_ages(id, bindings::DOCK_AGES),
         CreationTarget::Site(_) => [Some(id); 4],
         _ => [None; 4],
     };
