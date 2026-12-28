@@ -138,6 +138,12 @@ async fn spies_demo_streams_the_owners_offer_and_reports_on_a_moving_king() {
     assert_eq!((quote.gold, quote.targets), (346, vec![them]));
     assert!(quote.kings.is_empty());
     let mut w = game.world.write().await;
+    let town = w
+        .player_buildings_of(them, B::TownCenter)
+        .next()
+        .unwrap()
+        .id;
+    assert!(w.remembered_building(us, town).is_some());
     let card = w.ranger_cards(us)[0].1;
     assert_eq!(card.spies, 2);
     assert!(card.watches.iter().flatten().any(|w| w.0 == them));

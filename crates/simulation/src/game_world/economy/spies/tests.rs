@@ -328,7 +328,7 @@ fn spies_follow_only_the_paid_king_through_a_save_then_freeze_fade_and_renew() {
     w.issue_research(P0, castle, crate::Tech::Spies).unwrap();
     advance(&mut w, 2);
     assert_eq!(w.spies_marks(P0)[0].2, 100);
-    assert_eq!(w.economy.spies.kings_found, 2);
+    assert_eq!(w.economy.spies.intel.kings_found, 2);
 }
 
 #[test]

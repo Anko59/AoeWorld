@@ -11,6 +11,7 @@ const FADE: u64 = 30;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Intelligence {
+    pub(crate) kings_found: u64,
     pub(crate) pending: BTreeMap<PlayerId, Vec<PlayerId>>,
     pub(crate) departures: BTreeMap<(PlayerId, PlayerId), u64>,
     reports: BTreeMap<(PlayerId, PlayerId), Report>,
@@ -194,7 +195,7 @@ impl GameWorld {
                 && !self.defeated(buyer)
                 && let Some(at) = self.king_place(enemy)
             {
-                self.economy.spies.kings_found += 1;
+                self.economy.spies.intel.kings_found += 1;
                 self.economy
                     .spies
                     .intel

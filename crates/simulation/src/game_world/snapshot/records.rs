@@ -29,7 +29,6 @@ pub struct WorldSnapshot {
     pub(crate) farm_progress: IdMap<super::super::economy::FarmProgress>,
     pub(crate) stances: Vec<super::super::diplomacy::StanceRecord>,
     pub(crate) diplomacy_history: super::super::diplomacy::History,
-    pub(crate) intelligence: super::super::economy::spies::Intelligence,
     pub(crate) flares: super::super::diplomacy::SavedFlares,
     pub(crate) chat: super::super::diplomacy::Chat,
     pub(crate) conquests: super::super::diplomacy::Conquests,
@@ -62,6 +61,7 @@ pub struct WorldSnapshot {
     pub(crate) labour: super::orders::SavedLabour,
     /// Ships on their way to take people aboard or to land them.
     pub(crate) transport_trips: Vec<(EntityId, crate::game_world::navy::Journey)>,
+    pub(crate) intelligence: super::super::economy::spies::Intelligence,
     pub(crate) graze_steps: u64,
     pub(crate) relics: super::super::relics::Relics,
     pub(crate) herd_recovery: Vec<HerdRecord>,

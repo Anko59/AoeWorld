@@ -39,8 +39,15 @@ impl GameplayService {
             .ok_or(EconomyError::UnknownEntity)?
             .id;
         world.issue_train(us, stable, UnitKind::Ranger)?;
-        let invader = world.spawn_kind(us, UnitKind::Archer, at(171, 128)?)?;
-        let defender = world.spawn_militia(them, at(170, 128)?)?;
+        // Fight in sight of the town so the Ranger has a recorded objective under fog.
+        let town = world
+            .player_buildings_of(them, BuildingKind::TownCenter)
+            .next()
+            .ok_or(EconomyError::UnknownEntity)?
+            .footprint
+            .min;
+        let invader = world.spawn_kind(us, UnitKind::Archer, at(town.x - 2, town.y + 1)?)?;
+        let defender = world.spawn_militia(them, at(town.x - 3, town.y + 1)?)?;
         world.declare_stance(us, them, DiplomaticStance::Enemy)?;
         world.issue_attack(us, invader, defender)?;
         for _ in 0..125 * config.tick_hz {

@@ -30,7 +30,6 @@ pub(crate) struct Manager {
     /// Times a hidden spy became revealed, cumulative (benchmark row); not saved.
     pub(crate) revealed: u64,
     pub(crate) intel: Intelligence,
-    pub(crate) kings_found: u64,
 }
 
 impl GameWorld {
