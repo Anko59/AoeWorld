@@ -51,7 +51,6 @@ impl GameWorld {
             .dropoffs
             .range((home.player, BuildingKind::TownCenter)..)
             .take_while(|((owner, _), _)| *owner == home.player)
-            .filter(|((_, kind), _)| kind.garrison_capacity() > 0 || kind.is_imported())
             .flat_map(|(_, ids)| ids)
             .filter(|&site| occupied.contains(site) && local(site));
         #[cfg(test)]

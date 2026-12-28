@@ -53,7 +53,7 @@ fn operating_site_work_rate_keeps_native_training_and_research_in_step() {
     let queue = &world.building(center).unwrap().production_queue;
     let hz = u64::from(config.tick_hz);
     let villager_ticks = hz * u64::from(aoe_simulation::VILLAGE_RULES.villager_training_seconds);
-    let research_ticks = hz * u64::from(Tech::Loom.rules().seconds);
+    let research_ticks = hz * u64::from(aoe_simulation::TECH_RULES[Tech::Loom as usize].seconds);
     assert_eq!(queue[0].total_ticks, villager_ticks.div_ceil(2));
     assert_eq!(queue[1].total_ticks, research_ticks.div_ceil(2));
 }
@@ -182,7 +182,7 @@ fn the_team_research_timer_applies_to_mutual_allies_without_speeding_up_training
         );
         assert_eq!(
             queue[1].total_ticks,
-            hz * u64::from(Tech::Loom.rules().seconds) * rate / 100
+            hz * u64::from(aoe_simulation::TECH_RULES[Tech::Loom as usize].seconds) * rate / 100
         );
     }
 }

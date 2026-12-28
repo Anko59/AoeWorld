@@ -25,7 +25,7 @@ impl Ai {
         };
         for u in soldiers {
             let kind = u.kind();
-            if !kind.is_imported() || !self.met.insert(kind as u16) {
+            if !self.met.insert(kind as u16) {
                 continue;
             }
             let Some(p) = civ.unit_profile(kind) else {

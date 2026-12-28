@@ -232,15 +232,21 @@ pub(super) fn match_state(world: &GameWorld, seats: &[SlotInfo], tick_hz: u32) -
         }
     }
     for (id, player) in &mut players {
-        let rules = world.civilisation_rules(*id);
+        let catalogue = aoe_simulation::civilisation::Catalogue(world.civilisation_rules(*id));
         // Format each occupied kind once per player, rather than allocating
         // a temporary String for every entity while holding the world lock.
         for kind in UnitKind::CODES {
             let count = player.unit_counts.0[kind as usize];
             if count > 0 {
                 player.units.insert(kind.actor_key(), count);
-                if let Some(own) = rules.and_then(|rules| rules.imported_unit(kind)) {
-                    player.unit_names.insert(kind.actor_key(), own.name.clone());
+                if let Some(own) = catalogue.unit(kind)
+                    && aoe_simulation::civilisation::Catalogue(None)
+                        .unit(kind)
+                        .is_none_or(|base| base.name != own.name)
+                {
+                    player
+                        .unit_names
+                        .insert(kind.actor_key(), own.name.to_owned());
                 }
             }
         }

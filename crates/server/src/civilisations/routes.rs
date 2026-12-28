@@ -167,18 +167,22 @@ async fn native_content(
 /// The DE button of every technology, built in or imported, at the building
 /// that researches it here.
 pub(super) fn research_buttons(civ: &Civilisation, rules: &CivilisationRules) -> Vec<(Tech, u8)> {
-    let built_in = bindings::TECHS
-        .iter()
-        .map(|&(tech, id)| (tech, id, tech.rules().building));
-    let imported = rules
-        .imported_technologies()
-        .map(|(tech, row)| (tech, row.native_id, row.site));
-    built_in
-        .chain(imported)
-        .filter_map(|(tech, id, site)| {
-            let dat_site = aoe_simulation::civilisation::Catalogue(Some(rules))
-                .building(site)
-                .and_then(|row| row.portrait);
+    let catalogue = aoe_simulation::civilisation::Catalogue(Some(rules));
+    catalogue
+        .technologies()
+        .filter_map(|row| {
+            let tech = row.tech;
+            let id = rules
+                .imported_research(tech)
+                .map(|card| card.native_id)
+                .or_else(|| {
+                    bindings::TECHS
+                        .iter()
+                        .find_map(|&(code, id)| (code == tech).then_some(id))
+                })?;
+            let dat_site = catalogue
+                .building(row.building)
+                .and_then(|site| site.portrait);
             let locations = &civ.research.get(&id)?.locations;
             let location = locations
                 .iter()

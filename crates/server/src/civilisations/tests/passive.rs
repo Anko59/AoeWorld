@@ -312,8 +312,18 @@ fn transport_capacity_uses_the_native_garrison_and_saracen_multiplier() {
     transport.unit_class = 20;
     transport.garrison = 20;
     civ.objects.insert(545, transport);
-    assert_eq!(civ.compile_rules().transport_capacity, Some(20));
+    assert_eq!(
+        civ.compiled(&crate::civilisations::imported::Slots::default())
+            .unwrap()
+            .transport_capacity,
+        Some(20)
+    );
     civ.passive = vec![(5, 545, -1, 2, 2.0)];
     civ.apply_passive_objects().unwrap();
-    assert_eq!(civ.compile_rules().transport_capacity, Some(40));
+    assert_eq!(
+        civ.compiled(&crate::civilisations::imported::Slots::default())
+            .unwrap()
+            .transport_capacity,
+        Some(40)
+    );
 }

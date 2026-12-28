@@ -154,7 +154,7 @@ impl GameWorld {
     pub(super) fn saving_for_market(&self, s: &Snapshot, purchase: BuildingKind) -> bool {
         self.realm_knows_map(s.player)
             && self.player_economy(s.player).is_some_and(|p| {
-                let cost = crate::Tech::CastleAge.rules().cost;
+                let cost = crate::TECH_RULES[crate::Tech::CastleAge as usize].cost;
                 p.age == crate::Age::Feudal
                     && p.stockpile.food >= cost.food
                     && p.stockpile.gold >= cost.gold

@@ -114,6 +114,14 @@ impl NativeBrowserContent {
         lookup(&self.civilisations, self.player_civilisation(player)?)
     }
 
+    /// A portrait does not override an age- and facing-specific scene actor.
+    pub fn building_actor(&self, player: PlayerId, kind: BuildingKind) -> Option<u16> {
+        if kind.identity().is_some() {
+            return None;
+        }
+        Some(self.building(player, kind)?.native_id)
+    }
+
     pub fn building(&self, player: PlayerId, kind: BuildingKind) -> Option<&NativeBrowserBuilding> {
         self.player(player)
             .and_then(|rules| rules.building(kind))

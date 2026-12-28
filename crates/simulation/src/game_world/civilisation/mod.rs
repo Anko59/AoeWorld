@@ -263,10 +263,9 @@ impl CivilisationRules {
     }
 
     pub fn tech_available(&self, tech: Tech) -> bool {
-        if tech.is_imported() {
-            return self.imported_research.contains_key(&tech);
-        }
         self.unavailable_techs & tech.bit() == 0
+            && (self.techs.get(tech as usize).is_some()
+                || self.imported_research.contains_key(&tech))
     }
 
     /// Resolve the identity that an order for this kind will actually queue.
@@ -309,10 +308,10 @@ impl CivilisationRules {
 
     /// A native override of the public research baseline.
     pub fn tech(&self, tech: Tech) -> Option<ResearchBaseline> {
-        if tech.is_imported() {
-            return self.imported_research(tech).map(|row| row.baseline);
-        }
-        self.techs[tech as usize]
+        self.techs
+            .get(tech as usize)
+            .copied()
+            .unwrap_or_else(|| self.imported_research(tech).map(|row| row.baseline))
     }
 
     pub fn validate(&self) -> Result<(), &'static str> {

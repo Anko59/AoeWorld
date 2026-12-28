@@ -32,7 +32,7 @@ fn military_research_enforces_age_cost_cancellation_site_and_exact_duration() {
         (Tech::PaddedArcherArmor, blacksmith, 100, 0, 40),
         (Tech::ManAtArms, barracks, 100, 40, 40),
     ] {
-        let r = tech.rules();
+        let r = crate::TECH_RULES[tech as usize];
         assert_eq!(
             (
                 r.cost.food,

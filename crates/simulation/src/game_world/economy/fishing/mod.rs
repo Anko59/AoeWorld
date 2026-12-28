@@ -292,7 +292,7 @@ impl GameWorld {
         if unit.kind == UnitKind::FishingShip {
             15 + 5 * self.fishing_ship_upgrades(unit.player)
         } else {
-            let carry = match crate::Tech::HeavyPlow.rules().effect {
+            let carry = match crate::TECH_RULES[crate::Tech::HeavyPlow as usize].effect {
                 crate::TechEffect::FarmFoodAndCarry { carry, .. }
                     if farmer && self.has_researched(unit.player, crate::Tech::HeavyPlow) =>
                 {
@@ -333,7 +333,7 @@ impl GameWorld {
             researched,
             base.saturating_add_signed(bonus).max(1),
         );
-        let farm_extra = match crate::Tech::HeavyPlow.rules().effect {
+        let farm_extra = match crate::TECH_RULES[crate::Tech::HeavyPlow as usize].effect {
             crate::TechEffect::FarmFoodAndCarry { carry, .. }
                 if task.farm.is_some() && self.has_researched(player, crate::Tech::HeavyPlow) =>
             {

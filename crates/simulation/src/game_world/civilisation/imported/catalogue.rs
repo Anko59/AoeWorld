@@ -47,6 +47,36 @@ impl UnitEntry<'_> {
 }
 
 impl<'a> Catalogue<'a> {
+    /// One row per bound command, including unavailable cards for the menu.
+    pub fn technology(self, tech: Tech) -> Option<crate::TechRules> {
+        let mut row = match crate::TECH_RULES.get(tech as usize) {
+            Some(base) => *base,
+            None => {
+                let card = self.0?.imported_research(tech)?;
+                crate::TechRules {
+                    tech,
+                    building: card.site,
+                    age: card.age,
+                    requires: crate::TechRequirement::None,
+                    cost: card.baseline.cost,
+                    seconds: card.baseline.seconds,
+                    effect: crate::TechEffect::Catalogue,
+                }
+            }
+        };
+        if let Some(base) = self.0.and_then(|rules| rules.tech(tech)) {
+            row.cost = base.cost;
+            row.seconds = base.seconds;
+        }
+        Some(row)
+    }
+
+    pub fn technologies(self) -> impl Iterator<Item = crate::TechRules> {
+        (0..Tech::CODE_COUNT)
+            .filter_map(|code| Tech::from_code(code as u8))
+            .filter_map(move |tech| self.technology(tech))
+    }
+
     pub fn unit(self, kind: UnitKind) -> Option<UnitEntry<'a>> {
         if self.0.is_some_and(|rules| !rules.unit_available(kind)) {
             return None;
@@ -57,41 +87,37 @@ impl<'a> Catalogue<'a> {
             .0
             .and_then(|rules| rules.unit(kind))
             .or_else(|| defaults.get(kind as usize))?;
-        let (name, portrait, class, age, required, counted, sites) = match row {
-            Some(row) => (
-                row.name.as_str(),
-                Some(row.native_id),
-                Some(row.unit_class),
-                row.age,
-                row.required,
-                row.counted_prerequisites,
-                row.training_sites.as_slice(),
-            ),
-            None => {
-                let (name, portrait, sites) = aoe_core::unit_roster!(entry kind)?;
-                (
-                    name,
-                    portrait,
-                    kind.default_class(),
-                    kind.required_age(),
-                    kind.required_tech(),
-                    None,
-                    sites,
-                )
-            }
-        };
         let binding = self.0.and_then(|rules| rules.unit_binding(kind));
-        let (name, portrait, class, age, required, sites) = match binding {
-            Some(data) => (
+        let (name, portrait, class, age, required, sites) = if let Some(data) = binding {
+            (
                 data.name.as_str(),
                 Some(data.native_id),
                 Some(data.class),
                 data.age,
                 data.required,
                 data.sites.as_slice(),
-            ),
-            None => (name, portrait, class, age, required, sites),
+            )
+        } else if let Some(data) = row {
+            (
+                data.name.as_str(),
+                Some(data.native_id),
+                Some(data.unit_class),
+                data.age,
+                data.required,
+                data.training_sites.as_slice(),
+            )
+        } else {
+            let (name, portrait, sites) = aoe_core::unit_roster!(entry kind)?;
+            (
+                name,
+                portrait,
+                kind.default_class(),
+                kind.required_age(),
+                kind.required_tech(),
+                sites,
+            )
         };
+        let counted = row.and_then(|data| data.counted_prerequisites);
         let (effects, range_stat) = match row {
             Some(data) => (
                 data.stat_effects.as_slice(),
@@ -178,12 +204,10 @@ impl crate::GameWorld {
         if class >= 0 {
             return Some(class);
         }
-        if kind.is_imported() {
+        kind.default_class().or_else(|| {
             self.imported_unit_stats(player, kind)
                 .map(|row| row.unit_class)
-        } else {
-            kind.default_class()
-        }
+        })
     }
 }
 

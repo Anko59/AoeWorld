@@ -38,12 +38,7 @@ impl<'a> DamageEffects<'a> {
 
 impl GameWorld {
     pub(crate) fn base_unit_stats(&self, player: PlayerId, kind: UnitKind) -> &UnitCombat {
-        if kind.is_imported() {
-            return self
-                .imported_unit_stats(player, kind)
-                .map_or_else(|| crate::unit_combat(kind), |row| &row.combat);
-        }
-        self.civilisation_rules(player)
+        self.entity_rules(player, kind)
             .and_then(|rules| rules.unit(kind))
             .unwrap_or_else(|| crate::unit_combat(kind))
     }
@@ -68,21 +63,19 @@ impl GameWorld {
         kind: UnitKind,
         researched: u128,
     ) -> Option<(&ImportedUnit, u128)> {
-        if !kind.is_imported() {
-            return None;
-        }
-        if let Some(row) = self
+        let rules = self.entity_rules(player, kind)?;
+        let row = rules.imported_unit(kind)?;
+        let local = self
             .civilisation_rules(player)
-            .and_then(|profile| profile.imported_unit(kind))
-        {
-            return Some((row, researched));
-        }
-        self.economy
-            .civilisations
-            .iter()
-            .flatten()
-            .find_map(|seat| seat.rules.imported_unit(kind))
-            .map(|row| (row, researched & super::BUILT_IN_TECHS))
+            .is_some_and(|own| std::ptr::eq(own, rules));
+        Some((
+            row,
+            if local {
+                researched
+            } else {
+                researched & super::BUILT_IN_TECHS
+            },
+        ))
     }
 
     /// The order and service key of an upgraded site stay stable. A wall
@@ -122,12 +115,7 @@ impl GameWorld {
         kind: BuildingKind,
     ) -> Option<BuildingBaseline> {
         let kind = self.site_actor(player, kind);
-        if kind.is_imported() {
-            return self
-                .imported_building_stats(player, kind)
-                .map(|row| row.baseline);
-        }
-        self.civilisation_rules(player)?.building(kind)
+        self.entity_building_rules(player, kind)?.building(kind)
     }
 
     pub(crate) fn building_age_stats(
@@ -137,18 +125,16 @@ impl GameWorld {
         age: Age,
     ) -> (u16, u8) {
         let kind = self.site_actor(player, kind);
-        if kind.is_imported()
-            && let Some(base) = self.building_baseline(player, kind)
-        {
-            return (base.hp, base.los);
-        }
         let (hp, los) = kind.age_stats(age);
-        let Some(rules) = self.civilisation_rules(player) else {
+        let Some(rules) = self.entity_building_rules(player, kind) else {
             return (hp, los);
         };
         let Some(base) = rules.building(kind) else {
             return (hp, los);
         };
+        if crate::BUILDING_RULES.get(kind as usize).is_none() {
+            return (base.hp, base.los);
+        }
         let (generic_hp, generic_los) = kind.age_stats(kind.rules().age);
         let hp_delta = rules.building_age_hp_delta(kind, i64::from(hp) - i64::from(generic_hp));
         (
@@ -178,15 +164,37 @@ impl GameWorld {
         player: PlayerId,
         kind: UnitKind,
     ) -> Option<&super::super::CivilisationRules> {
+        if crate::UNIT_COMBAT.get(kind as usize).is_some() {
+            return self.civilisation_rules(player);
+        }
+        self.owner_or_source(player, |rules| rules.unit(kind).is_some())
+    }
+
+    pub(super) fn entity_building_rules(
+        &self,
+        player: PlayerId,
+        kind: BuildingKind,
+    ) -> Option<&super::super::CivilisationRules> {
+        if crate::BUILDING_RULES.get(kind as usize).is_some() {
+            return self.civilisation_rules(player);
+        }
+        self.owner_or_source(player, |rules| rules.building(kind).is_some())
+    }
+
+    fn owner_or_source(
+        &self,
+        player: PlayerId,
+        defines: impl Fn(&super::super::CivilisationRules) -> bool,
+    ) -> Option<&super::super::CivilisationRules> {
         self.civilisation_rules(player)
-            .filter(|rules| !kind.is_imported() || rules.imported_unit(kind).is_some())
+            .filter(|rules| defines(rules))
             .or_else(|| {
                 self.economy
                     .civilisations
                     .iter()
                     .flatten()
                     .map(|seat| &seat.rules)
-                    .find(|rules| rules.imported_unit(kind).is_some())
+                    .find(|rules| defines(rules))
             })
     }
 

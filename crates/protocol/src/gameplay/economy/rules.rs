@@ -174,7 +174,7 @@ pub(crate) fn building_rule(building: &GameplayBuildingState) -> Option<&'static
                 ProductionKind::Technology(tech) => {
                     let unique = technologies & tech.bit() == 0;
                     technologies |= tech.bit();
-                    unique && (tech.is_imported() || building.kind == tech.building())
+                    unique && tech.producer().is_none_or(|site| building.kind == site)
                 }
             };
             let ordered = entry.id > previous_id;

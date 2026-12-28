@@ -1,13 +1,10 @@
 //! Bind an installation's playable DAT rows to bounded native commands.
-use super::{
-    Civilisation, CivilisationTreeNode, NativeCombat, NativeObject, NativeResearch, TreeKind,
-    bindings,
-};
+use super::{Civilisation, CivilisationTreeNode, NativeObject, NativeResearch, TreeKind, bindings};
 use aoe_simulation::{
-    Age, BuildingKind, DamageKind, Tech, UnitCombat, UnitKind, UnitTraining,
+    Age, BuildingKind, Tech, UnitKind,
     civilisation::{
-        BuildingBaseline, CivilisationRules, ImportedBuilding, ImportedResearch, ImportedUnit,
-        ResearchBaseline, ResearchPrerequisites, TrainingSite, TriggeredUpgrade, UnitUpgrade,
+        CivilisationRules, ImportedBuilding, ImportedResearch, ImportedUnit, ResearchBaseline,
+        ResearchPrerequisites, TrainingSite, TriggeredUpgrade, UnitUpgrade,
     },
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -34,15 +31,8 @@ fn age(node: &CivilisationTreeNode) -> Age {
     }
 }
 
-struct UnitProduction {
-    required: Option<Tech>,
-    counted_prerequisites: Option<ResearchPrerequisites>,
-    training_sites: Vec<TrainingSite>,
-    stat_effects: Vec<aoe_simulation::civilisation::NativeUnitEffect>,
-}
-
 impl Civilisation {
-    pub(super) fn compile_imported(
+    pub(super) fn compile_catalogue(
         &self,
         slots: &Slots,
         rules: &mut CivilisationRules,
@@ -67,14 +57,6 @@ impl Civilisation {
         let technology = |id| techs.get(&id).copied().or_else(|| built_in_tech(id));
         durability::compile(self, &active, slots, rules, |id| techs.get(&id).copied());
         throughput::compile(self, &active, slots, rules, |id| techs.get(&id).copied());
-        for &(kind, id) in bindings::UNITS {
-            let id = bindings::unit_stats_id(kind, id);
-            if let Some(unit) = self.objects.get(&id) {
-                let effects = effects::unit_effects(self, id, unit, |id| techs.get(&id).copied());
-                rules.set_stock_unit_effects(kind, effects);
-                rules.set_unit_traits(kind, effects::unit_traits(self, id, unit));
-            }
-        }
         let mut gates = BTreeMap::new();
         for (&id, row) in &self.research {
             if let Some(slot) = technology(id) {
@@ -83,51 +65,133 @@ impl Civilisation {
                 }
             }
         }
-        for node in &active {
-            let Some(row) = self.objects.get(&node.id) else {
+        let shown = |kind, id| {
+            active
+                .iter()
+                .copied()
+                .find(|n| n.kind == kind && n.id == id)
+        };
+        let units = slots.units.iter().map(|(&id, &kind)| (kind, id));
+        for (kind, id) in bindings::UNITS.iter().copied().chain(units) {
+            let node = shown(TreeKind::Unit, id);
+            let source = bindings::unit_stats_id(kind, id);
+            let row = self.objects.get(&source);
+            rules.set_unit_available(kind, node.is_some());
+            let Some(row) = row else { continue };
+            if kind.is_imported() && node.is_none() {
+                continue;
+            }
+            if kind == UnitKind::TransportShip && row.garrison > 0 {
+                rules.transport_capacity = Some(row.garrison);
+            }
+            let alternate = node.and_then(|n| alternate_castle_site(&active, n, &gates));
+            let sites = training_sites(row, slots, alternate);
+            let default = aoe_simulation::unit_combat(kind);
+            let seconds = if kind.is_imported() {
+                sites.first().map(|site| site.seconds)
+            } else {
+                default.training.and_then(|_| {
+                    row.locations
+                        .iter()
+                        .find(|l| l.building > 0 && l.seconds > 0)
+                        .map(|l| l.seconds as u32)
+                })
+            };
+            let hp = hp(self.id, source, row, default.hp)?;
+            let combat = super::compile::unit(rules, kind, row, seconds, hp);
+            rules.set_unit_traits(kind, effects::unit_traits(self, source, row));
+            // Project research already supplies shared effects on named lines.
+            let stat_effects = effects::unit_effects(self, source, row, |id| {
+                if kind.is_imported() {
+                    technology(id)
+                } else {
+                    techs.get(&id).copied()
+                }
+            });
+            let Some(node) = node.filter(|_| kind.is_imported()) else {
+                rules.set_unit(combat);
+                rules.set_stock_unit_effects(kind, stat_effects);
                 continue;
             };
-            if node.kind == TreeKind::Unit
-                && let Some(&kind) = slots.units.get(&node.id)
-            {
-                rules.set_unit_traits(kind, effects::unit_traits(self, node.id, row));
-                let alternate_site = alternate_castle_site(&active, node, &gates);
-                let required = node.trigger_tech.and_then(technology).or_else(|| {
-                    (alternate_site.is_none() && !row.enabled)
-                        .then(|| gates.get(&node.id).copied())
-                        .flatten()
-                });
-                let counted = if required.is_none() {
-                    node.trigger_tech
-                        .and_then(|id| self.research.get(&id))
-                        .and_then(|row| prerequisites(row, technology))
-                } else {
-                    None
-                };
-                self.compile_native_unit(
-                    rules,
-                    node,
-                    kind,
-                    row,
-                    UnitProduction {
-                        required,
-                        counted_prerequisites: counted,
-                        training_sites: training_sites(row, slots, alternate_site),
-                        stat_effects: effects::unit_effects(self, node.id, row, technology),
-                    },
-                )?;
+            let required = node.trigger_tech.and_then(technology).or_else(|| {
+                (alternate.is_none() && !row.enabled)
+                    .then(|| gates.get(&id).copied())
+                    .flatten()
+            });
+            let counted_prerequisites = node
+                .trigger_tech
+                .filter(|_| required.is_none())
+                .and_then(|id| self.research.get(&id))
+                .and_then(|row| prerequisites(row, technology));
+            rules.add_imported_unit(ImportedUnit {
+                native_id: id,
+                name: node.name.clone(),
+                age: age(node),
+                combat,
+                training_sites: sites,
+                required,
+                counted_prerequisites,
+                projectile: row.combat.as_ref().and_then(|source| source.projectile),
+                windup_millis: row.combat.as_ref().and_then(|source| source.windup_millis),
+                range_hundredths: row.combat.as_ref().map_or([0, 0], |source| {
+                    [source.min_range_hundredths, source.range_hundredths]
+                        .map(|n| n.clamp(0, 6400) as u16)
+                }),
+                death_millis: row.death_millis,
+                stat_effects,
+                unit_class: row.unit_class,
+            });
+        }
+        let buildings = slots.buildings.iter().map(|(&id, &kind)| (kind, id));
+        for (kind, id) in bindings::BUILDINGS.iter().copied().chain(buildings) {
+            let node = shown(TreeKind::Building, id);
+            let essential = matches!(
+                kind,
+                BuildingKind::House
+                    | BuildingKind::LumberCamp
+                    | BuildingKind::MiningCamp
+                    | BuildingKind::Mill
+                    | BuildingKind::Monastery
+            );
+            rules.set_building_available(kind, essential || node.is_some());
+            let (Some(node), Some(row)) = (node, self.objects.get(&id)) else {
+                continue;
+            };
+            let construction = if kind == BuildingKind::TownCenter {
+                self.objects.get(&bindings::TOWN_CENTER_CONSTRUCTION)
+            } else {
+                Some(row)
+            };
+            let fallback = aoe_simulation::BUILDING_RULES
+                .get(kind as usize)
+                .map_or(0, |r| r.max_hp);
+            let hp = hp(self.id, id, row, fallback)?;
+            let baseline = super::compile::building(rules, kind, row, construction, hp);
+            if !kind.is_imported() {
+                rules.set_building(kind, baseline);
+                continue;
             }
-            if node.kind == TreeKind::Building
-                && let Some(&kind) = slots.buildings.get(&node.id)
-            {
-                self.compile_native_building(
-                    rules,
-                    node,
-                    kind,
-                    row,
-                    row.required_tech.and_then(technology),
-                )?;
-            }
+            let accepts = match id {
+                2556 => [true; 4],                   // Settlement
+                1734 => [true, false, false, false], // Folwark
+                1808 => [false, true, true, true],   // Mule Cart
+                _ => [false; 4],
+            };
+            rules.add_imported_building(
+                kind,
+                ImportedBuilding {
+                    native_id: id,
+                    name: node.name.clone(),
+                    age: age(node),
+                    baseline,
+                    required: row.required_tech.and_then(technology),
+                    population_support: row.housing,
+                    garrison: row.garrison,
+                    accepts,
+                    shoreline: matches!(id, 1189 | 2119 | 2172),
+                    projectile: row.combat.as_ref().and_then(|c| c.projectile),
+                },
+            );
         }
         self.bind_roster(slots, rules, technology);
         roster::building_upgrades(self, &active, rules, slots, technology);
@@ -189,112 +253,6 @@ impl Civilisation {
         }
         Ok(())
     }
-
-    fn compile_native_unit(
-        &self,
-        rules: &mut CivilisationRules,
-        node: &CivilisationTreeNode,
-        kind: UnitKind,
-        row: &NativeObject,
-        production: UnitProduction,
-    ) -> Result<(), String> {
-        let mut combat = UnitCombat {
-            kind,
-            hp: hp(self.id, node.id, row)?,
-            attack: 0,
-            attack_kind: DamageKind::Melee,
-            melee_armour: 0,
-            pierce_armour: 0,
-            attack_period_centiseconds: 1,
-            speed_hundredths: row.speed_hundredths.and_then(|n| u32::try_from(n).ok()),
-            range: 1,
-            min_range: 0,
-            los: super::compile::tiles(row.los_hundredths),
-            training: production.training_sites.first().map(|s| UnitTraining {
-                cost: super::compile::unit_price(row.cost),
-                seconds: s.seconds,
-            }),
-        };
-        if let Some(source) = &row.combat {
-            rules.set_unit_damage(kind, super::compile::damage(source));
-            let (kind, attack) = primary_attack(source);
-            combat.attack_kind = kind;
-            combat.attack = attack;
-            combat.melee_armour = class_amount(&source.armours, 4);
-            combat.pierce_armour = nonnegative(class_amount(&source.armours, 3));
-            combat.attack_period_centiseconds = source.reload_centiseconds.max(1) as u32;
-            combat.range = super::compile::tiles(source.range_hundredths).max(1);
-            combat.min_range = super::compile::tiles(source.min_range_hundredths);
-        }
-        rules.add_imported_unit(ImportedUnit {
-            native_id: node.id,
-            name: node.name.clone(),
-            age: age(node),
-            combat,
-            training_sites: production.training_sites,
-            required: production.required,
-            counted_prerequisites: production.counted_prerequisites,
-            projectile: row.combat.as_ref().and_then(|source| source.projectile),
-            windup_millis: row.combat.as_ref().and_then(|source| source.windup_millis),
-            range_hundredths: row.combat.as_ref().map_or([0, 0], |source| {
-                [source.min_range_hundredths, source.range_hundredths]
-                    .map(|n| n.clamp(0, 6400) as u16)
-            }),
-            death_millis: row.death_millis,
-            stat_effects: production.stat_effects,
-            unit_class: row.unit_class,
-        });
-        Ok(())
-    }
-
-    fn compile_native_building(
-        &self,
-        rules: &mut CivilisationRules,
-        node: &CivilisationTreeNode,
-        kind: BuildingKind,
-        row: &NativeObject,
-        required: Option<Tech>,
-    ) -> Result<(), String> {
-        let build = row.locations.iter().find(|loc| loc.seconds > 0);
-        let native = row.combat.as_ref();
-        if let Some(combat) = native {
-            rules.set_building_damage(kind, super::compile::damage(combat));
-        }
-        let baseline = BuildingBaseline {
-            cost: row.cost,
-            seconds: build.map_or(1, |l| l.seconds as u32),
-            hp: hp(self.id, node.id, row)?,
-            los: super::compile::tiles(row.los_hundredths),
-            footprint: row
-                .footprint_hundredths
-                .map(|size| super::compile::tiles(size).clamp(1, 8)),
-            melee_armour: native.map_or(0, |c| class_amount(&c.armours, 4)),
-            pierce_armour: native.map_or(0, |c| nonnegative(class_amount(&c.armours, 3))),
-            attack: native.and_then(super::compile::building_attack),
-        };
-        let accepts = match node.id {
-            2556 => [true; 4],                   // Settlement
-            1734 => [true, false, false, false], // Folwark
-            1808 => [false, true, true, true],   // Mule Cart
-            _ => [false; 4],
-        };
-        rules.add_imported_building(
-            kind,
-            ImportedBuilding {
-                native_id: node.id,
-                name: node.name.clone(),
-                age: age(node),
-                baseline,
-                required,
-                population_support: row.housing,
-                garrison: row.garrison,
-                accepts,
-                shoreline: matches!(node.id, 1189 | 2119 | 2172),
-                projectile: native.and_then(|c| c.projectile),
-            },
-        );
-        Ok(())
-    }
 }
 
 // DAT companion rows encode distinct Castle and secondary-site copies.
@@ -345,7 +303,7 @@ fn training_sites(
         .collect()
 }
 
-fn prerequisites(
+pub(super) fn prerequisites(
     row: &NativeResearch,
     technology: impl Fn(u16) -> Option<Tech>,
 ) -> Option<ResearchPrerequisites> {
@@ -399,28 +357,18 @@ fn native_upgrades(
     result
 }
 
-fn built_in_tech(id: u16) -> Option<Tech> {
+pub(super) fn built_in_tech(id: u16) -> Option<Tech> {
     bindings::TECHS
         .iter()
         .find_map(|&(kind, native)| (native == id).then_some(kind))
 }
 
-fn hp(civ: u16, id: u16, row: &NativeObject) -> Result<u16, String> {
+fn hp(civ: u16, id: u16, row: &NativeObject, fallback: u16) -> Result<u16, String> {
     u16::try_from(row.hp)
         .ok()
         .filter(|&hp| hp > 0)
+        .or((fallback > 0).then_some(fallback))
         .ok_or_else(|| format!("civilisation {civ} has invalid hit points for DAT object {id}"))
-}
-
-fn class_amount(classes: &[(i16, i16)], kind: i16) -> i16 {
-    classes
-        .iter()
-        .find_map(|&(id, value)| (kind == id).then_some(value))
-        .unwrap_or(0)
-}
-
-fn nonnegative(value: i16) -> u16 {
-    u16::try_from(value).unwrap_or(0)
 }
 
 /// The DE units whose record in this civilisation draws its managers (#1977): its king,
@@ -431,16 +379,6 @@ pub(super) fn manager_art_units(name: &str) -> std::collections::BTreeSet<u16> {
         .iter()
         .filter_map(|role| aoe_core::manager_art_unit(name, role))
         .collect()
-}
-
-fn primary_attack(native: &NativeCombat) -> (DamageKind, u16) {
-    let melee = nonnegative(class_amount(&native.attacks, 4));
-    let pierce = nonnegative(class_amount(&native.attacks, 3));
-    if pierce > melee {
-        (DamageKind::Pierce, pierce)
-    } else {
-        (DamageKind::Melee, melee)
-    }
 }
 
 impl super::CivilisationPack {
@@ -467,8 +405,7 @@ impl super::CivilisationPack {
     pub fn validate_playable_rules(&self) -> Result<(), String> {
         let slots = Slots::by_era(&self.civilisations)?;
         for civilian in &self.civilisations {
-            let mut rules = civilian.compile_rules();
-            civilian.compile_imported(&slots[civilian.era.as_str()], &mut rules)?;
+            let rules = civilian.compiled(&slots[civilian.era.as_str()])?;
             rules
                 .validate()
                 .map_err(|e| format!("civilisation {}: {e}", civilian.id))?;

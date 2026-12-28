@@ -236,3 +236,50 @@ fn check_rank_card(
         "duplicate SDK line for {label}"
     );
 }
+
+fn check_catalogue(
+    rules: &aoe_simulation::civilisation::CivilisationRules,
+    menu: &BrowserContent,
+    native: &aoe_simulation::civilisation::NativeBrowserContent,
+    bot: &aoe_sdk::rules::Civilisation,
+) {
+    use aoe_simulation::civilisation::Catalogue;
+    let catalogue = Catalogue(Some(rules));
+    for row in catalogue
+        .technologies()
+        .filter(|row| rules.tech_available(row.tech))
+    {
+        let code = row.tech as u8;
+        let card = menu.techs.iter().find(|t| t.tech == code).unwrap();
+        assert!(card.available);
+        assert_eq!(
+            (card.building, card.cost, card.seconds),
+            (row.building as u8, row.cost, row.seconds)
+        );
+        let plan = bot
+            .technologies()
+            .iter()
+            .find(|t| t.tech as u8 == code)
+            .unwrap();
+        assert_eq!(plan.building as u8, card.building);
+    }
+    for row in catalogue.buildings() {
+        let actor = native.building_actor(aoe_core::PlayerId(0), row.kind);
+        assert_eq!(
+            actor,
+            if row.kind.identity().is_some() {
+                None
+            } else {
+                row.portrait
+            }
+        );
+    }
+}
+
+#[test]
+fn an_unbound_research_code_has_no_card() {
+    use aoe_simulation::civilisation::Catalogue;
+    let unbound = Tech::from_code(Tech::ALL.len() as u8).unwrap();
+    assert!(Catalogue(None).technology(unbound).is_none());
+    assert_eq!(Catalogue(None).technologies().count(), Tech::ALL.len());
+}

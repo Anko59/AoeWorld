@@ -196,9 +196,8 @@ pub(in crate::game_world::civilisation) fn line_of_sight(
 impl GameWorld {
     pub(crate) fn unit_max_hit_points(&self, player: PlayerId, kind: UnitKind) -> u16 {
         let researched = || self.player_economy(player).map_or(0, |p| p.researched);
-        if kind.is_imported()
-            && let Some((row, researched)) =
-                self.imported_unit_with_research(player, kind, researched())
+        if let Some((row, researched)) =
+            self.imported_unit_with_research(player, kind, researched())
         {
             return hit_points(row.combat.hp, &row.stat_effects, researched);
         }
@@ -248,7 +247,7 @@ impl GameWorld {
                 collect(row.combat.kind, &row.stat_effects);
             }
         }
-        if !tech.is_imported() {
+        if tech.bit() & super::BUILT_IN_TECHS != 0 {
             for seat in self.economy.civilisations.iter().flatten() {
                 for row in seat.rules.imported_units() {
                     collect(row.combat.kind, &row.stat_effects);
