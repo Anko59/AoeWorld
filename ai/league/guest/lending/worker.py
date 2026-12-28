@@ -11,6 +11,7 @@ import re
 import secrets
 import signal
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -152,10 +153,14 @@ def main():
                 done, _ = concurrent.futures.wait(active, timeout=1, return_when=concurrent.futures.FIRST_COMPLETED)
                 for future in done:
                     slot, name = active.pop(future)
-                    data = future.result()
+                    slots.append(slot)
+                    try:
+                        data = future.result()
+                    except (RuntimeError, OSError, subprocess.SubprocessError) as error:
+                        print(f"Skipping {name}: {error}", file=sys.stderr, flush=True)
+                        continue
                     if data and not stop.is_set():
                         branch.send(name, data)
-                    slots.append(slot)
         finally:
             stop.set()
 

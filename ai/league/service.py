@@ -48,6 +48,7 @@ class Service:
         self.adopt()
 
     def adopt(self):
+        """After a crash or a shutdown: an AI that already played a game is handed in as it is."""
         for path in sorted((store.ROOT / "assignments").glob("*.json")):
             info = store.read(path)
             if not info or info.get("ended") or info["id"] in self.league.cards:
@@ -175,14 +176,13 @@ class Service:
             self.games.remove(entry)
             game, after = entry
             row = game.record()
-            if row:
-                if not game.spec.get("public"):
-                    self.league.add(row)
-            elif game.interrupted():
+            if row and not game.spec.get("public"):
+                self.league.add(row)
+            elif not row and game.interrupted():
                 self.note(f"game {game.spec['id']} was stopped from outside, it is played again")
                 self.drop(game)
                 continue
-            else:
+            elif not row:
                 late = time.time() - game.started > game.limit
                 self.note(f"game {game.spec['id']} broke, {'too slow' if late else 'ended early'}: {game.errors(600)}")
                 if game.spec["purpose"] != "practice" and not game.spec.get("public"):
@@ -206,9 +206,11 @@ class Service:
             self.hand_in(mutator)
 
     def look(self, card, then):
+        """Has the program answer the recorded games."""
         self.beside((engine.answers, card), lambda found: then(*found))
 
     def beside(self, work, then):
+        """Runs a function beside the loop, which must go on watching games and money."""
         if not hasattr(self, "pool"):
             self.pool = futures.ThreadPoolExecutor(2)
         self.looks = (*self.looks, (self.pool.submit(*work), then))
@@ -383,9 +385,7 @@ class Service:
         self.games.append((games.Game({"pacts": bool(store.control()["pacts"]), **spec}, {**self.league.cards, **(extra or {})}), after))
 
     def launch(self, settings):
-        if shutil.disk_usage(store.ROOT).free < MIN_DISK_MB << 20:
-            return
-        if not self.basics():
+        if shutil.disk_usage(store.ROOT).free < MIN_DISK_MB << 20 or not self.basics():
             return
         self.big = settings["large"] and free_memory() > MIN_FREE_MB["big"] or any(game.spec["stage"] == "ffa50" for game, _ in self.games)  # for the page
         while self.room("game"):

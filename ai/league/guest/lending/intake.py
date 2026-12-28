@@ -70,7 +70,7 @@ def fetch(played):
             issued = store.read(path)
             if issued["identity"] != plan.identity():
                 continue
-            wanted = issued["games"].keys() - played
+            wanted = issued["games"].keys() - played - set(store.read(path.with_suffix(".failed"), []))
             if not wanted:
                 continue
             for login in allowed():
@@ -132,7 +132,14 @@ class Batch:
 
     def finish(self, service, game, row):
         name = game.spec["id"]
-        if not row or self.login not in allowed() or plan.identity() != self.identity:
+        if not row:
+            batch = name.split("-")[1]
+            path = store.ROOT / "lending" / (batch + ".failed")
+            store.write(path, [*store.read(path, []), name])
+            service.note(f"Cannot verify {name} locally. Dropped this game without blocking {self.login}.")
+            service.checking = None
+            return
+        if self.login not in allowed() or plan.identity() != self.identity:
             service.checking = None
             return
         expected, _, _, _ = unpack(self.returned[name][1], game.spec)
