@@ -2,7 +2,6 @@
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(transparent)]
 pub struct SceneUnitKind(pub(super) u16);
-
 #[allow(non_upper_case_globals)]
 impl SceneUnitKind {
     pub const TownCenter: Self = Self(0);
@@ -475,8 +474,17 @@ impl SceneUnitKind {
     pub const Actor317: Self = Self(467);
     pub const Actor318: Self = Self(468);
     pub const Actor319: Self = Self(469);
+    pub const Actor320: Self = Self(470);
+    pub const Actor321: Self = Self(471);
+    pub const Actor322: Self = Self(472);
+    pub const Actor323: Self = Self(473);
+    pub const Actor324: Self = Self(474);
+    pub const Actor325: Self = Self(475);
+    pub const Actor326: Self = Self(476);
+    pub const Actor327: Self = Self(477);
+    pub const Actor328: Self = Self(478);
+    pub const Actor329: Self = Self(479);
 }
-
 impl Default for SceneUnitKind {
     fn default() -> Self {
         Self::Actor70

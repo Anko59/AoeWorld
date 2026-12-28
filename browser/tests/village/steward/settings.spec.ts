@@ -165,7 +165,15 @@ test("training portraits retain wire slots; managers wear the icons of one table
         .filter((kind) => kind !== role)
         .map((kind) => portraitIds[kind] as number),
     }));
-    return { names: trainingKinds as string[], managers };
+    const specialists = ["Spy", "Engineer"].map((kind) => ({
+      button: id(entityIcon(kind)),
+      portrait: id(portraitArt(kind)),
+      far: portraitIds[kind] as number,
+      others: (trainingKinds as string[])
+        .filter((other) => other !== kind)
+        .map((other) => portraitIds[other] as number),
+    }));
+    return { names: trainingKinds as string[], managers, specialists };
   });
   expect(art.names).toHaveLength(75);
   expect(art.names[66]).toBe("Spy");
@@ -181,6 +189,15 @@ test("training portraits retain wire slots; managers wear the icons of one table
   expect(art.names[33]).toBe("Onager");
   expect(art.names[34]).toBe("Steward");
   expect(art.managers).toHaveLength(15);
+  for (const [i, role] of art.specialists.entries()) {
+    const expected = i === 0 ? 1145 : 222;
+    expect([role.button, role.portrait, role.far]).toEqual([
+      expected,
+      expected,
+      expected,
+    ]);
+    expect(role.others).not.toContain(expected);
+  }
   for (const { role, unit, drawn, others } of art.managers) {
     expect(drawn, role).toEqual([unit, unit, unit, unit]);
     expect(others, role).not.toContain(unit);

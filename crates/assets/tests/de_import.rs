@@ -12,6 +12,8 @@ mod fixture;
 mod garrison_flags;
 #[path = "de_import/heroes.rs"]
 mod heroes;
+#[path = "de_import/spy_engineer.rs"]
+mod spy_engineer;
 
 #[path = "de_import/unit_timelines.rs"]
 mod unit_timelines;
@@ -132,7 +134,7 @@ fn synthetic_install_imports_into_a_verified_pack_with_previews_and_table() {
         .collect();
     assert_eq!(
         native.len(),
-        179_720,
+        187_650,
         "every native unit/stone source cell is chunked"
     );
     assert_eq!(
@@ -194,8 +196,8 @@ fn synthetic_install_imports_into_a_verified_pack_with_previews_and_table() {
     assert_eq!((farm.width, farm.height), (32, 32));
     assert_eq!(
         report.entries.len(),
-        294,
-        "native sources include construction, ammunition and particle effects"
+        304,
+        "native sources include specialist poses, construction, ammunition and particle effects"
     );
     assert_eq!(
         manifest

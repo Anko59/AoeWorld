@@ -434,3 +434,24 @@ fn animation_speed_comes_from_the_installed_seat() {
     assert_eq!(native_walk_speed(UnitKind::Archer), 1.25);
     replace_seat_rules(old);
 }
+
+#[wasm_bindgen_test]
+fn specialists_keep_their_own_figures_through_rest_and_decay() {
+    use super::Pose::*;
+    for (kind, poses, decay) in [
+        (
+            UnitKind::Spy,
+            [SpyStand, SpyWalk, SpyAttack, SpyDie],
+            SpyDecay,
+        ),
+        (
+            UnitKind::Engineer,
+            [EngineerStand, EngineerWalk, EngineerWork, EngineerDie],
+            EngineerDecay,
+        ),
+    ] {
+        assert_eq!(super::military_poses(kind), Some(poses));
+        assert_eq!(super::rest_pose(poses[1]), poses[0]);
+        assert_eq!(super::decay_pair(poses[3]), Some((poses[3], decay)));
+    }
+}
