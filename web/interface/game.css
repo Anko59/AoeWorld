@@ -156,6 +156,8 @@ html:is([data-lod=map],[data-lod=markers]) #construction-labels { display:none; 
 /* Icons remain semantic SVGs until the private runtime pack has loaded. */
 .art-icon { display:inline-flex; align-items:center; justify-content:center; flex:none; width:28px; height:28px; vertical-align:middle; }
 .art-icon .icon { width:100%; height:100%; margin:0; }
+/* Lift the Ninja’s hood out of the dark background at command-button size. */
+.art-icon[data-ui-group="units"][data-ui-id="1145"] .original-icon { filter:brightness(1.75) contrast(.92); }
 #portrait-frame { flex:none; }
 #selection-health { height:6px; margin-top:4px; }
 #selection-health::-webkit-progress-value { background:#36b32b; }
