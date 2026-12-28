@@ -160,6 +160,8 @@ function title(u) {
   pen.fillStyle = "rgb(240, 228, 200)";
   pen.font = "34px Libertine";
   pen.fillText(film.under, W / 2, H / 2 + 50, W - 120);
+  pen.font = "24px Libertine";
+  pen.fillText("Place names by GeoNames · CC BY 4.0", W / 2, H - 50);
   pen.globalAlpha = 1;
 }
 

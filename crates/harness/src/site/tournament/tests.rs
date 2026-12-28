@@ -57,11 +57,13 @@ fn tournament(root: &Path) {
         json!({"updated": "2026-12-22T21:00:00Z", "round": 1, "rows": rows}).to_string(),
     )
     .unwrap();
+    let mut g1 = game("g1", &["old", "child"], &[2, 1]);
+    g1["realms"] = json!(["Cologne", "Düsseldorf"]);
     lines(
         root,
         "games.jsonl",
         &[
-            game("g1", &["old", "child"], &[2, 1]),
+            g1,
             game("g2", &["old", "child", "strong"], &[1, 1, 3]),
             game("g3", &["old", "strong"], &[1, 2]),
         ],
@@ -148,6 +150,8 @@ fn places_against_each_opponent_are_counted_from_the_games() {
         level,
     };
     assert_eq!(child.against, [row("old", 2, 1, 1), row("strong", 1, 1, 0)]);
+    let g1 = all.games.iter().find(|g| g.id == "g1").unwrap();
+    assert_eq!(g1.realms, ["Düsseldorf", "Cologne"]);
     let g3 = all.games.iter().find(|g| g.id == "g3").unwrap();
     assert_eq!(g3.places, [("old".to_owned(), 1), ("strong".to_owned(), 2)]);
     assert!(

@@ -209,6 +209,8 @@ async fn play(
     let started =
         HeadlessMatch::start_saved(&stage.start, None, packages, seed, &[], false).await?;
     let game = started.game;
+    run.realm_names = game.realm_names();
+    run.provinces = game.province_labels(packages, None).await;
     if !run.watched {
         game.gameplay().play_unwatched().await;
     }

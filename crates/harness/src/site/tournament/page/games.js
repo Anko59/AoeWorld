@@ -19,8 +19,8 @@ const special = (game) => [
 ];
 
 function field(game, data, focus) {
-  const seats = game.places.map(([id, place]) =>
-    h('li', { class: id === focus && 'focus' }, h('span', { class: 'medal' }, place), aiLink(data.byId.get(id), id)),
+  const seats = game.places.map(([id, place], i) =>
+    h('li', { class: id === focus && 'focus' }, h('span', { class: 'medal' }, place), aiLink(data.byId.get(id), id), game.realms?.[i] && h('span', {}, game.realms[i])),
   );
   if (seats.length <= 4) return h('ol', { class: 'seats' }, seats);
   return [
@@ -98,7 +98,9 @@ export function gameTable(games, data, focus) {
       cell: (game) => [ENDS[game.end] ?? game.end, game.minutes ? ` after ${number(game.minutes)} min` : ''].join(''),
     },
   ];
-  return table(columns, games, 'games');
+  const rows = table(columns, games, 'games');
+  if (!games.some((game) => game.realms?.some(Boolean))) return rows;
+  return [rows, h('p', { class: 'note credit' }, 'Place names by ', link('https://www.geonames.org/', 'GeoNames'), ' · ', link('https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0'))];
 }
 
 export function videoCards(videos, data) {

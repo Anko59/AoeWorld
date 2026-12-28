@@ -41,6 +41,10 @@ pub(super) struct Run {
     pub nudge: u64,
     pub watched: bool,
     pub figures: Figures,
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub realm_names: std::collections::BTreeMap<PlayerId, String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub provinces: Vec<aoe_map::ProvinceLabel>,
     pub ticks: u64,
     /// At the start.
     pub units: u64,

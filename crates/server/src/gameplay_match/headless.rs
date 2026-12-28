@@ -104,7 +104,7 @@ async fn open_source(
         map_package_directory: bake.then(|| directory.to_owned()),
         open_map_package: None,
         map_worker: None,
-        geodata_cache_directory: Config::DEFAULT_GEODATA_CACHE_DIRECTORY.into(),
+        geodata_cache_directory: Config::geodata_cache(),
     };
     if bake {
         super::history::settle(directory);

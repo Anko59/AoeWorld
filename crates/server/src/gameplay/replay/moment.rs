@@ -40,7 +40,7 @@ impl GameplayService {
             .and_then(|name| name.to_str())
             .ok_or("the save has no name")?
             .to_owned();
-        let service = Self::restored(folder, &id, packages, hz, None).await?;
+        let service = Self::restored(folder, &id, packages, hz, None, Some(&id)).await?;
         let world = service.world.read().await;
         let start = world.tick().0;
         let header = GameHeader {

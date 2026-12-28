@@ -13,7 +13,7 @@ pub const SAVE_VERSION: u16 = 62;
 pub struct SaveSeat {
     pub(super) primary_unit_id: u32,
     pub human: bool,
-    pub(super) name: Option<String>,
+    pub(in crate::gameplay_match) name: Option<String>,
 }
 
 /// The seats of a save, which has no numbers for them: the first is player 0, the next player 1. A

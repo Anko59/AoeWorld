@@ -2,6 +2,7 @@
 //! world is restored as a save restores it, and the AIs start again from what their players own.
 use super::{HeadlessError, HeadlessMatch, HeadlessPlan, open, open_source};
 use crate::gameplay::SlotSetup;
+use crate::gameplay_match::places::Places;
 use crate::gameplay_match::{MatchRules, construction};
 use crate::{AppState, Config, GameplayService};
 use aoe_core::{PlayerId, TileRect};
@@ -135,8 +136,15 @@ impl HeadlessMatch {
                 setups.len()
             )));
         }
-        let service =
-            GameplayService::from_world_slots(world, setups, Some(package.content_hash), None);
+        let place = Places::new(&package, cut, plan.seed, &state.geodata_cache_directory);
+        let names = place.names(&world, &setups);
+        let service = GameplayService::from_named_world_slots(
+            world,
+            setups,
+            Some(package.content_hash),
+            None,
+            names,
+        );
         Ok(Self::with_gameplay(&state, service, plan, candidates, false).await)
     }
 }

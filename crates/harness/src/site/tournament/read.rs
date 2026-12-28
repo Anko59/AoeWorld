@@ -85,6 +85,7 @@ pub(crate) struct Game {
     pub(crate) map: Map,
     pub(crate) seats: Vec<String>,
     pub(crate) places: Vec<u32>,
+    pub(crate) realms: Vec<String>,
     pub(crate) end: String,
     pub(crate) game_minutes: Option<f64>,
     /// The minute of the save it started from; 0 or nothing is a new game.
@@ -362,6 +363,12 @@ pub(crate) fn read(from: &Path, user: &str) -> std::io::Result<Records> {
             &mut game.end,
         ] {
             *text = clean(text, user);
+        }
+        if game.realms.len() != game.seats.len() {
+            game.realms.clear();
+        }
+        for name in &mut game.realms {
+            *name = clean(name, user);
         }
         game.finished = utc(&clean(&game.finished, user));
         game.notable = game.notable.take().map(|text| clean(&text, user));
