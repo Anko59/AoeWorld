@@ -5,6 +5,7 @@ program that played is the one that is handed in. A game against a rival the aut
 import random
 
 from .. import games, pick, store
+from . import study
 
 LARGE = "ffa20"
 USED = "The game allowance is exhausted."
@@ -46,6 +47,8 @@ def refused(league, mutator, stage, asked):
     """Why an author cannot have the game it asks for, or `None`."""
     if any(name not in league.cards for name in asked):
         return f"No such opponent. Opponents are the ids in LESSONS.md, sizes are {', '.join(games.PRACTICE)}."
+    if any(not study.playable(name) for name in asked):
+        return "Opponent unavailable on this engine. See settings for available opponents."
     if stage == LARGE and mutator.large >= LARGE_PLAYS:
         return f"You have used your {LARGE_PLAYS} large games."
     if len(asked) >= games.STAGES[stage]["seats"]:

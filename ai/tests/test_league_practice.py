@@ -119,6 +119,9 @@ def test_a_practice_game_that_just_ended_spares_the_trial(judge):
 
 
 def test_only_large_games_have_a_separate_limit(judge):
+    assert "unavailable" in practice.refused(judge, author(), "ffa8", ["a"])
+    (store.CANDIDATES / "a").mkdir(parents=True, exist_ok=True)
+    (store.CANDIDATES / "a" / "bot").touch()
     assert practice.refused(judge, author(named=2), "ffa8", ["a"]) is None
     assert "named" not in str(practice.refused(judge, author(named=3), "ffa8", []))
     assert practice.refused(judge, author(named=11), "ffa8", ["a"]) is None

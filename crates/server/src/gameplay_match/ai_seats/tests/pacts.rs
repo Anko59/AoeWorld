@@ -12,6 +12,34 @@ fn ally(sequence: u64, player: PlayerId) -> M {
     }
 }
 
+#[test]
+fn deals_cannot_bypass_family_restrictions() {
+    let own = PlayerId(0);
+    let kin = PlayerId(1);
+    let stranger = PlayerId(2);
+    let deal = |player| M::DealOrder {
+        sequence: 1,
+        player,
+        action: aoe_core::DealAction::Offer(aoe_core::DealTerms {
+            truce_seconds: 60,
+            ..Default::default()
+        }),
+    };
+    let query = M::DealOrder {
+        sequence: 2,
+        player: kin,
+        action: aoe_core::DealAction::Seats,
+    };
+    let mut listing = query.clone();
+    refuse_pact(&mut listing, own, &BTreeSet::from([kin]));
+    assert_eq!(listing, query);
+    for (target, expected) in [(kin, own), (stranger, stranger)] {
+        let mut order = deal(target);
+        refuse_pact(&mut order, own, &BTreeSet::from([kin]));
+        assert_eq!(order, deal(expected));
+    }
+}
+
 #[tokio::test]
 async fn a_barred_realm_stays_an_enemy_and_the_asker_still_learns_that_it_plays() {
     let state = ai_test_state(7).await;
