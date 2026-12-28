@@ -422,3 +422,38 @@ fn villagers_shelter_from_a_unique_unit_as_from_any_soldier() {
     advance(&mut w, ticks);
     assert!(sheltered(&w, town_center) >= 1);
 }
+
+#[test]
+fn a_held_worker_in_an_unseen_town_goes_back_to_work_as_danger_clears() {
+    let (mut w, town_center, steward) = active();
+    w.set_human_seats(&[PlayerId(1)]);
+    w.set_fog_disabled(true);
+    w.set_steward_town_center(steward, None);
+    w.set_steward_town_center(steward, Some(town_center));
+    let ticks = seconds(&w, 10);
+    advance(&mut w, ticks);
+    let worker = working(&w, steward)[0];
+    let spot = w.unit(worker).unwrap().position.tile_floor();
+    w.economy
+        .safety
+        .refused
+        .insert((worker, town_center), (spot.x, spot.y));
+    let enemy = raider(&mut w, spot.x + 3, spot.y);
+    let hz = u64::from(w.config().tick_hz);
+    w.tick.0 = w.tick.0.next_multiple_of(hz);
+    w.advance_office_safety();
+    assert!(w.office_danger_at(PlayerId(0), spot));
+    assert_eq!(w.unit(worker).unwrap().task, crate::UnitTask::Idle);
+    // A town between audits has no further movement report from a held worker.
+    let audit = w.tick.0 + 30 * hz;
+    let home = w.economy.steward_homes.get_mut(&steward).unwrap();
+    home.visit_by = audit;
+    home.council_at = audit;
+    kill(&mut w, enemy);
+    w.advance_office_safety();
+    assert!(!w.office_danger_at(PlayerId(0), spot));
+    assert!(w.economy.steward_homes[&steward].visit_by <= w.tick.0);
+    pass(&mut w);
+    assert!(working(&w, steward).contains(&worker));
+    assert!(w.tick.0 < audit);
+}

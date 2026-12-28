@@ -50,3 +50,36 @@ fn a_search_goes_on_while_its_unit_sleeps() {
     assert!(seen > 2, "the route takes more than one slice: {seen}");
     assert!(unseen <= seen + 1, "{unseen} ticks against {seen}");
 }
+
+#[test]
+fn a_new_search_issued_during_movement_is_still_in_the_queue_next_tick() {
+    let mut w = GameWorld::new(WorldConfig::new(256, 256, Seed(0)).unwrap()).unwrap();
+    let person = PlayerId(1);
+    w.set_human_seats(&[person]);
+    let from = tile_position(40, 40);
+    let goal = tile_position(56, 40);
+    let id = w.spawn_villager(PlayerId(0), from).unwrap();
+    assert_eq!(w.issue_trip_move(id, goal), Ok(true));
+    assert!(w.economy.commuting.contains_key(&id));
+
+    // A view interrupts a booked walk. An obstacle on the line calls for
+    // real navigation. Make its issue-time attempt defer for one tick.
+    w.economy.blocked_tiles.insert(TileCoord::new(48, 40));
+    w.set_human_views(&[crate::HumanView {
+        player: person,
+        region: aoe_core::TileRect::from_xywh(30, 30, 40, 40),
+        unit_zoom: true,
+    }]);
+    w.fast_route_budget = Some(0);
+    w.advance();
+    assert!(!w.economy.commuting.contains_key(&id));
+    assert!(w.waiting_for_route(w.lookup[&id]));
+    assert_eq!(w.state_census().waiting, 1);
+    assert_eq!(w.route_scheduler_stats().waiting_units, 1);
+    assert!(w.wake_oracle().is_empty());
+    w.advance();
+    assert_eq!(w.state_census().waiting, 0);
+    assert_eq!(w.movement_failure(id), None);
+    assert_eq!(w.movement_goal(id), Some(goal));
+    assert_ne!(w.unit(id).unwrap().position, from);
+}
