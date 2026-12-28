@@ -268,6 +268,7 @@ impl Game {
             Kind::Town(size) => self.quiet_towns(size),
             Kind::LateTown => self.late_towns(),
             Kind::Raid => self.raids(),
+            Kind::Alarm => self.alarms(),
             Kind::March(size) => self.marches(size),
             Kind::Passage => self.marches(THRONG),
             Kind::Battle(size) => self.battles(&self.soldiers(), size),

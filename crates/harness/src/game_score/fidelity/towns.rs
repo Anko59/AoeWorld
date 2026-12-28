@@ -140,6 +140,39 @@ impl Game {
             .collect()
     }
 
+    /// A working community already within reach of a raiding party.
+    pub fn alarms(&self) -> Vec<Found> {
+        let soldiers = self.soldiers();
+        let files: BTreeMap<_, _> = self.world.units.iter().map(|r| (r.unit.id, r)).collect();
+        let working = self.outdoors(|kind| kind == UnitKind::Villager);
+        self.towns(&soldiers)
+            .into_iter()
+            .filter_map(|town| {
+                let jobs = working
+                    .iter()
+                    .filter(|v| {
+                        v.player == town.realm
+                            && town.place.contains(v.tile)
+                            && super::encounters::raid::working(files[&v.id].unit.task)
+                    })
+                    .count();
+                if jobs < 3 {
+                    return None;
+                }
+                let enemies: Vec<_> = town
+                    .enemies
+                    .iter()
+                    .flat_map(|man| files[&man.id].file_ids())
+                    .collect();
+                RAIDERS.contains(&enemies.len()).then_some(Found {
+                    place: town.place,
+                    cast: Cast::Town(town.realm, enemies),
+                    off: 1.0 / jobs as f64,
+                })
+            })
+            .collect()
+    }
+
     /// Docks with fishing boats of their realm around and no enemy ship in sight, those with the
     /// most boats first.
     pub fn fisheries(&self) -> Vec<Found> {
