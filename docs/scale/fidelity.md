@@ -49,7 +49,7 @@ the realms' techs and their stores stay whole.
 ## Relief of a Castle
 
 Within 48 tiles of a Castle the defenders need a wall, gate, Town Center and at least four
-front-line soldiers at least 24 tiles away. Thirty to five thousand enemies attack the nearest gate.
+front-line soldiers at least 24 tiles away. Thirty to five thousand enemies attack the nearest gate. A refused attack gets an approach order and a retry every five seconds.
 Up to 32 outer defenders stop and get a call to return one minute in. Count survivors called
 outside twelve tiles and those seen within twelve tiles after the call. The time to first arrival
 is conditional on somebody making it. The defenders hold if they keep the Castle and none of

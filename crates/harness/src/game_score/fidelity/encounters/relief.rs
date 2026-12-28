@@ -74,6 +74,7 @@ pub(in super::super) struct Relief {
     called: usize,
     first: Option<u64>,
     attackers: Vec<EntityId>,
+    assault: super::assault::Assault,
 }
 
 impl Relief {
@@ -109,12 +110,9 @@ impl Relief {
         for &id in &column {
             let _ = world.issue_stop(*realm, id);
         }
-        for &id in attack {
-            if let Some(unit) = world.unit(id) {
-                let _ = world.issue_attack(unit.player, id, gate);
-            }
-        }
+        let assault = super::assault::Assault::begin(world, gate, attack)?;
         Ok(Self {
+            assault,
             realm: *realm,
             castle,
             gate,
@@ -128,6 +126,9 @@ impl Relief {
     }
 
     pub fn observe(&mut self, world: &mut GameWorld, second: u64) {
+        if second.is_multiple_of(5) {
+            self.assault.retry(world);
+        }
         if second == 60 {
             let ready: Vec<_> = self
                 .column

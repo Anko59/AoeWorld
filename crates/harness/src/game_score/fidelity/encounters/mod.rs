@@ -1,5 +1,6 @@
 //! Controlled orders on top of a real position. Keep the two armies, the tower, the
 //! intervening ground and every bystander. Add the same medical support on both sides.
+mod assault;
 pub(super) mod raid;
 pub(super) mod relief;
 use super::BoxError;
