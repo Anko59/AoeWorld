@@ -51,9 +51,14 @@ impl Land {
         let x = t.x as u64;
         let y = t.y as u64;
         let key = x | (y << 21);
-        let hash = key.wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 32;
+        // A diagonal step reads both endpoints and the two corners. Keep
+        // nearby samples together in 4 by 2 blocks (eight atomic words).
+        // Hash only the block, retaining the full tile tag on every slot.
+        let block = (x >> 2) | ((y >> 1) << 19);
+        let hash = block.wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 32;
+        let index = (hash << 3) | ((y & 1) << 2) | (x & 3);
         (
-            &slots[hash as usize & (slots.len() - 1)],
+            &slots[index as usize & (slots.len() - 1)],
             PRESENT | (key << 20),
         )
     }
