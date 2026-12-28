@@ -296,3 +296,144 @@ fn a_cancelled_held_march_never_resumes_and_a_misspelling_suggests_its_destinati
     assert_eq!(seat.orders[0].status, "cancelled");
     assert!(pending.is_empty());
 }
+
+#[test]
+fn tribute_requires_the_kings_approval_even_with_a_full_share() {
+    let (w, _) = GameWorld::trade_demo(Seed(13)).unwrap();
+    let p = PlayerId(0);
+    let mut realm = Realm::default();
+    let mut seat = Seat {
+        share: 100,
+        ..Seat::default()
+    };
+    let game = GameplayService::new(Seed(1));
+    let market = w.player_buildings_of(p, B::Market).next().unwrap().id;
+    let call = Call {
+        tool: "tribute".into(),
+        actor: format!("Market {}", market.0),
+        place: format!(
+            "Realm {}",
+            w.players().find(|r| r.player != p).unwrap().player.0
+        ),
+        item: "Gold".into(),
+        amount: 100,
+        ..Call::default()
+    };
+    let mut next = 0;
+    seat.apply("MasterOfCoin", call, &mut realm, &mut next);
+    let mut pending = Vec::new();
+    seat.dispatch(&game, &w, p, "MasterOfCoin", &realm.held, &mut pending);
+    assert!(pending.is_empty());
+    assert_eq!(seat.orders[0].status, "asks");
+    assert!(seat.orders[0].cost[2] >= 100);
+    seat.cancel(1);
+    seat.dispatch(&game, &w, p, "MasterOfCoin", &realm.held, &mut pending);
+    assert!(pending.is_empty());
+}
+
+#[test]
+fn each_specialist_can_read_a_report_and_answer_privately() {
+    for role in ["Spymaster", "Admiral", "HighChaplain", "MasterOfCoin"] {
+        let model = script(vec![
+            json!({"calls":[{"tool":"reports"}]}),
+            json!({"calls":[{"tool":"say_to_king","text":"Here."}]}),
+        ]);
+        let calls = provider::wake(&model, role, json!({"reports":[]})).unwrap();
+        assert_eq!(calls.len(), 2);
+        let mut seat = Seat::default();
+        for call in calls {
+            seat.apply(role, call, &mut Realm::default(), &mut 0);
+        }
+        assert!(seat.history[0].starts_with(role));
+    }
+}
+
+#[test]
+fn the_spymaster_can_watch_with_a_ranger_but_the_admiral_cannot() {
+    let (mut w, _) = GameWorld::general_demo(Seed(13)).unwrap();
+    let p = PlayerId(0);
+    let at = WorldPosition::from_tile_center(TileCoord::new(120, 120)).unwrap();
+    let ranger = w.spawn_kind(p, U::Ranger, at).unwrap();
+    let places = view::roster(&w, p);
+    let castle = w.player_buildings_of(p, B::Castle).next().unwrap().id;
+    let call = Call {
+        tool: "watch".into(),
+        actor: format!("Ranger {}", ranger.0),
+        place: format!("Castle {}", castle.0),
+        ..Call::default()
+    };
+    assert!(matches!(
+        roles::resolve(&w, p, "Spymaster", &call, &places),
+        Ok((
+            _,
+            PendingAction::Ranger {
+                command: aoe_protocol::RangerCommand::Watch { .. },
+                ..
+            },
+            _
+        ))
+    ));
+    assert!(roles::resolve(&w, p, "Admiral", &call, &places).is_err());
+}
+
+#[test]
+fn the_high_chaplain_may_assign_an_abbot_to_collect_relics() {
+    let (mut w, _) = GameWorld::general_demo(Seed(13)).unwrap();
+    let p = PlayerId(0);
+    let at = WorldPosition::from_tile_center(TileCoord::new(120, 120)).unwrap();
+    let abbot = w.spawn_kind(p, U::Abbot, at).unwrap();
+    let places = view::roster(&w, p);
+    let call = Call {
+        tool: "relics".into(),
+        actor: format!("Abbot {}", abbot.0),
+        ..Call::default()
+    };
+    assert!(matches!(
+        roles::resolve(&w, p, "HighChaplain", &call, &places),
+        Ok((
+            _,
+            PendingAction::Abbot {
+                command: aoe_protocol::AbbotCommand::CollectRelics,
+                ..
+            },
+            _
+        ))
+    ));
+}
+
+#[test]
+fn a_second_sale_rechecks_stock_after_the_first_market_executes() {
+    let (mut w, _) = GameWorld::trade_demo(Seed(13)).unwrap();
+    let p = PlayerId(0);
+    let game = GameplayService::new(Seed(1));
+    let market = w.tribute_market(p).unwrap();
+    let mut realm = Realm::default();
+    let mut seat = Seat {
+        share: 100,
+        ..Seat::default()
+    };
+    let mut next = 0;
+    let threshold = view::stock(&w, p)[1] - 100;
+    let sale = Call {
+        tool: "market".into(),
+        actor: format!("Market {}", market.0),
+        item: "Wood".into(),
+        threshold,
+        ..Call::default()
+    };
+    let mut pending = Vec::new();
+    for _ in 0..2 {
+        seat.apply("MasterOfCoin", sale.clone(), &mut realm, &mut next);
+        seat.dispatch(&game, &w, p, "MasterOfCoin", &realm.held, &mut pending);
+    }
+    assert_eq!(pending.len(), 1);
+    let order = pending.pop().unwrap();
+    assert_eq!(
+        super::super::commands::apply(&mut w, p, order.command.action),
+        CommandResult::Accepted
+    );
+    seat.dispatch(&game, &w, p, "MasterOfCoin", &realm.held, &mut pending);
+    assert!(pending.is_empty());
+    assert_eq!(view::stock(&w, p)[1], threshold);
+    assert_eq!(seat.orders[1].status, "refused: threshold not reached");
+}

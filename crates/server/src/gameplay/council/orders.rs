@@ -19,6 +19,22 @@ pub(super) fn hold(action: &A, held: &mut std::collections::BTreeSet<EntityId>) 
             return;
         }
         A::Governor { governor_id, .. } => std::slice::from_ref(governor_id),
+        A::Abbot {
+            abbot_id,
+            command: aoe_protocol::AbbotCommand::Release,
+        } => {
+            held.remove(abbot_id);
+            return;
+        }
+        A::Ranger {
+            ranger_id,
+            command: aoe_protocol::RangerCommand::Release,
+        } => {
+            held.remove(ranger_id);
+            return;
+        }
+        A::Abbot { abbot_id, .. } => std::slice::from_ref(abbot_id),
+        A::Ranger { ranger_id, .. } => std::slice::from_ref(ranger_id),
         A::MoveSelection(m) => &m.unit_ids[..],
         A::Formation { unit_ids, .. }
         | A::StopSelection(unit_ids)
@@ -144,8 +160,12 @@ fn plan(
                 },
             )
         }
-        ("Chancellor", "build" | "fortify" | "road") => {
+        ("Spymaster", "outpost")
+        | ("HighChaplain", "monastery")
+        | ("Chancellor", "build" | "fortify" | "road") => {
             let kind = match (c.tool.as_str(), c.item.as_str()) {
+                ("outpost", _) => B::Outpost,
+                ("monastery", _) => B::Monastery,
                 ("fortify", _) => B::PalisadeWall,
                 ("road", _) => B::Road,
                 ("build", "House") => B::House,
@@ -197,7 +217,14 @@ fn plan(
                 },
             )
         }
-        _ => return Err("tool or item outside this seat's authority"),
+        _ => {
+            let (actor, action, cost) = roles::resolve(w, p, role, c, places)?;
+            return Ok(Plan {
+                actor,
+                action,
+                cost,
+            });
+        }
     };
     Ok(Plan {
         actor: id,
@@ -249,7 +276,9 @@ impl Seat {
                 o.status = "refused: deadline passed".into();
                 continue;
             }
-            if o.pending.is_none() {
+            // An approval may arrive after stocks and prices changed. Recheck
+            // the threshold and current debit before submitting a market trade.
+            if o.pending.is_none() || o.call.tool == "market" {
                 let plan = match plan(w, p, role, &o.call, &places) {
                     Ok(plan) => plan,
                     Err(why) => {
@@ -257,6 +286,19 @@ impl Seat {
                         continue;
                     }
                 };
+                // Two trades of the same commodity cannot share a quote. Leave
+                // the later one queued until the first verdict updates stock and price.
+                if let A::MarketTrade { resource, .. } = &plan.action
+                    && pending.iter().any(|entry| {
+                        entry.player == p
+                            && matches!(
+                                &entry.command.action,
+                                A::MarketTrade {resource:prior,..} if prior==resource
+                            )
+                    })
+                {
+                    continue;
+                }
                 o.actor = plan.actor;
                 o.cost = plan.cost;
                 let prepared = if let Some(r) = Request::new(w, &plan.action) {
@@ -283,7 +325,10 @@ impl Seat {
                 o.pending = None;
                 continue;
             }
-            if !o.approved && !within(self.share, self.spent, o.cost, view::stock(w, p)) {
+            if !o.approved
+                && (o.call.tool == "tribute"
+                    || !within(self.share, self.spent, o.cost, view::stock(w, p)))
+            {
                 o.status = "asks".into();
                 continue;
             }
@@ -308,6 +353,12 @@ impl Seat {
 }
 
 pub(super) fn still_held(w: &GameWorld, p: PlayerId, id: EntityId) -> bool {
+    if let Some(card) = w.ranger_status(id) {
+        return card.held_by_king;
+    }
+    if let Some(card) = w.abbot_status(id) {
+        return card.held_by_king;
+    }
     if let Some(card) = w.governor_card(id) {
         return card.held_by_king;
     }
