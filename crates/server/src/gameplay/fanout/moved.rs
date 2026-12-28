@@ -138,11 +138,11 @@ impl GameplayService {
             // It may have lost resource amounts too.
             session.resource_revision = None;
         }
+        if session.admin_map || view.is_none() {
+            self.person_sees(id, session);
+        }
         let view = view.unwrap_or_else(|| {
             // Too many units there: the client keeps the view it has.
-            if let Some(held) = session.subscription {
-                self.person_sees(id, session, held);
-            }
             let rejection = GameplayServerMessage::SubscriptionRejected {
                 revision: asked.revision,
                 code: 413,

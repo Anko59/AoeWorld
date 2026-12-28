@@ -37,13 +37,13 @@ pub(super) async fn handle_socket(service: GameplayService, socket: WebSocket, a
         Ok(GameplayClientMessage::Spectate {
             version: GAMEPLAY_VERSION,
         }) => {
-            if !admin && !service.open_to_all() {
+            let Some(access) = service.spectator_access(admin) else {
                 let message = "only this server's admin panel shows this match".to_owned();
                 let refusal = GameplayServerMessage::Error { code: 403, message };
                 let _ = send_socket(&mut sink, refusal).await;
                 return;
-            }
-            Access::Spectate
+            };
+            access
         }
         _ => {
             let _ = send_socket(

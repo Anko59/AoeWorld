@@ -21,6 +21,12 @@ curl -fsS -H "x-aoeworld-admin-token: $AOE_MATCH_TOKEN" "$AOE_ADMIN_URL/admin/pe
 
 ## The admin panel
 
+In live games with a human seat, the fog-free map at unit zoom makes the
+visible area watched, within the same 512 × 512 tile limit as a player camera.
+Units there move and work in full detail. Only the admin sees through fog.
+Leaving the area releases it after the usual grace period. The overview,
+player-specific spectator views, AI-only games and replays add no watched area.
+
 *Admin panel* in the game menu or the main menu opens `/admin/` in the same tab,
 in place of the game: a second full game page beside the first would hold the
 whole match twice. The seat's realm goes on, and *Back to my game* returns to it.

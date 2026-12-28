@@ -191,6 +191,10 @@ async fn the_clock_of_a_persons_recorded_game_belongs_to_its_watchers() {
         .await
         .unwrap();
     let service = game.gameplay();
+    assert!(matches!(
+        service.spectator_access(true),
+        Some(Access::Spectate)
+    ));
     service.finish_recording().await.unwrap();
     assert!(service.clock_is_a_persons().await);
 
@@ -198,6 +202,10 @@ async fn the_clock_of_a_persons_recorded_game_belongs_to_its_watchers() {
         .await
         .unwrap();
     assert!(!played.clock_is_a_persons().await);
+    assert!(matches!(
+        played.spectator_access(true),
+        Some(Access::Spectate)
+    ));
     assert!(played.open_to_all());
     let (sender, _told) = tokio::sync::mpsc::channel(8);
     let seated = played.register_access(Access::Hello(None), sender.clone());

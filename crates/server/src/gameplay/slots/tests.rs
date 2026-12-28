@@ -14,6 +14,10 @@ async fn an_unauthenticated_page_cannot_take_an_ai_seat_when_no_humans_exist() {
         None,
         None,
     );
+    assert!(matches!(
+        service.spectator_access(true),
+        Some(Access::Spectate)
+    ));
     for access in [
         Access::Hello(None),
         Access::Hello(Some(ResumeToken([255; 24]))),

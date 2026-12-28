@@ -1,7 +1,11 @@
 # Watching games
 
-A spectator holds no seat. It can give no order, and its camera changes nothing
-in the match: no other player, AI or simulation result notices it.
+A spectator holds no seat and can give no orders. In a live game with a human
+seat, the admin’s fog-free map runs the area shown at unit zoom in full detail.
+This can change how units move and work. No player gains sight. Switching to
+a player’s view, zooming out, moving away or disconnecting releases the area
+after the usual short grace period. Tournament, playback and headless cameras
+remain observers.
 
 Anybody may watch a match nobody plays: AIs among themselves, or a recorded
 game. *Watch Game* on the main menu opens it, `/?play=1&spectate=1`. Where a
