@@ -102,7 +102,6 @@ fn apply_with_slots(
                 world.issue_eject_relic(player, monastery)
             }
         },
-
         PendingAction::MoveSelection(order) => {
             return selections::move_selection(world, player, order);
         }
@@ -455,6 +454,7 @@ fn apply_with_slots(
         }
         Err(E::StewardExists) => CommandResult::RejectedStewardExists,
         Err(E::GovernorExists) => CommandResult::RejectedGovernorExists,
+        Err(E::UnmetRealm) => CommandResult::RejectedUnmetRealm,
         Err(E::CouncillorExists) => CommandResult::RejectedCouncillorExists,
         Err(E::InvalidStewardSettings) => CommandResult::RejectedInvalidStewardSettings,
         Err(E::GarrisonFull) => CommandResult::RejectedGarrisonFull,

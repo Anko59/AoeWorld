@@ -26,7 +26,7 @@ async fn the_two_clients_can_withdraw_and_refuse_each_others_offers() {
     let info = start_match(
         &url,
         SECRET,
-        &MatchMap::flat(500, 3),
+        &MatchMap::flat(128, 3),
         // The two clients must be the only authors of orders. An Ai slot
         // here also starts the built-in envoy, which can accept immediately.
         &[SlotKind::Human, SlotKind::Human],
@@ -39,8 +39,16 @@ async fn the_two_clients_can_withdraw_and_refuse_each_others_offers() {
     let b = Client::connect(&url, &info.slots[1].token, ConnectOptions::default())
         .await
         .unwrap();
-    a.next_decision().await.unwrap();
-    b.next_decision().await.unwrap();
+    for (client, slot) in [(&a, &info.slots[0]), (&b, &info.slots[1])] {
+        let start = client.next_decision().await.unwrap();
+        assert!(start.world.met_realms().is_empty());
+        client.send(Order::Move {
+            unit: aoe_sdk::EntityId(slot.primary_unit_id),
+            to: TileCoord::new(64, 64),
+        });
+    }
+    update(&a, "meet the second scout", |v| v.met == [PlayerId(1)]).await;
+    update(&b, "meet the first scout", |v| v.met == [PlayerId(0)]).await;
     let first = |action| Order::Deal {
         player: PlayerId(1),
         action,

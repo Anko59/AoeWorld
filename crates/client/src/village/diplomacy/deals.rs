@@ -112,7 +112,7 @@ fn terms_of(words: &[f64]) -> Option<DealTerms> {
 
 fn order(client: &mut Client, player: u32, words: &[f64]) {
     let (Ok(player), Some(action)) = (u16::try_from(player), action_of(words)) else {
-        super::diplomacy_result(false);
+        super::diplomacy_result(false, false);
         return;
     };
     let asks = matches!(action, DealAction::Seats);

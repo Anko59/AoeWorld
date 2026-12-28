@@ -448,7 +448,7 @@ async fn the_merged_winner_plays_its_seat_and_todays_ai_the_other() {
     let game = state.gameplay.read().await.clone();
     let winner = LEVELS.iter().find(|entry| entry.level == Level::Middle);
     assert!(winner.is_some());
-    game.choose_ai(&[winner, None]);
+    game.choose_ai(&[winner, None]).await;
     assert_eq!(game.seat_ai(&state).await, 2);
     let played = |player| {
         let log = game.ai_order_log();

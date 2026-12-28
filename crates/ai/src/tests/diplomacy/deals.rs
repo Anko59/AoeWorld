@@ -15,7 +15,10 @@ fn besieged() -> FakeWorld {
     buildings[0].garrison.push((120, UnitKind::King, 50, 50));
     buildings.push(building(501, BuildingKind::TownCenter, (60, 50)));
     let mut world = FakeWorld::new(units, buildings);
-    world.diplomacy = Some(DiplomacyView::default());
+    world.diplomacy = Some(DiplomacyView {
+        met: vec![PlayerId(1)],
+        ..Default::default()
+    });
     let mut attacker = enemy(600, UnitKind::Militia, (51, 55));
     attacker.attack_target = Some(500);
     world.enemies.push(attacker);

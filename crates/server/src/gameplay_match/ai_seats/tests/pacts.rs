@@ -45,6 +45,8 @@ async fn a_barred_realm_stays_an_enemy_and_the_asker_still_learns_that_it_plays(
     let state = ai_test_state(7).await;
     let game = state.gameplay.read().await.clone();
     let (own, kin, stranger) = (PlayerId(0), PlayerId(1), PlayerId(2));
+    game.world.write().await.introduce(own, kin);
+    game.world.write().await.introduce(own, stranger);
     let (tx, mut rx) = tokio::sync::mpsc::channel(16);
     let (session, _) = game.register(None, tx).await;
     let barred = BTreeSet::from([kin]);
@@ -95,4 +97,64 @@ fn seats_of_one_family_are_barred_and_without_pacts_all_are() {
     assert!(mixed.barred_from(&mixed) && mixed.barred_from(&seat(&["b"], true)));
     assert!(!mixed.barred_from(&seat(&["c"], true)));
     assert!(mixed.barred_from(&seat(&["c"], false)) && seat(&[], false).barred_from(&mixed));
+}
+
+#[tokio::test]
+async fn tournament_roll_call_does_not_send_a_request_on_first_contact() {
+    use crate::gameplay_match::ai_seats::SteppedSeats;
+    use aoe_ai::levels::{Entry, Level, Play};
+    use aoe_sdk::program::{Orders, Player};
+    struct RollCall;
+    impl Player for RollCall {
+        fn decide(&mut self, _: &aoe_sdk::World, _: &[Event], orders: &mut Orders) {
+            orders.send(Order::Diplomacy {
+                player: PlayerId(0),
+                stance: DiplomaticStance::Ally,
+            });
+        }
+    }
+    static PROBE: Entry = Entry {
+        level: Level::Light,
+        id: "roll",
+        name: "Roll call",
+        family: Some("roll"),
+        rating: 1500.0,
+        uncertainty: 1.0,
+        play: Play::Pool {
+            decision_hz: 2.0,
+            make: || Box::new(RollCall),
+        },
+    };
+    let state = ai_test_state(7).await;
+    let game = state.gameplay.read().await.clone();
+    game.choose_ai(&[Some(&PROBE), Some(&PROBE)]).await;
+    let human = PlayerId(0);
+    let mut seats = SteppedSeats::new(&state, &game).await;
+    let mut world = game.world.write().await;
+    assert!(world.has_met(PlayerId(1), PlayerId(2)));
+    assert!(!world.has_met(human, PlayerId(2)));
+    world.introduce(human, PlayerId(1));
+    let hz = world.config().tick_hz;
+    drop(world);
+    let gap = AiConfig::default().diplomacy_recipient_interval_seconds * u64::from(hz);
+    for tick in 0..gap + u64::from(hz) * 4 {
+        seats.before_tick(&game).await.unwrap();
+        game.tick().await;
+        if tick < gap {
+            assert!(
+                game.world
+                    .read()
+                    .await
+                    .alliance_requests(human)
+                    .next()
+                    .is_none()
+            );
+        }
+    }
+    let world = game.world.read().await;
+    assert_eq!(
+        world.alliance_requests(human).collect::<Vec<_>>(),
+        [PlayerId(1)]
+    );
+    assert_eq!(world.diplomacy_log(human).len(), 1);
 }

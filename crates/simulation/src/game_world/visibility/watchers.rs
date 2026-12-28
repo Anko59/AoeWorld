@@ -296,6 +296,9 @@ impl GameWorld {
                 }
             }
         }
+        for &viewer in watchers.iter() {
+            self.diplomacy.meetings.record(player, viewer);
+        }
         self.vision.asked += asked;
         self.vision.building_watchers.insert(
             id,

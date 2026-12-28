@@ -160,6 +160,7 @@ fn the_team_research_timer_applies_to_mutual_allies_without_speeding_up_training
     world
         .set_diplomatic_stance(owner, ally, DiplomaticStance::Ally)
         .unwrap();
+    world.introduce(stranger, owner);
     world.offer_alliance(stranger, owner).unwrap();
     assert!(world.offered_alliance(stranger, owner));
 

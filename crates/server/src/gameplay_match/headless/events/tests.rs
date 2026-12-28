@@ -188,6 +188,18 @@ fn slow_siege_is_named_and_a_conquered_realm_is_told_what_was_taken() {
     has(format!("1 taken TownCenter {} 0  ", center.0));
     has(format!("0 converted Villager {} 1  ", villager.0));
     has(format!("1 taken Villager {} 0  ", villager.0));
+    let meetings = rows(&path)
+        .into_iter()
+        .filter(|row| row[0] == "events" && row[3] == "met")
+        .map(|row| (row[2].clone(), row[8].clone()))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        meetings,
+        [
+            ("0".to_owned(), "1".to_owned()),
+            ("1".to_owned(), "0".to_owned())
+        ]
+    );
     let seen = |row: &Vec<String>| row[0] == "seen" && row[2] == "0" && row[4] == "TownCenter";
     assert!(
         rows(&path).iter().any(seen),

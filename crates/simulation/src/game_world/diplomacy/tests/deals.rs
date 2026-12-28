@@ -298,6 +298,8 @@ fn a_kingdom_falling_ends_all_of_its_negotiations_and_only_its_own() {
     let mut w = world();
     let third = PlayerId(2);
     town(&mut w, third, 120);
+    w.introduce(FIRST, third);
+    w.introduce(SECOND, third);
     let king = w
         .spawn_kind(SECOND, crate::UnitKind::King, at(189, 30))
         .unwrap();
@@ -364,6 +366,7 @@ fn two_hundred_realms_only_receive_their_own_offers_and_due_events() {
         .unwrap();
     }
     for i in 0..100 {
+        w.introduce(PlayerId(i), PlayerId(i + 100));
         w.deal_order(PlayerId(i), PlayerId(i + 100), Offer(peace()))
             .unwrap();
     }

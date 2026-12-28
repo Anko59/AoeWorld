@@ -112,6 +112,7 @@ fn allied_creation_times_match_recipient_classes_once_per_civilisation() {
     let base_work = build_work(&mut world, TileCoord::new(40, 40));
     assert_eq!(training_ticks(&mut world, range), 30 * ticks);
     for (ally, tile) in [(first, 43), (second, 46)] {
+        world.introduce(player, ally);
         world.offer_alliance(player, ally).unwrap();
         if ally == first {
             assert_eq!(training_ticks(&mut world, range), 30 * ticks);

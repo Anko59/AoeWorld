@@ -7,12 +7,12 @@ use wasm_bindgen::prelude::*;
 #[wasm_bindgen(inline_js = "
 export function bind_match_chat(callback) { window.aoeDiplomacy?.bindChat?.(callback); }
 export function update_match_chat(entries) { window.aoeDiplomacy?.chat?.(entries); }
-export function match_chat_result(accepted) { window.aoeDiplomacy?.chatResult?.(accepted); }
+export function match_chat_result(accepted, unmet) { window.aoeDiplomacy?.chatResult?.(accepted, unmet); }
 ")]
 extern "C" {
     fn bind_match_chat(callback: &js_sys::Function);
     fn update_match_chat(entries: &js_sys::Array);
-    pub(super) fn match_chat_result(accepted: bool);
+    pub(super) fn match_chat_result(accepted: bool, unmet: bool);
 }
 
 pub(in super::super::super) fn install(shared: Rc<RefCell<Client>>) {
@@ -22,7 +22,7 @@ pub(in super::super::super) fn install(shared: Rc<RefCell<Client>>) {
                 0 => MatchChatAudience::Allies,
                 1 => {
                     let Ok(target) = u16::try_from(target) else {
-                        match_chat_result(false);
+                        match_chat_result(false, false);
                         return;
                     };
                     MatchChatAudience::Private(PlayerId(target))
@@ -31,7 +31,7 @@ pub(in super::super::super) fn install(shared: Rc<RefCell<Client>>) {
                 _ => return,
             };
             let Some(body) = MatchChatBody::parse(&text, require_slash) else {
-                match_chat_result(false);
+                match_chat_result(false, false);
                 return;
             };
             let mut client = shared.borrow_mut();
@@ -44,7 +44,7 @@ pub(in super::super::super) fn install(shared: Rc<RefCell<Client>>) {
             if orders::send(&mut client, order) {
                 client.village.diplomacy.pending_chat = Some(sequence);
             } else {
-                match_chat_result(false);
+                match_chat_result(false, false);
             }
         },
     );

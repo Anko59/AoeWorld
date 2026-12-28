@@ -37,7 +37,10 @@
 .diplomacy-history h3 { margin: 0 0 4px; color: #e5c888; font: 700 17px var(--font-heading); }
 :is(#diplomacy-log, #match-chat-log, #match-chat-text) { margin: 0; padding: 0; list-style: none; min-height: 2.6em; max-height: 22vh; overflow: auto; }
 :is(#diplomacy-log, #match-chat-log, #match-chat-text) li { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 4px 0; overflow-wrap: anywhere; }
-#diplomacy-notice {
+#diplomacy-unknown { margin: 6px 0 12px; color: #e5c888; }
+#diplomacy-panel #diplomacy-meeting { position: static; transform: none; margin-bottom: 10px; }
+#diplomacy-meeting { z-index: 4; margin-top: 44px; }
+#diplomacy-notice, #diplomacy-meeting {
   position: absolute;
   top: 74px;
   left: 50%;

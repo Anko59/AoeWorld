@@ -52,6 +52,12 @@ pub(crate) async fn reset(
                 Err(_) => return StatusCode::INTERNAL_SERVER_ERROR,
             }
         }
+        Some("first-meeting") => {
+            match GameplayService::first_meeting_demo(state.diagnostic_scenario.seed) {
+                Ok(service) => service,
+                Err(_) => return StatusCode::INTERNAL_SERVER_ERROR,
+            }
+        }
         Some("diplomacy-conquest") => {
             match GameplayService::diplomacy_conquest_demo(state.diagnostic_scenario.seed) {
                 Ok(service) => service,

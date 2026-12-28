@@ -105,6 +105,7 @@ pub(in crate::game_score) struct Sample {
     pub combat_rewards: u64,
     /// Retaliation orders issued by Rust AI seats since the start.
     pub counter_attacks: u64,
+    pub realm_meetings: u64,
     pub diplomacy_messages: u64,
     pub diplomacy_flares: u64,
     pub match_chat_messages: u64,
@@ -216,6 +217,7 @@ pub(in crate::game_score) fn capture(
         losses,
         combat_rewards: world.combat_resources_credited(),
         counter_attacks: 0,
+        realm_meetings: world.realm_meetings(),
         diplomacy_messages: world.diplomacy_messages_sent(),
         diplomacy_flares: world.diplomacy_flares_sent(),
         match_chat_messages: world.match_chat_messages_sent(),

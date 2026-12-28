@@ -57,3 +57,11 @@ fn a_window_names_the_worst_tick_of_the_scouts() {
     assert_eq!(peaks(0, 10), [400, 960, 6]);
     assert_eq!(peaks(10, 20), [2, 10, 2]);
 }
+
+#[test]
+fn realm_meetings_count_only_new_pairs_in_the_window() {
+    let mut run = Run::new(10, 5, |_, _| {});
+    run.sample(5, |s| s.realm_meetings = 2);
+    run.sample(10, |s| s.realm_meetings = 9);
+    assert_eq!(service(run.record(), 5, 10).unwrap().realm_meetings, 7);
+}

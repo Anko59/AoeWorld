@@ -161,6 +161,7 @@ async fn a_private_chat_frame_reaches_only_the_authenticated_sender_and_addresse
     let mut world = service.world.write().await;
     let sender = PlayerId(0);
     let recipient = PlayerId(1);
+    world.introduce(sender, recipient);
     world
         .set_diplomatic_stance(sender, outsider, DiplomaticStance::Ally)
         .unwrap();
@@ -243,4 +244,44 @@ async fn both_peers_see_identical_terms_and_truce_and_no_hidden_towns() {
         assert_eq!(frame.truce_seconds(other), 45);
         aoe_protocol::encode_gameplay_server(&GameplayServerMessage::Diplomacy(frame)).unwrap();
     }
+}
+
+#[tokio::test]
+async fn an_unseen_offer_never_reaches_a_person_and_sight_opens_both_inboxes() {
+    use super::super::{GameplayService, PendingAction, commands};
+    use aoe_protocol::CommandResult;
+    let service = GameplayService::first_meeting_demo(Seed(7)).unwrap();
+    let mut world = service.world.write().await;
+    let (human, visitor) = (PlayerId(0), PlayerId(1));
+    let ask = |world: &mut GameWorld| {
+        commands::apply(
+            world,
+            visitor,
+            PendingAction::Diplomacy {
+                player: human,
+                stance: DiplomaticStance::Ally,
+            },
+        )
+    };
+    assert_eq!(ask(&mut world), CommandResult::RejectedUnmetRealm);
+    let frame = view(&world, &service.slots, human, 1, false, None).unwrap();
+    assert!(frame.met.is_empty() && frame.log.is_empty());
+    assert_eq!(frame.seats[1].offer, AllianceOffer::None);
+    assert_eq!(frame.seats[1].name.as_deref(), Some("Lyon"));
+    for _ in 0..400 {
+        world.advance();
+        if world.has_met(human, visitor) {
+            break;
+        }
+    }
+    assert_eq!(
+        view(&world, &service.slots, visitor, 2, true, None)
+            .unwrap()
+            .met,
+        [human]
+    );
+    assert_eq!(ask(&mut world), CommandResult::Accepted);
+    let frame = view(&world, &service.slots, human, 2, false, None).unwrap();
+    assert_eq!(frame.met, [visitor]);
+    assert_eq!(frame.seats[1].offer, AllianceOffer::Received);
 }

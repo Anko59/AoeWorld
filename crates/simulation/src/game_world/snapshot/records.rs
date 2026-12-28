@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{SavedFormationRoute, SavedRoute};
 
-pub const WORLD_SNAPSHOT_VERSION: u16 = 97;
+pub const WORLD_SNAPSHOT_VERSION: u16 = 98;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldSnapshot {
@@ -37,6 +37,7 @@ pub struct WorldSnapshot {
     pub(crate) army_orders: super::super::economy::ArmyOrders,
     pub(crate) alliance_offers: Vec<(PlayerId, PlayerId)>,
     /// Last damage tick for each unordered pair of seats that fought.
+    pub(crate) meetings: Vec<(PlayerId, PlayerId)>,
     pub(crate) last_hostile_ticks: Vec<((PlayerId, PlayerId), u64)>,
     /// Remaining server ticks, independent of the save's game-time tick rate.
     pub(crate) market_recovery: Vec<(u64, PlayerId, MarketCommodity)>,

@@ -211,6 +211,9 @@ impl World {
             .map(|tile| (tile.x, tile.y))
     }
 
+    fn met_realms(&self) -> Vec<u16> {
+        self.inner.met_realms().iter().map(|p| p.0).collect()
+    }
     fn deals(&self) -> Vec<crate::deals::OpenDeal> {
         self.inner
             .diplomacy()

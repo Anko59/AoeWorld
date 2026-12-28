@@ -244,6 +244,8 @@ pub const VILLAGE_RULES: VillageRules = VillageRules {
 pub enum EconomyError {
     #[error("diplomacy requires two different players in this match")]
     InvalidDiplomaticSeat,
+    #[error("you have not met that realm yet")]
+    UnmetRealm,
     #[error("end the war before offering an alliance")]
     DiplomacyAtWar,
     /// A truce runs: it cannot be broken.

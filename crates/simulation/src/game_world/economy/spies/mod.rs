@@ -82,10 +82,17 @@ impl GameWorld {
         let Some(spy) = self.economy.spies.records.get_mut(&id) else {
             return;
         };
-        if spy.revealed_until <= now {
-            self.economy.spies.revealed += 1;
-        }
+        let fresh = spy.revealed_until <= now;
         spy.revealed_until = spy.revealed_until.max(until);
+        if fresh {
+            self.economy.spies.revealed += 1;
+            if !self.fog_disabled()
+                && let Some(unit) = self.unit(id)
+            {
+                let chunk = aoe_core::ChunkCoord::from_position(unit.position);
+                self.meet_in_chunks(&mut [(chunk.x, chunk.y)]);
+            }
+        }
     }
 
     /// Times a hidden spy became revealed, cumulative.
