@@ -457,3 +457,25 @@ fn an_upgrade_can_continue_past_a_shared_rank() {
     let known = Tech::EliteSkirmisher.bit() | tech.bit();
     assert_eq!(profile.upgrade_unit(UnitKind::Skirmisher, known), imperial);
 }
+
+#[test]
+fn matching_elite_actors_join_both_production_lines_across_ages() {
+    let [castle, donjon, elite, companion, unrelated] =
+        [0, 1, 2, 3, 4].map(|i| UnitKind::from_imported_land(i).unwrap());
+    let steps = [(castle, elite), (donjon, companion)].map(|(from, to)| TriggeredUpgrade {
+        requirement: ResearchPrerequisites {
+            technologies: Tech::ImperialAge.bit(),
+            required: 1,
+        },
+        upgrade: UnitUpgrade { from, to },
+    });
+    // The base actors start in different ages. Only the elite pair matches.
+    let lines = line_roots(
+        steps,
+        [(castle, castle), (elite, elite), (companion, elite)],
+    );
+    for kind in [castle, donjon, elite, companion] {
+        assert_eq!(lines[kind as usize], castle);
+    }
+    assert_eq!(lines[unrelated as usize], unrelated);
+}
