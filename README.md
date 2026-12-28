@@ -184,7 +184,7 @@ Details: [local development](docs/local-development.md), [assets](docs/assets.md
 | `Ctrl` + `0`–`9` | Assign a control group |
 | `0`–`9` | Recall a control group (tap twice to centre it) |
 | `Shift` + `0`–`9` | Add the selection to a group |
-| `B` | Open the economic buildings menu |
+| `Q` | Open the economic buildings menu |
 | `G` | Toggle the grid |
 | `Delete` | Delete the selected entities |
 | `Esc` | Clear the selection |
@@ -215,7 +215,7 @@ Hotkeys are ignored inside text fields and open dialogs. The client code in `web
 | ⚔️ **General** | Castle (Castle Age) | Leads an army of up to 200 soldiers with Captain and Trainer modes, five unit-mix sliders and a Train button that recruits from nearby production buildings. See [the General](docs/gameplay/general.md). |
 | 🏹 **Ranger** | Stable | Trains and leads up to eight scouts to explore a region or watch a border. |
 | ✝️ **Abbot** | Monastery (Castle Age) | Leads about ten monks: healing an army, or relics and conversion. |
-| 🏛️ **Small council** | Palace | Six seats, among them the Marshal and the Chancellor, who advise you on the whole realm. |
+| 🏛️ **Small council** | Palace | Six seats, each its own language model once you give the server a key: the Marshal commands the Generals, the Chancellor the Governors, others the fleet, spies, monks and trade. Talk to them and approve what goes over their budget. See [the Palace audience](docs/council-runner.md). |
 
 AIs get the same units through the [AI SDK](docs/ai-sdk.md), so a bot can delegate work exactly as a human does.
 
@@ -291,7 +291,7 @@ Focused tests per crate, for example `make test-native-focused AOE_NATIVE_TEST_P
 | ✅ | Pause, save, resume, fog of war, strategic far view | Working |
 | 🔧 | Group pathfinding and formations at scale on real terrain (rivers, forests, bridges) | In progress |
 | 🔧 | Tick rate in huge late-game matches | In progress |
-| 🧭 | Captain, Merchant and Pioneer; a council whose seats are each their own AI | Planned |
+| 🧭 | Captain, Merchant and Pioneer as units you can train | Planned |
 
 **Scale, honestly.** The goal is real time at 10 ticks per second with up to two million units on one ordinary computer, and later 1,000 players and ten million units. A game of 200 kingdoms on the whole world holds close to full speed for its first hour and falls to about seven ticks per second in the second, so it is still being optimised. The [nightly game](https://anko59.github.io/AoeWorld/) plays 100 kingdoms for six hours and shows whether it gets better. Details: [scale](docs/scale/capacity.md), [performance](docs/performance.md).
 
