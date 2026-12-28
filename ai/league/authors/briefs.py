@@ -1,5 +1,29 @@
 """One brief for all league authors."""
 
+KINGDOMS = """## Kingdoms and deals
+
+Each realm starts with one King. His death defeats the realm. A seated King's
+Town Center or Castle is the capital. Away from a seat he has no capital.
+After three continuous minutes away he is in exile until seated again.
+
+An enemy hit captures a completed Town Center or Castle at half health or
+below. A King, Governor, Steward or Vassal inside holds it until zero health unless the King
+is in exile. The domain changes hands. Capture of the capital or last
+completed seat kills the King and transfers the kingdom to the conqueror.
+Governors manage provinces and can found Town Centers and set resource shares.
+
+World::king() reports the King and capital or the tick exile begins.
+World::diplomacy() includes deals and truces. Order::Deal supports offers,
+counteroffers, acceptance, refusal and withdrawal. Either side can exchange
+resources and land (domains or provinces). Terms can set a mutual stance
+and a timed truce. During a truce the two realms cannot attack each other.
+Related programs cannot make deals or ally. The orders table records Deal orders.
+
+The events table records seat_captured, manager_killed, king_killed and
+kingdom_taken against the losing player. In units, inside is the building ID
+of a garrisoned unit. A game minute is 600 ticks.
+"""
+
 GUIDE = """# AoeWorld league
 
 Submit a deterministic Rust Player for one realm in a real-time strategy game.
@@ -21,15 +45,15 @@ Time available is {minutes} minutes excluding tool waits. {extra}
   Each player receives its realm's view. The game runs at 10 ticks per second,
   accepts up to 100 orders per game second and returns verdicts by order number.
 
+""" + KINGDOMS + """
 ## Results and admission
 
-A realm without villagers, soldiers or unit-producing buildings is eliminated.
 At each sample the league takes the square root of the realm's share of total
 strength (military value adjusted for health plus 50 per Villager, zero after elimination).
 The sole winner scores 1 and others half their mean sample. At the time limit
 without a sole winner each score is the larger of the final sample and half the mean.
 The league draws ranked games. Rating and selection rules are in {code}/rating.py,
-{code}/pick.py and {code}/league.py. Related programs cannot ally.
+{code}/pick.py and {code}/league.py.
 Identical source after spacing and comment removal or identical recorded orders
 count as duplicates. Build errors and failed probes prevent admission. A check flags a program that issues no orders.
 A panic or an answer over 30 seconds forfeits the game. The thinking classes at

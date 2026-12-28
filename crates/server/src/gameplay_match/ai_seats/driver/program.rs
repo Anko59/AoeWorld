@@ -79,7 +79,10 @@ pub(super) fn refuse_pact(
         GameplayClientMessage::DiplomacyOrder { player, stance, .. } if barred.contains(player) => {
             *stance = DiplomaticStance::Enemy;
         }
-        GameplayClientMessage::DiplomacyMessageOrder { player, .. } if barred.contains(player) => {
+        GameplayClientMessage::DiplomacyMessageOrder { player, .. }
+        | GameplayClientMessage::DealOrder { player, .. }
+            if barred.contains(player) =>
+        {
             *player = own;
         }
         _ => {}

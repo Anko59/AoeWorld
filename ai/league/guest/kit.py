@@ -19,6 +19,7 @@ import tarfile
 from pathlib import Path
 
 from .. import engine, games, store
+from ..authors.briefs import KINGDOMS
 from ..league import BUILT_IN, League
 from . import REPOSITORY
 from .lending import plan
@@ -72,6 +73,7 @@ def frame(folder):
     for name, place in OWN.items():
         (folder / place).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(HERE / name, folder / place)
+    (folder / "KINGDOMS.md").write_text(KINGDOMS)
     source = store.ENGINE / "src"
     licence = source / "LICENSE"
     shutil.copy(licence if licence.exists() else engine.REPOSITORY / "LICENSE", folder / "LICENSE")
