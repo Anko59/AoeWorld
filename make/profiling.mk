@@ -202,12 +202,13 @@ client-frame-bench: resource-bootstrap
 	@$(RESOURCE_LONG) client-frame-bench -- $(MAKE) --no-print-directory client-frame-bench-steps
 
 # Private WASM output does not replace the ordinary gameplay artifact.
+# Build the release server serially. Concurrent optimized crates exhausted the 4 GiB runner container.
 client-frame-bench-build: job-bootstrap
 	@$(MAKE) --no-print-directory browser-deps
 	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- assets browser-shaders
 	@$(DOCKER_RUN) cargo build --locked --profile wasm-release --target wasm32-unknown-unknown -p aoe-client --lib --features frame-bench
 	@$(DOCKER_RUN) wasm-bindgen --target web --out-dir .cache/client-frame-bench/pkg --out-name aoe_client target/wasm32-unknown-unknown/wasm-release/aoe_client.wasm
-	@$(DOCKER_RUN) cargo build --locked --release -p aoe-server
+	@$(DOCKER_RUN) cargo build --locked --release --jobs 1 -p aoe-server
 
 # Build only the instrumented historical client, with a private Cargo target.
 .PHONY: client-frame-bench-client-build
