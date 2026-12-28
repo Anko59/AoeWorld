@@ -33,34 +33,34 @@ pub(super) const fn get(id: u32) -> Option<Graphic> {
     if id <= 200930 {
         return super::lookup(part1::GRAPHICS, id);
     }
-    if id <= 201057 {
+    if id <= 201044 {
         return super::lookup(part2::GRAPHICS, id);
     }
-    if id <= 201151 {
+    if id <= 201119 {
         return super::lookup(part3::GRAPHICS, id);
     }
-    if id <= 201398 {
+    if id <= 201323 {
         return super::lookup(part4::GRAPHICS, id);
     }
-    if id <= 201855 {
+    if id <= 201744 {
         return super::lookup(part5::GRAPHICS, id);
     }
-    if id <= 202611 {
+    if id <= 202456 {
         return super::lookup(part6::GRAPHICS, id);
     }
-    if id <= 202801 {
+    if id <= 202649 {
         return super::lookup(part7::GRAPHICS, id);
     }
-    if id <= 203159 {
+    if id <= 202886 {
         return super::lookup(part8::GRAPHICS, id);
     }
-    if id <= 203414 {
+    if id <= 203374 {
         return super::lookup(part9::GRAPHICS, id);
     }
-    if id <= 204299 {
+    if id <= 204013 {
         return super::lookup(part10::GRAPHICS, id);
     }
-    if id <= 212209 {
+    if id <= 209302 {
         return super::lookup(part11::GRAPHICS, id);
     }
     if id <= 212217 {

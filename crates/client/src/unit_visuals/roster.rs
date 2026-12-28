@@ -48,6 +48,8 @@ pub(super) fn naval_decay_pair(pose: Pose) -> Option<(Pose, Pose)> {
 pub(super) fn decay_pair(pose: Pose) -> Option<(Pose, Pose)> {
     use Pose::*;
     [
+        (SpyDie, SpyDecay),
+        (EngineerDie, EngineerDecay),
         (FishingShipDie, FishingShipDecay),
         (GalleyDie, GalleyDecay),
         (WarGalleyDie, WarGalleyDecay),

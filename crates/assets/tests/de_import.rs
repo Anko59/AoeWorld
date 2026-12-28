@@ -12,6 +12,8 @@ mod fixture;
 mod garrison_flags;
 #[path = "de_import/heroes.rs"]
 mod heroes;
+#[path = "de_import/spy_engineer.rs"]
+mod spy_engineer;
 
 #[path = "de_import/unit_timelines.rs"]
 mod unit_timelines;
