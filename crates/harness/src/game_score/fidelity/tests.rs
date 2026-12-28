@@ -202,6 +202,7 @@ fn stand(world: &mut GameWorld, player: PlayerId, at: TileCoord, count: usize) -
 
 fn game(world: &GameWorld, content: [u8; 32]) -> Game {
     Game {
+        late: false,
         name: "made up".to_owned(),
         minute: 0,
         map: blake3::Hash::from_bytes(content).to_hex().to_string(),

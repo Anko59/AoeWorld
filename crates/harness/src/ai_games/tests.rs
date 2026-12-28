@@ -398,6 +398,7 @@ async fn stored_stage(dir: &std::path::Path) -> std::path::PathBuf {
         .inspect_scale_world(|world| world.stage_list())
         .await;
     let stored = crate::game_score::stages::Stored {
+        ai_game: true,
         place: "square".to_owned(),
         package_hash: hash,
         commit: "test".to_owned(),

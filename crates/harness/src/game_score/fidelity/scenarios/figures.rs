@@ -165,6 +165,24 @@ pub(super) const EXPEDITION: &[Figure] = &[
     also("goods", "Goods delivered by the defending realm", "goods"),
 ];
 
+pub(super) const FRONTIER: &[Figure] = &[
+    main("held", "Original owner keeps the central town", "won"),
+    main("captured", "Town Centers seen changing hands", "towns"),
+    main(
+        "kept",
+        "Town Centers still held by their original realm",
+        "% of towns",
+    ),
+    main("lost_attackers", "Lost by the attackers", "% of their men"),
+    main("lost_defenders", "Lost by the defenders", "% of their men"),
+    also("killed", "Villagers killed", "% of those at the start"),
+    also("capture", "First town to change hands after", "seconds"),
+    also("goods", "Goods delivered across the kingdoms", "goods"),
+    also("defeated", "Kingdoms defeated", "realms"),
+    also("kings", "Kings at the start", "kings"),
+    also("governors", "Seated Governors at the start", "governors"),
+    also("stewards", "Stewards at the start", "stewards"),
+];
 pub(super) const SIEGE: &[Figure] = &[
     main(
         "breach",
