@@ -50,6 +50,10 @@ impl GameWorld {
         counters.insert("domains_traded".into(), self.diplomacy.domains_traded);
         counters.insert("truces_started".into(), self.diplomacy.truces_started);
         counters.insert("seats_razed".to_owned(), self.diplomacy.seats_razed);
+        counters.insert(
+            "deer_loads_started".into(),
+            self.wildlife.deer_loads_started,
+        );
         self.idle_spacing.census.report(&mut counters);
         counters.insert(
             "regrowth_deferred".to_owned(),

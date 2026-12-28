@@ -103,6 +103,7 @@
   {"path": "counters.pass_lone_ride_visits", "label": "lone riders advanced on their turn", "kind": "effect", "better": "neither"},
   {"path": "counters.pass_rider_groups_placed_plain", "label": "riding plain-move groups placed on their turn", "kind": "effect", "better": "neither"},
   {"path": "counters.pass_rider_groups_placed_attack", "label": "riding attack-move groups placed on their turn", "kind": "effect", "better": "neither"},
+  {"path": "counters.deer_loads_started", "label": "Hunters taking the first food of a load from a deer", "kind": "effect", "better": "neither"},
   {"path": "counters.spacing_turns_gatherer", "label": "spacing: turns of villagers at work", "kind": "effect", "better": "neither"},
   {"path": "counters.spacing_turns_still", "label": "spacing: turns of idle units that stay", "kind": "effect", "better": "neither"},
   {"path": "counters.spacing_turns_stepped", "label": "spacing: turns of idle units that step aside", "kind": "effect", "better": "neither"},

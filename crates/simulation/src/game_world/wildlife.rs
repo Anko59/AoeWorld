@@ -123,6 +123,7 @@ pub(crate) struct Wildlife {
     carcass_patches: IdMap<continuation::PreyPatch>,
     stats: WildlifeStats,
     wakes: behaviour::Wakes,
+    pub(super) deer_loads_started: u64,
     pub(super) graze_steps: u64,
 }
 impl Wildlife {
