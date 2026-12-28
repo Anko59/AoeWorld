@@ -47,10 +47,12 @@ impl Civilisation {
             .technologies()
             .filter(|row| rules.tech_available(row.tech))
             .filter_map(|row| {
-                shared
+                let mut card = shared
                     .get(row.tech as usize)
                     .cloned()
-                    .or_else(|| super::technology_card(row))
+                    .or_else(|| super::technology_card(row))?;
+                card.seconds = row.seconds;
+                Some(card)
             })
             .collect();
         bind_technology_units(&rules, &units, &mut technologies);

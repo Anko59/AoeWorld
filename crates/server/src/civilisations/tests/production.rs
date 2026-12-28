@@ -261,7 +261,16 @@ fn check_catalogue(
             .iter()
             .find(|t| t.tech as u8 == code)
             .unwrap();
-        assert_eq!(plan.building as u8, card.building);
+        assert_eq!(
+            (plan.building as u8, plan.seconds),
+            (card.building, card.seconds)
+        );
+        let cost = bot.tech_cost(plan.tech, &[]);
+        let expected = rules.prices().research_price(row.tech, 0, row.cost);
+        assert_eq!(
+            (cost.food, cost.wood, cost.gold, cost.stone),
+            (expected.food, expected.wood, expected.gold, expected.stone)
+        );
     }
     for row in catalogue.buildings() {
         let actor = native.building_actor(aoe_core::PlayerId(0), row.kind);

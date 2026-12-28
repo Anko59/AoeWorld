@@ -151,6 +151,8 @@ pub fn villager_capacity() -> u16 {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Technology {
     pub civilisation_specific: bool,
+    /// Base duration before research speed modifiers.
+    pub seconds: u32,
     pub tech: Tech,
     pub building: BuildingKind,
     pub age: crate::Age,
@@ -194,6 +196,7 @@ fn technology_card(row: sim::TechRules) -> Option<Technology> {
     let building = BuildingKind::from_code(row.building as u8)?;
     let (upgrades, unlocks, improves) = production::technology_units(&row);
     let mut result = Technology {
+        seconds: row.seconds,
         civilisation_specific: matches!(row.effect, sim::TechEffect::Catalogue),
         tech,
         building,

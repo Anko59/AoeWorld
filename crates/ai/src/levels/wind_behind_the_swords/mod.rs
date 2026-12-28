@@ -92,8 +92,8 @@ pub struct Ai {
     men: Vec<UnitKind>,
     /// How many of the men shoot.
     archers: usize,
-    /// Our own foreign kinds whose real profile was looked up.
-    met: BTreeSet<u16>,
+    /// Only our soldiers use seated prices and combat stats.
+    own_profiles: BTreeMap<u16, war::Profile>,
     /// The next forest that wants a Lumber Camp.
     grove: Option<TileCoord>,
     /// Since when no House finds a place although the town is full and can pay for one.

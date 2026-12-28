@@ -35,7 +35,7 @@ impl Ai {
         }
         soldiers.retain(|u| Some(u.id()) != self.war.spy && u.kind() != UnitKind::Scout);
         let mut enemies = world.visible_enemies();
-        enemies.retain(|e| !self.profile(e.kind()).naval);
+        enemies.retain(|e| !self.enemy_profile(e.kind()).naval);
         self.watch(turn, &soldiers, &enemies);
         if let Some(spy) = spy {
             self.scout(turn, home, spy);
@@ -84,7 +84,7 @@ impl Ai {
             .filter(|e| dangerous(world, e))
             .copied()
             .collect();
-        let seen = self.worth(&armed);
+        let seen = self.enemy_worth(&armed);
         if seen > 0.0 {
             self.war.alarm = Some((seen, mean(&armed), turn.now));
         }

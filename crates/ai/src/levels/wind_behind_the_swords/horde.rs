@@ -83,7 +83,7 @@ impl Ai {
         self.bows.shots.retain(|_, at| now < *at + 100);
         let mut blades: Vec<(f64, f64)> = Vec::new();
         for e in enemies.iter().filter(|e| e.is_military()) {
-            let p = self.profile(e.kind());
+            let p = self.enemy_profile(e.kind());
             // From a lancer nobody runs away: he is faster, and every step back is a lost arrow.
             if !p.ranged && !p.siege && !p.naval && !p.rider {
                 blades.push(spot(e));

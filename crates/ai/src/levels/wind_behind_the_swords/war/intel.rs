@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 impl Ai {
     /// The public tables are searched on every question, so the answers are kept.
-    pub fn profile(&mut self, kind: UnitKind) -> Profile {
+    pub fn enemy_profile(&mut self, kind: UnitKind) -> Profile {
         *self.war.profiles.entry(kind as u16).or_insert_with(|| {
             let cost = rules::unit_cost(kind);
             let rider = rules::unit_counter_bonus(UnitKind::Spearman, kind) > 5;
@@ -18,14 +18,21 @@ impl Ai {
         })
     }
 
-    /// The public tables know nothing of foreign kinds; our own rules and our own eyes do.
+    pub fn profile(&mut self, kind: UnitKind) -> Profile {
+        self.own_profiles
+            .get(&(kind as u16))
+            .copied()
+            .unwrap_or_else(|| self.enemy_profile(kind))
+    }
+
+    /// Keep observations of our army separate from estimates for other seats.
     pub(super) fn introduce(&mut self, turn: &Turn<'_>, soldiers: &[Unit]) {
         let Some(civ) = turn.world.civilisation() else {
             return;
         };
         for u in soldiers {
             let kind = u.kind();
-            if !self.met.insert(kind as u16) {
+            if self.own_profiles.contains_key(&(kind as u16)) {
                 continue;
             }
             let Some(p) = civ.unit_profile(kind) else {
@@ -35,14 +42,22 @@ impl Ai {
             let rider =
                 rules::unit_counter_bonus(UnitKind::Spearman, kind) > 5 || u.state.can_auto_scout;
             let profile = assess(p, cost.food + cost.wood + cost.gold, rider);
-            self.war.profiles.insert(kind as u16, profile);
+            self.own_profiles.insert(kind as u16, profile);
         }
     }
 
     pub fn worth(&mut self, units: &[Unit]) -> f64 {
+        Self::group_worth(units, |kind| self.profile(kind))
+    }
+
+    pub(super) fn enemy_worth(&mut self, units: &[Unit]) -> f64 {
+        Self::group_worth(units, |kind| self.enemy_profile(kind))
+    }
+
+    fn group_worth(units: &[Unit], mut profile: impl FnMut(UnitKind) -> Profile) -> f64 {
         units
             .iter()
-            .map(|u| self.profile(u.kind()).worth * (0.3 + 0.7 * f64::from(u.health())))
+            .map(|u| profile(u.kind()).worth * (0.3 + 0.7 * f64::from(u.health())))
             .sum()
     }
 
@@ -53,7 +68,7 @@ impl Ai {
             if e.kind() == UnitKind::Villager {
                 self.war.prey.insert(e.id(), (owner, e.tile(), turn.now));
             } else if dangerous(turn.world, e) {
-                let p = self.profile(e.kind());
+                let p = self.enemy_profile(e.kind());
                 if p.rider {
                     self.war.riders.insert(e.id(), turn.now);
                 }
@@ -83,7 +98,7 @@ impl Ai {
         let kinds: Vec<UnitKind> = self.war.foes.values().map(|f| f.3).collect();
         let (mut bows, mut blades) = (0, 0);
         for kind in kinds {
-            let p = self.profile(kind);
+            let p = self.enemy_profile(kind);
             if p.rider || p.siege {
                 continue;
             } else if p.ranged {

@@ -10,6 +10,8 @@ mod intel;
 mod orders;
 mod roam;
 mod seek;
+#[cfg(test)]
+mod tests;
 mod victim;
 
 use super::Known;

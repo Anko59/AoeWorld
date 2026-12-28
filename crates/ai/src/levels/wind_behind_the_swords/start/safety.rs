@@ -32,7 +32,7 @@ impl Ai {
             .iter()
             // A lone scout is nobody to run from.
             .filter(|e| dangerous(world, e))
-            .map(|e| (e.tile(), self.profile(e.kind()).ranged))
+            .map(|e| (e.tile(), self.enemy_profile(e.kind()).ranged))
             .take(150)
             .collect();
         let roofs: Vec<&Building> = buildings
