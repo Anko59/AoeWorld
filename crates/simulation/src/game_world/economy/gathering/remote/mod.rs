@@ -37,6 +37,8 @@ pub(crate) struct RemoteTrip {
     pub(crate) first_delivery: bool,
     /// Ticks of the round-trip walk between work and the drop-off.
     walk: u64,
+    /// Credit earned per work tick before any simultaneous research wake.
+    rate: u64,
     load: u16,
     /// Omitted capacity on this delivery, cleared once the load is banked.
     pub(in crate::game_world::economy) short: u16,
@@ -97,7 +99,7 @@ impl GameWorld {
             return true;
         }
         if remaining.is_none() {
-            self.carry_trip_work(id, index, &trip);
+            self.carry_trip_work(id, index, &trip, sink, changed);
         }
         // A technology or a nudge changes only the timing. Keep the part
         // already walked. An order, a viewer or a lost site ends the trip.
@@ -363,6 +365,7 @@ impl GameWorld {
             first_delivery,
             period: work + walk,
             walk,
+            rate,
             load,
             short,
             dropoff,
