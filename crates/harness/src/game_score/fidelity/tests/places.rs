@@ -321,6 +321,18 @@ fn a_whole_game_misses_no_delivery_and_no_death() {
     let folk: Vec<_> = folk.map(|u| (u.position, u.task, u.carried)).collect();
     assert!(food > 0, "{farmers} farmers brought nothing home: {folk:?}");
     assert_eq!(watch.brought, brought);
+    let figures = watch.figures();
+    assert_eq!(figures["held"], 100.0);
+    let stock = world.player_economy(PlayerId(0)).unwrap().stockpile;
+    assert_eq!(figures["hungry"], if stock.food == 0 { 100.0 } else { 0.0 });
+    assert_eq!(
+        figures["stored_food"],
+        world
+            .players()
+            .filter(|p| p.player == PlayerId(0) || p.player == PlayerId(1))
+            .map(|p| f64::from(p.stockpile.food))
+            .sum::<f64>()
+    );
     let lost = watch.figures()["lost"];
     assert!(lost >= 1.0, "{lost}");
 }

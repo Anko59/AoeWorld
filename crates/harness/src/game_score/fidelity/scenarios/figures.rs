@@ -91,6 +91,27 @@ pub(super) const SEA_BATTLE: &[Figure] = &[
 
 pub(super) const WHOLE: &[Figure] = &[
     main(
+        "held",
+        "Starting Town Centers still held by the same realm",
+        "% of them",
+    ),
+    main(
+        "hungry",
+        "Town-owning realms with no food in store",
+        "% of realm-minutes",
+    ),
+    also(
+        "timber",
+        "Town-owning realms with no wood in store",
+        "% of realm-minutes",
+    ),
+    also("villagers_lost", "Villagers lost", "villagers"),
+    also("stone", "Stone brought home", "per villager and minute"),
+    also("stored_food", "Food left in store", "food"),
+    also("stored_wood", "Wood left in store", "wood"),
+    also("stored_gold", "Gold left in store", "gold"),
+    also("stored_stone", "Stone left in store", "stone"),
+    main(
         "order",
         "Realms in the same order of size as in the watched games",
         "% of all pairs",
