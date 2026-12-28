@@ -43,6 +43,14 @@ from the tournament's results. The strongest is the first in the order of the
 tournament's page. No film loads before it is played, and without results both
 are left out.
 
+## Latest measurements
+
+Early, Middle and Late show the latest game size and deliveries. Cost compares
+the five largest parts of a tick at each stage. Browser shows the latest test
+scene readings. Work compares push results and merged pull requests. The
+period and scale switches apply to the historical charts below these summaries.
+Open the tables for all parts, lanes and contributors.
+
 ## Charts
 
 `look/mod.rs` writes a chart's words and latest number into the page and its
@@ -122,7 +130,7 @@ read. The other sources are still written, and the job then fails.
 ## What changed
 
 `changes.html` ([#2584](https://github.com/Anko59/AoeWorld/issues/2584)) is for a phone: newest first, by day, each
-entry with its title, Why, What and videos, a search and switches for videos and for changes in the game or in tools and tests.
+entry with its title, videos, What and a folded Why that opens on a search hit, a search and switches for videos and for changes in the game or in tools and tests.
 The code is `crates/harness/src/site/changes/`.
 
 - The page itself holds the newest 12 entries. The others are files of 100 entries (`changes/<n>.html`, counted from the
@@ -200,7 +208,9 @@ minutes old.
   regrade. Only time, AI id, games, rating and error for public contestants with games enter
   `chapters.json`. The current Kings chapter uses `history.jsonl`. The publisher marks resets at
   the first observation on each new scale, clears the family leaders and samples each chapter
-  separately. Ranking, family and individual charts each have their own chapter selector.
+  separately. Ranking and family charts open on All, one timeline with labelled resets.
+  Each reset breaks the lines. Choose a chapter to see only those games. Individual AI
+  charts open on the latest chapter that AI played in.
 - Ranking opens with eight AIs. Workshop gives the scoring examples and rules.
 - `by_kind` in a row of `ratings.json` (`{"land-20": [starts, mean fitness, times]}`, also `water-…`, `…-save` and `…-wide`) shows
   how an AI does on land and across water. `times` is its fitness over the mean of all realms of the same game, not a
@@ -214,7 +224,7 @@ minutes old.
 - `final-round-<n>.json` (`tournament/finals.rs`) is the settled result of a round's final: the Finals tab shows
   these in reverse order. A finalist stays in the ranking even when the league keeps another AI that plays alike.
 - `final` in `status.json` (`round`, `ais`, `games`, `of_games`) announces a final being played; its result replaces it.
-- The live rating is ordered by the lower end of each range, so one lucky game never leads.
+- The ranking shows the score it sorts on, the lower end of the rating range, so one lucky game never leads.
 - `cost.server_load` and `cost.server_load_per_unit` compare with `reference`, which is 1: the game's old AI, which the league keeps as its yardstick since the game itself plays a league AI; an AI without them shows "not measured yet".
 - `best_of_level` in `ratings.json` names the strongest AI of the levels of thinking time `light`, `middle` and `heavy`; the page then
   shows every living AI's rating, with its range, against its cost. `cost.thread_of_199` is the part of one processor thread

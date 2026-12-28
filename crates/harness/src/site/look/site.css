@@ -200,3 +200,42 @@ input[type="search"] { font: inherit; min-height: 40px; padding: 6px 12px; color
 .last, .one { stroke: var(--page); stroke-width: 2; }
 [hidden] { display: none !important; }
 .key { font-size: 14px; }
+
+/* The newest game and the outcomes of pushes. */
+.snapshot { padding: 18px 22px; background: var(--surface); border: 1px solid var(--hair); border-radius: 8px; }
+main > .snapshot { margin-bottom: 14px; }
+.stack { display: flex; border-radius: 4px; overflow: hidden; height: 15px; }
+.cargo { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 14px; }
+.cargo li { display: flex; gap: 6px; align-items: center; }
+.cargo li::before { content: ""; height: 10px; width: 10px; border-radius: 2px; }
+.stack i, .cargo li::before { background: var(--swatch); }
+.snapshot :nth-child(1) { --swatch: #c4473e; }
+.snapshot :nth-child(2) { --swatch: #31875c; }
+.snapshot :nth-child(3) { --swatch: #d49017; }
+.snapshot :nth-child(4) { --swatch: #77819b; }
+.snapshot .ci-0 { --swatch: var(--good); }
+.snapshot .ci-1 { --swatch: var(--bad); }
+.snapshot .ci-2 { --swatch: var(--other); }
+.snapshot .ci-3 { --swatch: var(--series-4); }
+.comparisons { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,320px),1fr)); gap: 18px 32px; }
+.comparisons h3 { margin-bottom: 12px; }
+.bars { list-style: none; display: grid; gap: 12px; font-variant-numeric: tabular-nums; }
+.bars li { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 3px 12px; font-size: 14px; overflow-wrap: anywhere; }
+.bars i { display: block; grid-column: 1/-1; height: 9px; border-radius: 2px; background: var(--hair); }
+.bars i i { background: var(--series-1); }
+.bars li:first-child i i { background: var(--series-6); }
+.readings { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit,minmax(min(100%,190px),1fr)); }
+.readings > div { background: var(--surface); padding: 12px 16px; border-left: 4px solid var(--series-1); }
+.readings dt { font-size: 14px; color: var(--soft); }
+.readings dd { font-size: 26px; font-weight: 600; }
+.lede .reading { display: grid; gap: 2px; }
+.lede .reading b { font-size: 22px; }
+.lede:has(.reading) { display: flex; flex-wrap: wrap; gap: 10px 24px; }
+@media (max-width: 720px) {
+  .snapshot { padding: 12px; }
+  .snapshot .tiles, .cargo, .readings { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px 12px; }
+  .cargo li { font-size: 13px; }
+  .readings > div { padding: 8px; }
+  .readings dd { font-size: 19px; }
+  .site ul { flex-wrap: wrap; }
+}

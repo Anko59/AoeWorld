@@ -55,9 +55,9 @@ const ai = (i: number) => {
       { kind: "islands-of-a-kind-nobody-knows", starts: 60, times: 1 },
     ],
     curve: rated
-      ? [0, 6, 12, 40].map((h, n) => [
+      ? [0, 3, 6, 8, 12, 15, 20, 40].map((h, n) => [
           START + h * 3600,
-          rating - 60 + n * 20,
+          rating - 70 + n * 10,
           60 - n * 10,
         ])
       : [],
@@ -117,7 +117,11 @@ export const awkwardResults = () => {
     updated: iso(40),
     round: 2,
     settled_games: 5,
-    resets: [[START + 20 * 3600, "Regraded"]],
+    resets: [
+      [START + 6 * 3600, "Fitness"],
+      [START + 12 * 3600, "Regraded"],
+      [START + 20 * 3600, "Kings"],
+    ],
     games_played: 341,
     ranked_games: 205,
     status: {
@@ -183,7 +187,7 @@ export const awkwardResults = () => {
       best: 1650 - n * 4,
       best_ai: id(n),
       typical: 1500,
-      curve: [0, 12, 40].map((h) => [
+      curve: [0, 3, 6, 8, 12, 15, 20, 40].map((h) => [
         START + h * 3600,
         1500 + h * 3 - n * 4,
         20,

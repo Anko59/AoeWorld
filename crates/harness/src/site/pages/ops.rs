@@ -12,6 +12,7 @@ use std::collections::BTreeMap;
 /// Millions of instructions per tick by part, per stage, from the daily run.
 pub(crate) fn cost(site: &Site, sheet: &mut Sheet) -> String {
     let mut html = String::new();
+    let mut shares = String::new();
     for stage in STAGES {
         let rows: Vec<_> = site
             .daily
@@ -61,6 +62,17 @@ pub(crate) fn cost(site: &Site, sheet: &mut Sheet) -> String {
             .iter()
             .filter(|r| text(r, "part") == "all parts")
             .collect();
+        let total = whole
+            .iter()
+            .find(|r| text(r, "day") == latest)
+            .and_then(|r| number(r, "millions_per_tick"));
+        let bars: String = table_rows
+            .iter()
+            .filter(|(pct, cells)| *pct >= 0.0 && cells[0] != "all parts")
+            .take(5)
+            .map(|(pct, cells)| super::snapshot::bar(&cells[0], &cells[1], pct / 100.0))
+            .collect();
+        shares.push_str(&format!(r#"<div><h3>{}{} · {} million <small>{}</small></h3><ul class="bars">{bars}</ul></div>"#,stage[..1].to_uppercase(),&stage[1..],show(total,""),moment(latest,false)));
         let runs = whole.iter().map(|r| Run {
             at: format!("{}T00:00:00Z", text(r, "day")),
             place: sheet
@@ -89,10 +101,14 @@ pub(crate) fn cost(site: &Site, sheet: &mut Sheet) -> String {
                 counted: true,
                 ..Graph::default()
             }),
-            table(
-                &head,
-                &numeric,
-                &table_rows.into_iter().map(|r| r.1).collect::<Vec<_>>()
+            folded(
+                "All parts · millions per tick",
+                table_rows.len(),
+                &table(
+                    &head,
+                    &numeric,
+                    &table_rows.into_iter().map(|r| r.1).collect::<Vec<_>>()
+                )
             )
         );
         section(
@@ -104,41 +120,25 @@ pub(crate) fn cost(site: &Site, sheet: &mut Sheet) -> String {
         );
     }
     if html.is_empty() {
-        html = r#"<p class="empty">No daily count yet.</p>"#.into();
+        return r#"<p class="empty">No daily count yet.</p>"#.into();
     }
     format!(
-        r#"<p class="note">Once a day CI counts instructions on all three stages, on every thread, in 20 ticks of the measured window that lie 11 apart, and splits them by part of the tick. Millions of instructions per tick; the share is of the latest day. A day on another place is a different game. Until 26 December the 20 ticks lay side by side: days before and after do not compare.</p>{}{html}"#,
+        r#"<section class="snapshot"><h2>Instructions per tick</h2><div class="comparisons">{shares}</div></section><p class="note">Compare like maps only. Counting changed on 27 December from consecutive ticks to spaced samples.</p>{}{html}"#,
         settings(true)
     )
 }
 
 /// The browser's numbers that lead the page, with plain names.
 const BROWSER: [(&str, &str, &str); 5] = [
-    (
-        "Optimized WASM gzip (bytes)",
-        "What a player downloads",
-        "kB",
-    ),
+    ("Optimized WASM gzip (bytes)", "Download", "kB"),
     (
         "Pressure snapshot latency p95 (µs)",
-        "Wait for the game's state, slow case",
+        "State update · slow case",
         "µs",
     ),
-    (
-        "sprites submitted over the script",
-        "Pictures drawn over the test scene",
-        "pictures",
-    ),
-    (
-        "WebGL draw calls over the script",
-        "Draw calls over the test scene",
-        "calls",
-    ),
-    (
-        "terrain tiles projected over the script",
-        "Land tiles placed over the test scene",
-        "tiles",
-    ),
+    ("sprites submitted over the script", "Pictures", ""),
+    ("WebGL draw calls over the script", "Draw calls", ""),
+    ("terrain tiles projected over the script", "Land tiles", ""),
 ];
 
 /// One chart per browser number, the value of `dev` per commit.
@@ -164,6 +164,7 @@ pub(crate) fn browser(site: &Site, sheet: &mut Sheet) -> String {
     }
     let (mut large, mut others) = (vec![String::new(); BROWSER.len()], String::new());
     let mut still = Vec::new();
+    let mut readings = vec![String::new(); BROWSER.len()];
     for (index, (metric, (runs, values))) in by_metric.into_iter().enumerate() {
         let lead = BROWSER.iter().position(|(known, ..)| *known == metric);
         if lead.is_none() && values.windows(2).all(|pair| pair[0] == pair[1]) {
@@ -181,6 +182,12 @@ pub(crate) fn browser(site: &Site, sheet: &mut Sheet) -> String {
             ""
         };
         let (name, unit) = lead.map_or((metric, size), |at| (BROWSER[at].1, BROWSER[at].2));
+        if let Some(at) = lead {
+            readings[at] = format!(
+                "<div><dt>{name}</dt><dd>{} {unit}</dd></div>",
+                show(values.last().copied().flatten(), "")
+            );
+        }
         let html = sheet.figure(Graph {
             id: id.clone(),
             name,
@@ -200,7 +207,8 @@ pub(crate) fn browser(site: &Site, sheet: &mut Sheet) -> String {
     }
     let count = still.len();
     format!(
-        r#"<p class="lede">The size of the game's program and what the browser draws in a fixed test scene, measured on <code>dev</code>.</p>{}<section><div class="graphs large">{}</div></section><div class="group"><details class="theme"><summary>Other numbers</summary><div class="graphs">{others}</div></details><details class="theme"><summary>Unchanged since the first run<small>{count}</small></summary>{}</details></div>"#,
+        r#"<section><h2>Latest · test scene</h2><dl class="readings">{}</dl></section>{}<section><div class="graphs large">{}</div></section><div class="group"><details class="theme"><summary>Other numbers</summary><div class="graphs">{others}</div></details><details class="theme"><summary>Unchanged since the first run<small>{count}</small></summary>{}</details></div>"#,
+        readings.concat(),
         settings(false),
         large.concat(),
         table(&["Number", "Value"], &[false, true], &still)
@@ -214,19 +222,7 @@ pub(crate) fn ci(site: &Site, sheet: &mut Sheet) -> String {
         .iter()
         .filter(|r| text(r, "event") == "push")
         .collect();
-    let count = |result: &str| {
-        pushes
-            .iter()
-            .filter(|r| text(r, "result") == result)
-            .count()
-    };
-    let mut html = format!(
-        r#"<p class="lede">Of <b>{}</b> runs on pushes to <code>dev</code>, <b>{}</b> passed, <b>{}</b> failed and <b>{}</b> were cancelled.</p>"#,
-        pushes.len(),
-        count("success"),
-        count("failure"),
-        count("cancelled")
-    );
+    let mut html = super::snapshot::pushes(&pushes);
     html.push_str(&settings(false));
     let minutes: Vec<Point> = pushes
         .iter()
@@ -295,8 +291,8 @@ pub(crate) fn ci(site: &Site, sheet: &mut Sheet) -> String {
     section(
         &mut html,
         "jobs",
-        "Minutes per job",
-        "The middle of each day's runs on pushes to dev, the longest job first.",
+        "Minutes per job · daily median",
+        "",
         &format!(r#"<div class="graphs">{charts}</div>"#),
     );
     let recent: Vec<Vec<String>> = site

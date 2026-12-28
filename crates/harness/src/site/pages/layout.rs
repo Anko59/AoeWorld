@@ -87,7 +87,7 @@ pub(crate) fn page(file: &str, title: &str, site: &Site, lead: &str, body: &str)
 </div></header>
 <main>
 {body}
-<p class="built">AoeWorld, built by coding agents. Measured by CI on <code>dev</code>; page built {built}. The numbers as files: <a href="data/stage_rows.jsonl">stages</a>, <a href="data/daily_counts.jsonl">daily counts</a>, <a href="data/client_rows.jsonl">browser</a>, <a href="data/ci_runs.jsonl">CI</a>, <a href="data/pulls.jsonl">pull requests</a>.</p>
+<p class="built">AoeWorld · <code>dev</code> · {built} · Download <a href="data/stage_rows.jsonl">stages</a>, <a href="data/daily_counts.jsonl">daily counts</a>, <a href="data/client_rows.jsonl">browser</a>, <a href="data/ci_runs.jsonl">CI</a>, <a href="data/pulls.jsonl">pull requests</a>.</p>
 </main>
 </body>
 </html>

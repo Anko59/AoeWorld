@@ -1,4 +1,4 @@
-// Each panel owns its axes. A reset is the first point on the new scale.
+// A reset starts a new scale. All shows the gaps and the individual chapters zoom in.
 import { timeChart } from './charts.js';
 import { h } from './dom.js';
 import { colour, legend } from './shields.js';
@@ -9,8 +9,8 @@ const chosen = new Map();
 export function historyChart(data, label, rows, limit) {
   const resets = data.resets ?? [];
   const starts = [[-Infinity, 'Opening'], ...resets];
-  const chapters = starts.flatMap(([start, title], i) => {
-    const until = starts[i + 1]?.[0] ?? Infinity;
+  const marks = resets.map(([at, name]) => ({ at, text: name === 'Regraded' ? 'Reset · graded anew' : 'Reset · ' + name }));
+  const series = (start, title, until, boundaries) => {
     const lines = rows.flatMap((row) => {
       const points = row.curve.filter(([at]) => at >= start && at < until);
       if (!points.length) return [];
@@ -19,15 +19,19 @@ export function historyChart(data, label, rows, limit) {
       return [{ name: row.name, family, colour: colour(family), points, score: rating - 1.96 * error }];
     });
     if (!lines.length) return [];
-    if (i < resets.length) lines.sort((a, b) => b.score - a.score);
+    if (Number.isFinite(until)) lines.sort((a, b) => b.score - a.score);
     const first = Math.min(...lines.map((line) => line.points[0][0]));
-    return [{ start, first, title, lines }];
-  });
+    return [{ start, first, title, lines, boundaries }];
+  };
+  const chapters = starts.flatMap(([at, name], i) =>
+    series(at, name, starts[i + 1]?.[0] ?? Infinity, i ? [marks[i - 1]] : []));
   if (!chapters.length) return null;
+  const overview = limit && chapters.length > 1;
+  if (overview) chapters.unshift(...series(-Infinity, 'All', Infinity, marks));
   const panel = h('div', { class: 'chapter' });
   const switcher = h('div', { class: 'chapters', role: 'group', 'aria-label': 'Rating chapters' });
   const draw = (chapter) => {
-    const { start, title, lines } = chapter;
+    const { lines, boundaries } = chapter;
     const top = new Set(lines.slice(0, limit).map((line) => line.family));
     for (const [i, line] of lines.entries()) {
       line.quiet = limit > 0 && i >= limit;
@@ -35,17 +39,16 @@ export function historyChart(data, label, rows, limit) {
     }
     for (const [i, button] of [...switcher.children].entries())
       button.setAttribute('aria-pressed', String(chapters[i] === chapter));
-    const mark = Number.isFinite(start) && { at: start, text: title === 'Regraded' ? 'Reset · graded anew' : 'Reset · ' + title };
-    panel.replaceChildren(...(limit ? [legend([...top])] : []), timeChart(label, lines, { mark, band: !limit }));
+    panel.replaceChildren(...(limit ? [legend([...top])] : []), timeChart(label, lines, { marks: boundaries, band: !limit }));
   };
   if (chapters.length > 1) {
     for (const chapter of chapters) {
       switcher.append(h('button', { type: 'button', onclick: () => {
-        chosen.set(label, chapter.start);
+        chosen.set(label, chapter.title);
         draw(chapter);
-      } }, h('b', {}, chapter.title), h('span', {}, day(chapter.first))));
+      } }, h('b', {}, chapter.title), h('span', {}, chapter.title === 'All' ? 'From the start' : day(chapter.first))));
     }
   }
-  draw(chapters.find((c) => c.start === chosen.get(label)) ?? chapters.at(-1));
+  draw(chapters.find((c) => c.title === chosen.get(label)) ?? (overview ? chapters[0] : chapters.at(-1)));
   return [switcher, panel];
 }

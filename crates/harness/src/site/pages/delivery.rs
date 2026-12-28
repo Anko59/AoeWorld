@@ -2,7 +2,7 @@
 //! A pull request row holds what GitHub says of it and what `make ship`
 //! recorded: the delivery line of its review marker and the trailers of its
 //! merge commit (docs/post-push.md, written by #1545).
-use super::layout::{Point, chart, folded, moment, pull, section, show, table};
+use super::layout::{Point, chart, folded, moment, pull, show, table};
 use crate::ci_report::format::escape;
 use crate::site::{
     Site,
@@ -126,29 +126,38 @@ pub(crate) fn delivery(site: &Site, sheet: &mut Sheet) -> String {
         entry.2.extend(number(row, "rounds"));
         entry.3.extend(number(row, "reships"));
     }
-    let lane_rows: Vec<Vec<String>> = lanes
+    let mut lane_rows: Vec<(u32, Vec<String>)> = lanes
         .into_iter()
         .map(|(lane, (count, h, rounds, reships))| {
-            vec![
-                escape(&lane),
-                count.to_string(),
-                median(h).map_or("—".into(), |h| format!("{h:.1}")),
-                mean(&rounds).map_or("—".into(), |m| format!("{m:.1}")),
-                mean(&reships).map_or("—".into(), |m| format!("{m:.2}")),
-            ]
+            (
+                count,
+                vec![
+                    escape(&lane),
+                    count.to_string(),
+                    median(h).map_or("—".into(), |h| format!("{h:.1}")),
+                    mean(&rounds).map_or("—".into(), |m| format!("{m:.1}")),
+                    mean(&reships).map_or("—".into(), |m| format!("{m:.2}")),
+                ],
+            )
         })
         .collect();
-    section(
-        &mut html,
-        "lanes",
-        "By lane",
-        "Rounds and reships per pull request, from the delivery data make ship records; older pull requests have none.",
+    lane_rows.sort_by_key(|row| std::cmp::Reverse(row.0));
+    html.push_str(&super::snapshot::merged(&lane_rows));
+    html.push_str(&folded(
+        "All lanes",
+        lane_rows.len(),
         &table(
-            &["Lane", "Merged", "Median hours", "Review rounds", "Reships"],
+            &[
+                "Lane",
+                "Merged",
+                "Median hours",
+                "Review rounds per PR",
+                "Reships per PR",
+            ],
             &[false, true, true, true, true],
-            &lane_rows,
+            &lane_rows.into_iter().map(|r| r.1).collect::<Vec<_>>(),
         ),
-    );
+    ));
     let recent: Vec<Vec<String>> = pulls
         .iter()
         .rev()
@@ -236,20 +245,25 @@ pub(crate) fn contributors(site: &Site) -> String {
         .collect();
     rows.sort_by_key(|row| std::cmp::Reverse(row.0));
     format!(
-        r#"<p class="note">Each agent session, by runtime and model, from the trailers make ship writes into every merge commit since step 0 of #1544; the two humans by their GitHub account. Pull requests merged before the trailers existed are counted under their GitHub author.</p><p class="lede">{}</p>{}"#,
+        r#"{}<p class="note">{} Earlier merges use the GitHub author.</p>{}"#,
+        super::snapshot::merged(&rows),
         unknown_line(&site.pulls),
-        table(
-            &[
-                "Contributor",
-                "Merged",
-                "Sessions",
-                "Lines added",
-                "Lines removed",
-                "Median grade",
-                "Reverts"
-            ],
-            &[false, true, true, true, true, true, true],
-            &rows.into_iter().map(|r| r.1).collect::<Vec<_>>()
+        folded(
+            "All contributors",
+            rows.len(),
+            &table(
+                &[
+                    "Contributor",
+                    "Merged",
+                    "Sessions",
+                    "Lines added",
+                    "Lines removed",
+                    "Median grade",
+                    "Reverts"
+                ],
+                &[false, true, true, true, true, true, true],
+                &rows.into_iter().map(|r| r.1).collect::<Vec<_>>()
+            )
         )
     )
 }
@@ -257,10 +271,10 @@ pub(crate) fn contributors(site: &Site) -> String {
 fn unknown_line(pulls: &[Row]) -> String {
     let (unknown, tagged) = unknown_models(pulls);
     if tagged == 0 {
-        return "No merge carries the trailers yet.".into();
+        return "No tagged merges yet.".into();
     }
     format!(
-        "<b>{unknown}</b> of <b>{tagged}</b> merges with trailers ({:.0}%) say <code>Agent-Model: unknown</code>.",
+        "Unknown model on <b>{unknown}</b> of <b>{tagged}</b> tagged merges ({:.0}%).",
         unknown as f64 * 100.0 / tagged as f64
     )
 }

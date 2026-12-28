@@ -155,6 +155,7 @@ fn the_row_shows_the_judged_difference_and_the_price_stays_in_the_details() {
     assert!(html.contains("16% of watched cost"));
     assert!(html.contains("<b>2 of 3</b>") && html.contains("<b>3 of 3</b>"));
     assert!(html.contains("Where the men stand at the end"));
+    assert!(html.contains("Bigger squares mean more units."));
     assert!(html.contains("starts with the second measurement"));
 }
 

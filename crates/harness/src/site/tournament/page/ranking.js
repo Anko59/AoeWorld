@@ -1,14 +1,14 @@
 // The ranking: who leads and how sure that is, ratings over time, every AI,
 // and strength against decision cost.
-import { costChart, strip } from './charts.js';
+import { costChart } from './charts.js';
 import { OLD_AI, anyone, empty, h, isGameAi, known, load, margin, micros, number, plural, section, share, sure, table } from './dom.js';
 import { historyChart } from './history.js';
 import { videoCards } from './games.js';
-import { aiLink, colour } from './shields.js';
+import { aiLink } from './shields.js';
 
 const NAMED = 5;
 const SORTS = {
-  strength: ['Strongest first', (a, b) => (known(b.rating) ? sure(b) : -Infinity) - (known(a.rating) ? sure(a) : -Infinity)],
+  strength: ['Highest score first', (a, b) => (known(b.rating) ? sure(b) : -Infinity) - (known(a.rating) ? sure(a) : -Infinity)],
   cost: ['Cheapest decisions first', (a, b) => (a.cost_us ?? Infinity) - (b.cost_us ?? Infinity)],
   load: ['Lightest on the server first', (a, b) => (a.server_load ?? Infinity) - (b.server_load ?? Infinity)],
   newest: ['Newest first', (a, b) => b.created.localeCompare(a.created)],
@@ -47,10 +47,10 @@ function headline(data, rated) {
   if (!first) return empty('No AI has a rating yet. The ranking appears after the first ranked game.');
   const close = rated.filter((ai) => ai !== first && ai.rating + margin(ai) >= first.rating - margin(first));
   const alive = data.ais.filter((ai) => ai.state === 'active' || ai.state === 'champion').length;
-  const second = rated.slice(1).sort((a, b) => b.rating - a.rating)[0];
+  const second = rated[1];
   let certain = 'It is alone in the ranking.';
-  if (close.length) certain = `Too early to be sure: ${plural(close.length, 'other AI')} could still be the strongest.`;
-  else if (second) certain = `It is clearly ahead of ${second.name}, by ${number(first.rating - second.rating)} points.`;
+  if (close.length) certain = `${plural(close.length, 'other AI')} could still be the strongest.`;
+  else if (second) certain = `It is clearly ahead of ${second.name}, by ${number(sure(first) - sure(second))} points.`;
   return h(
     'div',
     { class: 'headline' },
@@ -59,7 +59,7 @@ function headline(data, rated) {
       { class: 'leader-card' },
       h('span', { class: 'label' }, 'Live leader'),
       h('strong', {}, aiLink(first)),
-      h('p', {}, `${number(first.rating)} ± ${number(margin(first))}. ${certain}`),
+      h('p', {}, h('b', {}, `Score ${number(sure(first))}`), ' · ', certain),
     ),
     h(
       'dl',
@@ -82,14 +82,9 @@ function overTime(data, rated) {
 }
 
 function ranking(data, rated) {
-  const reference = data.ais.find((ai) => isGameAi(ai) && known(ai.rating));
   const shown = data.ais.filter((ai) => everyone || !gone(ai, data));
   const hidden = data.ais.filter((ai) => gone(ai, data)).length;
   const places = new Map(rated.map((ai, i) => [ai.id, i + 1]));
-  const range = strip(
-    shown.filter((ai) => known(ai.rating)),
-    reference,
-  );
   const rows = [...shown].sort(SORTS[sort][1]);
   const columns = [
     { title: '#', as: 'place', cell: (ai) => places.get(ai.id) ?? '–' },
@@ -102,12 +97,12 @@ function ranking(data, rated) {
       ],
     },
     {
-      title: 'Rating',
+      title: 'Score',
       n: true,
       as: 'rating',
-      cell: (ai) => (known(ai.rating) ? [h('b', {}, number(ai.rating)), h('small', {}, ` ± ${number(margin(ai))}`)] : 'none yet'),
+      note: 'The lower end of the rating range',
+      cell: (ai) => known(ai.rating) ? h('b', { title: `Rating ${number(ai.rating)} ± ${number(margin(ai))}` }, number(sure(ai))) : 'none yet',
     },
-    { title: 'Likely range', as: 'range', cell: (ai) => (known(ai.rating) ? range(ai, colour(ai.family)) : null) },
     { title: 'Games', n: true, as: 'fact', cell: (ai) => number(ai.games) },
     data.ais.some((ai) => ai.wins > 0) && { title: 'Won', n: true, as: 'fact', cell: (ai) => share(ai.wins, ai.games) },
     anyone(data.ais, 'cost_us') && { title: 'Per decision', n: true, as: 'fact', note: 'Processor time of one decision', cell: (ai) => micros(ai.cost_us) },

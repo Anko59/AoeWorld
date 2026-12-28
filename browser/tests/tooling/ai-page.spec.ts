@@ -217,6 +217,8 @@ test("the AI tournament page leaves out what nobody has and tells a final from t
   Object.assign(first, { server_load: 1.2, server_load_per_unit: 1.1 });
   await page.reload();
   await expect(view.locator(".leader-card strong")).toContainText(first.name);
+  await expect(view.locator(".ranking td.rating").first()).toHaveText("1,611");
+  await expect(view).not.toContainText("Likely range");
   await expect(view.locator(".ranking tbody tr").first()).toContainText(
     first.name,
   );
@@ -251,15 +253,22 @@ test("the AI tournament page explains the grading that holds and marks when it c
   for (const tab of ["Ranking", "Families"]) {
     await page.locator("#tabs a", { hasText: tab }).click();
     const chapters = view.locator(".chapters button");
-    await expect(chapters).toHaveCount(2);
+    await expect(chapters).toHaveCount(5);
+    const all = chapters.first();
+    await expect(all).toContainText("All");
+    await expect(all).toHaveAttribute("aria-pressed", "true");
+    await expect(view.locator(".reset")).toHaveCount(3);
+    const trace = view.locator("path.line").first();
+    await expect(trace).toHaveAttribute("d", /^M[^M]*M[^M]*M[^M]*M[^M]*$/);
     const mark = view.locator("svg", { hasText: "graded anew" });
     await expect(mark).toHaveCount(1);
-    await chapters.first().click();
+    await chapters.nth(1).click();
     await expect(view.locator(".reset")).toHaveCount(0);
     await chapters.last().click();
     await expect(view.locator(".reset")).toHaveCount(1);
   }
   await page.locator("#tabs a", { hasText: "Workshop" }).click();
+  await expect(view).toContainText("How an AI enters and leaves the league");
   await view.getByText("Scoring and game sizes").click();
   await expect(view).toContainText("falling never pays");
   await expect(view).toContainText("Practice games of the coding agents count");
