@@ -37,6 +37,15 @@ impl Offices {
             .unwrap_or_default()
     }
 
+    pub(super) fn restart_wait(&mut self, id: OfficeId, work: GovernorWork) {
+        if let Some(waits) = self.waits.get_mut(&id) {
+            let n = work as usize;
+            waits.stops[n] = None;
+            waits.since[n] = None;
+            waits.told[n] = None;
+        }
+    }
+
     pub(super) fn forget_waits(&mut self, id: OfficeId) {
         self.waits.remove(&id);
     }

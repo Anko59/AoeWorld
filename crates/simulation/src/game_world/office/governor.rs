@@ -480,12 +480,12 @@ impl GameWorld {
                     self.economy.offices.link(id, steward);
                 }
             }
-            let ordered = self.governor_ordered(id);
             for action in std::mem::take(&mut plan.actions) {
-                if let Err((work, stop)) = self.apply_governor_action(id, player, action) {
+                if let Err((work, stop)) = self.apply_governor_action(&plan, player, action) {
                     plan.stop(work, stop);
                 }
             }
+            let ordered = self.governor_ordered(id);
             self.keep_governor_stops(id, ordered, plan.stops);
             self.economy.offices.report(id, plan.report);
             if let Some(holder) = self.office(id).and_then(|office| office.holder) {

@@ -35,7 +35,6 @@ impl GameWorld {
             return Err(EconomyError::NotOwner);
         }
         let (id, seat, province) = (office.id, office.territory.seat, office.territory.province);
-        self.economy.offices.forget_waits(id);
         let (width, height) = (self.config.width_tiles, self.config.height_tiles);
         let place = |at: TileCoord| {
             if (0..width).contains(&at.x) && (0..height).contains(&at.y) {
@@ -71,6 +70,9 @@ impl GameWorld {
         };
         if !self.economy.offices.direct(player, id, intent) {
             return Err(EconomyError::InvalidTarget);
+        }
+        if let Some(work) = self.governor_ordered(id) {
+            self.economy.offices.restart_wait(id, work);
         }
         // A new mix reaches the Stewards already seated at once.
         if let (GovernorGoal::Focus(weights), Some(province)) = (goal, province) {

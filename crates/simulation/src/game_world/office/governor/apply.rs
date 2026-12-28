@@ -35,11 +35,12 @@ impl GameWorld {
     /// `Err` names the work that waits and what for.
     pub(super) fn apply_governor_action(
         &mut self,
-        id: OfficeId,
+        plan: &Plan,
         player: PlayerId,
         action: Action,
     ) -> Result<(), (GovernorWork, GovernorStop)> {
-        self.governor_can_pay(player, &action)?;
+        let id = plan.id;
+        self.governor_can_pay(player, &action, &plan.stops)?;
         match action {
             Action::Train(site, kind, order) => {
                 self.issue_train(player, site, kind)
@@ -51,22 +52,23 @@ impl GameWorld {
             }
             Action::Build(kind, at, builder, order) => {
                 // Two Governors can choose the same worker on a shared phase.
-                if builder.is_none_or(|id| !self.economy.builders.contains_key(&id)) {
-                    self.issue_build(player, builder.as_slice(), kind, at, false)
-                        .map_err(|error| self.building_stop(player, kind, error))?;
-                    self.economy
-                        .offices
-                        .governor_acted(if kind == BuildingKind::Outpost {
-                            GovernorAct::OutpostFunded
-                        } else {
-                            GovernorAct::CentreFunded
-                        });
-                    // The site may lie too far from the owner's click to be found again: the
-                    // order is done with the foundation, or the next visit would lay another.
-                    if order {
-                        self.alert_governor_done(id);
-                        self.economy.offices.clear_intent(id);
-                    }
+                if builder.is_some_and(|id| self.economy.builders.contains_key(&id)) {
+                    return Err((funds::site_of(kind), GovernorStop::NoBuilder));
+                }
+                self.issue_build(player, builder.as_slice(), kind, at, false)
+                    .map_err(|error| self.building_stop(player, kind, error))?;
+                self.economy
+                    .offices
+                    .governor_acted(if kind == BuildingKind::Outpost {
+                        GovernorAct::OutpostFunded
+                    } else {
+                        GovernorAct::CentreFunded
+                    });
+                // The site may lie too far from the owner's click to be found again: the
+                // order is done with the foundation, or the next visit would lay another.
+                if order {
+                    self.alert_governor_done(id);
+                    self.economy.offices.clear_intent(id);
                 }
             }
             Action::Resume(site, builder) => {
@@ -114,3 +116,7 @@ impl GameWorld {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "tests/apply.rs"]
+mod tests;

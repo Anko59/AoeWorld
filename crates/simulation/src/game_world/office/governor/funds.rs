@@ -137,7 +137,19 @@ impl GameWorld {
         &self,
         player: PlayerId,
         action: &Action,
+        stops: &GovernorStops,
     ) -> Result<(), (GovernorWork, GovernorStop)> {
+        // An earlier appointment or a lost builder can change what must be
+        // kept for the town between planning and this purchase.
+        if matches!(action, Action::Train(_, UnitKind::Vassal, false))
+            && matches!(
+                stops[GovernorWork::TownCenter as usize],
+                Some(GovernorStop::NoBuilder | GovernorStop::Short(_) | GovernorStop::Kept(_))
+            )
+        {
+            self.vassal_beside_town(player)
+                .map_err(|stop| (GovernorWork::Vassal, stop))?;
+        }
         match *action {
             Action::Train(_, kind, false) => self
                 .appointment(player, kind)
@@ -163,7 +175,7 @@ impl GameWorld {
 
     /// Whether a Vassal can be paid beside the town the province still lacks. The town comes
     /// first: it may only wait a moment for a free villager.
-    pub(super) fn vassal_beside_town(&self, player: PlayerId) -> Result<(), GovernorStop> {
+    fn vassal_beside_town(&self, player: PlayerId) -> Result<(), GovernorStop> {
         let mut cost = self.appointment(player, UnitKind::Vassal)?;
         if let Ok(town) = self.town_price(player) {
             // Only what a Vassal costs too is kept for the town.

@@ -37,6 +37,11 @@ fn missing_stone_is_on_the_card_at_once_and_in_the_messages_once() {
     assert!(texts[0].contains("province 21"), "{texts:?}");
     assert!(texts[0].contains("not enough stone"), "{texts:?}");
 
+    w.issue_governor_order(P0, governor, GovernorOrder::Focus([0, 100, 0, 0]))
+        .unwrap();
+    advance(&mut w, 70 * hz);
+    assert_eq!(told(&w).len(), 1, "a new mix must not repeat the warning");
+
     let cost = w.building_cost(P0, TOWN).stone;
     w.economy.players.get_mut(&P0).unwrap().stockpile.stone = cost;
     advance(&mut w, 10 * hz);
@@ -85,6 +90,12 @@ fn a_paid_steward_without_a_house_says_so() {
         stop(&w, governor, GovernorWork::Steward),
         Some(GovernorStop::Population)
     );
+    let at = w.building(first).unwrap().footprint.min;
+    w.issue_governor_order(P0, governor, GovernorOrder::TrainSteward(at))
+        .unwrap();
+    advance(&mut w, 2 * hz);
+    assert_eq!(messages(&w, AlertKind::OrderDone, "province 21").len(), 1);
+    assert!(messages(&w, AlertKind::OrderRefused, "province 21").is_empty());
 }
 
 #[test]
