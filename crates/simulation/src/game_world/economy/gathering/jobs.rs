@@ -289,7 +289,7 @@ impl GameWorld {
         self.economy.gatherers.occupied(WorkTarget::Node(node), id) < slots
     }
 
-    pub(crate) fn animal_has_work_slot(
+    pub(crate) fn animal_has_light_load(
         &self,
         animal: EntityId,
         kind: crate::AnimalKind,

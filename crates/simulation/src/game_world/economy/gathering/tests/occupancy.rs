@@ -164,3 +164,48 @@ fn exhausted_cutters_spread_over_free_trees_but_manual_orders_stack() {
             .all(|id| world.gather_target(*id) == Some(trees[0]))
     );
 }
+
+#[test]
+fn six_hunters_cut_one_carcass_beside_a_tree_or_house() {
+    for house in [false, true] {
+        for kind in [crate::AnimalKind::Deer, crate::AnimalKind::Boar] {
+            let (mut world, tree) = replacement::cleared_work_area(ResourceKind::Wood);
+            world.set_fog_disabled(true);
+            let player = PlayerId(0);
+            let at = |x, y| position(TileCoord::new(tree.tile.x + x, tree.tile.y + y)).unwrap();
+            if house {
+                world.deplete_resource(tree.id, u16::MAX).unwrap();
+                world
+                    .insert_building(
+                        player,
+                        crate::BuildingKind::House,
+                        TileRect::from_xywh(tree.tile.x, tree.tile.y, 2, 2),
+                        true,
+                    )
+                    .unwrap();
+            }
+            let animal = world.spawn_animal(kind, at(-1, 0)).unwrap();
+            let hunters = [0, 1, 2, 3, 4, 5].map(|i| {
+                world
+                    .spawn_villager(player, at(-5 - i / 3, i % 3 - 1))
+                    .unwrap()
+            });
+            world.strike_animal(animal, hunters[0], 255);
+            world.issue_hunt(player, &hunters, animal).unwrap();
+            let mut cutting = [false; 6];
+            for _ in 0..18 * world.config.tick_hz {
+                world.advance();
+                for (id, started) in hunters.iter().zip(&mut cutting) {
+                    *started |= world.unit(*id).unwrap().carried.is_some();
+                }
+                if cutting.iter().all(|started| *started) {
+                    break;
+                }
+            }
+            assert_eq!(cutting, [true; 6], "{kind:?}, house={house}");
+            if kind == crate::AnimalKind::Deer {
+                assert_eq!(world.counters()["deer_loads_started"], 6);
+            }
+        }
+    }
+}
