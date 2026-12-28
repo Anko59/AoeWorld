@@ -1,16 +1,17 @@
 //! Conquest and land deals divide the realm by all its seats, including
 //! vacant ones. Within office reach reuse the office's weighted walking
-//! field. Further out the same terrain and edges admit an unbounded walk.
-use super::{Field, GameWorld, NEIGHBORS, field, ground, neighbors, page};
+//! field. Distant sites share one directed search over terrain regions.
+use super::{Field, GameWorld, field, ground, neighbors, page};
 use crate::Terrain;
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect};
-use aoe_map::{CHUNK_TILES, MapRegionGround};
-use std::cmp::Reverse;
-use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
-use std::sync::Arc;
+use aoe_map::{
+    CHUNK_TILES, LandBucket, MapRegionGround, RegionChunk, RegionGround, RegionTile, Regions,
+};
+use std::cell::Cell;
+use std::collections::{BTreeMap, BTreeSet};
 
 type Claim = (u32, EntityId);
-type Chunk = Arc<[Option<u8>; (CHUNK_TILES * CHUNK_TILES) as usize]>;
+const AREA: usize = (CHUNK_TILES * CHUNK_TILES) as usize;
 
 impl GameWorld {
     /// Resolve once before changing a building, gate or unit. Never consult
@@ -20,7 +21,7 @@ impl GameWorld {
         player: PlayerId,
         seats: &[(EntityId, TileRect)],
         targets: impl Iterator<Item = TileCoord>,
-    ) -> Option<BTreeMap<TileCoord, EntityId>> {
+    ) -> Option<(BTreeMap<TileCoord, EntityId>, u64)> {
         let targets = targets.collect::<BTreeSet<_>>();
         let mut nearest = BTreeMap::<TileCoord, Claim>::new();
         for &(id, origin) in seats {
@@ -45,25 +46,19 @@ impl GameWorld {
                 }
             }
         }
-        let mut owners = BTreeMap::new();
-        let mut ground = Ground::new(self, player);
-        for tile in targets {
-            let claim = nearest
-                .get(&tile)
-                .copied()
-                .or_else(|| ground.distant(seats, tile));
-            if let Some((_, id)) = claim {
-                owners.insert(tile, id);
-            }
+        let far: Vec<_> = targets
+            .into_iter()
+            .filter(|t| !nearest.contains_key(t))
+            .collect();
+        let ground = Ground::new(self, player);
+        if !far.is_empty() && !seats.is_empty() {
+            ground.distant(seats, far, &mut nearest);
         }
-        if ground
-            .region
-            .as_ref()
-            .is_some_and(|region| region.error().is_some())
-        {
-            return None;
-        }
-        Some(owners)
+        let owners = nearest
+            .into_iter()
+            .map(|(tile, (_, id))| (tile, id))
+            .collect();
+        ground.available().then_some((owners, ground.tiles.get()))
     }
 }
 
@@ -78,7 +73,7 @@ struct Ground<'a> {
     player: PlayerId,
     region: Option<MapRegionGround<'a>>,
     overlay: Option<&'a aoe_map::ResourceOverlay>,
-    chunks: BTreeMap<(i32, i32), Chunk>,
+    tiles: Cell<u64>,
 }
 
 impl<'a> Ground<'a> {
@@ -95,109 +90,145 @@ impl<'a> Ground<'a> {
             player,
             region,
             overlay,
-            chunks: BTreeMap::new(),
+            tiles: Cell::new(0),
         }
     }
 
-    fn barrier(&self, tile: TileCoord) -> bool {
-        self.world.economy.walking.walls.contains(&tile)
-            || (self.world.economy.gate_tiles.contains_key(&tile)
-                && !self.world.gate_admits_owner(self.player, tile))
-    }
-
-    fn mask(&mut self, tile: TileCoord) -> Option<u8> {
-        let size = (
-            self.world.config.width_tiles,
-            self.world.config.height_tiles,
-        );
-        if !(0..size.0).contains(&tile.x) || !(0..size.1).contains(&tile.y) || self.barrier(tile) {
-            return None;
-        }
-        let mut mask = match &self.region {
-            None => u8::MAX,
-            Some(region) => {
-                let key = page(tile, CHUNK_TILES);
-                let chunk = self
-                    .chunks
-                    .entry(key)
-                    .or_insert_with(|| self.world.economy.walking.ground_chunk(region, key, size));
-                chunk[ground::chunk_index(tile)]?
-            }
-        };
-        for wall in neighbors(tile).filter(|&t| self.barrier(t)) {
-            mask &= !field::barrier_bits(tile, wall, self.overlay);
-        }
-        Some(mask)
-    }
-
-    /// Walk back to the nearest exit, following each directed step in
-    /// reverse. Outside terrain never needs a dense map-sized array. A
-    /// wall or shore uses its nearest accessible approach. An isolated
-    /// island without a seat cannot change hands by an overland claim.
-    fn distant(&mut self, seats: &[(EntityId, TileRect)], target: TileCoord) -> Option<Claim> {
+    fn distant(
+        &self,
+        seats: &[(EntityId, TileRect)],
+        targets: Vec<TileCoord>,
+        owners: &mut BTreeMap<TileCoord, Claim>,
+    ) {
         if self.region.is_none()
             && self.world.economy.walking.walls.is_empty()
             && self.world.economy.gate_tiles.is_empty()
         {
-            return seats
-                .iter()
-                .map(|&(id, site)| (distance(field::center(site), target), id))
-                .min();
-        }
-        let estimate = |at| {
-            seats
-                .iter()
-                .map(|&(id, site)| (distance(field::center(site), at), id))
-                .min()
-        };
-        let mut queue = BinaryHeap::new();
-        let mut known = BTreeMap::new();
-        let starts = if self.mask(target).is_some() {
-            vec![target]
-        } else {
-            neighbors(target)
-                .filter(|&tile| self.mask(tile).is_some())
-                .collect()
-        };
-        for tile in starts {
-            let (remaining, id) = estimate(tile)?;
-            queue.push(Reverse((remaining, id, remaining, tile)));
-            known.insert(tile, 0);
-        }
-        let mut best = None;
-        while let Some(Reverse((bound, id, remaining, tile))) = queue.pop() {
-            if best.is_some_and(|win| (bound, id) >= win) {
-                break;
+            for tile in targets {
+                if let Some(claim) = seats
+                    .iter()
+                    .map(|&(id, site)| (distance(field::center(site), tile), id))
+                    .min()
+                {
+                    owners.insert(tile, claim);
+                }
             }
-            let cost = bound - remaining;
-            if known[&tile] != cost {
+            return;
+        }
+
+        let config = self.world.config;
+        let mut regions = Regions::new(config.width_tiles, config.height_tiles, LandBucket::Small);
+        let mut approaches = BTreeMap::<_, Vec<_>>::new();
+        for tile in targets {
+            if regions.local_ground(self, tile).is_some() {
+                approaches.entry(tile).or_default().push(tile);
+            } else {
+                // A wall or a shore belongs to the nearest reachable side.
+                for side in neighbors(tile) {
+                    if regions.local_ground(self, side).is_some() {
+                        approaches.entry(side).or_default().push(tile);
+                    }
+                }
+            }
+        }
+        if approaches.is_empty() {
+            return;
+        }
+        let mut sources = Vec::new();
+        for &(id, site) in seats {
+            for exit in super::super::super::placement::perimeter(site) {
+                let (x, y) = page(exit, CHUNK_TILES);
+                let centre = TileCoord::new(
+                    x * CHUNK_TILES + CHUNK_TILES / 2,
+                    y * CHUNK_TILES + CHUNK_TILES / 2,
+                );
+                let cost = distance(field::center(site), exit) + distance(exit, centre);
+                sources.push((exit, cost, id.0));
+            }
+        }
+        let goals: Vec<_> = approaches.keys().copied().collect();
+        for (side, (cost, id)) in regions.nearest_regions(self, &sources, &goals) {
+            for &tile in &approaches[&side] {
+                let claim = (cost, EntityId(id));
+                let best = owners.entry(tile).or_insert(claim);
+                *best = (*best).min(claim);
+            }
+        }
+    }
+
+    /// The office terrain ignores houses and trees. Clip only the walls
+    /// and hostile gates in the chunk and its one-tile halo, including
+    /// their diagonal corners. Read each terrain chunk once per search.
+    fn steps(&self, key: (i32, i32), size: (i32, i32)) -> [Option<u8>; AREA] {
+        self.tiles.set(self.tiles.get() + AREA as u64);
+        let walking = &self.world.economy.walking;
+        let mut steps = self
+            .region
+            .as_ref()
+            .map_or([Some(u8::MAX); AREA], |region| {
+                *walking.ground_chunk(region, key, size)
+            });
+        let (x, y) = (key.0 * CHUNK_TILES, key.1 * CHUNK_TILES);
+        let bounds = TileRect::from_xywh(x, y, CHUNK_TILES, CHUNK_TILES);
+        let strip = TileCoord::new(x - 1, i32::MIN)..TileCoord::new(bounds.max.x + 1, i32::MIN);
+        let gates = self
+            .world
+            .economy
+            .gate_tiles
+            .range(strip.clone())
+            .filter_map(|(&tile, _)| {
+                (!self.world.gate_admits_owner(self.player, tile)).then_some(tile)
+            });
+        for wall in walking.walls.range(strip).copied().chain(gates) {
+            if wall.y < y - 1 || wall.y > bounds.max.y {
                 continue;
             }
-            for &(id, rect) in seats {
-                if tile.x >= rect.min.x - 1
-                    && tile.x <= rect.max.x
-                    && tile.y >= rect.min.y - 1
-                    && tile.y <= rect.max.y
-                {
-                    let claim = (cost + distance(tile, field::center(rect)), id);
-                    best = Some(best.map_or(claim, |old: Claim| old.min(claim)));
-                }
+            if bounds.contains(wall) {
+                steps[ground::chunk_index(wall)] = None;
             }
-            for (bit, (dx, dy)) in NEIGHBORS.into_iter().enumerate() {
-                let next = TileCoord::new(tile.x + dx, tile.y + dy);
-                let candidate = cost + distance(tile, next);
-                if known.get(&next).is_some_and(|&old| old <= candidate)
-                    || self
-                        .mask(next)
-                        .is_none_or(|mask| mask & (1 << (7 - bit)) == 0)
-                {
-                    continue;
+            for from in neighbors(wall).filter(|&t| bounds.contains(t)) {
+                if let Some(mask) = &mut steps[ground::chunk_index(from)] {
+                    *mask &= !field::barrier_bits(from, wall, self.overlay);
                 }
-                let (remaining, id) = estimate(next)?;
-                known.insert(next, candidate);
-                queue.push(Reverse((candidate + remaining, id, remaining, next)));
             }
         }
-        best
+        if self.region.is_none() && (bounds.max.x > size.0 || bounds.max.y > size.1) {
+            for (i, cell) in steps.iter_mut().enumerate() {
+                if x + i as i32 % CHUNK_TILES >= size.0 || y + i as i32 / CHUNK_TILES >= size.1 {
+                    *cell = None;
+                }
+            }
+        }
+        steps
+    }
+}
+
+impl RegionGround for Ground<'_> {
+    fn available(&self) -> bool {
+        self.region
+            .as_ref()
+            .is_none_or(|region| region.error().is_none())
+    }
+
+    fn apart(&self, from: TileCoord, to: TileCoord) -> bool {
+        self.region
+            .as_ref()
+            .is_some_and(|region| region.apart(from, to))
+    }
+
+    fn chunk(&self, key: (i32, i32), size: (i32, i32)) -> Option<RegionChunk> {
+        Some(RegionChunk::from_open_steps(&self.steps(key, size)))
+    }
+
+    fn tile(&self, _: TileCoord) -> RegionTile {
+        unreachable!("territory always supplies complete chunks")
+    }
+
+    fn edge_clear(&self, _: TileCoord, _: TileCoord) -> bool {
+        unreachable!("territory always supplies complete chunks")
+    }
+
+    fn gate_owner(&self, _: u32) -> u32 {
+        unreachable!("territory resolves gates before labelling")
     }
 }

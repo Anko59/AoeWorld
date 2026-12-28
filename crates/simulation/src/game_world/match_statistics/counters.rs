@@ -43,6 +43,10 @@ impl GameWorld {
             "domains_captured".to_owned(),
             self.diplomacy.domains_captured,
         );
+        counters.insert(
+            "capture_ground_tiles".into(),
+            self.diplomacy.capture_ground_tiles,
+        );
         counters.insert("domains_traded".into(), self.diplomacy.domains_traded);
         counters.insert("truces_started".into(), self.diplomacy.truces_started);
         counters.insert("seats_razed".to_owned(), self.diplomacy.seats_razed);

@@ -103,3 +103,104 @@ impl Regions {
             .collect()
     }
 }
+
+impl Regions {
+    /// Nearest source on the directed graph of local regions. The caller
+    /// supplies ground with gates already resolved for one player. Each
+    /// source is (exit, initial cost, tie breaker). A region crossing costs
+    /// five per tile between chunk centres, seven diagonally, and one for
+    /// a one-way link within a chunk. This measures regional distance, not
+    /// the length of a tile path inside each region.
+    pub fn nearest_regions(
+        &mut self,
+        ground: &dyn RegionGround,
+        sources: &[(TileCoord, u32, u32)],
+        targets: &[TileCoord],
+    ) -> BTreeMap<TileCoord, (u32, u32)> {
+        use std::cmp::Reverse;
+        use std::collections::BinaryHeap;
+
+        let mut starts = BTreeMap::new();
+        for &(tile, cost, id) in sources {
+            if let Some(node) = self.local_ground(ground, tile) {
+                let entry = starts.entry(node).or_insert((cost, id, tile));
+                *entry = (*entry).min((cost, id, tile));
+            }
+        }
+        let mut goals = BTreeMap::<_, Vec<_>>::new();
+        for &tile in targets {
+            if let Some(node) = self.local_ground(ground, tile) {
+                goals.entry(node).or_default().push(tile);
+            }
+        }
+        // One representative suffices: every tile of a local region is
+        // mutually reachable. Prepared lands account for live bridges.
+        goals.retain(|&node, tiles| {
+            starts.contains_key(&node)
+                || (starts
+                    .values()
+                    .any(|&(_, _, at)| !ground.apart(at, tiles[0]))
+                    && !self
+                        .adjacent(ground, ANY_PLAYER, node, node, true)
+                        .is_empty())
+        });
+        let mut result = BTreeMap::new();
+        if goals.is_empty() {
+            return result;
+        }
+        // Distance to the box containing all goals is a consistent lower
+        // bound. For one distant cluster, avoid flooding behind the seats.
+        let mut lo = (i32::MAX, i32::MAX);
+        let mut hi = (0, 0);
+        for &(chunk, _) in goals.keys() {
+            let (x, y) = self.key(chunk);
+            lo = (lo.0.min(x), lo.1.min(y));
+            hi = (hi.0.max(x), hi.1.max(y));
+        }
+        let estimate =
+            |(x, y): (i32, i32)| region_cost((x, y), (x.clamp(lo.0, hi.0), y.clamp(lo.1, hi.1)));
+        let mut queue = BinaryHeap::new();
+        let mut best = BTreeMap::new();
+        for (node, (cost, id, _)) in starts {
+            best.insert(node, (cost, id));
+            queue.push(Reverse((
+                cost + estimate(self.key(node.0)),
+                id,
+                Reverse(cost),
+                node,
+            )));
+        }
+        while let Some(Reverse((_, id, Reverse(cost), node))) = queue.pop() {
+            if best[&node] != (cost, id) {
+                continue;
+            }
+            if let Some(tiles) = goals.remove(&node) {
+                result.extend(tiles.into_iter().map(|tile| (tile, (cost, id))));
+                if goals.is_empty() {
+                    break;
+                }
+            }
+            let from = self.key(node.0);
+            for next in self.adjacent(ground, ANY_PLAYER, node, node, false) {
+                let to = self.key(next.0);
+                let candidate = cost + region_cost(from, to).max(1);
+                if best.get(&next).is_some_and(|&old| old <= (candidate, id)) {
+                    continue;
+                }
+                best.insert(next, (candidate, id));
+                queue.push(Reverse((
+                    candidate + estimate(to),
+                    id,
+                    Reverse(candidate),
+                    next,
+                )));
+            }
+        }
+        result
+    }
+}
+
+fn region_cost(a: (i32, i32), b: (i32, i32)) -> u32 {
+    let (x, y) = (a.0.abs_diff(b.0), a.1.abs_diff(b.1));
+    (7 * x.min(y) + 5 * x.abs_diff(y)) * CHUNK as u32
+}
