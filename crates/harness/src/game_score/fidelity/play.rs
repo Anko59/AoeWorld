@@ -112,6 +112,9 @@ pub(super) fn play(mut world: GameWorld, moment: &Moment, job: Job) -> Result<Ru
     if mixed {
         super::encounters::wound(&mut start, &moment.cast);
     }
+    let mut raid = (SCENARIOS[job.scenario].kind == super::scenarios::Kind::Alarm)
+        .then(|| super::encounters::raid::Raid::prepare(&mut start, moment))
+        .transpose()?;
     world.set_human_seats(&[onlooker(&start)]);
     let views = [false, true].map(|looks| views(&world, looks));
     world.set_human_views(&views[usize::from(job.looks(0))]);
@@ -121,6 +124,10 @@ pub(super) fn play(mut world: GameWorld, moment: &Moment, job: Job) -> Result<Ru
         .then(|| super::encounters::Contact::begin(&mut world, moment))
         .transpose()?;
     let mut scene = Scene::new(&world, moment);
+    if let Some(alarm) = &raid {
+        world.deploy_view(moment.place);
+        alarm.begin(&mut world);
+    }
     scene.orders(&mut world);
     let hz = u64::from(world.config().tick_hz);
     let mut run = Run {
@@ -152,6 +159,9 @@ pub(super) fn play(mut world: GameWorld, moment: &Moment, job: Job) -> Result<Ru
         if let Some(contact) = &mut contact {
             contact.observe(&world);
         }
+        if let Some(alarm) = &mut raid {
+            alarm.observe(&mut world, run.ticks / hz);
+        }
         if scene.look(&world, run.ticks / hz) {
             break;
         }
@@ -171,6 +181,9 @@ pub(super) fn play(mut world: GameWorld, moment: &Moment, job: Job) -> Result<Ru
     run.figures = scene.figures(&mut world);
     if let Some(contact) = contact {
         contact.finish(&mut world, &mut run.figures);
+    }
+    if let Some(alarm) = raid {
+        alarm.finish(&world, &mut run.figures);
     }
     Ok(run)
 }

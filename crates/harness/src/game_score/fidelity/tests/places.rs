@@ -1,5 +1,7 @@
 //! Towns, raids, sieges and passages: found in a made-up game, cut out and played.
 use super::*;
+
+mod alarm;
 use crate::game_score::fidelity::games;
 use crate::game_score::fidelity::landing::beaches;
 use crate::game_score::fidelity::moments::{Found, Moment};

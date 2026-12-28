@@ -15,6 +15,7 @@ make fidelity FIDELITY_ARGS="--stage .cache/benchmark/reference/stages/late.json
 | `e1-20`, `e1-60`, `e1-200` | a town of 11 to 34, 35 to 109 or 110 to 400 villagers with a Steward and no enemy in sight, played for 30 minutes | food and wood a villager brings home a minute, villagers at the end |
 | `e2` | a late town: the same with 35 villagers at least and a Farm for every other one | the same |
 | `e3` | a town with 3 to 60 enemies in it who strike | villagers and raiders killed, how long an enemy stands in the town, food brought home |
+| `e4` | a raid targets a working town, whose villagers flee to the Town Center and return to repair it | losses, shelter, work resumed, deliveries, health restored and who holds the town |
 | `m1-100`, `m1-300`, `m1-1000`, `m1-2000` | 55 to 173, to 547, to 1,413 or to 5,000 men of one realm that stand together with the same goal 90 to 320 tiles away, and hardly an enemy between | when half and 95 of 100 have arrived, how many never do |
 | `m2` | 55 men or more on such a way of which every one leads through a gap of at most about five tiles | when the first arrives and how long the others take, how many never do, whether they come in the order they stood |
 | `f1-100`, `f1-300`, `f1-1000`, `f1-2000` | two armies that fight each other in the same square, as many men in the smaller one | who wins, the share of men each loses, how long men fall |
@@ -43,6 +44,17 @@ says whether there is a gap to pass. A search goes over everybody in the game an
 battles where most men strike, no two on the same ground and none where a person owns anything. The place is cut out with everybody in it: their
 orders, wounds, armies, managers, buildings, animals and felled trees (`WorldSnapshot::cut`). The map,
 the realms' techs and their stores stay whole.
+
+## A town takes shelter
+
+The town needs a Steward, at least three villagers at work outdoors and three to sixty raiders.
+Both runs start after the same simulated blow removes a quarter of the Town Center’s remaining health.
+The raiders get orders to attack it. The ten nearest working villagers, or all if fewer, get orders to
+shelter there. A minute later they are released. Every ten seconds until accepted, a repair order
+goes to up to two surviving workers. Restored health is the sum of positive one-second changes.
+Among those seen inside, the delay to the first worker back at work is reported when one returns.
+The share of runs in which any return counts failures too. A held town keeps its Town Center with
+none of the original raiders within twelve tiles at the end of the thirty minutes.
 
 ## Mixed armies at a tower
 
