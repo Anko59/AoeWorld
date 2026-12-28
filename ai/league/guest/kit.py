@@ -113,7 +113,7 @@ def shown(league):
     """What the kit tells of the league, as it is now: the league goes on while the files are written."""
     living = {*league.living(), "reference"}
     return {
-        "cards": [{**c} for c in league.cards.values() if c["id"] not in BUILT_IN and c["state"] not in ("new", "building", "failed")],
+        "cards": [{**c, "large_games": league.counts.get(c["id"], {}).get("games", 0)} for c in league.cards.values() if c["id"] not in BUILT_IN and c["state"] not in ("new", "building", "failed")],
         "living": living,
         "upcoming": plan.upcoming(league),
         "rated": [{"id": n, "name": league.cards[n]["name"], "rating": round(league.rated(n)[0])} for n in living if league.counts.get(n)],
@@ -128,7 +128,7 @@ def ais(there, folder):
         home = folder / "ais" / card["id"]
         shutil.copytree(store.CANDIDATES / card["id"] / "src", home / "src")
         author = {key: card["author"].get(key, "") for key in ("model", "effort", "by")}
-        store.write(home / "candidate.json", {**{key: card.get(key) for key in SHOWN}, "author": author})
+        store.write(home / "candidate.json", {**{key: card.get(key) for key in SHOWN}, "author": author, "large_games": card.get("large_games", 0)})
         if wrong := found(home):
             out[card["id"]] = wrong
             shutil.rmtree(home)

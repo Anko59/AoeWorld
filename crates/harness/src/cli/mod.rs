@@ -232,6 +232,9 @@ enum Command {
     AiGames(Box<ai_games::Options>),
     /// Play one seat over standard input and output: today's AI as a seat program (docs/ai-league.md).
     AiSeat {
+        /// A maintained tournament entry of this build.
+        #[arg(long, conflicts_with = "config")]
+        entry: Option<String>,
         /// A config file of today's AI.
         config: Option<std::path::PathBuf>,
     },

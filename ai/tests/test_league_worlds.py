@@ -1,60 +1,14 @@
-"""One recorded world, a restart between legs and one entry in the league's judgement."""
-
-import gzip
+"""One benchmark night, read from GitHub and counted once in the league."""
+import io
 import json
-from collections import Counter
+import zipfile
 
 import pytest
 from test_league import card, game, root
 from test_league_settings import line
 
 from league import dashboard, games, league, pick, store, worlds
-from league.worlds import field, run
-
-PACKAGE = "1" * 64
-
-
-@pytest.fixture
-def roster(root, monkeypatch):
-    monkeypatch.setattr(games, "CIVILISATIONS", root / "civilisations.json")
-    store.write(games.CIVILISATIONS, {})
-    store.write(root / "worlds.json", [{"name": "Earth", "package": PACKAGE}])
-    store.write(store.MAPS / f"{PACKAGE}.json", {"request": {"requested_side_meters": 20_000_000}, "source_locks": ["terrain"]})
-    cards = {name: card(name) for name in "abcdefghijkl"}
-    cards["a"]["state"] = "dropped"
-    rows = [dict(id=name, rating=1700-i, error=5, games=int(i != 1)) for i, name in enumerate(cards)]
-    store.write(store.RESULTS / "ratings.json", {"round": 1, "rows": rows})
-    return cards
-
-
-@pytest.mark.parametrize("count", [100, 200])
-def test_world_is_one_seeded_deal_of_every_start_and_never_a_practice_or_routine_game(roster, count):
-    spec = field.draw(count, 7, roster)
-    assert Counter(spec["seats"]) == dict.fromkeys("cdefghijkl", count // 10)
-    assert field.draw(count, 7, roster)["seats"] == spec["seats"] != field.draw(count, 8, roster)["seats"]
-    assert spec["arena"]["water"] and spec["stage"] not in games.PRACTICE
-    assert spec["stage"] in pick.RANKED and spec["stage"] not in pick.GAMES_PER_MAP
-    assert pick.setting(spec) == f"ffa{count}-150"
-    assert games.STAGES[spec["stage"]]["memory"] << 20 < 8_000_000_000
-    assert "MemorySwapMax=0" in games.capped("world.scope", 7000, run.SLICE)
-
-
-def test_no_saved_start_or_made_up_map_or_missing_civilisations(roster):
-    store.set_control(pacts=0)
-    with pytest.raises(ValueError, match="pact"):
-        field.draw(100, 1, roster)
-    store.set_control(pacts=1)
-    games.CIVILISATIONS.unlink()
-    with pytest.raises(ValueError, match="civilisation"):
-        field.draw(100, 1, roster)
-    store.write(games.CIVILISATIONS, {})
-    store.write(store.ROOT / "worlds.json", [{"name": "Mine", "package": PACKAGE, "save": {"file": "x"}}])
-    with pytest.raises(ValueError, match="public"):
-        field.draw(100, 1, roster)
-    store.write(store.ROOT / "worlds.json", [{"name": "Small", "package": PACKAGE}])
-    store.write(store.MAPS / f"{PACKAGE}.json", {"request": {"requested_side_meters": 900_000}})
-    with pytest.raises(ValueError, match="world package"):
-        field.draw(100, 1, roster)
+from league.worlds import field, fetch
 
 
 def test_each_smaller_size_predicts_separately_and_only_where_it_has_evidence():
@@ -74,7 +28,7 @@ def test_each_smaller_size_predicts_separately_and_only_where_it_has_evidence():
 def test_world_enters_ratings_and_page_once_even_after_crash_before_acknowledgement(root):
     judge = league.League()
     judge.cards["a"] = card("a")
-    row = game(["a", "reference"] * 50, [1, 2] * 50, "ffa100", id="world-100-4", notable="20 realms predicted 4 of 6 pairs.")
+    row = game(["a", "reference"] * 49, [1, 2] * 49, "ffa100", id="world-100-4", notable="20 realms predicted 4 of 6 pairs.")
     path = root / "worlds" / row["id"] / "ready.json"
     store.write(path, row)
     assert worlds.collect(judge)
@@ -82,79 +36,81 @@ def test_world_enters_ratings_and_page_once_even_after_crash_before_acknowledgem
     assert not worlds.collect(judge)
     assert judge.refresh() and len(judge.games) == 1
     assert judge.rated("a")[0] > 1500 and judge.counts["a"]["games"] == 1
-    assert dashboard.by_kind(judge)["a"]["land-100"][0] == 50
+    assert dashboard.by_kind(judge)["a"]["night-100"][0] == 49
     assert dashboard.game_row(judge.games[0])["notable"] == row["notable"]
     assert len(store.lines(root / "games.jsonl")) == 1
 
 
-def leg(start, end):
-    played = line(range(4), [0, 4, 3, 5], end)
-    played.update(map_hash=PACKAGE, seed=7, cap_ticks=end-start)
-    result = played["result"]
-    result["condition"] = "tick_cap"
-    result["series"].insert(0, {"tick": start, "seats": [s.copy() for s in result["series"][0]["seats"]]})
-    for sample in result["series"]:
-        for i, seat in enumerate(sample["seats"]):
-            seat.update(player=i, closeness=0.1, features=dict(age=1, military=0, kills=0, losses=0))
-        sample["seats"][2]["features"].update(kills=sample["tick"]//900, losses=sample["tick"]//3000)
-    for seat in played["programs"]["seats"]:
+def night():
+    result = line(range(1, 100), [10, 4] * 49 + [0], fetch.TICKS)
+    sample = result["result"]["series"][0]
+    for i, seat in enumerate(sample["seats"], 1):
+        seat.update(player=i, closeness=0.1, features=dict(age=1, military=0, kills=0, losses=0))
+    result["result"].update(tick_hz=10, series=[dict(sample, tick=t) for t in range(0, fetch.TICKS + 1, 600)])
+    result["programs"].update(civilisations=[None]*99, waste=[[0]*3]*99)
+    for seat in result["programs"]["seats"]:
         seat.update(cpu_micros=100, decisions=1, orders=1)
-    played["programs"]["seats"][1]["forfeit"] = [end-20, "failed"]
-    played["programs"].update(civilisations=["A", "B", "C", "D"], waste=[[0]*3, [0]*3, [4, 2, 1], [0]*3])
-    return played
+    result["programs"]["seats"][1]["forfeit"] = [900, "failure"]
+    a = dict(id="a", name="Alpha", source="leader", version="a"*40)
+    old = dict(id="reference", name="Reference", source="maintained", version="b"*40)
+    return dict(result, field=[a, old]*49+[old], run=1, engine="b"*40, kit="a"*40, place="Danube",
+                map_hash="1"*64, wall_seconds=7200, peak_bytes=512<<20, legs=2)
 
 
-def test_restart_reuses_exact_draw_never_revives_a_forfeit_and_combines_the_whole_game(roster, monkeypatch):
-    home = store.ROOT / "worlds/world-100-7"
-    spec = dict(field.draw(100, 7, roster), seats=list("cdef"), minutes=30)
-    store.write(home / "field/programs.json", [{"command": [name]} for name in spec["seats"]])
-    monkeypatch.setattr(store, "free_memory", lambda: 10_000)
-    monkeypatch.setattr(run.shutil, "disk_usage", lambda _: type("Disk", (), {"free": 20 << 30}))
+RUN = dict(databaseId=1, headSha="b"*40, createdAt="2026-12-27T15:47:00Z", updatedAt="2026-12-28T02:00:00Z",
+           event="schedule", status="completed")
+
+
+def test_no_scripted_player_wrong_engine_or_partial_game():
+    cards = {"reference", "a"}
+    sheet = night()
+    with pytest.raises(ValueError, match="engine"):
+        fetch.validate(dict(RUN, headSha="c"*40), sheet, cards)
+    sheet["programs"]["seats"][0]["player"] = 0
+    with pytest.raises(ValueError, match="scripted"):
+        fetch.validate(RUN, sheet, cards)
+    sheet["programs"]["seats"][0]["player"] = 1
+    sheet["result"]["series"].pop(2)
+    with pytest.raises(ValueError, match="incomplete"):
+        fetch.validate(RUN, sheet, cards)
+
+
+def test_morning_reads_only_dev_and_forecasts_before_the_draw_even_on_a_different_engine(root, monkeypatch):
+    judge = league.League()
+    judge.cards["a"] = card("a")
+    store.save(judge.cards["a"])
+    judge.add(game(["a", "reference"], [1, 2], "ffa20"))
+    judge.add(game(["a", "reference"], [2, 1], "ffa50", finished_at=RUN["updatedAt"]))
+    store.write(store.ENGINE / "engine.json", dict(installed_at="2026-12-20T00:00:00Z", commit="c"*40))
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, "w") as out:
+        out.writestr("result.json", json.dumps(night()))
     calls = []
 
-    def launch(scope, limits, args, folder):
+    def github(*args):
         calls.append(args)
-        assert args[args.index("--cut")+1] == "world"
-        if len(calls) == 2:
-            raise RuntimeError("interrupted")
-        start, end = (0, 9000) if len(calls) == 1 else (9000, 18000)
-        if start:
-            assert "--civilisations" not in args and args[args.index("--resume-world")+1].is_file()
-            assert store.read(args[args.index("--resume-world")+2])[2] == [10, 3]
-            seats = store.read(folder / "seats.json")
-            assert seats[2]["command"] == ["e"] and "/usr/bin/false" in seats[1]["command"]
-        else:
-            assert "--civilisations" in args
-        store.write(folder / "game.json", leg(start, end))
-        film = folder / "film"
-        film.mkdir()
-        (film / "orders.jsonl").write_text(json.dumps({"header": {"start_tick": start}}) + "\n" + json.dumps({"end": {"tick": end}}) + "\n")
-        (film / f"1-t{end}.save").write_bytes(b"save")
-        store.write(film / f"1-t{end}.json", {"bytes": 4, "game_seconds": end//10, "map_hash": PACKAGE})
-        with gzip.open(folder / "events.tsv.gz", "wt") as out:
-            out.write(f"realms\t{start//600}\t1\norders\t{start}\t1\nrealms\t{end//600}\t1\n")
-        return {"wall_seconds": 70, "memory_mb": 1000}
+        if args[:2] == ("run", "list"):
+            assert args[args.index("--branch")+1] == "dev"
+            assert args[args.index("--workflow")+1] == "benchmark-nightly.yml"
+            return json.dumps([RUN])
+        assert args[0] == "api"
+        if args[1].endswith("/runs/1/artifacts"):
+            return json.dumps({"artifacts": [dict(id=8, name="trial-league"), dict(id=9, name="nightly-league", expired=False)]})
+        assert args[1].endswith("/artifacts/9/zip")
+        return archive.getvalue()
 
-    monkeypatch.setattr(run, "run", launch)
-    with pytest.raises(RuntimeError, match="interrupted"):
-        run.advance(home, spec)
-    (home / "pause").touch()
-    run.advance(home, spec)
-    assert len(calls) == 2 and not (home / "pause").exists()
-    save = home / "minute-000/film/1-t9000.save"
-    save.write_bytes(b"")
-    with pytest.raises(ValueError, match="incomplete world save"):
-        run.advance(home, spec)
-    save.write_bytes(b"save")
-    assert not (home / "ready.json").exists()
-    run.advance(home, spec)
-    assert len(calls) == 3
-    row = store.read(home / "ready.json")
-    assert row["wall_seconds"] == 140 and row["orders"] == [2]*4 and row["game_minutes"] == 30
-    assert (row["kills"][2], row["lost"][2], row["waste"][2]) == (20, 6, [8, 4, 2])
-    whole = games.stored(spec["id"])
-    assert games.fallen(whole) == {0: 8990, 1: 8980}
-    assert [s["tick"] for s in whole["result"]["series"]] == [0, 9000, 18000]
-    assert [run.combat(s)[2] for s in whole["result"]["series"]] == [[0, 0], [10, 3], [20, 6]]
-    with gzip.open(store.EVENTS / (spec["id"] + ".tsv.gz"), "rt") as text:
-        assert text.read().splitlines() == ["realms\t0\t1", "orders\t0\t1", "realms\t15\t1", "orders\t9000\t1", "realms\t30\t1"]
+    monkeypatch.setattr(fetch, "gh", github)
+    fetch.morning()
+    assert worlds.collect(judge) and judge.refresh()
+    fetch.morning()
+    assert len(calls) == 4 and not worlds.collect(judge)
+    row = judge.games[-1]
+    assert row["remote"] and row["legs"] == 2 and row["memory_mb"] == 512
+    assert "round engine cccccccccccc differs" in dashboard.game_row(row)["notable"]
+    assert row["engine"] == RUN["headSha"] and row["kit"] == "a"*40
+    assert row["prediction"]["20"]["right"] == 1 and not row["prediction"]["50"]["games"]
+    assert len(row["fitness"]) == 99 and row["failed"][0]["seat"] == 1
+    assert games.fallen(games.stored(row["id"])) == {1: 900, 98: fetch.TICKS-10}
+    assert pick.setting(row) == "ffa100-360"
+    assert row["stage"] not in games.STAGES and row["stage"] not in pick.GAMES_PER_MAP
+    assert dashboard.by_kind(judge)["a"]["night-100"][0] == 49

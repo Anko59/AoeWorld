@@ -39,7 +39,7 @@ impl SeatProgram {
 }
 
 /// What one seat program did.
-#[derive(Clone, Debug, Default, serde::Serialize)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct SeatReport {
     pub player: u16,
     pub decisions: u64,

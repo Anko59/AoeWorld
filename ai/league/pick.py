@@ -32,10 +32,10 @@ SETTINGS = {
     # Four times the ground for each realm, 46,000 tiles as in the owner's own games: later wars, longer marches. All four are guesses.
     "ffa20-90-wide": (1.0, 0.015, 1500, 0.02),
     "ffa50-90": (0.65, 0.008, 4000, 0.025), "ffa50-150": (0.65, 0.008, 7000, 0.0),
-    # Rare world games have their own schedule. Priors scale fitness with the root of the seat count.
-    "ffa100-150": (0.45, 0.004, 14000, 0.015), "ffa200-150": (0.32, 0.002, 28000, 0.015),
+    # Separate setting for the nightly dev engine. Its 99 ranked seats have less fitness apiece.
+    "ffa100-360": (0.45, 0.004, 14400, 0.025),
 }
-WORLDS = {"ffa100", "ffa200"}
+WORLDS = {"ffa100"}
 BIGGEST = "ffa50-150"  # what all others are judged by: nearest to the games the AIs are meant for
 STAGES = {name.split("-")[0] for name in SETTINGS}
 BEST = 5  # the first question: could it be among the best five; the second: which one is the best

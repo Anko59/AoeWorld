@@ -50,7 +50,6 @@ background service uses:
 | `start` | runs it in the background, also after a crash or the next login |
 | `status`, `table` | every mutator, candidate, game and cost now; all rated AIs, best first, with their best, typical and worst start |
 | `final N` | the N best AIs and the old one play every second ranked game, until it is clear who is the strongest |
-| `world 100 20261228` | play or resume one ranked game on the whole Earth, with 100 or 200 realms and a seed of your choice. Reserve a night for it |
 | `pause`, `resume` | freezes the league games at once, ends all else and starts nothing; goes on. While less than 5 GB of memory is free in a pause, the frozen games are given up one by one, the ones that ran shortest first and one of 50 realms last, until one is left: that one only when less than 3 GB is free |
 | `stop` | ends it for good |
 | `set leave=7500` | somebody needs that many MB: all games and builds are given up as soon as less is free, and nothing starts until `leave=0` |
@@ -73,43 +72,6 @@ plays a civilisation drawn from the game's seed; without it all play the generic
 Every map must have heights. When the league starts it plays a minute on each map it has not measured (`heights.json`) and leaves
 out, also from finals, the ones where under 10 % of the tiles lie off the most common level; `log.txt` names them. It does not start when a kind of game has no map left. Until 25 December
 nothing checked this, and nine games of the second final were played on flat ground.
-
-### One game on the world
-
-The regular scheduler never picks a world. In a reserved window run `python3 -m league world 100 20261228`
-or use 200 for the larger field. Give each new game a fresh seed. Alongside the private civilisation
-catalogue and the public packages under `maps/`, keep a separate `worlds.json`. For example, the
-10,000 by 10,000 tile Earth from public terrain data has this entry.
-
-```json
-[{"name":"Earth, 600 CE","package":"777372452a37866f5904b06d8864e3ee8e06e517414e03a8aefd32c969a4fb85"}]
-```
-
-Each entry names a package at least 20,000 km across. The game starts fresh. Before any program
-plays, the harness samples a grid of up to 128 by 128 tiles across the map and requires open sea
-and at least 10% of sampled heights outside the most common level. The seed picks the package,
-shuffles every start among up to ten active leaders by rating less one standard error and draws
-civilisations from the whole catalogue. Even a poor start counts. Family allies are forbidden.
-The league excludes games with pacts disabled from the ratings, so a new draw needs `pacts=1`.
-
-Each realm has its own sandboxed process, even two playing the same AI. The game and its programs
-share one CPU and a 7,000 MiB systemd limit with swap off. A second world cannot start at the same time.
-The first launch can spend time preparing navigation. Each completed 15 minutes of play leaves a
-save and a film chapter under `worlds/world-100-20261228/minute-000/film/`, then `minute-015/film/`
-and so on. The field directory keeps the exact programs, engine, catalogue and draw. At each boundary
-programs start again from the saved world with the original seats. Their private memory is lost.
-Forfeits and eliminations carry through. The game ends at victory or 150 game minutes.
-
-Create an empty file called `pause` beside `field/` to stop at the next save. This job is separate from
-the service's pause switch. Interrupting it immediately or running short of memory can cost the current
-leg. Repeat the same command in the next window of the same round. It checks each completed chapter
-and discards only unfinished work. The league imports the finished game once. Active seconds divided
-by game minutes give wall minutes per game hour. Peak memory is sampled from the game scope in MiB.
-
-Before play, fit the league model separately to this round's ranked 20- and 50-realm games.
-The Games page reports how many pairs each size put in the right order by mean world fitness.
-It excludes ties and AIs with no evidence at that size. The row also says how many games and
-AIs went into the comparison. One field can test that forecast only for those AIs on that map.
 
 ## The mutators
 
@@ -275,6 +237,33 @@ second; heavy ones are for games with few of them. Each AI is judged against tho
 AI ends a light one, a heavy one must be stronger than all lighter ones, and `ratings.json` names the best of each level (`best_of_level`). Authors choose their own decision frequency.
 A near-copy that is as strong and needs at most two thirds of the time takes the place of its original. Of two alike of different levels the lighter one stays; the heavier one stays too only when it is better. In realms of
 thousands of units a decision costs more than in the league's games: that is not measured yet. Waste counters are recorded for reading only.
+
+## The nightly game
+
+The [nightly benchmark](scale/benchmark-stages.md) also plays for the ranking.
+The league publishes sources, the ranking and each card's count of large games
+to [AoeWorld-ais](https://github.com/Anko59/AoeWorld-ais) with its regular kit.
+The plan pins that commit and the engine. All maintained players from the
+engine enter, including the old AI. Add the first ten other active owner
+entries by rating and up to ten more with the fewest large games. Guests sit
+out. Only Rust source modules enter the generated offline builds. There is
+one process per seat. The field repeats evenly to fill 99 seats and the run
+number shuffles the starts. The scripted player has seat zero and no rating.
+The artifact records each seat's name, ID, source revision and results.
+
+In the installed league directory run `python3 -m league nightly` each morning
+with read access to GitHub Actions. It checks recent `dev` runs since this
+round's engine was installed, reads only the completed score artifact and
+leaves a file for the running service. Only the service appends to the ledger.
+A repeat fetch or a restart after appending cannot count a run twice.
+
+Each AI start counts in the separate six-hour setting `ffa100-360`, even
+when `dev` differs from the round engine. The initial weights are estimates.
+Runner CPU time stays out of laptop costs. Games gives the engine and any
+mismatch, mean fitness of the leader and the forecasts. Fit the model
+separately on ranked games of 20 and of 50 finished before the run began.
+For each size count pairs whose predicted order matches their order by mean
+nightly fitness, leaving out ties and AIs without evidence at that size.
 
 ## CPU reports for league games
 

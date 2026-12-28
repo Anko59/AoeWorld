@@ -2,7 +2,7 @@
 
 The nightly game supplies fresh benchmark stages (#1109, step 5).
 
-The nightly game seats 99 Rust AIs and the scripted person
+The nightly game seats 99 [tournament AIs](../ai-league.md#the-nightly-game) and the scripted person
 ([game score](game-score.md#the-scripted-person)) on the place of the day.
 That place comes from the good places of the pool
 ([locations](benchmark-locations.md)), one a day in the order of the
@@ -32,11 +32,13 @@ that finds no room is counted as skipped.
 
 ## The chain of jobs
 
-A GitHub job lasts six hours at most. `make benchmark-stages` plays until the
+A GitHub job lasts six hours at most. `make benchmark-tournament` plays until the
 last stage, or until its budget runs out (`job_minutes`, 320: the build, the map and the caches take the rest of six hours). In that case it
-writes `checkpoint.json`, a stage list of where it stopped, and the next job
-resumes from it with `BENCHMARK_STAGES_ARGS='--from <checkpoint.json>'`. There
-are four jobs at most (`jobs`). The lists go to `.cache/benchmark/stages`.
+writes `checkpoint.json`, the drawn field, scores so far and a save of this
+job's game in the private chain cache. The next leg restores the full save,
+keeping the original seat numbers and defeated players. Programs start again
+with no private memory. A forfeit stays out. There are four jobs at most.
+The lists go to `.cache/benchmark/stages`.
 Each one records the place, the map's hash, the commit and the game's tick.
 They lie on a map that carries a CC BY-SA 4.0 layer, so they stay as private
 as the maps ([licences](../geodata/licences.md)).
@@ -52,7 +54,8 @@ Measured on the owner's Mac (OrbStack, release build) on Anatolia:
 That is about 40 ticks a second at this size, so the 216,000 ticks need hours,
 not days.
 
-A resumed job says how many buildings and units of the checkpoint found no
+A standalone `make benchmark-stages` exercise with `--from <checkpoint.json>`
+says how many buildings and units of the checkpoint found no
 room. A unit sheltered in a building is one of them. A checkpoint of another
 list version, or one played on another map than the pool's, is refused: the
 game is played again from the start.
@@ -63,21 +66,21 @@ game is played again from the start.
 as planned for 15:47 UTC (GitHub starts it hours later), and by hand.
 
 - **The plan job** (`make benchmark-nightly-plan`) names the place of the day,
-  its map, the commit of `dev` every leg then plays, and the key of the game
-  code and of `gates/benchmark/stages.json`. That is the same key the
-  results cache of pull requests uses ([game score](game-score.md)). The game
-  is played only when the Actions cache holds no
-  `benchmark-stages-<place>-<key>`. A night with no game-code merge since the
-  last game of that place costs one small job.
+  its map and the exact commits of `dev` and the public AI repository.
+  The game runs every night. The key of each completed game includes the
+  run and attempt, even if the place, game code and stages are unchanged.
+  Pull requests restore the newest completed `benchmark-stages-` entry.
 - **Up to four legs**
   ([`benchmark-leg.yml`](../../.github/workflows/benchmark-leg.yml), six hours
   each) chain the game. Each leg does the following:
   - fetches the map from the private draft release `benchmark-pool`
     (`make benchmark-nightly-fetch`), and refuses it if the release is not a
     draft;
-  - takes the previous leg's lists from the cache;
-  - plays on with `--resume`;
-  - leaves its lists for the next leg.
+  - checks out public AI sources without retaining credentials, restores
+    the preceding leg by its exact key and plays with `--resume` in a
+    networkless container. The fetch token belongs to the map step alone.
+  - leaves its lists in the cache. Only the completed league score sheet
+    leaves the job as the `nightly-league` artifact.
 - **The summary job** writes the morning summary to the run's page: the place,
   the map, the commit, and each stage's tick, players, buildings and units
   (`make benchmark-nightly-summary`). When the game reached its last stage, it
@@ -85,14 +88,22 @@ as planned for 15:47 UTC (GitHub starts it hours later), and by hand.
 
 - **The film job** draws the [film of the night](nightly-film.md) from the notes the legs left.
 
-The lists stay in the Actions cache, never in an artifact.
+The lists stay in the Actions cache, never in an artifact. For a branch check,
+dispatch with `league_trial=true`. The legs hand off at tick 900 and end at
+1,800. The trial film and scores have separate names and publish no PR lists.
+
+Start with 100 on the rotating map. The summary gives peak container memory
+across legs (including AI builds) and wall minutes of play per game hour.
+The four-core, 16 GB runner allows the container 12 GiB without swap and four
+320-minute play budgets for six game hours. A short trial cannot establish
+the late peak. Moving to 200 requires a whole-world package in the pool and
+evidence that the larger field fits both limits.
 
 A leg's log gives the wall time of each phase over the last `measure` ticks before a stage, and
 how many units overlap there, standing and marching. A list keeps no orders, so all of them stand
 once it is laid: set these lines beside those of `make game-score` on the same list to tell what a
-phase costs in the game that never stopped. A leg that resumes lays its checkpoint in the same way:
-less than `settle` and `measure` ticks before a stage, it prints `not measured: restarted N ticks
-before` instead of the times, and the overlaps beside that line are those of a game just laid.
+phase costs in the game that never stopped. A leg that restarted too recently to settle and measure
+prints `not measured: restarted N ticks before` instead of the times.
 
 ## Playing from a stage
 
@@ -144,7 +155,7 @@ the unmeasured 25%.
 
 ## The frozen late games
 
-The nightly game changes its place every day and starts from what the code of
+The nightly game changes its field and place every day and starts from what the code of
 that day made of it, so its cost says little from one night to the next: on
 26 December 2026 the owner's game of 300,000 units cost four times what it did
 four days before, and the counts of the pull requests between them had shown
@@ -160,7 +171,7 @@ unit count. The lists and their maps lie in the private draft release
 `benchmark-pool`.
 
 The `reference` job of the nightly workflow plays them on `dev`, one after the
-other, also on nights when the rotating game has a cache hit. Row 1 uses the
+other, independently of the rotating game. Row 1 uses the
 scripted person's normal view. Row 2 tells the simulation the person watches
 the whole map while keeping the same camera, orders and delivery. A manual run
 can request rows 3 and 4 with `reference_probes`. For scheduled runs, set the

@@ -8,6 +8,8 @@ name: AoeWorld benchmark game leg
 on:
   workflow_call:
     inputs:
+      kit: { type: string, required: true }
+      trial: { type: boolean, required: true }
       leg: { type: number, required: true }
       place: { type: string, required: true }
       package_hash: { type: string, required: true }
@@ -44,11 +46,29 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .cache/benchmark/stages
-          key: benchmark-chain-${{ github.run_id }}-${{ steps.previous.outputs.leg }}
-      - run: make benchmark-stages BENCHMARK_STAGES_ARGS="--place ${{ inputs.place }} --package-directory .cache/benchmark/map --resume ${{ vars.NIGHT_ART == 'on' && '--moments 36000' || '' }}"
+          key: benchmark-chain-${{ github.run_id }}-${{ github.run_attempt }}-${{ steps.previous.outputs.leg }}
+          fail-on-cache-miss: true
+      # Public sources only. Neither checkout retains credentials. Only the earlier fetch step has a token.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: Anko59/AoeWorld-ais
+          ref: "${{ inputs.kit }}"
+          path: .cache/night-ais
+          persist-credentials: false
+          sparse-checkout: ais
+      - run: make benchmark-tournament BENCHMARK_STAGES_ARGS="--league ${{ inputs.kit }} --run-id ${{ github.run_id }} ${{ inputs.trial && '--league-trial' || '' }} --place ${{ inputs.place }} --package-directory .cache/benchmark/map --resume ${{ vars.NIGHT_ART == 'on' && '--moments 36000' || '' }}"
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .cache/benchmark/stages
-          key: benchmark-chain-${{ github.run_id }}-${{ inputs.leg }}
+          key: benchmark-chain-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.leg }}
       - id: done
         run: echo "done=$([ -f .cache/benchmark/stages/checkpoint.json ] && echo false || echo true)" >> "$GITHUB_OUTPUT"
+      # Only completed score sheets leave the game job. No positions, saves, lists or map.
+      - if: steps.done.outputs.done == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ${{ inputs.trial && 'trial-league' || 'nightly-league' }}
+          path: .cache/benchmark/stages/league/result.json
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30

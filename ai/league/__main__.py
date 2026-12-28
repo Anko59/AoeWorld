@@ -1,11 +1,11 @@
-"""python3 -m league install | probe | start | status | table | compare | world <100|200> <seed> | pause | resume | stop | set workers=N beside=N mutators=N round=N large=0|1 plays=N kept=N
+"""python3 -m league install | probe | start | status | table | compare | nightly | pause | resume | stop | set workers=N beside=N mutators=N round=N large=0|1 plays=N kept=N
 
 start    run it in the background from now on, also after a restart of the machine or a crash
 install <aoe-harness>  copy this harness, its source and the league into the league's directory
 probe    record the fixed games that show whether two AIs give the same orders (`start` does it when needed)
 allow "<model>" <usd>  let a model that costs money spend this much in all, from the next job on; 0 ends it at once
 compare  each AI against the old AI from the very same starts, with uncertainty
-world <100|200> <seed>  run or resume one ranked world game in a reserved window
+nightly  fetch completed GitHub benchmark games for the league to score once
 final N  the N best AIs and the old one play every second ranked game, until it is clear who is the strongest
 pause    freeze the league's games, end all others and start nothing until `resume`; frozen ones are given up only when memory is short"""
 
@@ -131,10 +131,10 @@ def main():
         status()
     elif words[0] == "table":
         table()
-    elif words[0] == "world" and len(words) == 3:
-        from .worlds.run import play
+    elif words[0] == "nightly":
+        from .worlds.fetch import morning
 
-        play(int(words[1]), int(words[2]))
+        morning()
     elif words[0] == "final":
         from .league import League
 

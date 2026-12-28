@@ -81,7 +81,22 @@ impl Outcome {
 }
 
 /// `aoe-harness ai-seat`: today's AI, or a config of it, as a seat program.
-pub fn play_seat(config: Option<&Path>) -> Result<(), BoxError> {
+pub fn play_seat(config: Option<&Path>, entry: Option<&str>) -> Result<(), BoxError> {
+    if let Some(id) = entry {
+        use aoe_ai::levels::{LEVELS, Play};
+        let entry = LEVELS
+            .iter()
+            .find(|e| e.id == id)
+            .ok_or("unknown maintained AI")?;
+        match entry.play {
+            Play::Brain(make) => aoe_sdk::program::play(&mut BrainPlayer(Brain::new(make())))?,
+            Play::Player { make, .. } => {
+                aoe_sdk::program::play(&mut aoe_ai::program::Diplomat::new(make()))?
+            }
+            Play::Pool { .. } => return Err("expected a maintained AI".into()),
+        }
+        return Ok(());
+    }
     let config = match config {
         Some(path) => serde_json::from_slice(&fs::read(path)?)?,
         None => Config::default(),

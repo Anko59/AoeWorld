@@ -22,15 +22,13 @@ STAGES = {
     "ffa8": {"memory": 900, "seats": 8, "minutes": 150, "wall": 3600},
     "ffa20": {"memory": 1500, "seats": 20, "minutes": 90, "wall": 7200},
     "ffa50": {"memory": 3000, "seats": 50, "minutes": 150, "wall": 18000},
-    "ffa100": {"memory": 7000, "seats": 100, "minutes": 150, "wall": 72000},
-    "ffa200": {"memory": 7000, "seats": 200, "minutes": 150, "wall": 144000},
 }
 HEIGHTS = 0.1  # of a map's tiles must lie higher or lower than the most common level; without heights hills decide nothing
 LIVED = 0.5  # of what a realm held on average over a game counts, where it holds less at the end
 LEAST_REALMS, ENDS = 8, 12  # that must be left at the end of a game for others to go on from it; how many ends are kept of a size
 LARGE = 50  # realms: such a game takes over an hour
 STOPS_MB, GOES_ON_MB = 4000, 5000  # of free memory: with less it stands still, and from so much on it starts or goes on
-PRACTICE = [stage for stage in STAGES if STAGES[stage]["seats"] < LARGE]  # what an author may play: one of fifty takes too long
+PRACTICE = [stage for stage in STAGES if stage != "ffa50"]  # what an author may play: one of fifty takes too long
 FINAL_MINUTES = 150  # a final runs longer: it proves who is stronger, the ranking only sorts
 PATIENCE = 6 if store.ALONE else 1  # times the wall limit: a container on an old Mac took over ten times as long as the league's machine
 SEAT_MEMORY = 1 << 30
@@ -77,21 +75,21 @@ def seat(card):
     return {"command": command, "decision_hz": card.get("decision_hz", 2.0)}
 
 
-def capped(scope, memory, slice_name="league.slice"):
+def capped(scope, memory):
     """Runs a command as a systemd scope with a hard memory limit and at most one processor,
     behind everything else on the machine."""
     if store.ALONE:
         return []
     limits = [f"MemoryMax={memory}M", "MemorySwapMax=0", "CPUQuota=100%", "CPUWeight=20"]
-    command = ["systemd-run", "--user", "--scope", "--quiet", "--collect", f"--slice={slice_name}", f"--unit={scope}"]
+    command = ["systemd-run", "--user", "--scope", "--quiet", "--collect", "--slice=league.slice", f"--unit={scope}"]
     return command + [word for limit in limits for word in ("-p", limit)] + ["nice", "-n", "15"]
 
 
-def used(scope, slice_name="league.slice"):
+def used(scope):
     """The most memory the scope has used, in MB; 0 when it is gone."""
     user = f"user-{os.getuid()}.slice/user@{os.getuid()}.service"
     try:
-        return int(Path(f"/sys/fs/cgroup/user.slice/{user}/{slice_name}/{scope}/memory.peak").read_text()) >> 20
+        return int(Path(f"/sys/fs/cgroup/user.slice/{user}/league.slice/{scope}/memory.peak").read_text()) >> 20
     except (FileNotFoundError, OSError, ValueError):
         return 0
 

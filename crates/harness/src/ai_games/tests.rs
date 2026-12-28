@@ -1,5 +1,4 @@
 mod corpus;
-mod world;
 
 use super::{Options, run};
 
@@ -37,7 +36,6 @@ pub(super) fn options(games: u32, seats: usize) -> Options {
         unwatched: false,
         save_end: None,
         from_end: None,
-        resume_world: Vec::new(),
         packages: std::env::temp_dir().join("ai-games-unused"),
         save: None,
         stage_list: None,
@@ -244,12 +242,6 @@ fn cut_options_validate_source_and_bounds() {
     let path = dir.path().join(format!("{hash}.json"));
     let mut batch = options(1, 20);
     batch.source_package = Some(path.clone());
-    batch.cut = Some("world".parse().unwrap());
-    let world = super::cut::Cut::resolve(&batch).unwrap().unwrap();
-    assert_eq!(
-        world.rectangle,
-        aoe_core::TileRect::from_xywh(0, 0, 128, 128)
-    );
     batch.cut = Some("0,0,64,64".parse().unwrap());
     assert!(super::cut::Cut::resolve(&batch).is_ok());
     for cut in ["-1,2,64,64", "0,0,0,1", "1,0,128,100", "river20", "ffa50"] {

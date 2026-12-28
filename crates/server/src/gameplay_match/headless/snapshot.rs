@@ -13,13 +13,12 @@ use std::sync::{Arc, atomic::AtomicBool};
 
 impl HeadlessMatch {
     /// Resume a whole-map league game. Keep every slot, even a realm that
-    /// fell. A new recording starts from the restored state before bots join.
-    pub async fn resume_recorded(
+    /// fell. Only the scripted person in slot zero stays outside the ranking.
+    pub async fn resume_night(
         plan: &HeadlessPlan,
         configs: &[aoe_ai::Config],
         save: &Path,
         combat: Vec<[u64; 2]>,
-        to: &crate::replay::RecordTo,
     ) -> Result<Self, HeadlessError> {
         let directory = &plan.package_directory;
         let (state, package) = open(directory, &plan.map_hash).await?;
@@ -28,20 +27,19 @@ impl HeadlessMatch {
                 .map_err(HeadlessError)?;
         let seats = service.slot_infos().await;
         if service.map_hash() != Some(package.content_hash)
-            || plan.human
-            || seats.iter().any(|slot| slot.human)
+            || !plan.human
+            || seats
+                .iter()
+                .enumerate()
+                .any(|(i, slot)| slot.human != (i == 0) || usize::from(slot.player.0) != i)
             || seats.len() != plan.seats
-            || configs.len() != plan.seats
-            || combat.len() != plan.seats
+            || configs.len() + 1 != plan.seats
+            || combat.len() != configs.len()
         {
             return Err(HeadlessError(
                 "wrong map or seats for league save".to_owned(),
             ));
         }
-        let service = service
-            .recorded(to, directory, None)
-            .await
-            .map_err(|error| HeadlessError(error.to_string()))?;
         let mut game = Self::with_gameplay(&state, service, plan, Some(configs), false).await;
         game.saved_combat = combat;
         Ok(game)
