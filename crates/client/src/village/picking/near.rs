@@ -43,18 +43,20 @@ impl Search {
             && self.point.y <= b + y
     }
 
-    // Space samples at most one backing pixel apart, including the fractional
-    // endpoints at exactly three CSS pixels even on scaled displays.
+    // Keep integer backing offsets inside the disk. At the ends of each
+    // scanline also sample its fractional intersection with the CSS radius.
     fn offer(&mut self, target: Target, mut hit: impl FnMut(ScreenPoint) -> bool) {
         let [sx, sy] = self.scale;
-        let [w, h] = self.scale.map(|s| (s * RADIUS).ceil().max(1.0) as i32);
+        let h = (sy * RADIUS).ceil() as i32;
         for y in -h..=h {
+            let dy = f64::from(y).clamp(-sy * RADIUS, sy * RADIUS);
+            let vertical = (dy / sy).powi(2);
+            let limit = (RADIUS * RADIUS - vertical).max(0.0).sqrt() * sx;
+            let w = limit.ceil() as i32;
             for x in -w..=w {
-                let dx = RADIUS * f64::from(x) / f64::from(w);
-                let dy = RADIUS * f64::from(y) / f64::from(h);
-                let d = dx * dx + dy * dy;
+                let dx = f64::from(x).clamp(-limit, limit);
+                let d = (dx / sx).powi(2) + vertical;
                 if d == 0.0
-                    || d > RADIUS * RADIUS
                     || self
                         .best
                         .is_some_and(|(best, old)| (best, old.priority()) <= (d, target.priority()))
@@ -62,8 +64,8 @@ impl Search {
                     continue;
                 }
                 let p = ScreenPoint {
-                    x: self.point.x + dx * sx,
-                    y: self.point.y + dy * sy,
+                    x: self.point.x + dx,
+                    y: self.point.y + dy,
                 };
                 if hit(p) {
                     self.best = Some((d, target));
