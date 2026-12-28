@@ -400,3 +400,40 @@ fn the_high_chaplain_may_assign_an_abbot_to_collect_relics() {
         ))
     ));
 }
+
+#[test]
+fn a_second_sale_rechecks_stock_after_the_first_market_executes() {
+    let (mut w, _) = GameWorld::trade_demo(Seed(13)).unwrap();
+    let p = PlayerId(0);
+    let game = GameplayService::new(Seed(1));
+    let market = w.tribute_market(p).unwrap();
+    let mut realm = Realm::default();
+    let mut seat = Seat {
+        share: 100,
+        ..Seat::default()
+    };
+    let mut next = 0;
+    let threshold = view::stock(&w, p)[1] - 100;
+    let sale = Call {
+        tool: "market".into(),
+        actor: format!("Market {}", market.0),
+        item: "Wood".into(),
+        threshold,
+        ..Call::default()
+    };
+    let mut pending = Vec::new();
+    for _ in 0..2 {
+        seat.apply("MasterOfCoin", sale.clone(), &mut realm, &mut next);
+        seat.dispatch(&game, &w, p, "MasterOfCoin", &realm.held, &mut pending);
+    }
+    assert_eq!(pending.len(), 1);
+    let order = pending.pop().unwrap();
+    assert_eq!(
+        super::super::commands::apply(&mut w, p, order.command.action),
+        CommandResult::Accepted
+    );
+    seat.dispatch(&game, &w, p, "MasterOfCoin", &realm.held, &mut pending);
+    assert!(pending.is_empty());
+    assert_eq!(view::stock(&w, p)[1], threshold);
+    assert_eq!(seat.orders[1].status, "refused: threshold not reached");
+}

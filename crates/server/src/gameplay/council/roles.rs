@@ -36,10 +36,22 @@ pub(super) fn resolve(
         .find(|r| r.name == c.actor)
         .ok_or("unknown officer or building")?
         .id;
+    let report = w.hierarchy_alerts(p).and_then(|alerts| {
+        alerts
+            .iter()
+            .find(|a| format!("Report {}", a.id) == c.place)
+            .map(|a| view::Place {
+                name: c.place.clone(),
+                id: EntityId(u32::MAX),
+                at: a.place.tile,
+                report: a.text.clone(),
+            })
+    });
     let place = || {
         places
             .iter()
             .find(|r| r.name == c.place)
+            .or(report.as_ref())
             .ok_or("unknown destination")
     };
     let own = |kind| {

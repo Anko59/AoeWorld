@@ -286,6 +286,19 @@ impl Seat {
                         continue;
                     }
                 };
+                // Two trades of the same commodity cannot share a quote. Leave
+                // the later one queued until the first verdict updates stock and price.
+                if let A::MarketTrade { resource, .. } = &plan.action
+                    && pending.iter().any(|entry| {
+                        entry.player == p
+                            && matches!(
+                                &entry.command.action,
+                                A::MarketTrade {resource:prior,..} if prior==resource
+                            )
+                    })
+                {
+                    continue;
+                }
                 o.actor = plan.actor;
                 o.cost = plan.cost;
                 let prepared = if let Some(r) = Request::new(w, &plan.action) {
