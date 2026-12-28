@@ -26,9 +26,9 @@
 
 ---
 
-https://github.com/user-attachments/assets/8663f0b0-5f9e-4fa7-9d4b-392525323316
+https://github.com/user-attachments/assets/139a6580-d765-4a42-b7bd-fa264b727b8a
 
-<div align="center"><sub>🎬 Real gameplay: armies, bridges, fleets and cities on maps generated from real terrain.</sub></div>
+<div align="center"><sub>🎬 Three tournament games between AIs: from the map of a whole coast down to one town, over a bridge, into battle, and a capital that falls.</sub></div>
 
 ---
 
@@ -36,23 +36,46 @@ https://github.com/user-attachments/assets/8663f0b0-5f9e-4fa7-9d4b-392525323316
 
 <table>
   <tr>
-    <td align="center"><img src="https://github.com/user-attachments/assets/f4568cdd-a45c-4b08-a0e1-b3fdaf96b89e" width="420"><br><sub><b>🌍 Real-world landscape</b><br>A scout explores terrain built from real elevation, rivers and vegetation</sub></td>
-    <td align="center"><img src="https://github.com/user-attachments/assets/7279680e-6719-4c01-a8b1-b7987ddecc9b" width="420"><br><sub><b>🌉 Bridge and fishing fleet</b><br>Roads, bridges and boats working a real river</sub></td>
+    <td colspan="2" align="center"><img src="https://github.com/user-attachments/assets/3298ad9e-f179-4b2b-ab9d-405165414d9b" width="860"><br><sub><b>🔭 One zoom, from a whole coast to one town</b><br>The far view shows realms, armies and towns; come closer and it is the game itself</sub></td>
   </tr>
   <tr>
-    <td align="center"><img src="https://github.com/user-attachments/assets/2095dd62-3fe9-4b0d-ae55-344f7e71b4d2" width="420"><br><sub><b>🏘️ Castle Age town</b><br>Farms, mills, walls and towers around the Town Center</sub></td>
-    <td align="center"><img src="https://github.com/user-attachments/assets/7db97684-a030-4d72-ad4f-45a699597c47" width="420"><br><sub><b>🏙️ Imperial city</b><br>A grown city guarded by a castle</sub></td>
+    <td align="center"><img src="https://github.com/user-attachments/assets/68b345c6-e72a-4292-b85e-4b1716f76e77" width="420"><br><sub><b>🌉 An army crosses a bridge</b><br>Long-range pathfinding on real rivers</sub></td>
+    <td align="center"><img src="https://github.com/user-attachments/assets/7369db24-7f9c-423a-9247-42137f714b58" width="420"><br><sub><b>🏙️ An Imperial port</b><br>Castle, market, docks, roads and farms, all built by an AI</sub></td>
   </tr>
   <tr>
-    <td align="center"><img src="https://github.com/user-attachments/assets/de04821e-8bf0-485c-b3bc-16516115310c" width="420"><br><sub><b>⚔️ Armies clash</b><br>Formations meet in the open field</sub></td>
-    <td align="center"><img src="https://github.com/user-attachments/assets/bd075beb-4041-43eb-812a-079f45b441ea" width="420"><br><sub><b>🛡️ Army crosses a bridge</b><br>Long-range pathfinding on real terrain</sub></td>
+    <td colspan="2" align="center"><img src="https://github.com/user-attachments/assets/e42f179c-8858-490e-b2c3-8ae64468e144" width="860"><br><sub><b>⚔️ Hundreds of soldiers under a castle</b></sub></td>
   </tr>
   <tr>
-    <td align="center"><img src="https://github.com/user-attachments/assets/d5b6a0fb-40fe-4c20-814a-1364264b2831" width="420"><br><sub><b>🗺️ Strategic far view</b><br>Icons, layers and charts when you zoom all the way out</sub></td>
-    <td align="center"><img src="https://github.com/user-attachments/assets/c7bc44eb-9483-4fb3-83b5-292a6c7b5658" width="420"><br><sub><b>💥 Late-game battle</b><br>Thousands of units in one fight</sub></td>
+    <td align="center"><img src="https://github.com/user-attachments/assets/ee66d0ed-12fd-4d7c-bfdd-498e9d10d976" width="420"><br><sub><b>👑 A capital falls</b><br>Take the seat of the King and his whole kingdom is yours</sub></td>
+    <td align="center"><img src="https://github.com/user-attachments/assets/c3cf4a19-5ad2-4e9d-b725-a5fbfe840ff3" width="420"><br><sub><b>🕊️ Peace has a price</b><br>Pick the towns you give and the towns you want on the map</sub></td>
   </tr>
   <tr>
-    <td colspan="2" align="center"><img src="https://github.com/user-attachments/assets/dc331d3d-0d59-42d2-adce-2c80067416b8" width="860"><br><sub><b>🔁 Armies clash, in motion</b></sub></td>
+    <td colspan="2" align="center"><img src="https://github.com/user-attachments/assets/76e2fae3-2b77-4696-8e1d-85f7a4518467" width="860"><br><sub><b>🏛️ 62 civilisations, each with its own towns</b><br>Britons, Koreans, Bohemians, Vikings, Japanese and Dravidians</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="https://github.com/user-attachments/assets/5d847a92-ae27-4f5f-b7c8-e6db236af12f" width="420"><br><sub><b>🗺️ Provinces and their borders</b><br>Who holds what, where the armies stand, where the roads lead</sub></td>
+    <td align="center"><img src="https://github.com/user-attachments/assets/b73b561d-6fed-47a7-89d4-ed9e35fbb4b9" width="420"><br><sub><b>📜 The small council</b><br>Six language models advise you and carry out your orders (reports staged from the numbers of a real game)</sub></td>
+  </tr>
+</table>
+
+### 👁️ The Overseer
+
+The host of a game sees everything: every realm, war, army and economy, and the whole history on a slider.
+
+<table>
+  <tr>
+    <td align="center"><img src="https://github.com/user-attachments/assets/f079dd9e-24e8-41c7-b18a-d2450645995d" width="420"><br><sub><b>The world through time</b><br>Land, people and wars of twenty realms</sub></td>
+    <td align="center"><img src="https://github.com/user-attachments/assets/1542070e-252b-49d3-81e1-b2587428b1de" width="420"><br><sub><b>The war room</b><br>Who kills whom, and what is left of the armies</sub></td>
+  </tr>
+</table>
+
+### 🏆 The AI tournament
+
+Coding agents write the AIs, the AIs fight on real maps, and the best are improved again. Every game counts, and the best stories become films.
+
+<table>
+  <tr>
+    <td colspan="2" align="center"><img src="https://github.com/user-attachments/assets/42f0b1b6-4f27-458b-b6a5-fccc80b06e7f" width="860"><br><sub><b>The rise of Fernford</b><br>From a film of the tournament. <a href="https://anko59.github.io/AoeWorld/ai.html">Ranking, families and more films</a></sub></td>
   </tr>
 </table>
 
@@ -74,6 +97,7 @@ https://github.com/user-attachments/assets/8663f0b0-5f9e-4fa7-9d4b-392525323316
 | 🤖 | **AI opponents** | 199 at once in the largest games so far, written in Rust. They see only what their fog of war allows and send the same orders a person can. A Python SDK is there too. |
 | 🏆 | **AI tournament** | AIs written by coding agents and by guests play each other on real maps, day and night. [Watch the results](https://anko59.github.io/AoeWorld/ai.html) or [enter your own](ai/league/guest/README.md). |
 | 🔭 | **Strategic far view** | Zoom out to realms, provinces, armies, managers, economy, threats, resources, roads and bridges. |
+| 👁️ | **The Overseer** | The host's own screen: the whole world without fog, wars, economies and the history of every realm. |
 | 💾 | **Pause, save, resume** | Pause with `P`, save a match and resume it later. Fog of war is on. |
 
 ---
