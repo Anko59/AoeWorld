@@ -27,8 +27,7 @@ secret exported for `make` does not reach it unless that target forwards it.
 
 Rules:
 
-- Tester, implementer and reviewer subagents never handle credentials:
-  `secret-tool` is not on their command allow-list, so the hooks refuse it. A
+- Subagents never handle credentials: the hooks refuse them `secret-tool`. A
   step that needs a secret is run by the main session.
 - Set a secret only in the environment of the command that needs it. Never
   print it, write it to a file, commit it, put it in a URL or paste it into a

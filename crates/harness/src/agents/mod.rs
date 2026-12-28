@@ -272,7 +272,7 @@ fn pre_tool(
             cwd_uncertain,
             forbid_cd,
         } => {
-            let agent = context.role.is_agent();
+            let agent = context.role.duty_bound();
             if agent && forbid_cd && bash::changes_directory(&command) {
                 return Err(
                     "this runtime's shell may keep a `cd` across calls; pass `workdir` instead of changing directory"

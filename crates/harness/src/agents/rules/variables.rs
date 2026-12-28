@@ -69,7 +69,7 @@ const STATEFUL: &[&str] = &[
 /// Refuse agent commands that change shell state. `base` is the plain
 /// command name; `args` are the words after it.
 pub(crate) fn shell_state(context: &Context, base: &str, args: &[Word]) -> Verdict {
-    if !context.role.is_agent() {
+    if !context.role.duty_bound() {
         return Ok(());
     }
     if STATEFUL.contains(&base) {

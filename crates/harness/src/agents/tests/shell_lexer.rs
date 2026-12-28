@@ -6,7 +6,7 @@ use std::process::Command;
 fn continuation_case(command: &str) {
     let fixture = Fixture::new();
     for role in ROLES {
-        if role == Role::Main {
+        if !role.duty_bound() {
             allowed(&fixture, role, command);
         } else {
             let reason = judge(&fixture, role, command).expect_err("continuation denied");
@@ -49,7 +49,7 @@ fn expansion_substitution_boundaries_honour_quoted_parentheses() {
         ("echo ${x:-'$(cargo build)'}", true),
     ] {
         for role in ROLES {
-            if role == Role::Main && main_allowed {
+            if !role.duty_bound() && main_allowed {
                 allowed(&fixture, role, command);
             } else {
                 denied(&fixture, role, command);
@@ -138,7 +138,7 @@ fn continuation_and_comment_words_match_real_bash() {
             "{command}"
         );
         for role in ROLES {
-            if continuation && role != Role::Main {
+            if continuation && role.duty_bound() {
                 let reason = judge(&fixture, role, command).expect_err("continuation denied");
                 assert!(
                     reason.contains("agents do not continue lines"),

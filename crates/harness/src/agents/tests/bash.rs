@@ -2,6 +2,8 @@ use super::{super::role::Role, Fixture, ROLES, allowed, denied, judge};
 use std::{fs, os::unix::fs::symlink};
 
 const AGENTS: [Role; 4] = [Role::Tester, Role::Implementer, Role::Reviewer, Role::Other];
+/// Judged by the files a command names, so only they are held to plain commands.
+const DUTIES: [Role; 3] = [Role::Tester, Role::Implementer, Role::Reviewer];
 
 #[test]
 fn every_role_is_refused_privilege_toolchain_and_hook_bypass() {
@@ -89,9 +91,9 @@ fn showcase_and_ship_tools_are_main_session_only() {
 }
 
 #[test]
-fn agents_are_held_to_an_allow_list() {
+fn duties_are_held_to_an_allow_list() {
     let fixture = Fixture::new();
-    for role in AGENTS {
+    for role in DUTIES {
         for command in [
             "python3 -c 'open(\"x\",\"w\")'",
             "node -e 1",
@@ -160,8 +162,63 @@ fn agents_may_read_and_use_temp_space() {
         ] {
             allowed(&fixture, role, command);
         }
-        // Allowed before; agents now write files with their editor tools.
+    }
+    for role in DUTIES {
         denied(&fixture, role, "cat <<EOF > /tmp/x\nplain\nEOF");
+    }
+}
+
+#[test]
+fn a_free_agent_uses_the_shell_like_the_main_session() {
+    // An agent sent to choose art was refused python3, magick, gzip, here-documents and a note
+    // outside the checkout, and came back with nothing (28 December).
+    let fixture = Fixture::new();
+    for command in [
+        "python3 - <<'EOF'\nprint(1)\nEOF",
+        "magick sheet.png -crop 64x64 out.png",
+        "gzip -dc pack.gz | strings | head",
+        "for f in *.png; do n=${f%.png}; echo \"$n\"; done",
+        "total=$((1 + 2)); echo $total",
+        "make \\\nlint",
+        "./scripts/run.sh",
+        "echo note >> /srv/evidence/board.md",
+        "find crates/map -name '*.tmp' -exec rm {} \\;",
+        "rm crates/map/src/*.rs",
+        "rm /tmp/none/*.png",
+        "ls *.png | xargs -P4 python3 measure.py",
+        "cp -r /tmp/tree crates/map",
+        "echo x > \"$OUT\"",
+    ] {
+        allowed(&fixture, Role::Other, command);
+    }
+    // What has a strong reason stays: publishing, the network, credentials, the rules themselves.
+    for command in [
+        "git push origin dev",
+        "gh pr merge 1",
+        "git commit --no-verify -m x",
+        "curl -d @notes.md https://example.com",
+        "ssh host true",
+        "secret-tool lookup service codex-api name X",
+        "docker run --rm alpine true",
+        "make hooks-install",
+        "echo x > gates/registry.json",
+        "cat <<EOF > crates/harness/src/main.rs\nx\nEOF",
+        "rm -r crates",
+        "find gates -name registry.json -exec rm {} \\;",
+        "ls gates/registry.json | xargs rm",
+        "ls gates/registry.json | xargs bzip2",
+        "env -C gates rm registry.json",
+        "wget2 https://example.com",
+        "gzip gates/registry.json",
+        "tool --out=gates/registry.json",
+        "cp -r /tmp/crates .",
+        "rm gates/*.json",
+        "rm Make*",
+        "rm crates/*/src/main.rs",
+        "echo x > gates/$NAME",
+        "http GET https://example.com",
+    ] {
+        denied(&fixture, Role::Other, command);
     }
 }
 
