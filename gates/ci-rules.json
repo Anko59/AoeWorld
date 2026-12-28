@@ -135,7 +135,8 @@
     },
     {
       "globs": [
-        "crates/harness/src/game_score/**", "crates/harness/src/game_map/mod.rs"
+        "crates/harness/src/game_score/**", "crates/harness/src/game_map/mod.rs",
+        "crates/harness/src/save_upgrade/**"
       ],
       "jobs": ["game-score"]
     },
