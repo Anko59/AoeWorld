@@ -66,7 +66,25 @@ pub(crate) async fn audience(
                 }
             }
         }
-        seats.insert(name,json!({"busy":s.busy,"absent":s.absent,"history":s.history,"orders":s.ledger(),"share":s.requested_share.unwrap_or(s.share),"spent":s.spent}));
+        // Tile positions belong to the controller alone, never to the model ledger.
+        let mut orders = s.ledger();
+        for (row, order) in orders.iter_mut().zip(&s.orders) {
+            if let Some(at) = order.target {
+                row["target"] = json!([at.x, at.y]);
+            }
+        }
+        seats.insert(
+            name,
+            json!({
+                "occupant": s.occupant.map(|id| id.0),
+                "speaking": w.tick().0 < s.speaking_until,
+                "busy": s.busy, "absent": s.absent, "history": s.history,
+                "orders": orders, "managers": s.managers,
+                "share": s.requested_share.unwrap_or(s.share), "spent": s.spent
+            }),
+        );
     }
-    Ok(Json(json!({"available":true,"seats":seats})))
+    Ok(Json(
+        json!({"available":true,"stock":view::stock(&w,player),"seats":seats}),
+    ))
 }

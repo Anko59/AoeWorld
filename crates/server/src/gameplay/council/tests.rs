@@ -73,6 +73,14 @@ fn marshal_requests_gold_then_queues_one_replayable_player_command() {
     let mut pending = Vec::new();
     seat.dispatch(&game, &w, p, "Marshal", &realm.held, &mut pending);
     assert!(pending.is_empty());
+    assert_eq!(
+        seat.orders[0].target,
+        view::roster(&w, p)
+            .iter()
+            .find(|r| r.name == name)
+            .map(|r| r.at)
+    );
+    assert!(seat.ledger()[0].get("target").is_none());
     assert_eq!(seat.orders[0].status, "asks");
     seat.orders[0].approved = true;
     seat.orders[0].status = "queued".into();
@@ -254,6 +262,9 @@ fn a_cancelled_held_march_never_resumes_and_a_misspelling_suggests_its_destinati
     let game = GameplayService::new(Seed(1));
     let mut realm = Realm::default();
     let mut seat = Seat::default();
+    seat.context(&w, p, "Marshal", &realm);
+    let manager = format!("General {}", id.0);
+    assert!(seat.managers.iter().any(|m| m.starts_with(&manager)));
     let mut next = 0;
     for place in [
         format!("Castle {}", castle.0),
@@ -275,6 +286,7 @@ fn a_cancelled_held_march_never_resumes_and_a_misspelling_suggests_its_destinati
     let mut pending = Vec::new();
     seat.dispatch(&game, &w, p, "Marshal", &realm.held, &mut pending);
     assert_eq!(seat.orders[0].status, "held by the King");
+    assert_eq!(seat.orders[0].target, Some(TileCoord::new(102, 124)));
     assert!(
         seat.ledger()[1]["status"]
             .as_str()

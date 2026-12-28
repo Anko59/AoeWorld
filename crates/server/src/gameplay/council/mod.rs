@@ -74,8 +74,10 @@ struct Seat {
     province_seen: BTreeMap<u64, u64>,
     sample: u64,
     busy: bool,
+    speaking_until: u64,
     absent: bool,
     inbox: VecDeque<String>,
+    managers: Vec<String>,
     history: VecDeque<String>,
     notes: String,
     orders: VecDeque<Order>,
@@ -85,6 +87,7 @@ struct Seat {
 }
 
 struct Order {
+    target: Option<TileCoord>,
     id: u64,
     call: Call,
     status: String,
@@ -160,6 +163,9 @@ impl Council {
                     seat.absent = answer.is_none();
                     if let Some(calls) = answer {
                         for call in calls {
+                            if call.tool == "say_to_king" {
+                                seat.speaking_until = tick + 5 * hz;
+                            }
                             if call.tool == "wait" {
                                 seat.next = tick + u64::from(call.seconds.clamp(1, 60)) * hz;
                             }
@@ -298,6 +304,7 @@ impl Seat {
                 }
                 *next += 1;
                 self.orders.push_back(Order {
+                    target: None,
                     id: *next,
                     call,
                     status: "queued".into(),

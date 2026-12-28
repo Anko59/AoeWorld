@@ -1,170 +1,122 @@
-// The Palace roster and private audience share the same selection.
-import { portraitArt } from '/interface/ui-art.js';
-import { portrait } from './portrait.js';
-import { ownTitle } from './civ-titles.js';
+import { TRACKS, budget, button, element, face, seatHelp, title } from './council/parts.js';
+import { ledger } from './council/ledger.js';
+export { TRACKS, seatHelp };
 
-// `ranks`: the managers under the seat and where each is trained (null: not in the game yet).
-export const TRACKS = {
-  Chancellor: { role: 'Chancellor', work: 'the economy and building works',
-    ranks: [['Governor', 'Town Center or Castle'], ['Steward', 'Town Center'], ['Vassal', 'Castle']] },
-  Marshal: { role: 'Marshal', work: 'the army', ranks: [['General', 'Castle']] },
-  Admiral: { role: 'Admiral', work: 'the navy', ranks: [['Captain', null]] },
-  Spymaster: { role: 'Spymaster', work: 'scouting', ranks: [['Ranger', 'Stable']] },
-  HighChaplain: { role: 'High Chaplain', work: 'the monks', ranks: [['Abbot', 'Monastery']] },
-  MasterOfCoin: { role: 'Master of Coin', work: 'trade', ranks: [['Merchant', null]] },
-};
-
-export function seatHelp(seat) {
-  const { work, ranks } = TRACKS[seat];
-  const trained = ranks.filter(([, at]) => at)
-    .map(([role, at]) => `${ownTitle(role)} (${at})`);
-  const own = trained.length
-    ? `Order ${work} yourself through: ${trained.join(', ')}.`
-    : `${ownTitle(ranks[0][0])}s cannot be trained yet: order ${work} yourself.`;
-  return { duty: `Heads ${work}.`, own };
-}
-
-function element(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text) node.textContent = text;
-  return node;
-}
-
-function seatCard({ seat, state, note }, act) {
-  const node = element('li', 'palace-seat');
-  node.dataset.seat = seat;
-  node.dataset.state = state;
-  const face = portrait({ role: seat, image: portraitArt(seat), size: 72,
-    state: state === 'vacant' ? 'vacant' : 'present', badge: state === 'seated' });
-  const words = element('div', 'palace-words');
-  const help = seatHelp(seat);
-  words.append(element('h3', '', ownTitle(TRACKS[seat].role)), element('p', 'palace-state', note),
-    element('p', '', help.duty), element('p', 'palace-own', help.own));
-  if (state === 'training') {
-    const button = element('button', 'palace-act', 'Cancel training');
-    button.type = 'button';
-    button.addEventListener('click', act);
-    words.append(button);
-  } else if (state === 'vacant') words.append(element('p', 'palace-opens', 'Train from the Palace panel'));
-  node.append(face, words);
-  return node;
-}
-
-// `cancel(seat)` cancels the seat's training. `update` takes the seats of the selected
-// Palace, or null when the Palace is no longer selected.
 export function palaceScreen(cancel) {
   const dialog = element('dialog');
   dialog.id = 'palace-screen';
   dialog.setAttribute('aria-labelledby', 'palace-title');
-  const title = element('h2', '', 'The Small Council');
-  title.id = 'palace-title';
-  const rule = element("p", "palace-rule", "Checking advisers…");
+  const heading = element('h2', '', 'The Small Council');
+  heading.id = 'palace-title';
   const list = element('ul', 'palace-seats');
-  const close = element('form', 'palace-close');
-  close.method = 'dialog';
-  close.append(element('button', '', 'Close'));
-  const audience = councilAudience(dialog, rule);
-  dialog.append(title, rule, audience.panel, list, close);
-  document.body.append(dialog);
-
-  let seats = null, shown = '', notes = [];
-  const paint = () => {
-    if (!dialog.open || !seats) return;
-    // Cards are rebuilt only when a seat changes hands, so a click or focus survives the progress.
-    const key = JSON.stringify([ownTitle('Marshal'),
-      seats.map(({ state, entry }) => [state, entry?.low, entry?.high])]);
-    if (key !== shown) {
-      shown = key;
-      const focused = document.activeElement?.closest?.('.palace-seat')?.dataset.seat;
-      const cards = seats.map(seat => seatCard(seat, () => cancel(seat)));
-      notes = cards.map(card => card.querySelector('.palace-state'));
-      list.replaceChildren(...cards);
-      // Focus must stay in the dialog when the focused button is gone.
-      if (focused) (list.querySelector(`[data-seat="${focused}"] .palace-act`) ?? close.firstChild).focus();
-    }
-    seats.forEach(({ note }, i) => { if (notes[i].textContent !== note) notes[i].textContent = note; });
-  };
-  return {
-    open() { shown = ''; dialog.showModal(); paint(); audience.open(); },
-    update(next) {
-      seats = next;
-      if (next) paint();
-      else if (dialog.open) dialog.close();
-    },
-  };
-}
-
-function councilAudience(dialog, rule) {
-  const panel = element('section', 'audience');
-  panel.hidden = true;
+  const roster = element('section', 'palace-roster');
+  const close = button('Close', () => dialog.close());
+  const profile = element('div', 'audience-profile');
+  roster.append(heading, list, profile, close);
+  const chat = element('section', 'audience');
+  const tabs = element('div', 'council-tabs');
+  const rule = element('p', 'palace-rule', 'Checking advisers…');
+  const history = element('div', 'audience-history');
+  history.setAttribute('role', 'log');
   const form = element('form', 'audience-send');
-  const to = element('select');
-  to.setAttribute('aria-label', 'Speak to');
   const input = element('input');
   input.maxLength = 256;
   input.placeholder = 'Ask for a report or give an order';
   input.setAttribute('aria-label', 'Message');
   const send = element('button', '', 'Send');
-  form.append(to, input, send);
-  const ledger = element('div', 'audience-ledger');
-  const history = element('div', 'audience-history');
-  history.setAttribute('role', 'log');
-  const orders = element('div', 'audience-orders');
-  ledger.append(history, orders);
-  panel.append(form, ledger);
+  form.append(input, send);
+  chat.append(tabs, rule, history, form);
+  const book = ledger(dialog, refresh);
+  dialog.append(roster, chat, book.panel);
+  document.body.append(dialog);
+
+  const drafts = new Map();
   let timer, last = '', version = 0, pending = false;
-  function paint(data) {
-    const names = Object.keys(data.seats);
-    panel.hidden = !names.length;
-    rule.textContent = !data.available ? 'No adviser. The server has no council connection.'
-      : !names.length ? 'Train a councillor to begin an audience.'
-        : names.map(name => {
-          const s = data.seats[name];
-          return ownTitle(TRACKS[name].role) + (s.absent ? ' · absent' : s.busy ? ' · thinking' : ' · present');
-        }).join('   /   ');
-    const key = JSON.stringify(data);
-    if (key === last) return;
-    last = key;
-    const selected = to.value;
-    to.replaceChildren(...['All', ...names].map(name => new Option(
-      name === 'All' ? 'Whole council' : ownTitle(TRACKS[name].role), name)));
-    if (names.includes(selected)) to.value = selected;
-    history.replaceChildren(element('h3', '', 'Reports'));
-    orders.replaceChildren(element('h3', '', 'Orders and treasury'));
-    for (const seat of names) {
+  let seats, data = { seats: {} }, selected = 'All';
+  function drawSeats() {
+    const focus = document.activeElement;
+    const active = focus.closest('.palace-seat')?.dataset.seat;
+    list.replaceChildren(...seats.map(item => {
+      const { seat, state, note } = item;
       const s = data.seats[seat];
-      const title = ownTitle(TRACKS[seat].role);
-      history.append(element('h4', '', title));
-      for (const text of s.history) history.append(element('p', '', text));
-      if (!s.history.length) history.append(element('p', '', 'No reports yet.'));
-      const label = element('label', '', title + ' · share ');
-      const share = element('input');
-      Object.assign(share, { type: 'range', min: 0, max: 100, value: s.share });
-      const amount = element('output', '', s.share + '%');
-      share.oninput = () => { amount.textContent = share.value + '%'; };
-      share.onchange = () => refresh({ seat, share: Number(share.value) });
-      label.append(share, amount);
-      orders.append(label, element('small', '', 'Spent this minute · ' + s.spent.join(' / ') + ' food, wood, gold, stone'));
-      for (const o of s.orders.slice().reverse()) {
-        const row = element('p', '', ['#' + o.id, o.actor, o.goal === 'market' ? (o.buy ? 'buy' : 'sell') : o.goal.replaceAll('_', ' '), o.amount || '', o.item, o.place, '·', o.status].filter(Boolean).join(' '));
-        row.dataset.status = o.status.split(':')[0];
-        const action = (key, text) => {
-          const button = element('button', '', text);
-          button.type = 'button';
-          button.onclick = () => refresh({ seat, [key]: o.id });
-          row.append(' ', button);
-        };
-        if (o.status === 'asks') {
-          row.append(' ' + o.cost.join(' / '));
-          action('approve', 'Approve');
-        }
-        if (o.status === 'held by the King') action('release', 'Release');
-        if (['asks', 'queued', 'held by the King'].includes(o.status)) action('cancel', o.status === 'asks' ? 'Refuse' : 'Cancel');
-        orders.append(row);
+      const row = element('li', 'palace-seat');
+      row.dataset.seat = seat;
+      row.dataset.state = state;
+      row.classList.toggle('speaking', !!s?.speaking);
+      const words = element('div', 'palace-words');
+      const help = seatHelp(seat);
+      const label = s?.absent ? 'Absent' : s?.speaking ? 'Speaking' : s?.busy ? 'Thinking' : note;
+      words.append(element('h3', '', title(seat)),
+        element('p', 'palace-state', [s?.name || (s?.occupant ? TRACKS[seat].role + ' ' + s.occupant : TRACKS[seat].role), label].join(' · ')));
+      if (state === 'seated') words.append(budget(seat, data, refresh));
+      else {
+        words.append(element('p', 'palace-own', help.own));
+        if (state === 'training') words.append(button('Cancel training', () => cancel(item)));
+        else words.append(element('p', 'palace-opens', 'Train from the Palace panel'));
       }
+      row.title = help.duty + ' ' + help.own;
+      row.append(face(seat, 78, state === 'vacant' ? 'vacant' : 'present'), words);
+      return row;
+    }));
+    if (active) (list.querySelector('[data-seat="' + active + '"] :is(button,input)') ??
+      close)?.focus({ preventScroll: true });
+  }
+
+  function drawChat() {
+    tabs.replaceChildren(...['All', ...Object.keys(TRACKS)].map(seat => {
+      const tab = button(seat === 'All' ? 'Whole council' : title(seat), () => {
+        drafts.set(selected, input.value);
+        selected = seat;
+        input.value = drafts.get(seat) ?? '';
+        drawChat();
+        history.scrollTop = 0;
+      });
+      tab.className = 'quiet-button';
+      tab.setAttribute('aria-pressed', seat === selected);
+      return tab;
+    }));
+    const current = data.seats[selected];
+    form.hidden = selected === 'All' ? !Object.keys(data.seats).length : !current;
+    const bottom = history.scrollHeight - history.clientHeight - history.scrollTop < 5;
+    const offset = history.scrollTop;
+    history.replaceChildren();
+    list.hidden = selected !== 'All';
+    profile.hidden = !list.hidden;
+    profile.replaceChildren();
+    if (list.hidden) {
+      const row = seats.find(s => s.seat === selected);
+      profile.append(face(selected, 300, row?.state === 'vacant' ? 'vacant' : 'present'),
+        element('h3', '', title(selected)), element('p', '', seatHelp(selected).duty),
+        element('p', '', row?.note), budget(selected, data, refresh));
     }
-    history.scrollTop = history.scrollHeight;
+    book.draw(data, selected);
+    for (const [seat, s] of Object.entries(data.seats)) {
+      if (selected !== 'All' && selected !== seat) continue;
+      const report = element('article');
+      report.append(face(seat, 52, 'present'));
+      const text = element('div');
+      text.append(element('h3', '', title(seat)));
+      for (const line of s.history) text.append(element('p', line.startsWith('King:') ? 'royal-message' : '', line));
+      if (!s.history.length) text.append(element('p', '', 'No reports yet.'));
+      report.append(text);
+      history.append(report);
+    }
+    history.scrollTop = bottom && selected === 'All' ? history.scrollHeight : offset;
+  }
+
+  function paint(next) {
+    data = next;
+    rule.textContent = !data.available ? 'No adviser. The server has no council connection.'
+      : !Object.keys(data.seats).length ? 'Train a councillor to begin an audience.' : '';
+    const key = JSON.stringify(data);
+    if (key === last || dialog.querySelector('input[type=range]:active')) return;
+    const active = document.activeElement;
+    const scope = active.closest('.audience-profile,.audience-orders');
+    const slider = scope && active.matches('input[type=range]') && active.getAttribute('aria-label');
+    last = key;
+    drawSeats();
+    drawChat();
+    if (slider) scope.querySelector('input[aria-label="' + CSS.escape(slider) + '"]')?.focus({ preventScroll: true });
   }
   async function refresh(body = {}) {
     clearTimeout(timer);
@@ -178,7 +130,10 @@ function councilAudience(dialog, rule) {
       const data = await response.json();
       if (serial !== version || !dialog.open) return;
       paint(data);
-      if (body.text && input.value.trim() === body.text) input.value = '';
+      if (body.text) {
+        if (selected === body.seat && input.value.trim() === body.text) input.value = '';
+        if (drafts.get(body.seat)?.trim() === body.text) drafts.delete(body.seat);
+      }
     } catch {
       if (serial === version) rule.textContent = 'Council unavailable. Check your connection.';
     } finally {
@@ -192,14 +147,35 @@ function councilAudience(dialog, rule) {
     event.preventDefault();
     if (!input.value.trim() || pending) return;
     pending = send.disabled = true;
-    refresh({ seat: to.value, text: input.value.trim() });
+    refresh({ seat: selected, text: input.value.trim() });
   };
   dialog.addEventListener('close', () => {
     version++;
     clearTimeout(timer);
+    drafts.clear();
     input.value = last = '';
-    panel.hidden = true;
+    selected = 'All';
+    data = { seats: {} };
     rule.textContent = 'Checking advisers…';
   });
-  return { panel, open: refresh };
+  return {
+    open() {
+      if (!seats || dialog.open) return;
+      dialog.showModal();
+      drawSeats();
+      drawChat();
+      refresh();
+    },
+    update(next) {
+      const previous = seats;
+      seats = next;
+      if (!dialog.open) return;
+      if (!next) dialog.close();
+      else if (next.some((s, i) => s.note !== previous[i].note || s.entry?.low !== previous[i].entry?.low ||
+        s.entry?.high !== previous[i].entry?.high)) {
+        drawSeats();
+        if (selected !== 'All') drawChat();
+      }
+    },
+  };
 }
