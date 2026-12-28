@@ -286,6 +286,7 @@ pub(super) async fn client_with_backend(scene: &PreparedScene, backend: Option<&
         village: Default::default(),
         grid: false,
         drag: None,
+        css_viewport: [0; 2],
         pointer: None,
         last_frame: 0.0,
         status: String::new(),

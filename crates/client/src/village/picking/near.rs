@@ -108,8 +108,8 @@ pub(super) fn find(hover: &Hover<'_>) -> Option<Target> {
         point: hover.point,
         best: None,
         scale: [
-            scale(camera.viewport[0], c.canvas.client_width()),
-            scale(camera.viewport[1], c.canvas.client_height()),
+            scale(camera.viewport[0], c.css_viewport[0]),
+            scale(camera.viewport[1], c.css_viewport[1]),
         ],
     };
     for (index, &unit) in frame.painted_units().iter().enumerate() {

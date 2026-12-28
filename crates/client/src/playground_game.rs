@@ -107,6 +107,8 @@ pub(super) struct Client {
     pub grid: bool,
     pub hover_mode: u8,
     pub drag: Option<Drag>,
+    /// CSS dimensions captured before HUD writes, refreshed on pointer events too.
+    pub css_viewport: [i32; 2],
     pub pointer: Option<ScreenPoint>,
     pub last_frame: f64,
     pub status: String,
@@ -123,6 +125,7 @@ pub(super) fn now() -> f64 {
 /// Share this layout snapshot through the frame, including after HUD writes.
 pub(super) fn resize(client: &mut Client) -> [i32; 2] {
     let css = [client.canvas.client_width(), client.canvas.client_height()];
+    client.css_viewport = css;
     let [width, height] = css.map(|size| f64::from(size.max(1)));
     let ratio = web_sys::window().map_or(1.0, |window| window.device_pixel_ratio());
     let backing = controls::backing_size(width, height, ratio);

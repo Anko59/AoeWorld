@@ -104,6 +104,7 @@ pub(super) async fn initialize(document: Document) -> Result<(), JsValue> {
         grid: false,
         hover_mode,
         drag: None,
+        css_viewport: [0; 2],
         pointer: None,
         last_frame: 0.0,
         status: "loading".to_owned(),
