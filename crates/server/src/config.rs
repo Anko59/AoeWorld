@@ -288,6 +288,32 @@ fn configured_map_package_directory(
     Ok(Some(directory))
 }
 
+impl Config {
+    /// Explicit operator opt-in. The secret never passes through argv or the environment.
+    pub fn start_council() {
+        let Ok(profile) = std::env::var("AOE_COUNCIL_PROFILE") else {
+            return;
+        };
+        let base = std::env::var("AOE_COUNCIL_BASE_URL")
+            .unwrap_or_else(|_| "https://openrouter.ai/api/v1".into());
+        let model =
+            std::env::var("AOE_COUNCIL_MODEL").unwrap_or_else(|_| "deepseek/deepseek-v3.2".into());
+        if profile.is_empty() || !base.starts_with("https://") {
+            return;
+        }
+        if let Ok(out) = std::process::Command::new("secret-tool")
+            .args(["lookup", "service", "aoeworld-council", "profile", &profile])
+            .stderr(std::process::Stdio::null())
+            .output()
+            && out.status.success()
+            && let Ok(key) = String::from_utf8(out.stdout)
+            && !key.trim().is_empty()
+        {
+            crate::gameplay::council::start(base, model, key.trim().to_owned());
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

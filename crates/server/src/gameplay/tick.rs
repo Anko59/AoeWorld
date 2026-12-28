@@ -82,7 +82,7 @@ impl GameplayService {
             .unwrap_or_else(|error| error.into_inner())
             .take();
         let Intake {
-            orders: pending,
+            orders: mut pending,
             seats: rust_seats,
             everything,
         } = match stashed {
@@ -97,6 +97,8 @@ impl GameplayService {
         let mut world = self.world.clone().write_owned().await;
         self.probe.phase("world_lock", started.elapsed());
         let started = std::time::Instant::now();
+        self.council.intake(self, &world, &mut pending);
+        let council = self.council.clone();
         let order_count = pending.len();
         // The tick at intake, before orders and advancement.
         let barrier = world.tick().0;
@@ -153,6 +155,10 @@ impl GameplayService {
                             order,
                         },
                     );
+                }
+                if session_id == u64::MAX - 1 {
+                    council.verdict(sequence, result);
+                    continue;
                 }
                 acknowledgements.entry(session_id).or_default().push(
                     GameplayServerMessage::CommandAck {

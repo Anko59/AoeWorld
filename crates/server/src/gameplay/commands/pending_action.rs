@@ -211,4 +211,9 @@ pub(super) enum PendingAction {
         queued: bool,
     },
     Deal(aoe_core::PlayerId, aoe_core::DealAction),
+    /// Server-only spending authority. Recording it must never wake a model in replay.
+    CouncilShare {
+        occupant: EntityId,
+        percent: u8,
+    },
 }

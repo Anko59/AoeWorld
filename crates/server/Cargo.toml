@@ -13,6 +13,7 @@ save-upgrade = []
 
 [dependencies]
 aoe-ai = { path = "../ai" }
+ureq = { version = "3.5", default-features = false, features = ["native-tls"] }
 aoe-core.workspace = true
 aoe-map.workspace = true
 aoe-scenario.workspace = true

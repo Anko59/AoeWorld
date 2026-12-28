@@ -285,6 +285,7 @@ pub fn app(state: AppState) -> Router {
         .route("/scenario/{name}", post(select_scenario))
         .route("/ws", get(websocket))
         .route("/game/ws", get(gameplay_websocket))
+        .route("/game/council", post(gameplay::council::audience))
         .merge(gameplay_match::routes())
         .merge(gameplay_transport::client_stop::routes())
         .merge(gameplay::arena::routes())

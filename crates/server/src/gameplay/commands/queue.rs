@@ -1,8 +1,8 @@
 //! Bounded command admission and asynchronous terrain readiness.
 use super::*;
 pub(in crate::gameplay) struct QueuedCommand {
-    sequence: u64,
-    action: PendingAction,
+    pub(in crate::gameplay) sequence: u64,
+    pub(in crate::gameplay) action: PendingAction,
     pub(in crate::gameplay) prepared: Vec<super::super::preparation::Ready>,
 }
 
@@ -232,6 +232,7 @@ impl PendingAction {
     pub(in crate::gameplay) fn decision_count(&self) -> u64 {
         match self {
             Self::Each(actions) => actions.len() as u64,
+            Self::CouncilShare { .. } => 0,
             _ => 1,
         }
     }

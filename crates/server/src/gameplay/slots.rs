@@ -207,6 +207,7 @@ impl GameplayService {
             overlap: Arc::default(),
             preparation: Default::default(),
             paused: Arc::default(),
+            council: Arc::default(),
             recording: Arc::default(),
             tape: Arc::default(),
             speed: Arc::new(std::sync::atomic::AtomicU32::new(100)),
