@@ -30,7 +30,13 @@ test("the Castle sells a moving King mark on both maps and in far view", async (
   const button = page.locator("#research-spies");
   await expect(button).toBeEnabled();
   await button.hover();
-  await expect(page.getByRole("tooltip")).toContainText(/346 gold.*Lyon/);
+  const quote = page.getByRole("tooltip");
+  const gold = quote.locator('.tt-cost .tt-item[title="gold"]');
+  await expect(gold.locator('[data-stat="gold"]')).toBeVisible();
+  await expect(gold.locator("b")).toHaveText("346");
+  await expect(quote.locator(".tt-text")).toContainText(
+    "Follow the Kings of Lyon for three minutes",
+  );
 
   const mark = page.locator('#king-marks [data-king="1"]');
   const mini = page.locator('#minimap-kings [data-king="1"]');
