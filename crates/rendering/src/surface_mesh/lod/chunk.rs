@@ -37,13 +37,17 @@ pub fn chunk_surface_triangles(
         skirts,
         divisions,
     };
-    mesh_surfaces(
+    let mut faces = mesh_surfaces(
         terrain,
         &Camera::new([0.0; 2], [0.0; 2]),
         samples,
         Some(region),
         refined,
-    )
+    );
+    // A few subdivided patches can double the vector's capacity. Only
+    // populated faces need to stay resident in the camera's chunk cache.
+    faces.shrink_to_fit();
+    faces
 }
 
 // A unit-sized textured subdivision can use the source shore exactly while

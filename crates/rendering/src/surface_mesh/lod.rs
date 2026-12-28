@@ -117,7 +117,7 @@ fn mesh_surfaces(
         tiles as usize * (2 * (divisions * divisions) as usize + 2)
     });
     let mut result = Vec::with_capacity(capacity.min(MAX_SURFACE_TRIANGLES));
-    let patches = patches::plan(terrain, grid, divisions, &cells, base, region.is_some());
+    let patches = patches::plan(terrain, grid, divisions, &cells, base, region);
     let shore = region
         .filter(|_| size > 1)
         .and_then(|rect| chunk::ShoreMaterials::new(terrain, rect));
@@ -146,21 +146,21 @@ fn mesh_surfaces(
         } else {
             [[0, 1, 2], [0, 2, 3]]
         };
-        for (texture_tile, step, farm) in patches.tiles(tile, divisions) {
+        for (texture_tile, step, footprint) in patches.tiles(tile, divisions) {
             let mut sample = sample;
             if step == 1
                 && let Some(shore) = &shore
             {
                 shore.preserve(texture_tile, &mut sample);
             }
-            if let Some(material) = farm {
+            if let Some(material) = footprint {
                 sample.material = material;
                 sample.appearance = None;
                 sample.surface.water = 0;
                 if sample.surface.is_cliff() {
                     sample.surface.kind = SceneTerrainSurface::PLATEAU;
                 }
-            } else if size > 1 && appearance::is_farm_field(sample.material) {
+            } else if size > 1 && appearance::has_footprint(sample.material) {
                 sample.material = 2;
             }
             let appearance = super::landscape::pack(sample.appearance);

@@ -24,7 +24,8 @@ pub(super) fn assign_materials(
         }
         debug_assert!(materials.len() <= MAX_SURFACE_TRIANGLES * 3);
         for sample in terrain {
-            if water_material(sample.material) == wet
+            if sample.material != ROAD
+                && water_material(sample.material) == wet
                 && (wet || sample.surface.water == 0)
                 && sample.surface.kind != SceneTerrainSurface::CLIFF
             {
@@ -55,6 +56,12 @@ pub(crate) const UNSEEDED_FARM_FIELD: u8 = 19;
 /// First of the four regional DE grounds (scene 20 to 23).
 pub(crate) const REGIONAL_GROUND: u8 = 20;
 
+pub(super) const ROAD: u8 = 18;
+
+pub(super) fn has_footprint(material: u8) -> bool {
+    material == ROAD || is_farm_field(material)
+}
+
 pub(super) fn is_farm_field(material: u8) -> bool {
     matches!(material, FARM_FIELD | UNSEEDED_FARM_FIELD)
 }
@@ -64,8 +71,7 @@ fn blendable(triangle: &ProjectedSurfaceTriangle, wet: bool) -> bool {
     // tile half a tile behind each corner, so blending would turn the far
     // corner of an isolated field into the dirt around it. A built road keeps
     // its own sheet to the edge for the same reason: it must stay readable.
-    !is_farm_field(triangle.material)
-        && triangle.material != 18
+    !has_footprint(triangle.material)
         && !triangle.skirt
         && triangle.texture_materials.is_some()
         && water_material(triangle.material) == wet
