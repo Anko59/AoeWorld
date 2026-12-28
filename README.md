@@ -54,7 +54,7 @@ https://github.com/user-attachments/assets/139a6580-d765-4a42-b7bd-fa264b727b8a
   </tr>
   <tr>
     <td align="center" width="50%"><img src="https://github.com/user-attachments/assets/5d847a92-ae27-4f5f-b7c8-e6db236af12f" width="420"><br><sub><b>🗺️ Provinces and their borders</b><br>Who holds what, where the armies stand, where the roads lead</sub></td>
-    <td align="center" width="50%"><img src="https://github.com/user-attachments/assets/b73b561d-6fed-47a7-89d4-ed9e35fbb4b9" width="420"><br><sub><b>📜 The small council</b><br>Six language models advise you and carry out your orders (reports staged from the numbers of a real game)</sub></td>
+    <td align="center" width="50%"><img src="https://github.com/user-attachments/assets/b73b561d-6fed-47a7-89d4-ed9e35fbb4b9" width="420"><br><sub><b>📜 The small council</b><br>Six advisers, each its own language-model session, report and carry out your orders (reports staged from the numbers of a real game)</sub></td>
   </tr>
 </table>
 
@@ -71,7 +71,7 @@ The host of a game sees everything: every realm, war, army and economy, and the 
 
 ### 🏆 The AI tournament
 
-Coding agents write the AIs, the AIs fight on real maps, and the best are improved again. Every game counts, and the best stories become films.
+Coding agents write the AIs, the AIs fight on real maps, and the best are improved again. The best stories become films.
 
 <table>
   <tr>
