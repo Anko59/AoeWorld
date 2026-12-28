@@ -46,7 +46,7 @@ pub struct RouteQueueBreakdown {
 }
 
 impl GameWorld {
-    fn route_requester(&self, index: usize) -> usize {
+    pub(crate) fn route_requester(&self, index: usize) -> usize {
         let unit = &self.units[index];
         let id = unit.state.id;
         if unit.state.kind.is_naval() && !self.economy.gatherers.contains_key(&id) {

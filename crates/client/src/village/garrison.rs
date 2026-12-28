@@ -12,9 +12,11 @@ use aoe_protocol::{
 };
 use wasm_bindgen::prelude::wasm_bindgen;
 
-#[wasm_bindgen(inline_js = "export function garrison_update(v) { window.aoeGarrison?.update(v); }")]
+#[wasm_bindgen(
+    inline_js = "export function garrison_update(v, seconds) { window.aoeGarrison?.update(v, seconds); }"
+)]
 extern "C" {
-    fn garrison_update(v: &[f64]);
+    fn garrison_update(v: &[f64], seconds: i32);
 }
 
 fn capacity(kind: BuildingKind) -> u8 {
@@ -25,11 +27,13 @@ pub(super) fn shelter_accepts(kind: BuildingKind, unit: aoe_protocol::UnitKind) 
     capacity(kind) != 0 && kind.admits_class(unit, crate::building_ui::content::unit_class(unit))
 }
 
-fn admits(client: &Client, kind: BuildingKind, unit: &aoe_protocol::GameplayUnitState) -> bool {
+fn admits(client: &Client, kind: BuildingKind, unit: &GameplayUnitState) -> bool {
     if kind == BuildingKind::Monastery {
         super::relics::carries(client, unit.id)
     } else {
-        shelter_accepts(kind, unit.kind)
+        // A plain click seats the King. Workers unload unless Garrison is active.
+        (client.village.garrison_cursor || unit.kind == UnitKind::King)
+            && shelter_accepts(kind, unit.kind)
     }
 }
 
@@ -38,10 +42,8 @@ pub(super) fn target(client: &Client, point: ScreenPoint) -> Option<&GameplayBui
         return None;
     }
     let b = construction::target(client, point)?;
-    // Nobody goes inside by a plain click. A Monk hands its relic over by one.
     (b.player == owner(client)
         && b.construction == ConstructionState::Complete
-        && (client.village.garrison_cursor || b.kind == BuildingKind::Monastery)
         && super::selection::owned_units(client).any(|unit| admits(client, b.kind, unit)))
     .then_some(b)
 }
@@ -164,7 +166,10 @@ fn unload(client: &mut Client, point: ScreenPoint) -> bool {
 
 /// A right click on an own building: into it after the Garrison button, else to unload.
 pub(super) fn click(client: &mut Client, point: ScreenPoint) -> bool {
-    interact(client, point) || unload(client, point)
+    // Check workers before interact clears the Garrison cursor. A plain click
+    // can both unload workers and seat a King from the same selection.
+    let unloaded = unload(client, point);
+    interact(client, point) || unloaded
 }
 
 pub(super) fn shelter_controls(building: Option<&GameplayBuildingState>) -> (bool, bool) {
@@ -192,8 +197,8 @@ pub(super) fn present(client: &Client) {
             .map_or(0.0, |b| f64::from(capacity(b.kind))),
         f64::from(u8::from(super::selection::owned_units(client).any(
             |unit| {
-                admits(client, BuildingKind::Castle, unit)
-                    || admits(client, BuildingKind::TownCenter, unit)
+                shelter_accepts(BuildingKind::Castle, unit.kind)
+                    || shelter_accepts(BuildingKind::TownCenter, unit.kind)
             },
         ))),
         f64::from(u8::from(bell)),
@@ -209,7 +214,14 @@ pub(super) fn present(client: &Client) {
             ]);
         }
     }
-    garrison_update(&values);
+    let remaining = match client.village.diplomacy.crown {
+        Some(aoe_core::CrownState::Away { exile_at, .. }) => exile_at
+            .saturating_sub(client.village.tick)
+            .div_ceil(u64::from(client.config.tick_hz.max(1)))
+            as i32,
+        _ => -1,
+    };
+    garrison_update(&values, remaining);
 }
 
 pub(super) fn menu_action(client: &mut Client, code: u32, target: aoe_core::EntityId) {

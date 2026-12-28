@@ -77,6 +77,7 @@ impl Unit {
                 | UnitKind::Ranger
                 | UnitKind::Captain
                 | UnitKind::Merchant
+                | UnitKind::King
                 | UnitKind::Pioneer
                 | UnitKind::Chancellor
                 | UnitKind::Marshal

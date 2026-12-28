@@ -7,7 +7,7 @@ resource is harvested. Prepared navigation keeps that same overlay contract.
 
 ## Shelter rules
 
-Town Centers hold 15 villagers or foot soldiers (including foot archers).
+Town Centers hold 15 occupants including villagers, managers, foot soldiers and the King.
 Watch Towers hold 5. Castles hold 20 units of any current kind. Only completed,
 owned buildings accept entry. Orders reserve capacity while units walk to the
 building, and Stop or a replacement job cancels the reservation. Entry occurs
@@ -19,7 +19,10 @@ entry deposits carried resources; other shelters retain the load with its unit. 
 1 HP every 5 seconds, capped at the unit's current maximum. Loom and
 Man-at-Arms also upgrade units inside shelters.
 
-Ungarrison all or click an occupant icon to eject one. Exits are deterministic
+Ungarrison all leaves the King in place. Use **Move King** or click his
+portrait to choose another capital. A Palace has room for the King and
+six permanent councillors. See [conquest](hierarchy/conquest.md).
+Click an occupant icon to eject one mobile unit. Exits are deterministic
 free tiles in four local rings. Blocked exits retain occupants. Destruction
 opens the footprint and ejects occupants, stacking survivors there if every
 other exit is occupied; rare wholly blocked terrain exits retain a
@@ -37,7 +40,7 @@ Empty Town Centers fire zero arrows. An occupied Town Center fires its DAT
 base of one plus one per occupant, capped at eleven. Castles fire five plus
 one per occupant, capped at twenty-one. This deliberately replaces the old
 summed-DPS rule for these two buildings to make sheltered armies visibly add
-arrows (#745). All admitted occupants count, including infantry.
+arrows (#745). The King adds no arrows. Infantry count.
 
 Watch Towers retain one base arrow, plus summed villager/foot-archer DPS
 divided by one tower arrow's DPS, floored and capped at five.

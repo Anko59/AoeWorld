@@ -69,7 +69,7 @@ every AI, office and route. Names nest, so they do not add up. The parts of the
 offices' turn, of the marching columns, of combat, of gathering and of spacing
 (`STEWARD_SPANS`, `COLUMN_SPANS`, `COMBAT_SPANS`, `GATHER_SPANS`,
 `SPACING_SPANS`) are timed in these headless games only. The `combat` phase
-holds garrisons and surrender, the `spacing` phase ships and relics
+holds garrisons and conquest, the `spacing` phase ships and relics
 (`spacing_ships`, `spacing_relics`). A part that runs on several workers sums
 their time.
 

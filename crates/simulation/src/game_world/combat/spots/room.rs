@@ -54,6 +54,12 @@ impl GameWorld {
                 && self.body_position_clear(unit.kind, at)
                 && self.ring_point_reachable(unit, goal, at, &vouched)
         };
+        // For a nearby wall an idle soldier needs an open approach,
+        // not just room at the far end of a packed rank. Check again on
+        // the next look as the rank moves. Ordered attacks still detour.
+        let near_wall = matches!(goal, Goal::Building(_))
+            && goal.distance_squared(unit.position)
+                <= (2 * i64::from(FIXED_SUBUNITS_PER_TILE)).pow(2);
         let scan = |points: Vec<WorldPosition>| {
             let mut any_valid = false;
             for at in points {
@@ -63,6 +69,8 @@ impl GameWorld {
                 if goal.distance_squared(at) <= range * range {
                     if self.interaction_point_free(id, at)
                         && self.ring_point_reachable(unit, goal, at, &vouched)
+                        && (!near_wall
+                            || self.clear_edge(self.lookup[&id], unit.position, at, false))
                         && !self.closed_off(unit, goal, at)
                     {
                         return Room::Free;

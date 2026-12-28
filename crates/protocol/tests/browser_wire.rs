@@ -17,6 +17,40 @@ use aoe_protocol::{
 };
 
 #[test]
+fn the_browser_welcome_uses_the_current_gameplay_version() {
+    let fixture = include_str!("../../../browser/tests/wire/handshake.ts");
+    let version = aoe_protocol::GAMEPLAY_VERSION;
+    let declaration = format!("export const gameplayVersion = {version};");
+    assert!(
+        fixture.lines().any(|line| line == declaration),
+        "{declaration}"
+    );
+}
+
+#[test]
+fn the_browser_owners_fixture_sends_a_complete_diplomacy_view() {
+    use aoe_protocol::{AllianceOffer, DiplomacySeat, DiplomacyView, DiplomaticStance};
+    let seat = |id, name: &str| DiplomacySeat {
+        player: PlayerId(id),
+        name: Some(name.to_owned()),
+        stance: DiplomaticStance::Enemy,
+        offer: AllianceOffer::None,
+        truce_seconds: 0,
+    };
+    let view = DiplomacyView {
+        revision: 1,
+        viewer: PlayerId(0),
+        seats: vec![seat(1, "Ashford"), seat(3, "Briarford")],
+        ..Default::default()
+    };
+    let mut bytes = vec![15, 1];
+    bytes.extend(hex(include_str!(
+        "../../../browser/tests/wire/owners-diplomacy.hex"
+    )));
+    assert_wire(GameplayServerMessage::Diplomacy(view), bytes);
+}
+
+#[test]
 fn browser_selection_order_tags_match_the_gameplay_codec() {
     let fixture = include_str!("../../../browser/tests/wire/handshake.ts");
     let gather = GameplayClientMessage::GatherSelectionOrder {

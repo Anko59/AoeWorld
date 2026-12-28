@@ -83,7 +83,7 @@ impl Death {
         }
     }
 
-    fn source(self) -> Option<(EntityId, PlayerId)> {
+    pub(crate) fn source(self) -> Option<(EntityId, PlayerId)> {
         match self {
             Self::Weapon(id, player) => Some((id, player)),
             Self::Cargo(source) => source,

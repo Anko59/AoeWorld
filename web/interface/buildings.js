@@ -89,9 +89,9 @@ export function initBuildings() {
   let state, rules, previewScene, lastPreview, rendered = '', callback, plan = '', farm = '';
   const dispatch = (order, shift) => {
     if (Array.isArray(order)) {
-      const [action, code, lots] = order;
+      const [action, code, lots, target = 0] = order;
       if (action === 5) formation = code;
-      callback?.(action, code, 0, lots ?? (shift ? 5 : 1));
+      callback?.(action, code, target, lots ?? (shift ? 5 : 1));
     } else if (typeof order === 'function') {
       order();
       page = 'closed';
@@ -137,7 +137,7 @@ export function initBuildings() {
     if (signature === rendered) return;
     rendered = signature;
     combatStatistics.select(selected);
-    const card = drawSelection(selection, resource, state, rules, scene, garrison.inside);
+    const card = drawSelection(selection, resource, state, rules, scene, garrison);
     drawn = { card, garrison, stance };
     updateGrid();
     const open = page !== 'closed' && page !== 'focus';

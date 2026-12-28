@@ -8,7 +8,7 @@ use serde::de::{
 };
 use std::{cell::Cell, fmt};
 
-use aoe_simulation::{TradeRecord, WorldSnapshot};
+use aoe_simulation::{TradeRecord, UnitKind, WorldSnapshot};
 
 /// `(first version that has it, type, field, its empty value as bytes)`. A
 /// variant with fields goes by the name of its enum.
@@ -40,9 +40,6 @@ pub(super) const NEW_FIELDS: [Field; 12] = [
 const UNIT_CODES: [(&str, &str); 1] = [("ArmyLine", "kind")];
 /// Tables with one row per built-in unit kind, and their row for a new kind.
 const UNIT_TABLES: [(&str, &str, &[u8]); 1] = [("CivilisationRules", "units", &[0])];
-/// `(version, code)` of each built-in unit kind added: the imported kinds
-/// behind it moved up by one.
-const NEW_UNITS: [(u16, u16); 1] = [(90, 73)];
 
 /// Before 89 a save did not name the trade runs, nor who was stopped: every
 /// trader starts again, from a Market or Dock the game finds for it.
@@ -98,20 +95,23 @@ impl Changes {
             .iter()
             .find(|(o, f, _)| *o == owner && *f == field)?
             .2;
-        let rows = NEW_UNITS
-            .iter()
-            .filter(|(since, _)| self.version < *since)
-            .count();
+        let rows = UnitKind::ALL.len() - usize::from(self.source_units());
         Some((rows, row))
     }
 
+    /// The supported inputs end at the Master of Coin or the Engineer.
+    /// The first imported unit in the output always follows the live roster.
+    fn source_units(&self) -> u16 {
+        UnitKind::Engineer as u16 + u16::from(self.version >= 90)
+    }
+
     fn unit_code(&self, old: u16) -> u16 {
-        let mut code = old;
-        for (since, new) in NEW_UNITS {
-            if self.version < since && code >= new {
-                code += 1;
-            }
-        }
+        let first = self.source_units();
+        let code = if old < first {
+            old
+        } else {
+            old - first + UnitKind::ALL.len() as u16
+        };
         let width = |code: u16| match code {
             0..0x80 => 1,
             0x80..0x4000 => 2,

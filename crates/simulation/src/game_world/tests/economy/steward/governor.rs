@@ -310,7 +310,9 @@ fn a_finished_builder_takes_the_foundation_in_the_next_stewards_realm() {
 
 mod acts;
 mod alerts;
+mod conquest;
 mod coverage;
+mod deals;
 mod settlement;
 mod stops;
 mod watch;

@@ -99,6 +99,7 @@ impl GameWorld {
             flares: self.diplomacy.saved_flares(self.tick.0),
             chat: self.diplomacy.chat.clone(),
             conquests: self.diplomacy.conquests.clone(),
+            peace: self.diplomacy.peace.clone(),
             camps: self.economy.camps.clone(),
             army_orders: self.economy.army_orders.clone(),
             alliance_offers: self.diplomacy.offers.iter().copied().collect(),

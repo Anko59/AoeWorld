@@ -4,9 +4,7 @@ use crate::gameplay::GameplayService;
 use aoe_protocol::{GameplayClientMessage, GameplayServerMessage};
 
 impl GameplayService {
-    /// Routes one decoded request of session `session_id` to its queue. A
-    /// message a session may not send (`Hello`, `JoinSlot`) is answered with
-    /// an error to deliver and closes the conversation.
+    /// Queue a decoded request. A second handshake returns a fatal error.
     pub(crate) async fn dispatch_client_message(
         &self,
         session_id: u64,
@@ -17,7 +15,8 @@ impl GameplayService {
             return None;
         }
         match message {
-            GameplayClientMessage::DiplomacyOrder { .. }
+            GameplayClientMessage::DealOrder { .. }
+            | GameplayClientMessage::DiplomacyOrder { .. }
             | GameplayClientMessage::DiplomacyMessageOrder { .. }
             | GameplayClientMessage::MatchChatOrder { .. }
             | GameplayClientMessage::TributeOrder { .. }

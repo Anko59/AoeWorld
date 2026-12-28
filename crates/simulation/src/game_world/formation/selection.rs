@@ -375,6 +375,7 @@ pub(super) fn takes_a_slot(kind: UnitKind) -> bool {
                 | UnitKind::Ranger
                 | UnitKind::Captain
                 | UnitKind::Merchant
+                | UnitKind::King
                 | UnitKind::Pioneer
                 | UnitKind::Chancellor
                 | UnitKind::Marshal

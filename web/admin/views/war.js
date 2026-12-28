@@ -112,15 +112,30 @@ function deaths(match, at, width, height) {
     rate.map((value, i) => s('rect', { x: x(i) - 2.5, y: y(value), width: 5, height: bottom - y(value), class: 'dead' })), timeAxis({ x, last: match.last, minutes: match.minutes, top, bottom, at }));
 }
 
-export function warView(match, { at }, tools) {
+function conquestRow({ seconds, winner, loser, kind, x, y }, go) {
+  const time = Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0');
+  const action = {
+    seat: `captured ${loser}’s domain`,
+    manager: `killed ${loser}’s manager`,
+    king: `killed ${loser}’s King`,
+    kingdom: `took ${loser}’s kingdom`,
+  }[kind];
+  return h('li', {}, h('button', { type: 'button', onclick: () => go(x, y) }, `${time} · ${winner} ${action} at (${x}, ${y})`));
+}
+
+export function warView(match, { at, conquests }, tools) {
   const late = match.since === undefined ? '' : `; ${match.sinceWhen}`;
   const strongest = match.best('value', at, 8);
+  const log = match.conquests.filter(event => at === match.last || event.seconds <= at * match.minutes * 60);
+  const switchLog = (show, label) => h('span', { class: 'seg' }, h('button', { type: 'button', onclick: () => tools.set({ conquests: show }) }, label));
   return h('div', { class: 'view war' },
     panel('Who kills whom', `the realm on the left kills, the one above dies${late}`, plot((width, height) => killMatrix(match, at, width, height))),
     panel('Trading men', `the larger, the more its army is worth${late}`, plot((width, height) => exchange(match, at, width, height))),
     panel('Worth of the armies', 'what it would cost to train them again', plot((width, height) => lineChart(strongest.map(realm => ({ realm, values: match.series.value[realm.id] })), { width, height, minutes: match.minutes, at }))),
     panel('What the armies are made of', 'men of the strongest', made(match, at, 9)),
-    panel('How the wars burned', 'dead of both sides in each ten minutes', plot((width, height) => ridges(match, at, width, height))),
+    conquests
+      ? panel('Conquests', switchLog(false, 'Show wars'), h('ol', { id: 'conquests' }, log.map(event => conquestRow(event, tools.go))))
+      : panel('How the wars burned', log.length ? switchLog(true, 'Conquests') : 'dead of both sides in each ten minutes', plot((width, height) => ridges(match, at, width, height))),
     match.battles
       ? panel('The largest battles', `${whole(match.battles.fought)} fought so far; the bar is the worth of the dead`, largestBattles(match, 6, tools))
       : panel('Dead in all wars', 'each minute', plot((width, height) => deaths(match, at, width, height))));

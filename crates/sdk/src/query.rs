@@ -24,7 +24,50 @@ impl World {
         self.civilisation.as_deref()
     }
 
-    /// Relics and Monasteries the current subscription can see.
+    /// The living King, including when off the map in a seat or a ship.
+    pub fn king(&self) -> Option<crate::CrownState> {
+        if let Some(view) = self.diplomacy() {
+            return view.crown;
+        }
+        // The socket may wake a bot for its first decision on Snapshot,
+        // before the following Diplomacy frame. A seated King is already
+        // identified by the player's own garrison in that snapshot.
+        let me = self.me?;
+        self.buildings
+            .values()
+            .filter(|b| b.player == me)
+            .find_map(|b| {
+                let king = b
+                    .garrison()
+                    .iter()
+                    .find(|u| u.kind == UnitKind::King && u.hp > 0)?;
+                Some(crate::CrownState::Seated {
+                    king: king.id,
+                    capital: b.id,
+                })
+            })
+    }
+
+    /// Own finished Town Centers and Castles in entity order.
+    pub fn domain_seats(&self) -> impl Iterator<Item = Building> {
+        self.own_buildings(None).filter(|b| {
+            b.complete() && matches!(b.kind(), BuildingKind::TownCenter | BuildingKind::Castle)
+        })
+    }
+
+    /// Recent outcomes involving this realm, in delivery order.
+    pub fn conquests(&self) -> impl Iterator<Item = crate::ConquestEvent> {
+        self.diplomacy()
+            .into_iter()
+            .flat_map(|view| &view.log)
+            .filter_map(|entry| match entry.message {
+                crate::DiplomacyMessage::Conquest(event) => Some(event),
+                _ => None,
+            })
+    }
+
+    /// Private deals and messages, stances, truces and the viewer's own crown,
+    /// across subscriptions.
     pub fn diplomacy(&self) -> Option<&aoe_protocol::DiplomacyView> {
         // Diplomacy is match-wide. Changing the camera does not reset a stance.
         self.diplomacy.as_ref()
@@ -32,11 +75,13 @@ impl World {
 
     fn hostile(&self, player: PlayerId) -> bool {
         Some(player) != self.me
-            && self
-                .diplomacy()
-                .is_none_or(|view| view.stance(player) == aoe_protocol::DiplomaticStance::Enemy)
+            && self.diplomacy().is_none_or(|view| {
+                view.stance(player) == aoe_protocol::DiplomaticStance::Enemy
+                    && view.truce_seconds(player) == 0
+            })
     }
 
+    /// Relics and Monasteries the current subscription can see.
     pub fn relics(&self) -> Option<&aoe_protocol::RelicView> {
         self.relics
             .as_ref()

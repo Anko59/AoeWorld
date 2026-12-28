@@ -67,6 +67,7 @@ fn from_build<'a>(
     let diplomacy =
         crate::gameplay::diplomacy::view(world, slots, build.viewer, build.revision, true, None);
     Some(Observation {
+        revision: build.revision,
         tick: built.tick,
         units,
         buildings,

@@ -1,6 +1,7 @@
 //! Python bindings of the AoeWorld AI SDK. The pure-Python package in
 //! `python/aoeworld` re-exports this module and adds asyncio helpers.
 mod client;
+mod deals;
 mod enums;
 mod lobby;
 mod rules;
@@ -13,6 +14,9 @@ use pyo3::prelude::*;
 fn _native(py: Python<'_>, module: &Bound<'_, PyModule>) -> PyResult<()> {
     enums::register(module)?;
     rules::register(module)?;
+    module.add_class::<deals::DealClauses>()?;
+    module.add_class::<deals::OpenDeal>()?;
+    module.add_class::<deals::DealSeat>()?;
     module.add_class::<types::Unit>()?;
     module.add_class::<types::Building>()?;
     module.add_class::<types::ResourceNode>()?;

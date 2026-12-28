@@ -12,6 +12,7 @@ const orderHints = {
   FishingShip: 'Right-click: fish or move',
   TransportShip: 'Load at the bank · sail · unload passengers',
   General: 'Right-click: march · Alt+right-click: solo',
+  King: 'Choose your Town Center, Castle or Palace as capital. If your King dies, you lose the kingdom.',
   Steward: 'Garrison in an owned Town Center to manage the economy',
   Vassal: 'Garrison in an owned Castle to manage its domain',
   Monk: 'Right-click: collect relics, convert or move · heals nearby injured units automatically',
@@ -66,7 +67,7 @@ export function describeSelection(selected, resource, unitRules = {}) {
   const commands = [];
   if (moves) commands.push('move-units');
   if (moves || fighters.length) commands.push('stop-units');
-  if (owned && selected.some(a => available(a) && !wildlife.has(a.kind))) commands.push('delete-units');
+  if (owned && !selected.some(a => a.kind === 'King') && selected.some(a => available(a) && !wildlife.has(a.kind))) commands.push('delete-units');
   if (selected.some(a => available(a) && isUnit(a.kind) && a.attack > 0)) commands.push('attack-move-units');
   if (fighters.length) commands.push('patrol-units');
   if (fighters.length) commands.push('stance');

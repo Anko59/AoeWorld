@@ -286,6 +286,25 @@ impl GameWorld {
         Some(true)
     }
 
+    /// Peace lands between rounds. Give back this fighter's weapon clock
+    /// before the order disappears, leaving other opponents in the battle.
+    pub(in crate::game_world) fn release_held_attacker(
+        &mut self,
+        id: EntityId,
+        changed: &mut Vec<EntityId>,
+    ) {
+        let held = &self.combat.held;
+        if let Some(&battle) = held.members.get(&id)
+            && let Some(&member) = held.battles.get(&battle).and_then(|b| b.members.get(&id))
+        {
+            self.forget_member(battle, id);
+            self.release_member(id, member, self.tick.0, changed);
+            if self.combat.held.battles[&battle].members.is_empty() {
+                self.dissolve_battle(battle, changed);
+            }
+        }
+    }
+
     fn forget_member(&mut self, battle: u64, id: EntityId) {
         self.combat.held.members.remove(&id);
         if let Some(entry) = self.combat.held.battles.get_mut(&battle) {

@@ -34,6 +34,9 @@ pub enum AlertKind {
     OrderDone,
     /// An order could not be carried out; the text says why.
     OrderRefused,
+    SeatCaptured,
+    KingKilled,
+    KingdomTaken,
     /// A Trade Cart or Cog has no Market or Dock of a friend to trade with.
     TraderWaits,
     /// A manager's own work has waited for a while; the text says for what.
@@ -43,7 +46,12 @@ pub enum AlertKind {
 impl AlertKind {
     pub const fn urgency(self) -> AlertUrgency {
         match self {
-            Self::ManagerAttacked | Self::ManagerKilled | Self::TownLost => AlertUrgency::Urgent,
+            Self::ManagerAttacked
+            | Self::ManagerKilled
+            | Self::TownLost
+            | Self::SeatCaptured
+            | Self::KingKilled
+            | Self::KingdomTaken => AlertUrgency::Urgent,
             Self::ProvinceUngoverned => AlertUrgency::Important,
             Self::OrderDone | Self::OrderRefused | Self::TraderWaits | Self::ManagerWaits => {
                 AlertUrgency::Report
@@ -67,11 +75,13 @@ pub enum AlertRole {
     Spymaster,
     HighChaplain,
     MasterOfCoin,
+    Steward,
 }
 
 impl AlertRole {
     pub const fn title(self) -> &'static str {
         match self {
+            Self::Steward => "Steward",
             Self::General => "General",
             Self::Captain => "Captain",
             Self::Governor => "Governor",
@@ -97,6 +107,7 @@ impl AlertRole {
     pub const fn retrained_at(self) -> &'static str {
         match self {
             Self::General | Self::Governor | Self::Vassal => "a Castle",
+            Self::Steward => "a Town Center",
             Self::Captain => "a Dock",
             Self::Abbot => "a Monastery",
             Self::Ranger => "a Stable",

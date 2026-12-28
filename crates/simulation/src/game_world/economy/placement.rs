@@ -384,7 +384,7 @@ impl GameWorld {
             .civilisation_rules(player)
             .map_or(UnitKind::Scout, |rules| rules.starting_scout());
         let scout = self.spawn_kind(player, kind, position(scout_tile)?)?;
-        self.place_town_center(player, origin)?;
+        let town = self.place_town_center(player, origin)?;
         let stockpile = self.civilisation_starting_stockpile(player);
         if let Some(state) = self.economy.players.get_mut(&player) {
             state.stockpile = stockpile;
@@ -418,6 +418,10 @@ impl GameWorld {
             eprintln!(
                 "village near {origin:?} is partial: {short_herds} guaranteed wildlife herds unplaced"
             );
+        }
+        let king = self.spawn_placed(player, UnitKind::King, position(origin)?)?;
+        if !self.shelter_restored(king, town, Default::default()) {
+            return Err(EconomyError::UnknownEntity);
         }
         self.grant_automatic_research(player, &mut Vec::new());
         self.remember_visible_resources();

@@ -58,9 +58,13 @@ it was made are missing from `value_lost`, `value_destroyed` and the fights.
 `GET /admin/match` returns:
 
 - `tick`, `fog_disabled` (the match was created without fog), and `players` sorted by player id.
-- Each player's `id`, `kind` (`human` or `ai`, from its seat), `status` (`alive`
-  if any living unit or building remains, otherwise `eliminated`), and `age`.
-- `population` (living units), counts by kind in `units` (`unit_names` gives the
+- Each player's `id`, `kind` (`human` or `ai`, from its seat), `status` and `age`.
+  A defeated player is `eliminated` even if troops remain. A realm with a
+  living King, other living units or buildings is otherwise `alive`.
+- Each player's `crown` gives the King and his capital or the deadline for exile in simulation ticks.
+- `conquests` lists [realm events](hierarchy/conquest.md) in settlement order. Divide
+  `tick` by `conquest_tick_hz` for elapsed game seconds.
+- `population` (living units except the King), counts by kind in `units` (`unit_names` gives the
   name of each that only the seat's civilisation has) and `buildings` (including foundations, excluding corpses), and `resources`
   (`food`, `wood`, `gold`, `stone`).
 - For each AI seat, `level` (`light`, `middle`, `heavy`, or `null` when it was

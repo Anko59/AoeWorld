@@ -7,6 +7,11 @@ mod wire;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Order {
     Relic(aoe_protocol::RelicAction),
+    /// Negotiate with another realm, or list the seats in sight.
+    Deal {
+        player: PlayerId,
+        action: crate::DealAction,
+    },
     Diplomacy {
         player: PlayerId,
         stance: crate::DiplomaticStance,

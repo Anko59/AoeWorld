@@ -13,10 +13,10 @@ from ._native_enums import (
     AnimalTask as AnimalTask,
     Visibility as Visibility,
     CommandResult as CommandResult,
-)
-from ._native_production_enums import (
     BuildingKind as BuildingKind,
     Tech as Tech,
+)
+from ._native_production_enums import (
     UnitKind as UnitKind,
 )
 
@@ -140,7 +140,38 @@ class Event:
     code: Optional[int]
     message: Optional[str]
 
+class DealClauses:
+    domains: list[int]
+    provinces: list[int]
+    resources: tuple[int, int, int, int]
+    def __init__(
+        self, domains: Optional[Sequence[int]] = ..., provinces: Optional[Sequence[int]] = ...,
+        resources: tuple[int, int, int, int] = ...,
+    ) -> None: ...
+
+class DealSeat:
+    id: int
+    tile: tuple[int, int]
+    governor: Optional[int]
+    from_capital: Optional[int]
+    people: Optional[int]
+
+class OpenDeal:
+    id: int
+    sender: int
+    recipient: int
+    give: DealClauses
+    want: DealClauses
+    truce_seconds: int
+    stance: Optional[str]
+    seconds_left: int
+    domain_counts: tuple[int, int]
+
 class World:
+    def deals(self) -> list[OpenDeal]: ...
+    def listed_seats(self) -> Optional[tuple[int, list[DealSeat]]]: ...
+    def truce_seconds(self, player: int) -> int: ...
+    def deal_events(self) -> list[tuple[int, int, int, int, str]]: ...
     def move_queue(self, unit: int) -> list[tuple[int, int]]: ...
     @property
     def tick(self) -> int: ...
@@ -161,6 +192,10 @@ class World:
     def my_buildings(self, kind: Optional[BuildingKind] = None, complete_only: bool = False) -> list[Building]: ...
     def known_enemy_buildings(self) -> list[Building]: ...
     def building(self, id: int) -> Optional[Building]: ...
+    @property
+    def king(self) -> Optional[Tuple[int, Optional[int], Optional[int]]]: ...
+    def domain_seats(self) -> list[Building]: ...
+    def conquests(self) -> list[Tuple[int, str, int, int, int, int, int]]: ...
     def town_center(self) -> Optional[Building]: ...
     def unfinished_buildings(self) -> list[Building]: ...
     def animals(self) -> list[Animal]: ...
@@ -188,6 +223,14 @@ class RunSummary:
     close_reason: Optional[str]
 
 class Client:
+    def offer_deal(
+        self, player: int, give: Optional[DealClauses] = ..., want: Optional[DealClauses] = ...,
+        truce_seconds: int = ..., stance: Optional[str] = ...,
+    ) -> int: ...
+    def accept_deal(self, player: int, offer: int) -> int: ...
+    def refuse_deal(self, player: int, offer: int) -> int: ...
+    def withdraw_deal(self, player: int, offer: int) -> int: ...
+    def list_deal_seats(self, player: int) -> int: ...
     def wait_decision(self, timeout: Optional[float] = None) -> Optional[Decision]: ...
     @property
     def world(self) -> World: ...

@@ -252,6 +252,7 @@ pub(crate) fn unit_rule(unit: &UnitState) -> Option<&'static str> {
                     | UnitKind::Ranger
                     | UnitKind::Captain
                     | UnitKind::Merchant
+                    | UnitKind::King
                     | UnitKind::Pioneer
                     | UnitKind::Chancellor
                     | UnitKind::Marshal

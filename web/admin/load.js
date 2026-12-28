@@ -90,6 +90,11 @@ export function arrange(answers) {
   const battleOf = battle => ({ ...battle, at: battle.from / hz / 60, sides: battle.sides.filter(known).map(side => ({ ...side, id: index.get(side.id) })) });
   return {
     name: now.world_name ?? '', side: now.side, minutes: step, n: steps, realms, series, warStep: WAR_TICKS / tick,
+    conquests: (now.conquests ?? []).map(event => ({
+      ...event, seconds: event.tick / now.conquest_tick_hz,
+      winner: realms[index.get(event.by)]?.name ?? `Realm ${event.by}`,
+      loser: realms[index.get(event.id)]?.name ?? `Realm ${event.id}`,
+    })),
     war: (pairs?.pairs ?? []).filter(([p, q]) => index.has(p) && index.has(q)).map(([p, q, total, , parts]) => [index.get(p), index.get(q), total, parts ?? [[0, total]]]),
     armies: now.armies.filter(({ player }) => index.has(player)).map(({ player, size, x, y }) => [index.get(player), size, x, y]),
     fights: now.fights.map(({ x, y, fighters, players }) => [x, y, fighters, Object.fromEntries(Object.entries(players).filter(([id]) => index.has(+id)).map(([id, men]) => [index.get(+id), men]))]).sort((p, q) => q[2] - p[2]),

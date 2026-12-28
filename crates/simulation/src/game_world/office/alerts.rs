@@ -231,8 +231,9 @@ impl GameWorld {
         player: PlayerId,
         kind: UnitKind,
         at: TileCoord,
-    ) {
+    ) -> bool {
         let role = match kind {
+            UnitKind::Steward => AlertRole::Steward,
             UnitKind::General => AlertRole::General,
             UnitKind::Captain => AlertRole::Captain,
             UnitKind::Governor => AlertRole::Governor,
@@ -246,7 +247,7 @@ impl GameWorld {
             UnitKind::Spymaster => AlertRole::Spymaster,
             UnitKind::HighChaplain => AlertRole::HighChaplain,
             UnitKind::MasterOfCoin => AlertRole::MasterOfCoin,
-            _ => return,
+            _ => return false,
         };
         let province = self.economy.provinces.at(at);
         let text = format!(
@@ -263,6 +264,7 @@ impl GameWorld {
             (at, province),
             text,
         );
+        true
     }
 
     /// A completed Town Center was captured or destroyed.

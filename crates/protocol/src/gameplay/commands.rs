@@ -435,6 +435,11 @@ pub enum ClientMessage {
         entity_ids: Vec<EntityId>,
         building_id: EntityId,
     },
+    DealOrder {
+        sequence: u64,
+        player: PlayerId,
+        action: DealAction,
+    },
 }
 
 pub const MAX_TRAIN_BATCH: usize = 5;

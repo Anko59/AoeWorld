@@ -109,7 +109,7 @@ impl GameWorld {
     /// Whether traders of `player` may run to the Markets and Docks of `other`:
     /// the one place that says who trades with whom, never a realm with itself.
     pub(crate) fn trades_with(&self, player: PlayerId, other: PlayerId) -> bool {
-        self.allied_seats(player, other)
+        player != other && self.spared(player, other)
     }
 
     /// A route has one own end and one of another realm. A Market that changes

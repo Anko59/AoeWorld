@@ -48,7 +48,9 @@ impl GameWorld {
         kind: UnitKind,
         position: WorldPosition,
     ) -> Result<EntityId, GameWorldError> {
-        if !self.has_unit_definition(player, kind) {
+        if (kind == UnitKind::King && (self.king(player).is_some() || self.defeated(player)))
+            || !self.has_unit_definition(player, kind)
+        {
             return Err(GameWorldError::UnknownEntity);
         }
         if !self.config.valid_ground_position(position) {
@@ -102,7 +104,11 @@ impl GameWorld {
                 Default::default()
             },
         };
-        if let Some(player) = self.economy.players.get_mut(&player) {
+        if kind == UnitKind::King {
+            if self.king(player).is_none() {
+                self.crown_at(player, id, None);
+            }
+        } else if let Some(player) = self.economy.players.get_mut(&player) {
             player.population_used = player.population_used.saturating_add(1);
         }
         self.wake_player_training(player);

@@ -91,6 +91,7 @@ pub enum DiplomacyProgress {
 pub(crate) enum DiplomacyTopic {
     Contact,
     Defence,
+    Peace,
     Alliance,
     Tribute,
     Offensive,

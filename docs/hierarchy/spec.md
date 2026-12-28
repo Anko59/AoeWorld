@@ -70,6 +70,32 @@ estimates and no named settlements. They are the far view itself (#1970): a prov
 - A Steward belongs to the province its Town Center stands in (for its Governor and reporting), but its
   walking domain is its own radius only: provinces do not clip it, so a domain may cross a province border.
 
+### The capital and conquest
+
+Every new realm begins with one King in its first Town Center. His current seat is the capital.
+Only an explicit order to move the King lets him out. Seat him again in a completed Town Center,
+Castle or Palace of his own realm. He takes a shelter place, costs no housing, adds no arrows,
+and cannot be trained, deleted or converted. A King can travel by ship. Deleting his transport
+or his capital is refused. A realm cannot delete its last completed seat.
+
+A completed Town Center or Castle falls to the enemy whose hit crosses its threshold. A King,
+Governor, Steward or Vassal seated there holds it to zero HP. Otherwise the threshold is half
+of maximum HP. A manager walking to the seat gives no protection. Leaving ends protection
+immediately, so a town already below half falls on the next enemy hit. While hostile units are
+within 30 tiles of the seat or manager in question, deletion of that target is refused.
+
+The seat keeps its id and stands at one quarter of maximum HP. Its seated managers die. A
+Governor's death leaves his province ungoverned. Each other domain stays with its own ruler.
+Buildings and civilian workers follow the nearest completed seat by walking distance, with
+lower seat id breaking ties. Province lines never stop a walk. Soldiers stay with their realm,
+including those who must leave shelter. Buildings outside the two seat kinds can still be razed.
+
+Killing the King or taking his occupied capital wins the kingdom, including its stock and army,
+regardless of the number of defenders. Three minutes without a capital puts the King in exile.
+All his seats then count as empty until he sits again. Losing the final completed Town Center or
+Castle ends the reign even while the King is away or in his Palace. The same rules decide
+human and AI defeat. See [conquest](conquest.md) for events, examples and the cost of each rule.
+
 ## 3. Managers
 
 Two kinds of manager. **Seated** managers sit (garrisoned) in their building and own an area; leaving the building

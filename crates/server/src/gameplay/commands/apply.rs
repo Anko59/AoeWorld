@@ -60,13 +60,13 @@ fn apply_with_slots(
     if world.relic_winner().is_some() {
         return CommandResult::RejectedInvalidTarget;
     }
-    if world.surrendered_to(player).is_some() && !matches!(&action, PendingAction::MatchChat { .. })
-    {
+    if world.defeated(player) && !matches!(&action, PendingAction::MatchChat { .. }) {
         return CommandResult::RejectedNotOwner;
     }
     let commanded = commanded_units(&action);
     let ordered = selections::ordered_units(&action);
     let result = match action {
+        PendingAction::Deal(other, action) => world.deal_order(player, other, action),
         PendingAction::Diplomacy {
             player: other,
             stance,
@@ -461,7 +461,8 @@ fn apply_with_slots(
             E::InvalidTarget
             | E::InvalidVassalSettings
             | E::InvalidDiplomaticSeat
-            | E::DiplomacyAtWar,
+            | E::DiplomacyAtWar
+            | E::DiplomacyTruce,
         ) => CommandResult::RejectedInvalidTarget,
         Err(E::InvalidTributeAmount) => CommandResult::RejectedInvalidResource,
         Err(E::InsufficientResources) => CommandResult::RejectedInsufficientResources,

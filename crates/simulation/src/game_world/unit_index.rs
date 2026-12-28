@@ -47,8 +47,8 @@ impl UnitIndex {
         self.get(id).is_some()
     }
 
-    /// Only for ids held in the spatial buckets. A transfer removes and
-    /// re-inserts the unit, and a corpse keeps its owner until removal.
+    /// Only for ids held in the spatial buckets. A transfer updates this
+    /// owner, and a corpse keeps its owner until removal.
     #[inline]
     pub(crate) fn bucket_owner(&self, id: EntityId) -> PlayerId {
         debug_assert!(self.contains_key(&id));

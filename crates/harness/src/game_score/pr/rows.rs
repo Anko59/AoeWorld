@@ -55,6 +55,7 @@ pub(super) fn table(diff: &ScenarioDiff, verdicts: &Verdicts, wall: bool) -> Str
                 .changed
                 .iter()
                 .chain(&window.same)
+                .chain(&window.one_sided)
                 .chain(&window.noisy)
                 .map(|row| (row.path.as_str(), row))
                 .collect()
