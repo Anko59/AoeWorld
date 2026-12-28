@@ -274,6 +274,7 @@ impl Game {
             Kind::Battle(size) => self.battles(&self.soldiers(), size),
             Kind::Mixed => self.mixed(),
             Kind::Siege => self.sieges(),
+            Kind::Relief => self.strongholds(),
             Kind::Fleet => self.battles(&self.outdoors(is_warship), FLEET),
             Kind::Landing => self.landings(),
             Kind::Fishing => self.fisheries(),

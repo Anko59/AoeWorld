@@ -21,6 +21,7 @@ make fidelity FIDELITY_ARGS="--stage .cache/benchmark/reference/stages/late.json
 | `f1-100`, `f1-300`, `f1-1000`, `f1-2000` | two armies that fight each other in the same square, as many men in the smaller one | who wins, the share of men each loses, how long men fall |
 | `f3` | two mixed armies around a finished tower, with siege, ordered forward in lines and given two Monks per side | battle figures, recovered health, towers left, deliveries and who outnumbers the other near the tower |
 | `b1` | a town with three walls, Towers or Castles at least and 30 enemies or more in it, of whom a tenth strikes | when the first of them falls, the share of buildings lost, the share of men each side loses |
+| `b2` | a Castle with walls, gate, Town Center and relief column | losses, breach time, relief arrivals, deliveries and ground held |
 | `n1` | two fleets that fight each other in the same square, 5 warships or more in the smaller one | who wins, the share of ships each loses, how long ships sink |
 | `n2` | 5 soldiers of a realm or more aboard ships within 48 tiles of an enemy's building, with enemy soldiers, Towers or a Castle there; the runner orders the landing and the attack, the same both ways | men who step ashore and when, men each side loses |
 | `n3` | a Dock with 3 fishing boats of its realm or more around it and no enemy warship, for 30 minutes | fish a boat brings in a minute, idle boats, boats at the end |
@@ -44,6 +45,16 @@ says whether there is a gap to pass. A search goes over everybody in the game an
 battles where most men strike, no two on the same ground and none where a person owns anything. The place is cut out with everybody in it: their
 orders, wounds, armies, managers, buildings, animals and felled trees (`WorldSnapshot::cut`). The map,
 the realms' techs and their stores stay whole.
+
+## Relief of a Castle
+
+Within 48 tiles of a Castle the defenders need a wall, gate, Town Center and at least four
+front-line soldiers at least 24 tiles away. Thirty to five thousand enemies attack the nearest gate.
+Up to 32 outer defenders stop and get a call to return one minute in. Count survivors called
+outside twelve tiles and those seen within twelve tiles after the call. The time to first arrival
+is conditional on somebody making it. The defenders hold if they keep the Castle and none of
+the original attackers remain within twelve tiles. As in b1 the attack can end before the call
+if all attackers die.
 
 ## A town takes shelter
 

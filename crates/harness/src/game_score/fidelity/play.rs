@@ -123,6 +123,9 @@ pub(super) fn play(mut world: GameWorld, moment: &Moment, job: Job) -> Result<Ru
     let mut contact = mixed
         .then(|| super::encounters::Contact::begin(&mut world, moment))
         .transpose()?;
+    let mut relief = (SCENARIOS[job.scenario].kind == super::scenarios::Kind::Relief)
+        .then(|| super::encounters::relief::Relief::begin(&mut world, moment))
+        .transpose()?;
     let mut scene = Scene::new(&world, moment);
     if let Some(alarm) = &raid {
         world.deploy_view(moment.place);
@@ -162,6 +165,9 @@ pub(super) fn play(mut world: GameWorld, moment: &Moment, job: Job) -> Result<Ru
         if let Some(alarm) = &mut raid {
             alarm.observe(&mut world, run.ticks / hz);
         }
+        if let Some(column) = &mut relief {
+            column.observe(&mut world, run.ticks / hz);
+        }
         if scene.look(&world, run.ticks / hz) {
             break;
         }
@@ -184,6 +190,9 @@ pub(super) fn play(mut world: GameWorld, moment: &Moment, job: Job) -> Result<Ru
     }
     if let Some(alarm) = raid {
         alarm.finish(&world, &mut run.figures);
+    }
+    if let Some(column) = relief {
+        column.finish(&mut world, &mut run.figures);
     }
     Ok(run)
 }

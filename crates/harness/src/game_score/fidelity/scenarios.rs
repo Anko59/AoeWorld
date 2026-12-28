@@ -65,6 +65,7 @@ pub(super) enum Kind {
     Mixed,
     /// A town with walls, Towers or a Castle and an enemy army that strikes in it.
     Siege,
+    Relief,
     /// Two fleets that fight each other.
     Fleet,
     /// Soldiers aboard ships near an enemy's shore that is defended.
@@ -243,6 +244,14 @@ pub(super) const SCENARIOS: &[Scenario] = &[
         kind: Kind::Siege,
         glances: false,
         figures: SIEGE,
+    },
+    Scenario {
+        id: "b2",
+        name: "Relief of a Castle",
+        what: "Attack the gate of a walled town. After one minute recall a column of defenders from the outskirts. Hold the Castle and clear the twelve tiles around it.",
+        kind: Kind::Relief,
+        glances: false,
+        figures: RELIEF,
     },
     Scenario {
         id: "n1",
