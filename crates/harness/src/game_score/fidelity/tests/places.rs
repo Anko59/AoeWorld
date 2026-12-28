@@ -411,3 +411,55 @@ fn soldiers_aboard_near_a_defended_shore_are_a_landing() {
     let aboard = found[0].start.units.iter();
     assert_eq!(aboard.filter(|u| u.embarked_in == Some(ship)).count(), 6);
 }
+
+#[test]
+fn mixed_lines_need_siege_and_an_enemy_tower_and_play_the_same_start() {
+    let mut world = plain();
+    let at = TileCoord::new(192, 192);
+    let kind = BuildingKind::WatchTower;
+    let rules = kind.rules();
+    let tower = TileRect::from_xywh(at.x, at.y, rules.side, rules.depth);
+    assert_eq!(build(&mut world, kind, std::iter::once(tower)), 1);
+    stand(&mut world, PlayerId(0), TileCoord::new(178, 205), 30);
+    stand(&mut world, PlayerId(1), TileCoord::new(206, 205), 30);
+    assert!(game(&world, NO_MAP).mixed().is_empty());
+    world
+        .spawn_kind(
+            PlayerId(1),
+            UnitKind::Onager,
+            centre(TileCoord::new(216, 201)),
+        )
+        .unwrap();
+    // A cut should also release the buffer of the rest of the world.
+    stand(&mut world, PlayerId(1), TileCoord::new(80, 80), 260);
+    let mut source = game(&world, NO_MAP);
+    let moments = source.moments(Kind::Mixed, 2, 1);
+    assert_eq!(moments.len(), 1);
+    let moment = &moments[0];
+    assert!(moment.start.units.capacity() < source.world.units.len());
+    source.people.push(PlayerId(1));
+    assert!(source.moments(Kind::Mixed, 2, 1).is_empty());
+    let scenario = SCENARIOS.iter().position(|s| s.id == "f3").unwrap();
+    for watched in [true, false] {
+        let job = Job {
+            scenario,
+            moment: 0,
+            nudge: 1,
+            watched,
+        };
+        let run = play::play(plain(), moment, job).unwrap();
+        assert_eq!(run.units, 65);
+        assert!(run.figures["recovered"] > 0.0);
+        assert!(run.figures["holds_large"] + run.figures["holds_small"] <= 1.0);
+        for id in [
+            "towers",
+            "goods_large",
+            "goods_small",
+            "lost_large_siege",
+            "lost_small",
+            "won_large",
+        ] {
+            assert!(run.figures.contains_key(id), "{id}");
+        }
+    }
+}

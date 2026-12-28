@@ -61,6 +61,7 @@ pub(super) enum Kind {
     Passage,
     /// Two armies that fight each other, the smaller of this size.
     Battle(Size),
+    Mixed,
     /// A town with walls, Towers or a Castle and an enemy army that strikes in it.
     Siege,
     /// Two fleets that fight each other.
@@ -238,6 +239,24 @@ const SIEGE: &[Figure] = &[
 pub(super) const CLASSES: [&str; 5] = ["foot", "archers", "horse", "siege", "others"];
 
 const BATTLE: &[Figure] = &[
+    main("holds_large", "Larger army holds the tower ground", "won"),
+    main("holds_small", "Smaller army holds the tower ground", "won"),
+    also(
+        "goods_large",
+        "Goods delivered for the larger army’s realm",
+        "goods",
+    ),
+    also(
+        "goods_small",
+        "Goods delivered for the smaller army’s realm",
+        "goods",
+    ),
+    also("towers", "Towers still standing", "towers"),
+    also(
+        "recovered",
+        "Health gained between one-second samples",
+        "HP",
+    ),
     main("won_large", "The larger army wins", "won"),
     main("lost_large", "Lost by the larger army", "% of its men"),
     main("lost_small", "Lost by the smaller army", "% of its men"),
@@ -401,6 +420,14 @@ pub(super) const SCENARIOS: &[Scenario] = &[
         "Battle, 1,414 to 5,000 men in the smaller army",
         ARMIES[3],
     ),
+    Scenario {
+        id: "f3",
+        name: "Mixed armies at a tower",
+        what: "Two real armies with siege. Their lines advance against one another, each with wounded men and two extra Monks. More troops within twelve tiles of the tower hold the ground.",
+        kind: Kind::Mixed,
+        glances: false,
+        figures: BATTLE,
+    },
     Scenario {
         id: "b1",
         name: "A fortified town is attacked",
