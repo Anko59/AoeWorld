@@ -11,6 +11,7 @@ from concurrent import futures
 
 from . import build, dashboard, engine, finals, games, guests, rating, store
 from .authors import desk, events, lineage, mutators, practice, sittings, study
+from .guest.lending import intake
 from .league import BUILT_IN, League
 from .store import free_memory, guest
 
@@ -175,16 +176,16 @@ class Service:
             self.games.remove(entry)
             game, after = entry
             row = game.record()
-            if row:
+            if row and not game.spec.get("public"):
                 self.league.add(row)
-            elif game.interrupted():
+            elif not row and game.interrupted():
                 self.note(f"game {game.spec['id']} was stopped from outside, it is played again")
                 self.drop(game)
                 continue
-            else:
+            elif not row:
                 late = time.time() - game.started > game.limit
                 self.note(f"game {game.spec['id']} broke, {'too slow' if late else 'ended early'}: {game.errors(600)}")
-                if game.spec["purpose"] != "practice":
+                if game.spec["purpose"] != "practice" and not game.spec.get("public"):
                     self.league.broke(game.spec, "it took too long" if late else "it stopped, perhaps out of memory")
             if after:
                 after(game, row)
@@ -384,15 +385,15 @@ class Service:
         self.games.append((games.Game({"pacts": bool(store.control()["pacts"]), **spec}, {**self.league.cards, **(extra or {})}), after))
 
     def launch(self, settings):
-        if shutil.disk_usage(store.ROOT).free < MIN_DISK_MB << 20:
-            return
-        if not self.basics():
+        if shutil.disk_usage(store.ROOT).free < MIN_DISK_MB << 20 or not self.basics():
             return
         self.big = settings["large"] and free_memory() > MIN_FREE_MB["big"] or any(game.spec["stage"] == "ffa50" for game, _ in self.games)  # for the page
         while self.room("game"):
             running = [g.spec for g, _ in self.games if g.spec["purpose"] != "practice"]
             ranked = sum(spec["purpose"] == "league" for spec in running)
             full = ranked >= max(1, self.workers - (settings["kept"] if self.mutators and settings["plays"] else 0)) or any(g.spec.get("stage") == "ffa50" and g.frozen for g, _ in self.games)
+            if not full and intake.start(self, running, settings["large"] and free_memory() > MIN_FREE_MB["big"]):
+                continue
             if not (spec := self.league.next_trial(running) or (None if full else self.league.next_game(running, settings["large"] and free_memory() > MIN_FREE_MB["big"]))):
                 break
             self.start(spec)

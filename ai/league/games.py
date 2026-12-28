@@ -138,7 +138,7 @@ class Game:
         self.dir = store.RUN / spec["id"]
         self.dir.mkdir(parents=True, exist_ok=True)
         stage, arena = STAGES[spec["stage"]], spec["arena"]
-        store.write(self.dir / "seats.json", [{**seat(cards[name]), "families": ancestors(cards, name)} for name in spec["seats"]])
+        store.write(self.dir / "seats.json", [{**seat(cards[name]), "families": spec.get("families", {}).get(name) or ancestors(cards, name)} for name in spec["seats"]])
         minutes = spec.get("minutes", stage["minutes"])
         executable = "study-harness" if spec.get("seat_civilisations") else "aoe-harness"
         command = [str(store.ENGINE / executable), "ai-games", "--games", "1"]
@@ -153,13 +153,13 @@ class Game:
         command += ["--answer-seconds", "36000" if spec["purpose"] == "league" else "30", "--programs", str(self.dir / "seats.json"), "--out", str(self.dir / "game.json")]
         if not spec.get("pacts", True):
             command += ["--no-pacts"]
-        if CIVILISATIONS.exists() and not start:  # a realm that goes on has its own already
+        if CIVILISATIONS.exists() and not start and not spec.get("public"):  # a realm that goes on has its own already
             command += ["--civilisations", str(CIVILISATIONS)]
             if ids := spec.get("seat_civilisations"):
                 command += ["--seat-civilisations", ",".join(map(str, ids))]
         store.EVENTS.mkdir(parents=True, exist_ok=True)
         command += ["--events", str(self.dir / "events.tsv.gz")]
-        if spec["purpose"] == "league" and not spec.get("final"):  # its maps stay unseen
+        if spec["purpose"] == "league" and not spec.get("final") and not spec.get("public"):  # its maps stay unseen
             command += ["--save-end", str(self.dir / "end")]
         if spec.get("record"):
             command += ["--record", str(recording(spec["id"]))]
