@@ -12,6 +12,7 @@ mod deals;
 mod demo;
 mod flares;
 mod handover;
+mod meetings;
 mod messages;
 mod surrender;
 mod transfer;
@@ -33,6 +34,7 @@ pub(crate) type StanceRecord = (PlayerId, PlayerId, DiplomaticStance);
 
 #[derive(Debug, Default)]
 pub(crate) struct Diplomacy {
+    pub(crate) meetings: meetings::Meetings,
     pub(crate) history: History,
     pub(crate) conquests: Conquests,
     pub(crate) chat: Chat,
@@ -89,6 +91,7 @@ impl Diplomacy {
 
     pub(crate) fn hash(&self, now: u64, hash: &mut blake3::Hasher) {
         self.flares.hash(now, hash);
+        self.meetings.hash(hash);
         self.history.hash(hash);
         self.conquests.hash(hash);
         self.peace.hash(hash);
@@ -169,6 +172,11 @@ impl GameWorld {
     }
 
     fn validate_diplomacy_pair(&self, from: PlayerId, to: PlayerId) -> Result<(), EconomyError> {
+        self.validate_realms(from, to)?;
+        self.require_meeting(from, to)
+    }
+
+    fn validate_realms(&self, from: PlayerId, to: PlayerId) -> Result<(), EconomyError> {
         if from == to
             || self.defeated(from)
             || self.defeated(to)
@@ -186,7 +194,12 @@ impl GameWorld {
         to: PlayerId,
         stance: DiplomaticStance,
     ) -> Result<(), EconomyError> {
-        self.validate_diplomacy_pair(from, to)?;
+        self.validate_realms(from, to)?;
+        // A scenario can install starting alliances. Player commands always
+        // enter through declare_stance or offer_alliance.
+        if stance == DiplomaticStance::Ally {
+            self.introduce(from, to);
+        }
         if stance == DiplomaticStance::Enemy && self.truce_until(from, to).is_some() {
             return Err(EconomyError::DiplomacyTruce);
         }
@@ -273,6 +286,7 @@ impl GameWorld {
         to: PlayerId,
         stance: DiplomaticStance,
     ) -> Result<(), EconomyError> {
+        self.validate_diplomacy_pair(from, to)?;
         let changed = self.diplomatic_stance(from, to) != stance
             || (stance == DiplomaticStance::Enemy
                 && !self.diplomacy.stances.contains_key(&(from, to)));

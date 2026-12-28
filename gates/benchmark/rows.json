@@ -343,6 +343,7 @@
   {"path": "fights.combat_rewards", "label": "resources credited by combat rewards", "kind": "effect", "better": "neither"},
   {"path": "fights.counter_attacks", "label": "AI counter-attacks ordered after raids", "kind": "effect", "better": "neither"},
   {"path": "counters.deals_accepted", "label": "deals carried out in full", "kind": "effect", "better": "neither"},
+  {"path": "realm_meetings", "label": "realm pairs making first contact", "kind": "effect", "better": "neither"},
   {"path": "diplomacy_messages", "label": "private diplomatic messages sent", "kind": "effect", "better": "neither"},
   {"path": "diplomacy_flares", "label": "allied minimap flares sent", "kind": "effect", "better": "neither"},
   {"path": "match_chat_messages", "label": "match chat messages sent", "kind": "effect", "better": "neither"},

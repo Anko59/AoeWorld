@@ -13,6 +13,7 @@ pub(super) fn views(connected: usize) -> Vec<View> {
                 unit_zoom: true,
             },
             vision: None,
+            met_count: 0,
             fog_disabled: Some(false),
             everything: false,
             viewer: PlayerId(id as u16),

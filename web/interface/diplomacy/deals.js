@@ -303,8 +303,6 @@ export function initDeals(panel, send) {
       viewer = you;
       players = list;
       const others = [...list].filter(([id]) => id !== you);
-      // Those at war with you first: peace is what a deal is mostly for.
-      others.sort(([, a], [, b]) => a.stance - b.stance);
       const names = JSON.stringify(others.map(([id, player]) => [id, player.name]));
       if (names === last) return;
       last = names;

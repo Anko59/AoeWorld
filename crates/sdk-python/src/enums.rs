@@ -125,7 +125,8 @@ mirror!(
         RejectedPopulationCap,
         RejectedInvalidStewardSettings,
         RejectedGovernorExists,
-        RejectedCouncillorExists
+        RejectedCouncillorExists,
+        RejectedUnmetRealm
     ]
 );
 

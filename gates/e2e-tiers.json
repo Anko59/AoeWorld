@@ -76,6 +76,7 @@
     "tests/village/vassal/panel.spec.ts",
     "tests/village/castle/spies.play.spec.ts",
     "tests/village/diplomacy/flares.play.spec.ts",
+    "tests/village/diplomacy/meeting.play.spec.ts",
     "tests/village/hud/live-state.play.spec.ts",
     "tests/village/finders/idle-villagers.play.spec.ts",
     "tests/village/steward/settings.spec.ts",

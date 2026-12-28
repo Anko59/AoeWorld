@@ -133,6 +133,11 @@ impl GameWorld {
             self.refresh_team_bonuses(player.player);
         }
         snapshot.assemble_campaign(self);
+        for (a, b) in take(&mut snapshot.meetings) {
+            if a >= b || !self.diplomacy.meetings.record(a, b) {
+                return Err(SnapshotError::Diplomacy);
+            }
+        }
         self.diplomacy.history = take(&mut snapshot.diplomacy_history);
         self.diplomacy.chat = take(&mut snapshot.chat);
         self.diplomacy.peace = take(&mut snapshot.peace);
@@ -230,7 +235,7 @@ impl GameWorld {
         probe(RestorePhase::Rest);
         self.restore_building_memory(&snapshot.building_memory);
         self.restore_resource_memory(&snapshot.resource_memory);
-        self.set_fog_disabled(snapshot.fog_disabled);
+        self.switch_fog(snapshot.fog_disabled, super::visibility::FOG_SLICE);
         probe(RestorePhase::FogAndVision);
         // The original job issuer is absent from the save.
         self.order_diagnostics.restored_at = Some(self.tick.0);

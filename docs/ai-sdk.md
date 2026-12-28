@@ -103,6 +103,8 @@ else. Every slot has a 192-bit token (48 hex digits) created with the match.
   a half-second heartbeat instead of idle `Tick` messages and normally at most
   one fog update per second. AI tokens never authorise map activation.
 
+Directed diplomacy opens when either realm sees a unit or building of the other. The contact is permanent and mutual. Starting relatives and allies already know each other. In a fogless game all realms are known. Rust and Python `World.met_realms()` list the other realms in meeting order. Public chat and scores remain global.
+
 ## Starting a match
 
 `POST /match` replaces the running game. It is refused unless the server was

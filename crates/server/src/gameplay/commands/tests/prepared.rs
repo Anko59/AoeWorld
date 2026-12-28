@@ -69,6 +69,7 @@ fn play(
 fn an_accepted_stance_reply_is_seen_by_the_moves_after_it() {
     let build = || {
         let (mut world, ids, centre) = world();
+        world.introduce(OWNER, RIVAL);
         let ask = DiplomacyMessage::RequestStance(DiplomaticStance::Neutral);
         world.send_diplomacy(OWNER, RIVAL, ask).unwrap();
         let request = world.diplomacy_log(RIVAL).last().unwrap().id;

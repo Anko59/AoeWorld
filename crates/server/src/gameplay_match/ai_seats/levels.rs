@@ -7,7 +7,18 @@ use aoe_core::PlayerId;
 impl GameplayService {
     /// Gives each AI seat, in seat order, the AI chosen for it. A seat with none here,
     /// or past the end of the list, plays today's AI. Call before the seats play.
-    pub(crate) fn choose_ai(&self, chosen: &[Option<&'static Entry>]) {
+    pub(crate) async fn choose_ai(&self, chosen: &[Option<&'static Entry>]) {
+        let mut world = self.world.write().await;
+        let mut families = std::collections::BTreeMap::<_, Vec<PlayerId>>::new();
+        for (slot, entry) in self.slots.iter().filter(|s| !s.human).zip(chosen) {
+            if let Some(family) = entry.and_then(|e| e.family) {
+                let kin = families.entry(family).or_default();
+                for &other in kin.iter() {
+                    world.introduce(slot.player, other);
+                }
+                kin.push(slot.player);
+            }
+        }
         let mut seats = self
             .ai_seats
             .chosen

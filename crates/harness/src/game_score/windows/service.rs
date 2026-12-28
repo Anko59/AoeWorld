@@ -237,6 +237,7 @@ pub(in crate::game_score) struct Service {
     #[serde(default)]
     pub scouts: Scouts,
     pub fights: Fights,
+    pub realm_meetings: u64,
     pub diplomacy_messages: u64,
     pub diplomacy_flares: u64,
     pub match_chat_messages: u64,
@@ -464,6 +465,7 @@ pub(in crate::game_score) fn service(
             general,
             orders_by_issuer,
         },
+        realm_meetings: grew(first.realm_meetings, last.realm_meetings),
         diplomacy_messages: grew(first.diplomacy_messages, last.diplomacy_messages),
         diplomacy_flares: grew(first.diplomacy_flares, last.diplomacy_flares),
         match_chat_messages: grew(first.match_chat_messages, last.match_chat_messages),

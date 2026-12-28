@@ -15,7 +15,7 @@ use aoe_core::PlayerId;
 use std::collections::BTreeMap;
 
 /// Changes that returning fog queues before it applies them.
-pub(super) const FOG_SLICE: usize = 65_536;
+pub(in crate::game_world) const FOG_SLICE: usize = 65_536;
 
 /// Keep a viewer's whole history on one thread. Many viewers with a few
 /// changes each should share a task, while even two busy viewers can split.
@@ -113,6 +113,7 @@ impl GameWorld {
             v.visible_tiles = 0;
             v.overview.clear_counts();
         }
+        self.vision.viewers.clear();
         self.rebuild_building_sight_index();
         self.apply_vision_changes(changes);
     }
@@ -210,11 +211,14 @@ impl GameWorld {
         par_each_mut_with_grain(&mut jobs, grain, |job| {
             job.run(size, overlay, &index, &self.vision.human_seats)
         });
-        for job in jobs {
+        let mut dirty = Vec::new();
+        for mut job in jobs {
+            self.update_viewers(job.player, &mut job.vision, &job.changes, &mut dirty);
             for watch in job.watches {
-                self.vision.apply_watch(job.player, watch);
+                self.apply_sighting(job.player, watch);
             }
             self.vision.players.insert(job.player, job.vision);
         }
+        self.meet_in_chunks(&mut dirty);
     }
 }

@@ -57,7 +57,7 @@ impl GameWorld {
         }
         let loser = site.player;
         let (attacker, winner) = source;
-        if !self.is_enemy(winner, loser) || self.validate_diplomacy_pair(loser, winner).is_err() {
+        if !self.is_enemy(winner, loser) || self.validate_realms(loser, winner).is_err() {
             return false;
         }
         if site.hp != 0
@@ -105,7 +105,7 @@ impl GameWorld {
             .tile_floor();
         let Some((attacker, winner)) = cause
             .source()
-            .filter(|&(_, p)| self.validate_diplomacy_pair(loser, p).is_ok())
+            .filter(|&(_, p)| self.validate_realms(loser, p).is_ok())
         else {
             if reigned {
                 // A wild animal or accident defeats the player but has no realm.

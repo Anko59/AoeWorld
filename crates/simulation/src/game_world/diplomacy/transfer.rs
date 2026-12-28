@@ -48,6 +48,13 @@ impl GameWorld {
             self.change_unit_census(from, Some(unit.kind), None, extra);
             self.change_unit_census(to, None, Some(unit.kind), extra);
             reset_conquered_unit(&mut unit, to);
+            if unit.kind == UnitKind::Spy {
+                self.register_spy(id, to);
+            }
+            // The passenger must never briefly see the shore during transfer.
+            if let Some(ship) = transport {
+                self.economy.embarked.insert(id, ship);
+            }
             self.insert_map_unit(unit, 0);
             self.attach_conquered_relic(id, relic);
             if let Some(transport) = transport {
@@ -59,7 +66,6 @@ impl GameWorld {
                 UnitKind::Steward => self.register_steward(id, to, unit.position),
                 UnitKind::Abbot => self.register_abbot(id, to),
                 UnitKind::Ranger => self.register_ranger(id, to),
-                UnitKind::Spy => self.register_spy(id, to),
                 _ => {}
             }
             changed.push(id);

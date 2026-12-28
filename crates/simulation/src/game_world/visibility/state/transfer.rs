@@ -53,7 +53,14 @@ impl GameWorld {
         };
         let (mut lost, mut gained, mut entered) = (Vec::new(), Vec::new(), Vec::new());
         let (mut losses, mut gains) = (Vec::new(), Vec::new());
+        let mut dirty = Vec::new();
         for (key, page) in pages {
+            let chunk = aoe_core::ChunkCoord { x: key.0, y: key.1 };
+            vision.viewers.remove(chunk, from);
+            if !target.visible.contains_key(&key) {
+                vision.viewers.add(chunk, to);
+            }
+            dirty.push(key);
             lost.clear();
             gained.clear();
             entered.clear();
@@ -80,8 +87,9 @@ impl GameWorld {
             vision.apply_watch(from, watch);
         }
         for watch in gains {
-            vision.apply_watch(to, watch);
+            self.apply_sighting(to, watch);
         }
+        self.meet_in_chunks(&mut dirty);
     }
 }
 

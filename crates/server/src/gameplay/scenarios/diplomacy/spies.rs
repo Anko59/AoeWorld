@@ -48,6 +48,7 @@ impl GameplayService {
             .min;
         let invader = world.spawn_kind(us, UnitKind::Archer, at(town.x - 2, town.y + 1)?)?;
         let defender = world.spawn_militia(them, at(town.x - 3, town.y + 1)?)?;
+        world.introduce(us, them);
         world.declare_stance(us, them, DiplomaticStance::Enemy)?;
         world.issue_attack(us, invader, defender)?;
         for _ in 0..125 * config.tick_hz {

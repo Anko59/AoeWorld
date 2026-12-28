@@ -19,6 +19,29 @@ export function initDiplomacy() {
   const panel = byId('diplomacy-panel');
   const toggle = byId('diplomacy-toggle');
   const body = byId('diplomacy-rows');
+  const summary = byId('diplomacy-unknown');
+  const meeting = byId('diplomacy-meeting');
+  let known, meetingTimer;
+  function contacts(viewer, seats, ids) {
+    const met = new Map();
+    if (seats.has(viewer)) met.set(viewer, seats.get(viewer));
+    for (const id of ids.reverse()) {
+      if (seats.has(id)) met.set(id, seats.get(id));
+    }
+    const count = seats.size - met.size;
+    summary.textContent = count === 1 ? '1 realm still unknown' : `${count} realms still unknown`;
+    const fresh = known && ids.filter(id => !known.has(id) && seats.has(id));
+    if (fresh?.length) {
+      meeting.textContent = `You have met ${seats.get(fresh[0]).name}${fresh.length > 1 ? ' (+' + (fresh.length - 1) + ')' : ''}`;
+      (panel.open ? summary : panel).after(meeting);
+      meeting.hidden = false;
+      window.clearTimeout(meetingTimer);
+      meetingTimer = window.setTimeout(() => { meeting.hidden = true; }, 6000);
+    }
+    if (!seats.size) meeting.hidden = true;
+    known = seats.size ? met : undefined;
+    return met;
+  }
   const scores = scoreboard();
   const chat = byId('match-chat');
   const chatToggle = byId('match-chat-toggle');
@@ -48,7 +71,10 @@ export function initDiplomacy() {
     window.dispatchEvent(new Event('blur'));
     dialog.showModal();
     messages.refresh();
-    if (dialog === panel) deals.opened();
+    if (dialog === panel) {
+      summary.after(meeting);
+      deals.opened();
+    }
   }
   toggle.addEventListener('click', () => open(panel));
   chatToggle.addEventListener('click', () => {
@@ -72,7 +98,10 @@ export function initDiplomacy() {
     if (!panel.open) byId('scene').focus();
   });
   byId('diplomacy-close').addEventListener('click', () => panel.close());
-  panel.addEventListener('close', () => byId('scene').focus());
+  panel.addEventListener('close', () => {
+    panel.after(meeting);
+    byId('scene').focus();
+  });
 
   const order = (action, code, player, count, message) => {
     if (pending) return;
@@ -165,18 +194,24 @@ export function initDiplomacy() {
         previous = key;
         victory.checked = confirmedVictory;
         fee.textContent = hasMarket ? `Tribute fee ${rate / 100}%` : 'Tribute requires a completed Market.';
-        const rows = [];
         const seats = new Map();
         for (let i = 0; i < names.length; i++) {
           const [player, stance, theirStance, offer, colour] = info.subarray(7 + i * 5, 12 + i * 5);
           const realm = names[i] ?? 'Unknown realm';
           const name = player === viewer ? 'You' : realm;
-          seats.set(player, { id: player, name, realm, stance, offer, colour });
-          if (player !== viewer) rows.push(row(player, stance, theirStance, offer, colour, name, hasMarket));
+          seats.set(player, { id: player, name, realm, stance, theirStance, offer, colour });
         }
-        messages.setPlayers(viewer, seats);
-        deals.setPlayers(viewer, seats, width);
-        matchChat.setPlayers(viewer, seats);
+        const met = contacts(viewer, seats, Array.from(info.subarray(7 + names.length * 5)));
+        const rows = [...met.values()].filter(s => s.id !== viewer).map(s =>
+          row(s.id, s.stance, s.theirStance, s.offer, s.colour, s.name, hasMarket));
+        messages.setPlayers(viewer, seats, met);
+        deals.setPlayers(viewer, met, width);
+        matchChat.setPlayers(viewer, seats, met);
+        byId('diplomacy-request').hidden = !rows.length;
+        for (const control of panel.querySelectorAll('footer label:not(:has(#diplomacy-allied-victory)), #tribute-fee')) {
+          control.hidden = !rows.length;
+        }
+        body.closest('.diplomacy-table').hidden = !rows.length;
         body.replaceChildren(...rows);
         scores.setPlayers(viewer, seats);
         window.dispatchEvent(new CustomEvent('aoe-seats', { detail: { viewer, seats } }));
@@ -206,10 +241,10 @@ export function initDiplomacy() {
     chat: matchChat.update,
     chatResult: matchChat.result,
     name(player) { return messages.playerName(player); },
-    result(accepted) {
+    result(accepted, unmet) {
       if (!pending) return;
       if (!accepted && pending.action === alliedVictoryAction) victory.checked = confirmedVictory;
-      status(accepted ? pending.message
+      status(unmet ? 'You have not met that realm yet.' : accepted ? pending.message
         : pending.action === 21 && pending.code === 0 ? 'War cannot be declared while a truce runs.'
           : pending.action === 21 ? 'Diplomacy order refused. End fighting before offering an alliance.'
           : pending.action === 22 ? 'Tribute refused. Check your Market and available resources.'

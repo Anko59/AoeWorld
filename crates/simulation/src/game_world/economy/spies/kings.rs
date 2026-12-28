@@ -146,6 +146,7 @@ impl GameWorld {
             .is_some_and(|&last| {
                 self.tick.0.saturating_sub(last) < RECENT * u64::from(self.config.tick_hz)
             })
+            && self.has_met(buyer, enemy)
             && self.is_enemy(buyer, enemy)
             && self.at_war(buyer, enemy)
             && !self.defeated(enemy)

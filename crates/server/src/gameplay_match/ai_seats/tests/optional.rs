@@ -25,7 +25,7 @@ async fn a_pool_panic_hands_the_live_realm_to_todays_ai_and_changes_its_save() {
     };
     let state = ai_test_state(7).await;
     let game = state.gameplay.read().await.clone();
-    game.choose_ai(&[Some(&EXTRA), None]);
+    game.choose_ai(&[Some(&EXTRA), None]).await;
     assert_eq!(game.chosen_ai_ids()[0].as_deref(), Some("tiny"));
     assert_eq!(game.seat_ai(&state).await, 2);
     tokio::time::timeout(Duration::from_secs(60), async {

@@ -53,6 +53,7 @@ pub(crate) struct Vision {
     asked: u64,
     players: BTreeMap<PlayerId, PlayerVision>,
     observers: observers::Observers,
+    viewers: crate::game_world::unit_index::ChunkPresence,
     /// Building footprint tiles, for sight-gain and sight-loss events.
     building_at_tile: TileBuildings,
     /// `building_at_tile` counted per chunk and owner (the sleep proof).
@@ -93,6 +94,7 @@ pub(crate) struct Vision {
 }
 
 mod batch;
+pub(super) use batch::FOG_SLICE;
 mod explored;
 mod views;
 pub(crate) use explored::ExploredChunks;
@@ -108,6 +110,7 @@ mod state;
 mod tests;
 use state::PlayerVision;
 
+mod meetings;
 mod memory;
 #[path = "watchers.rs"]
 mod watchers;
@@ -174,6 +177,14 @@ impl GameWorld {
     }
 
     pub fn set_fog_disabled(&mut self, disabled: bool) {
+        if self.vision.disabled && !disabled {
+            let players: Vec<_> = self.economy.players.keys().copied().collect();
+            for (i, &a) in players.iter().enumerate() {
+                for &b in &players[..i] {
+                    self.introduce(a, b);
+                }
+            }
+        }
         self.switch_fog(disabled, batch::FOG_SLICE);
     }
 
@@ -193,6 +204,7 @@ impl GameWorld {
         self.management_fog_changed();
         if was_disabled && !disabled {
             self.vision.observers.clear();
+            self.vision.viewers.clear();
             for vision in self.vision.players.values_mut() {
                 vision.revision += 1;
                 vision.reset_stamp = vision.revision;

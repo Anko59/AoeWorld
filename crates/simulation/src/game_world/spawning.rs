@@ -184,13 +184,13 @@ impl GameWorld {
         }
         self.wake_player_training(player);
         self.note_stray_idle(&state);
+        if kind == UnitKind::Spy {
+            self.register_spy(id, player);
+        }
         self.insert_map_unit(state, 0);
         self.change_unit_census(player, None, Some(kind), 1);
         if kind == UnitKind::Abbot {
             self.register_abbot(id, player);
-        }
-        if kind == UnitKind::Spy {
-            self.register_spy(id, player);
         }
         if kind == UnitKind::Ranger {
             self.register_ranger(id, player);

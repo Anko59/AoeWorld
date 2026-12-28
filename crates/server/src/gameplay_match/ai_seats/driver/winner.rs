@@ -89,7 +89,8 @@ impl Seat {
         if let Some(player) = &mut self.winner {
             player.decide(self.mirror.world(), &events, &mut orders);
         }
-        let sent = orders.finish();
+        let mut sent = orders.finish();
+        self.introductions.screen(self.mirror.world(), &mut sent);
         self.next_sequence = sent.next;
         self.events.extend(sent.refused);
         if let Some(tile) = sent.focus {
@@ -113,5 +114,82 @@ fn fallback(seats: &super::super::AiSeats, player: aoe_core::PlayerId) {
             seat = player.0,
             "pool AI failed, today's AI takes the seat"
         );
+    }
+}
+
+/// Some tournament players open by offering alliances to successive blocks
+/// of seat numbers. Give each new contact the regular recipient interval
+/// before unsolicited requests. Never delay the answer to a proposal.
+#[derive(Default)]
+pub(super) struct Introductions {
+    ready: std::collections::BTreeMap<aoe_core::PlayerId, u64>,
+}
+
+impl Introductions {
+    fn screen(&mut self, world: &aoe_sdk::World, sent: &mut aoe_sdk::program::Sent) {
+        use aoe_protocol::{
+            AllianceOffer, CommandResult, DiplomacyMessage, DiplomaticStance,
+            GameplayClientMessage as M,
+        };
+        let now = world.tick();
+        let met = world.met_realms();
+        let gap =
+            AiConfig::default().diplomacy_recipient_interval_seconds * u64::from(world.tick_hz());
+        // A fogless roster is in seat order, so new contacts need not be
+        // a suffix. Preserve existing deadlines when the roster expands.
+        if self.ready.len() < met.len() {
+            for &player in met {
+                self.ready.entry(player).or_insert(now.saturating_add(gap));
+            }
+        }
+        sent.messages.retain(|message| {
+            let (player, sequence) = match *message {
+                M::DiplomacyOrder {
+                    player,
+                    sequence,
+                    stance: DiplomaticStance::Ally,
+                } => {
+                    if world.diplomacy().is_some_and(|view| {
+                        view.seats
+                            .iter()
+                            .any(|s| s.player == player && s.offer == AllianceOffer::Received)
+                    }) {
+                        return true;
+                    }
+                    (player, sequence)
+                }
+                M::DiplomacyMessageOrder {
+                    player,
+                    sequence,
+                    message: DiplomacyMessage::RequestStance(_),
+                } => (player, sequence),
+                M::DealOrder {
+                    player,
+                    sequence,
+                    action: aoe_core::DealAction::Offer(ref terms),
+                } if terms.stance.is_some() => {
+                    if world.diplomacy().is_some_and(|view| {
+                        view.offers
+                            .iter()
+                            .any(|offer| offer.from == player && offer.to == view.viewer)
+                    }) {
+                        return true;
+                    }
+                    (player, sequence)
+                }
+                _ => return true,
+            };
+            let result = match self.ready.get_mut(&player) {
+                None => CommandResult::RejectedUnmetRealm,
+                Some(tick) if now < *tick => CommandResult::RejectedRateLimited,
+                Some(tick) => {
+                    *tick = now.saturating_add(gap);
+                    return true;
+                }
+            };
+            sent.refused
+                .push(aoe_sdk::Event::OrderResult { sequence, result });
+            false
+        });
     }
 }

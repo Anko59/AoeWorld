@@ -9,6 +9,7 @@ fn the_whole_province_passes_with_its_governor_and_a_changed_province_needs_new_
     let other = PlayerId(1);
     w.place_town_center(other, TileCoord::new(220, 210))
         .unwrap();
+    w.introduce(P0, other);
     let mut terms = DealTerms {
         truce_seconds: 300,
         ..Default::default()

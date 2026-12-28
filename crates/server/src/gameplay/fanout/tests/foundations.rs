@@ -94,6 +94,7 @@ fn full_fanout_reveals_a_foundation_only_after_work_even_with_fog_disabled() {
             unit_zoom: true,
         },
         vision: None,
+        met_count: 0,
         fog_disabled: Some(true),
         everything: false,
         viewer,

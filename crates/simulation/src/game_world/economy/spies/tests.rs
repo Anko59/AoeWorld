@@ -385,3 +385,17 @@ fn spies_prices_remain_payable_at_large_sizes() {
         assert_eq!(super::kings::price(count), gold);
     }
 }
+
+#[test]
+fn hostile_damage_alone_does_not_name_an_unseen_king() {
+    let (mut w, _) = kingdoms();
+    w.set_fog_disabled(false);
+    let third = PlayerId(2);
+    w.initialize_village(third, TileCoord::new(97, 19)).unwrap();
+    w.diplomacy.record_hostile_damage(third, P0, w.tick.0);
+    assert!(w.at_war(P0, third));
+    assert!(!w.has_met(P0, third));
+    assert_eq!(w.spies_offer(P0), (0, vec![]));
+    w.introduce(P0, third);
+    assert_eq!(w.spies_offer(P0), (346, vec![third]));
+}

@@ -13,6 +13,7 @@ pub(super) async fn capture_buildings(service: &crate::GameplayService, id: u64)
         session_id: id,
         subscription: session.subscription.unwrap(),
         vision: session.vision_revision,
+        met_count: 0,
         fog_disabled: session.resident_fog.as_ref().map(|fog| fog.disabled),
         everything: session.everything,
         viewer: session.viewer,

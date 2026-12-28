@@ -22,6 +22,7 @@ fn session_views_reuse_the_same_bounded_worker_pool_across_ticks() {
             primary: EntityId(u32::from(player)),
             ai: true,
             watch_towns: false,
+            met_count: 0,
             fog_disabled: Some(world.fog_disabled()),
             everything: false,
             rebuild: false,

@@ -62,11 +62,11 @@ export function initMatchChat(dialog, notify) {
   return {
     bind(callback) { send = callback; },
     focus() { render(); input.focus(); },
-    setPlayers(local, seats) {
+    setPlayers(local, seats, met) {
       viewer = local;
       roster = seats;
       const previous = audience.value;
-      const players = [...roster].filter(([id]) => id !== viewer).map(([id, player]) =>
+      const players = [...met].filter(([id]) => id !== viewer).map(([id, player]) =>
         new Option(player.name, String(id)));
       audience.replaceChildren(new Option('Allies', 'allies'), new Option('Everyone', 'everyone'), ...players);
       if ([...audience.options].some(option => option.value === previous)) audience.value = previous;
@@ -89,11 +89,11 @@ export function initMatchChat(dialog, notify) {
       render();
       if (incoming.length && !dialog.open) notify(incoming.length);
     },
-    result(accepted) {
+    result(accepted, unmet) {
       if (pending === undefined) return;
       submit.disabled = false;
       if (accepted && input.value === pending) input.value = '';
-      if (!accepted) status.textContent = 'Message refused. Check the recipient and message length.';
+      if (!accepted) status.textContent = unmet ? 'You have not met that realm yet.' : 'Message refused. Check the recipient and message length.';
       pending = undefined;
     },
   };

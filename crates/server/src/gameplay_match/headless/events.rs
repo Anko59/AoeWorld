@@ -66,6 +66,8 @@ pub struct EventLog {
     standing: BTreeMap<EntityId, Standing>,
     realms: BTreeMap<PlayerId, Realm>,
     conquests: usize,
+    meetings: usize,
+    all_met: bool,
     last: Option<u64>,
 }
 
@@ -118,6 +120,8 @@ impl EventLog {
             standing: BTreeMap::new(),
             realms: BTreeMap::new(),
             conquests: 0,
+            meetings: 0,
+            all_met: false,
             last: None,
         })
     }
@@ -156,6 +160,28 @@ impl EventLog {
             self.conquests += 1;
         }
         let tick = world.tick().0;
+        if !self.all_met {
+            if world.fog_disabled() {
+                let logged: std::collections::BTreeSet<_> = world.meeting_pairs()[..self.meetings]
+                    .iter()
+                    .copied()
+                    .collect();
+                for player in self.players.clone() {
+                    for other in world.met_realms(player) {
+                        if !logged.contains(&(player.min(other), player.max(other))) {
+                            self.event(tick, player, "met", "", None, By::Realm(other))?;
+                        }
+                    }
+                }
+                self.all_met = true;
+            } else {
+                for &(a, b) in &world.meeting_pairs()[self.meetings..] {
+                    self.event(tick, a, "met", "", None, By::Realm(b))?;
+                    self.event(tick, b, "met", "", None, By::Realm(a))?;
+                }
+                self.meetings = world.meeting_pairs().len();
+            }
+        }
         if self.last.is_some_and(|last| tick < last + SECOND) {
             return Ok(());
         }

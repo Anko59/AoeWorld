@@ -16,6 +16,7 @@ fn send(
 fn ally_chat_uses_the_audience_at_send_time_and_private_chat_reaches_an_enemy() {
     let mut world = world();
     let outsider = PlayerId(2);
+    world.introduce(FIRST, outsider);
     world
         .insert_building(
             outsider,
@@ -144,6 +145,7 @@ fn chat_keeps_the_latest_messages_in_send_order() {
 fn chat_restore_preserves_each_audience_and_continues_message_ids() {
     let mut world = world();
     let outsider = PlayerId(2);
+    world.introduce(FIRST, outsider);
     world
         .place_town_center(outsider, TileCoord::new(120, 80))
         .unwrap();

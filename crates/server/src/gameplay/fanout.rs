@@ -27,6 +27,7 @@ pub(super) struct View {
     pub session_id: u64,
     pub subscription: Subscription,
     pub vision: Option<u64>,
+    pub met_count: usize,
     /// Whether the fog the session holds is off; `None` before its first.
     pub fog_disabled: Option<bool>,
     /// The session sees the whole live world.
@@ -285,14 +286,19 @@ pub(super) fn build_for_seats(
         .tick()
         .0
         .is_multiple_of(u64::from((world.config().tick_hz / 4).max(1)));
-    let scores = (diplomacy_due && views.iter().any(|view| !view.ai))
+    // A sighting opens diplomacy in the same tick as the unit appears.
+    let due =
+        |view: &View| diplomacy_due || (!view.ai && view.met_count != world.met_count(view.viewer));
+    let scores = views
+        .iter()
+        .any(|view| !view.ai && due(view))
         .then(|| super::diplomacy::scores::Scores::new(world, slots));
     let one = |scratch: &mut (Scratch, Vec<u32>), view: &View| {
         // Recurring Rust decisions do not read waypoint markers. First looks
         // and connected clients still get their complete private queues.
         let waypoints = !seats.contains_key(&view.session_id);
         let mut built = build_session(world, &frame, &viewers, view, &nearby, waypoints, scratch)?;
-        if diplomacy_due {
+        if due(view) {
             built.diplomacy = Some(super::diplomacy::view(
                 world,
                 slots,

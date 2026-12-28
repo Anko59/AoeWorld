@@ -81,7 +81,9 @@ pub(super) fn view(
         })
         .collect();
     let chat: Vec<_> = world.match_chat_log(viewer).cloned().collect();
+    let met = world.met_realms(viewer);
     if seats.is_empty()
+        && met.is_empty()
         && log.is_empty()
         && offers.is_empty()
         && seats_listed.is_none()
@@ -107,6 +109,7 @@ pub(super) fn view(
     markets.dedup();
     flares.sort_unstable_by_key(|flare| flare.player);
     Some(DiplomacyView {
+        met,
         revision,
         viewer,
         seats,

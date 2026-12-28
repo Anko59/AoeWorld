@@ -17,12 +17,14 @@ async fn a_seat_accepts_peaceful_offers(ai: Option<&'static aoe_ai::levels::Entr
 
     let state = match_state(7).await;
     let game = state.gameplay.read().await.clone();
-    game.choose_ai(&[ai, ai]);
+    game.choose_ai(&[ai, ai]).await;
     let mut seats = SteppedSeats::new(&state, &game).await;
     assert_eq!(seats.len(), 2);
     let human = PlayerId(0);
     let first = PlayerId(1);
     let second = PlayerId(2);
+    game.world.write().await.introduce(human, first);
+    game.world.write().await.introduce(human, second);
     game.world
         .write()
         .await

@@ -35,6 +35,7 @@ fn diplomacy_messages_pin_the_current_wire() {
 
     let view = ServerMessage::Diplomacy(DiplomacyView {
         revision: 7,
+        met: vec![PlayerId(2)],
         viewer: PlayerId(0),
         seats: vec![DiplomacySeat {
             player: PlayerId(2),
@@ -77,7 +78,7 @@ fn diplomacy_messages_pin_the_current_wire() {
     });
     let bytes = [
         15, 7, 0, 1, 2, 1, 4, 76, 121, 111, 110, 2, 0, 0, 1, 2, 6, 8, 9, 1, 9, 0, 1, 1, 2, 0, 6, 1,
-        0, 1, 2, 2, 2, 0, 5, 15, 30, 60, 1, 2, 6, 8, 37, 0, 1, 0, 0, 1, 0, 10, 6,
+        0, 1, 2, 2, 2, 0, 5, 15, 30, 60, 1, 2, 6, 8, 37, 0, 1, 0, 0, 1, 0, 10, 6, 1, 2,
     ];
     assert_eq!(encode_server(&view).unwrap(), bytes);
     assert_eq!(decode_server(&bytes).unwrap(), view);

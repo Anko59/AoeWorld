@@ -103,6 +103,7 @@ impl GameWorld {
             camps: self.economy.camps.clone(),
             army_orders: self.economy.army_orders.clone(),
             alliance_offers: self.diplomacy.offers.iter().copied().collect(),
+            meetings: self.diplomacy.meetings.order.clone(),
             intelligence: self.economy.spies.intel.clone(),
             last_hostile_ticks: self
                 .diplomacy

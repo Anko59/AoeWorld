@@ -120,7 +120,6 @@ impl GameWorld {
                 self.update_unit_vision(id);
             }
         }
-        self.flush_vision_batch();
         drop(owners);
         let _watches = self.part_span("inherit_watches");
         for kind in UnitKind::CODES {
@@ -135,6 +134,8 @@ impl GameWorld {
         for &(chunk, count) in &arrivals {
             self.chunks.presence.transfer(chunk, from, to, count);
         }
+        // Sight gains and changed owners must consult the same bucket census.
+        self.flush_vision_batch();
         let awake = self.transfer_watches(from, to, &army);
         for (chunk, _) in arrivals {
             self.wake_chunk_for(chunk, to);

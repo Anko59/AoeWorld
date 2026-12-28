@@ -87,7 +87,7 @@ pub(super) async fn prepare(
         restore_phases_us,
         "skirmish match created"
     );
-    service.choose_ai(&ai);
+    service.choose_ai(&ai).await;
     if !state.skirmish.advance(id, Phase::StartingAi) {
         return Ok(());
     }
