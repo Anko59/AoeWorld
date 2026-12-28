@@ -341,3 +341,18 @@ fn make_help_prints_every_line_it_holds() {
     let printed = String::from_utf8(output.stdout).unwrap().lines().count();
     assert_eq!(printed, held);
 }
+
+#[test]
+fn frame_benchmark_builds_the_release_server_one_crate_at_a_time() {
+    let text = fs::read_to_string(root().join("make/profiling.mk")).unwrap();
+    let server = text
+        .split_once("client-frame-bench-build: job-bootstrap")
+        .unwrap()
+        .1
+        .lines()
+        .skip(1)
+        .take_while(|line| !line.is_empty())
+        .find(|line| line.contains("-p aoe-server"))
+        .unwrap();
+    assert!(server.contains("--jobs 1 "), "{server}");
+}
