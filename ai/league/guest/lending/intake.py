@@ -29,7 +29,7 @@ def unpack(data, spec):
     if len(raw) > 96 << 20:
         raise ValueError("inflated recording too large")
     line, files = json.loads(raw)
-    if set(line) != {"programs", "seats", "result"} or len(json.dumps(line, allow_nan=False)) > MAX_REPORT:
+    if set(line) != {"programs", "seats", "result", "realm_names", "provinces"} or len(json.dumps(line, allow_nan=False)) > MAX_REPORT:
         raise ValueError("unexpected report")
     orders = base64.b64decode(files["orders.jsonl"], validate=True)
     save = json.loads(orders.partition(b"\n")[0])["header"]["save"]
@@ -38,6 +38,19 @@ def unpack(data, spec):
     if json.loads(base64.b64decode(files[save + ".json"], validate=True))["id"] != save or not base64.b64decode(files[save + ".save"], validate=True):
         raise ValueError("wrong starting point")
     size = len(spec["seats"])
+    names, provinces = line["realm_names"], line["provinces"]
+    if not isinstance(names, dict) or set(names) != {str(i) for i in range(size)}:
+        raise ValueError("wrong realm names")
+    if not isinstance(provinces, list):
+        raise ValueError("wrong provinces")
+    for province in provinces:
+        if set(province) != {"name", "at", "area"} or set(province["at"]) != {"x", "y"}:
+            raise ValueError("wrong province")
+        if any(type(n) is not int or not 0 <= n < 2**32 for n in (province["area"], *province["at"].values())):
+            raise ValueError("wrong province bounds")
+    for name in [*names.values(), *(p["name"] for p in provinces)]:
+        if not isinstance(name, str) or not name.strip() or len(name.encode()) > 256 or not name.isprintable():
+            raise ValueError("invalid place name")
     programs = line["programs"]
     if line["seats"] != size or len(programs["seats"]) != size or programs["civilisations"] != [None] * size:
         raise ValueError("wrong seats")
