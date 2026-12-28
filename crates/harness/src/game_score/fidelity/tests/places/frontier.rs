@@ -55,3 +55,19 @@ fn the_frontier_requires_a_late_ai_stage_and_three_towns() {
         assert!(run.figures["kept"] < 100.0);
     }
 }
+
+#[test]
+fn a_late_label_does_not_make_a_save_public() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("late.json");
+    let mut stage = serde_json::json!({"place":"secret","package_hash":"map","commit":"0","stage":"late","tick":600,"list":plain().stage_list()});
+    for mark in [None, Some(false), Some(true)] {
+        if let Some(value) = mark {
+            stage["ai_game"] = serde_json::json!(value);
+        }
+        std::fs::write(&path, stage.to_string()).unwrap();
+        let parsed = games::list(&path).unwrap();
+        assert_eq!(parsed.public, mark == Some(true));
+        assert_eq!(parsed.name.contains("secret"), parsed.public);
+    }
+}

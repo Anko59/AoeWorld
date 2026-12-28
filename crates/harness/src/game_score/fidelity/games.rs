@@ -30,6 +30,7 @@ pub(super) fn save(path: &Path) -> Result<Game, BoxError> {
 
 /// A stored stage list: what the computer players play on from.
 pub(super) struct Stage {
+    pub public: bool,
     pub name: String,
     /// Minutes the game had been played.
     pub minute: u64,
@@ -42,8 +43,21 @@ pub(super) const MINUTE: u64 = 60 * aoe_server::Config::DEFAULT_SIM_HZ as u64;
 pub(super) fn list(path: &Path) -> Result<Stage, BoxError> {
     let bytes = fs::read(path).map_err(|error| format!("{}: {error}", path.display()))?;
     let stored: Stored = serde_json::from_slice(&bytes)?;
+    // Frozen England AI run 46920042827. Only these exact bytes qualify without a producer mark.
+    use sha2::Digest;
+    const ENGLAND: [u8; 32] = [
+        0x1e, 0xe6, 0xca, 0x73, 0xc1, 0x20, 0xb3, 0xb2, 0x1c, 0xc3, 0x49, 0x1e, 0xb9, 0xa0, 0x54,
+        0xdd, 0x5b, 0x4a, 0xf9, 0x13, 0xc9, 0x8e, 0xb3, 0xe6, 0x33, 0x4c, 0x39, 0xe1, 0x3b, 0x92,
+        0xfd, 0xd1,
+    ];
+    let public = stored.ai_game || <[u8; 32]>::from(sha2::Sha256::digest(&bytes)) == ENGLAND;
     Ok(Stage {
-        name: format!("nightly game on {}, {} stage", stored.place, stored.stage),
+        public,
+        name: if public {
+            format!("nightly game on {}, {} stage", stored.place, stored.stage)
+        } else {
+            "private stage".to_owned()
+        },
         minute: stored.tick / MINUTE,
         start: SavedStart {
             name: stored.stage,
@@ -69,6 +83,7 @@ pub(super) fn stage(
     seed: u64,
 ) -> Result<Game, BoxError> {
     let Stage {
+        public,
         name,
         minute,
         start,
@@ -88,6 +103,6 @@ pub(super) fn stage(
         people: Vec::new(),
         world,
         late: start.name == "late",
-        public: true,
+        public,
     })
 }

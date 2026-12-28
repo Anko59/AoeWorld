@@ -64,7 +64,9 @@ Count all deliveries to the defending realm during the landing.
 
 ## A frontier between kingdoms
 
-Only a late AI stage qualifies. Around a Town Center look within 80 or 144 tiles for three
+Only a late AI stage qualifies. The stage writer marks fresh AI games and preserves the
+mark on restart. Save conversions and unknown sources are private, regardless of the stage name.
+The exact bytes of the frozen England AI run 46920042827 are also recognized. Around a Town Center look within 80 or 144 tiles for three
 to five realms with towns, no more than five realms present and at least twelve hostile soldiers
 from other town-owning realms. Restore missing Kings, Governors where a province is available
 and Stewards at one Town Center per realm, subject to room. Report the actual initial counts.
