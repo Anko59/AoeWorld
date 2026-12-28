@@ -97,7 +97,7 @@ impl GameWorld {
             return true;
         }
         if remaining.is_none() {
-            self.carry_trip_work(id, index, &trip);
+            self.carry_trip_work(id, index, &trip, sink, changed);
         }
         // A technology or a nudge changes only the timing. Keep the part
         // already walked. An order, a viewer or a lost site ends the trip.

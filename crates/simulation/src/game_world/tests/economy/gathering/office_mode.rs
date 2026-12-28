@@ -294,3 +294,44 @@ fn training_at_the_dropoff_preserves_the_delivery_tick_and_amount() {
     }
     assert_eq!(delivery(false), delivery(true));
 }
+
+#[test]
+fn watching_a_cutter_on_the_way_home_keeps_its_load_without_banking_it() {
+    let (mut w, ids) = camp_world(16, false);
+    let id = ids[0];
+    w.advance();
+    let saved = w.snapshot([0; 32]).unwrap();
+    let record = saved.units.iter().find(|r| r.unit.id == id).unwrap();
+    let (trip, short) = record.gather.trip().unwrap();
+    assert_eq!(short, 0);
+    let tree = trip.site.0;
+    let before = w.resource_remaining(tree).unwrap();
+    while w.tick.0 + 2 < trip.due {
+        w.advance();
+    }
+    assert_eq!(w.resource_remaining(tree), Some(before));
+    let bank = |w: &GameWorld| w.player_economy(PlayerId(0)).unwrap().stockpile.wood;
+    let stock = bank(&w);
+    look(&mut w, TOWN);
+    w.advance();
+    assert_eq!(w.unit(id).unwrap().carried.unwrap().amount, 10);
+    assert_eq!(w.resource_remaining(tree), Some(before - 10));
+    assert_eq!(bank(&w), stock);
+    w.advance();
+    assert_eq!(w.resource_remaining(tree), Some(before - 10));
+}
+
+#[test]
+fn watching_a_cutter_before_arrival_takes_no_wood() {
+    let (mut w, ids) = camp_world(16, false);
+    w.advance();
+    let id = ids[0];
+    let saved = w.snapshot([0; 32]).unwrap();
+    let record = saved.units.iter().find(|r| r.unit.id == id).unwrap();
+    let tree = record.gather.trip().unwrap().0.site.0;
+    let before = w.resource_remaining(tree);
+    look(&mut w, TOWN);
+    w.advance();
+    assert!(w.unit(id).unwrap().carried.is_none());
+    assert_eq!(w.resource_remaining(tree), before);
+}

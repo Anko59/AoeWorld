@@ -4,12 +4,32 @@
 use super::*;
 
 impl GameWorld {
-    /// Credits the work of `trip`, which is ending, if its node has run out.
-    pub(super) fn carry_trip_work(&mut self, id: EntityId, index: usize, trip: &RemoteTrip) {
+    /// Keep work on a spent tree as credit. When a viewer interrupts a
+    /// live trip, instead draw the earned pieces from the source now. The
+    /// ordinary walk will deliver them, without a second bank at the deadline.
+    pub(super) fn carry_trip_work(
+        &mut self,
+        id: EntityId,
+        index: usize,
+        trip: &RemoteTrip,
+        sink: &mut impl FnMut(&PreparedResourceDepletion<'_>) -> bool,
+        changed: &mut Vec<EntityId>,
+    ) {
         let Some(task) = self.economy.gatherers.get(&id) else {
             return;
         };
-        if task.farm.is_some() || task.fish.is_some() || self.task_remaining(task) != Some(0) {
+        let Some(left) = self.task_remaining(task) else {
+            return;
+        };
+        let unit = self.units[index].state;
+        if left == 0 {
+            if task.farm.is_some() || task.fish.is_some() {
+                return;
+            }
+        } else if self.units[index].order.is_some()
+            || !self.trip_clock_holds(index, trip)
+            || !(self.watched_tile(unit.position.tile_floor()) || self.watched_tile(task.tile))
+        {
             return;
         }
         // The work sits between the walk out and the walk home. A first
@@ -24,13 +44,47 @@ impl GameWorld {
         let done = elapsed
             .saturating_sub(outward)
             .min(trip.current_period.saturating_sub(haul));
+        if left > 0 && done == 0 {
+            return;
+        }
         let carried = trip.unit.carried.map_or(0, |cargo| cargo.amount);
         let wanted = trip.load.saturating_sub(carried).saturating_sub(trip.short);
         let most = u64::from(wanted) * u64::from(self.config.tick_hz) * 1_000_000;
-        let credits = task.credits + done * self.gather_tick_rate(index, task);
+        let credits = (task.credits + done * self.gather_tick_rate(index, task)).min(most);
+        if left > 0 {
+            let threshold = u64::from(self.config.tick_hz) * 1_000_000;
+            let pieces = (credits / threshold) as u16;
+            let kind = task.kind;
+            let target = task.target();
+            let source = task.gather_source(unit.kind);
+            let (gained, remaining) = if pieces == 0 {
+                (0, left)
+            } else {
+                let Some(taken) = self.harvest(unit.player, source, target, left, pieces, sink)
+                else {
+                    return;
+                };
+                taken
+            };
+            if gained > 0 {
+                self.units[index].state.carried = Some(CarriedResource {
+                    kind,
+                    amount: carried + gained,
+                });
+                changed.push(id);
+            }
+            self.economy.gatherers.update_progress(&id, |task| {
+                task.credits = credits % threshold;
+                if gained > 0 && (remaining == 0 || gained == wanted) {
+                    task.phase = GatherPhase::WaitingDropoff;
+                    task.retry_tick = 0;
+                }
+            });
+            return;
+        }
         self.economy
             .gatherers
-            .update_progress(&id, |task| task.credits = credits.min(most));
+            .update_progress(&id, |task| task.credits = credits);
     }
 
     /// Sets the job's work credits to `pieces` of work already done.
