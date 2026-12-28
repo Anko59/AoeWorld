@@ -84,7 +84,7 @@ fn cell(tile: TileCoord) -> (i32, i32) {
     (tile.x.div_euclid(CELL), tile.y.div_euclid(CELL))
 }
 
-fn overlap(a: TileRect, b: TileRect) -> bool {
+pub(super) fn overlap(a: TileRect, b: TileRect) -> bool {
     a.min.x < b.max.x && b.min.x < a.max.x && a.min.y < b.max.y && b.min.y < a.max.y
 }
 

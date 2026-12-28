@@ -7,7 +7,7 @@ and says what differs ([#2578](https://github.com/Anko59/AoeWorld/issues/2578)).
 
 ```bash
 make fidelity FIDELITY_ARGS="--save path/to/<id>.save --package-directory path/to/map-packages --list"
-make fidelity FIDELITY_ARGS="--stage .cache/benchmark/reference/stages/late.json --package-directory .cache/benchmark/reference/map --scenario f1"
+make fidelity FIDELITY_ARGS="--nightly .cache/benchmark/draws --package-directory .cache/benchmark/map --scenario battle"
 ```
 
 | Id | Moment looked for | Judged by |
@@ -27,10 +27,10 @@ make fidelity FIDELITY_ARGS="--stage .cache/benchmark/reference/stages/late.json
 | `n2` | 5 soldiers of a realm or more aboard ships within 48 tiles of an enemy's building, with enemy soldiers, Towers or a Castle there; the runner orders the landing and the attack, the same both ways | men who step ashore and when, men each side loses |
 | `n4` | two added transports off a defended shore | landing time, losses, deliveries and ground held |
 | `n3` | a Dock with 3 fishing boats of its realm or more around it and no enemy warship, for 30 minutes | fish a boat brings in a minute, idle boats, boats at the end |
-| `w1` | every realm of a nightly game from its early stage, played on by its computer player for `--whole-minutes` | whether the same realms become the larger ones, all four deliveries and stores, empty stores, soldiers and villagers lost, original towns held |
+| `w1` | every realm of a nightly game from a sampled start, played on by its computer player for `--whole-minutes` | whether the same realms become the larger ones, all four deliveries and stores, empty stores, soldiers and villagers lost, original towns held |
 | `t1-town`, `t1-march`, `t1-battle` | the moments of `e1-60`, `m1-300` and `f1-300`, looked at every other minute instead of never | as there |
 
-The sizes of a kind do not overlap, so a row for each shows whether a gap grows with the size.
+These are recipe identifiers for inspecting individual cases locally. Nightly history combines sizes and recipes by kind.
 
 ## Where the moments come from
 
@@ -48,8 +48,7 @@ The sizes of a kind do not overlap, so a row for each shows whether a gap grows 
   including every member of a marching file. A birth and death within one second can be missed.
 
 For `m2` the ground is read too: of all ways inside the place the widest is taken, and its narrowest spot
-says whether there is a gap to pass. A search goes over everybody in the game and takes the marches nearest to the size asked for and the
-battles where most men strike, no two on the same ground and none where a person owns anything. The place is cut out with everybody in it: their
+says whether there is a gap to pass. Local searches exclude places where a person owns anything. Nightly draws exclude overlapping places within each kind and snapshot. The place is cut out with everybody in it: their
 orders, wounds, armies, managers, buildings, animals and felled trees (`WorldSnapshot::cut`). The map,
 the realms' techs and their stores stay whole.
 
@@ -66,7 +65,7 @@ Count all deliveries to the defending realm during the landing.
 
 Only a late AI stage qualifies. The stage writer marks fresh AI games and preserves the
 mark on restart. Save conversions and unknown sources are private, regardless of the stage name.
-The exact bytes of the frozen England AI run 46920042827 are also recognized. Around a Town Center look within 80 or 144 tiles for three
+Around a Town Center look within 80 or 144 tiles for three
 to five realms with towns, no more than five realms present and at least twelve hostile soldiers
 from other town-owning realms. Restore missing Kings, Governors where a province is available
 and Stewards at one Town Center per realm, subject to room. Report the actual initial counts.
@@ -99,7 +98,7 @@ none of the original raiders within twelve tiles at the end of the thirty minute
 
 The search keeps a 64 by 64 square around a Watch Tower, Guard Tower or Keep of one side.
 The opponents must be at war. Each needs 24 or more foot, archers or horse of at least two classes.
-At least one army has siege. The closest pair to 100 per side comes first.
+At least one army has siege. All eligible pairs enter the nightly draw.
 The terrain, forces and buildings come from the game. The following intervention is repeated in both runs.
 Each marching file counts every soldier and deploys before either run. Up to four front-line file heads or individual soldiers per side start at half their current health. Two extra Monks stand with each
 line. Foot, archers and horse attack-move in line towards the opposing leader. Siege keeps its orders.
@@ -118,8 +117,7 @@ A tie gives neither side the ground. Goods count all four resources delivered by
 - **Gap**: the unwatched mean against the watched mean.
 - **Spread**: the standard deviation between watched runs of the *same* moment. Two moments differ for good
   reasons, so that difference is not counted as chance.
-- **More than chance**: the gap is over two standard errors of the difference of the two means. With one run a
-  moment nothing can be said, so nothing is.
+- **More than chance** requires the gap to exceed two standard errors from the nudges and the draw band below. One nightly draw cannot establish that.
 - **Price**: instructions per unit and tick of the ticks alone. Each run is played on one thread with a map
   of its own, whose counter sees all the work; `--jobs` only sets how many runs go side by side. Without a
   hardware counter the table shows the time of a core instead.
@@ -131,10 +129,62 @@ stops it keeps what was played.
 
 ## Every night
 
-The `fidelity` job of [`nightly.yml`](../../.github/workflows/nightly.yml) takes its moments on `dev` from two
-games in turn: the frozen late stage of England, the same every night, and the middle and late stage of the
-newest nightly game, another map each time, and plays that game on from its early stage for `w1`. Each start runs with three paired nudges, including the original. It leaves `fidelity.json` as the artifact `fidelity`, which the site reads. GitHub's
-machines give no instruction counter, so the price in instructions is measured on our own machine only.
+The completed 100-realm league game keeps its initial, hourly, end and battle
+snapshots with the map in a private Actions cache named `night-scenes-…`.
+The summary checks that every stage came from AI play and records the UTC date
+from the first leg, the run number, ticks and save digests. The only human slot
+in this game belongs to the scripted player. The nightly job restores the latest
+complete cache. It never uses a fixed reference or an owner save.
+
+A seed from the UTC day and run number shuffles eligible places. Draw up to six
+per kind across snapshot times, sizes, recipes, realms, recorded civilisations
+and regions. At each step prefer the most new categories, with ties in shuffled
+order. A missing civilisation catalogue contributes no known profiles.
+The sample deliberately covers different situations. It does not estimate
+how often each situation occurs in normal play. A night without a qualifying
+landing, for instance, contributes no landing estimate. Intermittent viewing
+remains a separate local experiment.
+
+For whole games, select up to three different snapshots without replacement.
+Rebuild a stage from each and run the ordinary AI players for twenty minutes
+in each mode, twice with different paired seeds. These continuations measure
+the economy from what the tournament left on the map. They do not replay
+the tournament programs or preserve their pending orders.
+
+`fidelity.json` reports each of town, raid, march, battle, siege, relief, landing,
+fishing and whole under a stable `id` and `kind`, with the source `night`.
+A paired observation requires both values. For each measure, `draws` counts
+distinct contributing starts. The approximate 95% `draw_band` is a half-width
+in the measure's units around unwatched minus watched. Sum the deviations of
+paired differences from their pooled mean inside each draw, square those sums
+and add them. Multiply by draws divided by draws minus one, take the square
+root, divide by the number of pairs and multiply by the two-sided Student
+critical value for draws minus one degrees of freedom. Fewer than two draws
+give null. The band describes variation within a night. Nearby battles and
+successive snapshots can be related. This cannot measure variation across maps.
+Only public examples include `ends.ground`, a row-major grid of terrain symbols
+with 24 cells on the long side and the short side rounded up proportionally.
+
+## Test one candidate
+
+With the same cache and a trusted candidate release build of `aoe-harness`
+inside the mounted checkout, run on the reference checkout
+
+```bash
+make fidelity FIDELITY_ARGS="--nightly .cache/benchmark/draws --package-directory .cache/benchmark/map --candidate .cache/candidate/aoe-harness --out .cache/challenge"
+```
+
+This tests a single proposal. It never edits parameters, installs a winner or
+starts another climb. Split the source ticks randomly without replacement.
+Only after a strict improvement on the trial half draw a new seed and test the
+same two binaries on the reserved half. Check both executable digests and the
+manifest before and after each run. Reject mismatched draw fingerprints.
+Score main measures seen on two or more draws by absolute difference divided
+by the sum of absolute means (zero for two zeros). Average within kind and
+give each measured kind equal weight. Changed coverage or a tie cannot pass.
+A positive reduction on both halves writes `accepted: true` in `verdict.json`.
+Inspect both reports and their bands before treating an improvement as material.
+This is a screening rule, not a significance test or a speed qualification.
 
 ## Limits
 
@@ -142,7 +192,5 @@ machines give no instruction counter, so the price in instructions is measured o
   go on leading. A town is therefore led by its Steward alone.
 - A cut keeps no orders of a fleet: the ships of `n1` go on with the target each had, and in `n2` every ship lands
   at the nearest shore to the goal on the water it floats on.
-- The minutes before a stage list's moments are cut are played by the engine of that night, so even the frozen
-  game's moments may shift when the rules change.
 - A soldier who is inside a building when a battle (`f1`, `t1-battle`) ends counts as lost there.
 - Nothing here is a limit yet: the table reports.

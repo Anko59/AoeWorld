@@ -272,6 +272,10 @@ fn a_battle_is_found_cut_out_and_played_both_ways() {
     let written = serde_json::to_value(&rows[0]).unwrap();
     assert_eq!(written["id"], "f1-100");
     assert_eq!(written["ends"]["size"], serde_json::json!([144, 144]));
+    assert_eq!(
+        written["ends"]["ground"].as_str().unwrap(),
+        "g".repeat(24 * 24)
+    );
     // Nothing of a person's own save says where it was.
     moments[scenario][0].public = false;
     let again = [fight(true, 0), fight(false, 0)];

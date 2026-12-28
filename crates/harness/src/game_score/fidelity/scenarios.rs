@@ -28,7 +28,9 @@ impl Scenario {
     /// Whether `wanted` names it: its whole id, or the id up to a dash; nothing names all.
     pub fn is(&self, wanted: &str) -> bool {
         let rest = self.id.strip_prefix(wanted);
-        wanted.is_empty() || rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('-'))
+        wanted.is_empty()
+            || self.kind.group() == wanted
+            || rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('-'))
     }
 }
 
@@ -322,3 +324,19 @@ pub(super) const SCENARIOS: &[Scenario] = &[
         BATTLE,
     ),
 ];
+
+impl Kind {
+    pub fn group(self) -> &'static str {
+        match self {
+            Self::Town(_) | Self::LateTown => "town",
+            Self::Raid | Self::Alarm => "raid",
+            Self::March(_) | Self::Passage => "march",
+            Self::Battle(_) | Self::Mixed | Self::Fleet => "battle",
+            Self::Siege | Self::Frontier => "siege",
+            Self::Relief => "relief",
+            Self::Landing | Self::Expedition => "landing",
+            Self::Fishing => "fishing",
+            Self::Whole => "whole",
+        }
+    }
+}
