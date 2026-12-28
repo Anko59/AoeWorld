@@ -87,6 +87,9 @@ impl Stages {
 /// One stage list as stored: where and from which code it was played.
 #[derive(Debug, Deserialize, Serialize)]
 pub(crate) struct Stored {
+    /// Only a new AI match can establish this. Unknown provenance is private.
+    #[serde(default)]
+    pub(crate) ai_game: bool,
     pub(crate) place: String,
     pub(crate) package_hash: String,
     pub(crate) commit: String,
@@ -276,6 +279,7 @@ pub(crate) fn run(options: Options) -> Result<()> {
                 .inspect_scale_world(|world| world.stage_list())
                 .await;
             let stored = |name: &str| Stored {
+                ai_game:resumed.as_ref().is_none_or(|checkpoint|checkpoint.ai_game),
                 place: place.clone(),
                 package_hash: package_hash.clone(),
                 commit: commit.clone(),

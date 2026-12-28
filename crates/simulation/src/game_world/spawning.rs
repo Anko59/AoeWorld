@@ -3,6 +3,45 @@ use aoe_core::{ChunkCoord, EntityId, PlayerId, WorldPosition};
 use std::collections::VecDeque;
 
 impl GameWorld {
+    /// Nightly fixture: fill missing seats at an AI frontier. Stage lists omit
+    /// officials sheltered inside buildings. Use the same arrival as a restore.
+    #[cfg(feature = "bench-fixtures")]
+    pub fn stage_court(&mut self, player: PlayerId, town: EntityId) -> Result<(), GameWorldError> {
+        let b = self
+            .building(town)
+            .filter(|b| {
+                b.player == player && b.kind == crate::BuildingKind::TownCenter && b.is_complete()
+            })
+            .ok_or(GameWorldError::UnknownEntity)?;
+        let at = b.footprint.min;
+        let position =
+            WorldPosition::from_tile_center(at).map_err(|_| GameWorldError::InvalidPosition)?;
+        let steward = self.steward_reserved(&b, None);
+        let governor = self
+            .economy
+            .provinces
+            .at(at)
+            .is_none_or(|province| self.province_claimed(player, province, None));
+        for (kind, present) in [
+            (UnitKind::King, self.king(player).is_some()),
+            (UnitKind::Governor, governor),
+            (UnitKind::Steward, steward),
+        ] {
+            if present {
+                continue;
+            }
+            let b = self.building(town).ok_or(GameWorldError::UnknownEntity)?;
+            if b.garrison.len() >= usize::from(self.building_garrison_capacity(&b)) {
+                break;
+            }
+            let id = self.spawn_placed(player, kind, position)?;
+            if !self.shelter_restored(id, town, Default::default()) {
+                return Err(GameWorldError::UnknownEntity);
+            }
+        }
+        Ok(())
+    }
+
     /// Nightly fixture. Seat a mixed company on an empty transport at sea.
     #[cfg(feature = "bench-fixtures")]
     pub fn stage_landing_party(

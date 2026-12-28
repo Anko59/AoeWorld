@@ -17,6 +17,7 @@ const WAY: std::ops::RangeInclusive<i32> = 90..=320;
 
 /// A game a moment is looked for in.
 pub(super) struct Game {
+    pub late: bool,
     pub name: String,
     /// Minutes it had been played.
     pub minute: u64,
@@ -276,6 +277,7 @@ impl Game {
             Kind::Battle(size) => self.battles(&self.soldiers(), size),
             Kind::Mixed => self.mixed(),
             Kind::Siege => self.sieges(),
+            Kind::Frontier => self.frontiers(),
             Kind::Relief => self.strongholds(),
             Kind::Fleet => self.battles(&self.outdoors(is_warship), FLEET),
             Kind::Landing => self.landings(),
