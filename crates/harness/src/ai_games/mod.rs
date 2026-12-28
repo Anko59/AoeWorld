@@ -5,7 +5,7 @@
 mod budgets;
 mod cost;
 mod cut;
-pub(crate) mod pool;
+mod pool;
 mod programs;
 mod record;
 mod registry;

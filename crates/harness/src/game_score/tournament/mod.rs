@@ -1,9 +1,13 @@
 //! The public kit contains sources, including guests. Only local authors play here.
 //! Read Git objects at the pinned commit. Never run the kit's tools or manifests.
+mod player;
+pub(crate) mod source;
 #[cfg(test)]
 mod tests;
 
-use super::{BoxError, compile, extract, read};
+pub(crate) use player::play;
+use source::{compile, extract, read};
+type BoxError = Box<dyn std::error::Error>;
 use aoe_ai::levels::{LEVELS, Play, TODAY};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

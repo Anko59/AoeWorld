@@ -162,9 +162,13 @@ pub(super) fn run(
         Command::GameScore(options) => game_score::run(options)?,
         Command::Fidelity(options) => game_score::fidelity::run(options)?,
         Command::AiGames(options) => ai_games::run(*options)?,
-        Command::AiSeat { config, entry } => {
-            ai_games::play_seat(config.as_deref(), entry.as_deref())?
-        }
+        Command::AiSeat {
+            entry: Some(id), ..
+        } => game_score::tournament::play(&id)?,
+        Command::AiSeat {
+            config,
+            entry: None,
+        } => ai_games::play_seat(config.as_deref())?,
         Command::BalanceMatch(options) => game_score::balance::run(options)?,
         Command::GameScorePr(options) => game_score::pr::run(options)?,
         Command::GameScoreCi(options) => game_score::pr::ci::run(options)?,

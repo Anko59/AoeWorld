@@ -26,6 +26,7 @@ pub(crate) mod stages;
 mod staging;
 #[cfg(test)]
 mod tests;
+pub(crate) mod tournament;
 mod windows;
 
 use clap::Args;

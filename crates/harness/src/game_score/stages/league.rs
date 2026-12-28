@@ -1,6 +1,6 @@
 //! Only the score sheet goes to the league. The map, saves and lists stay in the chain cache.
 use super::{Result, Stored};
-use crate::ai_games::pool::night::{self, Entry};
+use crate::game_score::tournament::{self, Entry};
 use aoe_core::PlayerId;
 use aoe_server::{GameResult, HeadlessMatch, HeadlessPlan, SeatReport};
 use serde::{Deserialize, Serialize};
@@ -64,7 +64,7 @@ impl Sheet {
             }
             state
         } else {
-            let field = night::draw(repo, kit, engine, count, run)?;
+            let field = tournament::draw(repo, kit, engine, count, run)?;
             Self {
                 engine: engine.into(),
                 kit: kit.into(),
@@ -96,7 +96,7 @@ impl Sheet {
                 ..Default::default()
             })
             .collect();
-        let programs = night::build(
+        let programs = tournament::build(
             repo,
             kit,
             &sheet.field,

@@ -90,8 +90,9 @@ fn the_game_score_itself_and_the_comment_it_writes_run_it_and_the_rest_of_the_ha
         "crates/harness/src/game_score/scenarios/mod.rs",
         "crates/harness/src/game_score/counters/arrival.rs",
         "crates/harness/src/perf_comment/render.rs",
-        "crates/harness/src/ai_games/pool/night.rs",
-        "crates/harness/src/ai_games/programs.rs",
+        "crates/harness/src/game_score/tournament/mod.rs",
+        "crates/harness/src/game_score/tournament/player.rs",
+        "crates/harness/src/game_score/tournament/source.rs",
     ] {
         let (runs, reason) = runs(&[path]);
         assert!(runs, "{path}: {reason}");

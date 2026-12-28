@@ -80,34 +80,8 @@ impl Outcome {
     }
 }
 
-/// Forward the maintained player’s own decisions, including diplomacy.
-struct Maintained(Box<dyn aoe_sdk::program::Player + Send + Sync>);
-
-impl aoe_sdk::program::Player for Maintained {
-    fn decide(
-        &mut self,
-        world: &aoe_sdk::World,
-        events: &[aoe_sdk::Event],
-        orders: &mut aoe_sdk::program::Orders,
-    ) {
-        self.0.decide(world, events, orders);
-    }
-}
-
-pub fn play_seat(config: Option<&Path>, entry: Option<&str>) -> Result<(), BoxError> {
-    if let Some(id) = entry {
-        use aoe_ai::levels::{LEVELS, Play};
-        let entry = LEVELS
-            .iter()
-            .find(|e| e.id == id)
-            .ok_or("unknown maintained AI")?;
-        match entry.play {
-            Play::Brain(make) => aoe_sdk::program::play(&mut BrainPlayer(Brain::new(make())))?,
-            Play::Player { make, .. } => aoe_sdk::program::play(&mut Maintained(make()))?,
-            Play::Pool { .. } => return Err("expected a maintained AI".into()),
-        }
-        return Ok(());
-    }
+/// `aoe-harness ai-seat`: today's AI, or a config of it, as a seat program.
+pub fn play_seat(config: Option<&Path>) -> Result<(), BoxError> {
     let config = match config {
         Some(path) => serde_json::from_slice(&fs::read(path)?)?,
         None => Config::default(),
