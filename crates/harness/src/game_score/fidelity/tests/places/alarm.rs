@@ -14,7 +14,7 @@ fn the_alarm_needs_real_work_and_counts_those_who_get_inside() {
             record.unit.task = if marked < 2 {
                 UnitTask::Farming
             } else {
-                UnitTask::Idle
+                UnitTask::Carrying
             };
             marked += 1;
         }
@@ -25,6 +25,17 @@ fn the_alarm_needs_real_work_and_counts_those_who_get_inside() {
             record.unit.task = UnitTask::Farming;
         }
     }
+    let mut small = game(&world, content);
+    let mut workers = 0;
+    small.world.units.retain_mut(|record| {
+        if record.unit.kind != UnitKind::Villager {
+            return true;
+        }
+        record.unit.task = UnitTask::Gathering;
+        workers += 1;
+        workers <= 3
+    });
+    assert_eq!(small.alarms().len(), 1);
     let moments = source.moments(Kind::Alarm, 1, 1);
     assert_eq!(moments.len(), 1);
     for run in both_ways(dir.path(), "e4", &moments[0]) {

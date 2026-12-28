@@ -13,7 +13,6 @@ pub(in super::super) fn working(task: UnitTask) -> bool {
     matches!(
         task,
         UnitTask::Gathering
-            | UnitTask::Carrying
             | UnitTask::Returning
             | UnitTask::Farming
             | UnitTask::Hunting

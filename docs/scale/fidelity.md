@@ -52,7 +52,7 @@ Both runs start after the same simulated blow removes a quarter of the Town Cent
 The raiders get orders to attack it. The ten nearest working villagers, or all if fewer, get orders to
 shelter there. A minute later they are released. Every ten seconds until accepted, a repair order
 goes to up to two surviving workers. Restored health is the sum of positive one-second changes.
-Among those seen inside, the delay to the first worker back at work is reported when one returns.
+Carrying goods alone does not count as working. Among those seen inside, the delay to the first worker back at work is reported when one returns.
 The share of runs in which any return counts failures too. A held town keeps its Town Center with
 none of the original raiders within twelve tiles at the end of the thirty minutes.
 

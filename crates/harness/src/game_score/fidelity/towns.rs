@@ -147,7 +147,6 @@ impl Game {
         let working = self.outdoors(|kind| kind == UnitKind::Villager);
         self.towns(&soldiers)
             .into_iter()
-            .filter(|town| RAIDED.contains(&town.villagers))
             .filter_map(|town| {
                 let jobs = working
                     .iter()
