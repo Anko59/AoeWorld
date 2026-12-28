@@ -274,13 +274,13 @@
 {"day":"2026-12-27","id":"2026-12-27|static (checks)","job":"static (checks)","jobs":24,"median_minutes":6.2}
 {"day":"2026-12-27","id":"2026-12-27|static (unit)","job":"static (unit)","jobs":24,"median_minutes":20.2}
 {"day":"2026-12-27","id":"2026-12-27|target-performance","job":"target-performance","jobs":24,"median_minutes":11.6}
-{"day":"2026-12-28","id":"2026-12-28|browser","job":"browser","jobs":9,"median_minutes":8.2}
-{"day":"2026-12-28","id":"2026-12-28|e2e","job":"e2e","jobs":36,"median_minutes":26.2}
+{"day":"2026-12-28","id":"2026-12-28|browser","job":"browser","jobs":10,"median_minutes":8.0}
+{"day":"2026-12-28","id":"2026-12-28|e2e","job":"e2e","jobs":38,"median_minutes":26.2}
 {"day":"2026-12-28","id":"2026-12-28|e2e-evidence","job":"e2e-evidence","jobs":9,"median_minutes":2.9}
-{"day":"2026-12-28","id":"2026-12-28|fuzz-smoke","job":"fuzz-smoke","jobs":9,"median_minutes":7.0}
+{"day":"2026-12-28","id":"2026-12-28|fuzz-smoke","job":"fuzz-smoke","jobs":10,"median_minutes":7.1}
 {"day":"2026-12-28","id":"2026-12-28|game-score","job":"game-score","jobs":9,"median_minutes":1.3}
-{"day":"2026-12-28","id":"2026-12-28|game-stage (150, 150, 150, early, middle)","job":"game-stage (150, 150, 150, early, middle)","jobs":9,"median_minutes":16.1}
-{"day":"2026-12-28","id":"2026-12-28|game-stage (180, 180, late)","job":"game-stage (180, 180, late)","jobs":9,"median_minutes":28.1}
-{"day":"2026-12-28","id":"2026-12-28|static (checks)","job":"static (checks)","jobs":9,"median_minutes":7.0}
-{"day":"2026-12-28","id":"2026-12-28|static (unit)","job":"static (unit)","jobs":9,"median_minutes":26.0}
-{"day":"2026-12-28","id":"2026-12-28|target-performance","job":"target-performance","jobs":9,"median_minutes":10.7}
+{"day":"2026-12-28","id":"2026-12-28|game-stage (150, 150, 150, early, middle)","job":"game-stage (150, 150, 150, early, middle)","jobs":10,"median_minutes":15.9}
+{"day":"2026-12-28","id":"2026-12-28|game-stage (180, 180, late)","job":"game-stage (180, 180, late)","jobs":10,"median_minutes":26.2}
+{"day":"2026-12-28","id":"2026-12-28|static (checks)","job":"static (checks)","jobs":10,"median_minutes":6.9}
+{"day":"2026-12-28","id":"2026-12-28|static (unit)","job":"static (unit)","jobs":10,"median_minutes":26.0}
+{"day":"2026-12-28","id":"2026-12-28|target-performance","job":"target-performance","jobs":10,"median_minutes":11.1}
