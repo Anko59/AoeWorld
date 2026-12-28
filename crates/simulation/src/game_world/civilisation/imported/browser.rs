@@ -196,7 +196,6 @@ impl NativeBrowserSeat {
     }
 
     pub(crate) fn production_lines(&self) -> [UnitKind; UnitKind::COUNT] {
-        let mut lines = super::line_roots(self.replacements.iter().copied());
         let families = super::catalogue::castle_families(
             self.units
                 .iter()
@@ -209,10 +208,7 @@ impl NativeBrowserSeat {
                     (*kind, row.name.as_str(), row.age, castle)
                 }),
         );
-        for (actor, primary) in families {
-            lines[actor as usize] = lines[primary as usize];
-        }
-        lines
+        super::line_roots(self.replacements.iter().copied(), families)
     }
 
     pub fn prices(&self) -> &NativePrices {

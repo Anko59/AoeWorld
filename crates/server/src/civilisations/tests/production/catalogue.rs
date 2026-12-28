@@ -455,8 +455,7 @@ fn both_eras_can_use_an_ordinary_unit_in_a_nonstandard_producer() {
             button: 3,
         }];
         civ.objects.insert(3001, boat);
-        // Later effects still name the first boat, but the tree links the
-        // actual predecessor. Exercise both stale orders and the middle rank.
+        // A foreign Archer precedes the original boat in the effects (like DAT 521).
         for (id, name, tech) in [(3002, "Watch boat", 1401), (3003, "Guard boat", 1402)] {
             let mut next = unit(id, name, 3, Some(id - 1), Some(tech));
             next.building = Some(3000);
@@ -481,7 +480,7 @@ fn both_eras_can_use_an_ordinary_unit_in_a_nonstandard_producer() {
                     }],
                     prerequisites: vec![],
                     required_count: 0,
-                    commands: vec![(3, 3001, id as i16, -1, 0.0)],
+                    commands: [4, 3001].map(|from| (3, from, id as i16, -1, 0.0)).to_vec(),
                 },
             );
         }
