@@ -5,6 +5,8 @@ use crate::{EntityId, Tick, TileCoord};
 use serde::{Deserialize, Deserializer, Serialize};
 use std::borrow::Cow;
 
+pub(crate) mod governor;
+
 /// Alerts one player keeps: the newest, oldest dropped first.
 pub const MAX_HIERARCHY_ALERTS: usize = 32;
 pub const MAX_ALERT_TEXT_BYTES: usize = 200;
@@ -37,6 +39,8 @@ pub enum AlertKind {
     KingdomTaken,
     /// A Trade Cart or Cog has no Market or Dock of a friend to trade with.
     TraderWaits,
+    /// A manager's own work has waited for a while; the text says for what.
+    ManagerWaits,
 }
 
 impl AlertKind {
@@ -49,7 +53,9 @@ impl AlertKind {
             | Self::KingKilled
             | Self::KingdomTaken => AlertUrgency::Urgent,
             Self::ProvinceUngoverned => AlertUrgency::Important,
-            Self::OrderDone | Self::OrderRefused | Self::TraderWaits => AlertUrgency::Report,
+            Self::OrderDone | Self::OrderRefused | Self::TraderWaits | Self::ManagerWaits => {
+                AlertUrgency::Report
+            }
         }
     }
 }

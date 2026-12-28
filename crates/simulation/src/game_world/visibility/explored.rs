@@ -8,6 +8,20 @@ use aoe_core::{PlayerId, TileCoord, TileRect};
 pub type ExploredChunks = Vec<((i32, i32), [u64; 16])>;
 
 impl GameWorld {
+    /// One bitmap lookup to skip a wholly unknown chunk before inspecting sites.
+    pub(in crate::game_world) fn explored_chunk_at(
+        &self,
+        player: PlayerId,
+        tile: TileCoord,
+    ) -> bool {
+        self.vision.disabled
+            || self
+                .vision
+                .players
+                .get(&player)
+                .is_some_and(|v| v.explored.contains_key(&super::state::address(tile).0))
+    }
+
     /// The explored tiles of one 32x32 chunk, a row in every word half; `None`
     /// when `player` knows nothing of it.
     pub(crate) fn explored_chunk(&self, player: PlayerId, chunk: (i32, i32)) -> Option<&[u64; 16]> {

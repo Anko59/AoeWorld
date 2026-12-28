@@ -1,5 +1,5 @@
 use super::*;
-use aoe_core::{EntityId, PlayerId, TileCoord, TileRect};
+use aoe_core::{EntityId, GovernorStop, PlayerId, ResourceKind, TileCoord, TileRect};
 use aoe_protocol::{Age, GarrisonUnitState, StewardReport};
 use serde_json::{Value, json};
 use wasm_bindgen_test::wasm_bindgen_test;
@@ -65,6 +65,12 @@ fn report(towns: &[u32], castle: Option<u32>) -> GovernorReport {
         towns: named,
         castle: castle.map(EntityId),
         income: [300, 120, 0, 0],
+        stops: [
+            None,
+            Some(GovernorStop::Short(ResourceKind::Stone)),
+            None,
+            Some(GovernorStop::Danger),
+        ],
     }
 }
 
@@ -92,6 +98,13 @@ fn the_view_joins_the_named_towns_with_their_stewards_and_leaves_out_other_build
     .unwrap_or(Value::Null);
     assert_eq!(view["capacity"], 4);
     assert_eq!(view["income"], json!([300, 120, 0, 0]));
+    assert_eq!(
+        view["waits"],
+        json!([
+            "Cannot build a Town Center: not enough stone",
+            "Cannot build an Outpost: enemies are near the site"
+        ])
+    );
     let towns = &view["towns"];
     assert_eq!(
         towns.as_array().map_or(0, Vec::len),

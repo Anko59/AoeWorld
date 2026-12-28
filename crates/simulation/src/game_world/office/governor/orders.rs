@@ -71,6 +71,9 @@ impl GameWorld {
         if !self.economy.offices.direct(player, id, intent) {
             return Err(EconomyError::InvalidTarget);
         }
+        if let Some(work) = self.governor_ordered(id) {
+            self.economy.offices.restart_wait(id, work);
+        }
         // A new mix reaches the Stewards already seated at once.
         if let (GovernorGoal::Focus(weights), Some(province)) = (goal, province) {
             let stewards: Vec<_> = self

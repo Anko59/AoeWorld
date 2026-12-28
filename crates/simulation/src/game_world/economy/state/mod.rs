@@ -48,6 +48,8 @@ pub(crate) type FishReachKey = (PlayerId, u64, (i32, i32));
 pub(crate) struct Economy {
     pub(crate) camps: super::SavedCamps,
     pub(crate) army_orders: super::ArmyOrders,
+    /// Rebuilt from army_orders on load. A province reads only its own realm's bills.
+    pub(crate) armies_by_player: BTreeSet<(PlayerId, u32)>,
     pub(crate) warship_purchases: u64,
     pub(crate) start_landmasses: u64,
     /// Independent movement domains. Water retains its navigation edges,
@@ -85,6 +87,8 @@ pub(crate) struct Economy {
     pub(crate) safety: super::garrison::office::Safety,
     /// Derived from live Steward garrison orders, at most one per Town Center.
     pub(crate) garrison_stewards: IdMap<EntityId>,
+    /// A Castle may have several Vassals on their way. Index them by destination.
+    pub(crate) garrison_vassals: BTreeSet<(EntityId, EntityId)>,
     pub(crate) garrison_reservations: IdMap<u8>,
     pub(crate) occupied_garrisons: IdTree,
     pub(crate) garrison_timers: super::garrison::timers::Timers,

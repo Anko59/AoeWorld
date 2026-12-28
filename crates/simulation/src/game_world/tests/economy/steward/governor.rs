@@ -3,9 +3,7 @@
 //! staffing and founding it pays for, vacancy, the King's orders and determinism.
 use super::manager::pass;
 use super::*;
-use crate::{
-    GOVERNOR_STEWARDS, Goal, GovernorGoal, GovernorOrder, OfficeId, OfficeRank, ProvinceRule,
-};
+use crate::{Goal, GovernorGoal, GovernorOrder, OfficeId, OfficeRank, ProvinceRule};
 use aoe_map::{CHUNK_TILES, ChunkRun, Province, ProvinceAtlas};
 
 const P0: PlayerId = PlayerId(0);
@@ -315,6 +313,9 @@ mod alerts;
 mod conquest;
 mod coverage;
 mod deals;
+mod settlement;
+mod stops;
+mod watch;
 
 #[test]
 fn the_office_goes_vacant_when_the_governor_leaves_and_stewards_keep_working() {
