@@ -107,12 +107,19 @@ fn onlooker(start: &WorldSnapshot) -> PlayerId {
 
 /// Plays `moment` on the bare `world`, on the calling thread alone: call it on a pool of one.
 pub(super) fn play(mut world: GameWorld, moment: &Moment, job: Job) -> Result<Run, BoxError> {
-    let start = moment.nudged(job.nudge);
+    let mut start = moment.nudged(job.nudge);
+    let mixed = SCENARIOS[job.scenario].kind == super::scenarios::Kind::Mixed;
+    if mixed {
+        super::encounters::wound(&mut start, &moment.cast);
+    }
     world.set_human_seats(&[onlooker(&start)]);
     let views = [false, true].map(|looks| views(&world, looks));
     world.set_human_views(&views[usize::from(job.looks(0))]);
     lay(&mut world, &moment.map, Cow::Owned(start))?;
     world.start_match_statistics(None);
+    let mut contact = mixed
+        .then(|| super::encounters::Contact::begin(&mut world, moment))
+        .transpose()?;
     let mut scene = Scene::new(&world, moment);
     scene.orders(&mut world);
     let hz = u64::from(world.config().tick_hz);
@@ -142,6 +149,9 @@ pub(super) fn play(mut world: GameWorld, moment: &Moment, job: Job) -> Result<Ru
             (Some(sum), Some(from), Some(to)) => Some(sum + to - from),
             _ => None,
         };
+        if let Some(contact) = &mut contact {
+            contact.observe(&world);
+        }
         if scene.look(&world, run.ticks / hz) {
             break;
         }
@@ -159,5 +169,8 @@ pub(super) fn play(mut world: GameWorld, moment: &Moment, job: Job) -> Result<Ru
         .sum::<u64>();
     run.ends = scene.ends(&world);
     run.figures = scene.figures(&mut world);
+    if let Some(contact) = contact {
+        contact.finish(&mut world, &mut run.figures);
+    }
     Ok(run)
 }

@@ -18,6 +18,7 @@ make fidelity FIDELITY_ARGS="--stage .cache/benchmark/reference/stages/late.json
 | `m1-100`, `m1-300`, `m1-1000`, `m1-2000` | 55 to 173, to 547, to 1,413 or to 5,000 men of one realm that stand together with the same goal 90 to 320 tiles away, and hardly an enemy between | when half and 95 of 100 have arrived, how many never do |
 | `m2` | 55 men or more on such a way of which every one leads through a gap of at most about five tiles | when the first arrives and how long the others take, how many never do, whether they come in the order they stood |
 | `f1-100`, `f1-300`, `f1-1000`, `f1-2000` | two armies that fight each other in the same square, as many men in the smaller one | who wins, the share of men each loses, how long men fall |
+| `f3` | two mixed armies around a finished tower, with siege, ordered forward in lines and given two Monks per side | battle figures, recovered health, towers left, deliveries and who outnumbers the other near the tower |
 | `b1` | a town with three walls, Towers or Castles at least and 30 enemies or more in it, of whom a tenth strikes | when the first of them falls, the share of buildings lost, the share of men each side loses |
 | `n1` | two fleets that fight each other in the same square, 5 warships or more in the smaller one | who wins, the share of ships each loses, how long ships sink |
 | `n2` | 5 soldiers of a realm or more aboard ships within 48 tiles of an enemy's building, with enemy soldiers, Towers or a Castle there; the runner orders the landing and the attack, the same both ways | men who step ashore and when, men each side loses |
@@ -42,6 +43,18 @@ says whether there is a gap to pass. A search goes over everybody in the game an
 battles where most men strike, no two on the same ground and none where a person owns anything. The place is cut out with everybody in it: their
 orders, wounds, armies, managers, buildings, animals and felled trees (`WorldSnapshot::cut`). The map,
 the realms' techs and their stores stay whole.
+
+## Mixed armies at a tower
+
+The search keeps a 64 by 64 square around a Watch Tower, Guard Tower or Keep of one side.
+The opponents must be at war. Each needs 24 or more foot, archers or horse of at least two classes.
+At least one army has siege. The closest pair to 100 per side comes first.
+The terrain, forces and buildings come from the game. The following intervention is repeated in both runs.
+Each marching file counts every soldier and deploys before either run. Up to four front-line file heads or individual soldiers per side start at half their current health. Two extra Monks stand with each
+line. Foot, archers and horse attack-move in line towards the opposing leader. Siege keeps its orders.
+Recovered HP sums positive changes between one-second samples. Damage between samples can hide healing.
+The side with more live foot, archers and horse in the 25 by 25 square around the tower site holds it.
+A tie gives neither side the ground. Goods count all four resources delivered by villagers in the cut.
 
 ## How it is measured
 
@@ -69,7 +82,7 @@ stops it keeps what was played.
 
 The `fidelity` job of [`nightly.yml`](../../.github/workflows/nightly.yml) takes its moments on `dev` from two
 games in turn: the frozen late stage of England, the same every night, and the middle and late stage of the
-newest nightly game, another map each time, and plays that game on from its early stage for `w1`. It leaves `fidelity.json` as the artifact `fidelity`, which the site reads. GitHub's
+newest nightly game, another map each time, and plays that game on from its early stage for `w1`. Each start runs with three paired nudges, including the original. It leaves `fidelity.json` as the artifact `fidelity`, which the site reads. GitHub's
 machines give no instruction counter, so the price in instructions is measured on our own machine only.
 
 ## Limits

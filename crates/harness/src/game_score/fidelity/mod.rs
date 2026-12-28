@@ -2,6 +2,7 @@
 //! cut out of real games, and each is played watched, every unit in full, and unwatched. Several
 //! moments and several nudges of each make the runs: a nudge moves everybody by a hair, so two
 //! watched runs of one moment show how much chance alone changes. See docs/scale/fidelity.md.
+mod encounters;
 mod games;
 mod landing;
 mod moments;
@@ -74,6 +75,7 @@ fn find(options: &Options, directory: &std::path::Path) -> Result<Vec<Vec<Moment
     // One game at a time: a large one takes gigabytes.
     for game in saves.chain(stages) {
         let game = game?;
+        println!("Searching {} at minute {}", game.name, game.minute);
         for (scenario, found) in SCENARIOS.iter().zip(&mut found) {
             if scenario.is(&options.scenario) {
                 let (count, seed) = (options.moments, options.seed);
