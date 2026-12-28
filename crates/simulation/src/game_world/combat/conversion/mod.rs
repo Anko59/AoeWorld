@@ -198,6 +198,7 @@ impl GameWorld {
         }
         // The ship is won empty: its passengers go down with the old identity.
         self.sink_cargo(id, crate::game_world::match_statistics::Death::Cargo(None));
+        self.forget_spy(id);
         self.remove_unit(id);
         if let Some(&index) = self.lookup.get(&new) {
             let state = &mut self.units[index].state;

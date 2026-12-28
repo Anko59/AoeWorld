@@ -280,6 +280,17 @@ fn spies_need_a_war_recent_damage_and_the_gold_for_the_whole_quote() {
 }
 
 #[test]
+fn time_in_the_queue_does_not_disqualify_a_paid_king() {
+    let (mut w, castle) = kingdoms();
+    fight(&mut w);
+    w.tick.0 += 599 * u64::from(w.config.tick_hz);
+    w.issue_research(P0, castle, crate::Tech::Spies).unwrap();
+    advance(&mut w, 2);
+    assert_eq!(w.spies_offer(P0), (0, vec![]));
+    assert_eq!(w.spies_marks(P0)[0].0, P1);
+}
+
+#[test]
 fn spies_follow_only_the_paid_king_through_a_save_then_freeze_fade_and_renew() {
     let (mut w, castle) = kingdoms();
     fight(&mut w);
@@ -355,6 +366,7 @@ fn destroying_the_researching_castle_drops_the_pending_order_even_through_a_save
     fight(&mut w);
     w.issue_research(P0, castle, crate::Tech::Spies).unwrap();
     w.issue_delete(P0, &[castle]).unwrap();
+    assert_eq!(w.spies_offer(P0), (0, vec![]));
     assert!(w.economy.spies.intel.pending.is_empty());
     let mut w = loaded(&w);
     advance(&mut w, 2);

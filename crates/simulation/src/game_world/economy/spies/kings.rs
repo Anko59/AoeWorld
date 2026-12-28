@@ -155,6 +155,17 @@ impl GameWorld {
     /// either direction of direct contact and no mere declarations.
     pub fn spies_offer(&self, buyer: PlayerId) -> (u32, Vec<PlayerId>) {
         let mut targets = Vec::new();
+        if self
+            .economy
+            .players
+            .get(&buyer)
+            .is_none_or(|p| p.age != crate::Age::Imperial)
+            || !self
+                .player_buildings_of(buyer, crate::BuildingKind::Castle)
+                .any(|b| b.is_complete())
+        {
+            return (0, targets);
+        }
         for &enemy in self.diplomacy.opponents.get(&buyer).into_iter().flatten() {
             if self.fighting(buyer, enemy) && self.king_place(enemy).is_some() {
                 targets.push(enemy);
@@ -178,7 +189,9 @@ impl GameWorld {
         };
         let until = self.tick.0 + FOLLOW * u64::from(self.config.tick_hz);
         for enemy in targets {
-            if self.fighting(buyer, enemy)
+            if self.is_enemy(buyer, enemy)
+                && !self.defeated(enemy)
+                && !self.defeated(buyer)
                 && let Some(at) = self.king_place(enemy)
             {
                 self.economy.spies.kings_found += 1;

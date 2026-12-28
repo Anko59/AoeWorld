@@ -67,7 +67,10 @@ impl GameWorld {
                 return;
             }
             let town = b.kind == BuildingKind::TownCenter;
-            let capital = b.garrison.iter().any(|g| g.unit.kind == UnitKind::King);
+            let capital = self.building_entity_visible_to(player, b.id)
+                && self
+                    .king(b.player)
+                    .is_some_and(|(_, seat)| seat == Some(b.id));
             let priority = if capital {
                 towns.insert(b.player);
                 1
@@ -111,7 +114,7 @@ impl GameWorld {
                 .iter()
                 .filter(|g| first.is_none_or(|post| g.focus != post.focus))
                 .chain(&goals)
-                .find_map(|goal| self.lookout(player, from, *goal, first.map(|p| p.lookout)));
+                .find_map(|goal| self.spy_lookout(player, from, *goal, first.map(|p| p.lookout)));
             if spy.post != next {
                 spy.soldiers = 0;
                 spy.post = next;
@@ -140,7 +143,7 @@ impl GameWorld {
         }
     }
 
-    fn lookout(
+    fn spy_lookout(
         &self,
         player: PlayerId,
         from: TileCoord,

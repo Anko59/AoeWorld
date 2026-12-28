@@ -4,6 +4,9 @@ import { gameAssets } from "../../game-assets.js";
 import { openTab } from "../../rendering/fixtures/cockpit-tabs.js";
 import { actors, select } from "../fixtures/actors.js";
 
+// CI keeps this game's footage with the browser diagnostics.
+test.use({ video: { mode: "on", size: { width: 1280, height: 720 } } });
+
 test("the Castle sells a moving King mark on both maps and in far view", async ({
   page,
   request,
@@ -18,6 +21,11 @@ test("the Castle sells a moving King mark on both maps and in far view", async (
   await expect
     .poll(async () => (await actors(page)).map((actor) => actor.kind))
     .toContain("Castle");
+  await select(page, "Ranger");
+  await expect(page.locator("#ranger-status")).toHaveAttribute(
+    "title",
+    /Spies 2\/2.*Lyon/,
+  );
   await select(page, "Castle");
   const button = page.locator("#research-spies");
   await expect(button).toBeEnabled();
@@ -31,6 +39,10 @@ test("the Castle sells a moving King mark on both maps and in far view", async (
   await button.click();
   await expect(mini).toBeVisible();
   await expect(mark).toHaveText(/Lyon.*King/);
+  await page.evaluate(() => {
+    location.hash = "x=181&y=135&zoom=.45";
+  });
+  await expect(mark).toBeInViewport();
   const position = await mini.getAttribute("transform");
   await expect.poll(() => mini.getAttribute("transform")).not.toBe(position);
   await expect(button).toBeEnabled();

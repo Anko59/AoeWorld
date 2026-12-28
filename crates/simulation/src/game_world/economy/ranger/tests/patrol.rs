@@ -147,6 +147,25 @@ fn spies_never_take_a_players_recruit_or_an_unseen_objective() {
 }
 
 #[test]
+fn conversion_frees_the_post_and_preserves_the_hiring_delay_across_a_save() {
+    let (mut w, ranger, castle) = realm();
+    run(&mut w, 55);
+    assert_eq!(w.ranger_status(ranger).unwrap().spies, 2);
+    let agent = w.units().find(|u| u.kind == U::Spy).unwrap().id;
+    let mut changed = Vec::new();
+    assert!(w.convert_unit(agent, THEM, &mut changed));
+    assert_eq!(w.ranger_of(agent), None);
+    assert_eq!(w.ranger_of(changed[0]), None);
+    assert_eq!(w.ranger_status(ranger).unwrap().spies, 1);
+    let mut w = reload(&w);
+    run(&mut w, 25);
+    assert!(w.building(castle).unwrap().production_queue.is_empty());
+    run(&mut w, 35);
+    assert_eq!(w.ranger_status(ranger).unwrap().spies, 2);
+    assert_eq!(w.player_economy(US).unwrap().stockpile.gold, 280);
+}
+
+#[test]
 fn spy_orders_replay_at_different_worker_counts() {
     let play = |workers| {
         rayon::ThreadPoolBuilder::new()
