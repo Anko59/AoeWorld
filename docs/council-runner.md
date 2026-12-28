@@ -1,10 +1,18 @@
 # The Palace audience
 
-With a Marshal or Chancellor seated, choose **Open the Palace**. Send a message to
+With a councillor seated, choose **Open the Palace**. Send a message to
 one adviser or the whole council. Reports, requests and the verdict on each order
 appear here. Use the share slider to set the seat's spending limit. Costs are
 shown as food, wood, gold and stone. Approve a request to allow that particular
 order above its share. Release an officer to let the seat give the held order.
+
+The Marshal directs armies and the Chancellor directs Governors. The Admiral
+orders ships and landings. The Spymaster sends Rangers to watch and scout.
+The High Chaplain assigns Abbots and directs monks. The Master of Coin runs
+trade routes and buys or sells a lot against a stock threshold. **Tribute
+always asks the King**, including when there is enough in the seat’s share.
+The request shows the recipient, amount and debit including fees. Refuse it
+to cancel. Training unavailable officers returns a refusal from the game.
 
 ## Operator
 

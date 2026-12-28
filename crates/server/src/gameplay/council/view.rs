@@ -75,6 +75,7 @@ pub(super) fn roster(w: &GameWorld, p: PlayerId) -> Vec<Place> {
             report,
         });
     }
+    specialist_reports::observe(w, p, &mut list);
     list
 }
 
@@ -82,10 +83,13 @@ fn relevant(role: &str, alert: Option<AlertRole>) -> bool {
     match alert {
         None => true,
         Some(AlertRole::Marshal | AlertRole::General) => role == "Marshal",
-        Some(AlertRole::Governor | AlertRole::Vassal | AlertRole::Chancellor) => {
-            role == "Chancellor"
-        }
-        _ => false,
+        Some(
+            AlertRole::Steward | AlertRole::Governor | AlertRole::Vassal | AlertRole::Chancellor,
+        ) => role == "Chancellor",
+        Some(AlertRole::Captain | AlertRole::Admiral) => role == "Admiral",
+        Some(AlertRole::Ranger | AlertRole::Spymaster) => role == "Spymaster",
+        Some(AlertRole::Abbot | AlertRole::HighChaplain) => role == "HighChaplain",
+        Some(AlertRole::Merchant | AlertRole::MasterOfCoin) => role == "MasterOfCoin",
     }
 }
 
@@ -93,7 +97,7 @@ impl Seat {
     pub(super) fn event(&mut self, w: &GameWorld, p: PlayerId, role: &str) -> bool {
         if w.tick().0 >= self.sample {
             self.sample = w.tick().0 + 5 * u64::from(w.config().tick_hz);
-            let mut signals = Vec::new();
+            let mut signals = specialist_reports::events(w, p, role, &mut self.province_seen);
             if role == "Chancellor" {
                 let (mut idle, mut total) = (0u64, 0u64);
                 for u in w
@@ -169,7 +173,7 @@ impl Seat {
             }
         }
         let messages: Vec<_> = self.inbox.drain(..).collect();
-        json!({"realm":{"tick":w.tick().0,"stock_food_wood_gold_stone":stock(w,p),"share_percent":self.share,"spent":self.spent},
+        json!({"realm":{"tick":w.tick().0,"realms":w.players().filter(|r|r.player!=p).map(|r|format!("Realm {}",r.player.0)).collect::<Vec<_>>(),"prices":w.player_economy(p).map(|r|r.market_prices),"stock_food_wood_gold_stone":stock(w,p),"share_percent":self.share,"spent":self.spent},
             "events":self.signals,"places":places,"reports":reports,"orders":self.ledger(),"board":realm.board,"notes":self.notes,"history":self.history,"messages":messages})
     }
 }

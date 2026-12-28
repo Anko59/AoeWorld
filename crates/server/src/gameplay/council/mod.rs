@@ -13,6 +13,8 @@ use std::{
 mod audience;
 mod orders;
 mod provider;
+mod roles;
+mod specialist_reports;
 #[cfg(test)]
 mod tests;
 mod view;
@@ -26,6 +28,9 @@ pub(crate) fn start(base: String, model: String, key: String) {
 #[derive(Default, Deserialize, Serialize, Clone)]
 #[serde(default)]
 struct Call {
+    amount: u32,
+    threshold: u32,
+    buy: bool,
     tool: String,
     actor: String,
     place: String,
@@ -66,6 +71,7 @@ struct Seat {
     next: u64,
     alert: u64,
     signals: Vec<String>,
+    province_seen: BTreeMap<u64, u64>,
     sample: u64,
     busy: bool,
     absent: bool,
@@ -229,6 +235,7 @@ impl Realm {
                 let share = match g.unit.kind {
                     U::Marshal => 30,
                     U::Chancellor => 40,
+                    U::HighChaplain | U::Admiral | U::Spymaster | U::MasterOfCoin => 10,
                     _ => continue,
                 };
                 let name = format!("{:?}", g.unit.kind);
@@ -253,8 +260,8 @@ impl Seat {
     fn apply(&mut self, role: &str, call: Call, realm: &mut Realm, next: &mut u64) {
         let text: String = call.text[..call.text.floor_char_boundary(1024)].to_owned();
         match call.tool.as_str() {
-            "notes_read" | "armies" | "province_ledger" | "realm_overview" | "provinces"
-            | "reports" | "my_orders" | "wait" => (),
+            "fleets" | "threat_map" | "trade" | "notes_read" | "armies" | "province_ledger"
+            | "realm_overview" | "provinces" | "reports" | "my_orders" | "wait" => (),
             "notes" | "notes_write" => {
                 if !text.is_empty() {
                     self.notes = text;
@@ -274,6 +281,7 @@ impl Seat {
                     push(&mut realm.board, format!("{role}: {text}"));
                 }
             }
+            "relics" if role == "HighChaplain" && call.actor.is_empty() => (),
             "cancel_order" => self.cancel(call.id),
             _ => {
                 // Replace a pending intent only for its intended receiver. Completed
@@ -310,6 +318,6 @@ impl Seat {
         }
     }
     fn ledger(&self) -> Vec<Value> {
-        self.orders.iter().map(|o|json!({"id":o.id,"goal":o.call.tool,"actor":o.call.actor,"place":o.call.place,"item":o.call.item,"status":o.status,"cost":o.cost,"priority":o.call.priority,"deadline":o.call.deadline})).collect()
+        self.orders.iter().map(|o|json!({"id":o.id,"goal":o.call.tool,"actor":o.call.actor,"place":o.call.place,"item":o.call.item,"amount":o.call.amount,"buy":o.call.buy,"threshold":o.call.threshold,"status":o.status,"cost":o.cost,"priority":o.call.priority,"deadline":o.call.deadline})).collect()
     }
 }

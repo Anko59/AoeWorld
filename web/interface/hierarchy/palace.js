@@ -118,7 +118,7 @@ function councilAudience(dialog, rule) {
     const names = Object.keys(data.seats);
     panel.hidden = !names.length;
     rule.textContent = !data.available ? 'No adviser. The server has no council connection.'
-      : !names.length ? 'Train a Marshal or Chancellor to begin an audience.'
+      : !names.length ? 'Train a councillor to begin an audience.'
         : names.map(name => {
           const s = data.seats[name];
           return ownTitle(TRACKS[name].role) + (s.absent ? ' · absent' : s.busy ? ' · thinking' : ' · present');
@@ -147,7 +147,7 @@ function councilAudience(dialog, rule) {
       label.append(share, amount);
       orders.append(label, element('small', '', 'Spent this minute · ' + s.spent.join(' / ') + ' food, wood, gold, stone'));
       for (const o of s.orders.slice().reverse()) {
-        const row = element('p', '', ['#' + o.id, o.actor, o.goal.replaceAll('_', ' '), o.item, o.place, '·', o.status].filter(Boolean).join(' '));
+        const row = element('p', '', ['#' + o.id, o.actor, o.goal === 'market' ? (o.buy ? 'buy' : 'sell') : o.goal.replaceAll('_', ' '), o.amount || '', o.item, o.place, '·', o.status].filter(Boolean).join(' '));
         row.dataset.status = o.status.split(':')[0];
         const action = (key, text) => {
           const button = element('button', '', text);
@@ -160,7 +160,7 @@ function councilAudience(dialog, rule) {
           action('approve', 'Approve');
         }
         if (o.status === 'held by the King') action('release', 'Release');
-        if (['asks', 'queued', 'held by the King'].includes(o.status)) action('cancel', 'Cancel');
+        if (['asks', 'queued', 'held by the King'].includes(o.status)) action('cancel', o.status === 'asks' ? 'Refuse' : 'Cancel');
         orders.append(row);
       }
     }
