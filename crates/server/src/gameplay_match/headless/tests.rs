@@ -451,3 +451,41 @@ async fn a_game_nobody_watches_has_no_person_in_it_and_repeats_exactly() {
     assert_eq!(last.seats.len(), 2);
     assert!(last.seats.iter().all(|seat| seat.census["Villager"] > 3));
 }
+
+#[tokio::test]
+async fn a_league_world_resumes_at_the_saved_tick_and_records_the_next_leg() {
+    let dir = tempfile::tempdir().unwrap();
+    let plan = HeadlessPlan {
+        package_directory: dir.path().to_owned(),
+        map_hash: HeadlessMatch::store_square_package(dir.path(), 128, 3).unwrap(),
+        seats: 2,
+        seed: 3,
+        late_game_percent: None,
+        record_orders: false,
+        human: false,
+    };
+    let to = crate::replay::RecordTo {
+        folder: dir.path().join("leg"),
+        revision: "test".into(),
+        marks: Default::default(),
+    };
+    let game = HeadlessMatch::start(&plan).await.unwrap();
+    game.tick().await.unwrap();
+    let saves = dir.path().join("saves");
+    let card = game
+        .gameplay()
+        .save_game(saves.clone(), "t1".into())
+        .await
+        .unwrap();
+    let save = saves.join(format!("{}.save", card.id));
+    let resume = |configs| HeadlessMatch::resume_recorded(&plan, configs, &save, &to);
+    assert!(resume(&[]).await.is_err());
+    let configs = [aoe_ai::Config::default(), aoe_ai::Config::default()];
+    let game = resume(&configs).await.unwrap();
+    assert_eq!(game.seats_now().await.0, 1);
+    game.tick().await.unwrap();
+    game.gameplay().finish_recording().await.unwrap();
+    let film = std::fs::read_to_string(to.folder.join("orders.jsonl")).unwrap();
+    assert!(film.contains("\"start_tick\":1"));
+    assert!(film.contains("\"end\":{\"tick\":2}"));
+}

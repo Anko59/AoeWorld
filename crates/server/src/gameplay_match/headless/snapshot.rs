@@ -12,6 +12,37 @@ use std::path::Path;
 use std::sync::{Arc, atomic::AtomicBool};
 
 impl HeadlessMatch {
+    /// Resume a whole-map league game. Keep every slot, even a realm that
+    /// fell. A new recording starts from the restored state before bots join.
+    pub async fn resume_recorded(
+        plan: &HeadlessPlan,
+        configs: &[aoe_ai::Config],
+        save: &Path,
+        to: &crate::replay::RecordTo,
+    ) -> Result<Self, HeadlessError> {
+        let directory = &plan.package_directory;
+        let (state, package) = open(directory, &plan.map_hash).await?;
+        let (service, _) =
+            GameplayService::from_saved_replay(save, directory, Config::DEFAULT_SIM_HZ)
+                .map_err(HeadlessError)?;
+        let seats = service.slot_infos().await;
+        if service.map_hash() != Some(package.content_hash)
+            || plan.human
+            || seats.iter().any(|slot| slot.human)
+            || seats.len() != plan.seats
+            || configs.len() != plan.seats
+        {
+            return Err(HeadlessError(
+                "wrong map or seats for league save".to_owned(),
+            ));
+        }
+        let service = service
+            .recorded(to, directory, None)
+            .await
+            .map_err(|error| HeadlessError(error.to_string()))?;
+        Ok(Self::with_gameplay(&state, service, plan, Some(configs), false).await)
+    }
+
     /// The world now, as the bytes `from_snapshot` reads.
     pub async fn snapshot_bytes(&self) -> Result<Vec<u8>, HeadlessError> {
         let snapshot = self.snapshot().await?;

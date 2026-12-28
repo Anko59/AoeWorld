@@ -61,7 +61,9 @@ def limits(league):
     """What the ranking does not cover, in plain sentences."""
     sizes = [f"{games.STAGES[stage]['seats']} realms on {league.arenas[stage][0]['cut'][2]} x {league.arenas[stage][0]['cut'][3]} tiles"
              for stage in pick.GAMES_PER_MAP if league.arenas.get(stage)]
-    said = [f"Ranked games have {' or '.join(sizes)}, still far smaller than the maps the AIs are meant for."] if sizes else []
+    said = [f"Regular ranked games have {' or '.join(sizes)}."] if sizes else []
+    if worlds := [g for g in league.games if g["stage"] in pick.WORLDS]:
+        said.append(f"The league also played {len(worlds)} separately scheduled world {'game' if len(worlds) == 1 else 'games'}. Each original seat counts. See Games for predictions from smaller fields.")
     if not league.arenas.get("ffa50"):
         said.append("Games of 50 realms are off: there is no map for them.")
     known = [kind for kind, row in league.basis.items() if row.get("learned")]
@@ -96,7 +98,7 @@ def by_kind(league):
     """{AI: {kind of map: [starts, mean fitness, as many times an even share]}} of the ranked games."""
     out = {}
     for game in rating.counted(league.games):
-        if game["stage"] not in pick.GAMES_PER_MAP or game["purpose"] != "league":
+        if game["stage"] not in pick.RANKED or game["purpose"] != "league":
             continue
         kind = f"{'water' if game.get('water') else 'land'}-{'save' if game.get('from_minute') else 'wide' if game.get('wide') else len(game['seats'])}"
         even = sum(game["fitness"]) / len(game["fitness"]) or 1

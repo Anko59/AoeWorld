@@ -10,6 +10,10 @@ use aoe_server::{
 
 /// A recording is one game in one folder.
 pub(super) fn check(options: &Options) -> Result<(), BoxError> {
+    if options.resume_world.is_some() && !matches!(options.cut, Some(super::cut::Selection::World))
+    {
+        return Err("--resume-world requires --cut world".into());
+    }
     if options.events.is_some() && options.games != 1 {
         return Err("--events takes one game: --games 1".into());
     }
@@ -52,6 +56,9 @@ pub(super) async fn start(
         revision: revision(),
         marks: Marks::default(),
     };
+    if let Some(save) = &options.resume_world {
+        return Ok(HeadlessMatch::resume_recorded(plan, configs, save, &to).await?);
+    }
     Ok(HeadlessMatch::start_recorded(plan, Some(configs), cut, drawn, &to).await?)
 }
 

@@ -82,7 +82,7 @@ pub struct Options {
     /// Source <hash>.json, alongside its pages directory.
     #[arg(long, requires = "cut", conflicts_with = "side_tiles")]
     source_package: Option<PathBuf>,
-    /// Source tiles x,y,width,height or a world preset (river20, ffa50).
+    /// Source tiles x,y,width,height or a preset (river20, ffa50, world for the whole package).
     #[arg(long, requires = "source_package")]
     cut: Option<cut::Selection>,
     /// Seats per game, all the Rust AI.
@@ -138,6 +138,9 @@ pub struct Options {
     /// --seats the realms it left. A seat keeps its realm's civilisation, technologies and land.
     #[arg(long, requires_all = ["programs", "cut"], conflicts_with_all = ["civilisations", "record"])]
     from_end: Option<PathBuf>,
+    /// Continue a recorded --cut world game from its own periodic save, with all original seats.
+    #[arg(long, requires_all = ["programs", "cut", "record"], conflicts_with_all = ["civilisations", "from_end"])]
+    resume_world: Option<PathBuf>,
     /// Directory for the tiny map packages (and the map of --save or --stage-list).
     #[arg(long, default_value = ".cache/ai-games/packages")]
     packages: PathBuf,
@@ -311,13 +314,15 @@ async fn play_all(options: &Options) -> Result<Vec<String>, BoxError> {
                 human: false,
             };
             for _ in 0..=u8::from(options.rotate) {
-                let region = cut.as_ref().map(|c| c.rectangle);
+                // A whole package uses its stored navigation. Clipping would rebake
+                // a hundred million tiles at every restart and again for the film.
+                let whole = matches!(options.cut, Some(cut::Selection::World));
+                let region = cut.as_ref().filter(|_| !whole).map(|c| c.rectangle);
                 let headless = record::start(options, &plan, &configs, region).await?;
                 if lines.is_empty()
                     && let Some(cut) = &mut cut
                 {
-                    (cut.river_tiles, cut.relief) =
-                        headless.gameplay().inspect_scale_world(cut::ground).await?;
+                    cut.measure(&headless, whole).await?;
                     if matches!(options.cut, Some(cut::Selection::River20)) && cut.river_tiles == 0
                     {
                         return Err("river20 contains no river on this source".into());
