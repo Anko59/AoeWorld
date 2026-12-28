@@ -6,8 +6,8 @@ import pytest
 import aoeworld
 
 
-def wait_for(client, condition):
-    until = time.monotonic() + 15
+def wait_for(client, condition, timeout=15):
+    until = time.monotonic() + timeout
     while time.monotonic() < until:
         decision = client.wait_decision(timeout=2)
         if decision and condition(decision.world):
@@ -23,8 +23,8 @@ def test_two_realms_counter_and_accept_the_exact_exchange(server, secret):
         wait_for(second, lambda w: w.me == 1)
         for client, slot in zip((first, second), info.slots):
             assert not client.world.met_realms()
-            client.move(slot.primary_unit_id, 64, 64)
-        wait_for(first, lambda w: w.met_realms() == [1])
+            client.move(slot.primary_unit_id, 60, 65)
+        wait_for(first, lambda w: w.met_realms() == [1], timeout=30)
         wait_for(second, lambda w: w.met_realms() == [0])
         first.list_deal_seats(1)
         observed = wait_for(first, lambda w: w.listed_seats() is not None)

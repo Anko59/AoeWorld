@@ -44,10 +44,21 @@ async fn the_two_clients_can_withdraw_and_refuse_each_others_offers() {
         assert!(start.world.met_realms().is_empty());
         client.send(Order::Move {
             unit: aoe_sdk::EntityId(slot.primary_unit_id),
-            to: TileCoord::new(64, 64),
+            to: TileCoord::new(60, 65),
         });
     }
-    update(&a, "meet the second scout", |v| v.met == [PlayerId(1)]).await;
+    // Travel runs at the game clock. The ordinary reply timeout starts
+    // only after the two scouts have crossed the map.
+    tokio::time::timeout(std::time::Duration::from_secs(90), async {
+        loop {
+            let world = a.next_decision().await.unwrap().world;
+            if world.met_realms() == [PlayerId(1)] {
+                break;
+            }
+        }
+    })
+    .await
+    .expect("meet the second scout");
     update(&b, "meet the first scout", |v| v.met == [PlayerId(0)]).await;
     let first = |action| Order::Deal {
         player: PlayerId(1),
