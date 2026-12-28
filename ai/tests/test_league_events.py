@@ -53,6 +53,7 @@ events\t1290\t0\tking_killed\tKing\t99\t28\t28\t1\t77\tArcher
 """)
     shown = events.state("g1", "2", "0")
     assert "99 | 55 | 50" in shown
+    assert events.ask("g1", "SELECT soldiers FROM fights WHERE player = 0").splitlines()[1] == "0"
     death = "1290 | king_killed | 99 | 0 | 1 | Archer"
     assert death in shown and death in events.state("g1", "2", "1")
     assert death not in events.state("g1", "2", "2")

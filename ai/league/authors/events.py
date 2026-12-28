@@ -29,7 +29,7 @@ ROWS, CELL, TEXT = 200, 300, 24_000  # of one answer
 SECONDS = 20  # of one question
 NEAR, PAUSE = 20, 300  # tiles and ticks between two losses of one fight
 CIVILIANS = ", ".join(f"'{kind}'" for kind in (  # as the game counts soldiers (`is_soldier`)
-    "Villager Engineer Scout Steward Vassal Governor Abbot Ranger Captain Merchant Pioneer Chancellor Marshal Admiral Spymaster "
+    "Villager Engineer Scout King Steward Vassal Governor Abbot Ranger Captain Merchant Pioneer Chancellor Marshal Admiral Spymaster "
     "HighChaplain MasterOfCoin Spy FishingShip TransportShip TradeCart TradeCog").split())
 OPEN = 6  # databases that are kept
 MOST_BYTES = 3 << 30  # of all event logs together
