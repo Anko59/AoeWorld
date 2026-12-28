@@ -2,12 +2,12 @@
 //! from an event that already happens (an office report, a death, a lost town, a Governor
 //! order), never from a pass over units, and nothing in the simulation reads them back.
 use super::*;
-use crate::{EconomyError, UnitKind};
+use crate::UnitKind;
 use aoe_core::{ALERT_DEBOUNCE_SECONDS, AlertKind, AlertPlace, AlertRole, HierarchyAlert, Tick};
 use std::sync::Arc;
 
 /// How long an alert stays in its owner's log, in game seconds.
-const RETAIN_SECONDS: u64 = 600;
+pub(super) const RETAIN_SECONDS: u64 = 600;
 
 /// A report with an alert for a manager, queued when it is filed and turned into an alert once
 /// per tick, where the unit and the province are known.
@@ -286,33 +286,31 @@ impl GameWorld {
         );
     }
 
-    /// A King's order to a Governor was carried out (`None`) or refused (`Some(reason)`).
-    pub(in crate::game_world) fn alert_governor_order(
+    /// A King's order to a Governor was carried out.
+    pub(in crate::game_world) fn alert_governor_done(&mut self, office: OfficeId) {
+        if self
+            .office(office)
+            .is_some_and(|o| o.direct_intent(self.tick.0).is_some())
+        {
+            self.governor_says(office, AlertKind::OrderDone, "has carried out your order");
+        }
+    }
+
+    /// A message from the Governor of a province: "The Governor of province 3 <says>."
+    pub(in crate::game_world) fn governor_says(
         &mut self,
         office: OfficeId,
-        refused: Option<EconomyError>,
+        kind: AlertKind,
+        says: &str,
     ) {
-        let Some((player, holder, seat, province)) = self.office(office).and_then(|o| {
-            o.direct_intent(self.tick.0)?;
-            Some((o.player, o.holder?, o.territory.seat, o.territory.province))
-        }) else {
+        let Some((player, holder, seat, province)) = self
+            .office(office)
+            .and_then(|o| Some((o.player, o.holder?, o.territory.seat, o.territory.province)))
+        else {
             return;
         };
-        let place = where_is(province);
         let title = AlertRole::Governor.title_in(self.civilisation_name(player));
-        let (kind, text) = match refused {
-            None => (
-                AlertKind::OrderDone,
-                format!("The {title} of {place} has carried out your order."),
-            ),
-            Some(error) => (
-                AlertKind::OrderRefused,
-                format!("The {title} of {place} cannot carry out your order: {error}."),
-            ),
-        };
-        if refused.is_some() && !self.alert_due(holder, kind) {
-            return;
-        }
+        let text = format!("The {title} of {} {says}.", where_is(province));
         self.raise_alert(
             player,
             kind,

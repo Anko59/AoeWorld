@@ -173,7 +173,7 @@
     $("#building-hp").textContent = "2400 / 2400 HP";
     $("#building-status").textContent = "Complete";
     O["aoeGovernor.update"](
-      "Province 7 · Stewards 9/6 · Vassal 1/1 · focus food 40 wood 30 gold 20 stone 10 · held by the King",
+      "Province 7 · Stewards 9/6 · Vassals 1 · focus food 40 wood 30 gold 20 stone 10 · held by the King",
       new Uint8Array([40, 30, 20, 10]),
       true,
     );
@@ -188,14 +188,15 @@
       ...{ complete: true, queueFree: i % 2 === 0, x: 20 + i * 7 },
       ...{ y: 30 + i * 3, wait: i % 4 === 0 ? "waiting for villagers" : null },
     }));
+    const stewards = list.filter((town) => town.seated).length;
+    const counts = { province: 7, capacity: 12, stewards, vassals: 4 };
     const vassal = { seated: true, crew: 5, completed: 3, total: 9 };
     O["aoeGovernor.update"](
-      "Province 7 · Stewards 9/12 · Vassal 1/1 · focus food 40 wood 30 gold 20 stone 10 · held by the King",
+      `Province 7 · Stewards ${stewards}/12 · Vassals 4 · focus food 40 wood 30 gold 20 stone 10 · held by the King`,
       new Uint8Array([40, 30, 20, 10]),
       true,
       JSON.stringify({
-        province: 7,
-        capacity: 12,
+        ...counts,
         towns: list,
         vassal: { ...vassal, castle: 55, next: "Tower at 98, 97" },
         income: [40, 30, 20, 10],
@@ -212,11 +213,8 @@
   };
   H.castleGovernor = async () => {
     await H.castle();
-    O["aoeGovernor.update"](
-      "Province 7 · Stewards 3/6 · Vassal 1/1 · own judgement",
-      [],
-      false,
-    );
+    const card = "Province 7 · Stewards 3/6 · Vassals 1 · own judgement";
+    O["aoeGovernor.update"](card, [], false);
     await frames();
   };
   H.abbot = async () => {

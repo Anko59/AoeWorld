@@ -1,6 +1,6 @@
 //! The Governor (#1971, docs/hierarchy/spec.md sections 2 to 5): a hero unit sitting in a
 //! Castle or Town Center. While it sits there it owns the province of that building; it
-//! staffs the province with up to six Stewards and one Vassal, paying for them from the
+//! staffs the province with Stewards and Vassals according to its land and resources, using the
 //! realm's stock, and founds a Town Center where the province has resources and no town.
 //! A player's order replaces its intent and is held by the King until released or done.
 //! Its death leaves the office vacant: the Stewards go on working under their last orders.
@@ -9,6 +9,7 @@ use crate::{
     BuildingKind, EconomyError, GameBuilding, StewardSettings, TileVisibility, UnitKind,
     game_world::office::worker::map_due,
 };
+use aoe_core::{GovernorStop, GovernorStops, GovernorWork};
 
 #[path = "governor/apply.rs"]
 mod apply;
@@ -17,16 +18,24 @@ mod orders;
 pub use orders::GovernorOrder;
 #[path = "governor/claim.rs"]
 mod claim;
+#[path = "governor/crew.rs"]
+mod crew;
 #[path = "governor/expansion.rs"]
 mod expansion;
+#[path = "governor/funds.rs"]
+mod funds;
+#[path = "governor/site.rs"]
+mod site;
 #[path = "governor/status.rs"]
 mod status;
+#[path = "governor/stops.rs"]
+mod stops;
+pub(crate) use stops::Waits;
+#[path = "governor/watch.rs"]
+mod watch;
 pub use status::GovernorStatus;
 use status::distance;
 
-/// Design capacity of one Governor (spec section 3), not a performance cap.
-pub const GOVERNOR_STEWARDS: usize = 6;
-pub const GOVERNOR_VASSALS: usize = 1;
 /// Towns of one province a Governor's card names (the wire's bound).
 pub const GOVERNOR_TOWNS: usize = 8;
 const PERIOD_SECONDS: u64 = 5;
@@ -65,10 +74,12 @@ pub struct GovernorCard {
     pub capacity: u8,
     /// The province's Town Centers, nearest to the seat first.
     pub towns: [Option<EntityId>; GOVERNOR_TOWNS],
-    /// The Castle that holds, or could train, the province's Vassal.
+    /// One Castle that holds, or could train, a Vassal.
     pub castle: Option<EntityId>,
     /// Resources delivered inside the province in the last minute.
     pub income: [u32; 4],
+    /// What its work waits for, as of its last visit.
+    pub stops: GovernorStops,
 }
 
 impl OfficeId {
@@ -118,6 +129,7 @@ impl Offices {
 #[derive(Clone, Copy)]
 enum GovernorAct {
     CentreFunded,
+    OutpostFunded,
     VassalGarrisoned,
     TrainingEnabled,
     TrainingStopped,
@@ -126,8 +138,10 @@ enum GovernorAct {
 enum Action {
     /// The flag marks a player's order that this action fulfils.
     Train(EntityId, UnitKind, bool),
-    /// A Town Center, its builder, and whether it carries out the owner's order.
-    Build(TileCoord, Option<EntityId>, bool),
+    /// Building, location, builder and whether the King ordered it.
+    Build(BuildingKind, TileCoord, Option<EntityId>, bool),
+    /// A paid foundation that lost its builder.
+    Resume(EntityId, EntityId),
     Focus(EntityId, [u8; 4]),
     Finish,
     /// Send the Vassal into the Castle.
@@ -142,6 +156,16 @@ struct Plan {
     report: OfficeReport,
     work: u64,
     vacate: bool,
+    stops: GovernorStops,
+}
+
+struct Castle {
+    id: EntityId,
+    at: TileCoord,
+    reserved: bool,
+    available: bool,
+    /// A Vassal is queued here.
+    training: bool,
 }
 
 struct Town {
@@ -150,7 +174,9 @@ struct Town {
     /// A Steward sits, is queued or is walking in.
     reserved: bool,
     steward: Option<EntityId>,
-    queue_free: bool,
+    can_train: bool,
+    /// A Steward is queued here.
+    training: bool,
     at: TileCoord,
 }
 
@@ -158,9 +184,7 @@ struct Town {
 struct Sites {
     towns: Vec<Town>,
     vassals: u8,
-    castle: Option<EntityId>,
-    /// The Castle whose Vassal is seated or queued.
-    vassal_castle: Option<EntityId>,
+    castles: Vec<Castle>,
     work: u64,
 }
 
@@ -168,6 +192,11 @@ impl GameWorld {
     /// Town Center foundations Governors paid for and started (benchmark row).
     pub fn governor_centres_funded(&self) -> u64 {
         self.economy.offices.governor_acts[GovernorAct::CentreFunded as usize]
+    }
+
+    /// Outpost foundations Governors paid for and started (benchmark row).
+    pub fn governor_outposts_funded(&self) -> u64 {
+        self.economy.offices.governor_acts[GovernorAct::OutpostFunded as usize]
     }
 
     /// Vassals Governors sent into a Castle of their province (benchmark row).
@@ -259,58 +288,23 @@ impl GameWorld {
         }
     }
 
-    /// The seat's card: staffing against the design capacity, and the intent.
-    pub fn governor_card(&self, unit: EntityId) -> Option<GovernorCard> {
-        let office = self.office_held_by(OfficeRank::Governor, unit)?;
-        let province = office.territory.province?;
-        let sites = self.province_sites(office.player, province);
-        let now = self.tick.0;
-        let mut towns: Vec<_> = sites
-            .towns
-            .iter()
-            .map(|t| (distance(t.at, office.territory.seat), t.id))
-            .collect();
-        towns.sort_unstable();
-        let mut named = [None; GOVERNOR_TOWNS];
-        for (slot, (_, id)) in named.iter_mut().zip(towns) {
-            *slot = Some(id);
-        }
-        let district = economy::District::Province(province);
-        let income = self
-            .economy
-            .office_income
-            .districts_recent(
-                OfficeId::steward(office.player, district),
-                now,
-                self.config.tick_hz,
-            )
-            .map(|v| u32::try_from(v).unwrap_or(u32::MAX));
-        let capacity = self
-            .economy
-            .provinces
-            .settlement(province)
-            .map_or(0, |land| expansion::capacity(land.area, land.resources));
-        Some(GovernorCard {
-            capacity: capacity as u8,
-            towns: named,
-            castle: sites.vassal_castle.or(sites.castle),
-            income,
-            holder: office.holder,
-            province,
-            building: self.building_at(office.territory.seat),
-            stewards: u8::try_from(sites.towns.iter().filter(|t| t.steward.is_some()).count())
-                .unwrap_or(u8::MAX),
-            vassals: sites.vassals,
-            intent: office.intent(now),
-            held_by_king: office.direct_intent(now).is_some(),
-            report: office.last_report.clone(),
-        })
-    }
-
     fn province_sites(&self, player: PlayerId, province: u64) -> Sites {
         let mut sites = Sites::default();
         let inside =
             |b: &GameBuilding| self.economy.provinces.at(b.footprint.min) == Some(province);
+        // An officer can wait behind a standing order. A busy producer
+        // need not fall idle at exactly the tick the Governor visits.
+        let can_train = |b: &GameBuilding| {
+            let incoming = self
+                .economy
+                .garrison_reservations
+                .get(&b.id)
+                .copied()
+                .unwrap_or(0);
+            b.production_queue.len() < crate::VILLAGE_RULES.production_queue_limit
+                && b.garrison.len() + usize::from(incoming)
+                    < usize::from(self.building_garrison_capacity(b))
+        };
         for b in self.player_buildings_of(player, BuildingKind::TownCenter) {
             sites.work += 1;
             if inside(&b) {
@@ -323,7 +317,8 @@ impl GameWorld {
                         .iter()
                         .find(|g| g.unit.kind == UnitKind::Steward && g.unit.hp > 0)
                         .map(|g| g.unit.id),
-                    queue_free: b.production_queue.is_empty(),
+                    can_train: can_train(&b),
+                    training: b.queued_units().any(|kind| kind == UnitKind::Steward),
                     at: b.footprint.min,
                 });
             }
@@ -333,15 +328,23 @@ impl GameWorld {
             if !inside(&b) || !b.is_complete() {
                 continue;
             }
-            let held = b.garrison.iter().any(|g| g.unit.kind == UnitKind::Vassal)
-                || b.queued_units().any(|kind| kind == UnitKind::Vassal);
-            sites.vassals = sites.vassals.saturating_add(u8::from(held));
-            if held && sites.vassal_castle.is_none() {
-                sites.vassal_castle = Some(b.id);
-            }
-            if !held && b.production_queue.is_empty() && sites.castle.is_none() {
-                sites.castle = Some(b.id);
-            }
+            let training = b.queued_units().any(|kind| kind == UnitKind::Vassal);
+            let reserved = training
+                || b.garrison.iter().any(|g| g.unit.kind == UnitKind::Vassal)
+                || self
+                    .economy
+                    .garrison_vassals
+                    .range((b.id, EntityId(0))..=(b.id, EntityId(u32::MAX)))
+                    .next()
+                    .is_some();
+            sites.vassals = sites.vassals.saturating_add(u8::from(reserved));
+            sites.castles.push(Castle {
+                id: b.id,
+                at: b.footprint.min,
+                reserved,
+                available: !reserved && can_train(&b),
+                training,
+            });
         }
         sites
     }
@@ -360,6 +363,7 @@ impl GameWorld {
             },
             work: 1,
             vacate: false,
+            stops: Default::default(),
         };
         let seated = self
             .building_at(office.territory.seat)
@@ -380,7 +384,7 @@ impl GameWorld {
         let sites = self.province_sites(player, province);
         plan.work += sites.work;
         let seats = sites.towns.iter().filter(|town| town.reserved).count();
-        let room = GOVERNOR_STEWARDS.saturating_sub(seats);
+        self.housing_stops(player, &sites, &mut plan);
         // The King's order for this seat first.
         match goal {
             Some((GovernorGoal::TrainSteward, at)) => {
@@ -390,13 +394,13 @@ impl GameWorld {
                     .filter(|town| town.complete)
                     .min_by_key(|town| (distance(town.at, at), town.id));
                 match town {
-                    None => {}
+                    None => plan.stop(GovernorWork::Steward, GovernorStop::NoTownCenter),
                     Some(town) if town.reserved => plan.actions.push(Action::Finish),
-                    Some(town) if town.queue_free && room > 0 => {
+                    Some(town) if town.can_train => {
                         plan.actions
                             .push(Action::Train(town.id, UnitKind::Steward, true));
                     }
-                    Some(_) => {}
+                    Some(_) => plan.stop(GovernorWork::Steward, GovernorStop::QueueFull),
                 }
             }
             Some((GovernorGoal::FoundTown, at)) => {
@@ -406,10 +410,9 @@ impl GameWorld {
                     .any(|b| near(b.footprint.min))
                 {
                     plan.actions.push(Action::Finish);
-                } else if let Some(Action::Build(site, builder, _)) =
-                    self.town_site(player, province, [at], None, &mut plan.work)
-                {
-                    plan.actions.push(Action::Build(site, builder, true));
+                } else {
+                    let site = self.town_site(office, province, &sites, Some(at), &mut plan.work);
+                    plan.attempt(GovernorWork::TownCenter, site);
                 }
             }
             Some((GovernorGoal::Focus(weights), _)) => {
@@ -444,6 +447,7 @@ impl GameWorld {
         plan.report.working = seats as u32;
         if matches!(goal, None | Some((GovernorGoal::Focus(_), _))) {
             self.expand_province(office, province, &sites, &mut plan);
+            self.watch_province(office, province, &sites, &mut plan);
         }
         plan.report.stock = self.player_economy(player).map(|p| p.stockpile);
         Some(plan)
@@ -458,7 +462,7 @@ impl GameWorld {
             return;
         }
         let plans = map_due(&due, |&id| self.decide_governor(id));
-        for plan in plans.into_iter().flatten() {
+        for mut plan in plans.into_iter().flatten() {
             self.economy.offices.governor_work += plan.work;
             let id = plan.id;
             if plan.vacate {
@@ -476,9 +480,13 @@ impl GameWorld {
                     self.economy.offices.link(id, steward);
                 }
             }
-            for action in plan.actions {
-                self.apply_governor_action(id, player, action);
+            let ordered = self.governor_ordered(id);
+            for action in std::mem::take(&mut plan.actions) {
+                if let Err((work, stop)) = self.apply_governor_action(id, player, action) {
+                    plan.stop(work, stop);
+                }
             }
+            self.keep_governor_stops(id, ordered, plan.stops);
             self.economy.offices.report(id, plan.report);
             if let Some(holder) = self.office(id).and_then(|office| office.holder) {
                 self.refresh_governor_status(holder);

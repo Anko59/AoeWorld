@@ -35,6 +35,7 @@ impl GameWorld {
             return Err(EconomyError::NotOwner);
         }
         let (id, seat, province) = (office.id, office.territory.seat, office.territory.province);
+        self.economy.offices.forget_waits(id);
         let (width, height) = (self.config.width_tiles, self.config.height_tiles);
         let place = |at: TileCoord| {
             if (0..width).contains(&at.x) && (0..height).contains(&at.y) {

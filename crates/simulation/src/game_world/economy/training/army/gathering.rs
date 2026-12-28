@@ -60,7 +60,9 @@ impl GameWorld {
             let _ = self.issue_move(unit, destination);
         }
         let done = |line: &ArmyLine| line.trained >= line.wanted;
-        if !order.lines.iter().all(done) {
+        if order.lines.iter().all(done) {
+            self.economy.armies_by_player.remove(&(order.player, id));
+        } else {
             self.economy.army_orders.open.insert(id, order);
         }
         marches
