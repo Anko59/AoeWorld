@@ -40,12 +40,23 @@ pub(super) struct Watch {
     people: People,
     realms: usize,
     buildings: usize,
+    homes: Vec<(EntityId, PlayerId)>,
+    kept: usize,
+    stores: [u64; 4],
+    empty: [u64; 2],
+    realm_minutes: u64,
+    villagers: BTreeSet<EntityId>,
+    villagers_lost: usize,
 }
 
 impl Watch {
     pub fn new(world: &GameWorld) -> Self {
         Self {
-            seats: everybody(world).iter().map(|unit| unit.player).collect(),
+            seats: world
+                .players()
+                .map(|p| p.player)
+                .chain(everybody(world).into_iter().map(|unit| unit.player))
+                .collect(),
             brought: [0; 4],
             booked: world.tick().0,
             villager_minutes: 0,
@@ -54,6 +65,21 @@ impl Watch {
             people: People::new(),
             realms: 0,
             buildings: 0,
+            homes: world
+                .buildings()
+                .filter(|b| b.is_complete() && b.kind == BuildingKind::TownCenter)
+                .map(|b| (b.id, b.player))
+                .collect(),
+            kept: 0,
+            stores: [0; 4],
+            empty: [0; 2],
+            realm_minutes: 0,
+            villagers: everybody(world)
+                .into_iter()
+                .filter(|u| u.kind == UnitKind::Villager)
+                .map(|u| u.id)
+                .collect(),
+            villagers_lost: 0,
         }
     }
 
@@ -63,7 +89,18 @@ impl Watch {
     pub fn book(&mut self, world: &GameWorld) {
         let tick = world.tick().0;
         if tick.is_multiple_of(SECOND) {
-            let now = soldiers(world);
+            let mut now = BTreeSet::new();
+            let mut villagers = BTreeSet::new();
+            for u in everybody(world) {
+                if u.kind == UnitKind::Villager {
+                    villagers.insert(u.id);
+                }
+                if army_class(u.kind).is_some() {
+                    now.insert(u.id);
+                }
+            }
+            self.villagers_lost += self.villagers.difference(&villagers).count();
+            self.villagers = villagers;
             self.lost += self.soldiers.difference(&now).count();
             self.soldiers = now;
         }
@@ -94,6 +131,31 @@ impl Watch {
             }
         }
         self.realms = centers.len();
+        self.kept = self
+            .homes
+            .iter()
+            .filter(|&&(id, owner)| {
+                world
+                    .building(id)
+                    .is_some_and(|b| b.hp > 0 && b.player == owner)
+            })
+            .count();
+        self.stores = [0; 4];
+        for player in world.players().filter(|p| self.seats.contains(&p.player)) {
+            let stock = player.stockpile;
+            for (sum, n) in
+                self.stores
+                    .iter_mut()
+                    .zip([stock.food, stock.wood, stock.gold, stock.stone])
+            {
+                *sum += u64::from(n);
+            }
+            if centers.contains(&player.player) {
+                self.realm_minutes += 1;
+                self.empty[0] += u64::from(stock.food == 0);
+                self.empty[1] += u64::from(stock.wood == 0);
+            }
+        }
     }
 
     pub fn figures(&self) -> BTreeMap<String, f64> {
@@ -107,7 +169,24 @@ impl Watch {
             ("buildings", self.buildings),
             ("people", self.people.values().sum::<u64>() as usize),
         ];
+        let economy = [
+            ("held", share(self.kept, self.homes.len())),
+            (
+                "hungry",
+                100.0 * self.empty[0] as f64 / self.realm_minutes.max(1) as f64,
+            ),
+            (
+                "timber",
+                100.0 * self.empty[1] as f64 / self.realm_minutes.max(1) as f64,
+            ),
+            ("villagers_lost", self.villagers_lost as f64),
+        ];
+        let stores = ["stored_food", "stored_wood", "stored_gold", "stored_stone"]
+            .into_iter()
+            .zip(self.stores.map(|n| n as f64));
         brought
+            .chain(economy)
+            .chain(stores)
             .chain(counted.map(|(id, count)| (id, count as f64)))
             .map(|(id, value)| (id.to_owned(), value))
             .collect()

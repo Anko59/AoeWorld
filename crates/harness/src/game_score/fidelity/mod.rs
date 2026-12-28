@@ -39,7 +39,7 @@ pub struct Options {
     #[arg(long)]
     whole: Vec<PathBuf>,
     /// Minutes of each whole game.
-    #[arg(long, default_value_t = 30)]
+    #[arg(long, default_value_t = 20)]
     whole_minutes: u64,
     /// The directory that holds the maps of the games. Omitted: the shared home's `packages`.
     #[arg(long)]

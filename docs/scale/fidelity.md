@@ -26,7 +26,7 @@ make fidelity FIDELITY_ARGS="--stage .cache/benchmark/reference/stages/late.json
 | `n2` | 5 soldiers of a realm or more aboard ships within 48 tiles of an enemy's building, with enemy soldiers, Towers or a Castle there; the runner orders the landing and the attack, the same both ways | men who step ashore and when, men each side loses |
 | `n4` | two added transports off a defended shore | landing time, losses, deliveries and ground held |
 | `n3` | a Dock with 3 fishing boats of its realm or more around it and no enemy warship, for 30 minutes | fish a boat brings in a minute, idle boats, boats at the end |
-| `w1` | every realm of a nightly game from its early stage, played on by its computer player for `--whole-minutes` | whether the same realms become the larger ones, food and wood brought home, soldiers lost |
+| `w1` | every realm of a nightly game from its early stage, played on by its computer player for `--whole-minutes` | whether the same realms become the larger ones, all four deliveries and stores, empty stores, soldiers and villagers lost, original towns held |
 | `t1-town`, `t1-march`, `t1-battle` | the moments of `e1-60`, `m1-300` and `f1-300`, looked at every other minute instead of never | as there |
 
 The sizes of a kind do not overlap, so a row for each shows whether a gap grows with the size.
@@ -40,6 +40,11 @@ The sizes of a kind do not overlap, so a row for each shows whether a gap grows 
   so the computer players play it on for `--minutes` first.
 - `--whole`: a stage list for `w1`. Nothing is cut out of it: the whole game is played on, one game after
   the other on all cores, and each nudge gives the computer players another seed instead.
+  The default is twenty minutes. At each minute end count realms with a completed Town Center
+  and how many have zero food or zero wood. The percentages use all such realm-minutes.
+  End stores sum the original participants' remaining goods. Control counts original Town Centers
+  still standing under the same owner. Soldier and worker losses compare identities each second,
+  including every member of a marching file. A birth and death within one second can be missed.
 
 For `m2` the ground is read too: of all ways inside the place the widest is taken, and its narrowest spot
 says whether there is a gap to pass. A search goes over everybody in the game and takes the marches nearest to the size asked for and the

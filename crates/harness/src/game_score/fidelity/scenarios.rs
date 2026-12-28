@@ -289,7 +289,7 @@ pub(super) const SCENARIOS: &[Scenario] = &[
     Scenario {
         id: "w1",
         name: "A whole game of computer players",
-        what: "Every realm of a nightly game, played on by its computer player",
+        what: "Every AI realm plays on from the same start. Compare goods delivered and stored, minutes with empty stores, losses and control of the original towns.",
         kind: Kind::Whole,
         glances: false,
         figures: WHOLE,

@@ -93,7 +93,7 @@ pub(super) fn finished(world: &GameWorld, realm: PlayerId) -> Vec<(EntityId, Bui
 
 /// Everybody alive, also who is inside a building: `GameWorld::units` leaves those out.
 pub(super) fn everybody(world: &GameWorld) -> Vec<GameUnit> {
-    let mut all: Vec<GameUnit> = world.units().collect();
+    let mut all: Vec<GameUnit> = world.field_units().collect();
     for building in world.buildings() {
         all.extend(building.garrison.iter().map(|held| held.unit));
     }
