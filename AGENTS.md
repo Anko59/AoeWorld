@@ -35,6 +35,11 @@ A regression pin of the current output, regenerated whenever that output is
 changed on purpose, is not such a fixture. Old requirements saying otherwise
 (for example in #200) are void.
 
+No rules until there is a very strong reason (the owner's rule, 2026-12-28), above
+all for experiments and free-roaming work such as the AI tournament. A new rule
+names the harm it prevents and what happened without it. For experiments prefer a
+wall (a sandbox) to a list of allowed things.
+
 Track and justify behaviour changes; never block them for changing replays
 (the owner's rule, 2026-11-13). Current gameplay is not a reference to keep:
 pathfinding, movement, combat and unit management may change whenever the
