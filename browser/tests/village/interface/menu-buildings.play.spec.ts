@@ -99,6 +99,12 @@ test("every building has a card and its command keys activate their matching con
         /melee\/pierce armour/,
       );
     }
+    if (kinds[kind] === "Palace") {
+      const council = page.locator("#palace-screen");
+      await expect(council).toBeVisible();
+      await council.getByRole("button", { name: "Close" }).click();
+      await expect(council).toBeHidden();
+    }
     await checkShortcuts(kinds[kind] ?? "");
   }
 });
