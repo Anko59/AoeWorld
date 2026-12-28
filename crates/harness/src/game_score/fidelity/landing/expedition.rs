@@ -5,12 +5,27 @@ use super::super::moments::{AROUND, Cast, Found, Game};
 use super::{Landing, SAIL, far};
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect};
 use aoe_simulation::{BuildingKind, ConstructionState, GameWorld, UnitKind};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 impl Game {
     pub fn expeditions(&self) -> Vec<Found> {
         let soldiers = self.soldiers();
         let files: BTreeMap<_, _> = self.world.units.iter().map(|r| (r.unit.id, r)).collect();
+        let realms: BTreeSet<_> = self
+            .world
+            .units
+            .iter()
+            .filter(|r| r.unit.hp > 0)
+            .map(|r| r.unit.player)
+            .chain(
+                self.world
+                    .buildings
+                    .iter()
+                    .filter(|b| b.hp > 0)
+                    .map(|b| b.player),
+            )
+            .filter(|player| !self.people.contains(player))
+            .collect();
         let mut found = Vec::new();
         let boats = self.outdoors(|k| k == UnitKind::FishingShip);
         for b in &self.world.buildings {
@@ -33,9 +48,9 @@ impl Game {
             else {
                 continue;
             };
-            let Some(enemy) = soldiers
+            let Some(&enemy) = realms
                 .iter()
-                .find(|m| self.world.at_war(b.player, m.player))
+                .find(|&&player| self.world.at_war(b.player, player))
             else {
                 continue;
             };
@@ -50,7 +65,7 @@ impl Game {
                 found.push(Found {
                     place,
                     off: defenders.len().abs_diff(24) as f64,
-                    cast: Cast::Expedition(b.player, enemy.player, goal, boat.id, defenders),
+                    cast: Cast::Expedition(b.player, enemy, goal, boat.id, defenders),
                 });
             }
         }
