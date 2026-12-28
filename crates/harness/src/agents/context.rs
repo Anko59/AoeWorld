@@ -2,6 +2,7 @@
 use super::{
     paths,
     role::{self, Role},
+    rules::free,
     shell::Word,
 };
 use std::{
@@ -145,6 +146,7 @@ impl Context {
         }
         match self.resolve(cwd, word)? {
             Some(landing) => self.landing(&landing, access),
+            None if self.agent() && !word.plain() => free::pattern(self, cwd, word, access),
             None => Ok(()),
         }
     }
@@ -198,7 +200,8 @@ impl Context {
             ));
         }
         self.relative(&relative)?;
-        if access == Access::Remove && landing.is_dir() {
+        // A tree written over a directory may replace anything in it, as a removal does.
+        if access != Access::Put && landing.is_dir() {
             let mut seen = 0;
             return self.walk(landing, &mut seen);
         }
@@ -289,7 +292,7 @@ impl Context {
             *seen += 1;
             if *seen > WALK_LIMIT {
                 return Err(format!(
-                    "`{}` holds more than {WALK_LIMIT} files; remove a narrower path",
+                    "`{}` holds more than {WALK_LIMIT} files; name a narrower path",
                     directory.display()
                 ));
             }

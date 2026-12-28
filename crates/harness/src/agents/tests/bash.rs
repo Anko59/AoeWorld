@@ -182,7 +182,10 @@ fn a_free_agent_uses_the_shell_like_the_main_session() {
         "make \\\nlint",
         "./scripts/run.sh",
         "echo note >> /srv/evidence/board.md",
-        "find . -name '*.tmp' -exec rm {} \\;",
+        "find crates/map -name '*.tmp' -exec rm {} \\;",
+        "rm crates/map/src/*.rs",
+        "rm /tmp/none/*.png",
+        "ls *.png | xargs -P4 magick identify",
         "cp -r /tmp/tree crates/map",
         "echo x > \"$OUT\"",
     ] {
@@ -201,6 +204,16 @@ fn a_free_agent_uses_the_shell_like_the_main_session() {
         "echo x > gates/registry.json",
         "cat <<EOF > crates/harness/src/main.rs\nx\nEOF",
         "rm -r crates",
+        "find gates -name registry.json -exec rm {} \\;",
+        "ls gates/registry.json | xargs rm",
+        "gzip gates/registry.json",
+        "tool --out=gates/registry.json",
+        "cp -r /tmp/crates .",
+        "rm gates/*.json",
+        "rm Make*",
+        "rm crates/*/src/main.rs",
+        "echo x > gates/$NAME",
+        "http GET https://example.com",
     ] {
         denied(&fixture, Role::Other, command);
     }

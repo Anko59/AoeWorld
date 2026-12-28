@@ -5,7 +5,7 @@ use super::{
     args::{self, Spec},
     context::{Access, Context, Verdict},
     paths,
-    rules::{dispatch, git, github, tools, variables},
+    rules::{dispatch, free, git, github, tools, variables},
     shell::{self, Item, Join, Simple, Word},
 };
 use std::path::{Path, PathBuf};
@@ -430,6 +430,12 @@ fn xargs(context: &Context, state: &mut State, rest: &[Word], join: Join) -> Ver
     if context.role.duty_bound() && !tools::reads_only(inner) {
         return Err(format!(
             "`xargs {}` hides which paths it changes; list the paths explicitly",
+            inner[0].text
+        ));
+    }
+    if context.role.is_agent() && free::hidden_writer(inner) {
+        return Err(format!(
+            "`xargs {}` hides which paths it changes; name them, or use a pattern",
             inner[0].text
         ));
     }

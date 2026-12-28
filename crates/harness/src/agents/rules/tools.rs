@@ -1,5 +1,6 @@
 //! Command rules other than Git, GitHub, Make and Docker: the environment, the
 //! host toolchain, `find`, and the agents' read-mostly allow-list.
+use super::free;
 use super::variables;
 use super::writers;
 use crate::agents::{
@@ -281,6 +282,8 @@ const INTERPRETERS: &[&str] = &[
 ];
 const NETWORK: &[&str] = &[
     "ssh", "scp", "sftp", "nc", "ncat", "netcat", "telnet", "ftp", "socat", "mosh", "rsync",
+    "http", "https", "httpie", "xh", "xhs", "aria2c", "axel", "lftp", "lynx", "links", "elinks",
+    "w3m", "yt-dlp", "gsutil", "aws", "s3cmd", "rclone", "websocat", "grpcurl", "nmap",
 ];
 
 /// The host toolchain: AGENTS.md requires the Dockerized Make targets.
@@ -333,12 +336,18 @@ pub(crate) fn other(context: &Context, state: &mut State, base: &str, rest: &[Wo
         _ => {}
     }
     writers::judge(context, state.cwd.as_deref(), base, rest)?;
-    if bound && !AGENT_ALLOWED.contains(&base) {
+    if AGENT_ALLOWED.contains(&base) || !context.role.is_agent() {
+        return Ok(());
+    }
+    if bound {
         return Err(format!(
             "`{base}` is not on the agent command allow-list; use the dedicated tools, a Make target, or ask the main session"
         ));
     }
-    Ok(())
+    if INTERPRETERS.iter().any(|i| lower.starts_with(i)) {
+        return Ok(());
+    }
+    free::unknown_tool(context, state.cwd.as_deref(), base, rest)
 }
 
 fn find(context: &Context, state: &mut State, rest: &[Word]) -> Verdict {
@@ -370,6 +379,12 @@ fn find(context: &Context, state: &mut State, rest: &[Word]) -> Verdict {
                         "`find -exec {}` hides which paths it changes; list the paths explicitly",
                         inner[0].text
                     ));
+                }
+                if context.role.is_agent() && !reads_only(inner) {
+                    // Any file under the roots may be handed to the command.
+                    for root in roots {
+                        context.write(state.cwd.as_deref(), root, Access::Remove)?;
+                    }
                 }
                 bash::dispatch(context, state, inner, Join::Sequence)?;
             }

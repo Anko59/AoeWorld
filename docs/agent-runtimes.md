@@ -223,7 +223,9 @@ tools and non-localhost `curl`/`wget`, `secret-tool`, Docker except read-only
 subcommands, `git apply`/`am`, git configuration writes, Make targets that
 belong to a person (`duel`, `hooks-install`, `bootstrap`, releases), `DUEL_*`
 variables and Make variables other than `AOE_*`, `HARNESS_*`, `REVIEW_*`,
-`SHIP_*`. Otherwise an agent without a duty uses the shell like the main session.
+`SHIP_*`. A pattern is judged by the files it matches, a copied tree and `find -exec` by what
+lies under the directory, and a tool the judge does not know is given no protected file. A name
+only a script or a shell variable holds is not seen. Otherwise an agent without a duty uses the shell like the main session.
 
 Denied to the **Tester, Implementer and Reviewer** in addition, because their
 duty is judged by the files a command names: interpreters (`python`, `node`, `perl`…),
