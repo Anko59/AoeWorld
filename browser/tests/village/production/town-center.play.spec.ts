@@ -164,13 +164,30 @@ test("the King's ledger shows a seat, its budget, verdicts and map destination",
       },
     });
     const panel = palaceScreen(() => {});
-    panel.update([{ seat: "Marshal", state: "seated", note: "Seated" }]);
+    const train = (note: string) =>
+      panel.update([
+        { seat: "Marshal", state: "seated", note: "Seated" },
+        { seat: "Admiral", state: "training", note },
+      ]);
+    train("Training 10%");
+    let progress = 10;
+    window.addEventListener("progress-test", () => {
+      progress += 1;
+      train(`Training ${progress}%`);
+    });
     panel.open();
   });
   const click = (name: string) =>
     page.getByRole("button", { name, exact: true }).click();
   const bar = page.locator(".seat-use span");
   await expect(bar).toHaveAttribute("style", /90%/);
+  const sameSlider = () =>
+    page.getByRole("slider").evaluate((slider) => {
+      window.dispatchEvent(new Event("progress-test"));
+      return slider.isConnected;
+    });
+  expect(await sameSlider()).toBe(true);
+  await expect(page.locator(".palace-seats")).toContainText("Training 11%");
   await page.getByRole("slider").press("ArrowRight");
   await expect(bar).toHaveAttribute("style", /88%/);
   await click("Orders");
@@ -202,6 +219,7 @@ test("the King's ledger shows a seat, its budget, verdicts and map destination",
   await click("Release");
   await expect(rows.nth(1)).toContainText("accepted");
   await click("Marshal");
+  expect(await sameSlider()).toBe(true);
   await expect(page.locator(".manager-report")).toContainText("General 14");
   await expect(page.locator(".royal-ledger tr")).toHaveCount(6);
   await rows.last().click();

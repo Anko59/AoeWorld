@@ -159,10 +159,13 @@ fn the_kings_move_holds_the_general_even_when_a_reply_arrives_in_the_same_tick()
     seat.dispatch(&game, &w, p, "Marshal", &realm.held, &mut pending);
     assert!(pending.is_empty());
     assert_eq!(seat.orders[0].status, "held by the King");
+    // Simulate an out-of-date link from the held attempt.
+    seat.orders[0].target = Some(TileCoord::new(1, 1));
     realm.held.retain(|id| orders::still_held(&w, p, *id));
     assert!(realm.held.is_empty());
     seat.dispatch(&game, &w, p, "Marshal", &realm.held, &mut pending);
     assert_eq!(pending.len(), 1);
+    assert_eq!(seat.orders[0].target, Some(TileCoord::new(102, 124)));
 }
 
 #[test]

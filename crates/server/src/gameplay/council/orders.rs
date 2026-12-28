@@ -272,15 +272,16 @@ impl Seat {
         work.sort_by_key(|o| std::cmp::Reverse(o.call.priority));
         let places = view::roster(w, p);
         for o in work {
-            // Keep the destination of the original report even after it expires.
+            // A held order discards its prepared command. Resolve its link again
+            // with the same roster used to replan when released.
+            let replan = o.pending.is_none() || o.call.tool == "market";
             let named = |name: &str| places.iter().find(|r| r.name == name).map(|r| r.at);
-            if o.target.is_none() {
+            if replan {
                 o.target = named(&o.call.place)
                     .or_else(|| {
-                        let id = o.call.place.strip_prefix("Report ")?.parse::<u64>().ok()?;
                         w.hierarchy_alerts(p)?
                             .iter()
-                            .find(|a| a.id == id)
+                            .find(|a| format!("Report {}", a.id) == o.call.place)
                             .map(|a| a.place.tile)
                     })
                     .or_else(|| named(&o.call.actor));
@@ -291,7 +292,7 @@ impl Seat {
             }
             // An approval may arrive after stocks and prices changed. Recheck
             // the threshold and current debit before submitting a market trade.
-            if o.pending.is_none() || o.call.tool == "market" {
+            if replan {
                 let plan = match plan(w, p, role, &o.call, &places) {
                     Ok(plan) => plan,
                     Err(why) => {

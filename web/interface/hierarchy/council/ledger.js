@@ -89,7 +89,7 @@ export function ledger(dialog, refresh) {
         body.append(card);
       }
       const rest = entries.filter(({ o }) => !isAsk(o));
-      if (rest.length) body.append(element('h3', '', 'Orders in force'), table(rest));
+      if (rest.length) body.append(element('h3', '', 'Order history'), table(rest));
     }
     body.scrollTop = first;
   }

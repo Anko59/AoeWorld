@@ -33,11 +33,18 @@ export function palaceScreen(cancel) {
   const drafts = new Map();
   let timer, last = '', version = 0, pending = false;
   let seats, data = { seats: {} }, selected = 'All';
-  function drawSeats() {
+  function drawSeats(previous) {
     const focus = document.activeElement;
     const active = focus.closest('.palace-seat')?.dataset.seat;
-    list.replaceChildren(...seats.map(item => {
+    seats.forEach((item, index) => {
+      const old = previous?.[index];
+      const existing = list.children[index];
       const { seat, state, note } = item;
+      if (old && old.seat === seat && old.state === state &&
+        old.entry?.low === item.entry?.low && old.entry?.high === item.entry?.high) {
+        if (note !== old.note) existing.querySelector('.seat-note').textContent = note;
+        return;
+      }
       const s = data.seats[seat];
       const row = element('li', 'palace-seat');
       row.dataset.seat = seat;
@@ -46,8 +53,10 @@ export function palaceScreen(cancel) {
       const words = element('div', 'palace-words');
       const help = seatHelp(seat);
       const label = s?.absent ? 'Absent' : s?.speaking ? 'Speaking' : s?.busy ? 'Thinking' : note;
-      words.append(element('h3', '', title(seat)),
-        element('p', 'palace-state', [s?.name || (s?.occupant ? TRACKS[seat].role + ' ' + s.occupant : TRACKS[seat].role), label].join(' · ')));
+      const name = s?.name || (s?.occupant ? TRACKS[seat].role + ' ' + s.occupant : TRACKS[seat].role);
+      const line = element('p', 'palace-state', name + ' · ');
+      line.append(element('span', 'seat-note', label));
+      words.append(element('h3', '', title(seat)), line);
       if (state === 'seated') words.append(budget(seat, data, refresh));
       else {
         words.append(element('p', 'palace-own', help.own));
@@ -56,9 +65,10 @@ export function palaceScreen(cancel) {
       }
       row.title = help.duty + ' ' + help.own;
       row.append(face(seat, 78, state === 'vacant' ? 'vacant' : 'present'), words);
-      return row;
-    }));
-    if (active) (list.querySelector('[data-seat="' + active + '"] :is(button,input)') ??
+      if (existing) existing.replaceWith(row);
+      else list.append(row);
+    });
+    if (active && !focus.isConnected) (list.querySelector('[data-seat="' + active + '"] :is(button,input)') ??
       close)?.focus({ preventScroll: true });
   }
 
@@ -173,8 +183,8 @@ export function palaceScreen(cancel) {
       if (!next) dialog.close();
       else if (next.some((s, i) => s.note !== previous[i].note || s.entry?.low !== previous[i].entry?.low ||
         s.entry?.high !== previous[i].entry?.high)) {
-        drawSeats();
-        if (selected !== 'All') drawChat();
+        drawSeats(previous);
+        if (next.some((s, i) => s.seat === selected && s.note !== previous[i].note)) drawChat();
       }
     },
   };
