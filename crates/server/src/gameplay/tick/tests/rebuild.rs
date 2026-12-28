@@ -200,12 +200,7 @@ async fn a_subscribe_that_races_the_tick_still_learns_the_ticks_buildings() {
     assert_converged(&fixture, &clients).await;
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_tick_skipped_for_an_over_limit_region_does_not_lose_buildings() {
-    let mut fixture = start_people().await;
-    let mut clients = vec![Buildings::new(); fixture.ids.len()];
-    settle(&mut fixture, &mut clients, 3).await;
-    let home = fixture.placed[3];
+async fn fill_over_limit_region(fixture: &Fixture, home: TileCoord) {
     let crowd = {
         let mut world = fixture.service.world.write().await;
         let mut crowd = Vec::new();
@@ -229,6 +224,54 @@ async fn a_tick_skipped_for_an_over_limit_region_does_not_lose_buildings() {
         "the world refuses a crowd this size: {}",
         crowd.len()
     );
+}
+
+#[tokio::test]
+async fn rejected_admin_views_never_watch_an_over_limit_region() {
+    use crate::gameplay::Access;
+    use aoe_protocol::GameplayServerMessage::{Snapshot, SubscriptionRejected};
+    let fixture = start_people().await;
+    let service = &fixture.service;
+    let home = fixture.placed[3];
+    fill_over_limit_region(&fixture, home).await;
+    let region = view_region(home);
+    let (sender, mut told) = tokio::sync::mpsc::channel(512);
+    let (id, _) = service
+        .register_access(Access::AdminMap, sender)
+        .await
+        .unwrap();
+    let watching = || service.human_views.lock().unwrap().contains_key(&id);
+    for revision in [1, 2] {
+        if revision == 1 {
+            // The first request waits for the tick to release the world.
+            let held = service.world.write().await;
+            service.subscribe(id, revision, region, true).await;
+            drop(held);
+        } else {
+            // Player zero cannot see the crowd. Its view fits until fog lifts.
+            service.subscribe(id, revision, region, true).await;
+            let mut messages = std::iter::from_fn(|| told.try_recv().ok());
+            assert!(messages.any(|m| matches!(m, Snapshot { .. })));
+            while told.try_recv().is_ok() {}
+            service.see_everything(id, true).await;
+        }
+        assert!(!watching());
+        service.tick().await;
+        let mut messages = std::iter::from_fn(|| told.try_recv().ok());
+        assert!(messages.any(|m| matches!(m, SubscriptionRejected { code: 413, .. })));
+        assert!(!watching());
+        service.see_everything(id, false).await;
+        assert!(!watching());
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_tick_skipped_for_an_over_limit_region_does_not_lose_buildings() {
+    let mut fixture = start_people().await;
+    let mut clients = vec![Buildings::new(); fixture.ids.len()];
+    settle(&mut fixture, &mut clients, 3).await;
+    let home = fixture.placed[3];
+    fill_over_limit_region(&fixture, home).await;
     place_house(&fixture, PlayerId(3)).await;
     fixture.service.tick().await;
     let overloaded = apply(&mut clients[3], &mut fixture, 3);

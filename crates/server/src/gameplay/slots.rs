@@ -1,6 +1,6 @@
 //! Match seats: who may control which player, how a connection claims one, and
 //! how a service is assembled with several of them.
-use super::{GameplayService, Session, Subscription, fog, resources};
+use super::{GameplayService, Session, fog, resources};
 use crate::gameplay_transport;
 use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, PlayerId};
 use aoe_protocol::{GAMEPLAY_VERSION, GameplayServerMessage, MapMetadata, ResumeToken};
@@ -403,15 +403,22 @@ impl GameplayService {
 
     /// The next tick uses the same admitted rectangle as delivery. An admin
     /// looking through a seat no longer has the fog-free map open.
-    pub(crate) fn person_sees(&self, id: u64, session: &Session, seen: Subscription) {
+    pub(crate) fn person_sees(&self, id: u64, session: &Session) {
         if session.ai || (session.slot.is_none() && !session.admin_map) {
             return;
         }
         let mut views = self.human_views.lock().unwrap_or_else(|e| e.into_inner());
-        if session.admin_map && !session.everything {
+        // A pending admin request may still fail the unit limit, including
+        // when a previously fogged rectangle is reopened without fog.
+        let seen = if session.admin_map {
+            session.subscription.filter(|_| session.everything)
+        } else {
+            session.asked.or(session.subscription)
+        };
+        let Some(seen) = seen else {
             views.remove(&id);
             return;
-        }
+        };
         let view = aoe_simulation::HumanView {
             player: session.eyes(),
             region: seen.region,

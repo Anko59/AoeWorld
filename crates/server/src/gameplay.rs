@@ -253,7 +253,7 @@ impl GameplayService {
         let Some(world) = world.filter(|_| !later) else {
             session.asked = Some(subscription);
             session.asked_whole = whole;
-            self.person_sees(session_id, session, subscription);
+            self.person_sees(session_id, session);
             return;
         };
         session.asked = None;
@@ -279,7 +279,7 @@ impl GameplayService {
         if whole {
             session.resource_revision = None;
         }
-        self.person_sees(session_id, session, subscription);
+        self.person_sees(session_id, session);
         let failed = !fanout::subscription::Delivery::offer(
             &mut session.subscription_delivery,
             &session.sender,

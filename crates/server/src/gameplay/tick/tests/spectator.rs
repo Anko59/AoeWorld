@@ -159,6 +159,8 @@ async fn only_the_live_admin_map_watches_its_admitted_close_view() {
     service.see_everything(id, false).await;
     assert!(active().is_none());
     service.see_everything(id, true).await;
+    assert!(active().is_none(), "still awaiting admission");
+    service.tick().await;
     assert_eq!(active().unwrap().region, region);
     service.disconnect(id).await;
     assert!(active().is_none());

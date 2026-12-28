@@ -76,9 +76,7 @@ impl GameplayService {
         let mut sessions = self.sessions.lock().await;
         if let Some(session) = sessions.get_mut(&session_id) {
             session.see_everything(everything);
-            if let Some(seen) = session.asked.or(session.subscription) {
-                self.person_sees(session_id, session, seen);
-            }
+            self.person_sees(session_id, session);
         }
     }
 
