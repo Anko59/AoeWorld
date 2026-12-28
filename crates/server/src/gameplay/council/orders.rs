@@ -253,7 +253,7 @@ impl Seat {
                 let plan = match plan(w, p, role, &o.call, &places) {
                     Ok(plan) => plan,
                     Err(why) => {
-                        o.status = refusal(why, &o.call, &places);
+                        o.status = refusal(why, &o.call, &places, w, p);
                         continue;
                     }
                 };
@@ -323,15 +323,24 @@ pub(super) fn still_held(w: &GameWorld, p: PlayerId, id: EntityId) -> bool {
     })
 }
 
-fn refusal(why: &str, c: &Call, places: &[view::Place]) -> String {
+fn refusal(why: &str, c: &Call, places: &[view::Place], w: &GameWorld, p: PlayerId) -> String {
     let name = match why {
         "unknown destination" => &c.place,
         "unknown officer or building" => &c.actor,
         _ => return format!("refused: {why}"),
     };
+    let reports: Vec<_> = w
+        .hierarchy_alerts(p)
+        .into_iter()
+        .flat_map(|alerts| alerts.iter())
+        .filter(|_| why == "unknown destination")
+        .map(|a| format!("Report {}", a.id))
+        .collect();
     let mut ranked: Vec<_> = places
         .iter()
-        .map(|r| (distance(name, &r.name), r.name.as_str()))
+        .map(|r| r.name.as_str())
+        .chain(reports.iter().map(String::as_str))
+        .map(|candidate| (distance(name, candidate), candidate))
         .collect();
     ranked.sort_unstable();
     let best = ranked.first().map(|r| r.0);

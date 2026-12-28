@@ -160,7 +160,7 @@ function councilAudience(dialog, rule) {
           action('approve', 'Approve');
         }
         if (o.status === 'held by the King') action('release', 'Release');
-        if (['asks', 'queued'].includes(o.status)) action('cancel', 'Cancel');
+        if (['asks', 'queued', 'held by the King'].includes(o.status)) action('cancel', 'Cancel');
         orders.append(row);
       }
     }

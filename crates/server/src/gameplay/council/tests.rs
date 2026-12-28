@@ -243,3 +243,56 @@ fn an_unknown_building_suggests_the_castle_in_the_players_roster() {
     );
     assert!(seat.orders[0].status.contains("Castle "));
 }
+
+#[test]
+fn a_cancelled_held_march_never_resumes_and_a_misspelling_suggests_its_destination() {
+    let (mut w, _) = GameWorld::general_demo(Seed(13)).unwrap();
+    let p = PlayerId(0);
+    let at = WorldPosition::from_tile_center(TileCoord::new(120, 120)).unwrap();
+    let id = w.spawn_kind(p, U::General, at).unwrap();
+    let castle = w.player_buildings_of(p, B::Castle).next().unwrap().id;
+    let game = GameplayService::new(Seed(1));
+    let mut realm = Realm::default();
+    let mut seat = Seat::default();
+    let mut next = 0;
+    for place in [
+        format!("Castle {}", castle.0),
+        format!("Castel {}", castle.0),
+    ] {
+        seat.apply(
+            "Marshal",
+            Call {
+                tool: "march".into(),
+                actor: format!("General {}", id.0),
+                place,
+                ..Call::default()
+            },
+            &mut realm,
+            &mut next,
+        );
+    }
+    realm.held.insert(id);
+    let mut pending = Vec::new();
+    seat.dispatch(&game, &w, p, "Marshal", &realm.held, &mut pending);
+    assert_eq!(seat.orders[0].status, "held by the King");
+    assert!(
+        seat.ledger()[1]["status"]
+            .as_str()
+            .unwrap()
+            .contains(&format!("Castle {}", castle.0))
+    );
+    seat.apply(
+        "Marshal",
+        Call {
+            tool: "cancel_order".into(),
+            id: 1,
+            ..Call::default()
+        },
+        &mut realm,
+        &mut next,
+    );
+    realm.held.clear();
+    seat.dispatch(&game, &w, p, "Marshal", &realm.held, &mut pending);
+    assert_eq!(seat.orders[0].status, "cancelled");
+    assert!(pending.is_empty());
+}

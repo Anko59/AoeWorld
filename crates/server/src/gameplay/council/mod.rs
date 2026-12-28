@@ -302,11 +302,9 @@ impl Seat {
         }
     }
     fn cancel(&mut self, id: u64) {
-        if let Some(order) = self
-            .orders
-            .iter_mut()
-            .find(|o| o.id == id && matches!(o.status.as_str(), "queued" | "asks"))
-        {
+        if let Some(order) = self.orders.iter_mut().find(|o| {
+            o.id == id && matches!(o.status.as_str(), "queued" | "asks" | "held by the King")
+        }) {
             order.pending = None;
             order.status = "cancelled".into();
         }
