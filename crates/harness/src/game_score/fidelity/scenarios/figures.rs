@@ -139,6 +139,27 @@ pub(super) const SIEGE: &[Figure] = &[
     also("taken", "No Town Center is left", "won"),
     also("killed", "Villagers killed", "% of those at the start"),
 ];
+pub(super) const RELIEF: &[Figure] = &[
+    main(
+        "breach",
+        "The first wall, Tower or Castle falls after",
+        "seconds",
+    ),
+    main("razed", "Buildings lost, Farms aside", "% of them"),
+    main("lost_attackers", "Lost by the attackers", "% of their men"),
+    main("lost_defenders", "Lost by the defenders", "% of their men"),
+    also("works", "Walls, Towers and Castles lost", "% of them"),
+    also("last", "The last building falls after", "seconds"),
+    also("taken", "No Town Center is left", "won"),
+    also("killed", "Villagers killed", "% of those at the start"),
+    main("held", "Castle held with the attackers driven off", "won"),
+    also("castle", "Castle still held", "won"),
+    also("gate", "Gate still held", "won"),
+    also("called", "Reserves called after a minute", "soldiers"),
+    also("arrived", "Reinforcements reaching the Castle", "soldiers"),
+    also("relief", "First arrival after the call", "seconds"),
+    also("goods", "Goods delivered by the defenders", "goods"),
+];
 
 /// The kinds of men as `aoe_simulation::army_class` numbers them.
 pub(in super::super) const CLASSES: [&str; 5] = ["foot", "archers", "horse", "siege", "others"];

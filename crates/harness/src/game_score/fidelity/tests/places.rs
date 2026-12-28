@@ -2,6 +2,7 @@
 use super::*;
 
 mod alarm;
+mod relief;
 use crate::game_score::fidelity::games;
 use crate::game_score::fidelity::landing::beaches;
 use crate::game_score::fidelity::moments::{Found, Moment};
