@@ -370,3 +370,80 @@ fn streamed_unit_faces_keep_the_source_river_until_refinement() {
         );
     }
 }
+
+#[wasm_bindgen_test]
+fn narrow_roads_keep_their_tiles_through_every_chunk_group_and_offset() {
+    let mut terrain = variable_height_map(32);
+    let region = TileRect::from_xywh(0, 0, 32, 32);
+    for size in [1, 2, 4, 8, 16, 32] {
+        for offset in 0..size {
+            let road =
+                |[x, y]: [i32; 2]| x == offset || y == offset || (x - y).rem_euclid(32) == offset;
+            for tile in &mut terrain {
+                let at = tile_key(tile.position);
+                tile.material = if road(at) {
+                    18
+                } else if at[0] < 3 && at[1] < 3 {
+                    17
+                } else {
+                    0
+                };
+            }
+            for refined in [false, true] {
+                let faces = chunk_surface_triangles(&terrain, region, size, refined);
+                assert!(faces.len() <= MAX_SURFACE_TRIANGLES);
+                let mut coverage = [[0; 32]; 32];
+                for face in faces.iter().filter(|face| !face.skirt) {
+                    if face.material != 18 {
+                        assert!(!face.texture_materials.is_some_and(|m| m.contains(&18)));
+                        continue;
+                    }
+                    assert_eq!(face.texture_materials, Some([18; 3]));
+                    let [x, y] = face.texture_tile;
+                    let end = |axis: usize| {
+                        let [a, b, c] = face.points.map(|p| p.world[axis] as i32);
+                        a.max(b).max(c)
+                    };
+                    for row in y..end(1) {
+                        for col in x..end(0) {
+                            coverage[row as usize][col as usize] += 1;
+                        }
+                    }
+                }
+                for tile in &terrain {
+                    let [x, y] = tile_key(tile.position);
+                    assert_eq!(
+                        coverage[y as usize][x as usize],
+                        if road([x, y]) { 2 } else { 0 },
+                        "size {size}, offset {offset}, refined {refined}, tile {x},{y}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[wasm_bindgen_test]
+fn uniform_ground_pays_for_a_road_without_losing_its_native_tile_frames() {
+    let mut terrain = variable_height_map(32);
+    for tile in &mut terrain {
+        tile.appearance = Some(crate::SceneTerrainAppearance {
+            palette: 0,
+            canopy_strength: 0,
+            floor_strength: 0,
+            exposure: 0,
+            height_band: 0,
+        });
+        if tile_key(tile.position)[0] == 9 {
+            tile.material = 18;
+        }
+    }
+    let region = TileRect::from_xywh(0, 0, 32, 32);
+    let faces = chunk_surface_triangles(&terrain, region, 4, true);
+    // Before boundary refinement a 4x4 cell had four pairs of faces.
+    assert!(faces.len() <= 8 * 8 * 8);
+    assert_eq!(faces.iter().filter(|f| f.material == 18).count(), 64);
+    let mut plain = faces.iter().filter(|f| f.tile == [16, 16]);
+    assert_eq!(plain.clone().count(), 2);
+    assert!(plain.all(|f| f.mode() == directory::TILED));
+}
