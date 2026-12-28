@@ -2,7 +2,8 @@
 // map from sixteen tiles per sample down to single trees, each step faded in
 // over the one before. A square is asked for once, when it is first in view.
 import { mapRequest } from '/interface/spectate/request.js';
-import { SIDE, STRIDE, TEXELS, bytesOf, openLand, paintSquare } from '/navigation/landscape/ground/paint.js';
+import { SIDE, STRIDE, TEXELS, bytesOf, openLand, paintSquare, putSquare } from '/navigation/landscape/ground/paint.js';
+import { createPainter } from '/navigation/landscape/ground/painter.js';
 import { createTiles } from '/navigation/landscape/ground/tiles.js';
 
 // Coarse to fine: a sample is `2 ** level` tiles, `tiles` draws every tree.
@@ -45,6 +46,7 @@ export function inView([worldWidth, worldHeight, cx, cy, width, height, zoom], {
 
 export function initGround() {
   const squares = new Map(), felled = createTiles(), planted = createTiles();
+  const painter = createPainter();
   let hash = null, land = null, sides = [0, 0], loading = 0, quiet = 0, revision = 0, published = 0, unpublished = false, turn = 0;
   // `whole` changes when every square may look different; `fresh` are the places of the rest.
   let whole = 0, fresh = [];
@@ -64,10 +66,8 @@ export function initGround() {
       else quiet = performance.now() + RETRY_MS;
     } catch { quiet = performance.now() + RETRY_MS; } finally { loading--; square.asked = false; }
   }
-  function paint(square, now) {
-    square.sides = sides;
-    square.canvas = paintSquare(square, land, felled.counts(square), planted.counts(square));
-    square.due = false; square.painted = now; square.changed = 0;
+  function paintedSquare(square, now) {
+    square.painted = now;
     unpublished = true;
     const size = 2 ** square.level, x = (square.x * SIDE - 1) * size, y = (square.y * SIDE - 1) * size;
     fresh.push([x, y, x + STRIDE * size, y + STRIDE * size]);
@@ -78,8 +78,10 @@ export function initGround() {
     // Boxes of tiles around the squares painted since the last call.
     changes() { const boxes = fresh; fresh = []; return boxes; },
     // What is felled stays: the client says what changed, on a new map too.
-    reset(next) { hash = next; land = null; clear(); quiet = 0; revision++; whole++; },
+    release: painter.stop,
+    reset(next) { painter.stop(); hash = next; land = null; clear(); quiet = 0; revision++; whole++; },
     raster(value) {
+      painter.stop();
       land = value ? openLand(value) : null;
       for (const square of squares.values()) { square.due = true; square.painted = -Infinity; }
       revision++; whole++;
@@ -107,6 +109,12 @@ export function initGround() {
       // Far out a sample is less than a pixel: the raster says as much.
       if (share === 0 && step === 0) return;
       let painted = false;
+      for (const { key, square, pixels } of painter.take()) {
+        if (squares.get(key) !== square) continue;
+        square.canvas = putSquare(square, pixels);
+        paintedSquare(square, now);
+        painted = true;
+      }
       const begun = performance.now(), steps = new Set([Math.max(0, step - FIRST), share < 1 ? Math.max(0, step - 1) : step, step]);
       for (const index of steps) {
         const { level, tiles } = STEPS[index];
@@ -122,7 +130,15 @@ export function initGround() {
           if (!square.data) {
             if (!square.asked && !twin?.asked && loading < REQUESTS && now >= quiet) { square.asked = true; void load(square); }
           } else if (square.due && (!painted || performance.now() - begun < PAINT_MS) && now - square.painted >= wait(square)) {
-            paint(square, now); painted = true;
+            if (tiles && !painter.available(square)) continue;
+            square.sides = sides;
+            const gone = felled.counts(square), trees = planted.counts(square);
+            // Changes arriving while this picture is made set due again.
+            square.due = false; square.changed = 0;
+            if (tiles && painter.start(key, square, land, gone, trees)) continue;
+            square.canvas = paintSquare(square, land, gone, trees);
+            paintedSquare(square, now);
+            painted = true;
           }
         }
       }

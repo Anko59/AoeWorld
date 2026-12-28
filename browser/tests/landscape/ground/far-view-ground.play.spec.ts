@@ -33,6 +33,8 @@ test("the far view's ground gains detail step by step, and a felled wood shows a
   page,
 }, testInfo) => {
   const asked: string[] = [];
+  const workers: string[] = [];
+  page.on("worker", (worker) => workers.push(new URL(worker.url()).pathname));
   await page.route("**/ground-test", (route) =>
     route.fulfill({
       contentType: "text/html",
@@ -175,6 +177,7 @@ test("the far view's ground gains detail step by step, and a felled wood shows a
     share: 0,
   });
   expect(seen.whole).toEqual({ drawn: 0, asked: 0 });
+  expect(workers).toContain("/navigation/landscape/ground/worker.js");
   expect(seen.steps.at(-1)).toEqual({ step: 5, share: 1 });
   expect(seen.drawn).toBeGreaterThan(0);
   expect(seen.based, "painted squares replace the coarse raster").toBe(0);
@@ -432,4 +435,61 @@ test("a pan over the ground shows the same as arriving there, squares that load 
   expect(seen.quiet, "a still view paints nothing").toBe(20);
   expect(seen.wrong).toBe(0);
   expect(seen.colours, "wood, grass and lake show").toBeGreaterThan(20);
+});
+
+test("the terrain worker keeps the same pixels and drops the previous map", async ({
+  page,
+}) => {
+  await page.route("**/ground-test", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<body></body>" }),
+  );
+  await page.goto("/ground-test");
+  const result = await page.evaluate(async (stride) => {
+    const path = "/navigation/landscape/ground/";
+    const { createPainter } = await import(path + "painter.js");
+    const { openLand, squarePixels } = await import(path + "paint.js");
+    const painter = createPainter();
+    const square = {
+      level: 0,
+      x: 0,
+      y: 0,
+      tiles: true,
+      sides: [512, 512],
+      data: new Uint8Array(stride * stride * 3),
+      due: false,
+    };
+    const cells = new Uint8Array(16).fill(0x80);
+    const counts = () => new Uint16Array(stride * stride);
+    const start = (key: string) => {
+      const land = openLand({ samples: 4, cells });
+      const gone = counts();
+      const trees = counts();
+      trees[1000] = 1;
+      const expected = squarePixels(square, land, gone, trees);
+      if (!painter.start(key, square, land, gone, trees))
+        throw new Error("worker did not start");
+      return expected;
+    };
+    start("first");
+    painter.stop();
+    const retry = square.due;
+    cells.fill(0x84);
+    const expected = start("second");
+    for (let i = 0; i < 500; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      const [job] = painter.take();
+      if (!job) continue;
+      painter.stop();
+      const pixels: Uint8ClampedArray = job.pixels;
+      return {
+        retry,
+        key: job.key,
+        same:
+          pixels.length === expected.length &&
+          pixels.every((v, index) => v === expected[index]),
+      };
+    }
+    throw new Error("no painted square");
+  }, STRIDE);
+  expect(result).toEqual({ retry: true, key: "second", same: true });
 });
