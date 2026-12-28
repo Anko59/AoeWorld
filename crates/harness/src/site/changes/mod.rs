@@ -138,8 +138,12 @@ pub(crate) fn entry(row: &Row, stills: &BTreeSet<String>) -> String {
         r#"<article class="entry" id="pr-{number}" data-area="{area}"{film}><h3>{}</h3><small><a href="https://github.com/Anko59/AoeWorld/pull/{number}">#{number}</a> <time datetime="{merged}">{}</time> {place}</small>{media}{}{}{}</article>"#,
         escape(&title(row)),
         merged.get(11..16).unwrap_or(""),
-        named("Why", &story.why),
         named("What", &story.what),
+        if story.why.is_empty() {
+            String::new()
+        } else {
+            format!("<details><summary>Why</summary>{}</details>", story.why)
+        },
         story.other,
     )
 }

@@ -42,7 +42,7 @@ function rules(data) {
     h('div', {}, h('b', {}, label), h('strong', {}, String(value))),
     h('span', { class: 'meter' }, h('i', { style: `width:${value * 100}%` })),
     h('small', {}, caption));
-  return section('What the ranking counts', null,
+  return section('How an AI enters and leaves the league', null,
     h('ol', { class: 'process' }, steps.map(([name, text, d]) => h('li', {},
       s('svg', { viewBox: '0 0 28 28', 'aria-hidden': 'true' }, s('path', { d })),
       h('b', {}, name), h('small', {}, text)))),
@@ -54,7 +54,7 @@ function rules(data) {
     h('details', {}, h('summary', {}, 'Scoring and game sizes'),
       h('p', {}, FITNESS),
       h('p', {}, `Large games carry more weight.${sizes(data.status)} Practice games of the coding agents count when the league chose the opponents and map. Duels count little.`),
-      h('p', {}, `The yardstick, ${OLD_AI}, stays at 1,500. The live ranking follows the lower end of each rating range. Ratings before a reset do not compare with those after it.`)),
+      h('p', {}, `The yardstick, ${OLD_AI}, stays at 1,500. The ranking score is the lower end of the rating range. Ratings before a reset do not compare with those after it.`)),
     data.status.limits.length > 0 && h('details', {}, h('summary', {}, 'Limits of this round'),
       h('ul', { class: 'limits' }, data.status.limits.map((text) => h('li', {}, text)))));
 }

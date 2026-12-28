@@ -9,26 +9,6 @@ const points = (part) => {
   if (Number(text) === 0) return text;
   return `${part > 0 ? '+' : '−'}${text}`;
 };
-const link = (row) => h('b', {}, h('a', { href: `#/ai/${encodeURIComponent(row.id)}` }, row.name));
-
-/** `a, b and c`, each a link. */
-const names = (rows) =>
-  rows.map((row, i) => [i > 0 && (i === rows.length - 1 ? ' and ' : ', '), link(row)]);
-
-function verdict(final) {
-  const strong = final.all_starts.filter((row) => row.stronger_than_today);
-  const open = final.all_starts.filter((row) => !row.stronger_than_today);
-  const poor = new Set(final.worst_third_of_starts.filter((row) => row.stronger_than_today).map((row) => row.id));
-  const everywhere = strong.length > 0 && strong.every((row) => poor.has(row.id));
-  const are = (rows) => (rows.length === 1 ? ' is' : ' are');
-  return h(
-    'p',
-    { class: 'idea' },
-    strong.length > 0 && [names(strong), are(strong), ` stronger than ${OLD_AI}`, everywhere && ', also from the poorest third of the starting places', '. '],
-    open.length > 0 && [names(open), are(open), ' not proven stronger.'],
-  );
-}
-
 function results(title, rows, data, measure) {
   const columns = [
     { title: 'AI', as: 'who', cell: (row) => [aiLink(data.byId.get(row.id) ?? row), h('small', {}, row.author)] },
@@ -69,24 +49,24 @@ export function runningFinal(data) {
   return section(
     'A final is being played now',
     [due && (due > Date.now() / 1000 ? `Result by ${when(due)}` : 'The result is due'), played].filter(Boolean).join(', '),
-    final.ais.length > 0 && h('div', { class: 'cast' }, final.ais.map((id) => aiLink(data.byId.get(id), id))),
+    final.ais.length > 0 && h('details', {}, h('summary', {}, plural(final.ais.length, 'finalist')),
+      h('div', { class: 'cast' }, final.ais.map((id) => aiLink(data.byId.get(id), id)))),
   );
 }
 
 /** `leaders`: the first AIs of the live rating, for the newest final only. */
 export function finalView(final, data, leaders = []) {
-  const won = final.all_starts.some((row) => row.stronger_than_today);
+  const won = final.all_starts.filter((row) => row.stronger_than_today).length;
   return section(
     [won ? `Winners of final ${final.round}` : `Final ${final.round}`, day(final.ended) && ` (${day(final.ended)})`],
-    plural(final.games, 'game'),
-    verdict(final),
-    since(final, leaders),
+    `${plural(final.games, 'game')} · ${won} of ${final.all_starts.length} proved stronger than ${OLD_AI}.`,
     results('All starting places', final.all_starts, data, final.measure),
     results('The poorest third of them', final.worst_third_of_starts, data, final.measure),
     h(
       'details',
       {},
-      h('summary', {}, 'How this final was decided, and what it does not show'),
+      h('summary', {}, 'How this final was decided'),
+      since(final, leaders),
       h(
         'dl',
         { class: 'terms' },

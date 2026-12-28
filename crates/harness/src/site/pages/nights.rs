@@ -51,7 +51,7 @@ pub(super) fn section(html: &mut String, sheet: &mut Sheet, site: &Site) {
         html,
         "replay",
         "The same late games, every night",
-        "Two late games are kept as they stood and played again each night. When one costs a tenth more than on the cheapest of the seven nights before, the night fails and the scale roadmap says so.",
+        "Fails at 10% above the best of the previous seven nights.",
         &replayed,
     );
 }
