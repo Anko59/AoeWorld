@@ -53,6 +53,8 @@ pub(super) struct Run {
     pub shortcuts: u64,
     #[serde(skip)]
     pub ends: Ends,
+    #[serde(skip)]
+    pub ground: String,
 }
 
 /// The map as a match loads it, with nobody on it.
@@ -190,6 +192,9 @@ pub(super) fn play(mut world: GameWorld, moment: &Moment, job: Job) -> Result<Ru
         .filter_map(|name| counters.get(*name))
         .sum::<u64>();
     run.ends = scene.ends(&world);
+    if moment.public && job.watched && job.nudge == 0 {
+        run.ground = ground(&world, moment.place);
+    }
     run.figures = scene.figures(&mut world);
     if let Some(contact) = contact {
         contact.finish(&mut world, &mut run.figures);
@@ -204,4 +209,38 @@ pub(super) fn play(mut world: GameWorld, moment: &Moment, job: Job) -> Result<Ru
         border.finish(&mut world, &mut run.figures);
     }
     Ok(run)
+}
+
+/// Sample the centre of each public display cell, in the same row-major
+/// order as the page's density grid. No map coordinates leave this process.
+fn ground(world: &GameWorld, place: TileRect) -> String {
+    use aoe_map::{GroundMaterial as G, WaterKind};
+    let (w, h) = (place.width(), place.height());
+    let edge = w.max(h).max(1);
+    let cells = |n: i32| (24 * n + edge - 1) / edge;
+    let (cols, rows) = (cells(w), cells(h));
+    let mut out = String::new();
+    for row in 0..rows {
+        for col in 0..cols {
+            let at = TileCoord::new(
+                place.min.x + (2 * col + 1) * w / (2 * cols),
+                place.min.y + (2 * row + 1) * h / (2 * rows),
+            );
+            let tile = match world.terrain() {
+                aoe_simulation::Terrain::Map { generator, .. } => generator.tile_at(at),
+                aoe_simulation::Terrain::Uniform(_) => None,
+            };
+            out.push(match tile {
+                Some(t) if t.water != WaterKind::None => 'w',
+                Some(t) => match t.material {
+                    G::ForestFloor => 'f',
+                    G::Sand => 's',
+                    G::Rock | G::Gravel => 'r',
+                    _ => 'g',
+                },
+                None => 'g',
+            });
+        }
+    }
+    out
 }

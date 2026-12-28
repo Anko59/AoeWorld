@@ -2,6 +2,7 @@
 use super::*;
 
 mod alarm;
+mod draws;
 mod expedition;
 mod frontier;
 mod relief;

@@ -140,6 +140,14 @@ jobs:
             .cache/benchmark/stages
             .cache/benchmark/map
           key: benchmark-stages-${{ needs.plan.outputs.place }}-${{ needs.plan.outputs.key }}
+      # Only complete league games become the next draw. Saves stay out of artifacts and PR caches.
+      - if: hashFiles('.cache/benchmark/stages/checkpoint.json') == ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            .cache/benchmark/draws
+            .cache/benchmark/map
+          key: night-scenes-${{ needs.plan.outputs.chain }}
       # The film of the game needs the map too, also of a night that ended on a checkpoint.
       - if: vars.NIGHT_ART == 'on'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9

@@ -289,7 +289,20 @@ pub(super) fn play_all(
     let (mut runs, mut told) = (Vec::new(), Vec::new());
     let runtime = games::runtime()?;
     for (moment, path) in stages.iter().enumerate() {
-        let stage = games::list(path)?;
+        let stage = if path.extension().is_some_and(|ext| ext == "save") {
+            let hash = blake3::hash(&std::fs::read(path)?).to_hex().to_string();
+            let start = runtime.block_on(aoe_server::saved_start::SavedStart::from_save(
+                path, packages, hash,
+            ))?;
+            Stage {
+                public: true,
+                minute: start.list.tick / MINUTE,
+                name: format!("whole draw {}", moment + 1),
+                start,
+            }
+        } else {
+            games::list(path)?
+        };
         told.push(format!(
             "{}, from minute {} for {minutes} minutes",
             stage.name, stage.minute
@@ -305,7 +318,7 @@ pub(super) fn play_all(
                     watched,
                     ..Run::default()
                 };
-                let game = play(&stage, packages, minutes, seed + nudge, run);
+                let game = play(&stage, packages, minutes, seed.wrapping_add(nudge), run);
                 let (run, people) = runtime.block_on(game)?;
                 println!(
                     "{} {} nudge {nudge} {}: {:.0} s of all cores, {:?}",

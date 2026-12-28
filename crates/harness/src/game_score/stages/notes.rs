@@ -207,6 +207,7 @@ fn head(name: &str, columns: i32, names: &BTreeMap<PlayerId, String>, land: &[u8
     json!({
         "name": name,
         "day": day(super::days_since_1970()),
+        "night": &crate::ship::lock::utc(super::days_since_1970()*86_400)[..10],
         "columns": columns,
         "names": (0..realms).map(named).collect::<Vec<_>>(),
         "colours": (0..=u16::from(u8::MAX)).map(colour).collect::<Vec<_>>(),
