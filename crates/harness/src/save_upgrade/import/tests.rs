@@ -17,10 +17,13 @@ fn place(world: &WorldSnapshot, change: impl Fn(&mut WorldSnapshot)) -> usize {
     bytes.iter().zip(&other).position(|(a, b)| a != b).unwrap()
 }
 
-/// A world without players and buildings, and with at most one unit, as its
-/// version (86 or later) wrote it: without the fields that came later.
+/// Write a fixture without the fields its version lacked. Before 89 we
+/// also have to remove fields from individual players, buildings and units,
+/// so those fixtures have at most one unit and no villages.
 fn encode_as_then(world: &WorldSnapshot) -> Vec<u8> {
-    assert!(world.players.is_empty() && world.buildings.is_empty() && world.units.len() < 2);
+    if world.version < 89 {
+        assert!(world.players.is_empty() && world.buildings.is_empty() && world.units.len() < 2);
+    }
     let mut empty = world.clone();
     if empty.version < 89 {
         empty.trades.clear();
@@ -29,12 +32,29 @@ fn encode_as_then(world: &WorldSnapshot) -> Vec<u8> {
     // The dead animals, the traders, the freed soldiers, the six lists of
     // workers and patrols and the trips of transports follow each other.
     let freed = place(&empty, |w| w.vassal_released.push(EntityId(1)));
-    let oldest = match empty.version {
-        ..89 => freed - 2,
-        89 | 90 => freed + 1,
-        _ => freed + 7,
-    };
-    let mut later: Vec<_> = (oldest..=freed + 7).rev().collect();
+    let mut later = Vec::new();
+    if empty.version < 98 {
+        // Four empty intelligence lists after the transport trips.
+        later.extend(freed + 8..=freed + 11);
+        if empty.version >= 91 {
+            // Patrols follow the two lists of people taken from offices.
+            later.push(freed + 3);
+        }
+    }
+    if empty.version < 92 {
+        later.push(freed + 7);
+    }
+    if empty.version < 91 {
+        later.extend(freed + 1..=freed + 6);
+    }
+    if empty.version < 89 {
+        later.extend(freed - 2..=freed);
+    }
+    // Meetings, last hostile ticks and market recovery precede resources.
+    let resources = place(&empty, |w| {
+        w.resources = Some(aoe_map::ResourceOverlay::default().snapshot([0; 32]));
+    });
+    later.push(resources - 3);
     if !empty.units.is_empty() && empty.version < 89 {
         if empty.version < 88 {
             let move_to = |w: &mut WorldSnapshot| {
@@ -46,7 +66,8 @@ fn encode_as_then(world: &WorldSnapshot) -> Vec<u8> {
             w.units[0].build_queue.push(EntityId(1));
         }));
     }
-    for at in later {
+    later.sort_unstable();
+    for at in later.into_iter().rev() {
         assert_eq!(bytes.remove(at), 0);
     }
     bytes
@@ -82,7 +103,7 @@ fn an_older_snapshot_is_raised_to_the_current_version() {
     let cart = game.spawn_kind(PlayerId(1), UnitKind::TradeCart, at);
     let cart = cart.unwrap();
     let mut world = game.snapshot([0; 32]).unwrap();
-    for version in [86, 87, 88, 89, 90, 91] {
+    for version in 86..WORLD_SNAPSHOT_VERSION {
         world.version = version;
         let converted = super::convert(&encode_as_then(&world)).unwrap();
         world.version = WORLD_SNAPSHOT_VERSION;
@@ -282,6 +303,13 @@ fn every_listed_field_exists_in_the_saved_types() {
         record(|world| &world.units),
     ];
     for (_, owner, field, _) in super::older::NEW_FIELDS {
+        if owner == "SavedLabour" {
+            // The labour type is private, but the named export includes it.
+            let mut world = Value::serialized(&small_world(5)).unwrap();
+            let labour = super::field(&mut world, "labour").unwrap();
+            super::field(labour, field).unwrap();
+            continue;
+        }
         let (owner, field) = (format!("{owner} ["), format!("{field:?}"));
         assert!(
             saved
@@ -413,4 +441,47 @@ fn an_open_army_order_keeps_its_imported_units() {
     assert_eq!(new, [line(4), imported(0), imported(54)]);
     // The kind at 127 now needs a second byte.
     assert_eq!(changes.added(), 1);
+}
+
+#[test]
+fn a_king_stays_a_king_from_snapshot_97_onward() {
+    let (game, _) = GameWorld::default_with_village(Seed(7));
+    let (king, Some(capital)) = game.king(PlayerId(0)).unwrap() else {
+        panic!("no seated King")
+    };
+    let mut world = game.snapshot([0; 32]).unwrap();
+    for version in [97, 98] {
+        world.version = version;
+        let converted = super::convert(&encode_as_then(&world)).unwrap();
+        world.version = WORLD_SNAPSHOT_VERSION;
+        assert_eq!(converted.world, world);
+        let mut loaded = GameWorld::new(game.config()).unwrap();
+        loaded
+            .restore_snapshot(&converted.world, [0; 32], &|| false)
+            .unwrap();
+        assert_eq!(loaded.king(PlayerId(0)), Some((king, Some(capital))));
+    }
+}
+
+#[test]
+fn only_spies_research_from_before_targets_were_saved_is_stopped() {
+    use aoe_simulation::{ProductionEntry, ProductionKind, Tech};
+    let (game, _) = GameWorld::default_with_village(Seed(7));
+    let mut world = game.snapshot([0; 32]).unwrap();
+    let entry = |id, kind| ProductionEntry {
+        id,
+        kind,
+        progress_ticks: 2,
+        total_ticks: 10,
+        paid: Default::default(),
+    };
+    let spy = entry(1, ProductionKind::Technology(Tech::Spies));
+    let train = entry(2, ProductionKind::Unit(UnitKind::Villager));
+    world.buildings[0].production_queue = vec![spy, train];
+    world.version = 98;
+    let current = super::convert(&encode_as_then(&world)).unwrap();
+    assert_eq!(current.world.buildings[0].production_queue, [spy, train]);
+    world.version = 97;
+    let older = super::convert(&encode_as_then(&world)).unwrap();
+    assert_eq!(older.world.buildings[0].production_queue, [train]);
 }
