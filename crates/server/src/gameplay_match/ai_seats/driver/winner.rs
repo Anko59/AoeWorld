@@ -122,7 +122,6 @@ fn fallback(seats: &super::super::AiSeats, player: aoe_core::PlayerId) {
 /// before unsolicited requests. Never delay the answer to a proposal.
 #[derive(Default)]
 pub(super) struct Introductions {
-    seen: usize,
     ready: std::collections::BTreeMap<aoe_core::PlayerId, u64>,
 }
 
@@ -136,11 +135,12 @@ impl Introductions {
         let met = world.met_realms();
         let gap =
             AiConfig::default().diplomacy_recipient_interval_seconds * u64::from(world.tick_hz());
-        if self.seen < met.len() {
-            for &player in &met[self.seen..] {
-                self.ready.insert(player, now.saturating_add(gap));
+        // A fogless roster is in seat order, so new contacts need not be
+        // a suffix. Preserve existing deadlines when the roster expands.
+        if self.ready.len() < met.len() {
+            for &player in met {
+                self.ready.entry(player).or_insert(now.saturating_add(gap));
             }
-            self.seen = met.len();
         }
         sent.messages.retain(|message| {
             let (player, sequence) = match *message {
@@ -163,6 +163,20 @@ impl Introductions {
                     sequence,
                     message: DiplomacyMessage::RequestStance(_),
                 } => (player, sequence),
+                M::DealOrder {
+                    player,
+                    sequence,
+                    action: aoe_core::DealAction::Offer(ref terms),
+                } if terms.stance.is_some() => {
+                    if world.diplomacy().is_some_and(|view| {
+                        view.offers
+                            .iter()
+                            .any(|offer| offer.from == player && offer.to == view.viewer)
+                    }) {
+                        return true;
+                    }
+                    (player, sequence)
+                }
                 _ => return true,
             };
             let result = match self.ready.get_mut(&player) {

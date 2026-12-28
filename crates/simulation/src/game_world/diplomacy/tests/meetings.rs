@@ -92,3 +92,27 @@ fn a_new_building_in_sight_and_a_new_look_at_stationary_units_both_count() {
     w.spawn_unit(FIRST, at(121, 120)).unwrap();
     assert!(w.has_met(FIRST, SECOND));
 }
+
+#[test]
+fn an_attack_request_does_not_require_or_grant_the_ally_contact_with_its_target() {
+    let mut w = strangers();
+    let target = PlayerId(2);
+    w.place_town_center(target, TileCoord::new(90, 180))
+        .unwrap();
+    w.set_diplomatic_stance(FIRST, SECOND, DiplomaticStance::Ally)
+        .unwrap();
+    let request = DiplomacyMessage::AttackPlayer(target);
+    assert_eq!(
+        w.send_diplomacy(FIRST, SECOND, request),
+        Err(EconomyError::UnmetRealm)
+    );
+    w.introduce(FIRST, target);
+    assert!(!w.has_met(SECOND, target));
+    w.send_diplomacy(FIRST, SECOND, request).unwrap();
+    assert_eq!(w.diplomacy_log(SECOND).last().unwrap().message, request);
+    assert!(!w.has_met(SECOND, target));
+    assert_eq!(
+        w.offer_alliance(SECOND, target),
+        Err(EconomyError::UnmetRealm)
+    );
+}

@@ -111,6 +111,13 @@ async fn tournament_roll_call_does_not_send_a_request_on_first_contact() {
                 player: PlayerId(0),
                 stance: DiplomaticStance::Ally,
             });
+            orders.send(Order::Deal {
+                player: PlayerId(0),
+                action: aoe_core::DealAction::Offer(aoe_core::DealTerms {
+                    stance: Some(DiplomaticStance::Ally),
+                    ..Default::default()
+                }),
+            });
         }
     }
     static PROBE: Entry = Entry {
@@ -141,6 +148,7 @@ async fn tournament_roll_call_does_not_send_a_request_on_first_contact() {
         seats.before_tick(&game).await.unwrap();
         game.tick().await;
         if tick < gap {
+            assert!(game.world.read().await.open_deals(human).next().is_none());
             assert!(
                 game.world
                     .read()
