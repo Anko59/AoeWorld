@@ -270,8 +270,11 @@ pub(crate) fn run(options: Options) -> Result<()> {
                 .map_or(place.as_str(), |known| known.name.as_str()),
             packages: &plan.package_directory,
             package_hash: &package_hash,
+            // The league's paired comparisons need the same snapshots
+            // even on nights when the original-art film is off.
             moments: options
                 .moments
+                .or_else(|| sheet.as_ref().map(|_| 36_000))
                 .map(|every| (every, stages.stages.last().map_or(0, |stage| stage.tick))),
         };
         let mut notes = notes::Notes::open(&options.out, about, &game, resumed.is_some()).await?;

@@ -57,7 +57,7 @@ jobs:
           path: .cache/night-ais
           persist-credentials: false
           sparse-checkout: ais
-      - run: make benchmark-tournament BENCHMARK_STAGES_ARGS="--league ${{ inputs.kit }} --run-id ${{ github.run_id }} ${{ inputs.trial && '--league-trial' || '' }} --place ${{ inputs.place }} --package-directory .cache/benchmark/map --resume --moments 36000"
+      - run: make benchmark-tournament BENCHMARK_STAGES_ARGS="--league ${{ inputs.kit }} --run-id ${{ github.run_id }} ${{ inputs.trial && '--league-trial' || '' }} --place ${{ inputs.place }} --package-directory .cache/benchmark/map --resume ${{ vars.NIGHT_ART == 'on' && '--moments 36000' || '' }}"
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .cache/benchmark/stages

@@ -93,8 +93,9 @@ pub(super) struct Draw {
 
 pub(super) fn select(options: &Options, dir: &Path, packages: &Path) -> Result<Draw, BoxError> {
     let night: Night = serde_json::from_slice(&fs::read(dir.join("night.json"))?)?;
-    let day = crate::ci_report::calendar::midnight(&night.night).ok_or("bad source date")?;
-    let mut mix = Mix::new(night.run ^ day as u64);
+    let date = blake3::hash(night.night.as_bytes());
+    let day = u64::from_le_bytes(date.as_bytes()[..8].try_into()?);
+    let mut mix = Mix::new(night.run ^ day);
     let mut sources: Vec<_> = night.files.into_iter().collect();
     let seed = verdict::partition(options, &mut sources, night.run, &mut mix)?;
     let mut pool = pick::Pool::default();
@@ -142,8 +143,22 @@ pub(super) fn select(options: &Options, dir: &Path, packages: &Path) -> Result<D
 
 fn load(path: &Path, tick: u64, map: &str) -> Result<Game, BoxError> {
     let mut game = games::save(path)?;
-    if game.map != map || game.world.tick != tick || game.people != [aoe_core::PlayerId(0)] {
-        return Err("wrong league map, tick or scripted seat".into());
+    if game.map != map {
+        return Err("wrong league map".into());
+    }
+    if game.people != [aoe_core::PlayerId(0)] {
+        return Err("wrong scripted seat".into());
+    }
+    // Folders use the league clock. The save writer converts every
+    // snapshot to reference ticks, even on a ten-tick server.
+    if u128::from(game.world.tick) * u128::from(aoe_server::Config::DEFAULT_SIM_HZ)
+        != u128::from(tick) * u128::from(aoe_core::REFERENCE_HZ)
+    {
+        return Err(format!(
+            "league tick {tick} differs from save tick {}",
+            game.world.tick
+        )
+        .into());
     }
     // Seat zero is scripted by this league, there are no people in this game.
     game.people.clear();

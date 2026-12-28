@@ -174,14 +174,6 @@ pub enum Management {
 }
 
 impl WorldSnapshot {
-    /// The civilisation actually played in a saved game, when it had a catalogue.
-    pub fn civilisation_id(&self, player: PlayerId) -> Option<u16> {
-        self.civilisations
-            .iter()
-            .find(|(seat, _)| *seat == player)
-            .map(|(_, rules)| rules.id())
-    }
-
     pub fn all_unit_count(&self) -> usize {
         self.units.len()
             + self
