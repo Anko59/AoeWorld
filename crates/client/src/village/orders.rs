@@ -60,19 +60,20 @@ pub(in super::super) fn at_pointer(client: &mut Client, point: ScreenPoint, queu
     if super::navy::at_pointer(client, point, forced_move) {
         return;
     }
-    let actor = super::picking::actor(client, point);
+    let pointer = super::picking::Hover::new(client, point);
+    let actor = pointer.actor();
+    let enemy = actor
+        .filter(|a| a.2)
+        .map(|a| a.0)
+        .or_else(|| pointer.enemy_building());
+    let resource = pointer.resource();
     if contextual
         && !forced_move
         && actor.is_some_and(|(id, _, _)| super::relics::pick_up(client, id))
     {
         return;
     }
-    let enemy = actor
-        .filter(|a| a.2)
-        .map(|a| a.0)
-        .or_else(|| super::picking::enemy_building(client, point));
     let animal = actor.filter(|a| a.1).map(|a| a.0);
-    let resource = super::picking::resource(client, point);
     if contextual
         && actor.is_none()
         && resource.is_none()

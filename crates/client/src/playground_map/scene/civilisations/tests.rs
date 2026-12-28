@@ -427,3 +427,6 @@ async fn wall_segments_keep_their_native_direction_with_a_civilisation_roster() 
         );
     }
 }
+
+#[path = "tests/ages.rs"]
+mod ages;
