@@ -169,3 +169,67 @@ async fn only_the_live_admin_map_watches_its_admitted_close_view() {
     }
     assert!(!service.world.read().await.watched_tile(tile));
 }
+
+#[tokio::test]
+async fn returning_to_an_unexplored_town_sends_the_same_sites_live_and_paused() {
+    let fixture = start_with(false).await;
+    let service = &fixture.service;
+    let enemy = fixture.placed[SEATS - 1];
+    let town = TileRect::from_xywh(enemy.x - 20, enemy.y - 20, 40, 40);
+    let away = TileRect::from_xywh(10, 10, 32, 32);
+    service.tick().await;
+    let expected = {
+        let world = service.world.read().await;
+        assert!(!world.building_visible_to(PlayerId(0), town));
+        world
+            .buildings()
+            .filter(|b| b.player == PlayerId((SEATS - 1) as u16) && !b.is_unstarted())
+            .filter(|b| crate::gameplay::economy::overlaps(b.footprint, town))
+            .map(|b| b.id)
+            .collect::<BTreeSet<_>>()
+    };
+    assert!(!expected.is_empty());
+    for access in [Access::Spectate, Access::AdminMap] {
+        let (sender, mut told) = mpsc::channel(128);
+        let (id, _) = service.register_access(access, sender).await.unwrap();
+        for (i, (region, close)) in [
+            (town, true),
+            (away, true),
+            (town, false),
+            (town, true),
+            (away, true),
+            (town, true),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            service.set_paused(i >= 3);
+            service.subscribe(id, i as u64 + 1, region, close).await;
+            if i >= 3 {
+                service.settle_paused().await;
+            } else {
+                service.tick().await;
+            }
+            let shown = std::iter::from_fn(|| told.try_recv().ok())
+                .find_map(|message| match message {
+                    M::Snapshot { buildings, .. } => Some(
+                        buildings
+                            .into_iter()
+                            .filter(|b| expected.contains(&b.id))
+                            .map(|b| b.id)
+                            .collect::<BTreeSet<_>>(),
+                    ),
+                    _ => None,
+                })
+                .expect("a new whole-map camera has a fresh baseline");
+            if close && region == away {
+                assert!(shown.is_empty());
+            } else {
+                assert_eq!(shown, expected, "camera step {i}");
+            }
+            while told.try_recv().is_ok() {}
+        }
+        service.disconnect(id).await;
+        service.set_paused(false);
+    }
+}
