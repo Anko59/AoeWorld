@@ -407,7 +407,7 @@ impl super::Vision {
                 + self.building_cells.storage_bytes()
                 + self.building_chunks.storage_bytes()
                 + self.dirty_buildings.storage_bytes()
-                + self.all_changed.as_ref().map_or(0, IdList::storage_bytes)
+                + self.all_changed.as_ref().map_or(0, |ids| ids.storage_bytes())
                 + tree(&self.private_foundations),
         );
     }

@@ -98,7 +98,7 @@ impl GameWorld {
     /// see everything. It changes nothing a player or the simulation knows.
     pub fn track_all_buildings(&mut self, track: bool) {
         if track != self.vision.all_changed.is_some() {
-            self.vision.all_changed = track.then(IdList::new);
+            self.vision.all_changed = track.then(crate::game_world::IdTree::new);
         }
     }
 
@@ -112,7 +112,7 @@ impl GameWorld {
         self.vision
             .all_changed
             .as_mut()
-            .map(std::mem::take)
+            .map(|ids| std::mem::take(ids).into_iter().collect())
             .unwrap_or_default()
     }
 
