@@ -253,9 +253,11 @@ impl GameplayService {
             return Err("replay tick differs from world".into());
         }
         let probe = Arc::new(open()?);
-        world.set_planning_probe(probe.clone());
-        if let aoe_simulation::Terrain::Map { generator, .. } = world.terrain() {
-            generator.set_navigation_probe(probe.clone());
+        if !crate::config::trace_outer_only() {
+            world.set_planning_probe(probe.clone());
+            if let aoe_simulation::Terrain::Map { generator, .. } = world.terrain() {
+                generator.set_navigation_probe(probe.clone());
+            }
         }
         // The report's names are built before the counters start and its tables
         // after they stop; inside the measured tick only raw integers are kept.
@@ -266,6 +268,25 @@ impl GameplayService {
             .collect();
         world.set_human_views(&tick.views);
         let mut raw = Vec::with_capacity(tick.commands.len());
+        let threads = || {
+            std::fs::read_dir("/proc/self/task").unwrap().flatten().filter_map(|entry| {
+                let stat = std::fs::read_to_string(entry.path().join("schedstat")).ok()?;
+                let name = std::fs::read_to_string(entry.path().join("comm")).ok()?;
+                let mut fields = stat.split_whitespace();
+                Some((entry.file_name().to_string_lossy().to_string(), (name.trim().to_owned(), fields.next()?.parse::<u64>().ok()?, fields.next()?.parse::<u64>().ok()?)))
+            }).collect::<std::collections::BTreeMap<_,_>>()
+        };
+        let stamp = |name: &'static str| {
+            use nix::time::{ClockId, clock_gettime};
+            let ns = |id| {
+                let t = clock_gettime(id).unwrap();
+                t.tv_sec() as u64 * 1_000_000_000 + t.tv_nsec() as u64
+            };
+            (name, ns(ClockId::CLOCK_MONOTONIC), ns(ClockId::CLOCK_PROCESS_CPUTIME_ID), timing::cpu().unwrap())
+        };
+        let before = threads();
+        let mut stamps = Vec::with_capacity(14);
+        stamps.push(stamp("begin"));
         let wall = std::time::Instant::now();
         let started = probe.sample()?;
         let meter = timing::ParallelMeter::install(probe.clone());
@@ -300,10 +321,12 @@ impl GameplayService {
         let mut last = probe.sample()?;
         let mut last_parallel = aoe_simulation::parallel_meter::inside_total();
         probe.record_parallel("orders", last_parallel - parallel_before);
+        stamps.push(stamp("orders"));
         world.advance_with_probe(
             &mut |_| true,
             &mut |phase: TickPhase| match probe.sample() {
                 Ok(now) => {
+                    stamps.push(stamp(timing::phase_name(phase)));
                     probe.record(timing::phase_name(phase), now - last);
                     let inside = aoe_simulation::parallel_meter::inside_total();
                     probe.record_parallel(timing::phase_name(phase), inside - last_parallel);
@@ -315,6 +338,9 @@ impl GameplayService {
         );
         let total = probe.sample()? - started;
         let wall_ns = u64::try_from(wall.elapsed().as_nanos()).unwrap_or(u64::MAX);
+        stamps.push(stamp("finish"));
+        let after = threads();
+        eprintln!("TRACE {}", serde_json::json!([tick.tick, stamps, before, after]));
         drop(meter);
         probe.finish()?;
         let (commands, refused) = attribute_commands(tick, &names, &raw);

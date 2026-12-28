@@ -449,3 +449,7 @@ mod tests {
         assert!(error.contains("must name a directory"), "{error}");
     }
 }
+
+pub(crate) fn trace_outer_only() -> bool {
+    std::env::var_os("AOE_TRACE_OUTER_ONLY").is_some()
+}
