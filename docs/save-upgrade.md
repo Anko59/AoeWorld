@@ -38,5 +38,6 @@ Keep the saves, statistics and terrain outside Git.
 
 Snapshot 97 already has Kings. The converter keeps them and moves only imported
 unit codes. Saves from before 98 start without Ranger patrols or intelligence.
-They lose queued Spies research because it had no target Kings. Order it again
-in the loaded game. Saves from before 99 have no recorded first meetings.
+The converter clears the old one-time Spies research and refunds queued Spies
+orders because they had no target Kings. Order the service again in the loaded
+game. Saves from before 99 have no recorded first meetings.

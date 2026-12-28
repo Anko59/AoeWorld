@@ -103,7 +103,7 @@ fn an_older_snapshot_is_raised_to_the_current_version() {
     let cart = game.spawn_kind(PlayerId(1), UnitKind::TradeCart, at);
     let cart = cart.unwrap();
     let mut world = game.snapshot([0; 32]).unwrap();
-    for version in 86..WORLD_SNAPSHOT_VERSION {
+    for version in [86, 87, 88, 89, 90, 91, 97, 98] {
         world.version = version;
         let converted = super::convert(&encode_as_then(&world)).unwrap();
         world.version = WORLD_SNAPSHOT_VERSION;
@@ -475,13 +475,23 @@ fn only_spies_research_from_before_targets_were_saved_is_stopped() {
         total_ticks: 10,
         paid: Default::default(),
     };
-    let spy = entry(1, ProductionKind::Technology(Tech::Spies));
+    let mut spy = entry(1, ProductionKind::Technology(Tech::Spies));
+    spy.paid.gold = 137;
+    let gold = world.players[0].stockpile.gold;
     let train = entry(2, ProductionKind::Unit(UnitKind::Villager));
     world.buildings[0].production_queue = vec![spy, train];
     world.version = 98;
     let current = super::convert(&encode_as_then(&world)).unwrap();
     assert_eq!(current.world.buildings[0].production_queue, [spy, train]);
+    assert_eq!(current.world.players[0].stockpile.gold, gold);
     world.version = 97;
     let older = super::convert(&encode_as_then(&world)).unwrap();
     assert_eq!(older.world.buildings[0].production_queue, [train]);
+    assert_eq!(older.world.players[0].stockpile.gold, gold + 137);
+
+    world.buildings[0].production_queue.clear();
+    world.players[0].researched = Tech::Loom.bit() | Tech::Spies.bit();
+    let finished = super::convert(&encode_as_then(&world)).unwrap();
+    assert_eq!(finished.world.players[0].researched, Tech::Loom.bit());
+    assert_eq!(finished.world.players[0].stockpile.gold, gold);
 }

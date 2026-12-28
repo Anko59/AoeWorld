@@ -8,7 +8,7 @@ use serde::de::{
 };
 use std::{cell::Cell, fmt};
 
-use aoe_simulation::{TradeRecord, UnitKind, WorldSnapshot};
+use aoe_simulation::{Tech, TradeRecord, UnitKind, WorldSnapshot};
 
 /// `(first version that has it, type, field, its empty value as bytes)`. A
 /// variant with fields goes by the name of its enum.
@@ -64,16 +64,30 @@ pub(super) fn start_trades(world: &mut WorldSnapshot, version: u16) {
         .collect();
 }
 
-/// Since 98 a Spies research names the Kings it was paid for. One begun before
-/// names none and is dropped; its owner can order it again.
+/// Spies became a repeatable service in 98. Forget the one-time research
+/// and refund pending orders, which cannot name any target Kings.
 pub(super) fn stop_spies(world: &mut WorldSnapshot, version: u16) {
     if version >= 98 {
         return;
     }
+    for player in &mut world.players {
+        player.researched &= !Tech::Spies.bit();
+    }
     for building in &mut world.buildings {
-        building
-            .production_queue
-            .retain(|entry| entry.kind.technology() != Some(aoe_simulation::Tech::Spies));
+        let owner = building.player;
+        building.production_queue.retain(|entry| {
+            if entry.kind.technology() != Some(Tech::Spies) {
+                return true;
+            }
+            if let Some(player) = world.players.iter_mut().find(|p| p.player == owner) {
+                let stock = &mut player.stockpile;
+                stock.food = stock.food.saturating_add(entry.paid.food);
+                stock.wood = stock.wood.saturating_add(entry.paid.wood);
+                stock.gold = stock.gold.saturating_add(entry.paid.gold);
+                stock.stone = stock.stone.saturating_add(entry.paid.stone);
+            }
+            false
+        });
     }
 }
 
