@@ -44,6 +44,7 @@ fn a_relief_column_needs_a_walled_castle_and_a_gate() {
     );
     let moments = game(&world, NO_MAP).moments(Kind::Relief, 1, 1);
     assert_eq!(moments.len(), 1);
+    world.start_match_statistics(None);
     let mut relief =
         crate::game_score::fidelity::encounters::relief::Relief::begin(&mut world, &moments[0])
             .unwrap();
