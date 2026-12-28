@@ -427,7 +427,7 @@ test("news shows as slips, the chronicle keeps everything and Go jumps", async (
   await expect(page.locator("#chronicle")).toBeHidden();
 });
 
-test("an urgent slip stays, a report slip fades, a new world starts over, the menu shows none", async ({
+test("a report slip fades, then an urgent one, a new world starts over, the menu shows none", async ({
   page,
 }) => {
   await page.clock.install();
@@ -441,9 +441,15 @@ test("an urgent slip stays, a report slip fades, a new world starts over, the me
     "data-urgency",
     "Urgent",
   );
+  // Nobody opened the chronicle: it goes by itself, and the bell still counts it.
+  await page.clock.runFor(4_000);
+  await expect(page.locator(".alert-leaving")).toHaveCount(1);
+  await page.clock.runFor(2_000);
+  await expect(page.locator("#alert-slips > div")).toHaveCount(0);
+  await expect(page.locator("#alert-bell b")).toHaveText("2");
   // The same log sent again changes nothing; another world starts with nothing.
   await alert(page, 1);
-  await expect(page.locator("#alert-slips > div")).toHaveCount(1);
+  await expect(page.locator("#alert-slips > div")).toHaveCount(0);
   await page.evaluate(() =>
     (window as unknown as { aoeAlertsWorld(id: string): void }).aoeAlertsWorld(
       "another",
