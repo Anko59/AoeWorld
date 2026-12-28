@@ -9,6 +9,8 @@ use aoe_core::{EntityId, PlayerId};
 
 mod exposure;
 mod hash;
+mod kings;
+pub(crate) use kings::Intelligence;
 #[cfg(test)]
 mod tests;
 
@@ -27,6 +29,7 @@ pub(crate) struct Manager {
     pub(crate) records: IdMap<Spy>,
     /// Times a hidden spy became revealed, cumulative (benchmark row); not saved.
     pub(crate) revealed: u64,
+    pub(crate) intel: Intelligence,
 }
 
 impl GameWorld {
@@ -41,7 +44,9 @@ impl GameWorld {
     }
 
     pub(crate) fn forget_spy(&mut self, id: EntityId) {
-        self.economy.spies.records.remove(&id);
+        if self.economy.spies.records.remove(&id).is_some() {
+            self.ranger_lost_spy(id);
+        }
     }
 
     /// Whether `id` is a Spy whose disguise holds now.

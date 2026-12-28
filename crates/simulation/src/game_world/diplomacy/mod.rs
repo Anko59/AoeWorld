@@ -50,6 +50,8 @@ pub(crate) struct Diplomacy {
     flares: flares::Flares,
     stances: BTreeMap<(PlayerId, PlayerId), DiplomaticStance>,
     pub(crate) last_hostile_ticks: BTreeMap<(PlayerId, PlayerId), u64>,
+    /// Derived index into last_hostile_ticks, in either direction.
+    pub(crate) opponents: BTreeMap<PlayerId, BTreeSet<PlayerId>>,
     // Recipient first, so an AI only reads offers sent to its own seat.
     pub(crate) offers: BTreeSet<(PlayerId, PlayerId)>,
 }
@@ -74,8 +76,14 @@ impl Diplomacy {
     }
 
     pub(crate) fn record_hostile_damage(&mut self, from: PlayerId, to: PlayerId, tick: u64) {
-        if from != to {
-            self.last_hostile_ticks.insert(seat_pair(from, to), tick);
+        if from != to
+            && self
+                .last_hostile_ticks
+                .insert(seat_pair(from, to), tick)
+                .is_none()
+        {
+            self.opponents.entry(from).or_default().insert(to);
+            self.opponents.entry(to).or_default().insert(from);
         }
     }
 

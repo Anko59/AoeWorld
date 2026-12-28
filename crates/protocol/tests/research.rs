@@ -26,6 +26,7 @@ fn player(age: Age, researched: u128) -> GameplayPlayerState {
         wood_upkeep_shortage: false,
         field_heroes: Vec::new(),
         research_discounts: Vec::new(),
+        spies: Default::default(),
         market_prices: MarketPrices::default(),
     }
 }

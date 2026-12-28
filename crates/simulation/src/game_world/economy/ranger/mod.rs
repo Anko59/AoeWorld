@@ -14,6 +14,9 @@ use std::collections::BTreeMap;
 mod decide;
 mod hash;
 mod orders;
+mod patrol;
+mod watch;
+pub(crate) use patrol::Patrol;
 mod status;
 pub use orders::RangerOrder;
 pub use status::RangerStatus;
@@ -52,6 +55,7 @@ impl RangerGoal {
 pub(crate) struct Ranger {
     pub(crate) player: PlayerId,
     pub(crate) crew: IdList,
+    pub(crate) patrol: Patrol,
     /// `None` is the Ranger's own judgement: it keeps its scouts near it.
     pub(crate) goal: Option<RangerGoal>,
     pub(crate) held_by_king: bool,
@@ -73,10 +77,14 @@ pub(crate) struct Manager {
     pub(crate) restored: std::collections::BTreeSet<EntityId>,
     /// Crew scouts the player ordered away: no Ranger takes them again.
     pub(crate) released: std::collections::BTreeSet<EntityId>,
+    pub(crate) spy_posts: u64,
     /// Items the Rangers' decisions looked at, cumulative (benchmark row).
     pub(crate) work: u64,
 }
 
+#[cfg(test)]
+#[path = "tests/patrol.rs"]
+mod patrol_tests;
 #[cfg(test)]
 mod tests;
 
@@ -97,6 +105,7 @@ impl GameWorld {
             Ranger {
                 player,
                 crew: IdList::new(),
+                patrol: Patrol::default(),
                 goal: None,
                 held_by_king: false,
                 sighted: 0,
@@ -111,13 +120,16 @@ impl GameWorld {
             if let Some(own) = self.economy.rangers.by_player.get_mut(&ranger.player) {
                 own.remove(&id);
             }
+            for agent in ranger.patrol.agents.iter().flatten() {
+                self.economy.rangers.crewed.remove(&agent.id);
+            }
             for scout in ranger.crew {
                 self.economy.rangers.crewed.remove(&scout);
             }
         }
     }
 
-    /// The player ordered these units themselves: the scouts among them leave their crews.
+    /// A player's orders take scouts and Spies out of their crews.
     pub fn release_ranger_scouts(&mut self, player: PlayerId, ids: &[EntityId]) {
         for &id in ids {
             let Some(ranger) = self.ranger_of(id) else {
@@ -127,13 +139,14 @@ impl GameWorld {
                 && record.player == player
             {
                 record.crew.remove(&id);
+                record.patrol.remove(id);
                 self.economy.rangers.crewed.remove(&id);
                 self.economy.rangers.released.insert(id);
             }
         }
     }
 
-    /// The Ranger a scout serves, if any.
+    /// The Ranger a scout or Spy serves, if any.
     pub fn ranger_of(&self, scout: EntityId) -> Option<EntityId> {
         self.economy.rangers.crewed.get(&scout).copied()
     }

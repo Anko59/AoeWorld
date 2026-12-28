@@ -72,7 +72,7 @@ mod abbot;
 #[path = "economy/construction/bridge.rs"]
 pub(crate) mod bridge;
 mod general;
-mod ranger;
+pub(crate) mod ranger;
 pub(crate) mod spies;
 mod steward;
 pub use abbot::{AbbotGoal, AbbotOrder, AbbotStatus};

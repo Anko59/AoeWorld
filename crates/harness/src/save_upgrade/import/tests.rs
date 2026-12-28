@@ -26,15 +26,15 @@ fn encode_as_then(world: &WorldSnapshot) -> Vec<u8> {
         empty.trades.clear();
     }
     let mut bytes = encode(&empty);
-    // The dead animals, the traders, the freed soldiers, the five lists of
-    // workers and the trips of transports follow each other.
+    // The dead animals, the traders, the freed soldiers, the six lists of
+    // workers and patrols and the trips of transports follow each other.
     let freed = place(&empty, |w| w.vassal_released.push(EntityId(1)));
     let oldest = match empty.version {
         ..89 => freed - 2,
         89 | 90 => freed + 1,
-        _ => freed + 6,
+        _ => freed + 7,
     };
-    let mut later: Vec<_> = (oldest..=freed + 6).rev().collect();
+    let mut later: Vec<_> = (oldest..=freed + 7).rev().collect();
     if !empty.units.is_empty() && empty.version < 89 {
         if empty.version < 88 {
             let move_to = |w: &mut WorldSnapshot| {

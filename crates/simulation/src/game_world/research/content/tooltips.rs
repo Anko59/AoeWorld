@@ -206,7 +206,7 @@ fn rule_effect(tech: Tech, effect: RuleEffect) -> String {
             "Barracks, Archery Ranges, Stables and Castles train {}% faster",
             crate::training_speed_percent(BuildingKind::Barracks, mask) - 100
         ),
-        Unimplemented => "No gameplay effect yet".into(),
+        TrackKings => "Follow enemy Kings for three minutes. Requires war and combat in the last ten minutes. Can be bought again.".into(),
         MarketCommission => format!(
             "Market commission falls to {}%",
             crate::market_commission_permyriad(3000, mask) / 100

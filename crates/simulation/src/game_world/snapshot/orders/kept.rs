@@ -12,6 +12,7 @@ pub(crate) struct SavedLabour {
     by_hand: Vec<EntityId>,
     /// Scouts their owner took from a Ranger.
     scouts: Vec<EntityId>,
+    patrols: Vec<(EntityId, crate::game_world::economy::ranger::Patrol)>,
     /// A person's gatherers lent to a site, with the job each returns to.
     lent: Vec<(EntityId, aoe_map::ResourceKind, WorkTarget)>,
     /// Villagers a Vassal's works hired.
@@ -21,10 +22,16 @@ pub(crate) struct SavedLabour {
 }
 
 impl SavedLabour {
+    pub(crate) fn retime(&mut self, at: impl Fn(u64) -> u64 + Copy) {
+        for (_, patrol) in &mut self.patrols {
+            patrol.retime(at);
+        }
+    }
     /// Forgets everybody who is not `here`.
     pub(in crate::game_world::snapshot) fn cut(&mut self, here: impl Fn(&EntityId) -> bool) {
         self.by_hand.retain(&here);
         self.scouts.retain(&here);
+        self.patrols.retain(|(id, _)| here(id));
         self.lent.retain(|(id, ..)| here(id));
         self.hired.retain(&here);
         self.loaned.retain(|(id, _)| here(id));
@@ -37,6 +44,14 @@ impl GameWorld {
         SavedLabour {
             by_hand: self.workers_by_hand(),
             scouts: self.economy.rangers.released.iter().copied().collect(),
+            patrols: self
+                .economy
+                .rangers
+                .records
+                .iter()
+                .filter(|(_, r)| r.patrol != Default::default())
+                .map(|(&id, r)| (id, r.patrol))
+                .collect(),
             lent: dispatch
                 .lent
                 .iter()
@@ -52,6 +67,9 @@ impl GameWorld {
         // A scout may be inside a building; a worker there is no longer on any list.
         self.economy.rangers.released.extend(saved.scouts.drain(..));
         saved.cut(|id| self.lookup.contains_key(id));
+        for (ranger, patrol) in saved.patrols {
+            self.restore_patrol(ranger, patrol);
+        }
         self.restore_workers_by_hand(&saved.by_hand);
         let dispatch = &mut self.economy.dispatch;
         for (id, kind, target) in saved.lent {

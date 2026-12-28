@@ -20,6 +20,9 @@ def test_mixed_production_orders_and_entry_id_cancellation(server, secret):
     with aoeworld.connect(server, info.slots[0].token, decision_hz=5) as client:
         world = observe(client, lambda world: world.town_center() is not None)
         center = world.town_center()
+        assert world.economy.spies_gold == 0
+        assert world.economy.spies_targets == []
+        assert world.economy.spies_kings == []
         gold = world.economy.gold
         client.train(center.id, villager)
         client.research(center.id, loom)

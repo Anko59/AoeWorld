@@ -79,6 +79,12 @@ impl GameWorld {
             .map(|player| player.player)
             .collect();
         if !snapshot.diplomacy_history.valid(&players)
+            || !snapshot.intelligence.valid(
+                &players,
+                &snapshot,
+                self.config.width_tiles,
+                self.config.height_tiles,
+            )
             || !snapshot.chat.valid(&players)
             || !snapshot.conquests.valid(&players)
             || !snapshot.peace.valid(&players, snapshot.tick)
@@ -143,7 +149,10 @@ impl GameWorld {
         self.diplomacy
             .offers
             .extend(snapshot.alliance_offers.iter().copied());
-        self.diplomacy.last_hostile_ticks = snapshot.last_hostile_ticks.iter().copied().collect();
+        for &((a, b), tick) in &snapshot.last_hostile_ticks {
+            self.diplomacy.record_hostile_damage(a, b, tick);
+        }
+        self.economy.spies.intel = take(&mut snapshot.intelligence);
         self.tick = aoe_core::Tick(snapshot.tick);
         self.stagger_steward_looks(snapshot.tick);
         self.economy

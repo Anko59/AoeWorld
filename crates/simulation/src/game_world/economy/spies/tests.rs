@@ -196,3 +196,192 @@ fn a_castle_trains_a_spy_for_50_food_and_40_gold() {
     advance(&mut w, 30);
     assert_eq!(w.economy.spies.records.len(), 1);
 }
+
+fn kingdoms() -> (GameWorld, EntityId) {
+    let mut w = world();
+    w.initialize_village(P0, TileCoord::new(18, 22)).unwrap();
+    w.initialize_village(P1, TileCoord::new(100, 92)).unwrap();
+    let castle = w
+        .insert_building(
+            P0,
+            BuildingKind::Castle,
+            TileRect::from_xywh(32, 32, 4, 4),
+            true,
+        )
+        .unwrap();
+    for tech in [
+        crate::Tech::FeudalAge,
+        crate::Tech::CastleAge,
+        crate::Tech::ImperialAge,
+    ] {
+        w.complete_research(P0, tech, &mut Vec::new());
+    }
+    w.economy.players.get_mut(&P0).unwrap().stockpile.gold = 10_000;
+    w.declare_stance(P0, P1, crate::DiplomaticStance::Enemy)
+        .unwrap();
+    (w, castle)
+}
+
+fn fight(w: &mut GameWorld) {
+    let attacker = w.spawn_militia(P1, at(61, 62)).unwrap();
+    let target = w.spawn_militia(P0, at(62, 62)).unwrap();
+    w.resolve_hit(
+        (attacker, P1),
+        target,
+        4,
+        0,
+        crate::DamageKind::Melee,
+        &mut Vec::new(),
+    );
+    w.issue_delete(P1, &[attacker]).unwrap();
+    w.issue_delete(P0, &[target]).unwrap();
+}
+
+fn loaded(w: &GameWorld) -> GameWorld {
+    let snapshot = w.snapshot([0; 32]).unwrap();
+    let mut fresh = GameWorld::new(w.config()).unwrap();
+    fresh
+        .restore_snapshot(&snapshot, [0; 32], &|| false)
+        .unwrap();
+    fresh
+}
+
+#[test]
+fn spies_need_a_war_recent_damage_and_the_gold_for_the_whole_quote() {
+    let (mut w, castle) = kingdoms();
+    let buy = |w: &mut GameWorld| w.issue_research(P0, castle, crate::Tech::Spies);
+    assert_eq!(w.spies_offer(P0), (0, vec![]));
+    assert!(buy(&mut w).is_err());
+    fight(&mut w);
+    assert_eq!(w.spies_offer(P0), (346, vec![P1]));
+    w.spawn_villager(P1, at(95, 94)).unwrap();
+    assert_eq!(w.spies_offer(P0), (400, vec![P1]));
+    w.economy.players.get_mut(&P0).unwrap().stockpile.gold = 399;
+    assert!(buy(&mut w).is_err());
+    assert_eq!(w.player_economy(P0).unwrap().stockpile.gold, 399);
+    w.economy.players.get_mut(&P0).unwrap().stockpile.gold = 400;
+    buy(&mut w).unwrap();
+    assert!(buy(&mut w).is_err());
+    let entry = w.building(castle).unwrap().production_queue[0];
+    assert_eq!(entry.paid.gold, 400);
+    w.issue_cancel_production(P0, castle, entry.id, false)
+        .unwrap();
+    assert_eq!(w.player_economy(P0).unwrap().stockpile.gold, 400);
+    assert!(w.economy.spies.intel.pending.is_empty());
+    let mut w = loaded(&w);
+    assert_eq!(w.spies_offer(P0), (400, vec![P1]));
+    w.tick.0 += 600 * u64::from(w.config.tick_hz);
+    assert!(w.at_war(P0, P1));
+    assert!(buy(&mut w).is_err());
+    fight(&mut w);
+    w.declare_stance(P0, P1, crate::DiplomaticStance::Neutral)
+        .unwrap();
+    assert!(buy(&mut w).is_err());
+}
+
+#[test]
+fn time_in_the_queue_does_not_disqualify_a_paid_king() {
+    let (mut w, castle) = kingdoms();
+    fight(&mut w);
+    w.tick.0 += 599 * u64::from(w.config.tick_hz);
+    w.issue_research(P0, castle, crate::Tech::Spies).unwrap();
+    advance(&mut w, 2);
+    assert_eq!(w.spies_offer(P0), (0, vec![]));
+    assert_eq!(w.spies_marks(P0)[0].0, P1);
+}
+
+#[test]
+fn spies_follow_only_the_paid_king_through_a_save_then_freeze_fade_and_renew() {
+    let (mut w, castle) = kingdoms();
+    fight(&mut w);
+    w.set_fog_disabled(false);
+    w.issue_research(P0, castle, crate::Tech::Spies).unwrap();
+    assert!(w.spies_marks(P0).is_empty());
+    let mut w = loaded(&w);
+    advance(&mut w, 2);
+    assert!(!w.has_researched(P0, crate::Tech::Spies));
+    let seat = w.king(P1).unwrap().1.unwrap();
+    let f = w.building(seat).unwrap().footprint;
+    let capital = TileCoord::new(f.min.x + f.width() / 2, f.min.y + f.height() / 2);
+    assert_eq!(w.spies_marks(P0), vec![(P1, capital, 100)]);
+    assert!(w.spies_marks(P1).is_empty());
+    let (king, town) = w.king(P1).unwrap();
+    w.issue_ungarrison(P1, town.unwrap(), Some(king)).unwrap();
+    w.issue_move(king, at(80, 85)).unwrap();
+    advance(&mut w, 8);
+    let mut w = loaded(&w);
+    advance(&mut w, 5);
+    let here = w.unit(king).unwrap().position.tile_floor();
+    assert_ne!(here, capital);
+    assert_eq!(w.spies_marks(P0), vec![(P1, here, 100)]);
+    assert!(!w.unit_visible_to(P0, king));
+    advance(&mut w, 165);
+    assert_eq!(w.spies_marks(P0)[0].2, 100);
+    advance(&mut w, 2);
+    let frozen = w.spies_marks(P0)[0].1;
+    w.issue_move(king, at(100, 75)).unwrap();
+    advance(&mut w, 14);
+    assert_eq!(w.spies_marks(P0), vec![(P1, frozen, 50)]);
+    assert_ne!(w.unit(king).unwrap().position.tile_floor(), frozen);
+    advance(&mut w, 16);
+    assert!(w.spies_marks(P0).is_empty());
+    w.issue_research(P0, castle, crate::Tech::Spies).unwrap();
+    advance(&mut w, 2);
+    assert_eq!(w.spies_marks(P0)[0].2, 100);
+    assert_eq!(w.economy.spies.intel.kings_found, 2);
+}
+
+#[test]
+fn the_quote_combines_workforces_and_never_adds_unpaid_kings_to_a_running_order() {
+    let (mut w, castle) = kingdoms();
+    let third = PlayerId(2);
+    w.initialize_village(third, TileCoord::new(97, 19)).unwrap();
+    fight(&mut w);
+    w.issue_research(P0, castle, crate::Tech::Spies).unwrap();
+    w.declare_stance(P0, third, crate::DiplomaticStance::Enemy)
+        .unwrap();
+    let a = w.spawn_militia(P0, at(61, 58)).unwrap();
+    let b = w.spawn_militia(third, at(62, 58)).unwrap();
+    w.resolve_hit((a, P0), b, 4, 0, crate::DamageKind::Melee, &mut Vec::new());
+    w.issue_delete(P0, &[a]).unwrap();
+    w.issue_delete(third, &[b]).unwrap();
+    advance(&mut w, 2);
+    assert_eq!(w.spies_offer(P0), (489, vec![P1, third]));
+    assert_eq!(w.spies_marks(P0).len(), 1);
+    assert_eq!(w.spies_marks(P0)[0].0, P1);
+    w.issue_research(P0, castle, crate::Tech::Spies).unwrap();
+    advance(&mut w, 2);
+    assert_eq!(w.spies_marks(P0).len(), 2);
+    w.agree_truce(P0, P1, 200).unwrap();
+    advance(&mut w, 1);
+    let restored = loaded(&w);
+    assert_eq!(restored.spies_offer(P0), (346, vec![third]));
+    assert_eq!(restored.spies_marks(P0).len(), 1);
+    assert_eq!(restored.spies_marks(P0)[0].0, third);
+}
+
+#[test]
+fn destroying_the_researching_castle_drops_the_pending_order_even_through_a_save() {
+    let (mut w, castle) = kingdoms();
+    fight(&mut w);
+    w.issue_research(P0, castle, crate::Tech::Spies).unwrap();
+    w.issue_delete(P0, &[castle]).unwrap();
+    assert_eq!(w.spies_offer(P0), (0, vec![]));
+    assert!(w.economy.spies.intel.pending.is_empty());
+    let mut w = loaded(&w);
+    advance(&mut w, 2);
+    assert!(w.spies_marks(P0).is_empty());
+}
+
+#[test]
+fn spies_prices_remain_payable_at_large_sizes() {
+    for (count, gold) in [
+        (0, 200),
+        (1, 200),
+        (100, 2000),
+        (1_000, 6324),
+        (10_000, 20000),
+    ] {
+        assert_eq!(super::kings::price(count), gold);
+    }
+}

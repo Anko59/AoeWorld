@@ -346,7 +346,7 @@ pub(super) const RULES: [TechRules; 34] = [
         cost(0, 0, 200, 0),
         1,
         TechRequirement::None,
-        TechEffect::Rule(RuleEffect::Unimplemented),
+        TechEffect::Rule(RuleEffect::TrackKings),
     ),
     // DAT tech 48
     generic(

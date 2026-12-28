@@ -153,6 +153,7 @@ fn rich_player(researched: u128) -> aoe_protocol::GameplayPlayerState {
         wood_upkeep_shortage: false,
         field_heroes: Vec::new(),
         research_discounts: Vec::new(),
+        spies: Default::default(),
         market_prices: Default::default(),
     }
 }
