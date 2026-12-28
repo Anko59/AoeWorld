@@ -76,6 +76,10 @@ pub(crate) struct Session {
 }
 
 impl Session {
+    pub(in crate::gameplay) fn met_count(&self) -> usize {
+        self.resident_diplomacy.as_ref().map_or(0, |v| v.met.len())
+    }
+
     /// The client still has an earlier view to take.
     pub(in crate::gameplay) fn behind(&self) -> bool {
         let delivery = self.subscription_delivery.as_ref();

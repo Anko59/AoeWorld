@@ -43,6 +43,19 @@ impl GameWorld {
         a == b || self.fog_disabled() || self.diplomacy.meetings.pairs.contains(&seat_pair(a, b))
     }
 
+    /// Detect new contacts without copying a viewer's list during fan-out.
+    pub fn met_count(&self, viewer: PlayerId) -> usize {
+        if self.fog_disabled() {
+            let players = &self.economy.players;
+            return players.len() - usize::from(players.contains_key(&viewer));
+        }
+        self.diplomacy
+            .meetings
+            .by_player
+            .get(&viewer)
+            .map_or(0, Vec::len)
+    }
+
     /// Oldest first. Fogless games need no quadratic table.
     pub fn met_realms(&self, viewer: PlayerId) -> Vec<PlayerId> {
         if self.fog_disabled() {
