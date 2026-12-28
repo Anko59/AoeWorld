@@ -70,6 +70,7 @@ pub(super) enum Kind {
     Fleet,
     /// Soldiers aboard ships near an enemy's shore that is defended.
     Landing,
+    Expedition,
     /// All realms of a nightly game, each led by its computer player.
     Whole,
     /// The fishing boats of a realm around a Dock, with no enemy ship in sight.
@@ -268,6 +269,14 @@ pub(super) const SCENARIOS: &[Scenario] = &[
         kind: Kind::Landing,
         glances: false,
         figures: LANDING,
+    },
+    Scenario {
+        id: "n4",
+        name: "Two transports assault a defended shore",
+        what: "Add two transports with twelve soldiers each beside a fishing boat. Land on the defended shore and outnumber the defenders within twelve tiles of the target.",
+        kind: Kind::Expedition,
+        glances: false,
+        figures: EXPEDITION,
     },
     Scenario {
         id: "n3",

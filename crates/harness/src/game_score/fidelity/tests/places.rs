@@ -2,6 +2,7 @@
 use super::*;
 
 mod alarm;
+mod expedition;
 mod relief;
 use crate::game_score::fidelity::games;
 use crate::game_score::fidelity::landing::beaches;

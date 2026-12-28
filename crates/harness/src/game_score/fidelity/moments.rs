@@ -43,6 +43,8 @@ pub(super) enum Cast {
     /// The realm whose shore it is, the building the men are sent to, the ships, the men aboard
     /// them, and those who defend the shore.
     Landing(PlayerId, TileCoord, Vec<EntityId>, [Vec<EntityId>; 2]),
+    /// Shore, invader, target, fishing boat marking deep water and defenders.
+    Expedition(PlayerId, PlayerId, TileCoord, EntityId, Vec<EntityId>),
     /// The realm whose boats fish.
     Fishery(PlayerId),
 }
@@ -277,6 +279,7 @@ impl Game {
             Kind::Relief => self.strongholds(),
             Kind::Fleet => self.battles(&self.outdoors(is_warship), FLEET),
             Kind::Landing => self.landings(),
+            Kind::Expedition => self.expeditions(),
             Kind::Fishing => self.fisheries(),
             // Nothing is cut out of it: `whole`.
             Kind::Whole => Vec::new(),
@@ -358,6 +361,11 @@ impl Moment {
             }
             Cast::March(men) => format!("{} men on their way", men.len()),
             Cast::Battle([a, b]) => format!("{} men against {}", a.len(), b.len()),
+            Cast::Expedition(player, _, _, _, defend) => format!(
+                "24 soldiers aboard two added transports against {} defenders of realm {}",
+                defend.len(),
+                player.0
+            ),
             Cast::Landing(player, _, ships, [land, defend]) => {
                 let (land, ships, defend) = (land.len(), ships.len(), defend.len());
                 format!(

@@ -1,6 +1,7 @@
 //! Soldiers aboard ships near an enemy's shore: the search for them, what a player would order, and
 //! what is looked at. A cut keeps no order of a fleet, so both ways of playing get the same ones:
 //! every ship lands its men at the water nearest the goal, and each man attacks from there.
+pub(super) mod expedition;
 use super::moments::{AROUND, Cast, Found, Game, is_soldier};
 use super::scene::{Buildings, CALM_SECONDS, dead, finished, razed, share};
 use super::towns::is_work;
@@ -106,6 +107,7 @@ pub(super) fn beaches(
 }
 
 pub(super) struct Landing {
+    realm: PlayerId,
     goal: TileCoord,
     ships: Vec<EntityId>,
     /// The men aboard at the start, and those who defend the shore.
@@ -130,6 +132,7 @@ impl Landing {
         armies: &[Vec<EntityId>; 2],
     ) -> Self {
         Self {
+            realm,
             goal,
             ships: ships.to_vec(),
             armies: armies.clone(),
@@ -203,8 +206,32 @@ impl Landing {
         land == 0 || second >= LANDING_SECONDS.min(self.stirred + 2 * CALM_SECONDS)
     }
 
-    pub fn figures(&self, world: &GameWorld, mut put: impl FnMut(&str, f64)) {
+    pub fn figures(&self, world: &mut GameWorld, mut put: impl FnMut(&str, f64)) {
         let [party, defend] = &self.armies;
+        let starting_defenders: BTreeSet<_> = defend.iter().copied().collect();
+        let mut landed = 0;
+        let mut held = 0;
+        for unit in world
+            .field_units()
+            .filter(|u| u.hp > 0 && far(self.goal, u.position.tile_floor()) <= 12)
+        {
+            if unit.player == self.realm && starting_defenders.contains(&unit.id) {
+                held += 1;
+            }
+            if unit.player != self.realm && self.ashore.contains_key(&unit.id) {
+                landed += 1;
+            }
+        }
+        put("held", f64::from(u8::from(landed > held)));
+        let goods = world
+            .take_match_statistics()
+            .realms
+            .iter()
+            .filter(|r| r.player == self.realm)
+            .flat_map(|r| r.deliveries)
+            .map(|n| n as f64)
+            .sum();
+        put("goods", goods);
         put("landed", share(self.ashore.len(), party.len()));
         if let (Some(first), Some(last)) = (self.ashore.values().min(), self.ashore.values().max())
         {

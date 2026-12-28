@@ -124,6 +124,25 @@ pub(super) const LANDING: &[Figure] = &[
         "buildings",
     ),
 ];
+pub(super) const EXPEDITION: &[Figure] = &[
+    main("landed", "Men who step ashore", "% of those aboard"),
+    main("ashore", "The last of them is ashore after", "seconds"),
+    main("lost_party", "Lost by the landing", "% of its men"),
+    main("lost_defenders", "Lost by the defenders", "% of their men"),
+    also("first", "The first man is ashore after", "seconds"),
+    also("ships", "Transport ships sunk", "% of them"),
+    also(
+        "razed",
+        "Buildings of the defenders lost, Farms aside",
+        "buildings",
+    ),
+    main(
+        "held",
+        "More landing troops than defenders near the target",
+        "won",
+    ),
+    also("goods", "Goods delivered by the defending realm", "goods"),
+];
 
 pub(super) const SIEGE: &[Figure] = &[
     main(
