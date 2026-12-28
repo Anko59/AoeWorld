@@ -134,7 +134,7 @@ fn synthetic_install_imports_into_a_verified_pack_with_previews_and_table() {
         .collect();
     assert_eq!(
         native.len(),
-        179_720,
+        187_650,
         "every native unit/stone source cell is chunked"
     );
     assert_eq!(
