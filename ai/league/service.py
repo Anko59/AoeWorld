@@ -163,8 +163,6 @@ class Service:
         self.games, self.builds = kept, []
         for game in [game for game, _ in kept if not game.frozen]:
             game.freeze()
-        for mutator in self.mutators:
-            mutator.waited += getattr(mutator, "waiting_since", None) is None
 
     def close(self):
         self.halt()
@@ -202,8 +200,9 @@ class Service:
             self.looks = tuple(e for e in self.looks if e is not entry)
             entry[1](entry[0].result())
         for mutator in [a for a in self.mutators if a.done()]:
-            self.mutators.remove(mutator)
-            self.hand_in(mutator)
+            if not sittings.offer(self.league, mutator, self.note):
+                self.mutators.remove(mutator)
+                self.hand_in(mutator)
 
     def look(self, card, then):
         """Has the program answer the recorded games."""
@@ -219,10 +218,10 @@ class Service:
         with open(store.ROOT / "log.txt", "a") as out:
             out.write(f"{store.now()} {text}\n")
 
-    # ----- mutators -------------------------------------------------------------------------
-
     def enter(self, mutator):
         card = sittings.submit(self.league, mutator)
+        if card.get("kind") == "open" and card["id"] != mutator.job.get("previous"):
+            sittings.report(self.league.cards, card, self.note)
         lineage.resolve(self.league.practice, {card["id"]: card})
         return card
 
@@ -240,7 +239,7 @@ class Service:
             return
         if mutator.refused():
             self.closed[login(mutator.job["model"])] = time.time() + 1200
-            if info.get("played"):  # it ran out on the way: what it has is an AI already
+            if info.get("played") or getattr(mutator, "continued", False):
                 info["ended"] = "the subscription ran out, handed in as it was"
                 self.enter(mutator)
             else:
@@ -251,8 +250,7 @@ class Service:
             return
         info["ended"] = "handed in"
         store.write(store.checkpoint(mutator.job["id"]), info)
-        card = self.enter(mutator)
-        self.note(f"{card['id']}: handed in after {card['author']['seconds'] // 60} minutes, {card['author']['plays']} games")
+        self.enter(mutator)
 
     def serve(self):
         """The requests of the mutators' `tool`."""
@@ -260,12 +258,13 @@ class Service:
             words = mutator.request()
             if not words or getattr(mutator, "serving", None) in ("building", "playing", "asking"):
                 continue
-            mutator.waiting()
             self.answer(mutator, words)
 
     def answer(self, mutator, words):
         source, me = mutator.dir / "src", mutator.job["id"]
         said = str(words[1]) if len(words) > 1 else ""
+        if words[0] == "take":
+            return mutator.answer(sittings.take_source(mutator, words[1:]))
         if desk.read(self.league, mutator, words[0], said, me):
             return
         if words[0] in ("query", "state"):
@@ -374,8 +373,6 @@ class Service:
         if kind == "build" and self.builds:  # one compile at a time: each takes up to 3 GB
             return False
         used = len(self.games) + 2 * len(self.builds)
-        if practice and sum(g.spec["purpose"] == "practice" and not g.spec["id"].endswith("-check") for g, _ in self.games) >= max(1, store.control()["kept"]):
-            return False
         if practice and self.workers > 1 and not any(game.spec["purpose"] == "league" for game, _ in self.games):
             used += 1
         need = max(MIN_FREE_MB[kind], MIN_FREE_MB["extra"] if used >= SURE_PLACES else 0)

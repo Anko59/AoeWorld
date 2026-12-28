@@ -219,3 +219,152 @@ def test_no_game_of_fifty_starts_while_it_would_not_reach_its_end(monkeypatch):
         room.launch({"mutators": 0, "plays": 0, "kept": 2, "large": large})
         assert bool(room.big) == bool(asked[-1]), "the page says when they are off, or nobody would see it"
     assert [bool(big) for big in asked] == [True, False, False]
+
+
+@pytest.mark.parametrize("cli", ["claude", "codex", "pi"])
+def test_one_turn_back_preserves_the_session_and_allowances(root, monkeypatch, cli):  # noqa: F811
+    from league.authors import sittings
+
+    judge = league.League()
+    model = entry("Writer", cli, provider="openrouter")
+    calls = []
+    thread = "4014d14e-1447-4675-81e9-e26004a50f29"
+
+    def start(args, **kw):
+        calls.append(args)
+        assert kw["env"]["TMPPREFIX"] == str(kw["cwd"] / "tmp/zsh")
+        if cli == "claude":
+            assert kw["env"]["CLAUDE_CODE_SHELL_PREFIX"] == str(mutators.box.PREFIX)
+            assert kw["env"]["CLAUDE_CODE_TMPDIR"] == str(kw["cwd"] / "tmp")
+        row = {"type": "thread.started", "thread_id": thread} if cli == "codex" else {"usage": {"output_tokens": 2}}
+        kw["stdout"].write(json.dumps(row).encode())
+        kw["stdout"].flush()
+        return SimpleNamespace(returncode=0, stdin=io.BytesIO(), poll=lambda: 0)
+
+    monkeypatch.setattr(mutators.box, "available", lambda: True)
+    monkeypatch.setattr(mutators, "clean_environment", lambda model: {})
+    monkeypatch.setattr(mutators, "price", lambda model: [0, 0, 0])
+    monkeypatch.setattr(mutators.subprocess, "Popen", start)
+    worker = mutators.Mutator(job("r3_123_open", model, kind="open", minutes=60, plays=12), "", "")
+    worker.plays, worker.large = 3, 1
+    worker.practice = [{"id": "test", "seats": ["reference", worker.job["id"]], "fitness": [0.4, 0.8], "places": [1, 2], "ended": "time_limit"}]
+    (worker.dir / "agent.out").write_text('{"type":"thread.started","thread_id":"untrusted"}')
+    notes = []
+    assert sittings.offer(judge, worker, notes.append)
+    assert len(calls) == 2 and "9 games left" in notes[0] and "place 2 of 2" in notes[0]
+    assert not sittings.offer(judge, worker, notes.append)
+    assert worker.plays == 3 and worker.large == 1 and worker.job["id"] == "r3_123_open"
+    assert store.read(store.checkpoint(worker.job["id"]))["played"] == 3
+    if cli == "claude":
+        assert calls[0][calls[0].index("--session-id") + 1] == calls[1][calls[1].index("--resume") + 1]
+        assert worker.tokens()["output"] == 4
+    elif cli == "codex":
+        assert calls[1][-3:] == ["resume", thread, "-"] and "--ephemeral" not in calls[0]
+    else:
+        assert calls[0] == calls[1] and "--session" in calls[0]
+
+
+def test_half_time_and_the_short_return(root):  # noqa: F811
+    from league.authors import sittings
+
+    judge = league.League()
+    worker = at_work(job("m", entry("Writer"), minutes=3, plays=1))
+    worker.practice = []
+    worker.elapsed = lambda: 90
+    assert sittings.facts(judge, worker) is None
+    worker.elapsed = lambda: 89
+    assert "FINISHED" in sittings.facts(judge, worker)
+    worker.plays = 1
+    assert sittings.facts(judge, worker) is None
+    worker.job.update(previous="reference", sitting=4)
+    worker.elapsed = lambda: 119
+    judge.cards["reference"] = dict(id="reference", state="active")
+    judge.ratings["reference"] = (1500, 50)
+    assert "ranked 1 of 1" in sittings.facts(judge, worker)
+    worker.elapsed = lambda: 120
+    assert sittings.facts(judge, worker) is None
+
+
+def test_private_medians_keep_efforts_separate_and_warn_on_ten(root):  # noqa: F811
+    from league.authors import sittings
+
+    rows, notes = {}, []
+    for i in range(10):
+        author = dict(model="m", effort="high" if i % 2 else "medium", seconds=60 * i, plays=i)
+        row = dict(id=str(i), created=f"2026-12-28T00:00:0{i}Z", kind="open", author=author)
+        rows[str(i)] = row
+        sittings.report(rows, row, notes.append)
+    assert sum("Last ten" in line for line in notes) == 1 and "4.50 minutes" in notes[-1]
+    stats = store.read(root / "author-time.json")
+    assert [(r["effort"], r["median_minutes"], r["median_games"]) for r in stats] == [("high", 5, 5), ("medium", 4, 4)]
+
+
+def test_take_copies_modules_and_requires_consent_to_replace_edits(root):  # noqa: F811
+    from pathlib import Path
+    from league.authors import sittings
+
+    worker = at_work(job("new", entry("Writer")))
+    source = store.CANDIDATES / "other" / "src"
+    (source / "ai").mkdir(parents=True)
+    (source / "ai" / "extra.rs").write_text("extra")
+    (source / "ai.rs").write_text("other")
+    store.save(card("other"))
+    main = worker.dir / "src/ai.rs"
+    main.write_bytes(Path(mutators.__file__).with_name("minimal.rs").read_bytes())
+    assert "Unknown" in sittings.take_source(worker, ["../other"])
+    assert "Copied" in sittings.take_source(worker, ["other"])
+    assert (main.parent / "ai/extra.rs").read_text() == "extra"
+    main.write_text("changed")
+    assert "--force" in sittings.take_source(worker, ["other"])
+    assert main.read_text() == "changed"
+    assert "Copied" in sittings.take_source(worker, ["other", "--force"])
+    assert main.read_text() == "other"
+
+
+def test_pending_work_and_blocked_wait_have_different_clocks(root, monkeypatch):  # noqa: F811
+    import fcntl
+    from league.authors import sittings
+
+    worker = at_work(job("new", entry("Writer"), kind="open", minutes=10, plays=1))
+    worker.process = SimpleNamespace(poll=lambda: None, returncode=None)
+    worker.practice, worker.plays = [], 1
+    clock = [worker.started + 330]
+    monkeypatch.setattr(time, "time", lambda: clock[0])
+    request = worker.dir / "request.json"
+    store.write(request, ["play"])
+    store.write(worker.dir / "requested.json", {"src/ai.rs": "original"})
+    assert not worker.done()
+    clock[0] += 10
+    assert worker.elapsed() == 340
+    with request.open() as waiting:
+        fcntl.flock(waiting, fcntl.LOCK_SH)
+        assert not worker.done()
+        clock[0] += 300
+        assert not worker.done() and worker.elapsed() == 340
+    assert not worker.done()
+    clock[0] += 20
+    (worker.dir / "src/ai.rs").write_text("edited")
+    worker.process = SimpleNamespace(poll=lambda: 0, returncode=0)
+    assert not worker.done()
+    clock[0] += 40
+    worker.answer("duel won")
+    assert worker.done() and worker.elapsed() == 360
+    assert "Changed since request: src/ai.rs" in worker.last_answer
+    assert "duel won" in sittings.facts(league.League(), worker)
+    assert worker.card()["author"]["wall_seconds"] == 700
+
+
+def test_grading_gives_the_first_games_to_the_roster_and_tested_entries():
+    from league.authors import sittings
+
+    model = entry("Writer")
+    cards = {k: card(k, kind="open", state="active", author=a) for k, a in (
+        ("a", {}), ("b", {"plays": 1}), ("c", model), ("d", dict(model, plays=1)), ("e", model))}
+    assert sittings.grading(cards, {"e": {"games": 8}}, {"Writer": model}) == ["d", "b", "c"]
+
+
+def test_claude_is_never_launched_without_a_working_box(root, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(mutators.box, "available", lambda: False)
+    monkeypatch.setattr(mutators.subprocess, "Popen", lambda *a, **k: pytest.fail("unboxed author"))
+    with pytest.raises(RuntimeError, match="isolation failed"):
+        mutators.Mutator(job("blocked", entry("Writer")), "", "")

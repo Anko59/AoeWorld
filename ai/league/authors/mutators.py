@@ -3,6 +3,8 @@
 Claude and Codex run on the owner's subscriptions. pi runs any other model, and that costs money: such a
 mutator needs a spending cap in the roster, which ends it before it is passed."""
 
+import fcntl
+import hashlib
 import json
 import os
 import re
@@ -11,10 +13,11 @@ import signal
 import subprocess
 import time
 import urllib.request
+import uuid
 from pathlib import Path
 
 from .. import build, store
-from . import briefs, lineage, sittings
+from . import box, briefs, lineage, sittings
 
 SILENT_SECONDS = 170  # without a first answer
 LIMIT_WORDS = re.compile(r"usage limit|rate.?limit|quota|limit reached|out of (extra )?usage|overloaded|log ?in", re.I)
@@ -65,23 +68,26 @@ def price(model):
     return found
 
 
-def command(model, directory):
+def command(model, directory, session=None, resume=False):
     if model["cli"] == "claude":
         # The whole path: "./" would mean another place once it has changed directory.
-        allowed = f"Read,Glob,Grep,Edit(/{directory}/**),Write(/{directory}/**),Bash({TOOL}:*)"
+        roots = (directory, store.ENGINE / "src", store.CANDIDATES, Path(__file__).parents[1])
+        reads = ",".join(f"{tool}(/{root}/**)" for root in roots for tool in ("Read", "Glob", "Grep"))
+        allowed = f"{reads},Edit(/{directory}/**),Write(/{directory}/**),Bash"
         return [
             "claude", "-p", "--model", model["model"], "--effort", model["effort"],
-            "--setting-sources", "", "--strict-mcp-config", "--no-session-persistence",
+            "--setting-sources", "", "--strict-mcp-config",
+            "--resume" if resume else "--session-id", str(session or uuid.uuid4()),
             "--tools", "Read,Glob,Grep,Edit,Write,Bash", "--allowedTools", allowed,
             "--permission-mode", "dontAsk", "--add-dir", str(store.ENGINE / "src"), str(store.CANDIDATES),
             "--output-format", "json",
         ]
     if model["cli"] == "codex":
         return [
-            "codex", "exec", "--ignore-user-config", "--ephemeral", "--skip-git-repo-check", "--json",
+            "codex", "exec", "--ignore-user-config", "--skip-git-repo-check", "--json",
             "-m", model["model"], "-c", f"model_reasoning_effort={model['effort']}",
             "-c", "sandbox_workspace_write.exclude_slash_tmp=true",
-            "-s", "workspace-write", "-C", str(directory), "-",
+            "-s", "workspace-write", "-C", str(directory), *(["resume", session] if resume else []), "-",
         ]
     # pi asks nobody before it writes or runs something: no shell, and a sandbox where only its own directory
     # is writable and of the home directory nothing but pi itself is there. No /proc: it would show pi its key.
@@ -99,7 +105,7 @@ def command(model, directory):
     box += ["--bind", str(directory), str(directory), "--chdir", str(directory)]
     box += ["--setenv", "HOME", "/tmp", "--setenv", "LEAGUE_TOOL", str(TOOL)]
     return box + [
-        str(node), str(pi), "--mode", "json", "--print", "--no-session", "--no-extensions", "--no-skills",
+        str(node), str(pi), "--mode", "json", "--print", "--session", str(Path(directory) / "tmp/session.jsonl"), "--no-extensions", "--no-skills",
         "--no-context-files", "--provider", model["provider"], "--model", model["model"], "--thinking", model["effort"],
         "--extension", str(build.TEMPLATE / "league.ts"), "--tools", "read,grep,find,ls,edit,write,league",
     ]
@@ -132,10 +138,15 @@ class Mutator:
         self.job, self.dir, self.budget = job, store.workspace(job["id"]), budget
         environment = {**clean_environment(job["model"]), "LEAGUE_JOB": str(self.dir)}
         # What it builds or lays aside goes to the disk: /tmp may be memory.
+        environment["TMPPREFIX"] = str(self.dir / "tmp" / "zsh")
         environment |= {"TMPDIR": str(self.dir / "tmp"), "CARGO_TARGET_DIR": str(self.dir / "tmp" / "target")}
         shutil.rmtree(self.dir, ignore_errors=True)
         (self.dir / "src").mkdir(parents=True)
         (self.dir / "tmp").mkdir()
+        if job["model"]["cli"] == "claude":
+            if not box.available():
+                raise RuntimeError("Claude command isolation failed, no Claude authors this run")
+            environment.update(CLAUDE_CODE_SHELL_PREFIX=str(box.PREFIX), CLAUDE_CODE_TMPDIR=str(self.dir / "tmp"))
         shutil.copy(Path(__file__).with_name("minimal.rs"), self.dir / "src" / "ai.rs")
         if job.get("previous"):
             sittings.restore(self, job["previous"])
@@ -156,31 +167,82 @@ class Mutator:
         self.large, self.named, self.practice = job.get("large", 0), 0, []  # games of 20 realms, against rivals it named; what its games gave
         self.ran = {}  # the programs that went through a whole game, with that game
         store.write(store.checkpoint(self.job["id"]), {**job, "started_at": store.now()})
-        self.out = open(self.dir / "agent.out", "wb")
+        self.session = str(uuid.uuid4())
+        # A thread ID is authority to resume a conversation. Only the scheduler
+        # and CLI may write this log, even if an author replaces its workspace.
+        self.output = store.checkpoint(job["id"]).with_suffix(".out")
+        self.out = open(self.output, "wb")
         self.err = open(self.dir / "agent.err", "wb")
+        self.environment = environment
+        self.launch(self.prompt, False)
+
+    def launch(self, prompt, resume):
         self.process = subprocess.Popen(
-            command(job["model"], self.dir), cwd=self.dir, env=environment,
+            command(self.job["model"], self.dir, self.session, resume), cwd=self.dir, env=self.environment,
             stdin=subprocess.PIPE, stdout=self.out, stderr=self.err, start_new_session=True,
         )
-        self.process.stdin.write(self.prompt.encode())
+        self.process.stdin.write(prompt.encode())
         self.process.stdin.close()
+
+    def log(self):
+        return getattr(self, "output", self.dir / "agent.out")
+
+    def continue_once(self, facts):
+        if self.job["model"]["cli"] == "codex":
+            with self.output.open() as stream:
+                start = json.loads(stream.readline())
+            if start.get("type") != "thread.started":
+                raise ValueError("no author thread")
+            self.session = str(uuid.UUID(start["thread_id"]))
+        self.continued = True
+        self.out.write(b"\n")
+        self.out.flush()
+        self.remember()
+        self.launch(facts, True)
 
     @classmethod
     def cut_off(cls, info):
         """A mutator that a crash or a shutdown ended: what it wrote is still in its directory."""
         self = cls.__new__(cls)
         self.job, self.dir, self.budget = info, store.workspace(info["id"]), None
+        if (output := store.checkpoint(info["id"]).with_suffix(".out")).exists():
+            self.output = output
         self.large, self.named, self.practice, self.ran = info.get("large", 0), 0, [], {}
-        self.waited, self.plays, self.checks, self.early = 0.0, info.get("played", 0), info.get("checked", 0), True
-        self.started = time.time() - info.get("seconds", 0)
+        self.waited, self.plays, self.checks, self.early = info.get("waited", 0), info.get("played", 0), info.get("checked", 0), True
+        self.started = time.time() - info.get("seconds", 0) - self.waited
         return self
 
     def remember(self):
         """What `cut_off` needs, written after every answer."""
         info = store.read(store.checkpoint(self.job["id"]))
         seconds = round(self.elapsed())
-        store.write(store.checkpoint(self.job["id"]), {**info, "played": self.plays, "checked": self.checks, "seconds": seconds,
+        store.write(store.checkpoint(self.job["id"]), {**info, "waited": self.waited, "played": self.plays, "checked": self.checks, "seconds": seconds,
                                                "usd": self.usd(), "large": getattr(self, "large", 0)})
+
+    def watching(self):
+        """Pause only during a live blocking tool call. Edits during it count as work."""
+        try:
+            with (self.dir / "request.json").open() as request:
+                fcntl.flock(request, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            files = [self.dir / "src", *build.sources(self.dir / "src"), self.dir / "card.json", self.dir / "NOTES.md"]
+            try:
+                stamp = max((p.stat().st_mtime_ns for p in files if p.exists()), default=0)
+            except FileNotFoundError:  # an editor just replaced it
+                stamp = time.time_ns()
+            if stamp != getattr(self, "stamp", stamp):
+                self.waiting_since = None
+            self.stamp = stamp
+            self.waiting()
+            return
+        except FileNotFoundError:
+            pass
+        self.unblock()
+
+    def unblock(self):
+        if self.waiting_since is not None:
+            self.waited += time.time() - self.waiting_since
+            self.waiting_since = None
 
     def waiting(self):
         if self.waiting_since is None:
@@ -199,9 +261,17 @@ class Mutator:
         if self.budget is not None:
             used = self.usd()
             text += f"\n\nMoney: ${used:.2f} of ${self.budget:.2f} used."
-        if self.waiting_since is not None:
-            self.waited += time.time() - self.waiting_since
-            self.waiting_since = None
+        self.unblock()
+        if isinstance(before := store.read(self.dir / "requested.json"), dict):
+            files = [self.dir / "card.json", *(self.dir / "src").rglob("*.rs")]
+            now = {str(f.relative_to(self.dir)): hashlib.sha256(f.read_bytes()).hexdigest()
+                   for f in files if f.is_file() and not f.is_symlink()}
+            changed = sorted(k for k in before.keys() | now.keys() if before.get(k) != now.get(k))
+            text += "\nChanged since request: " + (", ".join(changed) or "none")
+            (self.dir / "requested.json").unlink(missing_ok=True)
+        if hasattr(self, "process") and self.process.poll() is not None:
+            self.pending_return = True
+        self.last_answer = text
         fresh = self.dir / "answer.new"
         fresh.write_text(text)
         fresh.replace(self.dir / "answer.txt")
@@ -211,7 +281,13 @@ class Mutator:
 
     def done(self):
         if self.process.poll() is not None:
+            if self.request() or getattr(self, "serving", None) in ("building", "playing", "asking"):
+                self.pending_return = True
+                self.waiting()
+                return False
             return True
+        if (self.dir / "request.json").exists() or hasattr(self, "stamp"):
+            self.watching()
         if self.budget is not None and (self.near_cap() or self.switched_off()):
             self.capped = self.early = True
             self.kill()
@@ -237,14 +313,14 @@ class Mutator:
 
     def last_words(self):
         """What a model that failed said last, its own error first: for the log only."""
-        read = lambda name: (self.dir / name).read_text(errors="replace") if (self.dir / name).exists() else ""
-        errors = re.findall(r'"(?:errorMessage|error)":\s*("(?:[^"\\]|\\.)*")', read("agent.out"))
-        said = (errors[-1] if errors else read("agent.err")[-600:] or read("agent.out")[-600:] or "nothing")
+        read = lambda name: name.read_text(errors="replace") if name.exists() else ""
+        errors = re.findall(r'"(?:errorMessage|error)":\s*("(?:[^"\\]|\\.)*")', read(self.log()))
+        said = (errors[-1] if errors else read(self.dir / "agent.err")[-600:] or read(self.log())[-600:] or "nothing")
         return " ".join(re.sub(r"\bsk-\S+", "(a key)", said).split())[:600]
 
     def used_up(self):
         """Whether its last words speak of a used-up subscription."""
-        said = [self.dir / "agent.err", self.dir / "agent.out"]
+        said = [self.dir / "agent.err", self.log()]
         return bool(LIMIT_WORDS.search("".join(p.read_text(errors="replace")[-4000:] for p in said if p.exists())))
 
     def refused(self):
@@ -259,13 +335,13 @@ class Mutator:
 
     def unanswered(self):
         """Whether the provider failed the last call of pi, which ends without an error of its own then."""
-        said = self.dir / "agent.out"
+        said = self.log()
         ends = [line for line in said.read_text(errors="replace").splitlines() if '"message_end"' in line] if said.exists() else []
         return self.job["model"]["cli"] == "pi" and bool(ends) and bool(re.search(r'"stopReason":\s*"error"', ends[-1]))
 
     def messages(self):
         """The finished answers of a pi mutator, with what each used and cost."""
-        said = self.dir / "agent.out"
+        said = self.log()
         for line in said.read_text(errors="replace").splitlines() if said.exists() else ():
             if '"message_end"' in line:
                 try:
@@ -297,13 +373,17 @@ class Mutator:
 
     def tokens(self):
         """Input (cached included) and output tokens, as the command line tool reports them."""
-        text = (self.dir / "agent.out").read_text(errors="replace")
+        text = self.log().read_text(errors="replace") if self.log().exists() else ""
         spent = {"input": 0, "cached": 0, "output": 0}
         if self.job["model"]["cli"] == "claude":
-            usage = (json.loads(text) if text.startswith("{") else {}).get("usage", {})
-            spent["cached"] = usage.get("cache_read_input_tokens", 0)
-            spent["input"] = usage.get("input_tokens", 0) + usage.get("cache_creation_input_tokens", 0)
-            spent["output"] = usage.get("output_tokens", 0)
+            for line in text.splitlines():
+                try:
+                    usage = json.loads(line).get("usage", {})
+                except json.JSONDecodeError:
+                    continue
+                spent["cached"] += usage.get("cache_read_input_tokens", 0)
+                spent["input"] += usage.get("input_tokens", 0) + usage.get("cache_creation_input_tokens", 0)
+                spent["output"] += usage.get("output_tokens", 0)
             return spent
         if self.job["model"]["cli"] == "pi":
             for usage in self.messages():
@@ -339,7 +419,8 @@ class Mutator:
             "parents": lineage.declared(said.get("from", [])),
             "author": {
                 **job["model"], "tokens": self.tokens(), "usd": round(self.usd(), 4),
-                "seconds": round(self.elapsed()),
+                "wall_seconds": round(time.time() - self.started),
+                "seconds": round(self.elapsed()), "minutes": round(self.elapsed() / 60, 2),
                 "waited": round(self.waited), "plays": self.plays, "checks": self.checks, "large": getattr(self, "large", 0),
             },
             "round": job["round"],

@@ -118,7 +118,7 @@ def test_a_practice_game_that_just_ended_spares_the_trial(judge):
     assert judge.next_trial([]) is None and judge.cards["new"]["state"] == "active"
 
 
-def test_only_large_games_have_a_separate_limit(judge):
+def test_large_and_named_games_share_the_game_allowance(judge):
     assert "unavailable" in practice.refused(judge, author(), "ffa8", ["a"])
     (store.CANDIDATES / "a").mkdir(parents=True, exist_ok=True)
     (store.CANDIDATES / "a" / "bot").touch()
@@ -126,7 +126,7 @@ def test_only_large_games_have_a_separate_limit(judge):
     assert "named" not in str(practice.refused(judge, author(named=3), "ffa8", []))
     assert practice.refused(judge, author(named=11), "ffa8", ["a"]) is None
     assert "No such opponent" in practice.refused(judge, author(), "ffa8", ["nobody"])
-    assert "large games" in practice.refused(judge, author(large=3), "ffa20", [])
+    assert practice.refused(judge, author(large=3), "ffa20", []) is None
 
 
 def test_a_game_that_was_stopped_has_cost_its_author_nothing(judge):
