@@ -213,7 +213,7 @@ fn maps(places: &Places) -> String {
         })
         .collect();
     format!(
-        r#"<h3>Where the men stand at the end</h3><div class="maps">{}{}</div><p class="key">{key}<span>one run each way; a larger mark is more men</span></p>"#,
+        r#"<h3>Where the men stand at the end</h3><div class="maps">{}{}</div><p class="note">Each square marks where units stood at the end of one game. Bigger squares mean more units.</p><p class="key">Sides {key}</p>"#,
         map("Watched", places, &places.watched, &names, most),
         map("Unseen", places, &places.unwatched, &names, most)
     )

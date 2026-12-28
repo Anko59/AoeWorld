@@ -39,6 +39,14 @@ fn the_template_gives_its_why_and_what_and_none_of_the_evidence() {
 }
 
 #[test]
+fn the_change_leads_and_its_reason_opens_on_demand() {
+    let html = super::entry(&row("Walls", &template(), &[]), &BTreeSet::new());
+    let (main, more) = html.split_once("<details><summary>Why</summary>").unwrap();
+    assert!(main.contains("A wall lays") && !main.contains("Walls should fit"));
+    assert!(more.contains("Walls should fit"));
+}
+
+#[test]
 fn older_descriptions_show_the_part_they_have_and_no_empty_heading() {
     let none = BTreeSet::new();
     let only_what = row(

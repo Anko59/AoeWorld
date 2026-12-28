@@ -4,6 +4,7 @@ mod game;
 pub(crate) mod layout;
 mod nights;
 mod ops;
+mod snapshot;
 mod today;
 
 use super::{
@@ -58,14 +59,10 @@ pub(crate) fn render(site: &Site) -> Vec<(String, String)> {
     pages.push(page("cost.html", "Cost by part of the tick", &|sheet| {
         ops::cost(site, sheet)
     }));
-    pages.push(page(
-        "browser.html",
-        "Browser: what is downloaded and drawn",
-        &|sheet| ops::browser(site, sheet),
-    ));
-    pages.push(page("ci.html", "CI health on dev", &|sheet| {
-        ops::ci(site, sheet)
+    pages.push(page("browser.html", "Browser", &|sheet| {
+        ops::browser(site, sheet)
     }));
+    pages.push(page("ci.html", "CI health", &|sheet| ops::ci(site, sheet)));
     pages.push(page("delivery.html", "Delivery", &|sheet| {
         delivery::delivery(site, sheet)
     }));
