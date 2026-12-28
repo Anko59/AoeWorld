@@ -1,0 +1,24 @@
+use super::*;
+use wasm_bindgen_test::wasm_bindgen_test;
+
+#[wasm_bindgen_test]
+fn distance_precedes_unit_carcass_tree_priority_at_double_density() {
+    let mut search = Search {
+        point: ScreenPoint { x: 0.0, y: 0.0 },
+        scale: [2.0; 2],
+        best: None,
+    };
+    let tree = Target::Tree(7);
+    let animal = Target::Animal(EntityId(8));
+    let unit = Target::Unit(EntityId(9), false);
+    search.offer(tree, |p| p.x == 6.0 && p.y == 1.0);
+    assert_eq!(search.best, None);
+    for target in [tree, animal, unit] {
+        search.offer(target, |p| p.x == 6.0);
+        assert_eq!(search.best, Some((9.0, target)));
+    }
+    search.offer(animal, |p| p.y == -6.0);
+    assert_eq!(search.best, Some((9.0, unit)));
+    search.offer(tree, |p| p.y == -4.0);
+    assert_eq!(search.best, Some((4.0, tree)));
+}

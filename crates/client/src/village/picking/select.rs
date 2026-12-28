@@ -1,4 +1,4 @@
-use super::{Client, actor, building_target, owner, resource_target};
+use super::{Client, actor, building_target, owner, resource};
 use aoe_core::{EntityId, ScreenPoint};
 
 pub(super) fn click(client: &mut Client, point: ScreenPoint, unit: Option<EntityId>, add: bool) {
@@ -29,7 +29,7 @@ pub(super) fn click(client: &mut Client, point: ScreenPoint, unit: Option<Entity
         }
         return;
     }
-    if let Some((_, id, _)) = resource_target(client, point) {
+    if let Some((id, _)) = resource(client, point) {
         client.selected.resource(id);
     } else if let Some((_, id)) = building_target(client, point) {
         if add
