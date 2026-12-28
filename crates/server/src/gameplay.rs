@@ -1,3 +1,4 @@
+pub(crate) mod council;
 use aoe_core::{EntityId, PlayerId, Seed, TileRect, WorldConfig, WorldPosition};
 use aoe_protocol::{
     GameplayServerMessage, MAX_ACK_HISTORY, MAX_PENDING_COMMANDS_GLOBAL,
@@ -77,6 +78,7 @@ pub struct GameplayService {
     pub(super) paused: Arc<std::sync::atomic::AtomicBool>,
     /// What the last tick spent where; read by `run_ticks`.
     probe: Arc<crate::gameplay_match::TickProbe>,
+    council: Arc<council::Council>,
     recording: Arc<std::sync::Mutex<Option<crate::replay::Recorder>>>,
     /// Records the whole game, or plays a recorded one.
     pub(crate) tape: Arc<crate::replay::playback::Tape>,
@@ -87,11 +89,9 @@ pub struct GameplayService {
     /// Rust AI seats played inside the server (`AOE_AI_RUNTIME=rust`).
     pub(super) ai_seats: Arc<crate::gameplay_match::AiSeats>,
 }
-
 #[path = "gameplay/commands/pending_action.rs"]
 mod pending_action;
 use pending_action::PendingAction;
-
 impl GameplayService {
     pub fn new(seed: Seed) -> Self {
         let (world, primary_unit_id) = GameWorld::default_with_village(seed);

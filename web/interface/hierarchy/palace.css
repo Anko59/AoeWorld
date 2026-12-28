@@ -22,3 +22,15 @@ html[data-theme-art=original] #palace-screen { background:none; }
 /* The themed frame leaves no padding under the last row: without its own, the button is cut. */
 #palace-screen .palace-close { display:flex; justify-content:center; margin-top:6px; padding-bottom:6px; }
 @media (max-width:760px) { #palace-screen .palace-seats { grid-template-columns:minmax(0, 1fr); } }
+#palace-screen .audience { padding:8px; margin-bottom:8px; border-block:1px solid var(--rule-faint); }
+.audience-send { display:flex; gap:8px; }
+.audience-send input { flex:1; min-width:0; }
+.audience-ledger { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; margin-top:10px; }
+.audience-ledger > div { max-height:26vh; overflow:auto; overflow-wrap:anywhere; }
+.audience-ledger :is(p,h4) { margin:5px 0; }
+.audience-ledger :is(small,label) { display:block; margin-top:4px; }
+.audience-ledger input { vertical-align:middle; width:35%; }
+.audience-ledger [data-status=refused] { color:var(--urgent); }
+.audience-ledger [data-status=accepted] { color:#315d28; }
+.audience-ledger [data-status=asks] { color:#794408; font-weight:bold; }
+@media (max-width:640px) { .audience-ledger { grid-template-columns:1fr; } .audience-send { flex-wrap:wrap; } }

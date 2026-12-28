@@ -1,0 +1,187 @@
+use super::*;
+use aoe_core::Seed;
+
+struct Script(Mutex<VecDeque<Value>>);
+impl provider::Model for Script {
+    fn complete(&self, messages: &[Value]) -> Option<String> {
+        assert_eq!(messages[0]["role"], "system");
+        self.0
+            .lock()
+            .unwrap()
+            .pop_front()
+            .map(|reply| reply.to_string())
+    }
+}
+fn script(replies: Vec<Value>) -> Script {
+    Script(Mutex::new(replies.into()))
+}
+
+#[test]
+fn eight_calls_across_read_rounds_and_a_failed_provider() {
+    let model = script(vec![
+        json!({"calls":[{"tool":"reports","since":12}]}),
+        json!({"calls":vec![json!({"tool":"notes","text":"winter"});10]}),
+    ]);
+    let calls = provider::wake(&model, "Marshal", json!({"reports":[{"tick":14}]})).unwrap();
+    assert_eq!(calls.len(), 8);
+    assert_eq!(calls[0].since, 12);
+    assert!(provider::wake(&model, "Chancellor", json!({})).is_none());
+}
+
+#[test]
+fn private_notes_and_messages_are_separate_from_the_shared_board() {
+    let mut realm = Realm::default();
+    realm.seats.insert("Chancellor".into(), Seat::default());
+    let mut seat = Seat::default();
+    let mut next = 0;
+    let model = script(vec![json!({"calls":[
+        {"tool":"notes","text":"inspect army"},
+        {"tool":"message_seat","seat":"Chancellor","text":"need wood"},
+        {"tool":"council_board","text":"winter"},
+        {"tool":"say_to_king","text":"We march."}
+    ]})]);
+    for call in provider::wake(&model, "Marshal", json!({})).unwrap() {
+        seat.apply("Marshal", call, &mut realm, &mut next);
+    }
+    assert_eq!(seat.notes, "inspect army");
+    assert!(realm.seats["Chancellor"].notes.is_empty());
+    assert!(realm.seats["Chancellor"].inbox[0].ends_with("need wood"));
+    assert!(realm.board[0].ends_with("winter"));
+    assert!(seat.history[0].ends_with("We march."));
+}
+
+#[test]
+fn marshal_requests_gold_then_queues_one_replayable_player_command() {
+    let (mut w, primary) = GameWorld::general_demo(Seed(7)).unwrap();
+    let p = PlayerId(0);
+    let game = GameplayService::new(Seed(2));
+    let mut seat = Seat::default();
+    let mut realm = Realm::default();
+    let context = seat.context(&w, p, "Marshal", &realm);
+    let castle = w.player_buildings_of(p, B::Castle).next().unwrap().id;
+    let name = format!("Castle {}", castle.0);
+    assert!(context.to_string().contains(&name));
+    assert!(!context.to_string().contains("TileCoord"));
+    let model = script(vec![
+        json!({"calls":[{"tool":"raise_general","actor":name},{"tool":"raise_general","actor":name}]}),
+    ]);
+    let mut next = 0;
+    for call in provider::wake(&model, "Marshal", context).unwrap() {
+        seat.apply("Marshal", call, &mut realm, &mut next);
+    }
+    assert_eq!(seat.orders.len(), 1);
+    let mut pending = Vec::new();
+    seat.dispatch(&game, &w, p, "Marshal", &realm.held, &mut pending);
+    assert!(pending.is_empty());
+    assert_eq!(seat.orders[0].status, "asks");
+    seat.orders[0].approved = true;
+    seat.orders[0].status = "queued".into();
+    seat.dispatch(&game, &w, p, "Marshal", &realm.held, &mut pending);
+    let command = pending.pop().unwrap();
+    assert_eq!(command.player, p);
+    let bytes = postcard::to_allocvec(&command.command.action).unwrap();
+    let action = postcard::from_bytes(&bytes).unwrap();
+    assert_eq!(
+        super::super::commands::apply(&mut w, p, action),
+        CommandResult::Accepted
+    );
+    assert!(w.unit_exists(primary));
+}
+
+#[test]
+fn no_cross_role_tools_age_ups_or_unnamed_targets() {
+    let game = GameplayService::new(Seed(3));
+    let w = game.world.try_read().unwrap();
+    let mut realm = Realm::default();
+    let mut seat = Seat::default();
+    let mut next = 0;
+    for tool in ["raise_general", "research", "build"] {
+        seat.apply(
+            "Chancellor",
+            Call {
+                tool: tool.into(),
+                item: "ImperialAge".into(),
+                place: "1,2".into(),
+                ..Call::default()
+            },
+            &mut realm,
+            &mut next,
+        );
+    }
+    seat.dispatch(
+        &game,
+        &w,
+        PlayerId(0),
+        "Chancellor",
+        &realm.held,
+        &mut Vec::new(),
+    );
+    assert_eq!(seat.orders.len(), 3);
+    assert!(seat.orders.iter().all(|o| o.status.starts_with("refused:")));
+}
+
+#[test]
+fn the_kings_move_holds_the_general_even_when_a_reply_arrives_in_the_same_tick() {
+    let (mut w, _) = GameWorld::general_demo(Seed(13)).unwrap();
+    let p = PlayerId(0);
+    let at = WorldPosition::from_tile_center(TileCoord::new(120, 120)).unwrap();
+    let id = w.spawn_kind(p, U::General, at).unwrap();
+    let game = GameplayService::new(Seed(9));
+    let mut realm = Realm::default();
+    let mut seat = Seat::default();
+    let mut next = 0;
+    let castle = w.player_buildings_of(p, B::Castle).next().unwrap().id;
+    let call = Call {
+        tool: "march".into(),
+        actor: format!("General {}", id.0),
+        place: format!("Castle {}", castle.0),
+        ..Call::default()
+    };
+    seat.apply("Marshal", call, &mut realm, &mut next);
+    orders::hold(
+        &PendingAction::Move {
+            entity_id: id,
+            destination: at,
+            queued: false,
+            attack_move: false,
+        },
+        &mut realm.held,
+    );
+    let mut pending = Vec::new();
+    seat.dispatch(&game, &w, p, "Marshal", &realm.held, &mut pending);
+    assert!(pending.is_empty());
+    assert_eq!(seat.orders[0].status, "held by the King");
+}
+
+#[test]
+fn cancel_drops_an_uncommitted_order_and_expired_orders_are_refused() {
+    let game = GameplayService::new(Seed(4));
+    let mut w = game.world.try_write().unwrap();
+    w.advance();
+    let mut realm = Realm::default();
+    let mut seat = Seat::default();
+    let mut next = 0;
+    for tool in ["march", "hold"] {
+        seat.apply(
+            "Marshal",
+            Call {
+                tool: tool.into(),
+                deadline: Some(0),
+                ..Call::default()
+            },
+            &mut realm,
+            &mut next,
+        );
+    }
+    seat.cancel(1);
+    seat.dispatch(
+        &game,
+        &w,
+        PlayerId(0),
+        "Marshal",
+        &realm.held,
+        &mut Vec::new(),
+    );
+    assert_eq!(seat.orders[0].status, "cancelled");
+    assert_eq!(seat.orders[1].status, "refused: deadline passed");
+}
