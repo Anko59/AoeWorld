@@ -178,7 +178,17 @@ fn plan(
         }
         ("Chancellor", "research") if c.item == "Wheelbarrow" => {
             let id = actor()?;
-            cost = price(aoe_simulation::Tech::Wheelbarrow.rules().cost);
+            let tech = aoe_simulation::Tech::Wheelbarrow;
+            let researched = w.player_economy(p).ok_or("no treasury")?.researched;
+            let base = tech.rules().cost;
+            let need = w.civilisation_rules(p).map_or(base, |rules| {
+                let baseline = rules.tech(tech).map_or(base, |row| row.cost);
+                rules.prices().research_price(tech, researched, baseline)
+            });
+            cost = price(aoe_simulation::diffused_price(
+                need,
+                w.research_diffusion_percent(p, tech),
+            ));
             (
                 id,
                 A::Research {
@@ -219,6 +229,11 @@ impl Seat {
             self.reset = now + 60 * u64::from(w.config().tick_hz);
             self.spent = [0; 4];
         }
+        for order in &mut self.orders {
+            if order.status == "held by the King" && !held.contains(&order.actor) {
+                order.status = "queued".into();
+            }
+        }
         let mut work: Vec<_> = self
             .orders
             .iter_mut()
@@ -238,7 +253,7 @@ impl Seat {
                 let plan = match plan(w, p, role, &o.call, &places) {
                     Ok(plan) => plan,
                     Err(why) => {
-                        o.status = format!("refused: {why}");
+                        o.status = refusal(why, &o.call, &places);
                         continue;
                     }
                 };
@@ -290,4 +305,62 @@ impl Seat {
             });
         }
     }
+}
+
+pub(super) fn still_held(w: &GameWorld, p: PlayerId, id: EntityId) -> bool {
+    if let Some(card) = w.governor_card(id) {
+        return card.held_by_king;
+    }
+    w.unit(id).is_some_and(|u| {
+        u.player == p
+            && u.hp > 0
+            && (u.moving
+                || u.planning
+                || u.attack_target.is_some()
+                || u.task != aoe_simulation::UnitTask::Idle
+                || w.general_status(id)
+                    .is_some_and(|s| s.state != aoe_simulation::GeneralState::Idle))
+    })
+}
+
+fn refusal(why: &str, c: &Call, places: &[view::Place]) -> String {
+    let name = match why {
+        "unknown destination" => &c.place,
+        "unknown officer or building" => &c.actor,
+        _ => return format!("refused: {why}"),
+    };
+    let mut ranked: Vec<_> = places
+        .iter()
+        .map(|r| (distance(name, &r.name), r.name.as_str()))
+        .collect();
+    ranked.sort_unstable();
+    let best = ranked.first().map(|r| r.0);
+    ranked.retain(|r| Some(r.0) == best);
+    let suggestions = ranked
+        .into_iter()
+        .map(|(_, n)| n)
+        .collect::<Vec<_>>()
+        .join(", ");
+    if suggestions.is_empty() {
+        format!("refused: {why}, no known places")
+    } else {
+        format!("refused: {why}. Try {suggestions}")
+    }
+}
+
+// Compare against the short, server-generated name. A very long invalid input
+// cannot make the correction table grow with the size of the model response.
+fn distance(input: &str, known: &str) -> usize {
+    let input = &input.as_bytes()[..input.len().min(128)];
+    let mut row: Vec<_> = (0..=known.len()).collect();
+    for (i, a) in input.iter().enumerate() {
+        let mut diag = row[0];
+        row[0] = i + 1;
+        for (j, b) in known.as_bytes().iter().enumerate() {
+            let prev = row[j + 1];
+            row[j + 1] = (diag + usize::from(!a.eq_ignore_ascii_case(b))).min(1 + prev.min(row[j]));
+            diag = prev;
+        }
+    }
+    row[known.len()]
 }

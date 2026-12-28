@@ -120,14 +120,7 @@ impl Council {
                 realm.sync(w, p);
             }
 
-            if tick.is_multiple_of(hz) {
-                realm.held.retain(|id| {
-                    w.governor_card(*id).is_some()
-                        || w.unit(*id).is_some_and(|u| {
-                            u.player == p && u.hp > 0 && matches!(u.kind, U::General | U::Pioneer)
-                        })
-                });
-            }
+            realm.held.retain(|id| orders::still_held(w, p, *id));
             for order in pending
                 .iter()
                 .filter(|o| o.player == p && o.session_id != u64::MAX - 1)
@@ -283,18 +276,14 @@ impl Seat {
             }
             "cancel_order" => self.cancel(call.id),
             _ => {
-                if self.orders.iter().any(|o| {
-                    o.call.tool == call.tool
-                        && o.call.place == call.place
-                        && o.call.actor == call.actor
-                        && o.call.item == call.item
-                        && o.call.weights == call.weights
-                        && matches!(o.status.as_str(), "accepted" | "applying")
-                }) {
-                    return;
-                }
+                // Replace a pending intent only for its intended receiver. Completed
+                // admissions are history: the next wake may recruit another soldier.
                 self.orders.retain(|o| {
-                    o.call.tool != call.tool || o.call.place != call.place || o.status == "applying"
+                    o.call.tool != call.tool
+                        || o.call.place != call.place
+                        || o.call.actor != call.actor
+                        || o.call.item != call.item
+                        || !matches!(o.status.as_str(), "queued" | "asks" | "held by the King")
                 });
                 if self.orders.len() >= 32 {
                     self.orders.pop_front();

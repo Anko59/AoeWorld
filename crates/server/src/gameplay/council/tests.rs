@@ -151,6 +151,10 @@ fn the_kings_move_holds_the_general_even_when_a_reply_arrives_in_the_same_tick()
     seat.dispatch(&game, &w, p, "Marshal", &realm.held, &mut pending);
     assert!(pending.is_empty());
     assert_eq!(seat.orders[0].status, "held by the King");
+    realm.held.retain(|id| orders::still_held(&w, p, *id));
+    assert!(realm.held.is_empty());
+    seat.dispatch(&game, &w, p, "Marshal", &realm.held, &mut pending);
+    assert_eq!(pending.len(), 1);
 }
 
 #[test]
@@ -184,4 +188,58 @@ fn cancel_drops_an_uncommitted_order_and_expired_orders_are_refused() {
     );
     assert_eq!(seat.orders[0].status, "cancelled");
     assert_eq!(seat.orders[1].status, "refused: deadline passed");
+}
+
+#[test]
+fn distinct_receivers_survive_and_a_second_recruit_is_a_new_order() {
+    let mut seat = Seat::default();
+    let mut realm = Realm::default();
+    let mut next = 0;
+    for actor in ["Barracks 1", "Barracks 2", "Barracks 1"] {
+        seat.apply(
+            "Marshal",
+            Call {
+                tool: "recruit".into(),
+                item: "Militia".into(),
+                actor: actor.into(),
+                ..Call::default()
+            },
+            &mut realm,
+            &mut next,
+        );
+    }
+    assert_eq!(seat.orders.len(), 2);
+    seat.orders[1].status = "accepted".into();
+    let again = seat.orders[1].call.clone();
+    seat.apply("Marshal", again, &mut realm, &mut next);
+    assert_eq!(seat.orders.len(), 3);
+    assert_eq!(seat.orders[2].status, "queued");
+    assert_ne!(seat.orders[1].id, seat.orders[2].id);
+}
+
+#[test]
+fn an_unknown_building_suggests_the_castle_in_the_players_roster() {
+    let (w, _) = GameWorld::general_demo(Seed(7)).unwrap();
+    let mut seat = Seat::default();
+    let game = GameplayService::new(Seed(1));
+    let mut realm = Realm::default();
+    seat.apply(
+        "Marshal",
+        Call {
+            tool: "raise_general".into(),
+            actor: "Castel 20".into(),
+            ..Call::default()
+        },
+        &mut realm,
+        &mut 0,
+    );
+    seat.dispatch(
+        &game,
+        &w,
+        PlayerId(0),
+        "Marshal",
+        &realm.held,
+        &mut Vec::new(),
+    );
+    assert!(seat.orders[0].status.contains("Castle "));
 }
