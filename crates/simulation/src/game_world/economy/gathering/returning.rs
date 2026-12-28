@@ -247,6 +247,17 @@ impl GameWorld {
         tiles
     }
 
+    /// An interrupted trip to a node emptied on the way is ready for the
+    /// gatherer's normal replacement step. A load going home still travels.
+    pub(in crate::game_world) fn spent_gather_approach(&self, id: EntityId) -> bool {
+        self.economy.gatherers.get(&id).is_some_and(|task| {
+            task.phase == GatherPhase::Approaching
+                && task.farm.is_none()
+                && task.animal.is_none()
+                && self.task_remaining(task) == Some(0)
+        })
+    }
+
     pub(super) fn task_remaining(&self, task: &GatherTask) -> Option<u16> {
         if let Some(animal) = task.animal {
             return Some(self.animal(animal).map_or(0, |a| a.food_remaining));

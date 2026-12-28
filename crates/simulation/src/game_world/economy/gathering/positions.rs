@@ -1,7 +1,7 @@
 //! Static work places round a resource or a building, derived once per footprint, kind and
 //! ground change. Gatherers and builders share them.
 //! Dynamic reservations and body clearance are still checked for each worker.
-use crate::game_world::movement_step::slots::{within_work_reach, work_ring};
+use crate::game_world::movement_step::slots::{squared, within_work_reach, work_ring};
 use crate::{GameWorld, UnitKind, game_world::NoWay};
 use aoe_core::{EntityId, TileCoord, TileRect, WorldPosition};
 use aoe_map::LandBucket;
@@ -101,6 +101,43 @@ impl WorkPositions {
 }
 
 impl GameWorld {
+    /// A timed approach has already reached the resource, but another body
+    /// took its point. Accept the nearest free contact on this side of the
+    /// same node, as a walker would. No route search or new job.
+    pub(in crate::game_world) fn other_gather_contact(
+        &self,
+        index: usize,
+        to: WorldPosition,
+    ) -> Option<WorldPosition> {
+        let unit = self.units[index].state;
+        let task = self.economy.gatherers.get(&unit.id)?;
+        if task.phase != super::GatherPhase::Approaching
+            || task.work_position != Some(to)
+            || task.farm.is_some()
+            || task.animal.is_some()
+            || !self.task_remaining(task).is_some_and(|left| left > 0)
+        {
+            return None;
+        }
+        let rect = TileRect::from_xywh(task.tile.x, task.tile.y, 1, 1);
+        let points = self.work_places(unit.kind, rect);
+        points
+            .inner
+            .iter()
+            .chain(&points.outer)
+            .copied()
+            .filter(|&at| {
+                at != to
+                    && within_work_reach(unit.kind, at, rect)
+                    && !self.watched_tile(at.tile_floor())
+                    && !self.destination_point_reserved(at, unit.id)
+                    && !self.position_occupied(index, at, false)
+                    && self.work_point_clear(index, at)
+                    && self.interaction_line_clear(unit.kind, to, at)
+            })
+            .min_by_key(|&at| squared(to, at))
+    }
+
     /// `walking_resource_refused` for a caller that asks for many workers and
     /// sites: two pieces of ground without a way between them are noted in
     /// `none` and asked about once.

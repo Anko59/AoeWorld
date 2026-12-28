@@ -158,24 +158,50 @@ impl GameWorld {
             self.agenda.schedule(Phase::Mover, id, due - 1);
             return true;
         }
-        let valid = landing >= due
-            && self.quiet_commute(index, to)
-            && !self.combat.chased.contains(id)
-            && !self.position_occupied(index, to, false);
-        if !valid {
-            self.interrupt_commute(index);
+        let quiet =
+            landing >= due && self.quiet_commute(index, to) && !self.combat.chased.contains(id);
+        let arrival = if !quiet {
+            None
+        } else if self.position_occupied(index, to, false) {
+            self.other_gather_contact(index, to)
+        } else {
+            Some(to)
+        };
+        if arrival.is_none() {
+            // A due, unseen detour has already paid for the whole walk.
+            // If its endpoint was taken, walk only the last few steps.
+            if quiet
+                && !self.interaction_line_clear(u.kind, u.position, to)
+                && let Some(at) = self.free_beside(index, to)
+            {
+                self.place_commuter(index, at);
+            } else {
+                self.interrupt_commute(index);
+            }
         }
-        self.economy.commuting.remove(&id);
         self.stop_movement(index);
         changed.push(id);
-        if !valid {
+        let Some(at) = arrival else {
             self.route_metrics.commute_fallbacks += 1;
-            if let Err(error) = self.issue_task_move(id, to) {
-                self.set_movement_error(index, Some(error));
+            if self.spent_gather_approach(id) {
+                // stop_movement woke the job. Gathering follows movement.
+                return true;
             }
+            // We are inside the mover pass. Its active set will be rebuilt
+            // from survivors. Keep a new walk in that pass so it steps or
+            // gets a wake, even when nobody will issue it another order.
+            match self.issue_task_move(id, to) {
+                Ok(true) => return false,
+                Ok(false) => {}
+                Err(error) => self.set_movement_error(index, Some(error)),
+            }
+            self.rest_without_job(index);
             return true;
+        };
+        if at != to {
+            self.economy.gatherers.set_work_position(id, at);
         }
-        self.place_commuter(index, to);
+        self.place_commuter(index, at);
         // Its site may have been finished by others on the way.
         self.rest_without_job(index);
         self.route_metrics.commute_arrivals += 1;
@@ -228,6 +254,33 @@ impl GameWorld {
         self.units[index].order = Some(order);
         self.place_commuter(index, at);
         trip
+    }
+
+    /// The nearest free ground round `to`, on its side of every wall.
+    fn free_beside(&self, index: usize, to: WorldPosition) -> Option<WorldPosition> {
+        let unit = &self.units[index].state;
+        (1..=4)
+            .flat_map(|ring| {
+                [
+                    (0, -1),
+                    (-1, 0),
+                    (1, 0),
+                    (0, 1),
+                    (-1, -1),
+                    (1, -1),
+                    (-1, 1),
+                    (1, 1),
+                ]
+                .map(|(x, y)| WorldPosition::new(to.x + x * ring * 512, to.y + y * ring * 512))
+            })
+            .find(|&at| {
+                self.config.valid_ground_position(at)
+                    && self.body_position_clear(unit.kind, at)
+                    && !self.watched_tile(at.tile_floor())
+                    && !self.destination_point_reserved(at, unit.id)
+                    && !self.position_occupied(index, at, false)
+                    && self.interaction_line_clear(unit.kind, at, to)
+            })
     }
 
     /// The order that ended the trip was refused: the walker is where it was
