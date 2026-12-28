@@ -334,7 +334,7 @@ export function initStrategic(fog, actors) {
     reveal.show(false);
     if (canvas.width !== 1) canvas.width = canvas.height = 1;
     canvas.dataset.workingBytes = '4';
-    provinces.release(); tokens.release(); symbols.release(); holdingsLayer.release(); still.clear(); groundPicture.clear();
+    provinces.release(); tokens.release(); symbols.release(); holdingsLayer.release(); still.clear(); groundPicture.clear(); groundLayer.release();
   }
   function update(a, e, b, c = [], portraits = [], watched) {
       contacts.update(c, fog.disabled, watched);

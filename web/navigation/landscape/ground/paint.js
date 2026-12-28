@@ -218,10 +218,19 @@ function paintTiles({ x, y, data }, open, felled, planted, pixels) {
 
 // `felled` counts the felled tiles of each sample, `planted` those where the
 // match placed a tree.
-export function paintSquare(square, land, felled, planted) {
+export function squarePixels(square, land, felled, planted) {
   const wide = STRIDE * (square.tiles ? TEXELS : 1);
   const pixels = new Uint8ClampedArray(wide * wide * 4);
   (square.tiles ? paintTiles : paintSamples)(square, landOf(square, land), felled, planted, pixels);
+  return pixels;
+}
+
+export function paintSquare(square, land, felled, planted) {
+  return putSquare(square, squarePixels(square, land, felled, planted));
+}
+
+export function putSquare(square, pixels) {
+  const wide = STRIDE * (square.tiles ? TEXELS : 1);
   const canvas = square.canvas ?? document.createElement('canvas');
   if (canvas.width !== wide) canvas.width = canvas.height = wide;
   canvas.getContext('2d').putImageData(new ImageData(pixels, wide, wide), 0, 0);
