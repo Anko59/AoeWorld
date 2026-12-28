@@ -13,6 +13,8 @@ pub(crate) struct Session {
     /// Match slot index; `None` for a spectator, who holds no seat. Sessions
     /// sharing a slot retain their own order sequences and rate limits.
     pub(crate) slot: Option<usize>,
+    /// Only a live admin map can watch terrain without holding a seat.
+    pub(crate) admin_map: bool,
     /// Whose fog-filtered view this session receives: its slot's player.
     pub(crate) viewer: PlayerId,
     /// This session alone sees the whole live world, without fog.

@@ -363,11 +363,12 @@ impl HeadlessMatch {
 
     async fn with_gameplay(
         state: &AppState,
-        gameplay: GameplayService,
+        mut gameplay: GameplayService,
         plan: &HeadlessPlan,
         candidates: Option<&[aoe_ai::Config]>,
         record: bool,
     ) -> Self {
+        gameplay.headless = true;
         gameplay.ai_seats.record_orders(plan.record_orders);
         gameplay.probe().time_parts();
         let seats = tokio::sync::Mutex::new(

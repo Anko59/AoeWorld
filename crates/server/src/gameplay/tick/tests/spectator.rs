@@ -1,4 +1,4 @@
-//! A spectator watches and changes nothing (#2433).
+//! Public spectators observe only. The live admin map watches its close view (#2433).
 use super::scenario::{SEATS, start_with};
 use crate::gameplay::Access;
 use aoe_core::{PlayerId, TileRect, WorldPosition};
@@ -20,7 +20,7 @@ fn view(told: &mut mpsc::Receiver<M>) -> (usize, bool) {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_spectator_sees_all_or_one_player_and_changes_nothing() {
+async fn a_passive_spectator_sees_all_or_one_player_and_changes_nothing() {
     let plain = start_with(false).await;
     let watched = start_with(false).await;
     let service = &watched.service;
@@ -119,4 +119,51 @@ async fn a_match_with_a_person_is_not_open_and_its_seats_see_their_own_realm() {
     let told = fixture.receivers[0].try_recv().unwrap();
     assert!(matches!(told, M::Error { code: 403, .. }), "{told:?}");
     assert!(!fixture.service.sessions.lock().await[&id].everything);
+}
+
+#[tokio::test]
+async fn only_the_live_admin_map_watches_its_admitted_close_view() {
+    use aoe_simulation::HumanView;
+    let fixture = start_with(false).await;
+    let service = &fixture.service;
+    assert!(service.spectator_access(false).is_none());
+    let access = service.spectator_access(true).unwrap();
+    let (sender, mut told) = mpsc::channel(512);
+    let (id, _) = service.register_access(access, sender).await.unwrap();
+    let region = TileRect::from_xywh(10, 10, 32, 32);
+    let tile = region.min;
+    let active = || {
+        let views = service.human_views.lock().unwrap();
+        views.get(&id).copied()
+    };
+    service.subscribe(id, 1, region, true).await;
+    service.tick().await;
+    {
+        let world = service.world.read().await;
+        assert!(world.watched_tile(tile));
+        for seat in 0..SEATS {
+            assert!(!world.building_visible_to(PlayerId(seat as u16), region));
+        }
+    }
+    assert_eq!(active().unwrap().player, HumanView::SEES_ALL);
+    assert!(view(&mut told).1);
+    let invalid = TileRect::from_xywh(0, 0, 513, 10);
+    service.subscribe(id, 2, invalid, true).await;
+    assert_eq!(active().unwrap().region, region);
+    let next = TileRect::from_xywh(320, 320, 32, 32);
+    service.subscribe(id, 3, next, true).await;
+    assert_eq!(active().unwrap().region, next);
+    service.subscribe(id, 4, next, false).await;
+    assert!(!active().unwrap().unit_zoom);
+    service.subscribe(id, 5, region, true).await;
+    service.see_everything(id, false).await;
+    assert!(active().is_none());
+    service.see_everything(id, true).await;
+    assert_eq!(active().unwrap().region, region);
+    service.disconnect(id).await;
+    assert!(active().is_none());
+    for _ in 0..45 {
+        service.tick().await;
+    }
+    assert!(!service.world.read().await.watched_tile(tile));
 }

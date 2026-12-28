@@ -62,6 +62,8 @@ pub struct GameplayService {
     pub(super) sessions: Arc<Mutex<BTreeMap<u64, Session>>>,
     pub(super) slots: Arc<[Slot]>,
     next_session: Arc<AtomicU64>,
+    /// A headless driver's scripted person is not a live player.
+    pub(crate) headless: bool,
     pub(super) world_id: u64,
     /// The world's width and height in tiles, which never change.
     size: (i32, i32),
@@ -423,23 +425,6 @@ impl GameplayService {
             .office_zones
             .initial(world, player, session.ai, pending);
         Some(Box::new(initial.into_iter().chain(zones)))
-    }
-
-    /// What a person's camera shows is an input of the next tick. A
-    /// spectator's changes nothing in the game.
-    pub(crate) fn person_sees(&self, id: u64, session: &Session, seen: Subscription) {
-        if session.ai || session.slot.is_none() {
-            return;
-        }
-        let view = aoe_simulation::HumanView {
-            player: session.eyes(),
-            region: seen.region,
-            unit_zoom: seen.unit_zoom,
-        };
-        self.human_views
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .insert(id, view);
     }
 
     pub async fn resync(&self, session_id: u64, revision: u64) {

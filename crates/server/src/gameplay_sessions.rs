@@ -50,8 +50,7 @@ impl GameplayService {
     }
 
     /// Shows a spectator the whole live world, or one player's view again. No
-    /// seat and no AI notices. What the camera shows runs in full detail from
-    /// now on, as where a player's own units see. A seat never sees everything.
+    /// seat gains sight. Only the live admin map can wake the area it shows.
     pub async fn see_everything(&self, session_id: u64, on: bool) {
         let seated = {
             let sessions = self.sessions.lock().await;

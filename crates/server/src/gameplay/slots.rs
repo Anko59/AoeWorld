@@ -1,6 +1,6 @@
 //! Match seats: who may control which player, how a connection claims one, and
 //! how a service is assembled with several of them.
-use super::{GameplayService, Session, fog, resources};
+use super::{GameplayService, Session, Subscription, fog, resources};
 use crate::gameplay_transport;
 use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, PlayerId};
 use aoe_protocol::{GAMEPLAY_VERSION, GameplayServerMessage, MapMetadata, ResumeToken};
@@ -43,6 +43,8 @@ pub(crate) enum Access {
     Join(ResumeToken),
     /// `Spectate`: no slot at all.
     Spectate,
+    /// Authenticated spectator of a live match with human seats.
+    AdminMap,
 }
 
 /// Slot layout of a new service: player, primary unit and whether a person
@@ -203,6 +205,7 @@ impl GameplayService {
             resource_journal: Arc::new(std::sync::Mutex::new(resources::Journal::default())),
             fanout_probe: Arc::default(),
             human_views: Arc::default(),
+            headless: false,
             ai_seats: Arc::default(),
             overlap: Arc::default(),
             preparation: Default::default(),
@@ -286,7 +289,7 @@ impl GameplayService {
             slots.position(|slot| gameplay_transport::same_token(slot.token, token))
         };
         let slot_index = match access {
-            Access::Spectate => None,
+            Access::Spectate | Access::AdminMap => None,
             Access::Join(token) => Some(by_token(token).ok_or(UnknownSlotToken)?),
             Access::Hello(token) => token
                 .and_then(by_token)
@@ -320,6 +323,7 @@ impl GameplayService {
             session_id,
             Session {
                 slot: slot_index,
+                admin_map: matches!(access, Access::AdminMap),
                 viewer,
                 everything: slot_index.is_none(),
                 primary_unit_id: primary,
@@ -382,4 +386,37 @@ impl GameplayService {
 #[cfg(test)]
 pub(super) fn total_pending(sessions: &BTreeMap<u64, Session>) -> usize {
     sessions.values().map(|session| session.pending.len()).sum()
+}
+
+impl GameplayService {
+    pub(crate) fn spectator_access(&self, admin: bool) -> Option<Access> {
+        if self.open_to_all() {
+            Some(Access::Spectate)
+        } else if !admin {
+            None
+        } else if self.headless {
+            Some(Access::Spectate)
+        } else {
+            Some(Access::AdminMap)
+        }
+    }
+
+    /// The next tick uses the same admitted rectangle as delivery. An admin
+    /// looking through a seat no longer has the fog-free map open.
+    pub(crate) fn person_sees(&self, id: u64, session: &Session, seen: Subscription) {
+        if session.ai || (session.slot.is_none() && !session.admin_map) {
+            return;
+        }
+        let mut views = self.human_views.lock().unwrap_or_else(|e| e.into_inner());
+        if session.admin_map && !session.everything {
+            views.remove(&id);
+            return;
+        }
+        let view = aoe_simulation::HumanView {
+            player: session.eyes(),
+            region: seen.region,
+            unit_zoom: seen.unit_zoom,
+        };
+        views.insert(id, view);
+    }
 }
