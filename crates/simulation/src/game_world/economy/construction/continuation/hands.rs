@@ -1,8 +1,5 @@
-//! Idle hands and lone sites find each other: a person's villager that falls
-//! idle looks for an unfinished foundation, a foundation whose last builder
-//! left calls the idle villagers near it, and a new one calls the builders
-//! resting near it (#2363). All are events, so a world where nothing changed
-//! looks at nothing.
+//! Builders can carry on at nearby sites. A Steward can spare a villager
+//! it has no work for, but an idle gatherer does not volunteer to build.
 use super::nearby::CARRY_ON_TILES;
 use super::*;
 use std::collections::BTreeSet;
@@ -20,8 +17,6 @@ pub(crate) struct IdleHands {
     /// Villagers that last followed an order of their owner, not an office's.
     /// A Steward may take one on while it builds; the order stays the owner's.
     sent: BTreeSet<EntityId>,
-    /// Farms whose farmer finished sowing them again this tick: it stays.
-    pub(in super::super) resown: BTreeSet<EntityId>,
     /// The Farm, camp, Mill or Town Center a villager built before it went on
     /// to a further foundation: it works there once none is left. A Farm is
     /// its from the order to build it, and nobody else is sent there.
@@ -310,10 +305,16 @@ impl GameWorld {
             if !self.free_hand(id) {
                 continue;
             }
-            if self.continue_foundation(id, None, None) {
+            // A failed walk to the field can still retry that same field.
+            // Only a resting builder or a spare Steward hand seeks a site.
+            let builder = self.economy.dispatch.hands.resting.contains(&id);
+            let can_build = builder || self.steward_controller(id).is_some();
+            if can_build && self.continue_foundation(id, None, None) {
                 self.route_metrics.idle_hands_sent += 1;
                 changed.push(id);
-            } else if self.economy.dispatch.hands.trades.contains_key(&id) {
+            } else if self.economy.dispatch.hands.trades.contains_key(&id)
+                && (can_build || self.kept_by(id).is_some())
+            {
                 self.resume_trade(id);
                 changed.push(id);
             }

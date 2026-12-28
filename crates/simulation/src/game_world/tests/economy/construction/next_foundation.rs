@@ -215,12 +215,11 @@ fn a_builder_whose_site_is_cancelled_takes_the_next_foundation() {
     assert_eq!(job(&world, builder), Some(next));
 }
 
-/// A lone villager lays the foundations around its farm before it farms, and
-/// then it does farm.
+/// An unqueued house must not take the farmer away.
 #[test]
-fn a_villager_finishing_a_farm_builds_the_foundation_near_it_first_and_comes_back() {
-    let (mut world, builder, farm, next) = farm_beside_a_house();
-    finish(&mut world, next, 1600);
+fn a_villager_finishing_a_farm_works_it_even_beside_an_unfinished_house() {
+    let (mut world, builder, farm, next) = farm_beside_a_house(false);
+    assert!(!world.building(next).unwrap().is_complete());
     advance(&mut world, 200);
     assert_eq!(job(&world, builder), None);
     assert_eq!(world.unit(builder).unwrap().task, UnitTask::Farming);
@@ -253,6 +252,13 @@ fn a_villager_helping_with_the_next_farm_goes_back_to_its_own() {
                 .unwrap()
         });
         world.issue_construct(PlayerId(0), &[builder], own).unwrap();
+        world
+            .economy
+            .builders
+            .get_mut(&builder)
+            .unwrap()
+            .queue
+            .push(other);
         finish(&mut world, own, 1600);
         assert_eq!(job(&world, builder), Some(other));
         world
@@ -278,7 +284,7 @@ fn a_villager_helping_with_the_next_farm_goes_back_to_its_own() {
 /// The site it went on to is cancelled: that ends the building as well.
 #[test]
 fn a_villager_whose_further_foundation_is_cancelled_goes_back_to_its_farm() {
-    let (mut world, builder, _, next) = farm_beside_a_house();
+    let (mut world, builder, _, next) = farm_beside_a_house(true);
     world.issue_cancel_construction(PlayerId(0), next).unwrap();
     advance(&mut world, 400);
     assert_eq!(world.unit(builder).unwrap().task, UnitTask::Farming);
@@ -287,7 +293,7 @@ fn a_villager_whose_further_foundation_is_cancelled_goes_back_to_its_farm() {
 /// Its owner's order ends that plan.
 #[test]
 fn a_villager_its_owner_stops_does_not_go_back_to_its_farm() {
-    let (mut world, builder, farm, _) = farm_beside_a_house();
+    let (mut world, builder, farm, _) = farm_beside_a_house(true);
     world.issue_stop(PlayerId(0), builder).unwrap();
     advance(&mut world, 400);
     assert_eq!(world.unit(builder).unwrap().task, UnitTask::Idle);
@@ -299,7 +305,7 @@ fn a_villager_its_owner_stops_does_not_go_back_to_its_farm() {
 }
 
 /// A villager that built a farm and is on its way to the house beside it.
-fn farm_beside_a_house() -> (GameWorld, EntityId, EntityId, EntityId) {
+fn farm_beside_a_house(queued: bool) -> (GameWorld, EntityId, EntityId, EntityId) {
     let (mut world, _, _) = village();
     let builder = villager_at(&mut world, 99, 100);
     let rect = TileRect::from_xywh(100, 100, 5, 5);
@@ -310,7 +316,16 @@ fn farm_beside_a_house() -> (GameWorld, EntityId, EntityId, EntityId) {
         .issue_construct(PlayerId(0), &[builder], farm)
         .unwrap();
     let next = house_at(&mut world, PlayerId(0), 108, 100);
+    if queued {
+        world
+            .economy
+            .builders
+            .get_mut(&builder)
+            .unwrap()
+            .queue
+            .push(next);
+    }
     finish(&mut world, farm, 1600);
-    assert_eq!(job(&world, builder), Some(next));
+    assert_eq!(job(&world, builder), queued.then_some(next));
     (world, builder, farm, next)
 }

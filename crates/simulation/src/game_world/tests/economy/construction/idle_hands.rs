@@ -1,5 +1,4 @@
-//! Idle villagers of a person and unfinished foundations nobody builds find
-//! each other within a thirty-tile walk (#2363).
+//! Nearby foundations call resting builders, not idle gatherers.
 use super::super::{buildings::*, *};
 use aoe_core::TileRect;
 
@@ -28,20 +27,20 @@ fn job(world: &GameWorld, builder: EntityId) -> Option<EntityId> {
 
 /// As when his save opens: the site was placed long ago, the villager is idle.
 #[test]
-fn an_idle_villager_builds_a_lone_foundation_twenty_tiles_away_but_not_forty() {
-    for (x, taken) in [(120, true), (140, false)] {
+fn a_lone_foundation_does_not_recruit_an_idle_villager() {
+    for x in [104, 120, 140] {
         let mut world = seated();
         let idle = villager_at(&mut world, 99, 100);
-        let site = house(&mut world, x);
+        house(&mut world, x);
         advance(&mut world, 5);
-        assert_eq!(job(&world, idle), taken.then_some(site), "site at {x}");
+        assert_eq!(job(&world, idle), None, "site at {x}");
     }
 }
 
-/// The last builder is sent away: the site calls the idle villager near it,
+/// The last builder is sent away: the site leaves the idle villager alone,
 /// and the one its owner moved stays where it was sent.
 #[test]
-fn a_site_whose_last_builder_is_sent_away_calls_the_idle_villager_near_it() {
+fn a_site_whose_last_builder_is_sent_away_does_not_recruit_a_bystander() {
     let mut world = seated();
     let builder = villager_at(&mut world, 118, 100);
     let site = house(&mut world, 120);
@@ -54,7 +53,7 @@ fn a_site_whose_last_builder_is_sent_away_calls_the_idle_villager_near_it() {
     let away = WorldPosition::from_tile_center(at(112, 104)).unwrap();
     world.issue_move(builder, away).unwrap();
     advance(&mut world, 5);
-    assert_eq!(job(&world, idle), Some(site));
+    assert_eq!(job(&world, idle), None);
     advance(&mut world, 400);
     assert_eq!(job(&world, builder), None);
 }
@@ -121,7 +120,7 @@ fn a_builder_whose_queued_site_others_finished_still_answers_a_lone_foundation()
 }
 
 #[test]
-fn a_second_builder_joins_a_new_farm_when_nothing_else_is_near() {
+fn a_new_farm_does_not_recruit_an_idle_neighbour() {
     let mut world = seated();
     let rect = TileRect::from_xywh(106, 100, 3, 3);
     let farm = world
@@ -131,7 +130,8 @@ fn a_second_builder_joins_a_new_farm_when_nothing_else_is_near() {
     world.issue_construct(PlayerId(0), &[sower], farm).unwrap();
     let idle = villager_at(&mut world, 99, 100);
     advance(&mut world, 5);
-    assert_eq!(job(&world, idle), Some(farm));
+    assert_eq!(job(&world, idle), None);
+    assert_eq!(job(&world, sower), Some(farm));
 }
 
 /// A save does not say who ordered a job, so no builder comes back as sent.
@@ -154,8 +154,7 @@ fn a_loaded_builder_does_not_count_as_sent_by_its_owner() {
     assert!(!restored.sent_by_owner(builder));
 }
 
-/// Told to stop beside a foundation, it still stands there after a load. One
-/// that was idle of itself goes and builds.
+/// Both kinds of idle villager stay put after loading a game.
 #[test]
 fn a_stopped_villager_stays_stopped_after_a_load() {
     for stopped in [true, false] {
@@ -164,7 +163,7 @@ fn a_stopped_villager_stays_stopped_after_a_load() {
         if stopped {
             world.issue_stop(PlayerId(0), villager).unwrap();
         }
-        let site = house(&mut world, 104);
+        house(&mut world, 104);
         let snapshot = world.snapshot([0; 32]).unwrap();
         let mut restored = GameWorld::new(world.config()).unwrap();
         restored
@@ -172,8 +171,8 @@ fn a_stopped_villager_stays_stopped_after_a_load() {
             .unwrap();
         restored.set_human_seats(&[PlayerId(0)]);
         advance(&mut restored, 100);
-        let expected = (!stopped).then_some(site);
-        assert_eq!(job(&restored, villager), expected, "stopped: {stopped}");
+        assert_eq!(restored.villager_posted(villager), stopped);
+        assert_eq!(job(&restored, villager), None, "stopped: {stopped}");
     }
 }
 
