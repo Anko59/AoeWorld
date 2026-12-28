@@ -104,6 +104,31 @@ function strokes(lines) {
   return ({ colour, family, quiet }) => (quiet ? null : DASHES[[...sharing.get(colour)].indexOf(family) % DASHES.length]);
 }
 
+/** Centre a leader's name on its final point. Stack nearby names on a narrow phone. */
+function winnerLabels(lines, x, width, top) {
+  const edges = [];
+  const labels = lines.filter((line) => line.winner).map((line) => {
+    const [at, rating] = line.points.at(-1);
+    const text = fitted(line.name, Math.min(196, width - 18));
+    const size = ruler.measureText(text).width + 8;
+    const left = Math.max(4, Math.min(x(at) - size / 2, width - size - 4));
+    let lane = 0;
+    while (edges[lane] > left) lane++;
+    edges[lane] = left + size + 8;
+    return { line, text, left, at, rating, lane };
+  });
+  return {
+    height: edges.length * 19,
+    draw: (y) => labels.map(({ line, text, left, at, rating, lane }) => {
+      const baseline = top + lane * 19 + 6;
+      return [
+        s('line', { stroke: line.colour, x1: x(at), x2: x(at), y1: baseline + 4, y2: y(rating) }),
+        s('text', { class: 'period-label', x: left + 4, y: baseline }, text),
+      ];
+    }),
+  };
+}
+
 /**
  * Ratings over time. `lines`: `{ name, family, colour, points: [[epoch, value, error?]], label?, quiet? }`.
  * A quiet line is context in grey; the pointer still names it. Each reset starts a new path.
@@ -112,7 +137,7 @@ export function timeChart(label, lines, { band = false, marks = [] } = {}) {
   const drawn = lines.filter((line) => line.points.length);
   return figure(label, (width) => {
     // Put the reset names above the plot. Stagger them when adjacent names would overlap.
-    const height = width < 520 ? 240 : 320;
+    const baseHeight = width < 520 ? 240 : 320;
     const named = drawn.some((line) => line.label);
     const right = !named ? PAD.right + 4 : width < 520 ? 32 : 206;
     const every = drawn.flatMap((line) => line.points);
@@ -132,7 +157,10 @@ export function timeChart(label, lines, { band = false, marks = [] } = {}) {
       ends[lane] = left + 132;
       return { px, text, left, baseline: 13 + 18 * lane };
     });
-    const top = PAD.top + 18 * ends.length;
+    const heading = PAD.top + 18 * ends.length;
+    const winners = winnerLabels(drawn, x, width, heading);
+    const top = heading + winners.height;
+    const height = baseHeight + winners.height;
     const y = (value) => top + ((high - value) / (high - low)) * (height - top - PAD.bottom);
     const time = timeTicks(from, to, width < 520 ? 4 : 7);
     const tip = h('div', { class: 'tip', hidden: true });
@@ -202,6 +230,7 @@ export function timeChart(label, lines, { band = false, marks = [] } = {}) {
             s('circle', { class: line.quiet ? 'dot context' : 'dot', r: line.quiet ? 2 : 4, fill: line.colour, cx: x(point[0]), cy: y(point[1]) });
         }),
       ]),
+      winners.draw(y),
       named && endLabels(drawn.filter((line) => !marks.length || line.points.at(-1)[0] >= marks.at(-1).at), x, y, height, right - 38),
       ring,
     );

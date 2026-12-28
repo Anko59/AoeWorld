@@ -258,8 +258,15 @@ test("the AI tournament page explains the grading that holds and marks when it c
     await expect(all).toContainText("All");
     await expect(all).toHaveAttribute("aria-pressed", "true");
     await expect(view.locator(".reset")).toHaveCount(3);
-    const trace = view.locator("path.line").first();
-    await expect(trace).toHaveAttribute("d", /^M[^M]*M[^M]*M[^M]*M[^M]*$/);
+    if (tab === "Ranking") {
+      const leaders = view.locator("path.line:not(.context)");
+      await expect(leaders).toHaveCount(12);
+      await expect(view.locator(".period-label")).toHaveCount(4);
+      await expect(view).toContainText("Score = rating minus uncertainty");
+    } else {
+      const trace = view.locator("path.line").first();
+      await expect(trace).toHaveAttribute("d", /^M[^M]*M[^M]*M[^M]*M[^M]*$/);
+    }
     const mark = view.locator("svg", { hasText: "graded anew" });
     await expect(mark).toHaveCount(1);
     await chapters.nth(1).click();

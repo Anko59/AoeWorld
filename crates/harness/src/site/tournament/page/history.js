@@ -6,7 +6,7 @@ import { colour, legend } from './shields.js';
 const day = (t) => new Date(t * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 const chosen = new Map();
 
-export function historyChart(data, label, rows, limit) {
+export function historyChart(data, label, rows, limit, { perPeriod = 0 } = {}) {
   const resets = data.resets ?? [];
   const starts = [[-Infinity, 'Opening'], ...resets];
   const marks = resets.map(([at, name]) => ({ at, text: name === 'Regraded' ? 'Reset · graded anew' : 'Reset · ' + name }));
@@ -27,15 +27,22 @@ export function historyChart(data, label, rows, limit) {
     series(at, name, starts[i + 1]?.[0] ?? Infinity, i ? [marks[i - 1]] : []));
   if (!chapters.length) return null;
   const overview = limit && chapters.length > 1;
-  if (overview) chapters.unshift(...series(-Infinity, 'All', Infinity, marks));
+  if (overview && perPeriod) {
+    // Split each AI into independent runs so a former leader keeps its colour only where it led.
+    const lines = chapters.flatMap((chapter) => chapter.lines.map((line, place) => ({ ...line, place })));
+    chapters.unshift({ title: 'All', lines, boundaries: marks });
+  } else if (overview) chapters.unshift(...series(-Infinity, 'All', Infinity, marks));
   const panel = h('div', { class: 'chapter' });
   const switcher = h('div', { class: 'chapters', role: 'group', 'aria-label': 'Rating chapters' });
   const draw = (chapter) => {
     const { lines, boundaries } = chapter;
-    const top = new Set(lines.slice(0, limit).map((line) => line.family));
+    const top = new Set();
     for (const [i, line] of lines.entries()) {
-      line.quiet = limit > 0 && i >= limit;
-      line.label = limit && !line.quiet ? line.name : null;
+      const split = line.place !== undefined;
+      line.quiet = split ? line.place >= perPeriod : limit > 0 && i >= limit;
+      line.label = !split && limit && !line.quiet ? line.name : null;
+      line.winner = line.place === 0;
+      if (!line.quiet) top.add(line.family);
     }
     for (const [i, button] of [...switcher.children].entries())
       button.setAttribute('aria-pressed', String(chapters[i] === chapter));

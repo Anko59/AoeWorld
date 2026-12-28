@@ -77,7 +77,7 @@ function headline(data, rated) {
 function overTime(data, rated) {
   const leaders = new Set(rated);
   const rows = [...rated, ...data.ais.filter((ai) => !leaders.has(ai))];
-  const charts = historyChart(data, 'Rating of every AI over time', rows, NAMED);
+  const charts = historyChart(data, 'Rating of every AI over time', rows, NAMED, { perPeriod: 3 });
   return charts && section('Ratings over time', null, charts);
 }
 
@@ -145,7 +145,7 @@ function ranking(data, rated) {
   );
   return section(
     'Live ranking',
-    null,
+    'Score = rating minus uncertainty',
     controls,
     table(columns, whole ? rows : rows.slice(0, FIRST_ROWS), 'ranking'),
     rows.length > FIRST_ROWS && h('button', {

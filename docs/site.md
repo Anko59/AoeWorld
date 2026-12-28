@@ -209,7 +209,8 @@ minutes old.
   `chapters.json`. The current Kings chapter uses `history.jsonl`. The publisher marks resets at
   the first observation on each new scale, clears the family leaders and samples each chapter
   separately. Ranking and family charts open on All, one timeline with labelled resets.
-  Each reset breaks the lines. Choose a chapter to see only those games. Individual AI
+  Each reset breaks the lines. The ranking colours each chapter’s first three AIs and names its leader.
+  Choose a chapter to see only those games. Individual AI
   charts open on the latest chapter that AI played in.
 - Ranking opens with eight AIs. Workshop gives the scoring examples and rules.
 - `by_kind` in a row of `ratings.json` (`{"land-20": [starts, mean fitness, times]}`, also `water-…`, `…-save` and `…-wide`) shows

@@ -69,6 +69,7 @@ td.place { width: 34px; color: var(--soft); }
 .chapters button span { font-size: 13px; }
 .chapters button[aria-pressed=true] { background: #312417; color: #ffe3a1; border-color: #936c39; }
 .chapter { display: grid; gap: 12px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.period-label { fill: var(--ink); font-size: 13px; paint-order: stroke; stroke: var(--page); stroke-width: 4px; }
 .reset { stroke: var(--ink); stroke-width: 2; }
 .chart, .plot { min-width: 0; }
 .end { fill: var(--ink); font-size: 13px; }
