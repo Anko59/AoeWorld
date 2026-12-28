@@ -58,7 +58,7 @@ pub(super) async fn prepare(
         if let Some(catalog) = &state.skirmish.catalog {
             rules.civilisations = catalog.seats(request.civilisations.as_deref(), humans.len());
         }
-        let gazetteer = crate::gameplay_match::seats::cities::ensure_gazetteer(
+        let gazetteer = crate::gameplay_match::places::ensure_gazetteer(
             state.map_worker.clone(),
             state.geodata_cache_directory.clone(),
         );

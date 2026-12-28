@@ -359,8 +359,9 @@ pub mod save_upgrade {
     #[cfg(feature = "save-upgrade")]
     pub use super::saves::{MAX_SAVE_BYTES, SaveCard, SaveFile, SaveSeat, valid_id};
 }
+mod places;
 mod seats;
-pub(crate) use seats::cities::{MapCoordinates, name_provinces, unique_names};
+pub(crate) use places::{MapCoordinates, name_provinces, unique_names};
 mod skirmish;
 pub(crate) mod stats;
 pub(crate) use ai_seats::{AiSeats, AppliedOrder, play_ai_seats, record as record_applied};

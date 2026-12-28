@@ -61,6 +61,7 @@ async fn a_war_camp_close_up_loses_only_the_site_a_bush_stands_on() {
         wood_upkeep_shortage: false,
         field_heroes: Vec::new(),
         research_discounts: Vec::new(),
+        spies: Default::default(),
         market_prices: Default::default(),
     }];
     client.fog.apply(FogState {

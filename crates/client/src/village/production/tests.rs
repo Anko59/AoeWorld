@@ -69,6 +69,7 @@ fn shortest_queue_counts_burst_clicks_and_ignores_ineligible_selected_buildings(
         wood_upkeep_shortage: false,
         field_heroes: Vec::new(),
         research_discounts: Vec::new(),
+        spies: Default::default(),
         market_prices: Default::default(),
     };
     let mut selected = Selection::default();
@@ -182,6 +183,7 @@ fn full_queues_do_not_reintroduce_locked_or_superseded_training_buttons() {
         wood_upkeep_shortage: false,
         field_heroes: Vec::new(),
         research_discounts: Vec::new(),
+        spies: Default::default(),
         market_prices: Default::default(),
     };
     let mut pending = PendingTraining::default();
@@ -273,6 +275,7 @@ fn grouped_steward_training_skips_town_centers_with_an_occupant_or_pending_unit(
         wood_upkeep_shortage: false,
         field_heroes: Vec::new(),
         research_discounts: Vec::new(),
+        spies: Default::default(),
         market_prices: Default::default(),
     };
     let mut selected = Selection::default();

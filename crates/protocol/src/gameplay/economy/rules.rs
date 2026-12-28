@@ -51,6 +51,19 @@ pub(crate) fn player_rule(player: &GameplayPlayerState) -> Option<&'static str> 
     if !valid_research(player) {
         return Some("player.researched_matches_age");
     }
+    let report = &player.spies;
+    if report.targets.len() > MAX_ECONOMY_PLAYERS
+        || report.kings.len() > MAX_ECONOMY_PLAYERS
+        || (report.gold == 0) != report.targets.is_empty()
+        || report.targets.contains(&player.player)
+        || !report.targets.windows(2).all(|pair| pair[0] < pair[1])
+        || !report.kings.windows(2).all(|pair| pair[0].0 < pair[1].0)
+        || report.kings.iter().any(|&(p, tile, opacity)| {
+            p == player.player || tile.checked().is_err() || !(1..=100).contains(&opacity)
+        })
+    {
+        return Some("player.spies");
+    }
     if !valid_discounts(&player.research_discounts) {
         return Some("player.research_discounts");
     }

@@ -114,6 +114,9 @@ class Economy:
     population_cap: int
     age: Age
     researched: list[Tech]
+    spies_gold: int
+    spies_targets: list[int]
+    spies_kings: list[tuple[int, int, int, int]]
     wood_price: int
     food_price: int
     stone_price: int

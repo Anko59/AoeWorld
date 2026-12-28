@@ -20,7 +20,7 @@ pub enum RuleEffect {
     Convert(ConversionTarget),
     DeathOnConversion,
     TrainingRate,
-    Unimplemented,
+    TrackKings,
     MarketCommission,
     TributeFee,
     ConstructionRate,

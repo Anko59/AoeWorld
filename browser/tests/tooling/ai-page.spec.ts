@@ -56,7 +56,7 @@ async function first() {
 async function open(page: Page, results: Results) {
   await serve(page, results);
   await page.goto(`${site}ai.html`);
-  await expect(page.locator("#tabs a")).toHaveCount(5);
+  await expect(page.locator("#tabs a")).toHaveCount(6);
 }
 
 /** Pairs of texts that overlap, and texts that leave the screen or their drawing. */
@@ -135,7 +135,15 @@ const faults = (page: Page) =>
     return found;
   });
 
-const views = ["", "workshop", "families", "agents", "games", "ai/r1_1"];
+const views = [
+  "",
+  "workshop",
+  "families",
+  "agents",
+  "finals",
+  "games",
+  "ai/r1_1",
+];
 
 for (const width of [375, 768, 1440])
   test(`no text of the AI tournament page overlaps or is cut off at ${width} px`, async ({
@@ -184,14 +192,23 @@ test("the AI tournament page leaves out what nobody has and tells a final from t
   Object.assign(filmed, { picture: still });
   await open(page, results);
   const view = page.locator("#view");
+  await expect(view.locator(".ranking tbody tr")).toHaveCount(8);
+  await expect(view).not.toContainText("Winners of final");
+  await expect(view).not.toContainText("What the ranking counts");
+  await expect(view).not.toContainText("Server load");
+  await expect(view.locator("option", { hasText: "server" })).toHaveCount(0);
+  await view.locator("button.all").click();
+  expect(await view.locator(".ranking tbody tr").count()).toBeGreaterThan(8);
+  await view.locator("button.all").click();
+  await expect(view.locator(".ranking tbody tr")).toHaveCount(8);
+  await page.locator("#tabs a", { hasText: "Finals" }).click();
   await expect(view).toContainText("Winners of final 1 (23 December)");
   await expect(view).toContainText("A final is being played now");
   await expect(
     view.locator("th", { hasText: "Chance to be the best" }).first(),
   ).toBeAttached();
   await expect(view).toContainText("Result by 25 Dec");
-  await expect(view).not.toContainText("Server load");
-  await expect(view.locator("option", { hasText: "server" })).toHaveCount(0);
+  await page.locator("#tabs a", { hasText: "Ranking" }).click();
 
   // One lucky game does not lead; a first measured load brings its column back.
   const [first, second] = results.ais;
@@ -231,9 +248,21 @@ test("the AI tournament page explains the grading that holds and marks when it c
   const results = awkwardResults();
   await open(page, results);
   const view = page.locator("#view");
+  for (const tab of ["Ranking", "Families"]) {
+    await page.locator("#tabs a", { hasText: tab }).click();
+    const chapters = view.locator(".chapters button");
+    await expect(chapters).toHaveCount(2);
+    const mark = view.locator("svg", { hasText: "graded anew" });
+    await expect(mark).toHaveCount(1);
+    await chapters.first().click();
+    await expect(view.locator(".reset")).toHaveCount(0);
+    await chapters.last().click();
+    await expect(view.locator(".reset")).toHaveCount(1);
+  }
+  await page.locator("#tabs a", { hasText: "Workshop" }).click();
+  await view.getByText("Scoring and game sizes").click();
   await expect(view).toContainText("falling never pays");
   await expect(view).toContainText("Practice games of the coding agents count");
-  await expect(view.locator("svg", { hasText: "graded anew" })).toHaveCount(1);
 
   await expect(view).toContainText("do not compare with those after");
   await expect(view).toContainText("The yardstick, the game’s old AI, stays");
@@ -267,6 +296,7 @@ test("the AI tournament page tells the kinds of games apart", async ({
   const results = awkwardResults();
   await open(page, results);
   const view = page.locator("#view");
+  await page.locator("#tabs a", { hasText: "Workshop" }).click();
   await expect(view).toContainText(
     "They have 20 or 50 realms and stop after 60, 90 or 150 minutes",
   );

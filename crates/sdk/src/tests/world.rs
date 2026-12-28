@@ -130,7 +130,6 @@ fn building(id: u32, player: PlayerId, state: ConstructionState) -> GameplayBuil
         bridge_span: None,
     }
 }
-
 fn player(researched: u128, age: aoe_protocol::Age) -> GameplayPlayerState {
     GameplayPlayerState {
         player: ME,
@@ -154,6 +153,7 @@ fn player(researched: u128, age: aoe_protocol::Age) -> GameplayPlayerState {
         wood_upkeep_shortage: false,
         field_heroes: Vec::new(),
         research_discounts: Vec::new(),
+        spies: Default::default(),
         market_prices: MarketPrices::default(),
     }
 }

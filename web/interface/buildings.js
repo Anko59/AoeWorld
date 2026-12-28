@@ -161,6 +161,18 @@ export function initBuildings() {
   }
   window.aoeBuildings = {
     techs: [],
+    spies(gold, targets) {
+      const tech = rules?.techs.find(t => t?.id === 'research-spies');
+      if (!tech) return;
+      const realms = Array.from(targets, id => window.aoeDiplomacy?.name?.(id) ?? 'Realm ' + (id + 1)).join(', ');
+      if (tech.realms === realms && tech.cost[2] === gold) return;
+      tech.realms = realms;
+      tech.cost = [0, 0, gold, 0];
+      tech.label = tech.name + (gold ? ' · ' + gold + ' gold' : '');
+      tech.intel = realms ? gold + ' gold · Follow the Kings of ' + realms + ' for three minutes. Buy again to renew.'
+        : 'No eligible King. Meet an enemy realm at war and exchange blows within ten game minutes.';
+      rendered = '';
+    },
     // Research tooltips arrive with the game content, before or after the catalog.
     setResearchTooltips(list) { tooltips = list; this.techs.forEach(tech => { tech.tooltip = tooltips[tech.index]; }); },
     catalog(values, research = []) {

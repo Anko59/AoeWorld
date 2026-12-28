@@ -239,6 +239,7 @@ pub(crate) async fn reset(
             | "steward-kingdom"
             | "feudal-military"
             | "food-upkeep"
+            | "spies"
             | "general-army"
             | "general-appearance"
             | "imperial-army"
@@ -270,6 +271,7 @@ pub(crate) async fn reset(
                 "walk-crowd" => GameplayService::walk_crowd_demo,
                 "selection-orders" => GameplayService::selection_orders_demo,
                 "general-army" => GameplayService::general_demo,
+                "spies" => GameplayService::spies_demo,
                 "food-upkeep" => GameplayService::food_upkeep_demo,
                 "imperial-army" => GameplayService::imperial_demo,
                 "trade-wonder" => GameplayService::trade_demo,

@@ -282,6 +282,10 @@ pub struct Economy {
     pub population_cap: u32,
     pub age: Age,
     pub researched: Vec<Tech>,
+    pub spies_gold: u32,
+    pub spies_targets: Vec<u16>,
+    /// Realm id, tile x and y, and opacity percent.
+    pub spies_kings: Vec<(u16, i32, i32, u8)>,
     /// Gold per 100 units at the Market.
     pub wood_price: u16,
     pub food_price: u16,
@@ -328,6 +332,9 @@ impl From<aoe_sdk::Economy> for Economy {
             population: economy.population(),
             population_cap: economy.population_cap(),
             age: economy.age().into(),
+            spies_gold: economy.state.spies.gold,
+            spies_targets: economy.state.spies.targets.iter().map(|p| p.0).collect(),
+            spies_kings: economy.state.spies.kings.iter().map(|(p, t, opacity)| (p.0, t.x, t.y, *opacity)).collect(),
             researched: aoe_sdk::Tech::ALL
                 .into_iter()
                 .filter(|tech| economy.has_researched(*tech))

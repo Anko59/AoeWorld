@@ -3,6 +3,7 @@ of the league itself, so work in the repository never changes a round that is ru
 
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -27,6 +28,21 @@ def install(binary):
     """Copies the harness at `binary`, its source, the crates it needs and the league."""
     engine = store.ENGINE
     engine.mkdir(parents=True, exist_ok=True)
+    # The installed league runs outside the checkout, including after a reboot.
+    # Fetch once, before the offline games. A failed download leaves playable games.
+    cache = (store.ROOT / "geodata").resolve()
+    cache.mkdir(exist_ok=True)
+    source = Path(os.environ.get("AOE_GEODATA_CACHE") or REPOSITORY / ".cache/geodata")
+    extracts = ("cities15000.txt", "admin1CodesASCII.txt", "admin2Codes.txt")
+    for name in extracts:
+        if (source / name).is_file() and not (cache / name).exists():
+            try:
+                (cache / name).hardlink_to(source / name)
+            except OSError:
+                break  # a different filesystem: let the worker fetch what is missing
+    if not all((cache / name).is_file() for name in extracts):
+        if not shutil.which("make") or subprocess.run(["make", "geodata-cities", f"AOE_GEODATA_CACHE={cache}"], cwd=REPOSITORY).returncode:
+            print("GeoNames download failed. Missing names will be invented.")
     fresh = engine / "src.new"
     shutil.rmtree(fresh, ignore_errors=True)
     files = git("ls-files", "--cached", "--others", "--exclude-standard", "crates", "docs", "Cargo.toml", "Cargo.lock", "LICENSE", *READ_BY_BUILDS)

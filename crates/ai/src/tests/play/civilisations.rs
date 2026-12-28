@@ -405,3 +405,31 @@ fn researches_a_unique_technology_and_skips_an_unavailable_one() {
         .push(Tech::Wheelbarrow);
     assert!(researches(&play_fresh(&world).1).contains(&(600, Tech::Imported000)));
 }
+
+#[test]
+fn spies_are_bought_at_the_quoted_price_only_when_there_is_a_target_and_no_report() {
+    let researched = aoe_sdk::rules::technologies()
+        .into_iter()
+        .map(|t| t.tech)
+        .filter(|&t| t != Tech::Spies)
+        .collect::<Vec<_>>();
+    let mut world = town(Age::Imperial, &researched, &[B::Castle]);
+    let buys = |w: &FakeWorld| researches(&play_fresh(w).1).contains(&(600, Tech::Spies));
+    let eco = world.economy.as_mut().unwrap();
+    eco.food = 5000;
+    eco.wood = 5000;
+    eco.gold = 5000;
+    assert!(!buys(&world));
+    let report = &mut world.economy.as_mut().unwrap().spies;
+    report.targets.push(aoe_sdk::PlayerId(1));
+    report.gold = 6000;
+    assert!(!buys(&world));
+    world.economy.as_mut().unwrap().spies.gold = 2500;
+    assert!(buys(&world));
+    world.economy.as_mut().unwrap().spies.kings.push((
+        aoe_sdk::PlayerId(1),
+        aoe_sdk::TileCoord::new(1, 2),
+        100,
+    ));
+    assert!(!buys(&world));
+}

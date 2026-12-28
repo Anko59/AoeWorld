@@ -30,7 +30,43 @@ impl HeadlessMatch {
         .map_err(|error| HeadlessError(format!("the land picture: {error:?}")))
     }
 
-    /// The names the realms of this match started with; none when it was laid from a list.
+    /// Labels in game tiles, with the same region names the spectator sees.
+    /// No label lookup is needed on the tick path or for the AI.
+    pub async fn province_labels(
+        &self,
+        directory: &Path,
+        cut: Option<aoe_core::TileRect>,
+    ) -> Vec<aoe_map::ProvinceLabel> {
+        let Some(hash) = self.gameplay.map_hash() else {
+            return Vec::new();
+        };
+        let path = directory.join(format!("{}.json", blake3::Hash::from(hash).to_hex()));
+        let Ok(package) = crate::read_package(&path) else {
+            return Vec::new();
+        };
+        let part = if let Some(rect) = cut {
+            let world = self.gameplay.world.read().await;
+            let aoe_simulation::Terrain::Map { generator, .. } = world.terrain() else {
+                return Vec::new();
+            };
+            Some((rect, generator.clone()))
+        } else {
+            None
+        };
+        crate::maps::provinces::named_view(
+            directory,
+            &package,
+            &crate::Config::geodata_cache(),
+            part,
+            &|| false,
+        )
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<aoe_map::ProvinceView>(&bytes).ok())
+        .map(|view| view.labels)
+        .unwrap_or_default()
+    }
+
+    /// The names the realms of this match started with, keyed by player, including sparse stages.
     pub fn realm_names(&self) -> BTreeMap<PlayerId, String> {
         self.gameplay.seat_names()
     }

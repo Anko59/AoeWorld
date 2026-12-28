@@ -84,7 +84,7 @@ benchmark-pool-steps:
 # stage lists into .cache/benchmark/stages. BENCHMARK_STAGES_ARGS: --place <id>, --from <checkpoint>,
 # --budget-minutes <n>. Heavy: run it through the memory broker.
 benchmark-stages: job-bootstrap
-	@$(DOCKER_RUN) cargo run --release --locked -p aoe-harness -- benchmark-stages $(BENCHMARK_STAGES_ARGS)
+	@$(GEODATA_RUN) cargo run --release --locked -p aoe-harness -- benchmark-stages $(BENCHMARK_STAGES_ARGS)
 
 # Only the repository harness sees the build network. Compile the public programs
 # offline and play in the isolated container, with no credential environment.
@@ -141,7 +141,7 @@ NIGHT_FILM_OUT ?= $(ROOT)/.cache/nightly-film
 nightly-film: browser-deps ship-tools
 	@rm -rf $(call MOUNT_QUOTE,$(abspath $(NIGHT_FILM_OUT))/pictures)
 	@$(BROWSER_RUN) node night/film.mjs $(call MOUNT_QUOTE,$(abspath $(NIGHT_NOTES))) $(call MOUNT_QUOTE,$(abspath $(NIGHT_FILM_OUT))/pictures)
-	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) $(ROOT_MOUNTS) -w $(ROOT) $(SHIP_TOOLS_IMAGE) ffmpeg -v error -y -framerate 25 -i $(call MOUNT_QUOTE,$(abspath $(NIGHT_FILM_OUT))/pictures/%05d.jpg) -c:v libx264 -vf scale=1280:720 -preset medium -crf 23 -maxrate 1000k -bufsize 2000k -pix_fmt yuv420p -movflags +faststart $(call MOUNT_QUOTE,$(abspath $(NIGHT_FILM_OUT))/film.mp4)
+	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) $(ROOT_MOUNTS) -w $(ROOT) $(SHIP_TOOLS_IMAGE) ffmpeg -v error -y -framerate 25 -i $(call MOUNT_QUOTE,$(abspath $(NIGHT_FILM_OUT))/pictures/%05d.jpg) -c:v libx264 -vf scale=1280:720 -preset medium -crf 23 -maxrate 1000k -bufsize 2000k -pix_fmt yuv420p -metadata 'comment=Place names by GeoNames (https://www.geonames.org/), CC BY 4.0 https://creativecommons.org/licenses/by/4.0/' -movflags +faststart $(call MOUNT_QUOTE,$(abspath $(NIGHT_FILM_OUT))/film.mp4)
 	@rm -rf $(call MOUNT_QUOTE,$(abspath $(NIGHT_FILM_OUT))/pictures)
 
 # The original art for the close-ups of the nightly film, with the owner's key in NIGHT_ART_TOKEN (night-art.yml).

@@ -5,6 +5,8 @@ use wasm_bindgen_test::wasm_bindgen_test;
 fn card(crew: u8) -> RangerStatus {
     RangerStatus {
         crew,
+        spies: 0,
+        watches: [None; 2],
         sighted: 2,
         last_sighting: Some(TileCoord::new(30, 31)),
         held_by_king: true,
@@ -33,4 +35,15 @@ fn a_ranger_on_its_own_judgement_remembers_its_last_sighting() {
     assert!(!text.contains("held by the King"));
     free.last_sighting = None;
     assert!(describe(free).contains("no enemy seen"));
+}
+
+#[wasm_bindgen_test]
+fn spies_name_the_watched_realms_and_the_soldiers_seen() {
+    let mut status = card(8);
+    status.spies = 2;
+    status.watches[0] = Some((aoe_core::PlayerId(2), TileCoord::new(18, 40), 4));
+    let text = describe(status);
+    assert!(text.contains("Spies 2/2"));
+    assert!(text.contains("Realm 3 at 18, 40"));
+    assert!(text.contains("4 soldiers"));
 }

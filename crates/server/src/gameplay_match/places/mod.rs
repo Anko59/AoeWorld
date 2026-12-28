@@ -151,23 +151,90 @@ fn preferred_city(atlas: &[City], at: [f64; 3], available: impl Fn(&str) -> bool
         .map(|(_, _, _, city)| city.name.as_str())
 }
 
+/// The source projection survives a cut. Only displayed labels use the cache.
+pub(super) struct Places<'a> {
+    pub map: MapCoordinates,
+    pub origin: aoe_core::TileCoord,
+    cache: &'a Path,
+    shuffle: u64,
+}
+
+impl<'a> Places<'a> {
+    pub(super) fn new(
+        package: &aoe_map::MapPackage,
+        cut: Option<aoe_core::TileRect>,
+        seed: u64,
+        cache: &'a Path,
+    ) -> Self {
+        let origin = cut.map_or(aoe_core::TileCoord::new(0, 0), |rect| rect.min);
+        let mut hash = blake3::Hasher::new();
+        hash.update(&package.content_hash);
+        hash.update(&seed.to_le_bytes());
+        hash.update(&origin.x.to_le_bytes());
+        hash.update(&origin.y.to_le_bytes());
+        Self {
+            map: MapCoordinates::new(package.request, package.estimate),
+            origin,
+            cache,
+            shuffle: u64::from_le_bytes(hash.finalize().as_bytes()[..8].try_into().unwrap()),
+        }
+    }
+
+    pub(super) fn names(
+        &self,
+        world: &GameWorld,
+        setups: &[crate::gameplay::SlotSetup],
+    ) -> BTreeMap<PlayerId, String> {
+        let mut starts = town_centres(world, &self.map, self.origin);
+        // A stage may have lost its Town Center. Use its first surviving unit.
+        for setup in setups {
+            if let Some(unit) = world.unit(setup.primary_unit_id) {
+                let tile = unit.position.tile_floor();
+                starts.entry(setup.player).or_insert_with(|| {
+                    self.map.location(
+                        f64::from(tile.x + self.origin.x),
+                        f64::from(tile.y + self.origin.y),
+                    )
+                });
+            }
+        }
+        let seats = setups.iter().map(|s| (s.player, s.human)).collect();
+        self.assign(starts, seats)
+    }
+
+    pub(super) fn assign(
+        &self,
+        starts: BTreeMap<PlayerId, [f64; 3]>,
+        seats: BTreeMap<PlayerId, bool>,
+    ) -> BTreeMap<PlayerId, String> {
+        let atlas = load(&self.cache.join(GAZETTEER)).unwrap_or_default();
+        let mut order: Vec<_> = (0..1024).map(PlayerId).collect();
+        let mut rng = super::seats::Rng::new(self.shuffle);
+        for i in (1..order.len()).rev() {
+            order.swap(i, rng.below(i + 1));
+        }
+        let fallback = |id: PlayerId| fallback_name(order[usize::from(id.0) % order.len()]);
+        assign_cities(&atlas, starts, seats, fallback)
+    }
+}
+
 fn assign_cities(
     atlas: &[City],
     starts: BTreeMap<PlayerId, [f64; 3]>,
-    humans: &[bool],
+    seats: BTreeMap<PlayerId, bool>,
+    fallback: impl Fn(PlayerId) -> String,
 ) -> BTreeMap<PlayerId, String> {
-    let reserved = (0..humans.len())
-        .map(|index| fallback_name(PlayerId(index as u16)))
-        .collect::<BTreeSet<_>>();
-    let mut starts = starts.into_iter().collect::<Vec<_>>();
-    starts.sort_by_key(|(player, _)| (humans[usize::from(player.0)], *player));
-    let mut names = BTreeMap::new();
+    let mut names: BTreeMap<_, _> = seats.keys().map(|&id| (id, fallback(id))).collect();
+    let reserved: BTreeSet<_> = names.values().cloned().collect();
+    let mut order: Vec<_> = seats.into_iter().collect();
+    order.sort_by_key(|&(id, human)| (human, id));
     let mut taken = BTreeSet::new();
-    for (player, at) in starts {
-        let fallback = fallback_name(player);
-        if let Some(name) = preferred_city(atlas, at, |name| {
-            !taken.contains(name) && (!reserved.contains(name) || name == fallback)
-        }) {
+    for (player, _) in order {
+        if let Some(&at) = starts.get(&player)
+            && let Some(name) = preferred_city(atlas, at, |name| {
+                !taken.contains(name) && (!reserved.contains(name) || name == names[&player])
+            })
+        {
             taken.insert(name.to_owned());
             names.insert(player, name.to_owned());
         }
@@ -175,39 +242,10 @@ fn assign_cities(
     names
 }
 
-pub(in crate::gameplay_match) fn names(
-    world: &GameWorld,
-    request: MapRequest,
-    estimate: MapEstimate,
-    humans: &[bool],
-    geodata_cache: &Path,
-    origin: aoe_core::TileCoord,
-) -> BTreeMap<PlayerId, String> {
-    let atlas = match load(&geodata_cache.join(GAZETTEER)) {
-        Ok(cities) if !cities.is_empty() => cities,
-        Ok(_) => {
-            tracing::error!("city gazetteer has no cities; seats get fallback realm names");
-            return BTreeMap::new();
-        }
-        Err(error) => {
-            tracing::error!(%error, "city gazetteer unavailable; seats get fallback realm names");
-            return BTreeMap::new();
-        }
-    };
-    let starts = town_centres(
-        world,
-        &MapCoordinates::new(request, estimate),
-        humans.len(),
-        origin,
-    );
-    assign_cities(&atlas, starts, humans)
-}
-
 /// Each seat's first Town Center as a unit direction on the Earth sphere.
-pub(in crate::gameplay_match) fn town_centres(
+pub(super) fn town_centres(
     world: &GameWorld,
     map: &MapCoordinates,
-    seats: usize,
     origin: aoe_core::TileCoord,
 ) -> BTreeMap<PlayerId, [f64; 3]> {
     let mut starts = BTreeMap::new();
@@ -215,22 +253,66 @@ pub(in crate::gameplay_match) fn town_centres(
         .buildings()
         .filter(|b| b.kind == BuildingKind::TownCenter && b.is_complete())
     {
-        if usize::from(building.player.0) >= seats {
-            continue;
-        }
-        let rect = building.footprint;
-        let x = f64::from(rect.min.x + rect.max.x) / 2.0;
-        let y = f64::from(rect.min.y + rect.max.y) / 2.0;
         starts
             .entry(building.player)
-            .or_insert_with(|| map.location(x + f64::from(origin.x), y + f64::from(origin.y)));
+            .or_insert_with(|| centre(map, origin, building.footprint));
     }
     starts
 }
 
+fn centre(map: &MapCoordinates, origin: aoe_core::TileCoord, rect: aoe_core::TileRect) -> [f64; 3] {
+    let x = f64::from(rect.min.x + rect.max.x) / 2.0;
+    let y = f64::from(rect.min.y + rect.max.y) / 2.0;
+    map.location(x + f64::from(origin.x), y + f64::from(origin.y))
+}
+
+/// A film can acquire labels after the fact. A later save may already have
+/// lost a capital, so always use the recording's opening positions.
+pub(super) fn recorded(
+    package: &aoe_map::MapPackage,
+    cut: Option<aoe_core::TileRect>,
+    snapshot: &aoe_simulation::WorldSnapshot,
+    seats: &mut [super::saves::SaveSeat],
+    cache: &Path,
+) {
+    let Ok(atlas) = load(&cache.join(GAZETTEER)) else {
+        return;
+    };
+    let place = Places::new(package, cut, 0, cache);
+    let mut starts = BTreeMap::new();
+    for b in &snapshot.buildings {
+        if b.kind == BuildingKind::TownCenter
+            && b.state == aoe_simulation::ConstructionState::Complete
+        {
+            starts
+                .entry(b.player)
+                .or_insert_with(|| centre(&place.map, place.origin, b.footprint));
+        }
+    }
+    let players = seats
+        .iter()
+        .enumerate()
+        .map(|(i, s)| (PlayerId(i as u16), s.human))
+        .collect();
+    let names = assign_cities(&atlas, starts, players, |id| {
+        seats[usize::from(id.0)]
+            .name
+            .clone()
+            .unwrap_or_else(|| fallback_name(id))
+    });
+    for (player, name) in names {
+        seats[usize::from(player.0)].name = Some(name);
+    }
+}
+
+pub(super) fn invented<'a>(names: impl Iterator<Item = Option<&'a str>>) -> bool {
+    let pool: BTreeSet<_> = (0..1024).map(|id| fallback_name(PlayerId(id))).collect();
+    names.flatten().all(|name| pool.contains(name))
+}
+
 /// Fetch the gazetteer through the map worker when the cache lacks it, so
 /// seats are named after real cities. The error says why they will not be.
-pub(in crate::gameplay_match) async fn ensure_gazetteer(
+pub(super) async fn ensure_gazetteer(
     worker: Option<std::path::PathBuf>,
     geodata_cache: std::path::PathBuf,
 ) -> Result<(), String> {
@@ -293,6 +375,17 @@ pub(crate) fn unique_names(
     let fallbacks: BTreeMap<_, _> = players
         .map(|player| (player, fallback_name(player)))
         .collect();
+    // A complete set (including a shuffled fallback or a save) needs no repairs.
+    if geographic.len() == fallbacks.len()
+        && fallbacks.keys().all(|id| {
+            geographic
+                .get(id)
+                .is_some_and(|s| aoe_protocol::valid_diplomacy_name(s))
+        })
+        && geographic.values().collect::<BTreeSet<_>>().len() == geographic.len()
+    {
+        return geographic;
+    }
     let reserved: BTreeSet<_> = fallbacks.values().map(String::as_str).collect();
     let mut assigned = BTreeSet::new();
     fallbacks

@@ -34,13 +34,19 @@ fn colocated_seats_get_different_real_city_names() {
     let atlas = read(rows.as_bytes()).unwrap();
     let at = direction(48.5_f64.to_radians(), 2_f64.to_radians());
     let starts = [(PlayerId(0), at), (PlayerId(1), at)].into();
-    let names = assign_cities(&atlas, starts, &[false, false]);
+    let names = assign_cities(
+        &atlas,
+        starts,
+        [(PlayerId(0), false), (PlayerId(1), false)].into(),
+        fallback_name,
+    );
     assert_eq!(names[&PlayerId(0)], "Metropolis");
     assert_eq!(names[&PlayerId(1)], "Riverside");
     let mixed = assign_cities(
         &atlas,
         [(PlayerId(0), at), (PlayerId(1), at)].into(),
-        &[true, false],
+        [(PlayerId(0), true), (PlayerId(1), false)].into(),
+        fallback_name,
     );
     assert_eq!(mixed[&PlayerId(0)], "Riverside");
     assert_eq!(mixed[&PlayerId(1)], "Metropolis");
@@ -170,4 +176,56 @@ fn repeated_city_names_stay_distinct_even_if_the_geoname_matches_a_fallback() {
     assert_eq!(names[&PlayerId(1)], "Lyon · Ashford");
     assert_eq!(names[&PlayerId(2)], "Briarford · Birchford");
     assert_eq!(names[&PlayerId(3)], "Briarford");
+}
+
+#[test]
+fn offline_realms_are_distinct_and_repeat_only_for_the_same_map_and_seed() {
+    let dir = tempfile::tempdir().unwrap();
+    let names = |map_seed, seed| {
+        let request = MapRequest {
+            seed: map_seed,
+            ..MapRequest::default()
+        };
+        let package =
+            aoe_map::MapPackage::new(aoe_map::MAP_GENERATOR_VERSION, request, vec![]).unwrap();
+        let places = Places::new(&package, None, seed, dir.path());
+        let seats = (0..1000).map(|id| (PlayerId(id), false)).collect();
+        places.assign(BTreeMap::new(), seats)
+    };
+    let first = names(1, 2);
+    assert_eq!(first, names(1, 2));
+    assert_ne!(first[&PlayerId(0)], names(1, 3)[&PlayerId(0)]);
+    assert_ne!(first[&PlayerId(0)], names(2, 2)[&PlayerId(0)]);
+    assert_eq!(first.values().collect::<BTreeSet<_>>().len(), 1000);
+    assert_eq!(unique_names(first.keys().copied(), first.clone()), first);
+}
+
+#[test]
+fn the_cut_uses_source_tiles_and_keeps_sparse_player_ids() {
+    use aoe_core::TileRect;
+    let dir = tempfile::tempdir().unwrap();
+    let request = MapRequest {
+        center_latitude_e7: 0,
+        center_longitude_e7: 0,
+        requested_side_meters: 960_000,
+        compression: aoe_map::Ratio::new(240, 1).unwrap(),
+        ..MapRequest::default()
+    };
+    let package =
+        aoe_map::MapPackage::new(aoe_map::MAP_GENERATOR_VERSION, request, vec![]).unwrap();
+    let cut = TileRect::from_xywh(900, 900, 200, 200);
+    let place = Places::new(&package, Some(cut), 4, dir.path());
+    let local = TileRect::from_xywh(98, 98, 4, 4);
+    let rows = [
+        city_row(1, "Centre", 0.0, 0.0, 50_000),
+        city_row(2, "Corner", 3.9, -3.9, 500_000),
+    ]
+    .concat();
+    std::fs::write(dir.path().join(GAZETTEER), rows).unwrap();
+    let at = centre(&place.map, place.origin, local);
+    let player = PlayerId(75);
+    let names = place.assign([(player, at)].into(), [(player, false)].into());
+    assert_eq!(names[&player], "Centre");
+    assert!(invented([Some("Alderford"), None].into_iter()));
+    assert!(!invented(names.values().map(|name| Some(name.as_str()))));
 }

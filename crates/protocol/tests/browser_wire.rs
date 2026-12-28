@@ -303,6 +303,7 @@ fn snapshot() -> GameplayServerMessage {
             wood_upkeep_shortage: false,
             field_heroes: Vec::new(),
             research_discounts: Vec::new(),
+            spies: Default::default(),
             market_prices: aoe_protocol::MarketPrices::default(),
         }],
         buildings: vec![GameplayBuildingState {
@@ -389,8 +390,8 @@ fn the_upkeep_rate_and_shortage_have_a_pinned_wire_form() {
             "../../../browser/tests/wire/player-economy-tail.hex"
         ))
         .len();
-    // The last two bytes are field heroes and research discounts, both empty.
-    expected.splice(economy_end - 6..economy_end - 2, [172, 2, 1, 144, 3, 1]);
+    // Empty heroes, discounts and Spies quote and marks follow the upkeep.
+    expected.splice(economy_end - 9..economy_end - 5, [172, 2, 1, 144, 3, 1]);
     assert_wire(message, expected);
 }
 

@@ -22,6 +22,8 @@ pub(super) struct Sheet {
     map_hash: String,
     // Index zero in these vectors is player 1. Player 0 is the scripted person.
     field: Vec<Entry>,
+    // Player ids stay stable across legs. Repeated entries play different cities.
+    realm_names: BTreeMap<PlayerId, String>,
     programs: Programs,
     result: Option<GameResult>,
     wall_seconds: f64,
@@ -72,6 +74,7 @@ impl Sheet {
                 place: place.into(),
                 map_hash: plan.map_hash.clone(),
                 field,
+                realm_names: BTreeMap::new(),
                 wall_seconds: 0.0,
                 peak_bytes: 0,
                 legs: 0,
@@ -125,20 +128,10 @@ impl Sheet {
         };
         game.run_seat_programs(&programs).await?;
         if stored.is_none() {
+            sheet.realm_names = game.realm_names();
             sheet.sample(&game).await;
         }
         Ok((game, sheet))
-    }
-
-    pub(super) fn names(&self) -> BTreeMap<PlayerId, String> {
-        let mut names = BTreeMap::from([(PlayerId(0), "Scripted player".to_owned())]);
-        for (i, entry) in self.field.iter().enumerate() {
-            names.insert(
-                PlayerId((i + 1) as u16),
-                format!("{} · {}", entry.name, i + 1),
-            );
-        }
-        names
     }
 
     pub(super) async fn sample(&mut self, game: &HeadlessMatch) {
@@ -214,7 +207,7 @@ impl Sheet {
         }
         if more {
             game.gameplay()
-                .save_moment(&saves, self.names())
+                .save_moment(&saves, self.realm_names.clone())
                 .await
                 .map_err(|e| e.to_string())?;
         }

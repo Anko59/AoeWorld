@@ -6,7 +6,7 @@ const disabledReasons = ['Unavailable', '', 'requires Feudal Age', 'Already rese
   'Technology already queued', 'Not enough food', 'Not enough wood',
   'Not enough gold', 'Not enough stone', 'Production queue is full', 'Building is under construction',
   'Requires prerequisite buildings or technology', 'Select your own building', 'requires Castle Age',
-  'A Steward is queued or garrisoned in this Town Center', 'requires Imperial Age'];
+  'A Steward is queued or garrisoned in this Town Center', 'requires Imperial Age', 'No enemy King qualifies'];
 
 const action = (id, label, icon, order, position, props) => {
   const cell = position.at(-1);
@@ -180,7 +180,8 @@ function researchCommand(tech, code) {
   return action(tech.id, 'Research ' + tech.name, ['technologies', tech.art, 'technology'],
     [0, tech.index], cell, { page: Math.floor(tech.cell / gridKeys.length),
       cost: price(tech.cost), ...withCode(code), hidden: code === 0 || code === 3,
-      className: 'research-command', tooltip: tech.tooltip });
+      className: 'research-command', tooltip: tech.intel ?? tech.tooltip,
+      ...(tech.intel && { title: tech.name + ' · ' + tech.intel, costData: tech.cost }) });
 }
 
 export function placeOverflow(commands, extra) {

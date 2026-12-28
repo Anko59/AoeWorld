@@ -46,6 +46,15 @@ client.formation_move(army, 120, 90, aoeworld.Formation.STAGGERED)
 client.formation_move(army, 140, 110, aoeworld.Formation.STAGGERED, queued=True)
 ```
 
+Spies is a repeatable Imperial Age Castle purchase. Read the current
+`economy.state.spies` (`gold`, `targets`, `kings`) in Rust or `world.economy`'s
+`spies_gold`, `spies_targets`, `spies_kings` in Python. Zero gold means no
+qualifying opponent. Send `Order::Research { building, tech: Tech::Spies }`
+or `client.research(castle.id, aoeworld.Tech.SPIES)`. The static catalogue
+price is only the base. Python locations are (realm, x, y, opacity percent).
+Locations grant no sight or targeting rights. After three game minutes the
+last position fades for thirty seconds.
+
 The example AI groups nearby marching soldiers using `Config.army_formation`
 (default `"LINE"`) and `march_group_tiles`; stragglers take their own local hops.
 

@@ -38,7 +38,6 @@ mod world;
 #[cfg(test)]
 mod tests;
 
-pub use aoe_protocol::ResearchDiscount;
 pub use aoe_protocol::{
     AllianceOffer, AlliedMarket, DiplomacyEntry, DiplomacyMessage, DiplomacyNotice, DiplomacySeat,
     DiplomacyView, DiplomaticStance,
@@ -47,6 +46,7 @@ pub use aoe_protocol::{CombatStance, GeneralState, GeneralStatus, SquadKind, Squ
 pub use aoe_protocol::{
     DealAction, DealClauses, DealOutcome, DealSeat, DealTerms, ListedSeats, OpenDeal,
 };
+pub use aoe_protocol::{ResearchDiscount, SpiesReport};
 
 /// The diffusion discount of `aoe_simulation::diffused_price`, on wire stockpiles.
 pub fn diffused_price(base: aoe_protocol::Stockpile, percent: u8) -> aoe_protocol::Stockpile {
