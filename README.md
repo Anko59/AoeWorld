@@ -39,22 +39,22 @@ https://github.com/user-attachments/assets/139a6580-d765-4a42-b7bd-fa264b727b8a
     <td colspan="2" align="center"><img src="https://github.com/user-attachments/assets/3298ad9e-f179-4b2b-ab9d-405165414d9b" width="860"><br><sub><b>🔭 One zoom, from a whole coast to one town</b><br>The far view shows realms, armies and towns; come closer and it is the game itself</sub></td>
   </tr>
   <tr>
-    <td align="center"><img src="https://github.com/user-attachments/assets/68b345c6-e72a-4292-b85e-4b1716f76e77" width="420"><br><sub><b>🌉 An army crosses a bridge</b><br>Long-range pathfinding on real rivers</sub></td>
-    <td align="center"><img src="https://github.com/user-attachments/assets/7369db24-7f9c-423a-9247-42137f714b58" width="420"><br><sub><b>🏙️ An Imperial port</b><br>Castle, market, docks, roads and farms, all built by an AI</sub></td>
+    <td align="center" width="50%"><img src="https://github.com/user-attachments/assets/68b345c6-e72a-4292-b85e-4b1716f76e77" width="420"><br><sub><b>🌉 An army crosses a bridge</b><br>Long-range pathfinding on real rivers</sub></td>
+    <td align="center" width="50%"><img src="https://github.com/user-attachments/assets/08da88d1-5f3b-4b40-b882-5d9bec0a0330" width="420"><br><sub><b>🌲 Along a forest river</b><br>Some take the bridge, others wade through the ford</sub></td>
   </tr>
   <tr>
     <td colspan="2" align="center"><img src="https://github.com/user-attachments/assets/e42f179c-8858-490e-b2c3-8ae64468e144" width="860"><br><sub><b>⚔️ Hundreds of soldiers under a castle</b></sub></td>
   </tr>
   <tr>
-    <td align="center"><img src="https://github.com/user-attachments/assets/ee66d0ed-12fd-4d7c-bfdd-498e9d10d976" width="420"><br><sub><b>👑 A capital falls</b><br>Take the seat of the King and his whole kingdom is yours</sub></td>
-    <td align="center"><img src="https://github.com/user-attachments/assets/c3cf4a19-5ad2-4e9d-b725-a5fbfe840ff3" width="420"><br><sub><b>🕊️ Peace has a price</b><br>Pick the towns you give and the towns you want on the map</sub></td>
+    <td align="center" width="50%"><img src="https://github.com/user-attachments/assets/ee66d0ed-12fd-4d7c-bfdd-498e9d10d976" width="420"><br><sub><b>👑 A capital falls</b><br>Take the seat of the King and his whole kingdom is yours</sub></td>
+    <td align="center" width="50%"><img src="https://github.com/user-attachments/assets/c3cf4a19-5ad2-4e9d-b725-a5fbfe840ff3" width="420"><br><sub><b>🕊️ Peace has a price</b><br>Pick the towns you give and the towns you want on the map</sub></td>
   </tr>
   <tr>
     <td colspan="2" align="center"><img src="https://github.com/user-attachments/assets/76e2fae3-2b77-4696-8e1d-85f7a4518467" width="860"><br><sub><b>🏛️ 62 civilisations, each with its own towns</b><br>Britons, Koreans, Bohemians, Vikings, Japanese and Dravidians</sub></td>
   </tr>
   <tr>
-    <td align="center"><img src="https://github.com/user-attachments/assets/5d847a92-ae27-4f5f-b7c8-e6db236af12f" width="420"><br><sub><b>🗺️ Provinces and their borders</b><br>Who holds what, where the armies stand, where the roads lead</sub></td>
-    <td align="center"><img src="https://github.com/user-attachments/assets/b73b561d-6fed-47a7-89d4-ed9e35fbb4b9" width="420"><br><sub><b>📜 The small council</b><br>Six language models advise you and carry out your orders (reports staged from the numbers of a real game)</sub></td>
+    <td align="center" width="50%"><img src="https://github.com/user-attachments/assets/5d847a92-ae27-4f5f-b7c8-e6db236af12f" width="420"><br><sub><b>🗺️ Provinces and their borders</b><br>Who holds what, where the armies stand, where the roads lead</sub></td>
+    <td align="center" width="50%"><img src="https://github.com/user-attachments/assets/b73b561d-6fed-47a7-89d4-ed9e35fbb4b9" width="420"><br><sub><b>📜 The small council</b><br>Six language models advise you and carry out your orders (reports staged from the numbers of a real game)</sub></td>
   </tr>
 </table>
 
@@ -64,8 +64,8 @@ The host of a game sees everything: every realm, war, army and economy, and the 
 
 <table>
   <tr>
-    <td align="center"><img src="https://github.com/user-attachments/assets/f079dd9e-24e8-41c7-b18a-d2450645995d" width="420"><br><sub><b>The world through time</b><br>Land, people and wars of twenty realms</sub></td>
-    <td align="center"><img src="https://github.com/user-attachments/assets/1542070e-252b-49d3-81e1-b2587428b1de" width="420"><br><sub><b>The war room</b><br>Who kills whom, and what is left of the armies</sub></td>
+    <td align="center" width="50%"><img src="https://github.com/user-attachments/assets/f079dd9e-24e8-41c7-b18a-d2450645995d" width="420"><br><sub><b>The world through time</b><br>Land, people and wars of twenty realms</sub></td>
+    <td align="center" width="50%"><img src="https://github.com/user-attachments/assets/1542070e-252b-49d3-81e1-b2587428b1de" width="420"><br><sub><b>The war room</b><br>Who kills whom, and what is left of the armies</sub></td>
   </tr>
 </table>
 
