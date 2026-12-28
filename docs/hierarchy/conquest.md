@@ -31,6 +31,13 @@ Recompute ownership at the transfer, using the losing realm's seats before
 any owner changes. Walks start at the actual exits. They cost five per
 cardinal step and seven per diagonal. Walls, usable gates, terrain and bridges
 matter. Fog, province boundaries and the presence of a manager do not.
+Within office reach the comparison uses exact tile costs. Beyond it all
+distant buildings and workers share a search over connected regions of
+32 × 32 chunks. Each seat starts at its exits, paying the distance from the
+seat through the exit to the chunk centre. Crossing to another chunk costs
+the distance between centres. A directed link within a chunk costs one.
+This approximates distant borders while preserving which seats can reach
+a site. Unobstructed uniform maps use the exact straight walk.
 A wall or shore uses an accessible approach. Ground with no route to any
 seat remains with the old realm. An embarked worker travels with the ship.
 A King in a Palace never changes sides with a nearby town.
@@ -77,7 +84,7 @@ if their clocks coincide. A King alone does not start a tower target search.
 | Capital and exile | No additional scan or exile timer | One ordered lookup per queried player or seat hit, one clock comparison |
 | Delete protection | None | One local unit query per manager or seat, with squared distance to its footprint. A last-seat check visits owned seats |
 | Capture threshold | None away from combat | Compare integer quarter HP and inspect at most 20 occupants. Pending claims are checked in hit order |
-| Domain transfer | None | Visit the former owner's workers and buildings. Build walking fields near sites, then search beyond those fields for distant or isolated sites |
+| Domain transfer | None | Visit the former owner's workers and buildings. Build walking fields near sites, then share one regional search for distant sites. See `counters.capture_ground_tiles` alongside `counters.domains_captured` |
 | Kingdom transfer | None | Visit the defeated realm's units, buildings and outstanding shots. Reassign soldiers in place and cancel orders. Equal raw sight passes once per visible tile. Changed radii and shared AI reports use ordinary sight updates |
 | Reports | No new report | Append one outcome, two log entries and the relevant alerts. Admin history is read on demand |
 

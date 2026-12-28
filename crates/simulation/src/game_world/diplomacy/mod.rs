@@ -42,6 +42,7 @@ pub(crate) struct Diplomacy {
     // Snapshot of the last seat-list query. It never grants access to land.
     listings: BTreeMap<PlayerId, (u64, PlayerId, Vec<aoe_core::DealSeat>)>,
     pub(crate) domains_captured: u64,
+    pub(crate) capture_ground_tiles: u64,
     pub(crate) domains_traded: u64,
     pub(crate) truces_started: u64,
     pub(crate) seats_razed: u64,

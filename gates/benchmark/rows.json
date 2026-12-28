@@ -330,6 +330,7 @@
   {"path": "fights.first_blows", "label": "first blows after contact", "kind": "effect", "better": "neither"},
   {"path": "fights.first_blow_wait_ticks", "label": "ticks the first blows waited", "kind": "effect", "better": "neither"},
   {"path": "counters.domains_captured", "label": "Town Centers and Castles taken in battle", "kind": "effect", "better": "neither"},
+  {"path": "counters.capture_ground_tiles", "label": "terrain tiles labelled beyond office reach for captured seats", "kind": "effect", "better": "neither"},
   {"path": "counters.domains_traded", "label": "Town Centers and Castles handed over in deals", "kind": "effect", "better": "neither"},
   {"path": "counters.truces_started", "label": "truces begun between realms", "kind": "effect", "better": "neither"},
   {"path": "fights.capture_percent", "label": "domains captured against seats razed (% taken intact)", "kind": "effect", "better": "neither"},

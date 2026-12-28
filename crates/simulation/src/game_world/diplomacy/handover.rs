@@ -43,6 +43,7 @@ pub(super) struct Handover {
     buildings: Vec<EntityId>,
     units: Vec<EntityId>,
     former_farmers: Vec<EntityId>,
+    far_tiles: u64,
 }
 
 impl GameWorld {
@@ -61,6 +62,7 @@ impl GameWorld {
             .map(|b| b.player)
             .ok_or(HandoverError::NotASeat)?;
         let plan = self.plan_handover(from, to, &[seat])?;
+        self.diplomacy.capture_ground_tiles += plan.far_tiles;
         Ok(self.commit_handover(plan, changed))
     }
 
@@ -73,7 +75,7 @@ impl GameWorld {
             .map(|b| (b.id, b.footprint))
             .collect();
         let workers = self.domain_workers(player);
-        let owners = self.domain_owners(player, &seats, workers.iter().map(|&(_, t)| t))?;
+        let (owners, _) = self.domain_owners(player, &seats, workers.iter().map(|&(_, t)| t))?;
         let mut people = BTreeMap::new();
         for owner in workers.iter().filter_map(|(_, tile)| owners.get(tile)) {
             *people.entry(*owner).or_default() += 1;
@@ -120,7 +122,7 @@ impl GameWorld {
         }
         let workers = self.domain_workers(from);
         let targets = sites.iter().chain(&workers).map(|&(_, tile)| tile);
-        let owners = self
+        let (owners, far_tiles) = self
             .domain_owners(from, &seats, targets)
             .ok_or(HandoverError::GroundUnavailable)?;
         let inside = |(id, tile)| {
@@ -151,6 +153,7 @@ impl GameWorld {
             buildings,
             units,
             former_farmers,
+            far_tiles,
         })
     }
 
@@ -165,6 +168,7 @@ impl GameWorld {
             buildings,
             units,
             former_farmers,
+            far_tiles: _,
         } = plan;
         for &id in &buildings {
             self.evacuate_domain_guard(id, changed);

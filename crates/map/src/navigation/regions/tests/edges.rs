@@ -228,3 +228,37 @@ fn short_walk_witness_checks_both_legs_and_the_exact_goal() {
     }
     assert!(!regions.short_walk_witness(&grid, 1, from, to));
 }
+
+#[test]
+fn shared_claims_follow_directed_crossings_and_break_ties_by_source_id() {
+    let mut grid = Grid::new(160, 32);
+    let at = |x| TileCoord::new(x, 16);
+    let mut regions = Regions::new(160, 32, LandBucket::Small);
+    let mut sources = [(at(16), 0, 7), (at(144), 0, 2)];
+    let targets = [at(48), at(80), at(112)];
+    let winners = regions.nearest_regions(&grid, &sources, &targets);
+    assert_eq!(winners[&at(48)].1, 7);
+    assert_eq!(winners[&at(80)].1, 2);
+    assert_eq!(winners[&at(112)].1, 2);
+    sources.reverse();
+    assert_eq!(winners, regions.nearest_regions(&grid, &sources, &targets));
+
+    // The eastern seat can no longer reach the middle, even though a
+    // walker from the western seat can reach all three targets.
+    for y in 0..32 {
+        for dy in -1..=1 {
+            grid.walls
+                .insert((TileCoord::new(96, y), TileCoord::new(95, y + dy)));
+        }
+    }
+    regions.invalidate(TileCoord::new(96, 0), TileCoord::new(97, 32));
+    let winners = regions.nearest_regions(&grid, &sources, &targets);
+    assert_eq!(winners[&at(80)].1, 7);
+    assert_eq!(winners[&at(112)].1, 2);
+    assert_eq!(
+        regions
+            .nearest_regions(&grid, &sources[1..], &targets)
+            .len(),
+        3
+    );
+}

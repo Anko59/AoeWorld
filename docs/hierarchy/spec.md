@@ -86,7 +86,7 @@ within 30 tiles of the seat or manager in question, deletion of that target is r
 
 The seat keeps its id and stands at one quarter of maximum HP. Its seated managers die. A
 Governor's death leaves his province ungoverned. Each other domain stays with its own ruler.
-Buildings and civilian workers follow the nearest completed seat by walking distance, with
+Buildings and civilian workers follow the nearest completed seat by [walking distance](conquest.md#the-border), measured by region beyond office reach, with
 lower seat id breaking ties. Province lines never stop a walk. Soldiers stay with their realm,
 including those who must leave shelter. Buildings outside the two seat kinds can still be razed.
 

@@ -201,3 +201,80 @@ fn stale_and_first_far_searches_all_run_on_the_next_tick() {
         );
     }
 }
+
+#[test]
+fn a_capture_shares_one_region_walk_and_rejects_the_seatless_island() {
+    use crate::BuildingKind::{House, TownCenter};
+    let mut world = walled_world();
+    let giver = PlayerId(0);
+    let winner = PlayerId(1);
+    let town = |w: &mut GameWorld, owner, x, y| {
+        w.insert_building(owner, TownCenter, TileRect::from_xywh(x, y, 4, 4), true)
+            .unwrap()
+    };
+    let seat = town(&mut world, giver, 80, 80);
+    let other = town(&mut world, giver, 80, 900);
+    town(&mut world, winner, 60, 80);
+    let mut houses = Vec::new();
+    for (x, y, owner) in [(836, 68, winner), (484, 484, giver)] {
+        for i in 0..64 {
+            let at = TileRect::from_xywh(x + (i % 8) * 3, y + (i / 8) * 3, 2, 2);
+            let house = world.insert_building(giver, House, at, true).unwrap();
+            houses.push((house, owner));
+        }
+    }
+    let worker = world.spawn_villager(giver, center(859, 80)).unwrap();
+    let islander = world.spawn_villager(giver, center(508, 490)).unwrap();
+    let passed = world
+        .transfer_domain(seat, winner, &mut Vec::new())
+        .unwrap();
+    assert_eq!((passed.buildings, passed.people), (65, 1));
+    assert_eq!(world.building(other).unwrap().player, giver);
+    for (house, owner) in houses {
+        assert_eq!(world.building(house).unwrap().player, owner);
+    }
+    assert_eq!(world.unit(worker).unwrap().player, winner);
+    assert_eq!(world.unit(islander).unwrap().player, giver);
+    // A corridor of 25 chunks plus its halo, the island endpoint and
+    // the other seat. Even a single flood of the mainland would fail.
+    let tiles = world.counters()["capture_ground_tiles"];
+    assert!((1..=100 * 32 * 32).contains(&tiles), "{tiles} tiles");
+}
+
+#[test]
+fn an_island_seat_costs_only_its_own_chunk_for_a_mainland_claim() {
+    let world = walled_world();
+    let mainland = (EntityId(1), TileRect::from_xywh(80, 496, 4, 4));
+    let island = (EntityId(2), TileRect::from_xywh(496, 496, 4, 4));
+    let house = TileCoord::new(752, 496);
+    let resolve = |seats: &[_]| {
+        world
+            .domain_owners(PlayerId(0), seats, [house].into_iter())
+            .unwrap()
+    };
+    let (alone, tiles) = resolve(&[mainland]);
+    let (both, with_island) = resolve(&[mainland, island]);
+    assert_eq!(alone[&house], mainland.0);
+    assert_eq!(both, alone);
+    assert_eq!(with_island, tiles + 32 * 32);
+}
+
+#[test]
+fn a_walled_pocket_across_a_chunk_edge_does_not_flood_the_mainland() {
+    let mut world = wide_world();
+    for wall in [
+        TileRect::from_xywh(796, 496, 9, 1),
+        TileRect::from_xywh(796, 504, 9, 1),
+        TileRect::from_xywh(796, 497, 1, 7),
+        TileRect::from_xywh(804, 497, 1, 7),
+    ] {
+        world.management_wall_changed(wall, true);
+    }
+    let seat = (EntityId(1), TileRect::from_xywh(80, 80, 4, 4));
+    let worker = TileCoord::new(800, 500);
+    let (owners, tiles) = world
+        .domain_owners(PlayerId(0), &[seat], [worker].into_iter())
+        .unwrap();
+    assert!(owners.is_empty());
+    assert!(tiles <= 20 * 32 * 32, "{tiles} tiles");
+}
