@@ -241,10 +241,25 @@ test("a camp the player laid out is kept by the match and stands as it was drawn
   await expect(editor.locator("li", { hasText: "House" })).toHaveText(
     "11 × House",
   );
-  await ground.click({ position: far });
+  // Hold the tool on the new house through a redraw. Until the pointer
+  // moves, the building under it is only a possible drag target.
+  const errors: string[] = [];
+  const onError = (error: Error) => errors.push(error.message);
+  page.on("pageerror", onError);
+  await ground.hover({ position: far });
+  await page.mouse.down();
+  await page.evaluate(
+    () =>
+      new Promise<void>((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => done())),
+      ),
+  );
+  await page.mouse.up();
   await expect(editor.locator(".camp-status")).toHaveText(
     "Something stands there already",
   );
+  page.off("pageerror", onError);
+  expect(errors).toEqual([]);
   // With the house still chosen, a drag moves the ground: the same point is other ground.
   const drag = async (from: { x: number; y: number }, by: number) => {
     await page.mouse.move(box.x + from.x, box.y + from.y);

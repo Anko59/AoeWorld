@@ -8,13 +8,13 @@ use serde::de::{
 };
 use std::{cell::Cell, fmt};
 
-use aoe_simulation::{TradeRecord, UnitKind, WorldSnapshot};
+use aoe_simulation::{Tech, TradeRecord, UnitKind, WorldSnapshot};
 
 /// `(first version that has it, type, field, its empty value as bytes)`. A
 /// variant with fields goes by the name of its enum.
 type Field = (u16, &'static str, &'static str, &'static [u8]);
 
-pub(super) const NEW_FIELDS: [Field; 12] = [
+pub(super) const NEW_FIELDS: [Field; 15] = [
     (84, "WorldSnapshot", "camps", &[0]),
     // No order given yet, and none open.
     (86, "WorldSnapshot", "army_orders", &[0, 0]),
@@ -35,6 +35,11 @@ pub(super) const NEW_FIELDS: [Field; 12] = [
     (91, "WorldSnapshot", "labour", &[0, 0, 0, 0, 0, 0]),
     // No ship under way with an order to load or to land.
     (92, "WorldSnapshot", "transport_trips", &[0]),
+    // No Ranger watches a realm yet, and no King was found.
+    (98, "SavedLabour", "patrols", &[0]),
+    (98, "WorldSnapshot", "intelligence", &[0, 0, 0, 0]),
+    // Earlier saves kept no record of first contact.
+    (99, "WorldSnapshot", "meetings", &[0]),
 ];
 /// Unit codes written as plain numbers instead of as a unit kind.
 const UNIT_CODES: [(&str, &str); 1] = [("ArmyLine", "kind")];
@@ -57,6 +62,33 @@ pub(super) fn start_trades(world: &mut WorldSnapshot, version: u16) {
             to: None,
         })
         .collect();
+}
+
+/// Spies became a repeatable service in 98. Forget the one-time research
+/// and refund pending orders, which cannot name any target Kings.
+pub(super) fn stop_spies(world: &mut WorldSnapshot, version: u16) {
+    if version >= 98 {
+        return;
+    }
+    for player in &mut world.players {
+        player.researched &= !Tech::Spies.bit();
+    }
+    for building in &mut world.buildings {
+        let owner = building.player;
+        building.production_queue.retain(|entry| {
+            if entry.kind.technology() != Some(Tech::Spies) {
+                return true;
+            }
+            if let Some(player) = world.players.iter_mut().find(|p| p.player == owner) {
+                let stock = &mut player.stockpile;
+                stock.food = stock.food.saturating_add(entry.paid.food);
+                stock.wood = stock.wood.saturating_add(entry.paid.wood);
+                stock.gold = stock.gold.saturating_add(entry.paid.gold);
+                stock.stone = stock.stone.saturating_add(entry.paid.stone);
+            }
+            false
+        });
+    }
 }
 
 /// What has to change in a save of one version, and the bytes that adds.
@@ -99,10 +131,10 @@ impl Changes {
         Some((rows, row))
     }
 
-    /// The supported inputs end at the Master of Coin or the Engineer.
+    /// The built-in roster ends at the Master of Coin, Engineer or King.
     /// The first imported unit in the output always follows the live roster.
     fn source_units(&self) -> u16 {
-        UnitKind::Engineer as u16 + u16::from(self.version >= 90)
+        UnitKind::Engineer as u16 + u16::from(self.version >= 90) + u16::from(self.version >= 97)
     }
 
     fn unit_code(&self, old: u16) -> u16 {

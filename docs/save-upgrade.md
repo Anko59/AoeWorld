@@ -35,3 +35,9 @@ An older save (snapshot 78 or 81) first needs the conversion at commit
 `b6efc423f`, which writes snapshot 82.
 
 Keep the saves, statistics and terrain outside Git.
+
+Snapshot 97 already has Kings. The converter keeps them and moves only imported
+unit codes. Saves from before 98 start without Ranger patrols or intelligence.
+The converter clears the old one-time Spies research and refunds queued Spies
+orders because they had no target Kings. Order the service again in the loaded
+game. Saves from before 99 have no recorded first meetings.

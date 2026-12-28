@@ -70,6 +70,7 @@ fn convert(bytes: &[u8]) -> UpgradeResult<SaveFile> {
         return Err("the save failed its binary round trip".into());
     }
     older::start_trades(&mut save.world, version);
+    older::stop_spies(&mut save.world, version);
     Ok(save)
 }
 
