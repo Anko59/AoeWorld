@@ -65,6 +65,8 @@ fn wire_ranger(r: aoe_simulation::RangerStatus) -> aoe_protocol::RangerStatus {
     use aoe_protocol::RangerIntent as I;
     use aoe_simulation::RangerGoal as G;
     aoe_protocol::RangerStatus {
+        spies: r.spies,
+        watches: r.watches,
         crew: r.crew,
         sighted: r.sighted,
         last_sighting: r.last_sighting,

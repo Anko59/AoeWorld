@@ -39,13 +39,15 @@ impl GameWorld {
 
     pub(crate) fn forget_queues(&mut self, id: EntityId) {
         if let Some(building) = self.economy.buildings.get(&id) {
-            for tech in building.queued_technologies() {
-                self.economy
-                    .queued_technologies
-                    .remove(&(building.player, tech as u8));
+            let player = building.player;
+            let kinds: Vec<_> = building
+                .production_queue
+                .iter()
+                .map(|entry| entry.kind)
+                .collect();
+            for kind in kinds {
+                self.release_production_reservation(player, kind);
             }
-            let units = building.queued_units().count();
-            self.release_queued_units(building.player, units);
         }
         self.stop_production_head(id);
     }

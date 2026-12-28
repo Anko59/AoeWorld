@@ -65,6 +65,7 @@ pub(super) fn state(heroes: Vec<FieldHero>) -> ServerMessage {
             wood_upkeep_shortage: false,
             field_heroes: heroes,
             research_discounts: Vec::new(),
+            spies: Default::default(),
         }],
     }
 }

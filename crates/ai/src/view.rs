@@ -280,6 +280,7 @@ pub struct Economy {
     pub researched: Vec<Tech>,
     /// Diffusion discounts on technologies this seat would research now.
     pub research_discounts: Vec<ResearchDiscount>,
+    pub spies: aoe_sdk::SpiesReport,
     /// Gold per 100 units at the Market.
     pub wood_price: u16,
     pub food_price: u16,
@@ -319,6 +320,7 @@ impl From<aoe_sdk::Economy> for Economy {
             age: economy.age(),
             researched: economy.researched().collect(),
             research_discounts: economy.state.research_discounts.clone(),
+            spies: economy.state.spies.clone(),
             wood_price: prices.wood,
             food_price: prices.food,
             stone_price: prices.stone,

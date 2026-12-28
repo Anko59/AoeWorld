@@ -98,6 +98,7 @@ fn player() -> GameplayPlayerState {
         wood_upkeep_shortage: false,
         field_heroes: Vec::new(),
         research_discounts: Vec::new(),
+        spies: Default::default(),
         market_prices: MarketPrices::default(),
     }
 }
@@ -443,4 +444,36 @@ fn a_mirror_accepts_only_supported_world_dimensions() {
             }
         }
     }
+}
+
+#[test]
+fn spies_research_and_reports_use_the_slots_ordinary_order_and_snapshot() {
+    let mut mirror = Mirror::new(&welcome(None)).unwrap();
+    let mut message = snapshot(vec![unit(1, ME, home())]);
+    let M::Snapshot { players, .. } = &mut message else {
+        unreachable!()
+    };
+    players[0].spies = aoe_protocol::SpiesReport {
+        gold: 400,
+        targets: vec![FOE],
+        kings: vec![(FOE, home(), 75)],
+    };
+    mirror.apply(message);
+    let economy = mirror.world().economy().unwrap();
+    assert_eq!(economy.state.spies.gold, 400);
+    assert_eq!(economy.state.spies.targets, [FOE]);
+    assert_eq!(economy.state.spies.kings, [(FOE, home(), 75)]);
+    assert!(mirror.world().visible_enemies().is_empty());
+    let order = crate::Order::Research {
+        building: EntityId(8),
+        tech: crate::Tech::Spies,
+    };
+    assert_eq!(
+        order.message(3),
+        Some(GameplayClientMessage::ResearchOrder {
+            sequence: 3,
+            building_id: EntityId(8),
+            tech: crate::Tech::Spies
+        })
+    );
 }

@@ -28,6 +28,7 @@ fn player() -> GameplayPlayerState {
         wood_upkeep_shortage: false,
         field_heroes: Vec::new(),
         research_discounts: Vec::new(),
+        spies: Default::default(),
     }
 }
 
@@ -297,4 +298,21 @@ fn shelter_filter_uses_the_seats_actual_unit_class() {
         assert!(shelter_accepts(BuildingKind::Castle, kind));
         content::replace_seat_rules(old);
     }
+}
+
+#[wasm_bindgen_test]
+fn spies_castle_button_uses_the_live_eligible_realms_and_price() {
+    let mut castle = building(1);
+    castle.kind = aoe_protocol::BuildingKind::Castle;
+    let mut p = player();
+    p.age = Age::Imperial;
+    let code = |p: &GameplayPlayerState| {
+        report([&castle], Some(p), p.player, 0)[4 + Tech::Spies as usize * 2]
+    };
+    assert_eq!(code(&p), 16.0);
+    p.spies.targets.push(PlayerId(2));
+    p.spies.gold = 11000;
+    assert_eq!(code(&p), 7.0);
+    p.stockpile.gold = p.spies.gold;
+    assert_eq!(code(&p), 1.0);
 }

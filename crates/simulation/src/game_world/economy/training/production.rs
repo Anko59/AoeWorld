@@ -178,6 +178,9 @@ impl GameWorld {
         kind: ProductionKind,
     ) {
         if let ProductionKind::Technology(tech) = kind {
+            if tech == crate::Tech::Spies {
+                self.economy.spies.intel.pending.remove(&player);
+            }
             self.economy
                 .queued_technologies
                 .remove(&(player, tech as u8));

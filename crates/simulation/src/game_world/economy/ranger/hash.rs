@@ -13,6 +13,12 @@ impl Economy {
             h.update(&id.0.to_le_bytes());
             h.update(&ranger.player.0.to_le_bytes());
             h.update(&[u8::from(ranger.held_by_king)]);
+            if ranger.patrol != Default::default()
+                && let Ok(bytes) = postcard::to_allocvec(&ranger.patrol)
+            {
+                h.update(b"patrol");
+                h.update(&bytes);
+            }
             match ranger.goal {
                 None => h.update(&[0]),
                 Some(RangerGoal::Sweep(at)) => {

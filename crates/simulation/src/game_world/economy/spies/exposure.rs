@@ -16,6 +16,7 @@ fn scout_line(kind: UnitKind) -> bool {
 impl GameWorld {
     /// The Spies due this tick are checked, twice a second each, in id order.
     pub(in crate::game_world) fn advance_spies(&mut self) {
+        self.follow_kings();
         if self.economy.spies.records.is_empty() {
             return;
         }

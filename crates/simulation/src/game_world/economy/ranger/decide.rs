@@ -7,9 +7,7 @@ use super::{
     WATCH_TILES, distance,
 };
 use crate::game_world::IdList;
-use crate::{
-    BuildingKind, GameUnit, GameWorld, ProductionKind, TileVisibility, UnitKind, UnitTask,
-};
+use crate::{BuildingKind, GameUnit, GameWorld, ProductionKind, UnitKind, UnitTask};
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect, WorldPosition};
 use std::collections::BTreeSet;
 
@@ -24,6 +22,12 @@ pub(super) const RING: [(i32, i32); 8] = [
     (0, -1),
     (1, -1),
 ];
+
+struct Sighting {
+    count: u8,
+    nearest: Option<TileCoord>,
+    muster: Option<(PlayerId, TileCoord)>,
+}
 
 fn idle(unit: &GameUnit) -> bool {
     unit.hp > 0 && unit.task == UnitTask::Idle && !unit.moving && !unit.planning
@@ -125,11 +129,16 @@ impl GameWorld {
             };
             let Some(wanted) = wanted else { continue };
             work += 1;
-            if self.scout_route(player, at, wanted) {
+            if self.scout_route(player, UnitKind::Scout, at, wanted) {
                 acts.push((scout, wanted));
             }
         }
-        let (sighted, nearest) = self.sightings(player, here, &crew, id);
+        let Sighting {
+            count: sighted,
+            nearest,
+            muster,
+        } = self.sightings(player, here, &crew, id);
+        self.send_spies(id, player, here, muster);
         work += u64::from(sighted);
         self.economy.rangers.work += work;
         for scout in explorers {
@@ -285,49 +294,81 @@ impl GameWorld {
         here: TileCoord,
         crew: &IdList,
         ranger: EntityId,
-    ) -> (u8, Option<TileCoord>) {
+    ) -> Sighting {
+        let mut muster = None;
         let mut seen = BTreeSet::new();
         let mut nearest: Option<(i32, EntityId, TileCoord)> = None;
-        for &member in crew.iter().chain(std::iter::once(&ranger)) {
-            let Some(at) = self.unit(member).map(|u| u.position.tile_floor()) else {
+        let agents = self
+            .economy
+            .rangers
+            .records
+            .get(&ranger)
+            .into_iter()
+            .flat_map(|r| r.patrol.agents.iter().flatten().map(|agent| agent.id));
+        for member in crew.iter().copied().chain([ranger]).chain(agents) {
+            let Some(unit) = self.unit(member) else {
                 continue;
             };
-            let rect = TileRect::from_xywh(
-                at.x - SIGHT_TILES,
-                at.y - SIGHT_TILES,
-                2 * SIGHT_TILES + 1,
-                2 * SIGHT_TILES + 1,
-            )
-            .clamp(self.config.width_tiles, self.config.height_tiles);
+            let at = unit.position.tile_floor();
+            let spy = unit.kind == UnitKind::Spy;
+            let reach = if spy {
+                let Some((_, _, los)) = self.unit_observer(&unit) else {
+                    continue;
+                };
+                i32::from(los)
+            } else {
+                SIGHT_TILES
+            };
+            let rect =
+                TileRect::from_xywh(at.x - reach, at.y - reach, 2 * reach + 1, 2 * reach + 1)
+                    .clamp(self.config.width_tiles, self.config.height_tiles);
+            let mut troops = std::collections::BTreeMap::new();
             self.visit_units_in_rect(rect, |u| {
                 let tile = u.position.tile_floor();
                 if u.hp > 0
                     && self.is_enemy(player, u.player)
-                    && self.visibility(player, tile) == TileVisibility::Visible
+                    && (!spy || (tile.x - at.x).pow(2) + (tile.y - at.y).pow(2) <= reach * reach)
+                    && self.unit_visible_to(player, u.id)
                     && seen.insert(u.id)
                 {
+                    if !spy && self.soldier_role(u.player, u.kind).is_some() {
+                        let group = troops.entry(u.player).or_insert((0u32, tile));
+                        group.0 += 1 + self.ranks.count(u.id);
+                        group.1 = group.1.min(tile);
+                    }
                     let key = (distance(tile, here), u.id, tile);
                     nearest = Some(nearest.map_or(key, |best| best.min(key)));
                 }
             });
+            for (realm, (count, tile)) in troops {
+                if count >= super::watch::MUSTER && self.watch_realm(player, realm) {
+                    let key = (count, realm, tile);
+                    muster = Some(muster.map_or(key, |best| key.max(best)));
+                }
+            }
         }
-        (
-            u8::try_from(seen.len()).unwrap_or(u8::MAX),
-            nearest.map(|(_, _, tile)| tile),
-        )
+        Sighting {
+            count: u8::try_from(seen.len()).unwrap_or(u8::MAX),
+            nearest: nearest.map(|(_, _, tile)| tile),
+            muster: muster.map(|(_, realm, tile)| (realm, tile)),
+        }
     }
 
-    fn scout_route(&self, player: PlayerId, from: TileCoord, to: TileCoord) -> bool {
+    pub(super) fn scout_route(
+        &self,
+        player: PlayerId,
+        kind: UnitKind,
+        from: TileCoord,
+        to: TileCoord,
+    ) -> bool {
         let (width, height) = (self.config.width_tiles, self.config.height_tiles);
         if !(0..width).contains(&to.x) || !(0..height).contains(&to.y) {
             return false;
         }
         !self.has_route_navigation()
-            || aoe_map::LandBucket::for_radius(UnitKind::Scout.collision_radius()).is_none_or(
-                |bucket| {
-                    self.land_reachable(player, bucket, from, to)
-                        .unwrap_or(false)
-                },
-            )
+            || aoe_map::LandBucket::for_radius(kind.collision_radius()).is_none_or(|bucket| {
+                self.land_reachable(player, bucket, from, to)
+                    .unwrap_or(false)
+            })
     }
 }

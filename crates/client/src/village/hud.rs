@@ -1,6 +1,7 @@
 use super::{Client, building_center, owner};
 use crate::playground::game::map;
 pub(crate) mod header;
+pub(super) mod spies;
 use aoe_protocol::{BuildingKind, ResourceKind, UnitKind, UnitTask};
 use wasm_bindgen::prelude::wasm_bindgen;
 
@@ -70,6 +71,7 @@ pub(in super::super) fn update(client: &Client, css_viewport: [i32; 2]) {
 
 pub(in super::super) fn markers(client: &Client, css_viewport: [i32; 2]) {
     let panel_scale = f64::from(css_viewport[0]) / f64::from(client.canvas.width());
+    spies::markers(client, panel_scale);
     let details = super::presentation::values(client, panel_scale);
     village_details(&details);
     // Detailed markers, contacts and the counts outside the streamed region

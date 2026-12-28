@@ -278,6 +278,8 @@ impl GameWorld {
             self.governor_training_stopped(),
         );
         counters.insert("abbot_work".to_owned(), self.abbot_work());
+        counters.insert("kings_found".to_owned(), self.economy.spies.kings_found);
+        counters.insert("spy_posts".to_owned(), self.economy.rangers.spy_posts);
         counters.insert("ranger_work".to_owned(), self.ranger_work());
         counters.insert("castle_rolls".to_owned(), routes.castle_rolls);
         counters.insert("escort_turns".to_owned(), routes.escort_turns);

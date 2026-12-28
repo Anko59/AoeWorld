@@ -95,6 +95,7 @@ impl WorldSnapshot {
             .retain(|(_, id, ..)| units.contains(id));
         self.navy = Default::default();
         self.conquests.cut(&units);
+        self.intelligence.cut(&self.buildings, place);
         self.relics.cut(&units, &buildings);
 
         if let Some(resources) = &mut self.resources {

@@ -117,7 +117,19 @@ impl GameWorld {
                 .research_price(tech, researched, baseline.cost)
         });
         let diffusion = self.research_diffusion_percent(player, tech);
-        let need = diffused_price(need, diffusion);
+        let mut need = diffused_price(need, diffusion);
+        let mut purchase = None;
+        if tech == Tech::Spies {
+            let (gold, targets) = self.spies_offer(player);
+            if targets.is_empty() {
+                return Err(EconomyError::NotResearchable);
+            }
+            need = crate::Stockpile {
+                gold,
+                ..Default::default()
+            };
+            purchase = Some(targets);
+        }
         let paid = UnitCost {
             food: need.food,
             wood: need.wood,
@@ -145,7 +157,9 @@ impl GameWorld {
             EconomyError::InsufficientFood => EconomyError::InsufficientResources,
             other => other,
         })?;
-        if diffusion > 0 {
+        if let Some(targets) = purchase {
+            self.economy.spies.intel.pending.insert(player, targets);
+        } else if diffusion > 0 {
             self.economy.diffused_research_discounts += 1;
         }
         Ok(())
@@ -221,6 +235,9 @@ impl GameWorld {
                 finished.push((id, player, tech));
                 building.production_queue.pop_front();
                 self.stop_production_head(id);
+                if tech == Tech::Spies {
+                    self.finish_spies(player);
+                }
                 self.release_production_reservation(player, ProductionKind::Technology(tech));
             } else {
                 self.sleep_research(id);
@@ -229,7 +246,9 @@ impl GameWorld {
         self.economy.queues.research.tick = self.tick.0;
         let mut training_next = Vec::new();
         for (id, player, tech) in finished {
-            self.complete_research(player, tech, changed);
+            if tech != Tech::Spies {
+                self.complete_research(player, tech, changed);
+            }
             if self
                 .economy
                 .buildings

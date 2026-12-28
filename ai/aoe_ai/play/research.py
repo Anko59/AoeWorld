@@ -15,6 +15,12 @@ AGE_TECHS = frozenset((Tech.LOOM, Tech.FEUDAL_AGE, Tech.CASTLE_AGE, Tech.IMPERIA
 ARMS_RESEARCH = frozenset((BuildingKind.BLACKSMITH, BuildingKind.UNIVERSITY))
 
 
+def quoted_cost(ctx, tech):
+    if tech == Tech.SPIES:
+        return (0, 0, ctx.economy.spies_gold, 0)
+    return research_price(tech)
+
+
 class ResearchManager:
     def step(self, ctx: Context) -> None:
         eco = ctx.economy
@@ -77,6 +83,8 @@ class ResearchManager:
         active = {tech for b in ctx.buildings for tech in b.queued_technologies}
         pending = [order for order in ctx.board.tracked.values() if order.name == "research"]
         active.update(order.args[1] for order in pending)
+        if not ctx.economy.spies_targets or ctx.economy.spies_kings:
+            active.add(Tech.SPIES)
         pending_buildings = {order.args[0] for order in pending}
         sites = defaultdict(list)
         complete = set()
@@ -119,7 +127,7 @@ class ResearchManager:
                                 or any(fielded[profile(unit).line] for unit in row.improves))
                 if castle_opening or not affects_army:
                     continue
-            cost = research_price(row.tech)
+            cost = quoted_cost(ctx, row.tech)
             arms = row.upgrades or row.unlocks or row.improves or row.building in ARMS_RESEARCH
             # Fielded lines and new unlocks earn their actual price first in
             # Imperial. The first management units still precede optional tech.
@@ -167,7 +175,7 @@ class ResearchManager:
         return True
 
     def claim(self, ctx, row, building) -> None:
-        ctx.spend(research_price(row.tech))
+        ctx.spend(quoted_cost(ctx, row.tech))
         ctx.draining.add(building.id)
         if building.idle:
             ctx.order("research", building.id, row.tech)

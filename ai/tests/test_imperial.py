@@ -138,3 +138,22 @@ def test_arena_reports_the_imperial_minute_and_accepts_the_age_as_proven():
     report = BotReport(slot=0, age="IMPERIAL", stats={"army_peak": 10, "attack_hits": 1, "imperial_tick": 2400})
     assert proven([report], 10)
     assert summary([report], 6000, 1, 256, 1.0)["bots"][0]["imperial_minute"] == 2.0
+
+
+def test_spies_need_a_quote_and_do_not_renew_a_live_report():
+    units, buildings = castle_base()
+    buildings.append(building(620, BuildingKind.CASTLE, tile=(70, 60)))
+    done = [row.tech for row in technologies() if row.tech != Tech.SPIES]
+    eco = castle_economy(age=Age.IMPERIAL, researched=done, food=5000, wood=5000, gold=5000)
+
+    def buys():
+        return (620, Tech.SPIES) in play(FakeWorld(units, buildings, eco=eco))[1].named("research")
+
+    assert not buys()
+    eco.spies_targets = [1]
+    eco.spies_gold = 6000
+    assert not buys()
+    eco.spies_gold = 2500
+    assert buys()
+    eco.spies_kings = [(1, 1, 2, 100)]
+    assert not buys()

@@ -219,7 +219,9 @@ impl GameWorld {
                 if kind.is_councillor() {
                     self.seat_councillor(unit, id);
                 }
-                let joined = self.join_army(player, id, entry, unit);
+                let joined = (kind == UnitKind::Spy
+                    && self.ranger_recruit(player, id, entry, unit))
+                    || self.join_army(player, id, entry, unit);
                 if kind.is_trader() {
                     self.begin_trade(unit, id);
                 } else if joined {

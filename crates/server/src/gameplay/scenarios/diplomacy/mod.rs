@@ -2,6 +2,8 @@ use super::super::{GameplayService, SlotSetup};
 use aoe_core::{PlayerId, Seed};
 use aoe_simulation::{EconomyError, GameWorld};
 
+mod spies;
+
 impl GameplayService {
     pub(crate) fn diplomacy_demo(seed: Seed, pair: bool) -> Result<Self, EconomyError> {
         let (world, starts) = GameWorld::diplomacy_demo(seed)?;

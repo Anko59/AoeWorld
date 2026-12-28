@@ -101,6 +101,7 @@ pub(super) fn update(client: &Client, scale: f64) {
     if research_changed || discounts_changed {
         publish_catalog(price_research, discounts);
     }
+    super::hud::spies::quote(player);
     let completed = construction::completed(client);
     // Age, selected kind, HP, max HP, construction, farm food,
     // research availability, build availability and viewport foundations.

@@ -179,6 +179,7 @@ pub fn economy() -> Economy {
         age: Age::Dark,
         researched: Vec::new(),
         research_discounts: Vec::new(),
+        spies: Default::default(),
         wood_price: 100,
         food_price: 100,
         stone_price: 100,

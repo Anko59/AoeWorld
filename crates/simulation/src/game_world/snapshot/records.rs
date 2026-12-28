@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{SavedFormationRoute, SavedRoute};
 
-pub const WORLD_SNAPSHOT_VERSION: u16 = 97;
+pub const WORLD_SNAPSHOT_VERSION: u16 = 98;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldSnapshot {
@@ -29,6 +29,7 @@ pub struct WorldSnapshot {
     pub(crate) farm_progress: IdMap<super::super::economy::FarmProgress>,
     pub(crate) stances: Vec<super::super::diplomacy::StanceRecord>,
     pub(crate) diplomacy_history: super::super::diplomacy::History,
+    pub(crate) intelligence: super::super::economy::spies::Intelligence,
     pub(crate) flares: super::super::diplomacy::SavedFlares,
     pub(crate) chat: super::super::diplomacy::Chat,
     pub(crate) conquests: super::super::diplomacy::Conquests,

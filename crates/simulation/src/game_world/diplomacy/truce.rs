@@ -113,6 +113,11 @@ impl GameWorld {
         }
         self.diplomacy.truce_dates.start(pair, end);
         self.diplomacy.last_hostile_ticks.remove(&pair);
+        for (seat, other) in [(a, b), (b, a)] {
+            if let Some(opponents) = self.diplomacy.opponents.get_mut(&seat) {
+                opponents.remove(&other);
+            }
+        }
         let until = self.reference_tick(end);
         self.record_diplomacy_event(a, b, DiplomacyEventKind::Truce { until });
     }

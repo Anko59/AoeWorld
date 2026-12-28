@@ -24,6 +24,7 @@ async fn remembered_building_art_uses_last_seen_age_instead_of_live_owner_age() 
         wood_upkeep_shortage: false,
         field_heroes: Vec::new(),
         research_discounts: Vec::new(),
+        spies: Default::default(),
         market_prices: Default::default(),
     });
     client.village.buildings.push(GameplayBuildingState {
