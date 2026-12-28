@@ -155,6 +155,8 @@ impl GameWorld {
             // farm the Steward does not reach.
             let abroad = self.builds_abroad(builder, farm.then_some(footprint));
             let free_farm = farm
+                // A manual gatherer on loan returns through after_building.
+                && !self.economy.dispatch.lent.contains_key(&builder)
                 && !own
                 && !kept
                 && !abroad

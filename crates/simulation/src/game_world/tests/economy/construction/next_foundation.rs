@@ -329,3 +329,37 @@ fn farm_beside_a_house(queued: bool) -> (GameWorld, EntityId, EntityId, EntityId
     assert_eq!(job(&world, builder), queued.then_some(next));
     (world, builder, farm, next)
 }
+
+#[test]
+fn a_lone_woodcutter_lent_to_a_farm_returns_to_its_tree() {
+    let mut world = crate::game_world::tests::far_orders::wide_world();
+    let player = PlayerId(0);
+    world.set_fog_disabled(true);
+    world.place_town_center(player, at(90, 100)).unwrap();
+    let tree = ResourceNode::starting(at(97, 98), ResourceKind::Wood).unwrap();
+    if let Terrain::Map { generator, overlay } = &mut world.terrain {
+        overlay.insert_starting_resource(generator, tree).unwrap();
+    }
+    let builder = villager_at(&mut world, 99, 100);
+    let farm = world
+        .insert_building(
+            player,
+            BuildingKind::Farm,
+            TileRect::from_xywh(100, 100, 5, 5),
+            false,
+        )
+        .unwrap();
+    world.prepare_navigation(&|| false).unwrap();
+    world.issue_gather(player, builder, tree.id).unwrap();
+    world.economy.stewards.automatic = true;
+    world.issue_construct(player, &[builder], farm).unwrap();
+    world.economy.stewards.automatic = false;
+    world
+        .economy
+        .dispatch
+        .lent
+        .insert(builder, (ResourceKind::Wood, WorkTarget::Node(tree.id)));
+    finish(&mut world, farm, 1600);
+    assert_eq!(world.gather_target(builder), Some(tree.id));
+    assert!(!world.economy.dispatch.lent.contains_key(&builder));
+}

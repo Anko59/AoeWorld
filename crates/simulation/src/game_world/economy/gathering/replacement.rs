@@ -5,8 +5,8 @@ use aoe_map::ResourceNode;
 
 /// Gatherers on one tree beyond which automatic retargeting avoids it.
 pub(crate) const AUTO_TREE_CUTTERS: usize = 2;
-/// A new order pointing at a spent wood can reach this many times as
-/// far as a worker looking for a neighbouring tree.
+/// A computer woodcutter or a new order pointing at a spent wood can
+/// reach this many times as far as a person’s uncommanded continuation.
 /// A Steward sends its own to their next work itself.
 const FARTHER_TREES: i32 = 2;
 
@@ -67,7 +67,15 @@ impl GameWorld {
     }
 
     pub(super) fn replacement_resource(&mut self, id: EntityId, task: &mut GatherTask) -> bool {
-        // An existing job follows the same resource only within the work area.
+        // A person expects the cutter to wait when the local wood runs out.
+        // Computer crews still follow a receding tree line across the camp.
+        if task.kind == ResourceKind::Wood
+            && self
+                .unit(id)
+                .is_some_and(|u| !self.vision.human_seats.contains(&u.player))
+        {
+            return self.replacement_resource_in(id, task, false, task.tile, false);
+        }
         self.replacement_between(
             id,
             task,

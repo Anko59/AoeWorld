@@ -215,7 +215,7 @@ builder takes the base time, three take three fifths of it. Explicit queues come
 One villager works a newly finished farm. The other builders continue to nearby
 foundations within a thirty-tile walk. Without another site, builders beside a new
 camp or mill gather the nearest matching resource. When a resource runs out, an
-unmanaged gatherer follows the same kind within ten tiles or waits idle. Nearby
+unmanaged human gatherer seeks the same kind within ten tiles or waits idle. Nearby
 foundations can call resting builders and spare Steward hands.
 Holding Shift while placing keeps the same building armed and appends orders
 (up to 32 pending foundations per builder). Each accepted foundation is charged
@@ -258,7 +258,7 @@ Mill loses its unused queue. The Mill panel displays the server's queue count
 and add/remove availability; `FarmReseedOrder` and `farm_reseeds` carry it over
 the ordinary authenticated protocol and reconnect snapshots.
 Per-tick job work scales with active builders and gatherers. Slot lookups are
-indexed. Replacement keeps the ten-tile (twenty for new tree orders), 1,024-flood-tile and eight-node bounds
+indexed. Replacement keeps the ten-tile (twenty for computer cutters and new tree orders), 1,024-flood-tile and eight-node bounds
 (at most eight perimeter admissions per node).
 Simultaneous construction completions collect builder memberships once, rather
 than scanning every builder per completed site. Synthetic tests cover 100 seats'
