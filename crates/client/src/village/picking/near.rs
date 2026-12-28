@@ -43,31 +43,36 @@ impl Search {
             && self.point.y <= b + y
     }
 
-    // Keep integer backing offsets inside the disk. At the ends of each
-    // scanline also sample its fractional intersection with the CSS radius.
+    // The closest point in each half-open backing pixel is sufficient to
+    // visit every pixel intersecting the disk, even from a fractional pointer.
+    // Also keep pointer-relative samples for sprites with subpixel edges.
+    fn samples(center: f64, radius: f64) -> impl Iterator<Item = f64> {
+        let first = (center - radius).floor() as i32;
+        let last = (center + radius).floor() as i32;
+        let cells = (first..=last).map(move |cell| {
+            let start = f64::from(cell);
+            center.clamp(start, (start + 1.0).next_down())
+        });
+        let n = radius.ceil() as i32;
+        cells.chain((-n..=n).map(move |i| center + f64::from(i).clamp(-radius, radius)))
+    }
+
     fn offer(&mut self, target: Target, mut hit: impl FnMut(ScreenPoint) -> bool) {
         let [sx, sy] = self.scale;
-        let h = (sy * RADIUS).ceil() as i32;
-        for y in -h..=h {
-            let dy = f64::from(y).clamp(-sy * RADIUS, sy * RADIUS);
-            let vertical = (dy / sy).powi(2);
+        for y in Self::samples(self.point.y, sy * RADIUS) {
+            let vertical = ((y - self.point.y) / sy).powi(2);
             let limit = (RADIUS * RADIUS - vertical).max(0.0).sqrt() * sx;
-            let w = limit.ceil() as i32;
-            for x in -w..=w {
-                let dx = f64::from(x).clamp(-limit, limit);
-                let d = (dx / sx).powi(2) + vertical;
+            for x in Self::samples(self.point.x, limit) {
+                let d = ((x - self.point.x) / sx).powi(2) + vertical;
                 if d == 0.0
+                    || d > RADIUS * RADIUS
                     || self
                         .best
                         .is_some_and(|(best, old)| (best, old.priority()) <= (d, target.priority()))
                 {
                     continue;
                 }
-                let p = ScreenPoint {
-                    x: self.point.x + dx,
-                    y: self.point.y + dy,
-                };
-                if hit(p) {
+                if hit(ScreenPoint { x, y }) {
                     self.best = Some((d, target));
                 }
             }

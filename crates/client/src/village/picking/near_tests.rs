@@ -53,3 +53,38 @@ fn fractional_radius_keeps_interior_diagonal_pixels() {
     });
     assert_eq!(search.best.map(|(_, target)| target), Some(unit));
 }
+
+#[wasm_bindgen_test]
+fn fractional_pointer_reaches_every_intersecting_backing_pixel() {
+    for scale in [1.0, 1.25, 1.5, 2.0] {
+        let point = ScreenPoint { x: 800.5, y: 450.5 };
+        for x in 793..=807 {
+            for y in 443..=457 {
+                let left = f64::from(x);
+                let top = f64::from(y);
+                let dx = (left - point.x)
+                    .max(point.x - (left + 1.0).next_down())
+                    .max(0.0);
+                let dy = (top - point.y)
+                    .max(point.y - (top + 1.0).next_down())
+                    .max(0.0);
+                if dx == 0.0 && dy == 0.0 {
+                    continue;
+                }
+                let mut search = Search {
+                    point,
+                    scale: [scale; 2],
+                    best: None,
+                };
+                search.offer(Target::Unit(EntityId(1), false), |p| {
+                    p.x.floor() == left && p.y.floor() == top
+                });
+                assert_eq!(
+                    search.best.is_some(),
+                    dx.hypot(dy) <= RADIUS * scale,
+                    "{scale}: {x}, {y}"
+                );
+            }
+        }
+    }
+}
