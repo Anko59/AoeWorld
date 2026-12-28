@@ -86,9 +86,9 @@ impl GroundPackets {
         if self.lit.replace(light.version) == Some(light.version) {
             return;
         }
+        let mut corners = fog::CornerLight::new();
         for (packet, &index) in self.packets.iter_mut().zip(&self.order) {
-            packet.pages[2] &= !fog::PACKED;
-            fog::surface_packet(packet, fog::vertices(&plan.geometry()[index], light.at));
+            corners.shade(packet, &plan.geometry()[index], light.at);
         }
     }
 }

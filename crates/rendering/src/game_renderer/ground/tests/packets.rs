@@ -120,19 +120,34 @@ fn ground_is_lit_again_only_for_other_fog_or_other_ground() {
     };
     let corners = 3 * plan.geometry().len();
     let (first, dark) = frame(&[], camera, 1, 0.45);
-    assert_eq!(first, corners);
+    assert!(first > 0 && first < corners);
     let (again, same) = frame(&[], camera, 1, 0.45);
     assert_eq!(again, 0);
     assert!(same == dark);
     let (cleared, clear) = frame(&[], camera, 2, 1.0);
-    assert_eq!(cleared, corners);
+    assert_eq!(cleared, first);
     assert!(clear != dark);
     // The marks of the last fog are gone, not added to.
     assert!(frame(&[], camera, 3, 0.45).1 == dark);
     // A new farm or another view repaints the ground under the same fog.
-    assert_eq!(frame(&farm, camera, 3, 0.45).0, corners);
+    assert_eq!(frame(&farm, camera, 3, 0.45).0, first);
     camera.viewport[0] *= 2.0;
-    assert_eq!(frame(&farm, camera, 3, 0.45).0, corners);
+    assert_eq!(frame(&farm, camera, 3, 0.45).0, first);
+}
+
+#[wasm_bindgen_test]
+fn fog_corners_in_the_same_slot_keep_their_own_light() {
+    let art = fixture::art();
+    let camera = fixture::camera(0);
+    let mut face = fixture::scene(0)[0];
+    // Two nearby points in the same quarter tile, then the first again.
+    for (point, x) in face.points.iter_mut().zip([0.0, 0.125, 0.0]) {
+        point.world = [x, 0.0, 0.0];
+    }
+    let plan = PreparedTerrain::resolved(vec![face]);
+    compare(&plan, &art, &[], camera, 0.0, &|[x, _]| {
+        if x == 0.0 { 0.45 } else { 0.9 }
+    });
 }
 
 #[wasm_bindgen_test]

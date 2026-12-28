@@ -21,6 +21,12 @@ pub(super) const PACKED: u32 = 0xff00_0000;
 const LEVELS: [f32; 4] = [0.0, 0.45, 0.725, 1.0];
 
 fn code(value: f32) -> u32 {
+    if value == 1.0 {
+        return 3;
+    }
+    if value == 0.0 {
+        return 0;
+    }
     LEVELS
         .iter()
         .enumerate()
@@ -38,11 +44,44 @@ pub(super) fn vertices(
 }
 
 pub(crate) fn surface_packet(packet: &mut Sprite, values: [f32; 3]) {
-    if values == [1.0; 3] {
-        return;
+    pack(packet, values.map(code));
+}
+
+fn pack(packet: &mut Sprite, levels: [u32; 3]) {
+    if levels != [3; 3] {
+        let [a, b, c] = levels;
+        packet.pages[2] |= (128 | a | b << 2 | c << 4) << 24;
     }
-    let packed = code(values[0]) | code(values[1]) << 2 | code(values[2]) << 4;
-    packet.pages[2] |= (128 | packed) << 24;
+}
+
+/// Neighbouring faces share corners, even across a material seam. Keep
+/// their quantized light only for this pass. A collision costs one lookup.
+pub(super) struct CornerLight([([f64; 2], u32); 512]);
+
+impl CornerLight {
+    pub(super) fn new() -> Self {
+        Self([([f64::NAN; 2], 0); 512])
+    }
+
+    pub(super) fn shade(
+        &mut self,
+        packet: &mut Sprite,
+        face: &ProjectedSurfaceTriangle,
+        light: &dyn Fn([f64; 2]) -> f32,
+    ) {
+        let levels = face.points.map(|point| {
+            let [x, y, _] = point.world;
+            // Spread quarter-tile steps. Only the exact position can hit.
+            let slot = (x * 4.0 + y * 124.0) as i32 as usize & 511;
+            let entry = &mut self.0[slot];
+            if entry.0 != [x, y] {
+                *entry = ([x, y], code(light([x, y])));
+            }
+            entry.1
+        });
+        packet.pages[2] &= !PACKED;
+        pack(packet, levels);
+    }
 }
 
 pub(super) fn shade_objects(
