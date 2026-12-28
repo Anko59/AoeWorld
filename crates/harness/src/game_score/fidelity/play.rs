@@ -126,7 +126,7 @@ pub(super) fn play(mut world: GameWorld, moment: &Moment, job: Job) -> Result<Ru
     let mut relief = (SCENARIOS[job.scenario].kind == super::scenarios::Kind::Relief)
         .then(|| super::encounters::relief::Relief::begin(&mut world, moment))
         .transpose()?;
-    let mut scene = Scene::new(&world, moment);
+    let mut scene = Scene::new(&mut world, moment)?;
     if let Some(alarm) = &raid {
         world.deploy_view(moment.place);
         alarm.begin(&mut world);
