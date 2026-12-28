@@ -199,6 +199,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: { ref: "${{ needs.plan.outputs.sha }}", persist-credentials: false }
       - uses: ./.github/actions/docker-setup
+      - uses: ./.github/actions/place-names
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .cache/benchmark/map
@@ -239,6 +240,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: { persist-credentials: false }
       - uses: ./.github/actions/docker-setup
+      - uses: ./.github/actions/place-names
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: |

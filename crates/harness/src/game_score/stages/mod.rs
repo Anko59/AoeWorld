@@ -262,7 +262,6 @@ pub(crate) fn run(options: Options) -> Result<()> {
             }
         };
         let about = notes::About {
-            names: sheet.as_ref().map(league::Sheet::names),
             name: locations
                 .places
                 .iter()

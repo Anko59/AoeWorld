@@ -1,6 +1,6 @@
 // The workshop: which coding agent works on what, what is being tested, what
 // no longer plays and why, and the dollars spent against each limit.
-import { ago, anyone, dollars, empty, h, known, number, plural, section, table } from './dom.js';
+import { FITNESS, OLD_AI, ago, anyone, dollars, empty, h, known, number, plural, s, section, table } from './dom.js';
 import { stageName } from './games.js';
 import { gone, stateName } from './ranking.js';
 import { aiLink } from './shields.js';
@@ -18,6 +18,45 @@ const links = (ids, data) => ids.map((id) => aiLink(data.byId.get(id), id));
 
 function parents(ids, data) {
   return ids.length ? h('span', { class: 'cast' }, links(ids, data)) : 'from nothing';
+}
+
+const either = new Intl.ListFormat('en-GB', { type: 'disjunction' });
+
+/** How large and how long the ranked games are, from the kinds the league plays now. */
+function sizes({ settings }) {
+  const large = settings.filter((one) => known(one.minutes));
+  if (!large.length) return '';
+  const all = (key) => either.format([...new Set(large.map((one) => one[key]))].sort((a, b) => a - b).map(number));
+  return ` They have ${all('realms')} realms and stop after ${all('minutes')} minutes, unless one realm conquers all others before.`;
+}
+
+// A worked example at the time limit. A quarter of the strength gives half a point.
+function rules(data) {
+  const steps = [
+    ['Write', 'Start fresh or rewrite a parent', 'M5 22l1-5L20 3l4 4L10 21zM16 7l4 4M14 23h10'],
+    ['Test', 'Build, check for copies, play a duel', 'M4 13l7 7L24 5M5 5h6M23 15v8H5v-4'],
+    ['Rank', 'Swap starts and compare rivals', 'M3 23V12h7v11M10 23V5h8v18M18 23V16h7v7M2 23h24'],
+    ['Retire', 'Set aside copies and weaker AIs', 'M3 5h22v5H3zM5 10v13h18V10M11 15h6'],
+  ];
+  const score = (label, value, caption) => h('li', {},
+    h('div', {}, h('b', {}, label), h('strong', {}, String(value))),
+    h('span', { class: 'meter' }, h('i', { style: `width:${value * 100}%` })),
+    h('small', {}, caption));
+  return section('What the ranking counts', null,
+    h('ol', { class: 'process' }, steps.map(([name, text, d]) => h('li', {},
+      s('svg', { viewBox: '0 0 28 28', 'aria-hidden': 'true' }, s('path', { d })),
+      h('b', {}, name), h('small', {}, text)))),
+    h('h3', {}, 'How a game scores · examples'),
+    h('ul', { class: 'scores' },
+      score('Conquest', 1, 'Last realm standing'),
+      score('At the time limit', 0.5, 'Held ¼ of all strength throughout'),
+      score('Fell halfway', 0.125, 'Held ¼ until it fell')),
+    h('details', {}, h('summary', {}, 'Scoring and game sizes'),
+      h('p', {}, FITNESS),
+      h('p', {}, `Large games carry more weight.${sizes(data.status)} Practice games of the coding agents count when the league chose the opponents and map. Duels count little.`),
+      h('p', {}, `The yardstick, ${OLD_AI}, stays at 1,500. The live ranking follows the lower end of each rating range. Ratings before a reset do not compare with those after it.`)),
+    data.status.limits.length > 0 && h('details', {}, h('summary', {}, 'Limits of this round'),
+      h('ul', { class: 'limits' }, data.status.limits.map((text) => h('li', {}, text)))));
 }
 
 function working(data) {
@@ -190,6 +229,6 @@ function lost(data) {
 export function workshopView(data) {
   return {
     title: 'Workshop',
-    nodes: [working(data), playing(data), kinds(data), waiting(data), money(data), newest(data), lost(data)].flat().filter(Boolean),
+    nodes: [rules(data), working(data), playing(data), kinds(data), waiting(data), money(data), newest(data), lost(data)].flat().filter(Boolean),
   };
 }

@@ -292,6 +292,8 @@ function title(u) {
     font: "Cinzel",
   });
   write(told.under, WIDTH / 2, HEIGHT / 2 + 34, 25, TEXT, { align: "center" });
+  const credit = "Place names by GeoNames · CC BY 4.0";
+  write(credit, WIDTH / 2, HEIGHT - 38, 18, TEXT, { align: "center" });
   pen.restore();
 }
 

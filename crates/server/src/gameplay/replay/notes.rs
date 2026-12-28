@@ -199,7 +199,18 @@ impl GameplayService {
     /// Shows every page `note` in place of the game, which stands still, until the game goes on. A
     /// page takes only what is newer than what it has, so for the first note, and for an earlier one,
     /// the pages connect again, which they do by themselves.
-    pub(crate) async fn show_note(&self, note: Note) {
+    pub(crate) async fn show_note(&self, mut note: Note) {
+        // Recorded diplomacy carries the labels the recording machine knew.
+        let names = self.seat_names();
+        for message in &mut note.everywhere {
+            if let Message::Diplomacy(view) = message {
+                for seat in &mut view.seats {
+                    if let Some(name) = names.get(&seat.player) {
+                        seat.name = Some(name.clone());
+                    }
+                }
+            }
+        }
         let note = Arc::new(note);
         let mut sessions = self.sessions.lock().await;
         let before = self.tape.show(Some(note.clone()));

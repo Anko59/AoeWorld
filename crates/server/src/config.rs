@@ -146,6 +146,12 @@ impl Config {
     }
     pub const DEFAULT_MAP_PACKAGE_DIRECTORY: &'static str = "local-assets/map-packages";
     pub const DEFAULT_GEODATA_CACHE_DIRECTORY: &'static str = ".cache/geodata";
+    pub(crate) fn geodata_cache() -> PathBuf {
+        configured_geodata_cache(env::var_os("AOE_GEODATA_CACHE"))
+            .ok()
+            .flatten()
+            .unwrap_or_else(|| Self::DEFAULT_GEODATA_CACHE_DIRECTORY.into())
+    }
 
     /// `AOE_SAMPLING_PROFILE=<dir>`, `AOE_SAMPLING_PROFILE_AFTER` (s, default
     /// 300), `AOE_SAMPLING_PROFILE_SECONDS` (default 60) and

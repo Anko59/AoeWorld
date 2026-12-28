@@ -11,6 +11,7 @@ use super::{HeadlessError, HeadlessMatch, HeadlessPlan, open};
 use crate::GameplayService;
 use crate::gameplay::SlotSetup;
 use crate::gameplay_match::MatchError;
+use crate::gameplay_match::places::Places;
 use aoe_simulation::{GameWorld, StageApplied, StageList};
 
 impl HeadlessMatch {
@@ -55,8 +56,15 @@ impl HeadlessMatch {
                 config.validate_against_default().map_err(HeadlessError)?;
             }
         }
-        let service =
-            GameplayService::from_world_slots(world, setups, Some(package.content_hash), None);
+        let place = Places::new(&package, None, plan.seed, &state.geodata_cache_directory);
+        let names = place.names(&world, &setups);
+        let service = GameplayService::from_named_world_slots(
+            world,
+            setups,
+            Some(package.content_hash),
+            None,
+            names,
+        );
         Ok((
             Self::with_gameplay(&state, service, plan, candidates, false).await,
             applied,
@@ -104,6 +112,7 @@ pub(in crate::gameplay_match) fn lay_on_world(
     seed: u64,
     humans: &[bool],
     hash: [u8; 32],
+    place: &Places<'_>,
 ) -> Result<(GameplayService, u64), MatchError> {
     let list = in_seed_order(list, seed);
     let applied = world.apply_stage_list(&list);
@@ -118,7 +127,8 @@ pub(in crate::gameplay_match) fn lay_on_world(
     for (setup, human) in setups.iter_mut().zip(humans) {
         setup.human = *human;
     }
-    let service = GameplayService::from_world_slots(world, setups, Some(hash), None);
+    let names = place.names(&world, &setups);
+    let service = GameplayService::from_named_world_slots(world, setups, Some(hash), None, names);
     Ok((service, applied.units_placed as u64))
 }
 

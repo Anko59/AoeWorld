@@ -116,6 +116,7 @@ export function timeChart(label, lines, { band = false, mark } = {}) {
     const right = !named ? PAD.right + 4 : width < 520 ? 32 : 206;
     const every = drawn.flatMap((line) => line.points);
     let [from, to] = [Math.min(...every.map((p) => p[0])), Math.max(...every.map((p) => p[0]))];
+    if (mark) from = Math.min(from, mark.at);
     if (to - from < 1800) [from, to] = [from - 900, to + 900];
     const spread = every.flatMap((p) => (band ? [p[1] - 1.96 * p[2], p[1] + 1.96 * p[2]] : [p[1]]));
     const [low, high] = range(spread, 0.06, 60);
@@ -167,9 +168,9 @@ export function timeChart(label, lines, { band = false, mark } = {}) {
         s('text', { class: 'axis', x: x(at), y: height - 6, 'text-anchor': 'middle' }, clock(at, time.step)),
       ),
       mark &&
-        mark.at > from &&
-        mark.at < to && [
-          s('line', { class: 'grid', 'stroke-dasharray': '4 4', x1: x(mark.at), x2: x(mark.at), y1: PAD.top, y2: height - PAD.bottom }),
+        mark.at >= from &&
+        mark.at <= to && [
+          s('line', { class: 'reset', 'stroke-dasharray': '4 4', x1: x(mark.at), x2: x(mark.at), y1: PAD.top, y2: height - PAD.bottom }),
           s('text', { class: 'axis', x: x(mark.at) + (x(mark.at) < width / 2 ? 6 : -6), y: PAD.top + 10, 'text-anchor': x(mark.at) < width / 2 ? 'start' : 'end' }, mark.text),
         ],
       band &&
@@ -180,8 +181,8 @@ export function timeChart(label, lines, { band = false, mark } = {}) {
         }),
       ordered.map((line) => [
         s('path', { class: line.quiet ? 'line context' : 'line', stroke: line.quiet ? null : line.colour, 'stroke-dasharray': stroke(line), d: path(line.points) }),
-        !line.quiet &&
-          s('circle', { class: 'dot', r: 4, fill: line.colour, cx: x(line.points.at(-1)[0]), cy: y(line.points.at(-1)[1]) }),
+        (!line.quiet || line.points.length === 1) &&
+          s('circle', { class: line.quiet ? 'dot context' : 'dot', r: line.quiet ? 2 : 4, fill: line.colour, cx: x(line.points.at(-1)[0]), cy: y(line.points.at(-1)[1]) }),
       ]),
       named && endLabels(drawn, x, y, height, right - 38),
       ring,

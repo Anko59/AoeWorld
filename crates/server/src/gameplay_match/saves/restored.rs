@@ -1,4 +1,5 @@
 //! A save restored outside a server: replays, stages and recorded games.
+use super::super::places;
 use super::{read_save, resume_service};
 use crate::GameplayService;
 use aoe_core::{PlayerId, TileRect};
@@ -16,7 +17,7 @@ impl GameplayService {
         packages: &FsPath,
         hz: u32,
     ) -> Result<(Self, aoe_simulation::RestoreReport), String> {
-        Self::from_saved_cut(save, packages, hz, None)
+        Self::from_saved_cut(save, packages, hz, None, None)
     }
     /// `from_saved_replay` on the part of the map the game was played on,
     /// which a save does not tell.
@@ -25,12 +26,13 @@ impl GameplayService {
         packages: &FsPath,
         hz: u32,
         cut: Option<TileRect>,
+        opening: Option<&str>,
     ) -> Result<(Self, aoe_simulation::RestoreReport), String> {
         let id = save
             .file_stem()
             .and_then(|s| s.to_str())
             .ok_or("invalid save path")?;
-        let loaded =
+        let mut loaded =
             read_save(save.parent().ok_or("save has no parent")?, id).map_err(|(_, e)| e)?;
         let bytes = std::fs::read(packages.join(format!("{}.json", loaded.card.map_hash)))
             .map_err(|e| e.to_string())?;
@@ -38,6 +40,33 @@ impl GameplayService {
         package.validate().map_err(|e| e.to_string())?;
         if package.content_hash_hex() != loaded.card.map_hash {
             return Err("save map identity mismatch".to_owned());
+        }
+        if let Some(first) = opening
+            && package.environment.samples_per_axis > 0
+            && places::invented(loaded.file.seats.iter().map(|s| s.name.as_deref()))
+        {
+            let cache = crate::Config::geodata_cache();
+            if first == id {
+                places::recorded(
+                    &package,
+                    cut,
+                    &loaded.file.world,
+                    &mut loaded.file.seats,
+                    &cache,
+                );
+            } else if let Some(directory) = save.parent()
+                && super::valid_id(first)
+                && let Ok(start) = read_save(directory, first)
+                && start.card.map_hash == loaded.card.map_hash
+            {
+                places::recorded(
+                    &package,
+                    cut,
+                    &start.file.world,
+                    &mut loaded.file.seats,
+                    &cache,
+                );
+            }
         }
         let provider = if package.environment.samples_per_axis == 0 {
             None

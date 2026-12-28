@@ -94,6 +94,8 @@ jobs:
         with: { ref: dev, persist-credentials: false }
       - uses: ./.github/actions/docker-setup
       - { uses: ./.github/actions/rust-cache-restore, with: { leg: perf } }
+      - uses: ./.github/actions/place-names
+        with: { save: 'true' }
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: |

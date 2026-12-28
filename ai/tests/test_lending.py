@@ -36,7 +36,7 @@ def test_public_series_use_league_picker_without_finals_or_saves(home, monkeypat
     assert not store.read(home / "upcoming.json")["games"]
 
 
-def bundle(save="123-start"):
+def bundle(save="123-start", city="Diyarbakır"):
     def encoded(data):
         return base64.b64encode(data).decode()
 
@@ -45,7 +45,18 @@ def bundle(save="123-start"):
     seat = dict(player=0, orders=1, decisions=2, cpu_micros=3)
     programs = dict(seats=[seat], waste=[[0, 0, 0]], civilisations=[None])
     line = dict(programs=programs, seats=1, result=dict(ended_at_tick=60, series=[dict(seats=[{}])]))
+    line.update(realm_names={"0": city}, provinces=[dict(name="Malatya", area=12, at=dict(x=1, y=2))])
     return gzip.compress(json.dumps([line, files]).encode())
+
+
+def test_guest_places_stay_outside_the_verified_result(home, monkeypatch):
+    monkeypatch.setattr(games, "summary", lambda spec, line, *_: dict(realms=list(line["realm_names"].values())))
+    spec = dict(seats=["ai"], minutes=1)
+    line, row, _, _ = intake.unpack(bundle(), spec)
+    assert row["realms"] == ["Diyarbakır"] and line["provinces"][0]["name"] == "Malatya"
+    assert line["result"] == intake.unpack(bundle(city="London"), spec)[0]["result"]
+    with pytest.raises(ValueError, match="invalid place name"):
+        intake.unpack(bundle(city="London\nRome"), spec)
 
 
 def test_no_branch_path_is_extracted(home):

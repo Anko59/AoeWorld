@@ -155,6 +155,39 @@ pub struct Options {
     budgets: budgets::Budgets,
 }
 
+/// Keep presentation data beside the result stream. Regrading and hashing the
+/// same games must give the same answer with or without a local gazetteer.
+#[derive(Debug, Default, PartialEq)]
+struct Batch {
+    lines: Vec<String>,
+    places: Vec<Labels>,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+struct Labels {
+    game: usize,
+    realm_names: std::collections::BTreeMap<aoe_core::PlayerId, String>,
+    provinces: Vec<aoe_map::ProvinceLabel>,
+}
+
+impl Batch {
+    async fn push(
+        &mut self,
+        line: Line<'_>,
+        game: &HeadlessMatch,
+        directory: &std::path::Path,
+        cut: Option<aoe_core::TileRect>,
+    ) -> Result<(), BoxError> {
+        self.lines.push(serde_json::to_string(&line)?);
+        self.places.push(Labels {
+            game: line.game,
+            realm_names: game.realm_names(),
+            provinces: game.province_labels(directory, cut).await,
+        });
+        Ok(())
+    }
+}
+
 #[derive(Serialize)]
 struct Line<'a> {
     game: usize,
@@ -239,9 +272,16 @@ pub fn run(options: Options) -> Result<(), BoxError> {
         .worker_threads(options.workers.max(2))
         .enable_all()
         .build()?;
-    let lines = runtime.block_on(play_all(&options))?;
+    let Batch { lines, places } = runtime.block_on(play_all(&options))?;
     if let Some(parent) = options.out.parent() {
         fs::create_dir_all(parent)?;
+    }
+    let mut beside = options.out.as_os_str().to_owned();
+    beside.push(".places.jsonl");
+    let mut labels = fs::File::create(PathBuf::from(beside))?;
+    for game in places {
+        serde_json::to_writer(&mut labels, &game)?;
+        writeln!(labels)?;
     }
     let mut file = fs::File::create(&options.out)?;
     for line in &lines {
@@ -258,7 +298,7 @@ pub fn run(options: Options) -> Result<(), BoxError> {
     Ok(())
 }
 
-async fn play_all(options: &Options) -> Result<Vec<String>, BoxError> {
+async fn play_all(options: &Options) -> Result<Batch, BoxError> {
     if options.save.is_some() || options.stage_list.is_some() {
         return start::play(options).await;
     }
@@ -289,7 +329,7 @@ async fn play_all(options: &Options) -> Result<Vec<String>, BoxError> {
         fs::create_dir_all(&options.packages)?;
         options.packages.clone()
     };
-    let mut lines = Vec::new();
+    let mut batch = Batch::default();
     for mut configs in batches {
         let mut candidates = configs
             .iter()
@@ -313,7 +353,7 @@ async fn play_all(options: &Options) -> Result<Vec<String>, BoxError> {
             for _ in 0..=u8::from(options.rotate) {
                 let region = cut.as_ref().map(|c| c.rectangle);
                 let headless = record::start(options, &plan, &configs, region).await?;
-                if lines.is_empty()
+                if batch.lines.is_empty()
                     && let Some(cut) = &mut cut
                 {
                     (cut.river_tiles, cut.relief) =
@@ -362,19 +402,26 @@ async fn play_all(options: &Options) -> Result<Vec<String>, BoxError> {
                     Some(_) => Some(programs::Outcome::read(&headless).await?),
                     None => None,
                 };
-                lines.push(serde_json::to_string(&Line {
-                    game: lines.len(),
-                    candidates: &candidates,
-                    seed,
-                    map_hash: &map_hash,
-                    cut: cut.as_ref(),
-                    start: None,
-                    seats: options.seats,
-                    cap_ticks: options.ticks,
-                    unwatched: options.unwatched,
-                    programs,
-                    result: &result,
-                })?);
+                batch
+                    .push(
+                        Line {
+                            game: batch.lines.len(),
+                            candidates: &candidates,
+                            seed,
+                            map_hash: &map_hash,
+                            cut: cut.as_ref(),
+                            start: None,
+                            seats: options.seats,
+                            cap_ticks: options.ticks,
+                            unwatched: options.unwatched,
+                            programs,
+                            result: &result,
+                        },
+                        &headless,
+                        &directory,
+                        region,
+                    )
+                    .await?;
                 if options.rotate {
                     configs.reverse();
                     candidates.reverse();
@@ -382,5 +429,5 @@ async fn play_all(options: &Options) -> Result<Vec<String>, BoxError> {
             }
         }
     }
-    Ok(lines)
+    Ok(batch)
 }

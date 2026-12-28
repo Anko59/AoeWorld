@@ -41,7 +41,6 @@ pub(super) struct Notes {
 
 /// The game a file of notes is about.
 pub(super) struct About<'a> {
-    pub(super) names: Option<BTreeMap<PlayerId, String>>,
     pub(super) name: &'a str,
     pub(super) packages: &'a Path,
     pub(super) package_hash: &'a str,
@@ -68,7 +67,7 @@ impl Notes {
         let names = if goes_on {
             first_names(&path)?
         } else {
-            about.names.unwrap_or_else(|| game.realm_names())
+            game.realm_names()
         };
         let scores = Scores {
             before: goes_on.then(|| last_scores(&path)).transpose()?.flatten(),
@@ -92,7 +91,8 @@ impl Notes {
         };
         if !goes_on {
             let land = HeadlessMatch::land_picture(about.packages, about.package_hash).await?;
-            let head = head(about.name, columns, &names, &land);
+            let mut head = head(about.name, columns, &names, &land);
+            head["provinces"] = json!(game.province_labels(about.packages, None).await);
             notes.line(&head)?;
         }
         Ok(notes)
@@ -429,7 +429,6 @@ mod tests {
         let head = json!({"names": ["Lindenwick", null, "Willowgate"]});
         std::fs::write(out.path().join(FILE), format!("{head}\n")).unwrap();
         let about = About {
-            names: None,
             name: "Umbria",
             packages: maps.path(),
             package_hash: &hash,
@@ -450,7 +449,6 @@ mod tests {
         let (hash, game) = small_game(maps.path()).await;
         for resumed in [false, true] {
             let about = About {
-                names: None,
                 name: "Umbria",
                 packages: maps.path(),
                 package_hash: &hash,

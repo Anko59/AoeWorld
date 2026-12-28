@@ -35,6 +35,7 @@ def game_row(game):
     row = {
         "id": game["id"], "round": game["round"], "finished": game["finished_at"], "stage": game["stage"],
         "purpose": game["purpose"],
+        "realms": game.get("realms", []),
         "map": {"name": game["arena"], "water": bool(game.get("water"))}, "from_minute": game.get("from_minute", 0), "seats": game["seats"], "places": game["places"],
         "end": "last_standing" if game["ended"] == "won" else "cap",
         "game_minutes": game["game_minutes"], "failed": game["failed"],
@@ -137,6 +138,22 @@ def champion(league):
     return best["id"] if best and league.rated(best["id"])[0] > 1500 else None
 
 
+def chapters(cards):
+    """Past standings, once at startup. Keep only the public contestants and the five rating fields."""
+    previous = store.ROOT / "kings" / "previous"
+    change = store.read(previous / "regraded.json", {}).get("regraded")
+    out = {"opening": [], "fitness": [], "regraded": []}
+    for path in (store.ROOT / "results-history-before-fitness.jsonl", previous / "results" / "history.jsonl"):
+        for row in store.lines(path):
+            if not isinstance(row, dict) or row.get("id") not in cards or not isinstance(row.get("time"), str):
+                continue
+            if not all(isinstance(row.get(key), (int, float)) for key in ("rating", "error", "games")) or row["games"] <= 0:
+                continue
+            key = "opening" if path.parent == store.ROOT else "regraded" if change and row["time"] >= change else "fitness"
+            out[key].append({field: row[field] for field in ("time", "id", "rating", "error", "games")})
+    return out
+
+
 class Report:
     """What was already told, so each line is written once."""
 
@@ -160,6 +177,8 @@ class Report:
             self.games.add(game["id"])
         if not fresh and self.rated:
             return
+        if not self.rated:
+            store.write(store.RESULTS / "chapters.json", chapters(league.cards))
         self.rated = True
         at, none, kinds = store.now(), {"games": 0, "wins": 0}, by_kind(league)
         costs = cost.report(league)

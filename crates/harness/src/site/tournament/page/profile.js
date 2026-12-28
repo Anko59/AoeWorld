@@ -1,8 +1,8 @@
 // One AI: its idea, where it comes from, how it does and whom it beats.
-import { timeChart } from './charts.js';
+import { historyChart } from './history.js';
 import { FITNESS, OLD_AI, anyone, compact, dollars, empty, h, isGameAi, known, load, margin, micros, number, plural, seconds, section, share, signed, table, times, when } from './dom.js';
 import { filmOf, gameTable, newestFilms, videoCards } from './games.js';
-import { ranked, regraded, stateName } from './ranking.js';
+import { ranked, stateName } from './ranking.js';
 import { aiLink, colour, shield } from './shields.js';
 
 const KINDS = {
@@ -124,11 +124,11 @@ export function profileView(data) {
         facts(ai, place, data),
         h('p', { class: 'note' }, `Originality: 0% plays like another AI, 100% has nothing in common with any. Tokens leave out the cached ones.${anyone(data.ais, 'server_load') ? ` Server load: the work its play causes on the server; 1 is ${OLD_AI}.` : ''}`),
       ),
-      ai.curve.length > 1
+      ai.curve.length > 0
         ? section(
             'Its rating over time',
             'The shaded band is where the true rating lies nineteen times in twenty.',
-            timeChart(`Rating of ${ai.name} over time`, [{ name: ai.name, colour: colour(ai.family), points: ai.curve }], { band: true, mark: regraded(data) }),
+            historyChart(data, `Rating of ${ai.name} over time`, [ai], 0),
           )
         : null,
       places(ai, data),
