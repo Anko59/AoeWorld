@@ -78,6 +78,8 @@ class Service:
         settings = store.control()
         # Room for somebody else: all is given up when less than `leave` MB is free, and nothing starts until that is taken back.
         self.short = settings["leave"] > 0 and (self.short or free_memory() < settings["leave"])
+        for worker in getattr(self, "mutators", ()):
+            worker.pause(settings["state"] != "run" or self.short)
         if settings["state"] != "run" or self.short:
             self.halt(settings["state"] == "pause" and not self.short)
             self.collect()  # a spending limit and the owner's switch hold in a pause too
@@ -299,8 +301,8 @@ class Service:
             mutator.built = None if error else digest
             self.ready(mutator, words, error)
 
-        mutator.copy(source, mutator.dir / "built")  # it may write on while this is tried
-        self.builds.append((build.Build(mutator.job["id"], source, mutator.dir / "bot"), after))
+        mutator.copy(source, mutator.cache / "built")  # it may write on while this is tried
+        self.builds.append((build.Build(mutator.job["id"], mutator.cache / "built", mutator.cache / "bot"), after))
 
     def ready(self, mutator, words, error):
         if error:
@@ -324,13 +326,13 @@ class Service:
             mutator.serving = "waiting"
             return
         me, mutator.serving = mutator.job["id"], None
-        if not (mutator.dir / "bot").exists():
+        if not (mutator.cache / "bot").exists():
             mutator.answer("There is no compiled AI yet.")
             return
         details = mutator.card()
-        card = {"id": me, "home": str(mutator.dir), "parents": details.get("parents", []), "decision_hz": details["decision_hz"]}
+        card = {"id": me, "home": str(mutator.cache), "parents": details.get("parents", []), "decision_hz": details["decision_hz"]}
         if mutator.job.get("kind") == "open":
-            lineage.relate(card, mutator.dir / "built", self.league.cards)
+            lineage.relate(card, mutator.cache / "built", self.league.cards)
         began, program = time.time(), practice.version(mutator.built, card["decision_hz"])
         if checking and getattr(mutator, "looked", None) != mutator.built:
             def then(_, trouble):

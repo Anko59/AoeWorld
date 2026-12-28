@@ -154,7 +154,7 @@ def test_a_check_plays_no_game_when_this_program_went_through_one(judge, tmp_pat
     busy.room, busy.start = lambda kind, **_: True, lambda *_: pytest.fail("no game is needed")
     (tmp_path / "bot").touch()
     row = {**game(["new", "a"], [1, 2]), "orders": [5, 5], "cpu_us": [100, 100]}
-    one = author(dir=tmp_path, looked="source", ran={"source 2.0": row}, answer=said.append, keep=lambda: kept.append(1))
+    one = author(dir=tmp_path, cache=tmp_path, looked="source", ran={"source 2.0": row}, answer=said.append, keep=lambda: kept.append(1))
     one.serving = "waiting"  # there was no free place at first
     busy.ready(one, ["check"], None)
     assert said[0].startswith("READY") and kept and one.serving is None
@@ -170,7 +170,7 @@ def test_only_a_version_that_did_well_on_the_recorded_games_is_kept_after_a_game
     busy.league, busy.games, busy.builds, busy.workers = judge, [], [], 9
     busy.room, busy.start = lambda kind, **_: True, lambda *what: started.append(what)
     (tmp_path / "bot").touch()
-    one = author(dir=tmp_path, looked=looked, ran={}, practice=[], answer=lambda text: None, keep=lambda: kept.append(1))
+    one = author(dir=tmp_path, cache=tmp_path, looked=looked, ran={}, practice=[], answer=lambda text: None, keep=lambda: kept.append(1))
     monkeypatch.setattr(service.desk, "tell", lambda *_: "")
     busy.ready(one, ["play"], None)
     row = {**game(["new", "a"], [1, 2]), "orders": [5, 5], "cpu_us": [100, 100]}

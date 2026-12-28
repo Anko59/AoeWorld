@@ -44,7 +44,7 @@ def test_a_job_may_cost_so_much_and_never_more_than_is_left(root):  # noqa: F811
 def test_one_cut_off_hands_in_its_last_ready_version(root):  # noqa: F811
     one = at_work(job("m1", entry("Paid", "pi")), 1.0)
     (one.dir / "src" / "ai.rs").write_text("ready")
-    one.copy(one.dir / "src", one.dir / "built")
+    one.copy(one.dir / "src", one.cache / "built")
     (one.dir / "src" / "ai.rs").write_text("half a change")
     one.keep()  # it wrote on while its check ran
     said(one, 0.3, 0.3)

@@ -368,3 +368,65 @@ def test_claude_is_never_launched_without_a_working_box(root, monkeypatch):  # n
     monkeypatch.setattr(mutators.subprocess, "Popen", lambda *a, **k: pytest.fail("unboxed author"))
     with pytest.raises(RuntimeError, match="isolation failed"):
         mutators.Mutator(job("blocked", entry("Writer")), "", "")
+
+
+def test_an_edit_during_a_blocking_call_charges_only_the_work_interval(root, monkeypatch):  # noqa: F811
+    import fcntl
+
+    worker = at_work(job("edit", entry("Writer"), minutes=5))
+    worker.process = SimpleNamespace(poll=lambda: None)
+    clock = [worker.started + 5]
+    monkeypatch.setattr(time, "time", lambda: clock[0])
+    request = worker.dir / "request.json"
+    store.write(request, ["check"])
+    with request.open() as waiting:
+        fcntl.flock(waiting, fcntl.LOCK_SH)
+        assert not worker.done()
+        clock[0] += 360
+        assert not worker.done()
+        clock[0] += 1
+        (worker.dir / "NOTES.md").write_text("edited")
+        assert not worker.done() and worker.elapsed() == 6
+        clock[0] += 120
+        worker.answer("result")
+        assert worker.elapsed() == 6
+
+
+def test_owner_pause_freezes_a_thinking_author_until_resume(root, monkeypatch):  # noqa: F811
+    worker = at_work(job("pause", entry("Writer"), minutes=1))
+    worker.process = SimpleNamespace(poll=lambda: None)
+    clock = [worker.started + 5]
+    monkeypatch.setattr(time, "time", lambda: clock[0])
+    room = service.Service.__new__(service.Service)
+    room.games, room.builds, room.mutators = [], [], [worker]
+    room.refreshed = room.reported = clock[0] + 600
+    for name in ("width", "admit_new", "serve", "launch"):
+        monkeypatch.setattr(room, name, lambda *_: None)
+    monkeypatch.setattr(service.guests, "look", lambda *_: None)
+    store.set_control(state="pause")
+    room.step()
+    clock[0] += 180
+    room.step()
+    assert worker.elapsed() == 5
+    store.set_control(state="run")
+    room.step()
+    clock[0] += 3
+    assert worker.elapsed() == 8
+
+
+def test_answers_and_checked_sources_ignore_workspace_links(root):  # noqa: F811
+    worker = at_work(job("links", entry("Writer")))
+    outside = root / "outside"
+    outside.write_text("untouched")
+    for name in ("answer.new", "answer.txt"):
+        (worker.dir / name).symlink_to(outside)
+    for name in ("built", "good"):
+        (worker.dir / name).symlink_to(root, target_is_directory=True)
+    (worker.dir / "src/ai.rs").write_text("ready")
+    worker.copy(worker.dir / "src", worker.cache / "built")
+    worker.keep()
+    store.write(worker.dir / "requested.json", {"NOTES.md": "before"})
+    worker.answer("ok")
+    assert (worker.dir / "answer.txt").read_text() == "ok\nChanged since request: NOTES.md, src/ai.rs"
+    assert outside.read_text() == "untouched" and not (root / "ai.rs").exists()
+    assert (worker.good() / "ai.rs").read_text() == "ready"

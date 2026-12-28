@@ -128,7 +128,7 @@ class Mutator:
     """A running mutator. `job`: id, kind, title, brief, model (its roster entry), parents, round.
     `budget`: what it may still cost, `None` on a subscription."""
 
-    expired = False
+    paused = expired = False
     waiting_since = None
     capped = early = False  # ended by its spending limit; ended by the league at all
 
@@ -140,6 +140,7 @@ class Mutator:
         # What it builds or lays aside goes to the disk: /tmp may be memory.
         environment["TMPPREFIX"] = str(self.dir / "tmp" / "zsh")
         environment |= {"TMPDIR": str(self.dir / "tmp"), "CARGO_TARGET_DIR": str(self.dir / "tmp" / "target")}
+        shutil.rmtree(self.cache, ignore_errors=True)
         shutil.rmtree(self.dir, ignore_errors=True)
         (self.dir / "src").mkdir(parents=True)
         (self.dir / "tmp").mkdir()
@@ -219,6 +220,18 @@ class Mutator:
         store.write(store.checkpoint(self.job["id"]), {**info, "waited": self.waited, "played": self.plays, "checked": self.checks, "seconds": seconds,
                                                "usd": self.usd(), "large": getattr(self, "large", 0)})
 
+    @property
+    def cache(self):
+        """Keep all scheduler-written build products outside the author's writable tree."""
+        return store.checkpoint(self.job["id"]).with_suffix(".files")
+
+    def pause(self, paused):
+        if paused:
+            self.waiting()
+        elif self.paused:
+            self.unblock()
+        self.paused = paused
+
     def watching(self):
         """Pause only during a live blocking tool call. Edits during it count as work."""
         try:
@@ -227,12 +240,14 @@ class Mutator:
         except BlockingIOError:
             files = [self.dir / "src", *build.sources(self.dir / "src"), self.dir / "card.json", self.dir / "NOTES.md"]
             try:
-                stamp = max((p.stat().st_mtime_ns for p in files if p.exists()), default=0)
+                stamp = tuple((p, p.stat().st_mtime_ns) for p in files if p.exists())
             except FileNotFoundError:  # an editor just replaced it
                 stamp = time.time_ns()
-            if stamp != getattr(self, "stamp", stamp):
+            if self.waiting_since is not None and stamp != getattr(self, "stamp", stamp):
+                # Work in the latest sample cannot consume earlier idle time.
+                self.waited += max(0, self.observed - self.waiting_since)
                 self.waiting_since = None
-            self.stamp = stamp
+            self.stamp, self.observed = stamp, time.time()
             self.waiting()
             return
         except FileNotFoundError:
@@ -263,16 +278,22 @@ class Mutator:
             text += f"\n\nMoney: ${used:.2f} of ${self.budget:.2f} used."
         self.unblock()
         if isinstance(before := store.read(self.dir / "requested.json"), dict):
-            files = [self.dir / "card.json", *(self.dir / "src").rglob("*.rs")]
-            now = {str(f.relative_to(self.dir)): hashlib.sha256(f.read_bytes()).hexdigest()
-                   for f in files if f.is_file() and not f.is_symlink()}
+            files = [self.dir / "card.json", self.dir / "NOTES.md", *build.sources(self.dir / "src")]
+            now = {}
+            for file in files:
+                try:
+                    if file.is_file() and not file.is_symlink():
+                        with file.open("rb") as stream:
+                            now[str(file.relative_to(self.dir))] = hashlib.file_digest(stream, "sha256").hexdigest()
+                except FileNotFoundError:
+                    pass
             changed = sorted(k for k in before.keys() | now.keys() if before.get(k) != now.get(k))
             text += "\nChanged since request: " + (", ".join(changed) or "none")
             (self.dir / "requested.json").unlink(missing_ok=True)
         if hasattr(self, "process") and self.process.poll() is not None:
             self.pending_return = True
         self.last_answer = text
-        fresh = self.dir / "answer.new"
+        fresh = store.checkpoint(self.job["id"]).with_suffix(".answer")
         fresh.write_text(text)
         fresh.replace(self.dir / "answer.txt")
         self.checks += 1
@@ -286,7 +307,7 @@ class Mutator:
                 self.waiting()
                 return False
             return True
-        if (self.dir / "request.json").exists() or hasattr(self, "stamp"):
+        if not self.paused and ((self.dir / "request.json").exists() or hasattr(self, "stamp")):
             self.watching()
         if self.budget is not None and (self.near_cap() or self.switched_off()):
             self.capped = self.early = True
@@ -432,11 +453,11 @@ class Mutator:
 
     def good(self):
         """Its last version that a check found READY."""
-        return self.dir / "good"
+        return self.cache / "good"
 
     def keep(self):
         """The source that was built and tried is the good one, not what was written since."""
-        self.copy(self.dir / "built", self.good())
+        self.copy(self.cache / "built", self.good())
 
     def copy(self, source, target):
         shutil.rmtree(target, ignore_errors=True)

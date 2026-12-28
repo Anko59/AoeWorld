@@ -73,8 +73,10 @@ def submit(league, worker):
         source = worker.good() if worker.early and worker.good().exists() else worker.dir / "src"
         if (worker.dir / "FINISHED").exists() or build.digest(source) == build.digest(store.CANDIDATES / previous / "src"):
             shutil.rmtree(worker.dir / "tmp", ignore_errors=True)
+            shutil.rmtree(store.checkpoint(worker.job["id"]).with_suffix(".files"), ignore_errors=True)
             return prior
     card = worker.deliver()
+    shutil.rmtree(store.checkpoint(worker.job["id"]).with_suffix(".files"), ignore_errors=True)
     if previous:
         league.set(prior, "replaced", f"replaced by {card['id']}")
         league.dirty = True
@@ -167,7 +169,7 @@ def take_source(worker, words):
         return "Source unavailable."
     if target.is_symlink() or not target.is_dir():
         return "Invalid src directory."
-    with TemporaryDirectory(dir=worker.dir) as staging:
+    with TemporaryDirectory(dir=store.checkpoint(worker.job["id"]).parent) as staging:
         fresh, old = Path(staging) / "new", Path(staging) / "old"
         worker.copy(source, fresh)
         target.rename(old)

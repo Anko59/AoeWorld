@@ -25,9 +25,15 @@ def main():
             sys.exit("your last request is still running: tool wait")
         ANSWER.unlink(missing_ok=True)
         if words[0] in ("check", "study", "play"):
-            files = [HERE / "card.json", *(HERE / "src").rglob("*.rs")]
-            before = {str(f.relative_to(HERE)): hashlib.sha256(f.read_bytes()).hexdigest()
-                      for f in files if f.is_file() and not f.is_symlink()}
+            files = [HERE / "card.json", HERE / "NOTES.md", HERE / "src/ai.rs", *(HERE / "src/ai").rglob("*.rs")]
+            before = {}
+            for file in files:
+                try:
+                    if file.is_file() and not file.is_symlink():
+                        with file.open("rb") as stream:
+                            before[str(file.relative_to(HERE))] = hashlib.file_digest(stream, "sha256").hexdigest()
+                except FileNotFoundError:
+                    pass
             (HERE / "requested.json").write_text(json.dumps(before))
         fresh = HERE / "request.new"
         fresh.write_text(json.dumps(words))
