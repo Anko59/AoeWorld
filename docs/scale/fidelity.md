@@ -50,7 +50,7 @@ The search keeps a 64 by 64 square around a Watch Tower, Guard Tower or Keep of 
 The opponents must be at war. Each needs 24 or more foot, archers or horse of at least two classes.
 At least one army has siege. The closest pair to 100 per side comes first.
 The terrain, forces and buildings come from the game. The following intervention is repeated in both runs.
-Four front-line soldiers per side start at half their current health. Two extra Monks stand with each
+Each marching file counts every soldier and deploys before either run. Up to four front-line file heads or individual soldiers per side start at half their current health. Two extra Monks stand with each
 line. Foot, archers and horse attack-move in line towards the opposing leader. Siege keeps its orders.
 Recovered HP sums positive changes between one-second samples. Damage between samples can hide healing.
 The side with more live foot, archers and horse in the 25 by 25 square around the tower site holds it.

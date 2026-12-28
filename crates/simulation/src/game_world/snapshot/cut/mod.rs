@@ -17,6 +17,17 @@ fn people(record: &UnitRecord) -> usize {
     }
 }
 
+impl UnitRecord {
+    /// Every soldier in this record, starting with the head of a marching file.
+    pub fn file_ids(&self) -> impl Iterator<Item = EntityId> + '_ {
+        let followers = match &self.management {
+            Some(Management::Ranks { soldiers, .. }) => soldiers.as_slice(),
+            _ => &[],
+        };
+        std::iter::once(self.unit.id).chain(followers.iter().map(|s| s.id))
+    }
+}
+
 impl WorldSnapshot {
     /// What stands inside `place`; everything else is gone as if it had never stood there. A
     /// realm keeps the room for more people it had. Fleet orders and the realms' memory of what
@@ -121,7 +132,13 @@ impl WorldSnapshot {
         self.explored.retain(|(player, _)| realms.contains(player));
         self.building_memory.clear();
         self.resource_memory.clear();
-        self
+        // Many cuts stay alive together while the next late game loads. A fresh copy of the
+        // small cut releases all the original vector capacities, including nested records (#3025).
+        self.compact_cut()
+    }
+
+    fn compact_cut(&self) -> Self {
+        self.clone()
     }
 
     /// The same moment, hardly different: everybody outdoors stands up to an eighth of a tile

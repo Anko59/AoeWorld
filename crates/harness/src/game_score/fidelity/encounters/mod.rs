@@ -27,6 +27,7 @@ fn mixed(men: &[(EntityId, UnitKind)]) -> bool {
 impl Game {
     pub fn mixed(&self) -> Vec<Found> {
         let soldiers = self.soldiers();
+        let files: BTreeMap<_, _> = self.world.units.iter().map(|r| (r.unit.id, r)).collect();
         let mut found = Vec::new();
         for tower in &self.world.buildings {
             if !tower.kind.is_tower() || tower.state != ConstructionState::Complete {
@@ -36,7 +37,9 @@ impl Game {
             let place = TileRect::from_xywh(at.x - RADIUS, at.y - RADIUS, 2 * RADIUS, 2 * RADIUS);
             let mut here = BTreeMap::<PlayerId, Company>::new();
             for man in soldiers.iter().filter(|m| place.contains(m.tile)) {
-                here.entry(man.player).or_default().push((man.id, man.kind));
+                here.entry(man.player)
+                    .or_default()
+                    .extend(files[&man.id].file_ids().map(|id| (id, man.kind)));
             }
             let Some(own) = here.remove(&tower.player).filter(|men| mixed(men)) else {
                 continue;
@@ -69,9 +72,15 @@ impl Game {
 /// A few wounded men on each side so the healers have work even before contact.
 pub(super) fn wound(start: &mut WorldSnapshot, cast: &Cast) {
     let Cast::Battle(armies) = cast else { return };
+    let heads: BTreeSet<_> = start.units.iter().map(|r| r.unit.id).collect();
     let patients: BTreeSet<_> = armies
         .iter()
-        .flat_map(|army| army.iter().filter(|(_, k)| line(*k)).take(4).map(|p| p.0))
+        .flat_map(|army| {
+            army.iter()
+                .filter(|(id, k)| heads.contains(id) && line(*k))
+                .take(4)
+                .map(|p| p.0)
+        })
         .collect();
     for record in &mut start.units {
         if patients.contains(&record.unit.id) {
@@ -93,6 +102,7 @@ impl Contact {
         let Cast::Battle(armies) = &moment.cast else {
             return Err("missing armies".into());
         };
+        world.deploy_view(moment.place);
         let ranks = armies.each_ref().map(|men| {
             men.iter()
                 .filter(|(_, k)| line(*k))
@@ -164,7 +174,7 @@ impl Contact {
     pub fn finish(self, world: &mut GameWorld, figures: &mut Figures) {
         let counts = self.sides.map(|player| {
             world
-                .units()
+                .field_units()
                 .filter(|u| {
                     u.player == player
                         && u.hp > 0

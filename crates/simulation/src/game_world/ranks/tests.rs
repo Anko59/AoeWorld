@@ -61,6 +61,9 @@ fn campaign_assembly_keeps_the_primary_and_the_march_of_every_soldier() {
     save.assemble_marching_files(&restored);
     assert_eq!(save.all_unit_count(), ids.len());
     assert!(save.units.len() < ids.len());
+    let mut roster: Vec<_> = save.units.iter().flat_map(|u| u.file_ids()).collect();
+    roster.sort_unstable();
+    assert_eq!(roster, ids);
     assert!(save.units.iter().any(|r| r.unit.id == ids[4]));
 
     let report = restored

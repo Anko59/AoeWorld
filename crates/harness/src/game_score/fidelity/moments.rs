@@ -309,25 +309,13 @@ impl Game {
 
     /// The place with everybody in it.
     pub fn cut(&self, found: &Found) -> Moment {
-        // cut retains in place. Without shrinking, every little scene keeps space for the
-        // armies, buildings and wildlife of the entire late game until the last run (#3025).
-        let mut start = self.world.clone().cut(found.place);
-        start.units.shrink_to_fit();
-        start.buildings.shrink_to_fit();
-        start.animals.shrink_to_fit();
-        start.formations.shrink_to_fit();
-        start.carcasses.shrink_to_fit();
-        if let Some(resources) = &mut start.resources {
-            resources.changes.shrink_to_fit();
-            resources.recovery.shrink_to_fit();
-        }
         Moment {
             game: self.name.clone(),
             minute: self.minute,
             map: self.map.clone(),
             place: found.place,
             cast: found.cast.clone(),
-            start,
+            start: self.world.clone().cut(found.place),
             public: self.public,
         }
     }
