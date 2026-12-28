@@ -22,3 +22,20 @@ fn distance_precedes_unit_carcass_tree_priority_at_double_density() {
     search.offer(tree, |p| p.y == -4.0);
     assert_eq!(search.best, Some((4.0, tree)));
 }
+
+#[wasm_bindgen_test]
+fn fractional_backing_pixels_include_the_screen_radius() {
+    let mut search = Search {
+        point: ScreenPoint {
+            x: 796.25,
+            y: 450.0,
+        },
+        scale: [1.25; 2],
+        best: None,
+    };
+    let unit = Target::Unit(EntityId(1), false);
+    search.offer(unit, |p| p.x > 800.0);
+    assert_eq!(search.best, None);
+    search.offer(unit, |p| p.x >= 800.0);
+    assert_eq!(search.best, Some((9.0, unit)));
+}

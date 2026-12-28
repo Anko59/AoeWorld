@@ -43,13 +43,16 @@ impl Search {
             && self.point.y <= b + y
     }
 
-    // Sample at backing-pixel spacing. Distances and the boundary are in CSS pixels.
+    // Space samples at most one backing pixel apart, including the fractional
+    // endpoints at exactly three CSS pixels even on scaled displays.
     fn offer(&mut self, target: Target, mut hit: impl FnMut(ScreenPoint) -> bool) {
         let [sx, sy] = self.scale;
-        let [w, h] = self.scale.map(|s| (s * RADIUS).floor() as i32);
+        let [w, h] = self.scale.map(|s| (s * RADIUS).ceil().max(1.0) as i32);
         for y in -h..=h {
             for x in -w..=w {
-                let d = (f64::from(x) / sx).powi(2) + (f64::from(y) / sy).powi(2);
+                let dx = RADIUS * f64::from(x) / f64::from(w);
+                let dy = RADIUS * f64::from(y) / f64::from(h);
+                let d = dx * dx + dy * dy;
                 if d == 0.0
                     || d > RADIUS * RADIUS
                     || self
@@ -59,8 +62,8 @@ impl Search {
                     continue;
                 }
                 let p = ScreenPoint {
-                    x: self.point.x + f64::from(x),
-                    y: self.point.y + f64::from(y),
+                    x: self.point.x + dx * sx,
+                    y: self.point.y + dy * sy,
                 };
                 if hit(p) {
                     self.best = Some((d, target));
@@ -151,7 +154,7 @@ pub(super) fn find(hover: &Hover<'_>) -> Option<Target> {
         {
             continue;
         }
-        let foot = camera.world_to_screen_at_height(tree.position, tree.elevation_meters);
+
         let [l, t, r, b] = bounds;
         let depth = tree.position[0] + tree.position[1] + 2.0 * tree.elevation_meters;
         search.offer(Target::Tree(tree.id), |p| {
@@ -159,7 +162,6 @@ pub(super) fn find(hover: &Hover<'_>) -> Option<Target> {
                 && p.x <= r
                 && p.y >= t
                 && p.y <= b
-                && crate::unit_visuals::resource_hull_hit(bounds, [foot.x, foot.y], [p.x, p.y])
                 && pick(p).is_some_and(|(_, opaque)| opaque)
                 && (c.map_content_hash.is_none()
                     || !aoe_rendering::cliff_face_in_front(&scene.triangles, p, depth))

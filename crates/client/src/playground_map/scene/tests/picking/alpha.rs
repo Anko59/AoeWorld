@@ -65,7 +65,7 @@ async fn transparent_tree_corner_misses_and_opaque_trunk_hits() {
     client.selected.units(vec![EntityId(1)]);
     client.village.buildings.clear();
     // The wood group is one 40x80 frame at page 2, texel origin (200, 0);
-    // only the trunk strip is opaque.
+    // only the trunk strip and a small crown above the old ellipse are opaque.
     let mut frame = client.art.resources[0][0];
     frame.atlas = AtlasAddress {
         page: 2,
@@ -73,7 +73,7 @@ async fn transparent_tree_corner_misses_and_opaque_trunk_hits() {
     };
     client.art.resources[1] = vec![frame];
     let tile = alpha_tile(40, 80, |col, row| {
-        (10..30).contains(&col) && (30..60).contains(&row)
+        ((10..30).contains(&col) && (30..60).contains(&row)) || (col == 20 && row == 2)
     });
     client
         .art
@@ -100,6 +100,29 @@ async fn transparent_tree_corner_misses_and_opaque_trunk_hits() {
         disabled: true,
     });
     present(&mut client, 0);
+    let (camera, scene) = client.rendered_frame.view().unwrap();
+    let shown = client
+        .rendered_frame
+        .picking_resources(scene)
+        .unwrap()
+        .find(|r| r.id == tree.id)
+        .unwrap();
+    let projection = SceneCamera {
+        center: camera.center,
+        zoom: camera.zoom,
+        viewport: camera.viewport,
+        focus_elevation_meters: camera.focus_elevation_meters,
+    };
+    let [left, top, right, _] =
+        aoe_rendering::resource_sprite_bounds(shown, frame, projection).unwrap();
+    let crown = ScreenPoint {
+        x: left + (right - left) * 20.5 / 40.0,
+        y: top - 0.1,
+    };
+    assert_eq!(
+        picking::resource(&client, crown),
+        Some((tree.id, aoe_protocol::ResourceKind::Wood))
+    );
     let beside = ScreenPoint { x: 628.0, y: 231.0 };
     assert_eq!(
         picking::resource(&client, beside),
