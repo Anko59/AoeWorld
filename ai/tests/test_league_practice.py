@@ -118,7 +118,7 @@ def test_a_practice_game_that_just_ended_spares_the_trial(judge):
     assert judge.next_trial([]) is None and judge.cards["new"]["state"] == "active"
 
 
-def test_only_large_games_have_a_separate_limit(judge):
+def test_large_and_named_games_share_the_game_allowance(judge):
     assert "unavailable" in practice.refused(judge, author(), "ffa8", ["a"])
     (store.CANDIDATES / "a").mkdir(parents=True, exist_ok=True)
     (store.CANDIDATES / "a" / "bot").touch()
@@ -126,7 +126,7 @@ def test_only_large_games_have_a_separate_limit(judge):
     assert "named" not in str(practice.refused(judge, author(named=3), "ffa8", []))
     assert practice.refused(judge, author(named=11), "ffa8", ["a"]) is None
     assert "No such opponent" in practice.refused(judge, author(), "ffa8", ["nobody"])
-    assert "large games" in practice.refused(judge, author(large=3), "ffa20", [])
+    assert practice.refused(judge, author(large=3), "ffa20", []) is None
 
 
 def test_a_game_that_was_stopped_has_cost_its_author_nothing(judge):
@@ -154,7 +154,7 @@ def test_a_check_plays_no_game_when_this_program_went_through_one(judge, tmp_pat
     busy.room, busy.start = lambda kind, **_: True, lambda *_: pytest.fail("no game is needed")
     (tmp_path / "bot").touch()
     row = {**game(["new", "a"], [1, 2]), "orders": [5, 5], "cpu_us": [100, 100]}
-    one = author(dir=tmp_path, looked="source", ran={"source 2.0": row}, answer=said.append, keep=lambda: kept.append(1))
+    one = author(dir=tmp_path, cache=tmp_path, looked="source", ran={"source 2.0": row}, answer=said.append, keep=lambda: kept.append(1))
     one.serving = "waiting"  # there was no free place at first
     busy.ready(one, ["check"], None)
     assert said[0].startswith("READY") and kept and one.serving is None
@@ -170,7 +170,7 @@ def test_only_a_version_that_did_well_on_the_recorded_games_is_kept_after_a_game
     busy.league, busy.games, busy.builds, busy.workers = judge, [], [], 9
     busy.room, busy.start = lambda kind, **_: True, lambda *what: started.append(what)
     (tmp_path / "bot").touch()
-    one = author(dir=tmp_path, looked=looked, ran={}, practice=[], answer=lambda text: None, keep=lambda: kept.append(1))
+    one = author(dir=tmp_path, cache=tmp_path, looked=looked, ran={}, practice=[], answer=lambda text: None, keep=lambda: kept.append(1))
     monkeypatch.setattr(service.desk, "tell", lambda *_: "")
     busy.ready(one, ["play"], None)
     row = {**game(["new", "a"], [1, 2]), "orders": [5, 5], "cpu_us": [100, 100]}

@@ -230,13 +230,17 @@ class League:
 
     # ----- pairing -------------------------------------------------------------------------
 
+    def authors(self):
+        return {m["name"]: m for m in mutators.roster() if m["on"]}
+
     def next_trial(self, running):
         """The duel that shows whether a new candidate's program works, or `None`: against the AI of which the least is
         known (today's when a first duel broke: it may have been the other's fault), and only when no practice game that
         counts has shown it. `running`: specs of running games."""
         if self.dirty and any(card["state"] == "trial" for card in self.cards.values()):
             self.refresh()  # its practice games may show it already
-        for card in sorted(self.cards.values(), key=lambda c: c["created"]):
+        models = self.authors()
+        for card in sorted(self.cards.values(), key=lambda c: (-sittings.priority(c, models), c["created"])):
             if card["state"] == "trial" and not any(card["id"] in spec["seats"] for spec in running):
                 played = sum(card["id"] in g["seats"] for g in self.games)
                 return self.spec("duel", [card["id"], "reference" if card.get("broken") else practice.opponent(self)], played, "trial")
@@ -293,7 +297,8 @@ class League:
             seats = finals.seats(series, turn, count)
         else:
             chance = random.Random(f"{series['id']}-{turn}-{len(self.games)}")
-            names = pick.seats(self.estimate, self.living(), self.draws, chance, count, ["reference"], self.pools, self.family)
+            first = sittings.grading(self.cards, self.counts, self.authors())
+            names = pick.seats(self.estimate, self.living(), self.draws, chance, count, ["reference"], self.pools, self.family, first)
             seats = pick.seated(names, [row for t, row in series["seats"].items() if t != str(turn)], chance)
         series["seats"][str(turn)] = seats
         store.write(store.ROOT / "series.json", rows)
@@ -391,7 +396,7 @@ class League:
         if trial:
             made.setdefault("trials", {})[model["name"]] = ident
         job = {
-            "id": ident, "kind": "open", "title": "Open entry", "brief": "Submit a Player.",
+            "id": ident, "kind": "open", "title": "Open entry", "brief": "Make the strongest Player you can and test it in games.",
             "family": ident, "model": model, "parents": [], "round": settings["round"], "trial": trial,
             "plays": min(TRIAL_PLAYS, settings["plays"]) if trial else settings["plays"],
             "minutes": min(TRIAL_MINUTES, settings["minutes"]) if trial else settings["minutes"],

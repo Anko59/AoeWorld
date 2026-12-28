@@ -187,7 +187,8 @@ def entry(name, cli="claude", **more):
 def test_a_mutator_cannot_change_its_tool(tmp_path):
     allowed = mutators.command(entry("Claude"), tmp_path)
     allowed = allowed[allowed.index("--allowedTools") + 1]
-    assert f"Bash({mutators.TOOL}:*)" in allowed and "./tool" not in allowed
+    assert "Bash" in allowed.split(",") and "Bash(" not in allowed and "./tool" not in allowed
+    assert tmp_path not in mutators.box.PREFIX.parents
     assert tmp_path not in mutators.TOOL.parents
 
 

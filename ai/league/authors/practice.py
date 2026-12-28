@@ -10,7 +10,6 @@ from . import study
 LARGE = "ffa20"
 USED = "The game allowance is exhausted."
 NONE = "No practice games are available."
-LARGE_PLAYS = 3
 
 
 def version(digest, hz):
@@ -49,8 +48,6 @@ def refused(league, mutator, stage, asked):
         return f"No such opponent. Opponents are the ids in LESSONS.md, sizes are {', '.join(games.PRACTICE)}."
     if any(not study.playable(name) for name in asked):
         return "Opponent unavailable on this engine. See settings for available opponents."
-    if stage == LARGE and mutator.large >= LARGE_PLAYS:
-        return f"You have used your {LARGE_PLAYS} large games."
     if len(asked) >= games.STAGES[stage]["seats"]:
         return "Too many opponents for this size."
     return None

@@ -21,7 +21,8 @@ def shown(card, champion):
         else:
             row["author"] |= {
                 "input_tokens": spent.get("input", 0) + spent.get("cached", 0),
-                "cached_tokens": spent.get("cached", 0),
+                "wall_seconds": author.get("wall_seconds"),
+                "cached_tokens": spent.get("cached", 0), "minutes": author.get("minutes"), "plays": author.get("plays"),
                 "output_tokens": spent.get("output", 0), "seconds": author.get("seconds"), "usd": author.get("usd", 0),
             }
     for key in ("cost", "weight", "originality", "commit"):
@@ -52,7 +53,7 @@ def at_work(mutator):
         "id": job["id"], "name": job["model"]["name"], "model": job["model"]["model"], "effort": job["model"]["effort"],
         "job": job["kind"], "brief": job["title"], "from": job["parents"],
         "doing": doing.get(getattr(mutator, "serving", None), "thinking"),
-        "minutes": round((time.time() - mutator.started - mutator.waited) / 60), "of_minutes": job["minutes"],
+        "minutes": round(mutator.elapsed() / 60), "of_minutes": job["minutes"],
         "practice_games": mutator.plays, "answers": mutator.checks, "usd": round(mutator.usd(), 4),
     }
 
@@ -67,7 +68,8 @@ def limits(league):
     known = [kind for kind, row in league.basis.items() if row.get("learned")]
     said.append("Which size and length the next games have is decided by what they tell about the biggest games for their time. " + (
         f"Learned from games so far: {', '.join(known)}." if known else "How well small games predict the biggest is still a guess: too few of the biggest were played."))
-    said.insert(0, "A formula picks every next game: a seat goes to an AI of whom it is still open whether it is among the best five, or the best "
+    said.insert(0, "The first eight ranked games give priority to entries from the current roster and those tested in games. "
+                "Other seats go to AIs for which it is still open whether they are among the best five, or the best "
                 f"of all. An AI whose chance for that falls under {pick.UNLIKELY:.0%} gets no more games. It is judged against those that think no longer than it does, so there is a best light, middle and heavy AI. Who is really stronger than the old AI is proven in a final.")
     said.insert(1, "A new AI plays one duel as a check that its program works, unless a practice game that counts has shown it. Duels count only a little "
                 f"for the ranking: in the same computing time one tells about {pick.worth('duel') / pick.worth('ffa20-90'):.0%} of what a game of 20 realms does, and that number is itself uncertain.")

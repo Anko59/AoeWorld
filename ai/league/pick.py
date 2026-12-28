@@ -222,7 +222,7 @@ def chances(estimate, among, draws):
     return {estimate.names[i]: (top[i] / len(draws), first[i] / len(draws)) for i in index}
 
 
-def seats(estimate, among, draws, chance, count=20, always=(), pools=(), family=None):
+def seats(estimate, among, draws, chance, count=20, always=(), pools=(), family=None, first=()):
     """Who sits in the next game. Each seat goes to an AI about which two possible truths disagree: in turn on
     which AI is the best, and on who is among the best five. So a seat goes where the answer is still open. `pools`: the
     same questions about each of these parts of `among`, two seats for one after the other. `family`: the family of a name;
@@ -244,6 +244,10 @@ def seats(estimate, among, draws, chance, count=20, always=(), pools=(), family=
         held = [kin[i] for i in out]
         free = [i for i in index if out.count(i) < most]
         apart = [i for i in free if held.count(kin[i]) < room]  # weak ones would get the seats, were it more than a wish
+        grade = next((estimate.at[n] for n in first if estimate.at[n] in (apart or free) and estimate.at[n] not in out), None)
+        if grade is not None:
+            out.append(grade)
+            continue
         pick = None
         for attempt in range(80):
             one, two = order(len(out) // 2 % len(pools)), order(len(out) // 2 % len(pools))
