@@ -79,6 +79,11 @@ pub(super) fn refuse_pact(
         GameplayClientMessage::DiplomacyOrder { player, stance, .. } if barred.contains(player) => {
             *stance = DiplomaticStance::Enemy;
         }
+        // Asking which seats are visible does not change either realm.
+        GameplayClientMessage::DealOrder {
+            action: aoe_core::DealAction::Seats,
+            ..
+        } => {}
         GameplayClientMessage::DiplomacyMessageOrder { player, .. }
         | GameplayClientMessage::DealOrder { player, .. }
             if barred.contains(player) =>

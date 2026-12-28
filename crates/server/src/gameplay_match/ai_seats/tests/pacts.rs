@@ -25,6 +25,14 @@ fn deals_cannot_bypass_family_restrictions() {
             ..Default::default()
         }),
     };
+    let query = M::DealOrder {
+        sequence: 2,
+        player: kin,
+        action: aoe_core::DealAction::Seats,
+    };
+    let mut listing = query.clone();
+    refuse_pact(&mut listing, own, &BTreeSet::from([kin]));
+    assert_eq!(listing, query);
     for (target, expected) in [(kin, own), (stranger, stranger)] {
         let mut order = deal(target);
         refuse_pact(&mut order, own, &BTreeSet::from([kin]));

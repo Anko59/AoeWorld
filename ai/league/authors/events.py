@@ -170,8 +170,8 @@ def state(game, minute, player):
     at = f"minute = {minute} AND player = {player}"
     parts = (
         ("The realm", f"SELECT * FROM realms WHERE {at}"),
-        ("King and capital", f"SELECT id AS king, inside AS capital, hp, x, y FROM units WHERE {at} AND kind = 'King' AND hp > 0"),
-        ("Conquests this minute", f"SELECT tick, what, id, by, by_kind FROM events WHERE player = {player} AND tick / 600 = {minute} "
+        ("King and capital", f"SELECT id AS king, inside AS capital, hp FROM units WHERE {at} AND kind = 'King' AND hp > 0"),
+        ("Conquests this minute", f"SELECT tick, what, id, player AS loser, by AS winner, by_kind FROM events WHERE (player = {player} OR by = {player}) AND tick / 600 = {minute} "
          "AND what IN ('seat_captured','manager_killed','king_killed','kingdom_taken') ORDER BY tick"),
         ("Its units, by what they do and where (areas of 16 tiles)",
          f"SELECT kind, task, count(*) AS units, x / 16 * 16 AS x, y / 16 * 16 AS y, sum(hp) * 100 / sum(max_hp) AS health FROM units WHERE {at} GROUP BY 1, 2, 4, 5 ORDER BY 3 DESC LIMIT 60"),

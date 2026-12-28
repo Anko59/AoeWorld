@@ -44,7 +44,10 @@ def test_an_author_can_ask_a_game_anything(told):
     assert "0 | Build | RejectedInvalidPlacement | 2 | 1 | 1" in events.ask("g1", "SELECT * FROM refused")
     assert "mine | 1 | 0.7071" in events.ask("g1", "SELECT ai, place, fitness FROM realm_of WHERE player = 0")
     shown = events.state("g1", "2", "0")
-    assert "99 | 55 | 50 | 28 | 28" in shown and "1390 | king_killed | 99 | 1 | Archer" in shown
+    assert "99 | 55 | 50" in shown
+    death = "1390 | king_killed | 99 | 0 | 1 | Archer"
+    assert death in shown and death in events.state("g1", "2", "1")
+    assert death not in events.state("g1", "2", "2")
     assert "Feudal" in shown and "Villager | Idle | 1" in shown and "TownCenter" in shown and "1 | Archer | 4" in shown
     assert "whole numbers" in events.state("g1", "2; DROP", "0")
 
