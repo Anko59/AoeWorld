@@ -14,6 +14,7 @@ use aoe_core::{ChunkCoord, EntityId, PlayerId, TileRect};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 mod storage;
+mod transfer;
 
 #[derive(Debug)]
 struct Sleep {
@@ -28,9 +29,8 @@ struct Sleep {
 #[derive(Debug, Default)]
 pub(crate) struct Quiet {
     jobs: IdMap<Sleep>,
-    /// The exact sleepers of each chunk, ordered by owner so that an arrival
-    /// of the only owner there reads two entries.
-    chunks: BTreeMap<ChunkCoord, BTreeSet<(PlayerId, EntityId)>>,
+    /// A standing army can pass its entire watch to another player at once.
+    chunks: BTreeMap<(ChunkCoord, PlayerId), BTreeSet<EntityId>>,
     parked: IdTree,
     pub(super) roaming: super::roam::Roaming,
     /// Seekers neither asleep nor parked: the acquisition rotation.
@@ -162,10 +162,11 @@ impl Quiet {
             self.roaming.leave(id, roam, job.player);
         }
         for chunk in job.chunks {
-            if let Some(ids) = self.chunks.get_mut(&chunk) {
-                ids.remove(&(job.player, id));
+            let key = (chunk, job.player);
+            if let Some(ids) = self.chunks.get_mut(&key) {
+                ids.remove(&id);
                 if ids.is_empty() {
-                    self.chunks.remove(&chunk);
+                    self.chunks.remove(&key);
                 }
             }
         }
@@ -205,13 +206,8 @@ impl Quiet {
     pub(crate) fn wake_chunk(&mut self, chunk: ChunkCoord) {
         let mut near = Vec::new();
         self.roaming.near(chunk, None, &mut near);
+        self.exact_near(chunk, None, &mut near);
         for (_, id) in near {
-            self.alarm(id);
-        }
-        let Some(ids) = self.chunks.get(&chunk).cloned() else {
-            return;
-        };
-        for (_, id) in ids {
             self.alarm(id);
         }
     }
@@ -242,9 +238,7 @@ impl Quiet {
     ) -> Vec<(PlayerId, EntityId)> {
         let mut near = Vec::new();
         self.roaming.near(chunk, Some(arrival), &mut near);
-        if let Some(ids) = self.chunks.get(&chunk) {
-            near.extend(ids.iter().filter(|e| e.0 != arrival));
-        }
+        self.exact_near(chunk, Some(arrival), &mut near);
         near
     }
 
@@ -310,9 +304,9 @@ impl GameWorld {
             self.combat
                 .quiet
                 .chunks
-                .entry(*chunk)
+                .entry((*chunk, u.player))
                 .or_default()
-                .insert((u.player, u.id));
+                .insert(u.id);
         }
         self.combat.quiet.jobs.insert(
             u.id,
@@ -353,7 +347,8 @@ impl GameWorld {
         let Some(u) = self.unit(id) else {
             return;
         };
-        if !self.autonomous_kind(u.player, u.kind)
+        if !self.combat.quiet.awake.contains(&id)
+            || !self.autonomous_kind(u.player, u.kind)
             || u.hp == 0
             || u.auto_scout
             || u.stance == aoe_core::CombatStance::NoAttack
@@ -361,7 +356,6 @@ impl GameWorld {
             || u.planning
             || !matches!(u.task, crate::UnitTask::Idle)
             || self.embarked(id)
-            || !self.combat.quiet.awake.contains(&id)
         {
             return;
         }

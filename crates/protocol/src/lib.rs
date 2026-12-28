@@ -14,6 +14,9 @@ pub use gameplay::{
 pub use gameplay::{AnimalKind, AnimalState, AnimalTask, MAX_ANIMALS};
 pub use gameplay::{CombatStance, FogDelta, FogError, FogState, Formation};
 pub use gameplay::{
+    DealAction, DealClauses, DealOutcome, DealSeat, DealTerms, ListedSeats, OpenDeal,
+};
+pub use gameplay::{
     GroundRelic, MAX_RELICS, MonasteryRelics, RelicAction, RelicVictory, RelicView,
 };
 pub use gameplay::{HoldingSpan, MAX_HOLDING_SPANS, MAX_OFFICE_ZONE_CHUNKS, OfficeZoneChunk};

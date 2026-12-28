@@ -125,6 +125,27 @@ impl GameWorld {
         true
     }
 
+    /// Builders still assigned after a handover stayed in their realm.
+    /// Once every site has changed hands they can follow their own queues.
+    pub(in crate::game_world) fn release_former_builders(
+        &mut self,
+        sites: &[EntityId],
+        changed: &mut Vec<EntityId>,
+    ) {
+        for &site in sites {
+            if let Some(crew) = self.economy.builders.members.get(&site).cloned() {
+                for &id in &crew {
+                    if let Some(&index) = self.lookup.get(&id) {
+                        self.interrupt_commute(index);
+                        self.stop_movement(index);
+                        self.leave_site(id, site);
+                        changed.push(id);
+                    }
+                }
+            }
+        }
+    }
+
     /// Give up `left`, the site this builder cannot work on any more: follow
     /// its queue, or take the nearest foundation instead of standing idle.
     pub(in super::super) fn leave_site(&mut self, builder: EntityId, left: EntityId) {

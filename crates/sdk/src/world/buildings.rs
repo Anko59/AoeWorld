@@ -72,6 +72,10 @@ impl From<State> for Record {
 }
 
 impl Record {
+    pub(crate) fn garrison(&self) -> &[GarrisonUnitState] {
+        self.details.as_ref().map_or(&[], |d| &d.garrison)
+    }
+
     pub(crate) fn bridge_span(&self) -> Option<BridgeSpan> {
         self.details.as_ref()?.bridge_span
     }

@@ -233,6 +233,16 @@ fn busy() -> GameWorld {
             false,
         )
         .unwrap();
+    let mut terms = aoe_core::DealTerms {
+        truce_seconds: 600,
+        stance: Some(aoe_core::DiplomaticStance::Neutral),
+        ..Default::default()
+    };
+    terms.give.domains.push(castle);
+    terms.want.resources[2] = 50;
+    world
+        .deal_order(PlayerId(0), PlayerId(1), aoe_core::DealAction::Offer(terms))
+        .unwrap();
     world
 }
 

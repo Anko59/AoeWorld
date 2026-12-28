@@ -250,9 +250,9 @@ fn the_wire_census_is_sparse_and_keeps_every_command_code() {
     // Two entries, both above the one-byte range. The lowest three price
     // words and four delivery counters precede this list.
     state.unit_counts[256] = 4;
-    state.unit_counts[417] = 301;
+    state.unit_counts[418] = 301;
     let bytes = postcard::to_allocvec(&state).unwrap();
-    let counts = [2, 128, 2, 4, 161, 3, 173, 2];
+    let counts = [2, 128, 2, 4, 162, 3, 173, 2];
     let start = bytes
         .windows(counts.len())
         .position(|w| w == counts)
@@ -265,9 +265,9 @@ fn the_wire_census_is_sparse_and_keeps_every_command_code() {
     for invalid in [
         &[2, 128, 2, 4, 128, 2, 1][..], // duplicate
         &[2, 128, 2, 4, 1, 1],          // out of order
-        &[1, 162, 3, 1],                // unknown
+        &[1, 163, 3, 1],                // unknown
         &[1, 0, 0],                     // empty row
-        &[163, 3],                      // too long
+        &[164, 3],                      // too long
     ] {
         let mut bad = bytes.clone();
         bad.splice(start..start + counts.len(), invalid.iter().copied());

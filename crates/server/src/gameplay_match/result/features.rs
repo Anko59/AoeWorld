@@ -238,7 +238,7 @@ pub(crate) fn read(world: &GameWorld, players: &[PlayerId], tick_hz: u32) -> Vec
             tally.features.countdown = countdown(world, player, tick_hz);
             Seat {
                 player,
-                alive: tally.able,
+                alive: !world.defeated(player) && (world.king(player).is_some() || tally.able),
                 features: tally.features,
             }
         })

@@ -103,7 +103,6 @@ mod change;
 mod land;
 mod observers;
 
-#[path = "state.rs"]
 mod state;
 #[cfg(test)]
 mod tests;

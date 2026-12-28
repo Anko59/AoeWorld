@@ -33,6 +33,20 @@ fn garrison_controls_require_a_completed_center_or_sheltered_villagers() {
 }
 
 #[wasm_bindgen_test]
+fn only_a_town_castle_or_palace_accepts_the_king() {
+    use crate::playground::game::village::garrison::shelter_accepts;
+    for site in BuildingKind::CODES {
+        assert_eq!(
+            shelter_accepts(site, UnitKind::King),
+            matches!(
+                site,
+                BuildingKind::TownCenter | BuildingKind::Castle | BuildingKind::Wonder
+            )
+        );
+    }
+}
+
+#[wasm_bindgen_test]
 fn each_worker_unloads_by_its_own_load_and_a_ship_only_at_a_dock() {
     let camp = [false, true, false, false];
     let mut unit = villager(UnitTask::Returning);

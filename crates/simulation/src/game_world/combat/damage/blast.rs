@@ -175,7 +175,7 @@ impl GameWorld {
             if !blast.hits_defence(level) {
                 return None;
             }
-            let rate = if owner == source.1 || self.allied_seats(source.1, owner) {
+            let rate = if owner == source.1 || self.spared(source.1, owner) {
                 profile.map_or(100, |row| row.blast.friendly_fire_hundredths)
             } else {
                 100

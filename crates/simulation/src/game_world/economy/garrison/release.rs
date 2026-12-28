@@ -30,7 +30,11 @@ impl GameWorld {
         }
         self.release_matching(
             building,
-            |occupant| unit.is_none_or(|id| id == occupant.unit.id),
+            |occupant| {
+                unit.map_or(occupant.unit.kind != UnitKind::King, |id| {
+                    id == occupant.unit.id
+                })
+            },
             false,
         );
         Ok(())
@@ -128,6 +132,9 @@ impl GameWorld {
         let mut state = occupant.unit;
         state.position = at;
         state.previous_position = at;
+        if state.kind == UnitKind::King {
+            self.crown_at(state.player, state.id, None);
+        }
         if state.kind == UnitKind::Vassal {
             self.deactivate_vassal(state.id);
         }
@@ -172,6 +179,45 @@ impl GameWorld {
         }
     }
 
+    /// A change of domain leaves every soldier with the old realm. Use
+    /// the ordinary exit search and retain a blocked guard for a retry.
+    pub(crate) fn evacuate_domain_guard(&mut self, id: EntityId, changed: &mut Vec<EntityId>) {
+        let Some(site) = self.economy.buildings.get_mut(&id) else {
+            return;
+        };
+        if site.garrison.is_empty() {
+            return;
+        }
+        let footprint = site.footprint;
+        let (guards, others): (Vec<_>, Vec<_>) = std::mem::take(&mut site.garrison)
+            .into_iter()
+            .partition(|g| {
+                !g.unit.kind.is_councillor()
+                    && !matches!(
+                        g.unit.kind,
+                        UnitKind::Villager
+                            | UnitKind::Steward
+                            | UnitKind::Governor
+                            | UnitKind::Vassal
+                    )
+            });
+        site.garrison = others;
+        let mut exits = Exits::default();
+        for guard in guards {
+            if self.eject_occupant(footprint, &guard, true, &mut exits) {
+                changed.push(guard.unit.id);
+            } else {
+                self.economy
+                    .ejections
+                    .entry(id)
+                    .or_insert_with(|| (footprint, Vec::new()))
+                    .1
+                    .push(guard);
+            }
+        }
+        self.refresh_garrison_fire(id);
+    }
+
     /// A captured Palace loses every seat inside it: each walks out onto the footprint and
     /// dies for its old owner, exactly as when the Palace is destroyed.
     pub(crate) fn councillors_die_with_capture(&mut self, id: EntityId) {
@@ -190,6 +236,37 @@ impl GameWorld {
             }
         }
         self.refresh_garrison_fire(id);
+    }
+
+    /// A fallen seat is still solid. Place the slain holder on its
+    /// footprint for normal death accounting, even if every exit is blocked.
+    pub(crate) fn kill_holder(
+        &mut self,
+        building: EntityId,
+        id: EntityId,
+        source: (EntityId, PlayerId),
+        changed: &mut Vec<EntityId>,
+    ) {
+        let Some(site) = self.building_mut(building) else {
+            return;
+        };
+        let Some(slot) = site.garrison.iter().position(|g| g.unit.id == id) else {
+            return;
+        };
+        let mut unit = site.garrison.remove(slot).unit;
+        let Ok(at) = position(site.footprint.min) else {
+            return;
+        };
+        unit.position = at;
+        unit.previous_position = at;
+        self.refresh_garrison_fire(building);
+        self.wake_garrison(building);
+        self.insert_map_unit(unit, 0);
+        self.kill_unit_with_cause(
+            self.lookup[&id],
+            crate::game_world::match_statistics::Death::Weapon(source.0, source.1),
+        );
+        changed.push(id);
     }
 
     pub(super) fn refresh_garrison_fire(&mut self, id: EntityId) {

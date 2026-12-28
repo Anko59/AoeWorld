@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { test } from "../../../server.js";
-import { answers, provinces } from "./answers.js";
+import { answers, now, provinces } from "./answers.js";
 
 /** The admin's page on an invented match; `missing` answers do not exist, `instead` holds others. */
 async function openPanel(
@@ -385,4 +385,41 @@ test("the hidden panel asks for nothing and holds nothing", async ({
   const after = asked.length;
   await page.clock.runFor(130_000);
   expect(asked.length).toBe(after);
+});
+
+test("the admin log names both realms and dates conquests in game time", async ({
+  page,
+}) => {
+  await page.clock.install();
+  let captured = false;
+  const conquests = ["manager", "seat", "king", "kingdom"].map((kind, i) => ({
+    tick: 1200 + 20 * i,
+    kind,
+    id: 1,
+    by: 4,
+    x: 80,
+    y: 120,
+  }));
+  const { view } = await openPanel(page, [], {
+    "/spectate": () => ({
+      ...now,
+      conquest_tick_hz: 20,
+      conquests: captured ? conquests : [],
+    }),
+  });
+  await view("War");
+  await expect(page.getByRole("button", { name: "Conquests" })).toHaveCount(0);
+  captured = true;
+  await page.clock.runFor(6_000);
+  await view("Conquests");
+  const events = page.locator("#conquests li");
+  await expect(events).toHaveText([
+    "1:00 · Birkhall killed Ashford’s manager at (80, 120)",
+    "1:01 · Birkhall captured Ashford’s domain at (80, 120)",
+    "1:02 · Birkhall killed Ashford’s King at (80, 120)",
+    "1:03 · Birkhall took Ashford’s kingdom at (80, 120)",
+  ]);
+  await view("Show wars");
+  await view("Conquests");
+  await expect(events).toHaveCount(4);
 });

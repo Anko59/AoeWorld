@@ -16,7 +16,7 @@ Cog rate.
   building and the farthest complete building of the same kind that belongs to a
   realm it may trade with, and is paid on arrival at each end. Two buildings of
   one realm are no route (the owner's rule, 2026-12-26). `trades_with` in
-  `economy/trade/mod.rs` is the one place that says which realms those are: allies.
+  `economy/trade/mod.rs` allows trade with allies and realms under an active truce.
 - The pay at both ends is ours: DE pays a trader only when it is home again,
   and it too trades only with other players.
 - A partner it cannot reach is passed over for the next. With no partner, or

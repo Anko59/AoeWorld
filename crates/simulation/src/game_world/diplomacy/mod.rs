@@ -4,17 +4,26 @@ use aoe_core::{ChunkCoord, DiplomacyMessage, DiplomacyNotice, EntityId, PlayerId
 use aoe_map::ResourceKind;
 use std::collections::{BTreeMap, BTreeSet};
 
+mod army;
+mod capture;
 mod chat;
+mod crown;
+mod deals;
 mod demo;
 mod flares;
+mod handover;
 mod messages;
 mod surrender;
 mod transfer;
+mod truce;
 pub(crate) use chat::Chat;
 pub(crate) use flares::SavedFlares;
+pub use handover::{DomainHandover, HandoverError};
 pub(crate) use messages::History;
 pub(crate) use surrender::Conquests;
 pub(crate) use transfer::reset_conquered_unit;
+pub(crate) use truce::Peace;
+pub use truce::{DiplomacyEvent, DiplomacyEventKind};
 #[cfg(test)]
 mod tests;
 
@@ -27,6 +36,15 @@ pub(crate) struct Diplomacy {
     pub(crate) history: History,
     pub(crate) conquests: Conquests,
     pub(crate) chat: Chat,
+    pub(crate) peace: Peace,
+    deal_dates: deals::Deadlines,
+    truce_dates: deals::Deadlines,
+    // Snapshot of the last seat-list query. It never grants access to land.
+    listings: BTreeMap<PlayerId, (u64, PlayerId, Vec<aoe_core::DealSeat>)>,
+    pub(crate) domains_captured: u64,
+    pub(crate) domains_traded: u64,
+    pub(crate) truces_started: u64,
+    pub(crate) seats_razed: u64,
     // Live minimap markers and a diagnostic counter for this run.
     flares: flares::Flares,
     stances: BTreeMap<(PlayerId, PlayerId), DiplomaticStance>,
@@ -64,6 +82,7 @@ impl Diplomacy {
         self.flares.hash(now, hash);
         self.history.hash(hash);
         self.conquests.hash(hash);
+        self.peace.hash(hash);
         if !self.last_hostile_ticks.is_empty() {
             hash.update(b"recent hostile damage\0");
             hash.update(&(self.last_hostile_ticks.len() as u64).to_le_bytes());
@@ -112,8 +131,9 @@ impl GameWorld {
     #[inline]
     pub(crate) fn is_enemy(&self, from: PlayerId, to: PlayerId) -> bool {
         from != to
-            && (self.diplomacy.stances.is_empty()
-                || self.diplomatic_stance(from, to) == DiplomaticStance::Enemy)
+            && ((self.diplomacy.stances.is_empty() && !self.diplomacy.peace.any())
+                || (self.diplomatic_stance(from, to) == DiplomaticStance::Enemy
+                    && self.truce_until(from, to).is_none()))
     }
 
     /// Direct attacks can target neutrals. Incidental friendly fire against
@@ -132,7 +152,7 @@ impl GameWorld {
         chunk: ChunkCoord,
         from: PlayerId,
     ) -> bool {
-        if self.diplomacy.stances.is_empty() {
+        if self.diplomacy.stances.is_empty() && !self.diplomacy.peace.any() {
             presence.others(chunk, from)
         } else {
             presence.players(chunk).any(|to| self.is_enemy(from, to))
@@ -141,8 +161,8 @@ impl GameWorld {
 
     fn validate_diplomacy_pair(&self, from: PlayerId, to: PlayerId) -> Result<(), EconomyError> {
         if from == to
-            || self.surrendered_to(from).is_some()
-            || self.surrendered_to(to).is_some()
+            || self.defeated(from)
+            || self.defeated(to)
             || !self.economy.players.contains_key(&from)
             || !self.economy.players.contains_key(&to)
         {
@@ -158,6 +178,14 @@ impl GameWorld {
         stance: DiplomaticStance,
     ) -> Result<(), EconomyError> {
         self.validate_diplomacy_pair(from, to)?;
+        if stance == DiplomaticStance::Enemy && self.truce_until(from, to).is_some() {
+            return Err(EconomyError::DiplomacyTruce);
+        }
+        self.apply_stance(from, to, stance);
+        Ok(())
+    }
+
+    fn apply_stance(&mut self, from: PlayerId, to: PlayerId, stance: DiplomaticStance) {
         self.diplomacy.offers.remove(&(to, from));
         self.diplomacy.offers.remove(&(from, to));
         let current = self.diplomatic_stance(from, to);
@@ -175,11 +203,20 @@ impl GameWorld {
             self.refresh_team_bonuses(to);
             self.update_relic_victory();
         }
+        if current != stance {
+            let kind = match stance {
+                DiplomaticStance::Ally => Some(DiplomacyEventKind::Alliance),
+                DiplomaticStance::Enemy => Some(DiplomacyEventKind::War),
+                DiplomaticStance::Neutral => None,
+            };
+            if let Some(kind) = kind {
+                self.record_diplomacy_event(from, to, kind);
+            }
+        }
         if stance == DiplomaticStance::Enemy && current != stance {
             self.combat.quiet.rouse_player(from);
             self.wake_parked_formations(Some(from));
         }
-        Ok(())
     }
 
     pub fn alliance_requests(&self, player: PlayerId) -> impl Iterator<Item = PlayerId> + '_ {
@@ -217,7 +254,8 @@ impl GameWorld {
     pub fn at_war(&self, a: PlayerId, b: PlayerId) -> bool {
         let declared =
             |from, to| self.diplomacy.stances.get(&(from, to)) == Some(&DiplomaticStance::Enemy);
-        declared(a, b) || declared(b, a) || self.recently_fought(a, b)
+        self.truce_until(a, b).is_none()
+            && (declared(a, b) || declared(b, a) || self.recently_fought(a, b))
     }
 
     pub fn declare_stance(
@@ -276,8 +314,12 @@ impl GameWorld {
         player: PlayerId,
     ) -> impl Iterator<Item = (PlayerId, BuildingKind, TileCoord)> + '_ {
         self.diplomatic_overrides(player)
-            .filter(move |&(owner, _)| self.trades_with(player, owner))
-            .flat_map(move |(owner, _)| {
+            .map(|(owner, _)| owner)
+            .chain(self.truce_partners(player))
+            .filter(|&owner| self.trades_with(player, owner))
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .flat_map(move |owner| {
                 [BuildingKind::Market, BuildingKind::Dock]
                     .into_iter()
                     .flat_map(move |kind| self.player_buildings_of(owner, kind))

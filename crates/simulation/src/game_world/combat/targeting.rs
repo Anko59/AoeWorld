@@ -94,7 +94,7 @@ impl GameWorld {
             if autonomous {
                 self.is_enemy(attacker, owner)
             } else {
-                owner != attacker && !self.allied_seats(attacker, owner)
+                owner != attacker && !self.spared(attacker, owner)
             }
         };
         if let Some(unit) = self.unit(target) {

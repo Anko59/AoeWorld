@@ -247,3 +247,25 @@ fn shared_resource_snapshots_detach_on_private_changes_and_replace_on_fog_return
     assert_eq!(first.world().amounts.len(), 1);
     assert_eq!(first.world().amounts[&1], 7);
 }
+
+#[test]
+fn the_direct_crown_view_follows_the_servers_subscription() {
+    use crate::{CrownState, DiplomacyView, Mirror, Observation};
+    let mut mirror = Mirror::new(&welcome()).unwrap();
+    let crown = CrownState::Seated {
+        king: EntityId(11),
+        capital: EntityId(4),
+    };
+    mirror.observe(Observation {
+        revision: 3,
+        diplomacy: Some(DiplomacyView {
+            revision: 3,
+            crown: Some(crown),
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    let world = mirror.world();
+    assert_eq!(world.diplomacy().unwrap().revision, 3);
+    assert_eq!(world.king(), Some(crown));
+}

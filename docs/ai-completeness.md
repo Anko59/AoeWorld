@@ -18,7 +18,7 @@ shown with what a program written on `aoe-sdk` can (compared by name against the
 | shelter, let out, Town Bell, back to work | `Garrison`, `Ungarrison`, `TownBell`, `BackToWork` |
 | transports, relics | `Load`, `Unload`, `Relic` |
 | Market, trade, tribute | `MarketBuy`, `MarketSell`, `MarketTrade`, `Trade`, `AlliedTrade`, `Tribute` |
-| diplomacy, chat, flares, allied victory | `Diplomacy`, `DiplomacyMessage`, `Chat`, `AlliedFlare`, `AlliedVictory` |
+| diplomacy, [deals](hierarchy/deals.md), chat, flares, allied victory | `Deal`, `Diplomacy`, `DiplomacyMessage`, `Chat`, `AlliedFlare`, `AlliedVictory` |
 | Steward, Vassal, General, Governor, Abbot, Ranger | `Steward...`, `Vassal...`, `General...`, `Governor...`, `Abbot...`, `Ranger...` |
 
 Trade Carts and Trade Cogs earn gold only between an own Market (Dock) and one of an ally: two own Markets are no
@@ -37,7 +37,7 @@ Units, buildings and technologies are not a list of their own for AIs: `Train`, 
 | --- | --- |
 | own units, visible units and buildings, remembered buildings | yes |
 | animals, projectiles, resources with their amounts, fog, terrain and heights where explored | yes |
-| relics, diplomacy, chat, flares, scoreboard, allied markets | yes |
+| relics, diplomacy, offers and truces, chat, flares, scoreboard, allied markets | yes |
 | queued moves of its units | yes |
 | **borders: whose land is where** (`Holdings`) | **no** |
 | **where each Steward and Vassal works** (`OfficeZone`) | **no**; a unit names its Steward (`managed_by`) |

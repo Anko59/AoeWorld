@@ -160,3 +160,30 @@ html:is([data-lod=map],[data-lod=markers]) #scoreboard[open]::details-content {
 [data-stance="2"] { color: #5cdab4; }
 .stance-legend span + span { margin-left: .5em; }
 #minimap-allied-markets { fill: #b3ffdf; stroke: #163c2d; stroke-width: .75; pointer-events: none; }
+#diplomacy-deals { margin: 12px 0; padding-bottom: 12px; border-bottom: 1px solid #c39d594a; }
+#diplomacy-deals h3 { margin: 0 0 6px; color: #ffedb8; font: 700 20px var(--font-heading); }
+#deal-offers { margin: 0; padding: 0; list-style: none; }
+#deal-offers li { padding: 4px 0; }
+#deal-offers button { margin-left: 6px; }
+.deal-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; flex: 1 0 100%; }
+.deal-sides fieldset { border: 1px solid #896e45; min-width: 0; margin: 0; padding: 6px 10px; }
+.deal-sides legend { color: inherit; font-weight: 700; }
+#deal-form .deal-sides label { justify-content: space-between; }
+#deal-form input[type=number] { width: 100px; }
+.deal-lands { max-height: 16vh; overflow: auto; }
+#deal-form .deal-lands label { justify-content: flex-start; }
+.deal-sides input[type=search] { width: 100%; box-sizing: border-box; }
+#deal-picking {
+  position: fixed; top: 56px; left: 50%; transform: translateX(-50%); z-index: 40;
+  display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 24px);
+  padding: 8px 14px; background: #231a10f0; border: 2px solid #a48149; color: #f7e8c3;
+}
+#deal-picking[hidden] { display: none; }
+#deal-marks { position: fixed; inset: 0; pointer-events: none; z-index: 30; }
+#deal-marks span {
+  position: absolute; top: 0; left: 0; padding: 1px 6px; border: 2px solid #fff1d1; border-radius: 8px;
+  background: #8a2f23; color: #fff1d1; font-size: 13px; font-weight: 700;
+}
+#deal-marks span[data-side="want"] { background: #24613a; }
+/* On parchment the dark theme's golds cannot be read: ink, like the rest. */
+html[data-theme-art=original] #diplomacy-panel :is(#diplomacy-deals h3, .deal-sides legend, #tribute-fee, td[data-stance]) { color: var(--ink); font-weight: 700; }

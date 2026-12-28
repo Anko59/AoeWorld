@@ -47,7 +47,7 @@ impl GameWorld {
                 && unit.id != attacker
                 && unit.hp > 0
                 && !self.embarked(unit.id)
-                && !self.allied_seats(player, unit.player)
+                && !self.spared(player, unit.player)
                 && d <= (radius + extra).pow(2)
             {
                 let inner = if extra == 0 {
@@ -65,7 +65,7 @@ impl GameWorld {
                     && id != target
                     && !victims.contains_key(&id)
                     && let Some(building) = self.building(id)
-                    && !self.allied_seats(player, building.player)
+                    && !self.spared(player, building.player)
                     && crate::game_world::combat::tick::Goal::Building(building.footprint)
                         .distance_squared(centre)
                         <= radius * radius

@@ -55,7 +55,7 @@ const realm = (name: string, i: number) => ({
   ...(i === 0 ? {} : { ai: "lowland", ai_name: "Lowland", level: "heavy" }),
 });
 
-const now = {
+export const now = {
   side: 1024,
   map_hash: "0011223344556677",
   players: names.map(realm),

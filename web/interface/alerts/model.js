@@ -6,6 +6,7 @@ export const NEWS_MS = 10_000;  // older than this on arrival, it is history: no
 export const FADE_MS = 20_000;  // a slip that is not urgent goes after this
 
 const TOPICS = {
+  SeatCaptured: 'towns', KingKilled: 'council', KingdomTaken: 'towns',
   ManagerAttacked: 'army', ManagerKilled: 'army', TownLost: 'towns',
   ProvinceUngoverned: 'towns', OrderDone: 'system', OrderRefused: 'system',
   TraderWaits: 'towns',
@@ -16,7 +17,8 @@ export const topic = alert => (SEATS.includes(alert.role) ? 'council' : TOPICS[a
 
 export function title(alert, roleName = alert.role ?? 'Army') {
   return {
-    ManagerAttacked: `${roleName} attacked`, ManagerKilled: `${roleName} killed`,
+    SeatCaptured: 'Seat captured', KingKilled: 'King killed', KingdomTaken: 'Kingdom taken',
+    ManagerAttacked: `${roleName} attacked`, ManagerKilled: alert.role ? `${roleName} killed` : 'Manager killed',
     TownLost: 'Town Center lost', ProvinceUngoverned: 'Province ungoverned',
     OrderDone: 'Order done', OrderRefused: 'Order refused',
     TraderWaits: 'No trade partner',

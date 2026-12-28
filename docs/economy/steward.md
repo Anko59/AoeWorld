@@ -13,6 +13,13 @@ replacement. Outside a Town Center it manages nothing, including after destructi
 Settings travel with the Steward when it occupies a different Town Center.
 Roaming Stewards can board transports through the ordinary shore rendezvous.
 
+A seated Steward defends his Town Center down to zero HP unless the King
+is in exile. A Steward who leaves survives a [capture](../hierarchy/conquest.md)
+but stops defending the seat. A Steward still inside when it falls dies.
+The victor can send a new Steward. If a different town loses the King and
+the entire kingdom passes, a surviving Steward stays in his town and serves
+the new realm.
+
 There is no global population ceiling. Completed Houses, Castles and
 Town Centers provide space; training waits when that space is full.
 [World capacities](../scale/capacity.md) records the matching storage bounds

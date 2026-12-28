@@ -332,6 +332,37 @@ async fn play(
         events: &recorder.events,
     };
     let mut windows = windows::windows(record, &scenario.spans_for(plan.ticks))?;
+    if let Start::Stage(stage) = scenario.start {
+        for window in &windows {
+            // Keep each seed together in the job log. The PR table takes a separate
+            // median per row, so its peaks and counters can come from different games.
+            let s = &window.service;
+            let peak = record
+                .samples
+                .iter()
+                .filter(|sample| sample.tick > window.from_tick && sample.tick <= window.to_tick)
+                .max_by_key(|sample| sample.wait_p95_ticks);
+            let count = |key: &str| s.counters.get(key).copied().unwrap_or_default();
+            if let Some(peak) = peak {
+                eprintln!(
+                    "game score: {stage}/{} seed {}: {} hits, {} kills, {} seats taken, {} traded, \
+                     {} truces. Route p95 {} at tick {} ({} waiting, {}). Failed work by caller: {:?}",
+                    window.id,
+                    plan.seed,
+                    s.fights.hits,
+                    s.fights.kills,
+                    count("domains_captured"),
+                    count("domains_traded"),
+                    count("truces_started"),
+                    peak.wait_p95_ticks,
+                    peak.tick,
+                    peak.waiting,
+                    peak.wait_p95_requester.as_deref().unwrap_or("none"),
+                    s.planning.failed_search_work_by_caller
+                );
+            }
+        }
+    }
     let mut series = windows::series(record, plan.ticks)?;
     let (order_count, order_log_hash, order_log_file) = if plan.record_orders {
         let lines = game.order_log();

@@ -164,3 +164,28 @@ fn a_unit_with_no_free_tile_near_is_skipped() {
     assert_eq!(applied.units_skipped, 1, "{applied:?}");
     assert_eq!(applied.units_placed, list.units.len() - 1);
 }
+
+#[test]
+fn the_stage_keeps_the_chosen_capital_and_a_fleeing_king_stays_outside() {
+    let mut source = seeded();
+    let player = PlayerId(0);
+    let (king, Some(home)) = source.king(player).unwrap() else {
+        panic!("no capital")
+    };
+    let capital = source.building(home).unwrap().footprint;
+    let mut seated = empty(&source);
+    seated.apply_stage_list(&source.stage_list());
+    let (_, Some(restored)) = seated.king(player).unwrap() else {
+        panic!("no seated King")
+    };
+    assert_eq!(seated.building(restored).unwrap().footprint, capital);
+    source.issue_ungarrison(player, home, Some(king)).unwrap();
+    let mut away = empty(&source);
+    away.apply_stage_list(&source.stage_list());
+    let (id, capital) = away.king(player).unwrap();
+    assert_eq!(capital, None);
+    assert_eq!(
+        away.unit(id).unwrap().position,
+        source.unit(king).unwrap().position
+    );
+}

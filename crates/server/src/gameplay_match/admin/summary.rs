@@ -33,6 +33,7 @@ struct Player {
     id: u16,
     kind: &'static str,
     status: &'static str,
+    crown: Option<aoe_core::CrownState>,
     age: String,
     population: usize,
     units: BTreeMap<String, usize>,
@@ -121,6 +122,18 @@ fn waste(world: &GameWorld, player: PlayerId, minutes: f64) -> Value {
     })
 }
 
+fn conquest(event: &aoe_core::ConquestEvent) -> Value {
+    use aoe_core::ConquestKind::*;
+    let kind = match event.kind {
+        SeatCaptured => "seat",
+        ManagerKilled => "manager",
+        KingKilled => "king",
+        KingdomTaken => "kingdom",
+    };
+    json!({ "tick": event.tick, "kind": kind, "id": event.loser.0, "by": event.winner.0,
+        "entity": event.entity.0, "attacker": event.attacker, "x": event.at.x, "y": event.at.y })
+}
+
 pub(super) fn match_state(world: &GameWorld, seats: &[SlotInfo], tick_hz: u32) -> Value {
     // The waste, route and fight figures restart on load; rate them over the
     // minutes since they began, not the whole restored game clock.
@@ -171,7 +184,9 @@ pub(super) fn match_state(world: &GameWorld, seats: &[SlotInfo], tick_hz: u32) -
         } else {
             world.file_size(unit.id)
         };
-        player.population += size;
+        if unit.kind != UnitKind::King {
+            player.population += size;
+        }
         if let Some(count) = player.unit_counts.0.get_mut(unit.kind as usize) {
             *count += size;
         }
@@ -235,7 +250,10 @@ pub(super) fn match_state(world: &GameWorld, seats: &[SlotInfo], tick_hz: u32) -
                 player.buildings.insert(kind.actor_key(), count);
             }
         }
-        player.status = if player.population == 0 && player.buildings.is_empty() {
+        player.crown = world.crown_state(*id);
+        player.status = if world.defeated(*id)
+            || (player.crown.is_none() && player.population == 0 && player.buildings.is_empty())
+        {
             "eliminated"
         } else {
             "alive"
@@ -282,6 +300,8 @@ pub(super) fn match_state(world: &GameWorld, seats: &[SlotInfo], tick_hz: u32) -
     let counts = world.combat_telemetry();
     json!({"tick":world.tick().0,"fog_disabled":world.fog_disabled(),
            "players":players.into_values().collect::<Vec<_>>(),
+           "conquests":world.conquest_events().iter().map(conquest).collect::<Vec<_>>(),
+           "conquest_tick_hz":aoe_core::REFERENCE_HZ,
            "result":decided,
            "combat_per_minute":{"melee_hits":counts.melee_hits,"ranged_hits":counts.ranged_hits,"deaths":counts.deaths}})
 }

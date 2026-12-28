@@ -79,7 +79,8 @@ fn waiting(view: &DiplomacyView) -> bool {
         })
         .collect();
     let offered = |seat: &aoe_sdk::DiplomacySeat| seat.offer == AllianceOffer::Received;
-    view.seats.iter().any(offered)
+    view.offers.iter().any(|offer| offer.to == view.viewer)
+        || view.seats.iter().any(offered)
         || view.log.iter().any(|entry| {
             entry.to == view.viewer && entry.message.replyable() && !replied.contains(&entry.id)
         })
@@ -88,7 +89,7 @@ fn waiting(view: &DiplomacyView) -> bool {
 impl Player for Diplomat {
     fn decide(&mut self, world: &World, events: &[Event], orders: &mut Orders) {
         let view = world.diplomacy();
-        if view.is_some_and(|view| view.surrendered_to.is_some()) {
+        if view.is_some_and(|view| view.defeated) {
             return; // the realm obeys another one now
         }
         self.player.decide(world, events, orders);

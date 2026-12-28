@@ -22,9 +22,11 @@ fn buildings(list: Vec<aoe_sdk::Building>) -> Vec<Building> {
     list.into_iter().map(Building::from).collect()
 }
 
+type Conquest = (u64, &'static str, u16, u16, u32, i32, i32);
+
 #[pymethods]
 impl World {
-    /// The game clock, in 20 Hz ticks.
+    /// The game clock, in simulation ticks.
     #[getter]
     fn tick(&self) -> u64 {
         self.inner.tick()
@@ -89,6 +91,46 @@ impl World {
     fn building(&self, id: u32) -> Option<Building> {
         self.inner.building(EntityId(id)).map(Building::from)
     }
+    /// (King id, capital id or None, exile tick or None).
+    #[getter]
+    fn king(&self) -> Option<(u32, Option<u32>, Option<u64>)> {
+        use aoe_sdk::CrownState;
+        Some(match self.inner.king()? {
+            CrownState::Seated { king, capital } => (king.0, Some(capital.0), None),
+            CrownState::Away { king, exile_at } => (king.0, None, Some(exile_at)),
+        })
+    }
+
+    /// Own, finished Town Centers and Castles.
+    fn domain_seats(&self) -> Vec<Building> {
+        self.inner.domain_seats().map(Building::from).collect()
+    }
+
+    /// Recent (reference tick, event, winner, loser, subject, x, y) records.
+    fn conquests(&self) -> Vec<Conquest> {
+        use aoe_sdk::ConquestKind::*;
+        self.inner
+            .conquests()
+            .map(|event| {
+                let kind = match event.kind {
+                    SeatCaptured => "seat_captured",
+                    ManagerKilled => "manager_killed",
+                    KingKilled => "king_killed",
+                    KingdomTaken => "kingdom_taken",
+                };
+                (
+                    event.tick,
+                    kind,
+                    event.winner.0,
+                    event.loser.0,
+                    event.entity.0,
+                    event.at.x,
+                    event.at.y,
+                )
+            })
+            .collect()
+    }
+
     fn town_center(&self) -> Option<Building> {
         self.inner.town_center().map(Building::from)
     }
@@ -168,6 +210,49 @@ impl World {
             .find_build_site(kind.into(), TileCoord::new(x, y), max_radius, gap, &avoid)
             .map(|tile| (tile.x, tile.y))
     }
+
+    fn deals(&self) -> Vec<crate::deals::OpenDeal> {
+        self.inner
+            .diplomacy()
+            .into_iter()
+            .flat_map(|v| &v.offers)
+            .map(Into::into)
+            .collect()
+    }
+    fn listed_seats(&self) -> Option<(u16, Vec<crate::deals::DealSeat>)> {
+        let list = self.inner.diplomacy()?.seats_listed.as_ref()?;
+        Some((list.player.0, list.seats.iter().map(Into::into).collect()))
+    }
+    fn truce_seconds(&self, player: u16) -> u32 {
+        self.inner
+            .diplomacy()
+            .map_or(0, |v| v.truce_seconds(aoe_sdk::PlayerId(player)))
+    }
+    fn deal_events(&self) -> Vec<(u64, u16, u16, u32, &'static str)> {
+        use aoe_sdk::{DealOutcome::*, DiplomacyMessage, DiplomacyNotice};
+        let Some(view) = self.inner.diplomacy() else {
+            return Vec::new();
+        };
+        let mut events = Vec::new();
+        for entry in &view.log {
+            let DiplomacyMessage::Notice(DiplomacyNotice::Deal { offer, outcome }) = entry.message
+            else {
+                continue;
+            };
+            let name = match outcome {
+                Offered => "offered",
+                Countered => "countered",
+                Accepted => "accepted",
+                Refused => "refused",
+                Withdrawn => "withdrawn",
+                Expired => "expired",
+                Invalidated => "invalidated",
+            };
+            events.push((entry.id, entry.from.0, entry.to.0, offer, name));
+        }
+        events
+    }
+
     fn __repr__(&self) -> String {
         format!(
             "World(tick={}, me={:?}, units={}, buildings={})",

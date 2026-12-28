@@ -36,6 +36,16 @@ impl Order {
         }
         Some(match self.clone() {
             Order::Relic(action) => M::RelicOrder { sequence, action },
+            Order::Deal { player, action } => {
+                if !action.valid() {
+                    return None;
+                }
+                M::DealOrder {
+                    sequence,
+                    player,
+                    action,
+                }
+            }
             Order::DiplomacyMessage { player, message } => M::DiplomacyMessageOrder {
                 sequence,
                 player,

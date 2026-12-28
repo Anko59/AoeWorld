@@ -50,7 +50,7 @@ pub(crate) struct ShelterRecords {
     pub(crate) bells: Vec<EntityId>,
     danger: Vec<(PlayerId, Vec<Cell>)>,
     calm: Vec<(EntityId, u64)>,
-    #[serde(default)]
+    pub(crate) healing: Vec<(EntityId, EntityId, u64)>,
     refused: Vec<(EntityId, EntityId, i32, i32)>,
 }
 
@@ -58,6 +58,13 @@ impl GameWorld {
     pub(crate) fn shelter_records(&self) -> ShelterRecords {
         ShelterRecords {
             bells: self.economy.town_bells.iter().copied().collect(),
+            healing: self
+                .economy
+                .occupied_garrisons
+                .iter()
+                .filter_map(|id| self.economy.buildings.get(id))
+                .flat_map(|b| b.garrison.iter().map(|g| (b.id, g.unit.id, g.heal_at)))
+                .collect(),
             danger: self.economy.safety.danger_records(),
             calm: self.economy.safety.calm_records(),
             refused: self
@@ -71,6 +78,15 @@ impl GameWorld {
     }
 
     pub(crate) fn restore_shelters(&mut self, saved: &ShelterRecords) {
+        // The freshly filled shelters are awake. Their first timer pass
+        // must schedule the saved deadline, even for an unhurt King.
+        for &(site, unit, due) in &saved.healing {
+            if let Some(b) = self.building_mut(site)
+                && let Ok(i) = b.garrison.binary_search_by_key(&unit, |g| g.unit.id)
+            {
+                b.garrison[i].heal_at = due;
+            }
+        }
         self.restore_town_bells(&saved.bells);
         self.economy.safety.restore(&saved.danger, &saved.calm);
         self.economy.safety.refused = saved

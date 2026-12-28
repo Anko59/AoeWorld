@@ -65,6 +65,7 @@ pub struct EventLog {
     fallen: std::collections::BTreeSet<EntityId>,
     standing: BTreeMap<EntityId, Standing>,
     realms: BTreeMap<PlayerId, Realm>,
+    conquests: usize,
     last: Option<u64>,
 }
 
@@ -116,6 +117,7 @@ impl EventLog {
             fallen: Default::default(),
             standing: BTreeMap::new(),
             realms: BTreeMap::new(),
+            conquests: 0,
             last: None,
         })
     }
@@ -128,6 +130,30 @@ impl EventLog {
     ) -> std::io::Result<()> {
         for order in &orders {
             order::write(&mut self.out, order)?;
+        }
+        // A kingdom can fall on the very last tick, between two samples.
+        for event in &world.conquest_events()[self.conquests..] {
+            use aoe_core::ConquestKind::*;
+            let what = match event.kind {
+                SeatCaptured => "seat_captured",
+                ManagerKilled => "manager_killed",
+                KingKilled => "king_killed",
+                KingdomTaken => "kingdom_taken",
+            };
+            let kind = self
+                .known
+                .get(&event.entity)
+                .map(|(_, kind)| kind.to_string())
+                .unwrap_or_default();
+            self.event(
+                event.tick * SECOND / u64::from(aoe_core::REFERENCE_HZ),
+                event.loser,
+                what,
+                &kind,
+                Some((event.entity, event.at)),
+                event.attacker.map_or(By::Realm(event.winner), By::Attacker),
+            )?;
+            self.conquests += 1;
         }
         let tick = world.tick().0;
         if self.last.is_some_and(|last| tick < last + SECOND) {

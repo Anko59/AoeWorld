@@ -65,8 +65,7 @@ pub(crate) struct Units {
     values: super::unit_access::UnitStore,
     dirty: Journal,
     /// Each player's slots keyed by unit id, so one player's technology visits
-    /// only that player's units. Kept by `push` and `swap_remove`; a unit
-    /// changes owner only by leaving the store and re-entering it.
+    /// only that player's units. Kept by push, swap_remove and change_owners.
     // IDs of different realms interleave. A world-sized page table per
     // owner used to allocate a 2 KiB block for even one unit in 4096.
     owned: BTreeMap<PlayerId, BTreeMap<EntityId, u32>>,
@@ -189,6 +188,34 @@ impl Units {
             }
         }
     }
+    /// Reuse the fallen player's slot index. Detach just the exceptions
+    /// (the dead, passengers and specialists) if most of it changes hands.
+    /// The caller sets each new owner and journals the change via IndexMut.
+    pub(crate) fn change_owners(&mut self, from: PlayerId, to: PlayerId, ids: &[EntityId]) {
+        let Some(old) = self.owned.get_mut(&from) else {
+            debug_assert!(ids.is_empty());
+            return;
+        };
+        let mut next = ids.iter().peekable();
+        let mut passing = if old.len() == ids.len() {
+            std::mem::take(old)
+        } else if ids.len() > old.len() / 2 {
+            let remaining = old
+                .extract_if(.., |id, _| next.next_if_eq(&id).is_none())
+                .collect();
+            std::mem::replace(old, remaining)
+        } else {
+            old.extract_if(.., |id, _| next.next_if_eq(&id).is_some())
+                .collect()
+        };
+        debug_assert!(passing.keys().eq(ids));
+        let target = self.owned.entry(to).or_default();
+        if target.len() < passing.len() {
+            std::mem::swap(target, &mut passing);
+        }
+        target.extend(passing);
+    }
+
     pub(crate) fn push(&mut self, unit: StoredUnit) {
         self.dirty.insert(unit.state.id);
         self.owned

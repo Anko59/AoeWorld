@@ -71,7 +71,13 @@ fn a_place_cut_out_of_a_save_plays_on_alone() {
     assert!(cut.units.iter().all(|u| u.unit.player == PlayerId(0)));
     let after = cut.players.iter().find(|p| p.player == PlayerId(0));
     let after = after.unwrap();
-    assert_eq!(after.population_used as usize, cut.units.len());
+    let kings = cut
+        .units
+        .iter()
+        .filter(|r| r.unit.kind == crate::UnitKind::King)
+        .count();
+    assert_eq!(kings, 1);
+    assert_eq!(after.population_used as usize + kings, cut.units.len());
     let room = |p: &crate::PlayerEconomy| p.population_cap.saturating_sub(p.population_used);
     assert_eq!(room(after), room(&before));
     // It is an ordinary save, and it plays the same twice.

@@ -312,7 +312,9 @@ fn a_finished_builder_takes_the_foundation_in_the_next_stewards_realm() {
 
 mod acts;
 mod alerts;
+mod conquest;
 mod coverage;
+mod deals;
 
 #[test]
 fn the_office_goes_vacant_when_the_governor_leaves_and_stewards_keep_working() {

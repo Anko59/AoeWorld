@@ -15,7 +15,16 @@ fn two_centers() -> (GameWorld, EntityId, EntityId) {
 
 #[test]
 fn a_building_at_zero_hit_points_is_destroyed_and_frees_its_tiles() {
-    let (mut world, _, theirs) = two_centers();
+    let (mut world, _, town) = two_centers();
+    world.destroy_building(town);
+    let theirs = world
+        .insert_building(
+            PlayerId(1),
+            BuildingKind::Barracks,
+            TileRect::from_xywh(120, 60, 3, 3),
+            true,
+        )
+        .unwrap();
     assert_eq!(
         world.player_economy(PlayerId(1)).unwrap().population_used,
         0

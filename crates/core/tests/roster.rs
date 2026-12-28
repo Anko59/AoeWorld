@@ -8,9 +8,9 @@ fn roster_preserves_wire_boundaries_and_named_round_trips() {
         assert_eq!(serde_json::from_str::<UnitKind>(&name).unwrap(), kind);
     }
     assert_eq!(UnitKind::Spy as u16, 66);
-    assert_eq!(UnitKind::from_code(74), UnitKind::from_imported_land(0));
-    assert_eq!(UnitKind::from_code(394), UnitKind::from_imported_naval(0));
-    assert_eq!(UnitKind::from_code(418), None);
+    assert_eq!(UnitKind::from_code(75), UnitKind::from_imported_land(0));
+    assert_eq!(UnitKind::from_code(395), UnitKind::from_imported_naval(0));
+    assert_eq!(UnitKind::from_code(419), None);
 }
 
 #[test]
@@ -22,12 +22,28 @@ fn the_complete_command_space_round_trips_without_narrowing() {
         assert_eq!(kind as u16, code);
         assert_eq!(
             kind.is_naval(),
-            matches!(kind.default_class(), Some(2 | 20..=22)) || index >= 394
+            matches!(kind.default_class(), Some(2 | 20..=22)) || index >= 395
         );
     }
 }
 
 aoe_core::define_building_kinds!();
+
+#[test]
+fn the_king_has_a_place_in_each_capital_and_no_trainer_or_upkeep() {
+    assert_eq!(UnitKind::from_code(74), Some(UnitKind::King));
+    assert_eq!(UnitKind::King.food_upkeep_weight(), 0);
+    for kind in BuildingKind::ALL {
+        assert!(!kind.may_train(UnitKind::King));
+        assert_eq!(
+            kind.admits(UnitKind::King),
+            matches!(
+                kind,
+                BuildingKind::TownCenter | BuildingKind::Castle | BuildingKind::Wonder
+            )
+        );
+    }
+}
 
 #[test]
 fn the_two_actor_catalogues_never_share_a_key() {

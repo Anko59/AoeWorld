@@ -5,7 +5,7 @@ import { playerState, productionFixture } from "../fixture.js";
 import { openTab } from "../../../rendering/fixtures/cockpit-tabs.js";
 
 // The first imported land unit code: it follows the Engineer (73).
-const inventedUnit = 74;
+const inventedUnit = 75;
 
 const imperial = inventedUnit + 319;
 const elite = 11;

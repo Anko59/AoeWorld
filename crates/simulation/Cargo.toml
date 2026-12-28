@@ -37,3 +37,7 @@ required-features = ["callgrind"]
 name = "waste"
 harness = false
 required-features = ["callgrind"]
+
+[[bench]]
+name = "conquest"
+harness = false

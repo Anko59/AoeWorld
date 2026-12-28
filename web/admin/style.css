@@ -198,3 +198,7 @@
 .admin-access [role=alert] { min-height: 1.35em; margin: 6px 0; color: #8f2a1c; }
 .admin-access button { padding: 7px 20px; margin-right: 8px; border: 2px outset #b8913f; background: linear-gradient(#6d4d2a, #3f2a14); color: var(--cream); font: 700 16px var(--font-body); cursor: pointer; }
 .admin-access :is(input, button):focus-visible { outline: 2px solid #1f4fb8; outline-offset: 1px; }
+
+.overseer #conquests { overflow: auto; list-style: none; }
+.overseer #conquests button { width: 100%; text-align: left; padding: 6px; background: transparent; color: var(--ink); border: 0; border-bottom: 1px solid var(--edge); }
+.overseer #conquests button:hover { background: var(--paper-light); }

@@ -358,7 +358,7 @@ fn an_older_save_gets_the_new_fields_and_its_imported_units_keep_their_kind() {
     let new = shapes::WorldSnapshot::deserialize(Older::new(&mut reader, &changes)).unwrap();
     assert!(reader.finalize().unwrap().is_empty());
     let mut units = vec![Some(4); 73];
-    units.push(None);
+    units.resize(UnitKind::ALL.len(), None);
     let expected = shapes::WorldSnapshot {
         kinds: vec![
             UnitKind::Villager,
@@ -385,11 +385,12 @@ fn an_older_save_gets_the_new_fields_and_its_imported_units_keep_their_kind() {
         offers: 300,
     };
     assert_eq!(new, expected);
-    // 127 needs a second byte as 128; the new row takes one, the camps one, the
-    // army orders two, the wood bill of a building one and that of a player two.
+    // One byte for each new row, one more to encode the unit at 127,
+    // one for camps, two for orders, and three for the two wood bills.
+    let growth = UnitKind::ALL.len() - 73 + 7;
     let current = postcard::to_allocvec(&new).unwrap();
-    assert_eq!(changes.added(), 8);
-    assert_eq!(current.len(), old.len() + 8);
+    assert_eq!(changes.added(), growth);
+    assert_eq!(current.len(), old.len() + growth);
 }
 
 #[test]
@@ -410,6 +411,6 @@ fn an_open_army_order_keeps_its_imported_units() {
     let mut reader = postcard::Deserializer::from_bytes(&old);
     let new = <[ArmyLine; 3]>::deserialize(Older::new(&mut reader, &changes)).unwrap();
     assert_eq!(new, [line(4), imported(0), imported(54)]);
-    // 127 needs a second byte as 128.
+    // The kind at 127 now needs a second byte.
     assert_eq!(changes.added(), 1);
 }

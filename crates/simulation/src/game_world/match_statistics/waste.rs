@@ -138,6 +138,16 @@ impl Waste {
         self.seats[seat].get_or_insert_default();
     }
 
+    /// The soldier and its roster entry survive a change of allegiance.
+    pub(crate) fn end_march(&mut self, id: EntityId) {
+        if let Some(previous) = self.marches.get_mut(&id) {
+            if *previous == Packed::WIDE {
+                release(&mut self.wide, id);
+            }
+            *previous = Packed::EMPTY;
+        }
+    }
+
     pub(crate) fn remove(&mut self, id: EntityId) {
         release(&mut self.marches, id);
         release(&mut self.wide, id);

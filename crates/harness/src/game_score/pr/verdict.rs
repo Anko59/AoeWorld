@@ -385,7 +385,7 @@ pub(super) fn verdicts(facts: &Facts<'_>) -> Verdicts {
                 for window in &diff.windows {
                     v.moved += window.changed.iter().filter(|r| !is_efficiency(r)).count();
                     v.unchanged += window.unchanged;
-                    v.one_sided += window.one_sided;
+                    v.one_sided += window.one_sided.len();
                 }
             }
             Status::NoBase(why) | Status::NotComparable(why) => {

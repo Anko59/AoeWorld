@@ -74,7 +74,7 @@ pub(super) struct WindowDiff {
     /// Wall time and memory: noisy, shown, never judged.
     pub noisy: Vec<Row>,
     /// Numbers only one side has (counters the branch adds or retires): never "moved".
-    pub one_sided: usize,
+    pub one_sided: Vec<Row>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -204,7 +204,7 @@ fn diff_window(base: Option<&Value>, branch: &Value) -> WindowDiff {
         unchanged: same.iter().filter(|row| row.base.is_some()).count(),
         same: same.into_iter().filter(|row| row.base.is_some()).collect(),
         noisy,
-        one_sided: one_sided.len(),
+        one_sided,
     }
 }
 

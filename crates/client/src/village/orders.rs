@@ -443,6 +443,15 @@ pub(in super::super) fn delete(client: &mut Client) {
             .iter()
             .any(|b| b.id == *id && b.player == owner)
     }));
+    if let Some(crown) = client.village.diplomacy.crown {
+        let protected = match crown {
+            aoe_core::CrownState::Seated { capital, .. } => capital,
+            aoe_core::CrownState::Away { king, .. } => king,
+        };
+        if ids.contains(&protected) {
+            return;
+        }
+    }
     ids.sort_unstable();
     ids.dedup();
     for chunk in ids.chunks(aoe_core::MAX_FORMATION_MEMBERS) {

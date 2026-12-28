@@ -14,11 +14,13 @@ export function shelterRows(send) {
   });
   let state = {}, previous = '';
   window.aoeGarrison = {
-    update(values) {
+    update(values, exile = -1) {
       const [capacity, enter, bell, backToWork] = values;
       const count = Math.max(0, (values.length - 4) / 4);
       const inside = Array.from({ length: count }, (_, i) => values[5 + 4 * i]);
-      state = { capacity, enter: enter === 1, bell: bell === 1, backToWork: backToWork === 1, count, inside };
+      const royal = inside.findIndex(code => unitKind(code) === 'King');
+      const king = royal < 0 ? null : values[4 + 4 * royal];
+      state = { capacity, king, exile, enter: enter === 1, bell: bell === 1, backToWork: backToWork === 1, count, inside };
       renderFields({ 'garrison-panel': { hidden: !capacity }, 'garrison-count': { textContent: `${count} / ${capacity}` } });
       const signature = values.slice(4).join(',');
       if (signature === previous) return;
@@ -26,7 +28,9 @@ export function shelterRows(send) {
       let markup = '';
       for (let at = 4; at < values.length; at += 4) {
         const [id, unit, hp, maxHp] = values.slice(at, at + 4);
-        const kind = unitKind(unit), label = escapeMarkup(`Ungarrison ${names[kind] ?? "unit"} · ${hp} / ${maxHp} HP`);
+        const kind = unitKind(unit);
+        const action = kind === 'King' ? 'Move King · leave the capital' : 'Ungarrison ' + (names[kind] ?? 'unit');
+        const label = escapeMarkup(`${action} · ${hp} / ${maxHp} HP`);
         markup += `<button type="button" data-unit-id="${id}" title="${label}" aria-label="${label}">${entityIcon(kind)}</button>`;
       }
       renderFields({ 'garrison-units': { innerHTML: markup } });

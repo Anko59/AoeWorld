@@ -138,16 +138,22 @@ impl GameWorld {
                 if unit.player != player {
                     return Err(crate::EconomyError::NotOwner);
                 }
-                if unit.hp == 0 || self.embarked(id) {
+                if unit.hp == 0 || self.embarked(id) || self.protected_unit(&unit) {
                     return Err(crate::EconomyError::InvalidTarget);
                 }
             } else if let Some(building) = self.economy.buildings.get(&id) {
                 if building.player != player {
                     return Err(crate::EconomyError::NotOwner);
                 }
+                if self.protected_seat(building) {
+                    return Err(crate::EconomyError::InvalidTarget);
+                }
             } else {
                 return Err(crate::EconomyError::UnknownEntity);
             }
+        }
+        if self.deletes_last_seat(player, &sorted) {
+            return Err(crate::EconomyError::InvalidTarget);
         }
         // Each group is rewritten once, not again for every member that dies.
         // A soldier with a file reads its group when the file opens, and the
@@ -235,9 +241,15 @@ impl GameWorld {
         }
         if unit.death_tick.is_none() {
             self.record_unit_outcome(unit.id, unit.player, unit.kind, cause);
-            if !matches!(cause, Death::Voluntary) {
-                let at = unit.position.tile_floor();
-                self.alert_manager_killed(unit.id, unit.player, unit.kind, at);
+            let manager = !matches!(cause, Death::Voluntary)
+                && self.alert_manager_killed(
+                    unit.id,
+                    unit.player,
+                    unit.kind,
+                    unit.position.tile_floor(),
+                );
+            if unit.kind == crate::UnitKind::King || manager {
+                self.officer_fell(unit, cause);
             }
             self.credit_death_refund(unit);
             self.forget_foundation_worker(unit);
@@ -306,7 +318,9 @@ impl GameWorld {
         self.stop_gathering(id);
         self.cancel_hunt(id);
         self.economy.builders.remove(&id);
-        if let Some(economy) = self.economy.players.get_mut(&player) {
+        if unit.kind != crate::UnitKind::King
+            && let Some(economy) = self.economy.players.get_mut(&player)
+        {
             economy.population_used = economy.population_used.saturating_sub(1);
         }
         self.wake_player_training(player);
