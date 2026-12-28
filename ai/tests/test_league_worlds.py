@@ -114,3 +114,19 @@ def test_morning_reads_only_dev_and_forecasts_before_the_draw_even_on_a_differen
     assert pick.setting(row) == "ffa100-360"
     assert row["stage"] not in games.STAGES and row["stage"] not in pick.GAMES_PER_MAP
     assert dashboard.by_kind(judge)["a"]["night-100"][0] == 49
+
+
+def test_one_rejected_night_does_not_hide_the_next(root, monkeypatch, capsys):
+    store.write(store.ENGINE / "engine.json", dict(installed_at="2026-12-20T00:00:00Z", commit="c"*40))
+    monkeypatch.setattr(fetch, "gh", lambda *args: json.dumps([dict(RUN,databaseId=2),RUN]))
+    received = []
+
+    def sheets(ident):
+        if ident == 1:
+            raise ValueError("bad roster")
+        return {"run":ident}
+
+    monkeypatch.setattr(fetch, "sheet", sheets)
+    monkeypatch.setattr(fetch, "receive", lambda run, data, engine: received.append(data["run"]))
+    fetch.morning()
+    assert received == [2] and "Skipped night 1" in capsys.readouterr().err

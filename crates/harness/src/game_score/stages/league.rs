@@ -96,13 +96,13 @@ impl Sheet {
                 ..Default::default()
             })
             .collect();
-        let failed: Vec<_> = sheet
-            .programs
-            .seats
-            .iter()
-            .map(|s| s.forfeit.is_some())
-            .collect();
-        let programs = night::build(repo, kit, &sheet.field, &failed)?;
+        let programs = night::build(
+            repo,
+            kit,
+            &sheet.field,
+            &mut sheet.programs.seats,
+            stored.map_or(0, |s| s.tick),
+        )?;
         let game = if let Some(result) = &sheet.result {
             let last = result.series.last().ok_or("missing previous census")?;
             let combat = last

@@ -3,12 +3,13 @@
 #[cfg(test)]
 mod tests;
 
-use super::{BoxError, extract, program, read};
+use super::{BoxError, compile, extract, read};
 use aoe_ai::levels::{LEVELS, Play, TODAY};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
     collections::{BTreeMap, BTreeSet},
+    fs,
     path::Path,
     process::Command,
     time::Duration,
@@ -146,8 +147,8 @@ pub(crate) fn draw(
     }
     let ranking: Vec<Value> = serde_json::from_slice(&read(repo, &format!("{kit}:ranking.json"))?)?;
     let field = select(&cards, &ranking, kit, engine);
-    if field.len() <= LEVELS.len() || field.len() > seats {
-        return Err("night needs a public tournament field and room for every entry".into());
+    if field.is_empty() || field.len() > seats {
+        return Err("night needs a tournament field and room for every entry".into());
     }
     let mut drawn: Vec<_> = field.into_iter().cycle().take(seats).collect();
     // A repeatable order with equal shares to within one seat.
@@ -159,11 +160,46 @@ pub(crate) fn draw(
     Ok(drawn)
 }
 
+// Copy the same entry point the league uses. It lets the entry decide on
+// diplomacy and makes no extra Send or Sync demands on the player's state.
+fn league_program(
+    root: &Path,
+    repo: &Path,
+    kit: &str,
+    dir: &Path,
+    id: &str,
+) -> Result<String, BoxError> {
+    let tree = format!("{kit}:ais/{id}");
+    let card: Value = serde_json::from_slice(&read(repo, &format!("{tree}/candidate.json"))?)?;
+    if !local(&card) || card["id"] != id {
+        return Err("ineligible night entry".into());
+    }
+    extract(repo, &format!("{tree}/src"), dir)?;
+    fs::copy(
+        root.join("ai/league/template/src/main.rs"),
+        dir.join("src/main.rs"),
+    )?;
+    Ok(compile(root, dir, id, "")?.to_string_lossy().into_owned())
+}
+
+// The draw is fixed. An entry that fails to build on dev forfeits every
+// assigned start at this boundary, just as a program failing at startup does.
+fn executable(binary: Option<&String>, report: &mut aoe_server::SeatReport, tick: u64) -> String {
+    if let Some(path) = binary {
+        return path.clone();
+    }
+    report
+        .forfeit
+        .get_or_insert((tick, "AI build failed on the nightly engine".into()));
+    "/usr/bin/false".into()
+}
+
 pub(crate) fn build(
     repo: &Path,
     kit: &str,
     field: &[Entry],
-    failed: &[bool],
+    reports: &mut [aoe_server::SeatReport],
+    tick: u64,
 ) -> Result<Vec<aoe_server::SeatProgram>, BoxError> {
     let root = std::env::current_dir()?;
     let temp = tempfile::Builder::new()
@@ -172,9 +208,9 @@ pub(crate) fn build(
     let harness = std::env::current_exe()?.to_string_lossy().into_owned();
     let mut binaries = BTreeMap::new();
     let mut seats = Vec::new();
-    for (entry, &out) in field.iter().zip(failed) {
+    for (entry, report) in field.iter().zip(reports) {
         let id = &entry.id;
-        let command = if out {
+        let player = if report.forfeit.is_some() {
             vec!["/usr/bin/false".into()]
         } else if entry.source == "maintained" {
             let name = if id == "reference" { TODAY } else { id };
@@ -188,20 +224,24 @@ pub(crate) fn build(
             if !valid(id) || entry.version != kit {
                 return Err("invalid night entry".into());
             }
-            if !binaries.contains_key(id) {
-                let dir = temp.path().join(id);
-                let tree = format!("{kit}:ais/{id}");
-                let card: Value =
-                    serde_json::from_slice(&read(repo, &format!("{tree}/candidate.json"))?)?;
-                if !local(&card) || card["id"] != *id {
-                    return Err("ineligible night entry".into());
+            let binary = binaries.entry(id.clone()).or_insert_with(|| {
+                match league_program(&root, repo, kit, &temp.path().join(id), id) {
+                    Ok(path) => Some(path),
+                    Err(error) => {
+                        eprintln!("night: {id} forfeits at tick {tick} ({error})");
+                        None
+                    }
                 }
-                extract(repo, &format!("{tree}/src"), &dir)?;
-                let binary = program(&root, &dir, id)?;
-                binaries.insert(id.clone(), binary.to_string_lossy().into_owned());
-            }
-            vec![binaries[id].clone()]
+            });
+            vec![executable(binary.as_ref(), report, tick)]
         };
+        let mut command = vec![
+            "prlimit".into(),
+            "--as=1073741824".into(),
+            "--core=0".into(),
+            "--".into(),
+        ];
+        command.extend(player);
         seats.push(aoe_server::SeatProgram {
             command,
             answer_limit: Duration::from_secs(30),

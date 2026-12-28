@@ -5,6 +5,7 @@ import io
 import json
 import re
 import subprocess
+import sys
 import zipfile
 
 from .. import games, store
@@ -93,5 +94,8 @@ def morning():
         home = store.ROOT / "worlds" / f"world-{ident}"
         if (home / "ready.json").exists() or (home / "counted.json").exists():
             continue
-        if data := sheet(ident):
-            receive(run, data, engine["commit"])
+        try:
+            if data := sheet(ident):
+                receive(run, data, engine["commit"])
+        except (KeyError, TypeError, ValueError, IndexError, OSError, subprocess.SubprocessError, zipfile.BadZipFile) as error:
+            print(f"Skipped night {ident} ({error}). Will retry next morning.", file=sys.stderr)

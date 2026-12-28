@@ -247,7 +247,9 @@ The plan pins that commit and the engine. All maintained players from the
 engine enter, including the old AI. Add the first ten other active owner
 entries by rating and up to ten more with the fewest large games. Guests sit
 out. Only Rust source modules enter the generated offline builds. There is
-one process per seat. The field repeats evenly to fill 99 seats and the run
+one process per seat with a 1 GiB address limit. Kit entries use the league
+template and their own diplomacy. A failed build on the nightly engine
+forfeits that entry's seats at the start of the leg. The field repeats evenly to fill 99 seats and the run
 number shuffles the starts. The scripted player has seat zero and no rating.
 The artifact records each seat's name, ID, source revision and results.
 

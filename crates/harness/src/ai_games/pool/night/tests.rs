@@ -33,3 +33,17 @@ fn the_draw_keeps_the_maintained_players_leaders_and_fresh_entries_but_no_guests
     assert_eq!(new[0].id, "candidate27");
     assert_eq!(new[9].id, "candidate18");
 }
+
+#[test]
+fn one_failed_build_costs_only_its_seats_and_keeps_the_first_forfeit_tick() {
+    let mut broken = aoe_server::SeatReport::default();
+    let mut good = aoe_server::SeatReport::default();
+    assert_eq!(executable(None, &mut broken, 30), "/usr/bin/false");
+    assert_eq!(
+        executable(Some(&"player".to_owned()), &mut good, 30),
+        "player"
+    );
+    assert!(good.forfeit.is_none());
+    executable(None, &mut broken, 90);
+    assert_eq!(broken.forfeit.unwrap().0, 30);
+}

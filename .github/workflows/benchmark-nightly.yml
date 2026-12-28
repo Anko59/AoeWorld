@@ -61,6 +61,8 @@ jobs:
       key: ${{ steps.plan.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
       sha: ${{ steps.plan.outputs.sha }}
       kit: ${{ steps.ais.outputs.commit }}
+      # Retried jobs inherit the original plan, including its chain and kit.
+      chain: ${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: { ref: "${{ github.sha }}", persist-credentials: false }
@@ -88,25 +90,25 @@ jobs:
     needs: plan
     permissions: { contents: write }
     uses: ./.github/workflows/benchmark-leg.yml
-    with: { leg: 1, place: "${{ needs.plan.outputs.place }}", package_hash: "${{ needs.plan.outputs.package_hash }}", sha: "${{ needs.plan.outputs.sha }}", kit: "${{ needs.plan.outputs.kit }}", trial: "${{ inputs.league_trial || false }}" }
+    with: { chain: "${{ needs.plan.outputs.chain }}", leg: 1, place: "${{ needs.plan.outputs.place }}", package_hash: "${{ needs.plan.outputs.package_hash }}", sha: "${{ needs.plan.outputs.sha }}", kit: "${{ needs.plan.outputs.kit }}", trial: "${{ inputs.league_trial || false }}" }
   leg-2:
     needs: [plan, leg-1]
     if: needs.leg-1.outputs.done != 'true'
     permissions: { contents: write }
     uses: ./.github/workflows/benchmark-leg.yml
-    with: { leg: 2, place: "${{ needs.plan.outputs.place }}", package_hash: "${{ needs.plan.outputs.package_hash }}", sha: "${{ needs.plan.outputs.sha }}", kit: "${{ needs.plan.outputs.kit }}", trial: "${{ inputs.league_trial || false }}" }
+    with: { chain: "${{ needs.plan.outputs.chain }}", leg: 2, place: "${{ needs.plan.outputs.place }}", package_hash: "${{ needs.plan.outputs.package_hash }}", sha: "${{ needs.plan.outputs.sha }}", kit: "${{ needs.plan.outputs.kit }}", trial: "${{ inputs.league_trial || false }}" }
   leg-3:
     needs: [plan, leg-2]
     if: needs.leg-2.outputs.done != 'true'
     permissions: { contents: write }
     uses: ./.github/workflows/benchmark-leg.yml
-    with: { leg: 3, place: "${{ needs.plan.outputs.place }}", package_hash: "${{ needs.plan.outputs.package_hash }}", sha: "${{ needs.plan.outputs.sha }}", kit: "${{ needs.plan.outputs.kit }}", trial: "${{ inputs.league_trial || false }}" }
+    with: { chain: "${{ needs.plan.outputs.chain }}", leg: 3, place: "${{ needs.plan.outputs.place }}", package_hash: "${{ needs.plan.outputs.package_hash }}", sha: "${{ needs.plan.outputs.sha }}", kit: "${{ needs.plan.outputs.kit }}", trial: "${{ inputs.league_trial || false }}" }
   leg-4:
     needs: [plan, leg-3]
     if: needs.leg-3.outputs.done != 'true'
     permissions: { contents: write }
     uses: ./.github/workflows/benchmark-leg.yml
-    with: { leg: 4, place: "${{ needs.plan.outputs.place }}", package_hash: "${{ needs.plan.outputs.package_hash }}", sha: "${{ needs.plan.outputs.sha }}", kit: "${{ needs.plan.outputs.kit }}", trial: "${{ inputs.league_trial || false }}" }
+    with: { chain: "${{ needs.plan.outputs.chain }}", leg: 4, place: "${{ needs.plan.outputs.place }}", package_hash: "${{ needs.plan.outputs.package_hash }}", sha: "${{ needs.plan.outputs.sha }}", kit: "${{ needs.plan.outputs.kit }}", trial: "${{ inputs.league_trial || false }}" }
   summary:
     needs: [plan, leg-1, leg-2, leg-3, leg-4]
     if: ${{ !cancelled() && !inputs.league_trial && needs.leg-1.result == 'success' && !contains(needs.*.result, 'failure') }}
@@ -123,8 +125,9 @@ jobs:
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .cache/benchmark/stages
-          key: benchmark-chain-${{ github.run_id }}-${{ github.run_attempt }}-4
-          restore-keys: benchmark-chain-${{ github.run_id }}-${{ github.run_attempt }}-
+          key: benchmark-chain-${{ needs.plan.outputs.chain }}-4
+          restore-keys: benchmark-chain-${{ needs.plan.outputs.chain }}-
+          fail-on-cache-miss: true
       - run: make benchmark-nightly-summary
       # The stored entry carries the place's map: pull requests read lists and map from the cache alone.
       - if: hashFiles('.cache/benchmark/stages/checkpoint.json') == '' || vars.NIGHT_ART == 'on'
@@ -158,8 +161,9 @@ jobs:
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .cache/benchmark/stages
-          key: benchmark-chain-${{ github.run_id }}-${{ github.run_attempt }}-4
-          restore-keys: benchmark-chain-${{ github.run_id }}-${{ github.run_attempt }}-
+          key: benchmark-chain-${{ needs.plan.outputs.chain }}-4
+          restore-keys: benchmark-chain-${{ needs.plan.outputs.chain }}-
+          fail-on-cache-miss: true
       - run: make nightly-film
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -195,8 +199,9 @@ jobs:
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .cache/benchmark/stages
-          key: benchmark-chain-${{ github.run_id }}-${{ github.run_attempt }}-4
-          restore-keys: benchmark-chain-${{ github.run_id }}-${{ github.run_attempt }}-
+          key: benchmark-chain-${{ needs.plan.outputs.chain }}-4
+          restore-keys: benchmark-chain-${{ needs.plan.outputs.chain }}-
+          fail-on-cache-miss: true
       # Built before the key is there: the one step that has it only downloads.
       - run: make night-game-film-build
       - run: make night-disk

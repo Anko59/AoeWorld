@@ -8,6 +8,7 @@ name: AoeWorld benchmark game leg
 on:
   workflow_call:
     inputs:
+      chain: { type: string, required: true }
       kit: { type: string, required: true }
       trial: { type: boolean, required: true }
       leg: { type: number, required: true }
@@ -46,7 +47,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .cache/benchmark/stages
-          key: benchmark-chain-${{ github.run_id }}-${{ github.run_attempt }}-${{ steps.previous.outputs.leg }}
+          key: benchmark-chain-${{ inputs.chain }}-${{ steps.previous.outputs.leg }}
           fail-on-cache-miss: true
       # Public sources only. Neither checkout retains credentials. Only the earlier fetch step has a token.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -60,7 +61,7 @@ jobs:
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .cache/benchmark/stages
-          key: benchmark-chain-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.leg }}
+          key: benchmark-chain-${{ inputs.chain }}-${{ inputs.leg }}
       - id: done
         run: echo "done=$([ -f .cache/benchmark/stages/checkpoint.json ] && echo false || echo true)" >> "$GITHUB_OUTPUT"
       # Only completed score sheets leave the game job. No positions, saves, lists or map.

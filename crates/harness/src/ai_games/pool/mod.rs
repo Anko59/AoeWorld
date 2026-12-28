@@ -202,11 +202,6 @@ fn qualify(
     dir: &Path,
 ) -> Result<(), BoxError> {
     source(repo, revision, bot, dir)?;
-    let program = program(root, dir, &bot.id)?;
-    check(dir, &program, bot.hz)
-}
-
-fn program(root: &Path, dir: &Path, id: &str) -> Result<PathBuf, BoxError> {
     fs::write(
         dir.join("src/lib.rs"),
         r#"#![forbid(unsafe_code)]
@@ -219,9 +214,10 @@ pub fn check() -> std::io::Result<()> {
     )?;
     fs::write(
         dir.join("src/main.rs"),
-        format!("fn main() -> std::io::Result<()> {{ {id}::check() }}"),
+        format!("fn main() -> std::io::Result<()> {{ {}::check() }}", bot.id),
     )?;
-    compile(root, dir, id, "")
+    let program = compile(root, dir, &bot.id, "")?;
+    check(dir, &program, bot.hz)
 }
 
 fn link(root: &Path, dir: &Path, bots: &[&Bot]) -> Result<PathBuf, BoxError> {

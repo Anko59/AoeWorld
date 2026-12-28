@@ -15,3 +15,9 @@ def collect(league):
             added = True
         path.rename(path.with_name("counted.json"))
     return added
+
+
+def refresh(league):
+    """Check for new scores on the ordinary refresh schedule."""
+    collect(league)
+    return league.refresh()

@@ -88,7 +88,7 @@ class Service:
             self.admit_new()
             self.serve()
             self.launch(settings)
-        if (worlds.collect(self.league) or time.time() - self.refreshed > 20) and self.league.refresh():
+        if time.time() - self.refreshed > 20 and worlds.refresh(self.league):
             self.refreshed = time.time()
             events.keep()
             if said := finals.settle(self.league):
