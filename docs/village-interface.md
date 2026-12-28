@@ -1,8 +1,48 @@
 # Village interface
 
-The top bar shows the current player's wood, food, gold and stone, working
-villager counts, population and the server's game clock. The current age follows the authoritative player state (Dark or Feudal). Objectives, Chat, Diplomacy and Settings are disabled because those
-features have no gameplay implementation.
+## Choose a civilisation
+
+In **Single Player**, look for **Your civilisation** and **Opponent civilisations**.
+**Homeland** picks a civilisation from near the starting location.
+If these controls are missing, the server may have no local catalogue. With your own
+Definitive Edition installation, run `make assets-de-civilisations DE_DIR="$DE_DIR"`
+and restart the server. It uses the file when present unless `AOE_CIVILISATIONS=0`.
+Keep the [import](content/de-civ-import.md) private. In a game with a civilisation, open **Tech tree**
+to see its units and research.
+
+## Hold a kingdom
+
+Select your starting Town Center. The seated King makes it your capital.
+**Move King** sends him outside. To move the capital, select him, choose
+**Seat King** and right-click another Town Center, Castle or Palace you own.
+Guard him along the way. Killing him or taking his seat with him inside
+wins the kingdom for the attacker. A Palace has no domain of its own.
+[How capture works](hierarchy/conquest.md)
+
+A Steward runs a town and a Vassal serves at a Castle. Seat a Governor in
+a Town Center or Castle to manage a province. Zoom out and press **F9** to
+see its borders. Select the seat and switch between **Governor** and **Building**
+to inspect the province or work with the building itself.
+
+A Governor can staff towns and Castles and send a villager to found a town.
+If expansion stalls, scout for reachable clear ground and check the budget.
+The Governor plans for the town and its Steward together and leaves funds
+for outstanding royal orders.
+
+Open **Diplomacy** to [trade land](hierarchy/deals.md). Giving away a town
+can move workers across the border with it. You keep your soldiers.
+
+## Save and resume
+
+Open the game menu, enter a name and choose **Save game**. Wait for **Saved**
+before leaving. The server stores the game. Keep its map package too.
+On the same server choose **Load Game**. Check the game clock, opponents
+and unit count to find your save, then press **Resume**. If the buttons are
+disabled while connecting, wait for the game connection.
+
+## Read the screen
+
+The top bar shows wood, food, gold, stone, workers, population, age and game time.
 
 The bottom frame contains a five-by-three command grid, selection details and
 the strategic minimap. Frames and interface SVG symbols are original AoeWorld
@@ -63,7 +103,7 @@ you paid. Shift-click a unit icon to cancel up to five matching waiting units
 from the back of that building's queue while preserving the active entry.
 The building holds up to fifteen entries. Units can be queued at full
 population and wait at the head until more housing completes. The current
-rules start three villagers plus the scout. There is no global maximum
+rules start three villagers, a scout and a seated King. There is no global maximum
 population.
 
 The top-left kingdom activity panel groups production entries from
@@ -76,9 +116,6 @@ queued. It shows at most six types (fewer on short viewports), with "+N more"
 for the remaining types. Its input is a bounded summary of existing building
 snapshots; no new server stream or opponent information is sent.
 
-Maps are created only through Single Player Game Setup. Menu offers Resume,
-disabled Settings and Quit to Main Menu. Retained requests reuse their original
-idempotency key; definitive refusals are cleared. Skirmish loading keeps Cancel.
 Existing scene/minimap capture hooks remain available.
 The scene also exposes actor coordinates for browser interaction evidence.
 When villagers are selected, it exposes the nearest resident node per resource
@@ -121,8 +158,7 @@ path; there is no new per-frame unit traversal or sprite packet allocation.
 
 `browser/tests/proofs/hover-options.spec.ts` exercises all three resource kinds
 and modes. Without local configuration it uses synthetic art; an ignored
-`.cache/hover-options/capture.json` containing
-`{"url":"http://127.0.0.1:8121/"}` switches it to an already running native-pack
+`.cache/hover-options/capture.json` with a `url` field selects a running
 `make dev` instance. The proof retains nine screenshots and served build IDs
 under `.cache/hover-options/`; these files must never enter Git.
 The minimap uses a gilded diamond frame with visible deposits and solid, outlined marks

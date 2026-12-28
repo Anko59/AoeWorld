@@ -121,8 +121,8 @@ browser-test project; the default is the plain pinned Chromium (WebGL2).
 Set `"viewport": "large"` to film a 1920×1080 page, scaled into the same
 1280×720 video, when the change only shows in a desktop-sized window.
 
-The app's origin is `SHOWCASE_APP_URL`, default `http://127.0.0.1:8080/` (the
-`make dev` address). It must be plain `http` on `127.0.0.1` or `localhost`
+`SHOWCASE_APP_URL` defaults to the local `make dev` origin. Use plain
+`http` on the IPv4 loopback host or `localhost`
 with an explicit port and no credentials, path, query or fragment;
 `make showcase-check` refuses anything else when the storyboard has a browser
 scene.
@@ -142,7 +142,7 @@ storyboard films both builds, each browser scene is tagged `BEFORE (dev)` or
 ```sh
 DEV_PORT=8082 make dev    # in a worktree at origin/dev: the build before
 make dev                  # in the pull request's worktree: port 8080
-SHOWCASE_BEFORE_URL=http://127.0.0.1:8082/ make showcase SHOWCASE_STORYBOARD=.cache/showcase/storyboard.json
+SHOWCASE_BEFORE_URL="$BEFORE_ORIGIN" make showcase SHOWCASE_STORYBOARD=.cache/showcase/storyboard.json
 ```
 
 ```json
@@ -331,7 +331,7 @@ one bridge (`bridge.rs`) per origin listens on its own socket in the run's
 private 0700 work directory (`app.sock` for SHOWCASE_APP_URL, `before.sock`
 for SHOWCASE_BEFORE_URL) and forwards each connection to that app's loopback
 `<host>:<port>` and nowhere else; inside the container, `record.mjs` listens
-on each origin's `127.0.0.1:<port>` and pipes every connection to the matching
+on each origin's loopback port and pipes every connection to the matching
 socket, so Chromium reaches each app at its usual URL. A build no scene films
 is not bridged. Each bridge allows 64 open and 4096 total connections and
 stops, closing them all, when the recording ends.
@@ -341,8 +341,7 @@ scene: a scene reaches the origin of its own build only, so a `before` scene
 cannot load anything from the pull request's app or the reverse. Every HTTP(S)
 request (`context.route`) and every WebSocket (`context.routeWebSocket`) must
 start with that origin's `http://<host>:<port>/` or `ws://<host>:<port>/`
-prefix; all others, including other loopback ports such as
-`http://localhost:631/`, other hosts, `https`/`wss` and URLs with credentials,
+prefix; all others, including other loopback ports, other hosts, `https`/`wss` and URLs with credentials,
 are aborted, and service workers are blocked; cards and terminals allow only
 `about:blank` and `data:`. The rule is `AppOrigin::allows` in `browser.rs`,
 which `record.mjs` mirrors; `Origins` in `origins.rs` chooses the origins.
@@ -416,7 +415,7 @@ not be captured or checked.
 
 ```sh
 make compare COMPARE_VIEWS=finland-start,france-alps-cliffs      # → .cache/compare/<branch>/
-make compare COMPARE_BEFORE=http://127.0.0.1:8086/ COMPARE_AFTER=build
+make compare COMPARE_BEFORE="$BEFORE_ORIGIN" COMPARE_AFTER=build
 ```
 
 Each side that is `build` (the default) gets its own server on a free port,

@@ -1,7 +1,7 @@
 # Architecture
 
 The local Tokio server owns two deliberately separate paths. The gameplay
-service at `/game/ws` advances one fixed-point `GameWorld` at 20 Hz, stores only
+service at `/game/ws` advances one fixed-point `GameWorld` at 10 Hz by default (`AOE_SIM_HZ`), stores only
 occupied 32×32 chunks, and sends bounded snapshots and tick deltas for each
 client's tile subscription. The gameplay protocol is independently versioned
 from the diagnostic protocol. A match hosts several seats ([AI SDK](ai-sdk.md)):
@@ -9,16 +9,14 @@ each slot owns one player and is reached through its own opaque token (a plain
 `Hello` resumes with a token or takes a human slot, `JoinSlot`
 authenticates for exactly one slot), and each connection receives only its
 slot player's fog-filtered view. Any number of pages may play one human slot at
-once: each has its own order sequence and rate limit, and there is no lease,
-reservation or spectator role. Move orders are
+once: each has its own order sequence and rate limit. [Spectators](spectator.md) use a separate read-only view. Move orders are
 canonicalized to the center of a valid tile; fixed-point interpolation carries
 units continuously between those lattice waypoints.
 
-Gameplay starts with an owned Town Center, three villagers and the scout.
+A standard village starts with a Town Center, a seated King, three villagers and a scout.
 The simulation owns integer stockpiles, population, gathering jobs and a serial
 production queue for units and technologies in each building. Building footprints block authoritative navigation.
-Gathering uses the resource overlay transaction and owned Town Center drop-off
-points. Snapshot and tick messages carry bounded player/building state alongside
+Gathering uses the resource overlay transaction and [resource drop-off buildings](economy.md). Snapshot and tick messages carry bounded player/building state alongside
 unit kinds, tasks and carried loads. Socket reads and writes progress
 independently; command application runs on a blocking worker. Failed outgoing
 delivery distinguishes encoding, socket failure and timeout, sends an error

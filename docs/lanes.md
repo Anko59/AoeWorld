@@ -1,7 +1,6 @@
 # Lanes
 
-Owner, 2026-12-08: merge lanes, "so docs, bumps, small fixes and follow-ups
-merge faster with gates fit to their risk" ([#1544](https://github.com/Anko59/AoeWorld/issues/1544), step 2).
+Review and checks depend on the risk of a change ([#1544](https://github.com/Anko59/AoeWorld/issues/1544), step 2).
 
 A lane is the path a change takes to `dev`: which checks run, how much review
 it gets and how it merges. The harness picks it from the diff, never from the

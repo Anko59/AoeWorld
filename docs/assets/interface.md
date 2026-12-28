@@ -138,7 +138,7 @@ SVG pixels to exercise all five overlay groups, menu crop pixels, fallback,
 selection DOM retention and the Barracks queue's actual unit identity.
 
 `make ui-proof` runs the local real-server capture spec. It requires ignored
-`.cache/ui/proof.json` containing `{"phase":"after","url":"http://127.0.0.1:8141/"}`.
+`.cache/ui/proof.json` containing `{"phase":"after","url":"<game origin>"}`.
 Start the selected pack with `DEV_PORT=8141 AOE_ASSET_PACK=local-assets/packs/<hash>
 make dev`; capture Town Center, villager, multi-selection and a constructed
 Barracks training Militia. Screenshots and observed state go to `.cache/ui/`.

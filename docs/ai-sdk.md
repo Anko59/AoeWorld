@@ -1,19 +1,10 @@
 # AI SDK
 
-Multiplayer games against AI opponents written as ordinary Python projects.
-An AI is a **separate process** that connects over the same gameplay WebSocket
-as the browser, sees only what its fog of war allows and sends the same orders a
-person can. It cannot cheat: nothing in the SDK reads simulation state, and the
-server filters every message per slot. One Python host process can run many
-bots; the target is one human and 99 AIs on one server.
-See [trading land for peace](hierarchy/deals.md) for the Python and Rust orders.
-```
- browser ──┐                                   ┌── aoe-server ───────────────┐
- (1 human) ├─ /game/ws  Hello | JoinSlot ─────►│ slot 0  slot 1 ... slot 99  │
- Python    │            postcard, per-slot     │  player 0  player 1 ...     │
- host ─────┘            fog-filtered views     │  one GameWorld, 20 Hz       │
- aoe-ai: Fleet → Client ×N (one Rust runtime)  └─────────────────────────────┘
-```
+The server plays skirmish opponents in Rust by default. A Python host
+can instead run several bots over `/game/ws`. Each client sees its seat's
+fog-filtered view and sends orders through the gameplay protocol.
+For a tournament entry use the [guest kit](ai-league.md#enter-the-tournament).
+See [trading land for peace](hierarchy/deals.md) for Python and Rust orders.
 
 `Client.queue_move(unit, x, y, attack_move=False)` appends a tile-center move;
 `World.move_queue(unit)` returns the authoritative list in fixed-point
@@ -148,15 +139,13 @@ The response lists each slot: `slot`, `player`, `kind`, `token`,
 `primary_unit_id` and `start_tile`. Give an AI slot's token to its process; the
 browser's human slot needs no token (a plain `Hello` claims it).
 
-```
-AOE_MATCH_TOKEN=change-me-0123456789 AOE_BIND=127.0.0.1:9000 aoe-server
-python -m aoe_ai match --url http://127.0.0.1:9000 --admin-token change-me-0123456789 \
-    --humans 1 --bots 99 --tiles 900 --minutes 20
-```
+For a scripted match, start the server with a private `AOE_MATCH_TOKEN`.
+Use `python -m aoe_ai match` with the server URL, administrator credentials
+and the desired number of humans and bots. Keep credentials out of logs.
 
 ## Skirmish from the browser
 
-The setup screen's **Opponents** setting (0 to 99) plays a match against the AI without any command
+The setup screen's **Opponents** setting (0–500 with Rust, 0–99 with Python) plays a match against the AI without any command
 line; by default the server plays the AI slots itself (`AOE_AI_RUNTIME`, below). For `python`, `make dev`
 installs the wheel into `target/dev-ai/site` and runs the server in the SDK image with
 `AOE_AI_COMMAND="python3 -m aoe_ai host"`. After the map job, the browser calls `POST /skirmish
@@ -210,7 +199,7 @@ AOE_PRESET_MAPS=qa/skirmish-presets.json DEV_PORT=8097 make dev   # France prepa
 import aoeworld
 from aoeworld import UnitKind, ResourceKind
 
-client = aoeworld.connect("http://127.0.0.1:9000", slot_token, decision_hz=2)
+client = aoeworld.connect(server_url, slot_token, decision_hz=2)
 
 def on_tick(client, decision):            # called every decision point
     world = decision.world                # an immutable snapshot
@@ -244,8 +233,8 @@ count before adding another entry.
 `Unit.auto_scout` reflects the authoritative state. Rust uses
 `Order::AutoScout { unit, enabled }`. Move, Stop and combat orders cancel it.
 
-* **Decision rate.** `decision_hz` decision points per game second (the game runs
-  20 ticks a second, so `decision_hz=2` is every 10 ticks). Decisions are tied to
+* **Decision rate.** `decision_hz` sets decisions per game second. At 10 ticks
+  per second, `decision_hz=2` gives one every five ticks. Decisions are tied to
   the game clock, not the wall clock, and a slow bot skips points instead of
   queueing them. `client.run(on_tick)` loops; `client.wait_decision(timeout)`
   does one step (the wait releases the GIL, so other threads run); `aoeworld.Fleet`
@@ -412,19 +401,10 @@ Tunables are in `config.py`. `python -m aoe_ai --help` lists the launcher modes.
 
 ### The standard start
 
-Every village of a match starts like the Arabia start of Age of Empires II:
-Town Center, 3 villagers and a scout, 7–8 sheep, 7 berry bushes, 4 gold and 5
-stone nodes, 12 trees (topped up beside the natural ones), 3–4 boar, 4–6 deer
-and a wolf, placed by the simulation's deterministic starting kit
-([economy](economy.md), [wildlife](economy.md#wildlife-and-hunting)). The
-official guide lists, per player, 8 herdables, 3 forests, 6 fruit bushes, 2
-aggressive and 4 wild hunt, 7 tiles of gold and 5 of stone
-(<https://ageofempires.com/learn-to-play/defending-your-empires-aoe2>). A bug
-gave only the first village of a match its kit (the guard looked for any
-starting node in the world); `gameplay_match` tests now check every village of
-several flat matches. These nodes are in no map chunk, so the SDK builds them
-from the resource feed's ids (`World.resources()`); before that fix bots never
-saw their berries and gold.
+A standard village has a Town Center, a seated King, three villagers and
+a scout. Read starting resources from `World.resources()`. The simulation
+adds the [starting kit](economy.md) separately from the map chunks.
+Use [the conquest API](hierarchy/conquest.md) to track the King and capital.
 
 ### The AI arena ([long runs](ai-scaling.md))
 
@@ -497,4 +477,4 @@ writes a JSON report with per-bot drop and rejoin counters (the scale harness us
 
 ## Scale: one human and 99 AIs
 
-See [session scaling](scale/sdk-sessions.md) (sockets, 99 seats) and [AI runtime](ai-runtime.md) (where AIs run: in the server, over the socket, or in the tournament's sandbox).
+See [session scaling](scale/sdk-sessions.md) (sockets, 99 seats) and [AI runtime](ai-league.md#where-ais-run) (where AIs run: in the server, over the socket, or in the tournament's sandbox).

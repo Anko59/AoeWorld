@@ -8,7 +8,7 @@ game at about 62k units (`1794866709-anatolia-2`) is kept for higher rungs.
 
 ## Inputs
 
-- Copy the save and its card from `/home/anko/Work/evidence/game-2026-11-15/`
+- Copy the save and its card from the private benchmark archive
   into `.cache/scoreboard/packages/saves/` (real copies; never edit the
   originals). Hard links are fine for the package's `pages/` and
   `navigation/`.

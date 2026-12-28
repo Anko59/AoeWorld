@@ -32,7 +32,7 @@ PNG samples directly, preserving the full RGBA values allowed by manifest
 version 1, including arbitrary partial alpha in externally produced packs.
 
 To inspect a pack in the local app, start `make dev` with
-`AOE_ASSET_PACK=local-assets/packs/<pack-hash>` to play at `/`. For inspection, open `http://127.0.0.1:8080/asset-viewer.html`. The game requires
+`AOE_ASSET_PACK=local-assets/packs/<pack-hash>` to play at `/`. For inspection, open `/asset-viewer.html`. The game requires
 five reviewed imported terrain groups: temperate grass 15008,
 dry grass 15007, dirt 15000, sand 15010, and water 15002. These groups declare
 10×10 periodic topology explicitly, indexed x-major with reversed y so
@@ -219,7 +219,7 @@ The Stable uses the measured 14-byte SLD header; other selected SLDs use 16.
 `make assets-dat-table-de` surveys licensed DE numeric rules into ignored local
 output, separately from the trial sprite table.
 `make assets-de-civ-roster` audits civilisation records and effect coverage from
-the same install. See the [civilisation import plan](content/de-civ-import.md).
+the same install. See the [civilisation import guide](content/de-civ-import.md).
 
 Atlas PNG decoding lives in the [browser runtime decoder](../crates/client/src/png_page/decoder.js).
 It keeps the 32 MiB input limit, fixed 2048-square RGBA8 dimensions, chunk CRCs,

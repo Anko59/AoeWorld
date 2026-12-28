@@ -1,7 +1,6 @@
 # Benchmark locations: the pool of real places
 
-Owner, 2026-11-30: real maps instead of synthetic maps, and nightly long games
-on real places that change every day (#1109, step 4).
+The nightly benchmark rotates through real locations (#1109, step 4).
 
 [`gates/benchmark/locations.json`](../../gates/benchmark/locations.json) lists
 about 14 places in Europe and the Middle East. They share one recipe, the

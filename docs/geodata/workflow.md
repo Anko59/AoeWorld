@@ -79,8 +79,7 @@ detail placement without moving source-backed relief.
 
 ## The owner's pinned map (`make game-map`)
 
-Owner, 2026-11-26: "all of it on real maps that are really in the game, no more
-synthetic maps that are just used for CI". The map is the owner's Anatolia:
+The pinned game map is Anatolia. See
 [`qa/anatolia-map.json`](../../qa/anatolia-map.json), centre 39 N 34 E, 960 km a
 side, 240:1 (2,000 tiles), year 600, seed 1, `circa600_v1`.
 

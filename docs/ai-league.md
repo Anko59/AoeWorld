@@ -9,6 +9,35 @@ Nothing needs a person between `start` and `pause`. The code is `ai/league` (Pyt
 are `make ai-games` with `--programs`, and everything it makes stays in one directory outside Git
 (`AOE_LEAGUE_ROOT`). Why it is built this way: [ADR 0007](adr/0007-ai-evolution.md).
 
+## Enter the tournament
+
+[Results and games](https://anko59.github.io/AoeWorld/ai.html) are public.
+Use the [guest kit](https://github.com/Anko59/AoeWorld-ais) on Linux or macOS.
+Allow about 10 GB of disk and 6 GB of container memory. Start Docker
+(Colima on a Mac), sign in with `gh` and follow the [setup](../README.md#enter-the-ai-tournament).
+
+1. Work in the kit's `mine` directory. Write the AI in Rust and fill in its card.
+2. Run `./tool check` from the kit root. When it reports **READY**, run
+   `./tool play reference duel` and `./tool wait`. Inspect the result with
+   `./tool query`. After edits, check and play again.
+3. After a win against the reference AI, review your files. **Submission is public.**
+   `./tool submit` opens a pull request from your fork with the checked AI and card.
+   Only invited authors enter the league. Use `./tool status` to follow your entry.
+
+## Lend a machine
+
+Invited volunteers can play ranked games without submitting an AI.
+Use a clean kit, a working GitHub fork, Python 3.9 or newer and Docker.
+Allow about 4 GB of memory per core during builds. Run `./tool update`.
+Check that your kit lists `worker` before starting. If it is missing, wait
+for a kit release that includes lending.
+
+`./tool worker --cores 2 --hours 4` runs up to two games at once for up to
+four hours. Press Ctrl-C to stop early. The games run without network access.
+The host publishes results and recordings on public `lend-` branches of
+your fork. There is no pull request. The league counts each game once.
+[Guest instructions](../ai/league/guest/README.md#lend-your-machine)
+
 ## Running it
 
 Run these as `python3 -m league <command>` in `ai`, or in the league's own copy `code/`, which the
@@ -270,3 +299,65 @@ idea, state and why), `games/<id>.json.gz` the full record of a game, `games.jso
 `notebook.md` what the mutators wrote down for each other, `spent.json` the money by roster entry, `limits.json` (a list of
 sentences, if you write one) what the page should say is wrong in this round,
 `results/` what the public page reads (`status.json`: everything at work now), `log.txt` what happened.
+
+## Where AIs run
+
+By default the server plays its AI seats itself, in native Rust (`aoe_ai::Candidate`). With
+`AOE_AI_RUNTIME=python` they are Python programs that join over the socket ([SDK](ai-sdk.md)).
+In the tournament every AI is a program of its own in a sandbox without network and with a limit on
+time and memory. Guests write theirs with [the guest kit](../ai/league/guest/README.md).
+
+## WASM was measured and not used
+
+On 2026-12-20 an experiment ran the same small decision for 20 bots natively and as WASM in wasmtime
+([#2384](https://github.com/Anko59/AoeWorld/issues/2384)). It chose WASM, for its isolation. The
+sandboxed programs gave that isolation without a second runtime, so nothing was built on it.
+
+| Measure | Native | WASM |
+| --- | --- | --- |
+| Decision p50 / p95 / max | 81 / 108 / 161 us | 187 / 251 / 402 us |
+| Fuel per decision (about instructions) | not measured | 3.3 M |
+| Rebuild after a one-line edit, tiny crate | 0.28 s | 0.23 s |
+| Rebuild after a one-line edit, `aoe-ai` | 1.3 to 2.5 s | not measured |
+| Compile of the module, once | none | 55 ms for 25 KB |
+| Linear memory per bot | none beyond the process | 1.13 MiB |
+
+All 4,000 decisions were identical. It was one run on a shared machine, with a stand-in for a real AI.
+
+If a WASM backend is ever wanted, the experiment (`crates/ai-runtime-bench`, `crates/ai-decide`,
+`make ai-runtime-bench`) is complete in commit `a4ddfa38a`.
+
+## Optional tournament opponents
+
+Run `make ai-pool` from the game checkout. Use `target/release/aoe-server-pool`
+in place of `aoe-server` for play. The ordinary build and pull requests need no
+AI archive. The six programs maintained with the game keep the normal level choices.
+The optional build also deals today's AI and the successful batch entries into
+**Mix of the best**. It uses the existing seeded deal, scoreboard names and save IDs.
+A missing ID on load or an unwinding pool panic gives the seat to today's AI and
+logs the change. A panic discards that decision and the next uses the existing
+seat mirror and sequence. A linked player shares the process. This cannot recover
+from a hang, process abort or memory exhaustion.
+
+[The list](../crates/harness/src/ai_games/pool/batch.json) pins one revision of Anko59/AoeWorld-ais.
+Use only trusted local authors. This build runs native Rust with server privileges.
+A new batch replaces the list. Choose active light and middle entries, strongest
+lower rating bound first within each family, one family each before repeats.
+Skip guests, maintained IDs and copies. This batch uses the league's active style
+filter and skips a sampled token-window Jaccard overlap of 97% or more with any
+previous pick or maintained winner. The proposed total CPU rule is off.
+
+The harness reads Rust modules from the pinned Git objects and supplies its own
+manifests. Each crate has to build against this checkout and play 300 ticks against
+today's AI on a small map. A failure leaves that entry out with a line in the log.
+The survivors link into a separate play binary outside the game workspace, one
+implementation per AI with independent state per seat. No per-seat processes run.
+
+On 27 December, replaying two league recordings through Storm and Tide gave
+14,639 and 12,213 outgoing messages both ways. Processing an already decoded
+delivery locally took 309 and 346 µs of CPU on average. Encoding, sending to a
+seat process and receiving its reply, including the child's CPU, took 637 and
+753 µs. Private memory at the end for the single-seat driver was 5.3 and 4.9 MiB
+locally and 4.0 and 3.5 MiB across parent and child. Shared executable pages are
+excluded. These are replay measurements on the league SDK, not a live match
+or a measure of incremental memory for hundreds of seats.

@@ -11,10 +11,9 @@ tokens. Use a private local connection when sending the admin secret.
 
 For example, use your own dev port and obtain the secret through the normal
 credential setup described in [credentials](credentials.md). In a shell with
-that secret available as `AOE_MATCH_TOKEN`:
+`AOE_ADMIN_URL` set to your server and the secret available as `AOE_MATCH_TOKEN`:
 
 ```sh
-export AOE_ADMIN_URL=http://127.0.0.1:8186
 curl -fsS -H "x-aoeworld-admin-token: $AOE_MATCH_TOKEN" "$AOE_ADMIN_URL/admin/match"
 curl -fsS -H "x-aoeworld-admin-token: $AOE_MATCH_TOKEN" "$AOE_ADMIN_URL/admin/match/players/1?offset=0&limit=100"
 curl -fsS -H "x-aoeworld-admin-token: $AOE_MATCH_TOKEN" "$AOE_ADMIN_URL/admin/perf"
@@ -26,6 +25,12 @@ curl -fsS -H "x-aoeworld-admin-token: $AOE_MATCH_TOKEN" "$AOE_ADMIN_URL/admin/pe
 in place of the game: a second full game page beside the first would hold the
 whole match twice. The seat's realm goes on, and *Back to my game* returns to it.
 The buttons show only on a server that has a secret.
+
+The panel opens **The Overseer**. Use **World** for the map, **War** for
+fighting, **Economy** for production, **Realms** for individual players
+and **Machine** for server performance. Pick a moment on the timeline to
+compare views at the same time. **Map without fog** opens the spectator
+map. Use **Back to my game** to return to your seat.
 
 The page asks for the secret once. `POST /admin/session` with `{"secret": …}`
 answers with a cookie that no script can read (`HttpOnly`, `SameSite=Strict`, 90

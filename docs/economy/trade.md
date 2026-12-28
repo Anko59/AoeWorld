@@ -15,7 +15,7 @@ Cog rate.
 - A trained trader starts a run by itself: it walks or sails between its home
   building and the farthest complete building of the same kind that belongs to a
   realm it may trade with, and is paid on arrival at each end. Two buildings of
-  one realm are no route (the owner's rule, 2026-12-26). `trades_with` in
+  one realm are no route. `trades_with` in
   `economy/trade/mod.rs` allows trade with allies and realms under an active truce.
 - The pay at both ends is ours: DE pays a trader only when it is home again,
   and it too trades only with other players.
@@ -23,7 +23,7 @@ Cog rate.
   after the last own building fell, it waits and looks again every two seconds.
   A destroyed or unfinished partner is replaced, and a run whose two ends come
   to belong to one realm ends without pay.
-- The owner reads that a friend's Market (Dock) is needed: on the training
+- The player sees that a friend's Market (Dock) is needed: on the training
   button, on the card of a trader that stands without a load, and once in the
   chronicle when a trader has to wait (`economy/trade/waiting.rs`).
 - Gold per leg: `2 * w * (d / size + 0.3) * d + 0.5`, floored, where
