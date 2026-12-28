@@ -140,17 +140,22 @@ The code is `crates/harness/src/site/changes/`.
 ## Unseen land
 
 What simplified play costs ([#2578](https://github.com/Anko59/AoeWorld/issues/2578)):
-each scenario is played many times watched and many times unwatched. The
-runner (`make fidelity`) measures and judges, the page only shows. Its file,
+each scenario is played many times watched and many times unwatched. The runner
+(`make fidelity`) measures the gap and tests it against chance. The overview
+shows unit counts by kind and links to the paired bars. The worst judged
+difference beyond chance sets the colour. Up to 10% of the watched value
+is amber and larger gaps are red, including departures from zero. Green
+means no detectable difference. Grey means too few runs. Arrows mark
+a better or worse verdict than the preceding measurement. Its file,
 `fidelity.json`:
 
 | Field | Holds |
 |---|---|
 | `schema`, `revision`, `when`, `tick_hz` | 1, the full commit, the UTC time, ticks per second |
-| `scenarios[]` | `id` (kept for good: letter and number of the issue, then the size, `f1-200`; its letter is its group on the page), `name`, `what` |
+| `scenarios[]` | `id` (kept for good: letter and number of the issue, then the size, `f1-200`; its letter gives the default group), `name`, `what`, optional `kind` (town, raid, march, battle, siege, relief, landing, fishing or whole) and `night` (UTC date of the source game) |
 | `.figures[]` | `id`, `label`, `unit` (`won` for 1 or 0), `main` for the one to three it is judged by (all when none is marked), `watched` and `unwatched` with `mean` and `spread` (between runs of the same start), `gap_percent` (`null` when the watched mean is 0), `real` (more than chance; `null` when played once) |
 | `.price` | per unit and tick, `watched` and `unwatched`: `instructions`, or `cpu_ns` where nothing was counted |
-| `.ends` | where everybody stands after one run: `from`, `size`, and `[x, y, side]` per man, `watched` and `unwatched` |
+| `.ends` | where everybody stands after one run: `from`, `size`, and `[x, y, side]` per man, `watched` and `unwatched`. Optional `ground` uses the same coarse grid in row order, one letter per cell (g grass, w water, f forest, r rock, s sand) |
 | `.runs[]` | every run: `watched`, `figures`, `ticks`, `unit_ticks` |
 
 Only what the page shows is kept. The men are counted in a grid of at most 24
@@ -189,7 +194,14 @@ minutes old.
 - A game with `purpose` `trial` is listed but counts in no figure worked out here, such as the results against others;
   the tournament's own rating weighs the duel of a new AI a little. `practice` games count like those of the league.
 - `regraded` in `status.json` is the time from which all ratings follow the rule that also counts what a fallen realm did
-  before (26 December 2026): the page says that older ratings do not compare, and marks the moment in the ratings over time.
+  before (26 December 2026).
+- At startup `dashboard.py` extracts the opening standings from `results-history-before-fitness.jsonl`
+  and the next two chapters from `kings/previous/results/history.jsonl`, split at the archived
+  regrade. Only time, AI id, games, rating and error for public contestants with games enter
+  `chapters.json`. The current Kings chapter uses `history.jsonl`. The publisher marks resets at
+  the first observation on each new scale, clears the family leaders and samples each chapter
+  separately. Ranking, family and individual charts each have their own chapter selector.
+- Ranking opens with eight AIs. Workshop gives the scoring examples and rules.
 - `by_kind` in a row of `ratings.json` (`{"land-20": [starts, mean fitness, times]}`, also `water-…`, `…-save` and `…-wide`) shows
   how an AI does on land and across water. `times` is its fitness over the mean of all realms of the same game, not a
   multiple of strength: fitness rests on the root of the share of strength. A kind that does not parse is counted and left out alone.
@@ -199,8 +211,8 @@ minutes old.
   largest one, by which the others are judged. `gain`, `shows` and `lasting_error` are not published.
 - `status.json` also carries who is at work, games under way, waiting and postponed jobs, spending and `limits`
   (`tournament/live.rs`); an entry of an unexpected shape is left out alone.
-- `final-round-<n>.json` (`tournament/finals.rs`) is the settled result of a round's final: the newest stands under the
-  leader of the live rating, and an AI of a final is never shown as out, also when the league keeps another one that plays alike.
+- `final-round-<n>.json` (`tournament/finals.rs`) is the settled result of a round's final: the Finals tab shows
+  these in reverse order. A finalist stays in the ranking even when the league keeps another AI that plays alike.
 - `final` in `status.json` (`round`, `ais`, `games`, `of_games`) announces a final being played; its result replaces it.
 - The live rating is ordered by the lower end of each range, so one lucky game never leads.
 - `cost.server_load` and `cost.server_load_per_unit` compare with `reference`, which is 1: the game's old AI, which the league keeps as its yardstick since the game itself plays a league AI; an AI without them shows "not measured yet".

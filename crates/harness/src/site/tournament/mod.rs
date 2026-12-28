@@ -19,9 +19,10 @@ use std::{
 };
 
 /// The files of the page beside `ai.html`, under `ai/`.
-pub(crate) const FILES: [(&str, &str); 11] = [
+pub(crate) const FILES: [(&str, &str); 12] = [
     ("ai/style.css", include_str!("page/style.css")),
     ("ai/app.js", include_str!("page/app.js")),
+    ("ai/history.js", include_str!("page/history.js")),
     ("ai/dom.js", include_str!("page/dom.js")),
     ("ai/charts.js", include_str!("page/charts.js")),
     ("ai/shields.js", include_str!("page/shields.js")),
