@@ -22,6 +22,7 @@ make fidelity FIDELITY_ARGS="--stage .cache/benchmark/reference/stages/late.json
 | `f3` | two mixed armies around a finished tower, with siege, ordered forward in lines and given two Monks per side | battle figures, recovered health, towers left, deliveries and who outnumbers the other near the tower |
 | `b1` | a town with three walls, Towers or Castles at least and 30 enemies or more in it, of whom a tenth strikes | when the first of them falls, the share of buildings lost, the share of men each side loses |
 | `b2` | a Castle with walls, gate, Town Center and relief column | losses, breach time, relief arrivals, deliveries and ground held |
+| `b3` | three to five realms in a late AI game, with Kings, Governors and Stewards | town ownership, first capture, losses, deliveries and defeated realms |
 | `n1` | two fleets that fight each other in the same square, 5 warships or more in the smaller one | who wins, the share of ships each loses, how long ships sink |
 | `n2` | 5 soldiers of a realm or more aboard ships within 48 tiles of an enemy's building, with enemy soldiers, Towers or a Castle there; the runner orders the landing and the attack, the same both ways | men who step ashore and when, men each side loses |
 | `n4` | two added transports off a defended shore | landing time, losses, deliveries and ground held |
@@ -60,6 +61,16 @@ Give a hostile realm two transports there with four Men-at-Arms, four Archers an
 each in both runs. Follow the same orders as n2. Count the beachhead held when surviving
 landed troops outnumber the original defenders within twelve tiles of the target.
 Count all deliveries to the defending realm during the landing.
+
+## A frontier between kingdoms
+
+Only a late AI stage qualifies. Around a Town Center look within 80 or 144 tiles for three
+to five realms with towns, no more than five realms present and at least twelve hostile soldiers
+from other town-owning realms. Restore missing Kings, Governors where a province is available
+and Stewards at one Town Center per realm, subject to room. Report the actual initial counts.
+Order the hostile armies against the central town. Every second check which starting towns
+have changed hands. Count each town once, including towns retaken, and report end ownership
+separately. Time to first capture is conditional. Use the same stopping rule as b1.
 
 ## Relief of a Castle
 

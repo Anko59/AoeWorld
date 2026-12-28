@@ -23,6 +23,7 @@ pub(super) fn save(path: &Path) -> Result<Game, BoxError> {
         map: save.map_hash,
         people: save.people,
         world: save.world,
+        late: false,
         public: false,
     })
 }
@@ -86,6 +87,7 @@ pub(super) fn stage(
         map: start.map_hash,
         people: Vec::new(),
         world,
+        late: start.name == "late",
         public: true,
     })
 }

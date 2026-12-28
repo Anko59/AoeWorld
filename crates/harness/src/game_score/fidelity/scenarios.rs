@@ -66,6 +66,7 @@ pub(super) enum Kind {
     /// A town with walls, Towers or a Castle and an enemy army that strikes in it.
     Siege,
     Relief,
+    Frontier,
     /// Two fleets that fight each other.
     Fleet,
     /// Soldiers aboard ships near an enemy's shore that is defended.
@@ -253,6 +254,14 @@ pub(super) const SCENARIOS: &[Scenario] = &[
         kind: Kind::Relief,
         glances: false,
         figures: RELIEF,
+    },
+    Scenario {
+        id: "b3",
+        name: "A frontier between kingdoms",
+        what: "Three to five realms from a late AI game. Fill missing offices at their towns. Enemy soldiers attack the central Town Center. Which towns change hands?",
+        kind: Kind::Frontier,
+        glances: false,
+        figures: FRONTIER,
     },
     Scenario {
         id: "n1",
