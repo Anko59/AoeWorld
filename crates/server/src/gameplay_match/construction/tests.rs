@@ -41,6 +41,7 @@ fn a_new_match_gives_seats_their_homeland_civilisation_and_a_real_city() {
         civilisation(5, "Japanese"),
     ];
     let rules = MatchRules {
+        seed: Some(41),
         civilisations: SeatCivilisations {
             chosen: vec![Some(roster[2].clone()), None, None],
             roster,
@@ -52,7 +53,7 @@ fn a_new_match_gives_seats_their_homeland_civilisation_and_a_real_city() {
         geodata: geodata.path().to_owned(),
     };
     let (service, _) = GameplayService::from_match_rules_stored(
-        package,
+        package.clone(),
         None,
         &[true, false, false],
         &rules,
@@ -62,6 +63,48 @@ fn a_new_match_gives_seats_their_homeland_civilisation_and_a_real_city() {
     )
     .unwrap();
     let world = service.world.try_read().unwrap();
+    let empty = tempfile::tempdir().unwrap();
+    let (offline, _) = GameplayService::from_match_rules_stored(
+        package.clone(),
+        None,
+        &[true, false, false],
+        &rules,
+        &AtomicUsize::new(0),
+        &|| false,
+        &MatchPaths {
+            packages: None,
+            geodata: empty.path().to_owned(),
+        },
+    )
+    .unwrap();
+    assert_ne!(service.seat_names(), offline.seat_names());
+    assert_eq!(
+        world.canonical_hash(),
+        offline.world.try_read().unwrap().canonical_hash()
+    );
+    // A spectator can recover the same labels from a recording made offline.
+    let mut seats: Vec<crate::gameplay_match::saves::SaveSeat> = offline
+        .slots
+        .iter()
+        .map(|slot| {
+            serde_json::from_value(serde_json::json!({
+                "primary_unit_id": slot.primary_unit_id.0,
+                "human": slot.human,
+                "name": slot.name,
+            }))
+            .unwrap()
+        })
+        .collect();
+    let snapshot = offline
+        .world
+        .try_read()
+        .unwrap()
+        .snapshot(package.content_hash)
+        .unwrap();
+    places::recorded(&package, None, &snapshot, &mut seats, geodata.path());
+    for (saved, live) in seats.iter().zip(service.slots.iter()) {
+        assert_eq!(saved.name, live.name);
+    }
     let civ = |seat: u16| world.civilisation_rules(PlayerId(seat)).unwrap().name();
     assert_eq!(civ(0), Some("Japanese"));
     let mut others = [civ(1), civ(2)];
@@ -122,12 +165,12 @@ fn a_wrong_number_of_start_tiles_is_refused_before_the_civilisations() {
 #[tokio::test]
 async fn a_missing_gazetteer_without_a_worker_is_reported() {
     let geodata = tempfile::tempdir().unwrap();
-    let error = seats::cities::ensure_gazetteer(None, geodata.path().to_owned())
+    let error = places::ensure_gazetteer(None, geodata.path().to_owned())
         .await
         .unwrap_err();
     assert!(error.contains("make geodata-cities"), "{error}");
     std::fs::write(geodata.path().join("cities15000.txt"), "1\tParis\n").unwrap();
-    seats::cities::ensure_gazetteer(None, geodata.path().to_owned())
+    places::ensure_gazetteer(None, geodata.path().to_owned())
         .await
         .unwrap();
 }

@@ -165,7 +165,9 @@ async fn code_candidates_share_a_game_and_preserve_reference_records() {
     batch.ticks = 100;
     let reference = super::play_all(&batch).await.unwrap();
     assert_eq!(
-        blake3::hash(reference[0].as_bytes()).to_hex().as_str(),
+        blake3::hash(reference.lines[0].as_bytes())
+            .to_hex()
+            .as_str(),
         "8fa6c7dab443dd1a78e3c1f5c13f34aaf1e49299e7e2e8d2dc0d37522df5e5d8"
     );
 
@@ -177,12 +179,12 @@ async fn code_candidates_share_a_game_and_preserve_reference_records() {
     let mixed = super::play_all(&batch).await.unwrap();
     // Player ids are zero-based. Only the first seat ran Hold.
     assert_eq!(HOLD_SEATS.load(std::sync::atomic::Ordering::Relaxed), 1);
-    let game: serde_json::Value = serde_json::from_str(&mixed[0]).unwrap();
+    let game: serde_json::Value = serde_json::from_str(&mixed.lines[0]).unwrap();
     let seats = &game["candidates"];
     assert_eq!(seats[0]["code"], "hold");
     assert_eq!(seats[0]["hash"].as_str().unwrap().len(), 64);
     assert_ne!(seats[0]["hash"], seats[1]["hash"]);
-    let original: serde_json::Value = serde_json::from_str(&reference[0]).unwrap();
+    let original: serde_json::Value = serde_json::from_str(&reference.lines[0]).unwrap();
     assert_eq!(seats[1], original["candidates"][1]);
     std::fs::write(&path, r#"[{"code":"missing"},{}]"#).unwrap();
     assert!(super::play_all(&batch).await.is_err());
@@ -420,10 +422,13 @@ async fn stage_list_starts_repeat_and_name_their_candidate_seats() {
     batch.packages = dir.path().join("maps");
     batch.candidates = Some(dir.path().join("seats.json"));
     batch.rotate = true;
-    let lines = super::play_all(&batch).await.unwrap();
-    assert_eq!(super::play_all(&batch).await.unwrap(), lines);
-    assert_eq!(lines.len(), 2);
-    let seats: Vec<serde_json::Value> = lines
+    let played = super::play_all(&batch).await.unwrap();
+    assert_eq!(super::play_all(&batch).await.unwrap(), played);
+    assert_eq!(played.lines.len(), 2);
+    assert_eq!(played.places[0].realm_names.len(), 4);
+    assert_eq!(played.places[0].realm_names, played.places[1].realm_names);
+    let seats: Vec<serde_json::Value> = played
+        .lines
         .iter()
         .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap()["start"].clone())
         .collect();
@@ -452,6 +457,7 @@ async fn real_saved_starts_repeat() {
             lines,
             "{challenge:?}"
         );
+        let lines = lines.lines;
         eprintln!("{challenge:?}: {}", &lines[0][..lines[0].len().min(400)]);
     }
 }

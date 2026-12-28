@@ -69,6 +69,13 @@ Before `start` the directory needs `maps/` (prepared packages) and `arenas.json`
 to play, by kind of game). With a copy of the imported `civilisations.json` there (private game data), every seat
 plays a civilisation drawn from the game's seed; without it all play the generic one.
 
+The installer links the three cached GeoNames files into the league’s `geodata/` directory and
+runs `make geodata-cities` for missing files. An explicit `AOE_GEODATA_CACHE` can also point
+games and the spectator server at the same cache. A game writes human labels beside its
+result in `<out>.places.jsonl`, one line per game, with realm names keyed by player number and
+province labels in local tiles. The ranking still uses the original result. See the
+[GeoNames credit and offline behaviour](geodata/licences.md).
+
 Every map must have heights. When the league starts it plays a minute on each map it has not measured (`heights.json`) and leaves
 out, also from finals, the ones where under 10 % of the tiles lie off the most common level; `log.txt` names them. It does not start when a kind of game has no map left. Until 25 December
 nothing checked this, and nine games of the second final were played on flat ground.

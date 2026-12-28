@@ -37,6 +37,8 @@ jobs:
         with: { ref: "${{ inputs.sha }}", persist-credentials: false }
       - uses: ./.github/actions/docker-setup
       - { uses: ./.github/actions/rust-cache-restore, with: { leg: perf } }
+      - uses: ./.github/actions/place-names
+        with: { save: 'true' }
       - run: make benchmark-nightly-fetch BENCHMARK_NIGHTLY_FETCH_ARGS="--place ${{ inputs.place }} --package-hash ${{ inputs.package_hash }}"
         env: { GH_TOKEN: "${{ github.token }}" }
       # Expressions have no arithmetic: the shell names the previous leg.

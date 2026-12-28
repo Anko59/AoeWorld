@@ -116,6 +116,8 @@ pub(crate) struct PlayedGame {
     minutes: Option<f64>,
     /// `[AI, place]`, best first.
     pub(crate) places: Vec<(String, u32)>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) realms: Vec<String>,
     broke: Vec<String>,
     pub(crate) notable: Option<String>,
 }
@@ -222,13 +224,17 @@ fn games(records: &Records, settled: &Settled) -> Vec<PlayedGame> {
             *i < RECENT_GAMES || game.notable.is_some() || filmed.contains(game.id.as_str())
         })
         .map(|(_, game)| {
-            let mut places: Vec<_> = game
-                .seats
+            // Sort seat indices once: the same AI can play several realms.
+            let mut seat_order: Vec<_> = (0..game.seats.len()).collect();
+            seat_order.sort_by_key(|&i| game.places[i]);
+            let places = seat_order
                 .iter()
-                .cloned()
-                .zip(game.places.iter().copied())
+                .map(|&i| (game.seats[i].clone(), game.places[i]))
                 .collect();
-            places.sort_by_key(|seat| seat.1);
+            let realms = seat_order
+                .iter()
+                .filter_map(|&i| game.realms.get(i).cloned())
+                .collect();
             PlayedGame {
                 id: game.id.clone(),
                 round: game.round,
@@ -241,6 +247,7 @@ fn games(records: &Records, settled: &Settled) -> Vec<PlayedGame> {
                 end: game.end.clone(),
                 minutes: game.game_minutes,
                 places,
+                realms,
                 broke: game
                     .failed
                     .iter()

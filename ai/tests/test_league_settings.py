@@ -148,7 +148,9 @@ def test_a_game_that_goes_on_is_written_down_with_the_numbers_of_its_realms():
     left["programs"] |= {"waste": [], "civilisations": []}
     arena = {"name": "m", "package": "x", "cut": [0, 0, 480, 480], "save": {"file": "s1.end", "minute": 90, "realms": 3}}
     spec = {"id": "s2-00", "round": 3, "stage": "ffa20", "arena": arena, "seed": 1, "seats": ["a", "b", "c"], "minutes": 60}
+    left["realm_names"] = {"7": "İzmir", "12": "Bursa", "3": "Ankara"}
     row = games.summary(spec, left, 5, "")
+    assert dashboard.game_row(row)["realms"] == ["Ankara", "İzmir", "Bursa"]
     assert (row["game_minutes"], row["from_minute"], row["players"]) == (60, 90, [3, 7, 12])
     assert set(row["styles"][0]) == style.NAMES and not style.whole(row), "it is measured, and no AI is compared by it"
     assert [games.realm(row, seat) for seat in range(3)] == [3, 7, 12]

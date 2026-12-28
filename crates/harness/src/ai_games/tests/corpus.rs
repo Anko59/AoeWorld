@@ -27,6 +27,7 @@ async fn play(which: &str, record: Option<std::path::PathBuf>) -> Vec<Value> {
     super::super::play_all(&batch)
         .await
         .unwrap()
+        .lines
         .iter()
         .map(|line| serde_json::from_str(line).unwrap())
         .collect()

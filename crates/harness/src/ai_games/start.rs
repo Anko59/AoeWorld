@@ -2,7 +2,7 @@
 //! `--stage-list` (a stored stage list, as `game-score` writes them), played whole or cut to
 //! `--challenge`. Candidates sit on every other seat, the reference AI on the rest; `--rotate`
 //! swaps the two halves. Map packages are read from `--packages`.
-use super::{BoxError, Candidate, Line, Options, registry};
+use super::{Batch, BoxError, Candidate, Line, Options, registry};
 use aoe_ai::Config;
 use aoe_server::HeadlessMatch;
 use aoe_server::saved_start::SavedStart;
@@ -24,13 +24,13 @@ async fn read(options: &Options) -> Result<SavedStart, BoxError> {
     })
 }
 
-pub(super) async fn play(options: &Options) -> Result<Vec<String>, BoxError> {
+pub(super) async fn play(options: &Options) -> Result<Batch, BoxError> {
     let start = read(options).await?;
     let candidates: Vec<Config> = match &options.candidates {
         Some(path) => registry::parse(&fs::read(path)?)?,
         None => Vec::new(),
     };
-    let mut lines = Vec::new();
+    let mut batch = Batch::default();
     for game in 0..options.games {
         let seed = options.seed + u64::from(game);
         for flip in [false, true]
@@ -65,20 +65,27 @@ pub(super) async fn play(options: &Options) -> Result<Vec<String>, BoxError> {
                 .await?;
             super::budgets::probe::end(options.budgets.probing(), options.ticks);
             let result = serde_json::to_value(played)?;
-            lines.push(serde_json::to_string(&Line {
-                game: lines.len(),
-                candidates: &seats,
-                seed,
-                map_hash: &start.map_hash,
-                cut: None,
-                start: Some(&started.record),
-                seats: started.configs.len(),
-                cap_ticks: options.ticks,
-                unwatched: false,
-                programs: None,
-                result: &result,
-            })?);
+            batch
+                .push(
+                    Line {
+                        game: batch.lines.len(),
+                        candidates: &seats,
+                        seed,
+                        map_hash: &start.map_hash,
+                        cut: None,
+                        start: Some(&started.record),
+                        seats: started.configs.len(),
+                        cap_ticks: options.ticks,
+                        unwatched: false,
+                        programs: None,
+                        result: &result,
+                    },
+                    &started.game,
+                    &options.packages,
+                    started.record.rectangle,
+                )
+                .await?;
         }
     }
-    Ok(lines)
+    Ok(batch)
 }
