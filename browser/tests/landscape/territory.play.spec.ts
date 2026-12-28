@@ -288,3 +288,40 @@ test("one tile of enemy land still has a visible border at world zoom", async ({
   });
   expect(count).toBeGreaterThan(5);
 });
+
+test("map presets change the view and keep my own switches", async ({
+  page,
+}) => {
+  await board(page, true);
+  const preset = page.getByRole("combobox", { name: "Map preset" });
+  const scene = page.locator("#strategic-scene");
+  await expect(preset).toHaveValue("Default");
+  await page.keyboard.press("Shift+F9");
+  await expect(preset).toHaveValue("Military");
+  expect(await read(page)).toMatchObject({
+    armies: 1,
+    workers: 0,
+    resources: 0,
+  });
+  await expect(scene).toHaveAttribute("data-threats", "1");
+  await page.keyboard.press("Shift+F9");
+  await expect(preset).toHaveValue("Economy");
+  expect(await read(page)).toMatchObject({ armies: 0, workers: 1 });
+  await expect(scene).toHaveAttribute("data-threats", "0");
+  await page.keyboard.press("F2");
+  await expect(preset).toHaveValue("Custom");
+  await preset.selectOption("Political");
+  expect(await read(page)).toMatchObject({
+    armies: 0,
+    workers: 0,
+    resources: 0,
+  });
+  await expect(scene).toHaveAttribute("data-province-borders", "1");
+  await board(page, true);
+  await expect(preset).toHaveValue("Political");
+  await page.keyboard.press("Shift+F9");
+  await expect(preset).toHaveValue("Default");
+  await preset.selectOption("Custom");
+  expect(await read(page)).toMatchObject({ armies: 1, workers: 1 });
+  await expect(scene).toHaveAttribute("data-threats", "0");
+});
