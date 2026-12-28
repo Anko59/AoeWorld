@@ -94,8 +94,8 @@ dispatch with `league_trial=true`. The legs hand off at tick 900 and end at
 
 Start with 100 on the rotating map. The summary gives peak container memory
 across legs (including AI builds) and wall minutes of play per game hour.
-The four-core, 16 GB runner allows the container 12 GiB without swap and four
-320-minute play budgets for six game hours. A short trial cannot establish
+On the four-core, 16 GB runner the ordinary container cap is 4 GiB without
+swap. Four legs allow 320 minutes of play each for six game hours. A short trial cannot establish
 the late peak. Moving to 200 requires a whole-world package in the pool and
 evidence that the larger field fits both limits.
 
