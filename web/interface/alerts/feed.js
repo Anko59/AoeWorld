@@ -6,6 +6,7 @@ import { entityIcon } from '/interface/ui-art.js';
 import { ownTitle } from '/interface/hierarchy/civ-titles.js';
 
 const TABS = [['all', 'All'], ['army', 'Army'], ['towns', 'Towns'], ['council', 'Council'], ['system', 'System']];
+const LEAVE_MS = 2_000; // the fade in feed.css lasts as long
 const BELL = '<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 5c-7 0-11 5-11 12v8l-4 5h30l-4-5v-8c0-7-4-12-11-12z"/><circle cx="20" cy="34" r="4"/></svg>';
 
 const element = (tag, properties = {}, ...children) => {
@@ -24,7 +25,7 @@ const playing = () => (document.body.dataset.startState ?? 'game') === 'game';
 
 export function initAlerts(go) {
   const model = createAlerts();
-  let filter = 'all', timer = 0, shown = '';
+  let filter = 'all', timer = 0, shown = '', pointed = false;
   const bell = element('button', { id: 'alert-bell', type: 'button', innerHTML: `${BELL}<b hidden></b>` });
   bell.setAttribute('aria-label', 'Chronicle');
   bell.setAttribute('aria-keyshortcuts', 'F10');
@@ -32,6 +33,8 @@ export function initAlerts(go) {
   bell.title = 'Chronicle (F10): every report of your realm';
   const slips = element('div', { id: 'alert-slips' });
   slips.setAttribute('role', 'log');
+  slips.onpointerenter = () => { pointed = true; paint(); };
+  slips.onpointerleave = () => { pointed = false; };
   slips.setAttribute('aria-label', 'Reports');
   const rows = element('ol');
   const tabs = element('div', { className: 'chronicle-tabs' }, ...TABS.map(([id, label]) => {
@@ -72,6 +75,7 @@ export function initAlerts(go) {
   function paint() {
     const now = performance.now();
     if (!chronicle.hidden) model.seeAll();
+    if (pointed) model.hold(now);
     const up = chronicle.hidden ? model.slips(now) : [];
     const listed = chronicle.hidden ? [] : model.all(filter);
     const key = `${up.map(a => a.id)}|${up.length}|${filter}|${listed.map(a => a.id)}|${chronicle.hidden}|${provinceNamesVersion()}`;
@@ -87,6 +91,7 @@ export function initAlerts(go) {
     for (const node of [...slips.children, ...rows.children]) {
       const alert = model.all().find(entry => entry.id === Number(node.dataset.alert));
       const time = node.querySelector('time');
+      if (alert) node.classList.toggle('alert-leaving', chronicle.hidden && alert.until - now < LEAVE_MS);
       if (alert && time) { const text = age(now - alert.at); if (time.textContent !== text) time.textContent = text; }
     }
     for (const tab of tabs.children) tab.setAttribute('aria-pressed', String(tab.dataset.filter === filter));
