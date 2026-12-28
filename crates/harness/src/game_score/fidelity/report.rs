@@ -65,6 +65,7 @@ struct Played {
 
 #[derive(Debug, Serialize)]
 pub(super) struct Row {
+    pub starts: usize,
     pub kind: &'static str,
     pub night: String,
     pub id: &'static str,
@@ -217,6 +218,11 @@ pub(super) fn rows(runs: &[Run], moments: &[Vec<Moment>]) -> Vec<Row> {
             .find_map(|&(a, b)| Some((a, b, moments[number].get(a.moment)?)))
             .filter(|_| moments[number].iter().all(|moment| moment.public));
         rows.push(Row {
+            starts: pairs
+                .iter()
+                .map(|(r, _)| r.moment)
+                .collect::<std::collections::BTreeSet<_>>()
+                .len(),
             id: scenario.id,
             kind: scenario.kind.group(),
             night: String::new(),
@@ -345,6 +351,10 @@ pub(super) fn by_kind(runs: &[Run], moments: &[Vec<Moment>], night: &str) -> Vec
             }
         }
         let (name, what) = match kind {
+            "uphill" | "reinforced" | "combined" | "trade" => {
+                let recipe = &SCENARIOS[played[0].scenario];
+                (recipe.name, recipe.what)
+            }
             "town" => ("Towns", "Stewards and workers in towns of different sizes."),
             "raid" => (
                 "Raids",
@@ -371,6 +381,7 @@ pub(super) fn by_kind(runs: &[Run], moments: &[Vec<Moment>], night: &str) -> Vec
             ),
         };
         output.push(Row {
+            starts: draws.len(),
             id: kind,
             kind,
             night: night.to_owned(),

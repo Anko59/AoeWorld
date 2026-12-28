@@ -411,6 +411,9 @@ impl GameWorld {
         if arrived {
             let gold = self.trade_leg_gold(unit.kind, run.from, to);
             self.economy.trade_gold += u64::from(gold);
+            if unit.kind == UnitKind::TradeCog {
+                self.economy.sea_trade_gold += u64::from(gold);
+            }
             if let Some(state) = self.economy.players.get_mut(&unit.player) {
                 state.stockpile.gold = state.stockpile.gold.saturating_add(gold);
             }

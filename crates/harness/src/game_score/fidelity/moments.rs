@@ -48,6 +48,7 @@ pub(super) enum Cast {
     Expedition(PlayerId, PlayerId, TileCoord, EntityId, Vec<EntityId>),
     /// The realm whose boats fish.
     Fishery(PlayerId),
+    Trade(PlayerId, Vec<EntityId>),
 }
 
 /// One place of a real game at one instant, ready to be played again.
@@ -276,6 +277,10 @@ impl Game {
             Kind::Passage => self.marches(THRONG),
             Kind::Battle(size) => self.battles(&self.soldiers(), size),
             Kind::Mixed => self.mixed(),
+            Kind::Trade => self.sea_routes(),
+            Kind::Combined | Kind::Reinforced => self.fronts(kind, |_| None),
+            // Requires the map. Only found through on_map.
+            Kind::Uphill => Vec::new(),
             Kind::Siege => self.sieges(),
             Kind::Frontier => self.frontiers(),
             Kind::Relief => self.strongholds(),
@@ -350,6 +355,7 @@ impl Moment {
     /// In a few words, for the table.
     pub fn told(&self) -> String {
         let who = match &self.cast {
+            Cast::Trade(player, cogs) => format!("{} Trade Cogs, realm {}", cogs.len(), player.0),
             Cast::Fishery(player) => format!("fishing boats of realm {}", player.0),
             Cast::Town(player, raiders) if raiders.is_empty() => {
                 format!("a town of realm {}", player.0)
