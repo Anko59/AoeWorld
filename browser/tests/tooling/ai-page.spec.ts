@@ -252,7 +252,8 @@ test("the AI tournament page explains the grading that holds and marks when it c
     await page.locator("#tabs a", { hasText: tab }).click();
     const chapters = view.locator(".chapters button");
     await expect(chapters).toHaveCount(2);
-    await expect(view.locator("svg", { hasText: "graded anew" })).toHaveCount(1);
+    const mark = view.locator("svg", { hasText: "graded anew" });
+    await expect(mark).toHaveCount(1);
     await chapters.first().click();
     await expect(view.locator(".reset")).toHaveCount(0);
     await chapters.last().click();
