@@ -18,6 +18,7 @@ impl HeadlessMatch {
         plan: &HeadlessPlan,
         configs: &[aoe_ai::Config],
         save: &Path,
+        combat: Vec<[u64; 2]>,
         to: &crate::replay::RecordTo,
     ) -> Result<Self, HeadlessError> {
         let directory = &plan.package_directory;
@@ -31,6 +32,7 @@ impl HeadlessMatch {
             || seats.iter().any(|slot| slot.human)
             || seats.len() != plan.seats
             || configs.len() != plan.seats
+            || combat.len() != plan.seats
         {
             return Err(HeadlessError(
                 "wrong map or seats for league save".to_owned(),
@@ -40,7 +42,9 @@ impl HeadlessMatch {
             .recorded(to, directory, None)
             .await
             .map_err(|error| HeadlessError(error.to_string()))?;
-        Ok(Self::with_gameplay(&state, service, plan, Some(configs), false).await)
+        let mut game = Self::with_gameplay(&state, service, plan, Some(configs), false).await;
+        game.saved_combat = combat;
+        Ok(game)
     }
 
     /// The world now, as the bytes `from_snapshot` reads.

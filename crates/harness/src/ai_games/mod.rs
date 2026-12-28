@@ -138,9 +138,9 @@ pub struct Options {
     /// --seats the realms it left. A seat keeps its realm's civilisation, technologies and land.
     #[arg(long, requires_all = ["programs", "cut"], conflicts_with_all = ["civilisations", "record"])]
     from_end: Option<PathBuf>,
-    /// Continue a recorded --cut world game from its own periodic save, with all original seats.
-    #[arg(long, requires_all = ["programs", "cut", "record"], conflicts_with_all = ["civilisations", "from_end"])]
-    resume_world: Option<PathBuf>,
+    /// Continue a recorded --cut world game from its save and each seat's [kills, losses] so far.
+    #[arg(long, num_args = 2, value_names = ["SAVE", "COMBAT"], requires_all = ["programs", "cut", "record"], conflicts_with_all = ["civilisations", "from_end"])]
+    resume_world: Vec<PathBuf>,
     /// Directory for the tiny map packages (and the map of --save or --stage-list).
     #[arg(long, default_value = ".cache/ai-games/packages")]
     packages: PathBuf,

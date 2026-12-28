@@ -10,7 +10,8 @@ use aoe_server::{
 
 /// A recording is one game in one folder.
 pub(super) fn check(options: &Options) -> Result<(), BoxError> {
-    if options.resume_world.is_some() && !matches!(options.cut, Some(super::cut::Selection::World))
+    if !options.resume_world.is_empty()
+        && !matches!(options.cut, Some(super::cut::Selection::World))
     {
         return Err("--resume-world requires --cut world".into());
     }
@@ -56,8 +57,9 @@ pub(super) async fn start(
         revision: revision(),
         marks: Marks::default(),
     };
-    if let Some(save) = &options.resume_world {
-        return Ok(HeadlessMatch::resume_recorded(plan, configs, save, &to).await?);
+    if let [save, totals] = options.resume_world.as_slice() {
+        let combat = serde_json::from_slice(&std::fs::read(totals)?)?;
+        return Ok(HeadlessMatch::resume_recorded(plan, configs, save, combat, &to).await?);
     }
     Ok(HeadlessMatch::start_recorded(plan, Some(configs), cut, drawn, &to).await?)
 }

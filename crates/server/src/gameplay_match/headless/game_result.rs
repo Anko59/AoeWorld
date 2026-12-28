@@ -88,6 +88,7 @@ impl HeadlessMatch {
             .map(|slot| slot.player)
             .collect();
         let mut log = ResultLog::new(tick_hz, players.clone());
+        log.saved_combat.clone_from(&self.saved_combat);
         self.observe_result(&mut log).await;
         loop {
             let (now, _) = self.gameplay().tick_and_units().await;

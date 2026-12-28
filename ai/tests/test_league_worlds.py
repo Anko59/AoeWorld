@@ -40,6 +40,10 @@ def test_world_is_one_seeded_deal_of_every_start_and_never_a_practice_or_routine
 
 
 def test_no_saved_start_or_made_up_map_or_missing_civilisations(roster):
+    store.set_control(pacts=0)
+    with pytest.raises(ValueError, match="pact"):
+        field.draw(100, 1, roster)
+    store.set_control(pacts=1)
     games.CIVILISATIONS.unlink()
     with pytest.raises(ValueError, match="civilisation"):
         field.draw(100, 1, roster)
@@ -88,14 +92,15 @@ def leg(start, end):
     played.update(map_hash=PACKAGE, seed=7, cap_ticks=end-start)
     result = played["result"]
     result["condition"] = "tick_cap"
-    result["series"].insert(0, {"tick": start, "seats": result["series"][0]["seats"]})
+    result["series"].insert(0, {"tick": start, "seats": [s.copy() for s in result["series"][0]["seats"]]})
     for sample in result["series"]:
         for i, seat in enumerate(sample["seats"]):
             seat.update(player=i, closeness=0.1, features=dict(age=1, military=0, kills=0, losses=0))
+        sample["seats"][2]["features"].update(kills=sample["tick"]//900, losses=sample["tick"]//3000)
     for seat in played["programs"]["seats"]:
         seat.update(cpu_micros=100, decisions=1, orders=1)
     played["programs"]["seats"][1]["forfeit"] = [end-20, "failed"]
-    played["programs"].update(civilisations=["A", "B", "C", "D"], waste=[[0]*3]*4)
+    played["programs"].update(civilisations=["A", "B", "C", "D"], waste=[[0]*3, [0]*3, [4, 2, 1], [0]*3])
     return played
 
 
@@ -115,6 +120,7 @@ def test_restart_reuses_exact_draw_never_revives_a_forfeit_and_combines_the_whol
         start, end = (0, 9000) if len(calls) == 1 else (9000, 18000)
         if start:
             assert "--civilisations" not in args and args[args.index("--resume-world")+1].is_file()
+            assert store.read(args[args.index("--resume-world")+2])[2] == [10, 3]
             seats = store.read(folder / "seats.json")
             assert seats[2]["command"] == ["e"] and "/usr/bin/false" in seats[1]["command"]
         else:
@@ -145,8 +151,10 @@ def test_restart_reuses_exact_draw_never_revives_a_forfeit_and_combines_the_whol
     assert len(calls) == 3
     row = store.read(home / "ready.json")
     assert row["wall_seconds"] == 140 and row["orders"] == [2]*4 and row["game_minutes"] == 30
+    assert (row["kills"][2], row["lost"][2], row["waste"][2]) == (20, 6, [8, 4, 2])
     whole = games.stored(spec["id"])
     assert games.fallen(whole) == {0: 8990, 1: 8980}
     assert [s["tick"] for s in whole["result"]["series"]] == [0, 9000, 18000]
+    assert [run.combat(s)[2] for s in whole["result"]["series"]] == [[0, 0], [10, 3], [20, 6]]
     with gzip.open(store.EVENTS / (spec["id"] + ".tsv.gz"), "rt") as text:
         assert text.read().splitlines() == ["realms\t0\t1", "orders\t0\t1", "realms\t15\t1", "orders\t9000\t1", "realms\t30\t1"]

@@ -41,12 +41,19 @@ def prepare(home, spec, cards):
     fresh.rename(home / "field")
 
 
-def command(home, spec, folder, start, minutes, save, failed):
+def combat(sample):
+    return [[int(seat["features"][key]) for key in ("kills", "losses")] for seat in sample["seats"]]
+
+
+def command(home, spec, folder, start, minutes, save, previous):
     """A fresh world or the exact same slots with the civilisations from the save."""
     field = home / "field"
     seats = store.read(field / "programs.json")
-    for seat in failed:  # no new orders after forfeiting, including after a restart
-        seats[seat]["command"] = games.sandbox("/usr/bin/false")
+    if previous:
+        store.write(folder / "combat.json", combat(previous["result"]["series"][-1]))
+        for seat, report in zip(seats, previous["programs"]["seats"]):
+            if "forfeit" in report:  # no new orders after forfeiting, including after a restart
+                seat["command"] = games.sandbox("/usr/bin/false")
     store.write(folder / "seats.json", seats)
     package = store.MAPS / (spec["arena"]["package"] + ".json")
     film = folder / "film"
@@ -55,7 +62,7 @@ def command(home, spec, folder, start, minutes, save, failed):
             "--programs", folder / "seats.json", "--answer-seconds", "30", "--ticks", str(minutes * HZ),
             "--record", film, "--save-to", film, "--save-every", str((start + minutes) * HZ),
             "--events", folder / "events.tsv.gz", "--out", folder / "game.json"]
-    return args + (["--resume-world", save] if save else ["--civilisations", field / "civilisations.json"])
+    return args + (["--resume-world", save, folder / "combat.json"] if save else ["--civilisations", field / "civilisations.json"])
 
 
 def run(scope, limits, args, folder):
@@ -93,6 +100,8 @@ def combine(previous, leg):
     before, after = previous["result"], leg["result"]
     if previous["programs"]["civilisations"] != leg["programs"]["civilisations"]:
         raise ValueError("the save changed the civilisations")
+    if combat(before["series"][-1]) != combat(after["series"][0]):
+        raise ValueError("combat totals changed at the world save")
     previous["cap_ticks"] += leg["cap_ticks"]
     after["series"] = before["series"] + after["series"][1:]
     out = {fall["player"] for fall in before["elimination_order"]}
@@ -104,7 +113,9 @@ def combine(previous, leg):
         if "forfeit" in last:
             tick, why = last["forfeit"]
             first.setdefault("forfeit", [max(tick, before["ended_at_tick"]), why])
-    previous["programs"]["waste"] = leg["programs"]["waste"]
+    for seat, more in zip(previous["programs"]["waste"], leg["programs"]["waste"]):
+        for i, count in enumerate(more):
+            seat[i] += count
     return previous
 
 
@@ -169,7 +180,8 @@ def play(count, seed):
     root.mkdir(exist_ok=True)
     with (root / "lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        signal.signal(signal.SIGTERM, signal.default_int_handler)
+        for stop in (signal.SIGTERM, signal.SIGHUP):
+            signal.signal(stop, signal.default_int_handler)
         home = root / f"world-{count}-{seed}"
         home.mkdir(exist_ok=True)
         if (home / "counted.json").exists() or (home / "ready.json").exists():
@@ -201,8 +213,7 @@ def advance(home, spec):
             scratch = home / "playing"
             shutil.rmtree(scratch, ignore_errors=True)
             scratch.mkdir()
-            failed = [i for i, seat in enumerate(line["programs"]["seats"]) if "forfeit" in seat] if line else []
-            args = command(home, spec, scratch, start, minutes, save, failed)
+            args = command(home, spec, scratch, start, minutes, save, line)
             stats = run(spec["id"] + ".scope", games.STAGES[spec["stage"]], args, scratch)
             store.write(scratch / "cost.json", stats)
             leg, next_save = checkpoint(scratch, spec, start, minutes)

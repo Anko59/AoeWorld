@@ -37,7 +37,7 @@ pub(super) fn options(games: u32, seats: usize) -> Options {
         unwatched: false,
         save_end: None,
         from_end: None,
-        resume_world: None,
+        resume_world: Vec::new(),
         packages: std::env::temp_dir().join("ai-games-unused"),
         save: None,
         stage_list: None,

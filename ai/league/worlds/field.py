@@ -38,7 +38,10 @@ def draw(count, seed, cards):
     if not source or not source.get("source_locks") or source["request"]["requested_side_meters"] < 20_000_000:
         raise ValueError("expected a prepared world package")
     table = store.read(store.RESULTS / "ratings.json")
-    if table["round"] != store.control()["round"]:
+    control = store.control()
+    if not control["pacts"]:
+        raise ValueError("the league excludes no-pact games from ratings, wait for pacts before drawing a world")
+    if table["round"] != control["round"]:
         raise ValueError("no standings for this round")
     leaders = [r for r in table["rows"] if r["games"] and r["id"] != "example" and cards.get(r["id"], {}).get("state") == "active"]
     field = [r["id"] for r in sorted(leaders, key=lambda r: (r["error"] - r["rating"], r["id"]))[:10]]

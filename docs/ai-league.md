@@ -90,6 +90,7 @@ plays, the harness samples a grid of up to 128 by 128 tiles across the map and r
 and at least 10% of sampled heights outside the most common level. The seed picks the package,
 shuffles every start among up to ten active leaders by rating less one standard error and draws
 civilisations from the whole catalogue. Even a poor start counts. Family allies are forbidden.
+The league excludes games with pacts disabled from the ratings, so a new draw needs `pacts=1`.
 
 Each realm has its own sandboxed process, even two playing the same AI. The game and its programs
 share one CPU and a 7,000 MiB systemd limit with swap off. A second world cannot start at the same time.

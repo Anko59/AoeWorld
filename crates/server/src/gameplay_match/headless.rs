@@ -73,6 +73,8 @@ pub struct HeadlessError(String);
 /// A running match with nobody connected.
 pub struct HeadlessMatch {
     seats: tokio::sync::Mutex<SteppedSeats>,
+    /// Kills and losses earned before the last reload, in seat order.
+    saved_combat: Vec<[u64; 2]>,
     gameplay: GameplayService,
     human: Option<tokio::sync::Mutex<human::Human>>,
     /// Everything that happens, written down for the league's authors (`events.rs`).
@@ -381,6 +383,7 @@ impl HeadlessMatch {
         };
         Self {
             seats,
+            saved_combat: Vec::new(),
             gameplay,
             human,
             events: Default::default(),
