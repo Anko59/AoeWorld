@@ -298,7 +298,12 @@ pub(super) fn by_kind(runs: &[Run], moments: &[Vec<Moment>], night: &str) -> Vec
             }
             played.push(run);
         }
-        let pairs: Vec<_> = played.chunks_exact(2).map(|p| (&p[0], &p[1])).collect();
+        let pairs: Vec<_> = played
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|[a, b]| (a, b))
+            .collect();
         if let Some(shown) = &mut ends {
             shown.unwatched = pairs[0].1.ends.clone();
         }
