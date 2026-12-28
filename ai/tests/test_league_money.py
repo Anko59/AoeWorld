@@ -250,7 +250,15 @@ def test_one_turn_back_preserves_the_session_and_allowances(root, monkeypatch, c
     worker.practice = [{"id": "test", "seats": ["reference", worker.job["id"]], "fitness": [0.4, 0.8], "places": [1, 2], "ended": "time_limit"}]
     (worker.dir / "agent.out").write_text('{"type":"thread.started","thread_id":"untrusted"}')
     notes = []
-    assert sittings.offer(judge, worker, notes.append)
+    room = service.Service.__new__(service.Service)
+    room.league, room.games, room.builds, room.mutators = judge, [], [], [worker]
+    room.note, room.hand_in = notes.append, lambda _: pytest.fail("lost the return")
+    worker.pause(True)
+    room.collect()
+    assert room.mutators == [worker] and len(calls) == 1
+    worker.pause(False)
+    room.collect()
+    assert room.mutators == [worker]
     assert len(calls) == 2 and "9 games left" in notes[0] and "place 2 of 2" in notes[0]
     assert not sittings.offer(judge, worker, notes.append)
     assert worker.plays == 3 and worker.large == 1 and worker.job["id"] == "r3_123_open"

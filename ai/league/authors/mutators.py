@@ -276,7 +276,8 @@ class Mutator:
         if self.budget is not None:
             used = self.usd()
             text += f"\n\nMoney: ${used:.2f} of ${self.budget:.2f} used."
-        self.unblock()
+        if not self.paused:
+            self.unblock()
         if isinstance(before := store.read(self.dir / "requested.json"), dict):
             files = [self.dir / "card.json", self.dir / "NOTES.md", *build.sources(self.dir / "src")]
             now = {}
@@ -306,7 +307,9 @@ class Mutator:
                 self.pending_return = True
                 self.waiting()
                 return False
-            return True
+            # Collection either hands in or launches the one return. Defer
+            # both until resume clears the pause from the author's clock.
+            return not self.paused
         if not self.paused and ((self.dir / "request.json").exists() or hasattr(self, "stamp")):
             self.watching()
         if self.budget is not None and (self.near_cap() or self.switched_off()):
