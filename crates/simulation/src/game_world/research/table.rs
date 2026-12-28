@@ -46,6 +46,8 @@ pub enum TechTarget {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TechEffect {
+    /// All changes are carried by the seat's effect and replacement tables.
+    Catalogue,
     Rule(RuleEffect),
     /// Each (previous, current) pair names the replacement in one line.
     UpgradeUnits(&'static [(crate::UnitKind, crate::UnitKind)]),
@@ -109,6 +111,21 @@ pub struct TechRules {
     pub seconds: u32,
     pub requires: TechRequirement,
     pub effect: TechEffect,
+}
+
+impl TechRules {
+    pub(crate) fn baseline(
+        self,
+        profile: Option<&crate::civilisation::CivilisationRules>,
+    ) -> crate::civilisation::ResearchBaseline {
+        crate::civilisation::ResearchBaseline {
+            cost: self.cost,
+            seconds: self.seconds,
+            requirement: profile
+                .and_then(|r| r.tech(self.tech))
+                .and_then(|r| r.requirement),
+        }
+    }
 }
 
 const fn cost(food: u32, wood: u32, gold: u32, stone: u32) -> Stockpile {
@@ -376,13 +393,6 @@ const fn military(tech: Tech, effect: RuleEffect, food: u32, gold: u32, seconds:
 }
 
 impl Tech {
-    pub const fn rules(self) -> &'static TechRules {
-        if self.is_imported() {
-            &TECH_RULES[Tech::Loom as usize]
-        } else {
-            &TECH_RULES[self as usize]
-        }
-    }
     pub const fn bit(self) -> TechMask {
         1 << self as u8
     }

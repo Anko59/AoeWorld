@@ -200,9 +200,12 @@ fn plan(
             let id = actor()?;
             let tech = aoe_simulation::Tech::Wheelbarrow;
             let researched = w.player_economy(p).ok_or("no treasury")?.researched;
-            let base = tech.rules().cost;
-            let need = w.civilisation_rules(p).map_or(base, |rules| {
-                let baseline = rules.tech(tech).map_or(base, |row| row.cost);
+            let profile = w.civilisation_rules(p);
+            let baseline = aoe_simulation::civilisation::Catalogue(profile)
+                .technology(tech)
+                .ok_or("unknown technology")?
+                .cost;
+            let need = profile.map_or(baseline, |rules| {
                 rules.prices().research_price(tech, researched, baseline)
             });
             cost = price(aoe_simulation::diffused_price(

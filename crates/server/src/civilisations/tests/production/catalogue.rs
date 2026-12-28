@@ -21,6 +21,7 @@ fn walk(civ: &Civilisation, rules: &CivilisationRules) {
     let bot = aoe_sdk::rules::Civilisation::from_rules(rules.clone());
     let menu = BrowserContent::decode(&words).unwrap().bind(seat);
     let catalogue = Catalogue(Some(rules));
+    check_catalogue(rules, &menu, &native, &bot);
     let lines = rules.production_lines();
     let far: BTreeSet<_> = menu.training_kinds().collect();
     // Different lines must never land in the same slot at the same producer.

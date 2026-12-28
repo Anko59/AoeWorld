@@ -30,60 +30,41 @@ impl<'a> Catalogue<'a> {
         let binding = self.0.and_then(|rules| rules.building_binding(kind));
         let button = binding.map_or(0, |row| row.button);
         let available = self.0.is_none_or(|rules| rules.building_available(kind));
-        if let Some(row) = self.0.and_then(|rules| rules.imported_building(kind)) {
-            return Some(BuildingEntry {
-                button,
-                kind,
-                name: &row.name,
-                portrait: Some(row.native_id),
-                age: row.age,
-                required: row.required,
-                requires: None,
-                buildable: available
-                    && self.0.is_none_or(|rules| {
-                        !rules.building_upgrades().iter().any(|step| step.to == kind)
-                    }),
-                footprint: row.baseline.footprint.map(i32::from),
-                cost: row.baseline.cost,
-                hp: row.baseline.hp,
-                population_support: row.population_support,
-                accepts: row.accepts,
-                shoreline: row.shoreline,
-                garrison: row.garrison.min(20),
-                attack: row.baseline.attack,
-                upkeep_wood: if row.accepts.contains(&true) {
-                    0
-                } else {
-                    row.baseline.cost.wood
-                },
-            });
-        }
-        let rule = crate::BUILDING_RULES.get(kind as usize)?;
+        let detail = self.0.and_then(|rules| rules.imported_building(kind));
+        let rule = kind.rules();
         let base = self.0.and_then(|rules| rules.building(kind));
-        let (name, portrait) = kind.identity()?;
+        let (name, portrait) = detail
+            .map(|row| (row.name.as_str(), Some(row.native_id)))
+            .or_else(|| kind.identity())?;
+        let cost = base.map_or(rule.cost, |base| base.cost);
+        let free = detail.map_or_else(
+            || kind.is_free_of_upkeep(),
+            |row| row.accepts.contains(&true),
+        );
+        let buildable = detail.map_or(rule.buildable, |_| {
+            self.0
+                .is_none_or(|rules| !rules.building_upgrades().iter().any(|step| step.to == kind))
+        });
         Some(BuildingEntry {
             button,
             kind,
             name: binding.map_or(name, |row| row.name.as_str()),
             portrait: binding.map(|row| row.native_id).or(portrait),
-            age: rule.age,
-            required: None,
+            age: detail.map_or(rule.age, |row| row.age),
+            required: detail.and_then(|row| row.required),
             requires: rule.requires,
-            buildable: rule.buildable && available,
+            buildable: buildable && available,
             footprint: base.map_or([rule.side, rule.depth], |base| {
                 base.footprint.map(i32::from)
             }),
-            cost: base.map_or(rule.cost, |base| base.cost),
+            cost,
             hp: base.map_or(rule.max_hp, |base| base.hp),
-            population_support: rule.population_support,
-            accepts: rule.accepts,
-            shoreline: kind == BuildingKind::Dock,
-            garrison: kind.garrison_capacity(),
-            upkeep_wood: if kind.is_free_of_upkeep() {
-                0
-            } else {
-                base.map_or(rule.cost, |base| base.cost).wood
-            },
+            population_support: detail
+                .map_or(rule.population_support, |row| row.population_support),
+            accepts: detail.map_or(rule.accepts, |row| row.accepts),
+            shoreline: detail.map_or(kind == BuildingKind::Dock, |row| row.shoreline),
+            garrison: detail.map_or_else(|| kind.garrison_capacity(), |row| row.garrison.min(20)),
+            upkeep_wood: if free { 0 } else { cost.wood },
             attack: base.map_or_else(|| crate::building_combat(kind).attack, |base| base.attack),
         })
     }

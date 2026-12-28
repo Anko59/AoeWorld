@@ -135,7 +135,10 @@ fn castle_age_enables_war_galley_and_upgrades_existing_queued_and_future_ships()
     world
         .issue_research(PlayerId(0), center, Tech::CastleAge)
         .unwrap();
-    advance(&mut world, Tech::CastleAge.rules().seconds * 20 - 1);
+    advance(
+        &mut world,
+        crate::TECH_RULES[Tech::CastleAge as usize].seconds * 20 - 1,
+    );
     assert_eq!(world.player_economy(PlayerId(0)).unwrap().age, Age::Feudal);
     world.advance();
     assert_eq!(world.player_economy(PlayerId(0)).unwrap().age, Age::Castle);
@@ -171,7 +174,10 @@ fn castle_age_enables_war_galley_and_upgrades_existing_queued_and_future_ships()
     world
         .issue_research(PlayerId(0), research_dock, Tech::WarGalley)
         .unwrap();
-    advance(&mut world, Tech::WarGalley.rules().seconds * 20 - 1);
+    advance(
+        &mut world,
+        crate::TECH_RULES[Tech::WarGalley as usize].seconds * 20 - 1,
+    );
     assert_eq!(world.unit(damaged).unwrap().kind, UnitKind::Galley);
     world.advance();
     let counts = world.unit_census();

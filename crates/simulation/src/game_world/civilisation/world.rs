@@ -25,10 +25,10 @@ impl GameWorld {
             rules.set_building(BuildingKind::Farm, farm);
         }
         let bytes = postcard::to_allocvec(&rules).map_err(|_| CivilisationError(player))?;
-        let automatic_research = crate::TECH_RULES
-            .iter()
+        let catalog = super::Catalogue(Some(&rules));
+        let automatic_research = catalog
+            .technologies()
             .map(|row| row.tech)
-            .chain(rules.imported_technologies().map(|(tech, _)| tech))
             .filter(|&tech| {
                 rules.tech_available(tech)
                     && rules.tech(tech).is_some_and(ResearchBaseline::is_automatic)
@@ -37,7 +37,6 @@ impl GameWorld {
         self.economy
             .civilisations
             .resize_with(self.economy.civilisations.len().max(index + 1), || None);
-        let catalog = super::Catalogue(Some(&rules));
         let mut queues = vec![Vec::new(); BuildingKind::CODES.len()];
         let mut armed = [0; UnitKind::COUNT.div_ceil(64)];
         let mut classes = vec![-1; UnitKind::COUNT].into_boxed_slice();
@@ -151,16 +150,5 @@ impl GameWorld {
                 .map_or(0, |state| state.researched);
             rules.prices().price(target, researched, cost)
         })
-    }
-
-    pub(crate) fn research_baseline(&self, player: PlayerId, tech: Tech) -> ResearchBaseline {
-        let generic = tech.rules();
-        self.civilisation_rules(player)
-            .and_then(|rules| rules.tech(tech))
-            .unwrap_or(ResearchBaseline {
-                cost: generic.cost,
-                seconds: generic.seconds,
-                requirement: None,
-            })
     }
 }

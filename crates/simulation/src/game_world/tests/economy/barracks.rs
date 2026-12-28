@@ -163,7 +163,10 @@ fn dark_age_militia_research_in_feudal_and_train_men_at_arms() {
     w.issue_research(PlayerId(0), barracks, Tech::ManAtArms)
         .unwrap();
     assert_eq!(stock(&w), (before.0 - 100, 0, before.2 - 40, 0));
-    advance(&mut w, Tech::ManAtArms.rules().seconds * 20 - 1);
+    advance(
+        &mut w,
+        crate::TECH_RULES[Tech::ManAtArms as usize].seconds * 20 - 1,
+    );
     assert_eq!(w.unit(militia).unwrap().kind, UnitKind::Militia);
     w.advance();
     let upgraded = w.unit(militia).unwrap();

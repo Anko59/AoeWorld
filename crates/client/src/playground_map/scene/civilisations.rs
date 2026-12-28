@@ -207,12 +207,7 @@ fn building_art(
     }
     let roster = crate::building_ui::content::native_roster()?;
     let code = aoe_simulation::BuildingKind::from_code(kind as u8)?;
-    // Standard roster IDs name menu portraits. Their scene art follows the age.
-    let imported = if code.is_imported() {
-        roster.building(player, code).map(|row| row.native_id)
-    } else {
-        None
-    };
+    let imported = roster.building_actor(player, code);
     let rows = civilisation_art()?;
     let index = building_binding(&rows, roster.player_civilisation(player), imported, stock)?;
     Some((rows, index))

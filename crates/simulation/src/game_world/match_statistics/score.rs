@@ -72,8 +72,12 @@ impl GameWorld {
                 while researched != 0 {
                     let code = researched.trailing_zeros() as u8;
                     researched &= researched - 1;
-                    if let Some(tech) = Tech::from_code(code) {
-                        technology += resources(self.research_baseline(player, tech).cost) / 5;
+                    if let Some(tech) = Tech::from_code(code)
+                        && let Some(row) =
+                            crate::civilisation::Catalogue(self.civilisation_rules(player))
+                                .technology(tech)
+                    {
+                        technology += resources(row.cost) / 5;
                     }
                 }
                 let society = u64::from(bank.population_cap) * 5

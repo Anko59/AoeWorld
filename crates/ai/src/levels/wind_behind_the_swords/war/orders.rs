@@ -76,7 +76,7 @@ impl Ai {
             if self.bad_target(e.id()) {
                 continue;
             }
-            let p = self.profile(e.kind());
+            let p = self.enemy_profile(e.kind());
             let hurt = -2.0 * f64::from(1.0 - e.health());
             let (sword, spear) = if !e.is_military() {
                 if e.kind() == UnitKind::Villager {

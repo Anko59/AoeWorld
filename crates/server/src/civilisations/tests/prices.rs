@@ -189,7 +189,10 @@ fn native_research_discount_uses_the_players_current_age_and_refunds_the_paid_pr
                 .issue_research(PLAYER, center, Tech::CastleAge)
                 .unwrap();
             let entry = world.building(center).unwrap().production_queue[0];
-            assert_eq!(Stockpile::from(entry.paid), Tech::CastleAge.rules().cost);
+            assert_eq!(
+                Stockpile::from(entry.paid),
+                aoe_simulation::TECH_RULES[Tech::CastleAge as usize].cost
+            );
         }
     }
 }

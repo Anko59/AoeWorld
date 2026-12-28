@@ -77,7 +77,7 @@ fn balance_research_completion_keeps_exact_tick_between_samples() {
     let loom = Tech::Loom;
     world.issue_research(player, center, loom).unwrap();
     let clock = u64::from(world.config().tick_hz);
-    let completion = u64::from(loom.rules().seconds) * clock;
+    let completion = u64::from(TECH_RULES[loom as usize].seconds) * clock;
     for _ in 0..=completion {
         world.advance();
         if let Some(sample) = recorder

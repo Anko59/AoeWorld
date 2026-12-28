@@ -176,11 +176,11 @@ impl Civilisation {
         &self,
         slots: &super::imported::Slots,
     ) -> Result<CivilisationRules, String> {
-        let mut rules = self.compile_rules();
+        let mut rules = CivilisationRules::new(self.id);
         rules.set_name(self.name.clone());
         self.apply_passive_economy(&mut rules);
         self.apply_team_sight(&mut rules);
-        self.compile_imported(slots, &mut rules)?;
+        self.compile_catalogue(slots, &mut rules)?;
         Ok(rules)
     }
 }

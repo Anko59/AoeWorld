@@ -39,6 +39,7 @@ fn tooltip(rule: &TechRules) -> String {
 fn describe(rule: &TechRules) -> String {
     use TechEffect::*;
     match rule.effect {
+        Catalogue => String::new(),
         Rule(effect) => rule_effect(rule.tech, effect),
         UpgradeUnits(pairs) => pairs
             .iter()

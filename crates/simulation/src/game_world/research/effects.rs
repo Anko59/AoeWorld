@@ -163,17 +163,16 @@ impl GameWorld {
             if state.researched & tech.bit() != 0 {
                 return false;
             }
-            let generic = tech.rules();
-            let imported = self
-                .civilisation_rules(player)
-                .and_then(|rules| rules.imported_research(tech));
-            let age = imported.map_or(generic.age, |row| row.age);
-            let requirement = imported.map_or(generic.requires, |_| super::TechRequirement::None);
-            age <= state.age
+            let Some(row) =
+                crate::civilisation::Catalogue(self.civilisation_rules(player)).technology(tech)
+            else {
+                return false;
+            };
+            row.age <= state.age
                 && self.research_requirement_met(
                     player,
-                    requirement,
-                    self.research_baseline(player, tech).requirement,
+                    row.requires,
+                    row.baseline(self.civilisation_rules(player)).requirement,
                 )
         })
     }
@@ -247,15 +246,13 @@ impl GameWorld {
             }
         }
         self.refresh_upgraded_sites(player, tech, researched);
-        if tech.is_imported() {
-            self.apply_unit_replacements(player, tech, changed);
-            self.refresh_unit_effects(player, tech, changed);
-            self.note_wounded_of(player, tech);
-            self.refresh_native_building_hp(player, tech, researched);
+        let Some(row) =
+            crate::civilisation::Catalogue(self.civilisation_rules(player)).technology(tech)
+        else {
             return;
-        }
-        match tech.rules().effect {
-            TechEffect::UpgradeUnits(_) => {}
+        };
+        match row.effect {
+            TechEffect::Catalogue | TechEffect::UpgradeUnits(_) => {}
             TechEffect::UpgradeBuilding { from, to } => {
                 self.upgrade_buildings(player, from, to);
             }
@@ -358,7 +355,7 @@ impl GameWorld {
                 }
             }
         }
-        match tech.rules().effect {
+        match row.effect {
             TechEffect::Rule(RuleEffect::TrainingRate) => self.speed_up_training(player),
             TechEffect::Rule(RuleEffect::ConstructionRate) => self.speed_up_construction(player),
             _ => {}
@@ -366,6 +363,9 @@ impl GameWorld {
         self.apply_unit_replacements(player, tech, changed);
         self.refresh_unit_effects(player, tech, changed);
         self.note_wounded_of(player, tech);
+        if matches!(row.effect, TechEffect::Catalogue) {
+            self.refresh_native_building_hp(player, tech, researched);
+        }
         if matches!(
             tech,
             Tech::TownWatch

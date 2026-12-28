@@ -80,7 +80,7 @@ impl Ai {
             .map(|k| if k.kind == B::WatchTower { 1.5 } else { 5.0 })
             .sum::<f64>()
             * if rams.len() >= 2 { 0.5 } else { 1.0 };
-        let theirs = self.worth(&armed) + arrows;
+        let theirs = self.enemy_worth(&armed) + arrows;
         let ours = self.worth(&group);
         let late_worth = self.worth(&late);
         let few = if advanced { 7 } else { 3 };

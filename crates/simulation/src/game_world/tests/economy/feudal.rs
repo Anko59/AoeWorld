@@ -50,7 +50,7 @@ fn every_feudal_tech_has_its_cost_time_age_gate_and_researching_building() {
         (Wheelbarrow, center, TownCenter, 175, 50, 75),
     ];
     for &(tech, site, kind, food, wood, seconds) in &cases {
-        let r = tech.rules();
+        let r = crate::TECH_RULES[tech as usize];
         assert_eq!(
             (
                 r.building,
@@ -166,7 +166,7 @@ fn feudal_research_tower_hits_and_gate_transitions_replay_deterministically() {
             (center, Tech::Wheelbarrow),
         ] {
             world.issue_research(PlayerId(0), site, tech).unwrap();
-            advance(&mut world, tech.rules().seconds * 20);
+            advance(&mut world, crate::TECH_RULES[tech as usize].seconds * 20);
         }
         built(&mut world, BuildingKind::WatchTower, 130);
         built(&mut world, BuildingKind::PalisadeGate, 140);

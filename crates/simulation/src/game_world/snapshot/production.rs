@@ -78,14 +78,10 @@ impl WorldSnapshot {
                 ProductionKind::Technology(tech) => {
                     let unique = technologies & tech.bit() == 0;
                     technologies |= tech.bit();
-                    let site = if tech.is_imported() {
-                        profile
-                            .and_then(|r| r.imported_research(tech))
-                            .map(|row| row.site)
-                    } else {
-                        Some(tech.rules().building)
-                    };
-                    unique && site == Some(building.kind)
+                    unique
+                        && crate::civilisation::Catalogue(profile)
+                            .technology(tech)
+                            .is_some_and(|row| row.building == building.kind)
                 }
             };
             let ordered = entry.id > previous && entry.id <= building.last_production_id;

@@ -1,4 +1,5 @@
 use super::*;
+use crate::civilisations::imported::{built_in_tech, prerequisites};
 use aoe_simulation::{BrowserContent, BuildingKind, Stockpile, Tech, browser_content_for};
 use std::collections::BTreeMap;
 
@@ -77,7 +78,7 @@ fn projects_counted_native_prerequisites_onto_supported_techs() {
         prerequisites: vec![101, 202, 9000],
         required_count: 2,
     };
-    let requirement = compile::projected_prerequisites(&row).unwrap();
+    let requirement = prerequisites(&row, built_in_tech).unwrap();
     assert_eq!(
         requirement.technologies,
         Tech::FeudalAge.bit() | Tech::DoubleBitAxe.bit()
@@ -89,7 +90,7 @@ fn projects_counted_native_prerequisites_onto_supported_techs() {
         required_count: 1,
         ..row
     };
-    assert_eq!(compile::projected_prerequisites(&row).unwrap().required, 1);
+    assert_eq!(prerequisites(&row, built_in_tech).unwrap().required, 1);
 }
 
 #[test]
@@ -105,7 +106,7 @@ fn hidden_alternatives_do_not_skip_hand_cart_or_champion_predecessors() {
             prerequisites: vec![age_id, prior_id, 9000],
             required_count: 2,
         };
-        let requirement = compile::projected_prerequisites(&row).unwrap();
+        let requirement = prerequisites(&row, built_in_tech).unwrap();
         assert_eq!(requirement.technologies, age.bit() | prior.bit());
         assert_eq!(requirement.required, 2);
     }
@@ -158,7 +159,9 @@ fn town_center_uses_construction_cost_and_operating_stats() {
             },
         );
     }
-    let rules = civ.compile_rules();
+    let rules = civ
+        .compiled(&crate::civilisations::imported::Slots::default())
+        .unwrap();
     let content = BrowserContent::decode(&browser_content_for(Some(&rules))).unwrap();
     let town_center = &content.buildings[BuildingKind::TownCenter as usize];
     assert_eq!(town_center.cost, build_cost);
@@ -219,7 +222,9 @@ fn native_farm_uses_game_dimensions_and_starting_food() {
     let mut node = imported::unit(50, "Farm", 1, None, None);
     node.kind = TreeKind::Building;
     civ.tree.push(node);
-    let rules = civ.compile_rules();
+    let rules = civ
+        .compiled(&crate::civilisations::imported::Slots::default())
+        .unwrap();
     let kind = BuildingKind::Farm;
     let baseline = rules.building(kind).unwrap();
     assert_eq!(baseline.footprint, [5, 5]);
