@@ -292,3 +292,18 @@ def test_study_is_visible_without_an_eligible_ranked_start(judge):
     assert row["thinking_us_per_decision"] is None
     assert '"soldier_searches": 17' in results.split(judge, "a")
     assert "a |" in judge.lessons()
+
+
+def test_past_ratings_keep_the_resets_and_only_public_rating_fields(judge):
+    import json
+
+    previous = store.ROOT / "kings" / "previous"
+    store.write(previous / "regraded.json", {"regraded": "2026-12-26T07:06:10Z"})
+    row = {"id": "a", "time": "2026-12-23T00:38:42Z", "games": 5, "rating": 1484, "error": 81}
+    (store.ROOT / "results-history-before-fitness.jsonl").write_text(json.dumps({**row, "private": "x"}))
+    rows = [{**row, "time": f"2026-12-{day}T08:00:00Z"} for day in (24, 26)]
+    (previous / "results").mkdir()
+    (previous / "results/history.jsonl").write_text("\n".join(
+        json.dumps(one) for one in [*rows, {**row, "id": "removed"}, {**row, "games": 0}]))
+    dashboard.Report().update(judge)
+    assert store.read(store.RESULTS / "chapters.json") == {"opening": [row], "fitness": rows[:1], "regraded": rows[1:]}

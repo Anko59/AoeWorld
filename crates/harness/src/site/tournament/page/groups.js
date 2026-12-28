@@ -1,9 +1,10 @@
+import { historyChart } from './history.js';
 // Families (how strong, since when, who descends from whom) and the coding
 // agents compared.
-import { dotRows, timeChart } from './charts.js';
+import { dotRows } from './charts.js';
 import { compact, empty, h, known, number, plural, seconds, section, share, signed, table, when } from './dom.js';
-import { regraded, stateName } from './ranking.js';
-import { aiLink, colour, legend, shield } from './shields.js';
+import { stateName } from './ranking.js';
+import { aiLink, shield } from './shields.js';
 
 /** The families drawn in their colours; more lines than this hide each other. */
 const LEADING = 8;
@@ -49,10 +50,6 @@ export function familiesView(data) {
   const { families } = data;
   if (!families.length) return { title: 'Families', nodes: [empty('No family yet.')] };
   const ranked = [...families].sort((a, b) => (b.best ?? -Infinity) - (a.best ?? -Infinity));
-  const lines = ranked
-    .filter((family) => family.curve.length)
-    .map(({ name, curve }, i) => ({ name, family: name, colour: colour(name), points: curve, quiet: i >= LEADING, label: i < LEADING ? name : null }));
-  const leading = lines.filter((line) => !line.quiet).map((line) => line.name);
   const columns = [
     { title: 'Family', as: 'who', cell: (family) => h('span', { class: 'ai' }, shield(family.name), h('span', {}, family.name)) },
     { title: 'Best', n: true, as: 'rating', cell: (family) => h('b', {}, number(family.best)) },
@@ -67,8 +64,8 @@ export function familiesView(data) {
     nodes: [
       section(
         'How strong each family has become',
-        `The best rating in each family at each moment. An AI counts from its ${data.settled_games}th game.${lines.length > LEADING ? ` The ${LEADING} strongest are in colour with their arms, the others grey.` : ''}`,
-        lines.length ? [legend(leading), timeChart('Best rating of each family over time', lines, { mark: regraded(data) })] : empty('No family has a settled rating yet.'),
+        `Best rating after ${data.settled_games} games`,
+        historyChart(data, 'Best rating of each family over time', ranked, LEADING) ?? empty('No family has a settled rating yet.'),
       ),
       section('Families', 'A family is a style of play; its coat of arms stands beside each of its AIs.', table(columns, ranked)),
       section('Who descends from whom', 'An AI stands under the one it was rewritten from.', lineage(data)),

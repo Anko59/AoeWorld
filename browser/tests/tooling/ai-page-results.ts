@@ -117,6 +117,7 @@ export const awkwardResults = () => {
     updated: iso(40),
     round: 2,
     settled_games: 5,
+    resets: [[START + 20 * 3600, "Regraded"]],
     games_played: 341,
     ranked_games: 205,
     status: {

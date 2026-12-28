@@ -27,6 +27,7 @@ pub(crate) struct Results {
     pub(crate) updated: String,
     pub(crate) round: Option<u64>,
     pub(crate) status: Status,
+    pub(crate) resets: Vec<(i64, &'static str)>,
     pub(crate) settled_games: u64,
     pub(crate) games_played: usize,
     /// Those that count in the ranking.
@@ -318,7 +319,7 @@ fn ais(records: &Records) -> Vec<Ai> {
                 wins: row.map_or(0.0, |row| row.wins),
                 starts: rated.and_then(|row| row.starts.clone()),
                 kinds: rated.map(|row| row.kinds.clone()).unwrap_or_default(),
-                curve: thin(&curve),
+                curve: thin(&curve, records, |p| p.0),
                 against,
             }
         })
@@ -379,6 +380,7 @@ pub(crate) fn summarise(records: &Records, now: &str) -> Results {
             games_per_hour: status.games_per_hour,
             authors_running: status.authors_running,
         },
+        resets: records.resets.clone(),
         settled_games: SETTLED,
         games_played: records.games.len(),
         ranked_games: records.games.iter().filter(|game| game.ranked()).count(),

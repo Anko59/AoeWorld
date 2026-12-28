@@ -485,3 +485,5 @@ fn a_trial_duel_is_listed_but_counts_for_nothing_and_a_practice_game_counts() {
     let shown = all.games.iter().find(|g| g.id == "g1").unwrap();
     assert_eq!(shown.notable, None);
 }
+
+mod chapters;
