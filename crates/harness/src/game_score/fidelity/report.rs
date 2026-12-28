@@ -27,6 +27,9 @@ pub(super) struct Compared {
     /// Whether the gap is more than chance; none where chance cannot be told.
     pub real: Option<bool>,
     pub draws: usize,
+    /// Exact paired observations contributing to the mean. Equal counts
+    /// alone can hide a conditional time moving to an easier start.
+    coverage: Vec<(usize, u64)>,
     pub draw_band: Option<f64>,
 }
 
@@ -124,7 +127,13 @@ pub(super) fn compare(figure: &Figure, pairs: &[(&Run, &Run)]) -> Option<Compare
         .zip(unwatched.1)
         .map(|(a, b)| 2.0 * ((a + b) / both.len() as f64).sqrt());
     let (draws, draw_band) = band(&both, gap);
+    let coverage = pairs
+        .iter()
+        .filter(|(a, b)| a.figures.contains_key(figure.id) && b.figures.contains_key(figure.id))
+        .map(|(a, _)| (a.moment, a.nudge))
+        .collect();
     Some(Compared {
+        coverage,
         draws,
         draw_band,
         id: figure.id,
@@ -305,6 +314,27 @@ pub(super) fn by_kind(runs: &[Run], moments: &[Vec<Moment>], night: &str) -> Vec
             .filter_map(|f| compare(f, &pairs))
             .collect();
         for f in &mut figures {
+            if kind == "battle" {
+                match f.id {
+                    "won_large" => f.label = "The larger force wins",
+                    "lost_large" => {
+                        (f.label, f.unit) = ("Lost by the larger force", "% of its units")
+                    }
+                    "lost_small" => {
+                        (f.label, f.unit) = ("Lost by the smaller force", "% of its units")
+                    }
+                    "length" => f.label = "From the first loss to the last",
+                    "undecided" => f.label = "Neither force is beaten",
+                    "first_loss" => f.label = "First loss after",
+                    "fought_large" => {
+                        (f.label, f.unit) = ("Of the larger force took part", "% of its units")
+                    }
+                    "fought_small" => {
+                        (f.label, f.unit) = ("Of the smaller force took part", "% of its units")
+                    }
+                    _ => {}
+                }
+            }
             if f.draw_band.is_none() {
                 f.real = None;
             }

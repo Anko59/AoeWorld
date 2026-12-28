@@ -32,7 +32,13 @@ fn random() -> Result<u64, BoxError> {
     Ok(u64::from_le_bytes(bytes))
 }
 
-type Scores = BTreeMap<String, BTreeMap<String, f64>>;
+#[derive(Eq, PartialEq, Ord, PartialOrd)]
+struct Measure {
+    id: String,
+    draws: u64,
+    coverage: Vec<(usize, u64)>,
+}
+type Scores = BTreeMap<String, BTreeMap<Measure, f64>>;
 
 fn scores(report: &Value) -> Result<Scores, BoxError> {
     let mut scores = Scores::new();
@@ -49,7 +55,11 @@ fn scores(report: &Value) -> Result<Scores, BoxError> {
                 .ok_or("no unwatched value")?;
             let scale = a.abs() + b.abs();
             metrics.insert(
-                f["id"].as_str().ok_or("no figure name")?.into(),
+                Measure {
+                    id: f["id"].as_str().ok_or("no figure name")?.into(),
+                    draws: f["draws"].as_u64().ok_or("no draw count")?,
+                    coverage: serde_json::from_value(f["coverage"].clone())?,
+                },
                 if scale == 0.0 {
                     0.0
                 } else {
@@ -87,6 +97,9 @@ pub(super) fn improvement(base: &Value, candidate: &Value) -> Result<f64, BoxErr
 }
 
 pub(in crate::game_score::fidelity) fn challenge(options: &Options) -> Result<(), BoxError> {
+    fs::create_dir_all(&options.out)?;
+    // A rerun which fails before scoring must never leave a prior acceptance.
+    fs::write(options.out.join("verdict.json"), br#"{"accepted":false}"#)?;
     let candidate = options
         .candidate
         .as_ref()

@@ -64,7 +64,7 @@ fn different_town_sizes_share_one_history_and_nudges_do_not_shrink_the_draw_band
 
 #[test]
 fn confirmation_requires_matched_draws_and_measured_improvement() {
-    let report = |draw: &str, b: f64| json!({"draw":draw,"scenarios":[{"kind":"town","figures":[{"main":true,"draws":3,"id":"wood","watched":{"mean":5.0},"unwatched":{"mean":b}}]}]});
+    let report = |draw: &str, b: f64| json!({"draw":draw,"scenarios":[{"kind":"town","figures":[{"main":true,"draws":3,"coverage":[[0,0],[1,0],[2,0]],"id":"wood","watched":{"mean":5.0},"unwatched":{"mean":b}}]}]});
     let a = report("one", 2.0);
     let b = report("one", 4.0);
     assert!(verdict::improvement(&a, &b).unwrap() > 0.0);
@@ -72,6 +72,17 @@ fn confirmation_requires_matched_draws_and_measured_improvement() {
     assert_eq!(verdict::improvement(&a, &a).unwrap(), 0.0);
     assert!(verdict::improvement(&a, &report("two", 4.0)).is_err());
     let mut missing = b;
+    missing["scenarios"][0]["figures"][0]["coverage"] = json!([[0, 0], [1, 0], [2, 1]]);
+    assert!(
+        verdict::improvement(&a, &missing).is_err(),
+        "different nudges even with equal counts"
+    );
+    missing["scenarios"][0]["figures"][0]["coverage"] = json!([[0, 0], [1, 0]]);
+    missing["scenarios"][0]["figures"][0]["draws"] = json!(2);
+    assert!(
+        verdict::improvement(&a, &missing).is_err(),
+        "the hardest start dropped out"
+    );
     missing["scenarios"][0]["figures"][0]["draws"] = json!(1);
     assert!(verdict::improvement(&a, &missing).is_err());
 }
