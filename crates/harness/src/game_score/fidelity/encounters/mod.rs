@@ -3,7 +3,7 @@
 use super::BoxError;
 use super::moments::{Cast, Found, Game, Moment};
 use super::scene::Figures;
-use aoe_core::{EntityId, Formation, PlayerId, TileCoord, TileRect};
+use aoe_core::{EntityId, Formation, PlayerId, TileRect};
 use aoe_simulation::{ConstructionState, GameWorld, UnitKind, WorldSnapshot, army_class};
 use std::collections::{BTreeMap, BTreeSet};
 
