@@ -306,9 +306,9 @@ def learned(games):
     for game in games:
         by.setdefault(setting(game), []).append(game)
     for kind, rows in by.items():
-        if len(rows) >= KNOWN:
+        walls = sorted(g["wall_seconds"] for g in rows if not g.get("remote"))
+        if len(walls) >= KNOWN:
             shown, luck, _, error = settings[kind]
-            walls = sorted(g["wall_seconds"] for g in rows)
             settings[kind] = (shown, luck, walls[len(walls) // 2], error)
     biggest = by.get(BIGGEST, [])
     names = sorted({n for g in biggest for n in g["seats"]})

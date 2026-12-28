@@ -5,7 +5,7 @@ name: guest kit
 on:
   push:
     branches: [main]
-    paths: [game.tar.xz, tool, try.sh, parity.py, .github/workflows/kit.yml]
+    paths: [game.tar.xz, tool, try.sh, parity.py, worker.py, .github/workflows/kit.yml]
   schedule:
     - cron: '17 3 1 */2 *'  # the images are kept for 90 days
   workflow_dispatch:

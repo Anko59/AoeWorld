@@ -105,7 +105,10 @@ LIGHTER = 2 / 3  # of the time: so much less is a reason to keep a copy that is 
 def thinking(card, large, small):
     """Writes on the card what its decisions cost: the middle one of its large games, and of its duels only before the first
     large one. A duel says too much: there the winner soon has half of a map."""
-    costs = sorted(game["cpu_us"][seat] for game, seat in large or small)
+    local = [(game, seat) for game, seat in large if not game.get("remote")]
+    costs = sorted(game["cpu_us"][seat] for game, seat in local or small if not game.get("remote"))
+    if not costs:
+        return
     cost, hz = costs[len(costs) // 2], card.get("decision_hz", 2.0)
     # Beside its server load, measured by hand.
     card["cost"] = {**card.get("cost", {}), "cpu_us_per_decision": cost, "thread_of_199": round(REALMS * hz * cost / 1e6, 3)}

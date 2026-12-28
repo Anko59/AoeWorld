@@ -11,6 +11,7 @@ from concurrent import futures
 
 from . import build, dashboard, engine, finals, games, guests, rating, store
 from .authors import desk, events, lineage, mutators, practice, sittings, study
+from .guest.lending import intake
 from .league import BUILT_IN, League
 from .store import free_memory, guest
 
@@ -47,7 +48,6 @@ class Service:
         self.adopt()
 
     def adopt(self):
-        """After a crash or a shutdown: an AI that already played a game is handed in as it is."""
         for path in sorted((store.ROOT / "assignments").glob("*.json")):
             info = store.read(path)
             if not info or info.get("ended") or info["id"] in self.league.cards:
@@ -176,7 +176,8 @@ class Service:
             game, after = entry
             row = game.record()
             if row:
-                self.league.add(row)
+                if not game.spec.get("public"):
+                    self.league.add(row)
             elif game.interrupted():
                 self.note(f"game {game.spec['id']} was stopped from outside, it is played again")
                 self.drop(game)
@@ -184,7 +185,7 @@ class Service:
             else:
                 late = time.time() - game.started > game.limit
                 self.note(f"game {game.spec['id']} broke, {'too slow' if late else 'ended early'}: {game.errors(600)}")
-                if game.spec["purpose"] != "practice":
+                if game.spec["purpose"] != "practice" and not game.spec.get("public"):
                     self.league.broke(game.spec, "it took too long" if late else "it stopped, perhaps out of memory")
             if after:
                 after(game, row)
@@ -205,11 +206,9 @@ class Service:
             self.hand_in(mutator)
 
     def look(self, card, then):
-        """Has the program answer the recorded games."""
         self.beside((engine.answers, card), lambda found: then(*found))
 
     def beside(self, work, then):
-        """Runs a function beside the loop, which must go on watching games and money."""
         if not hasattr(self, "pool"):
             self.pool = futures.ThreadPoolExecutor(2)
         self.looks = (*self.looks, (self.pool.submit(*work), then))
@@ -393,6 +392,8 @@ class Service:
             running = [g.spec for g, _ in self.games if g.spec["purpose"] != "practice"]
             ranked = sum(spec["purpose"] == "league" for spec in running)
             full = ranked >= max(1, self.workers - (settings["kept"] if self.mutators and settings["plays"] else 0)) or any(g.spec.get("stage") == "ffa50" and g.frozen for g, _ in self.games)
+            if not full and intake.start(self, running, settings["large"] and free_memory() > MIN_FREE_MB["big"]):
+                continue
             if not (spec := self.league.next_trial(running) or (None if full else self.league.next_game(running, settings["large"] and free_memory() > MIN_FREE_MB["big"]))):
                 break
             self.start(spec)
