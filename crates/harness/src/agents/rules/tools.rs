@@ -280,6 +280,10 @@ const INTERPRETERS: &[&str] = &[
     "guile",
     "swift",
 ];
+pub(crate) fn interpreter(base: &str) -> bool {
+    let lower = base.to_ascii_lowercase();
+    INTERPRETERS.iter().any(|i| lower.starts_with(i))
+}
 const NETWORK: &[&str] = &[
     "ssh", "scp", "sftp", "nc", "ncat", "netcat", "telnet", "ftp", "socat", "mosh", "rsync",
     "http", "https", "httpie", "xh", "xhs", "aria2c", "axel", "lftp", "lynx", "links", "elinks",
@@ -310,13 +314,15 @@ pub(crate) fn other(context: &Context, state: &mut State, base: &str, rest: &[Wo
     if let Some(hint) = toolchain_hint(base) {
         return Err(format!("`{base}` is not run on the host: {hint}"));
     }
-    let lower = base.to_ascii_lowercase();
-    if bound && INTERPRETERS.iter().any(|i| lower.starts_with(i)) {
+    if bound && interpreter(base) {
         return Err(format!(
             "agents do not run interpreters (`{base}`): the policy cannot see the code they run. Use Read/Grep/Edit or a Make target"
         ));
     }
-    if context.role.is_agent() && NETWORK.contains(&base) {
+    // `curl` and `wget` have their own rule; their namesakes (wget2, curlie) do not.
+    let fetcher =
+        !matches!(base, "curl" | "wget") && (base.starts_with("curl") || base.starts_with("wget"));
+    if context.role.is_agent() && (NETWORK.contains(&base) || fetcher) {
         return Err(format!("agents do not use network tools (`{base}`)"));
     }
     if context.role.is_agent() && base == "secret-tool" {
@@ -344,7 +350,7 @@ pub(crate) fn other(context: &Context, state: &mut State, base: &str, rest: &[Wo
             "`{base}` is not on the agent command allow-list; use the dedicated tools, a Make target, or ask the main session"
         ));
     }
-    if INTERPRETERS.iter().any(|i| lower.starts_with(i)) {
+    if interpreter(base) {
         return Ok(());
     }
     free::unknown_tool(context, state.cwd.as_deref(), base, rest)

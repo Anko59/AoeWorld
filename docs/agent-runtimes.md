@@ -218,13 +218,13 @@ names the harm it prevents, and one that only polices how a command is written
 goes. Experiments and free-roaming work get a wall (a sandbox) around them, not
 a list of allowed commands.
 
-Denied to **every agent** in addition: the protected classes above, network
-tools and non-localhost `curl`/`wget`, `secret-tool`, Docker except read-only
+Denied to **every agent** in addition: the protected classes above, the
+usual network clients (a list) and non-localhost `curl`/`wget`, `secret-tool`, Docker except read-only
 subcommands, `git apply`/`am`, git configuration writes, Make targets that
 belong to a person (`duel`, `hooks-install`, `bootstrap`, releases), `DUEL_*`
 variables and Make variables other than `AOE_*`, `HARNESS_*`, `REVIEW_*`,
 `SHIP_*`. A pattern is judged by the files it matches, a copied tree and `find -exec` by what
-lies under the directory, and a tool the judge does not know is given no protected file. A name
+lies under the directory, `xargs` only reads or runs a script, and a tool the judge does not know is given no protected file. A name
 only a script or a shell variable holds is not seen. Otherwise an agent without a duty uses the shell like the main session.
 
 Denied to the **Tester, Implementer and Reviewer** in addition, because their

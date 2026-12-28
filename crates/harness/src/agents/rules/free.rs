@@ -62,22 +62,6 @@ pub(crate) fn pattern(
     Ok(())
 }
 
-/// Commands that change the paths they are given, refused where those paths are not visible.
-pub(crate) fn hidden_writer(inner: &[Word]) -> bool {
-    const WRITERS: [&str; 14] = [
-        "rm", "rmdir", "unlink", "shred", "mv", "cp", "install", "ln", "tee", "touch", "truncate",
-        "chmod", "chown", "gzip",
-    ];
-    inner.first().is_some_and(|head| {
-        let base = head.text.rsplit('/').next().unwrap_or_default();
-        WRITERS.contains(&base)
-            || base == "sed"
-                && inner
-                    .iter()
-                    .any(|w| w.text.starts_with("-i") || w.text.starts_with("--in-place"))
-    })
-}
-
 /// A tool the judge knows nothing about may change any file it is given, so it is given no
 /// protected one. Scripts are read, not judged: an interpreter is not such a tool.
 pub(crate) fn unknown_tool(

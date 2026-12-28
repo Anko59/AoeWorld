@@ -185,7 +185,7 @@ fn a_free_agent_uses_the_shell_like_the_main_session() {
         "find crates/map -name '*.tmp' -exec rm {} \\;",
         "rm crates/map/src/*.rs",
         "rm /tmp/none/*.png",
-        "ls *.png | xargs -P4 magick identify",
+        "ls *.png | xargs -P4 python3 measure.py",
         "cp -r /tmp/tree crates/map",
         "echo x > \"$OUT\"",
     ] {
@@ -206,6 +206,9 @@ fn a_free_agent_uses_the_shell_like_the_main_session() {
         "rm -r crates",
         "find gates -name registry.json -exec rm {} \\;",
         "ls gates/registry.json | xargs rm",
+        "ls gates/registry.json | xargs bzip2",
+        "env -C gates rm registry.json",
+        "wget2 https://example.com",
         "gzip gates/registry.json",
         "tool --out=gates/registry.json",
         "cp -r /tmp/crates .",

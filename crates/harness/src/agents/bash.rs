@@ -5,7 +5,7 @@ use super::{
     args::{self, Spec},
     context::{Access, Context, Verdict},
     paths,
-    rules::{dispatch, free, git, github, tools, variables},
+    rules::{dispatch, git, github, tools, variables},
     shell::{self, Item, Join, Simple, Word},
 };
 use std::path::{Path, PathBuf};
@@ -285,7 +285,7 @@ fn env(context: &Context, state: &mut State, rest: &[Word], join: Join) -> Verdi
                 break;
             }
             "-C" | "--chdir" => {
-                if context.role.duty_bound() {
+                if context.role.is_agent() {
                     return Err("agents change directory with `cd`, not `env -C`".into());
                 }
                 state.cwd = None;
@@ -427,15 +427,10 @@ fn xargs(context: &Context, state: &mut State, rest: &[Word], join: Join) -> Ver
     if inner.is_empty() {
         return Ok(());
     }
-    if context.role.duty_bound() && !tools::reads_only(inner) {
+    let scripted = !context.role.duty_bound() && tools::interpreter(&inner[0].text);
+    if context.role.is_agent() && !scripted && !tools::reads_only(inner) {
         return Err(format!(
-            "`xargs {}` hides which paths it changes; list the paths explicitly",
-            inner[0].text
-        ));
-    }
-    if context.role.is_agent() && free::hidden_writer(inner) {
-        return Err(format!(
-            "`xargs {}` hides which paths it changes; name them, or use a pattern",
+            "`xargs {}` hides which paths it changes; name them, or loop over a pattern",
             inner[0].text
         ));
     }
