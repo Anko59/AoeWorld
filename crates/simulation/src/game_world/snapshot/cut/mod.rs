@@ -29,6 +29,14 @@ impl UnitRecord {
 }
 
 impl WorldSnapshot {
+    /// The civilisation actually played in a saved game, when it had a catalogue.
+    pub fn civilisation_id(&self, player: PlayerId) -> Option<u16> {
+        self.civilisations
+            .iter()
+            .find(|(seat, _)| *seat == player)
+            .map(|(_, rules)| rules.id())
+    }
+
     /// What stands inside `place`; everything else is gone as if it had never stood there. A
     /// realm keeps the room for more people it had. Fleet orders and the realms' memory of what
     /// they once saw are not kept.

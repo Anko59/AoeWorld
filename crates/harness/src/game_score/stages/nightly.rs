@@ -261,8 +261,25 @@ pub(crate) fn run_summary(directory: &Path) -> Result<()> {
     }
     stored.sort_by_key(|one| one.tick);
     // The film job has its own copy of the map notes; every pull request restores what stays here.
+    let moments = directory.join(super::notes::moments::FOLDER);
+    if directory.join("league/result.json").is_file()
+        && !directory.join("checkpoint.json").exists()
+        && stored.iter().any(|stage| stage.stage == "late")
+        && stored.iter().all(|stage| stage.ai_game)
+    {
+        let result: serde_json::Value =
+            serde_json::from_slice(&fs::read(directory.join("league/result.json"))?)?;
+        let run = result["run"]
+            .as_u64()
+            .ok_or("missing nightly game number")?;
+        let map = result["map_hash"]
+            .as_str()
+            .ok_or("missing nightly game map")?;
+        crate::game_score::fidelity::keep_night(&moments, run, map)?;
+    } else {
+        let _ = fs::remove_dir_all(moments);
+    }
     let _ = fs::remove_file(directory.join(super::notes::FILE));
-    let _ = fs::remove_dir_all(directory.join(super::notes::moments::FOLDER));
     let mut text = summary(&stored);
     let league = directory.join("league");
     if league.exists() {
