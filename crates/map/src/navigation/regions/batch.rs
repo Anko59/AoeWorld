@@ -135,15 +135,12 @@ impl Regions {
         }
         // One representative suffices: every tile of a local region is
         // mutually reachable. Prepared lands account for live bridges.
-        goals.retain(|&node, tiles| {
-            starts.contains_key(&node)
-                || (starts
-                    .values()
-                    .any(|&(_, _, at)| !ground.apart(at, tiles[0]))
-                    && !self
-                        .adjacent(ground, ANY_PLAYER, node, node, true)
-                        .is_empty())
+        goals.retain(|_, tiles| {
+            starts
+                .values()
+                .any(|&(_, _, at)| !ground.apart(at, tiles[0]))
         });
+        starts.retain(|_, &mut (_, _, at)| goals.values().any(|tiles| !ground.apart(at, tiles[0])));
         let mut result = BTreeMap::new();
         if goals.is_empty() {
             return result;
@@ -170,12 +167,23 @@ impl Regions {
                 node,
             )));
         }
+        let mut probe = Pocket::default();
         while let Some(Reverse((_, id, Reverse(cost), node))) = queue.pop() {
             if best[&node] != (cost, id) {
                 continue;
             }
             if let Some(tiles) = goals.remove(&node) {
                 result.extend(tiles.into_iter().map(|tile| (tile, (cost, id))));
+            }
+            // Spend at most one reverse expansion per forward expansion.
+            // A small enclosure runs dry before we flood its surroundings.
+            let Some((&goal, _)) = goals.first_key_value() else {
+                break;
+            };
+            if probe.sealed(self, ground, goal, node, &best) {
+                for unreachable in &probe.seen {
+                    goals.remove(unreachable);
+                }
                 if goals.is_empty() {
                     break;
                 }
@@ -203,4 +211,48 @@ impl Regions {
 fn region_cost(a: (i32, i32), b: (i32, i32)) -> u32 {
     let (x, y) = (a.0.abs_diff(b.0), a.1.abs_diff(b.1));
     (7 * x.min(y) + 5 * x.abs_diff(y)) * CHUNK as u32
+}
+
+/// Live walls can cut off several chunks of the same prepared land.
+/// Probe one unanswered region at a time. Meeting any forward discovery
+/// proves reachability, but only the forward queue decides its winner.
+#[derive(Default)]
+struct Pocket {
+    goal: Option<flood::Node>,
+    open: BTreeSet<(u32, flood::Node)>,
+    seen: BTreeSet<flood::Node>,
+}
+
+impl Pocket {
+    fn sealed(
+        &mut self,
+        regions: &mut Regions,
+        ground: &dyn RegionGround,
+        goal: flood::Node,
+        front: flood::Node,
+        reached: &BTreeMap<flood::Node, (u32, u32)>,
+    ) -> bool {
+        if self.goal != Some(goal) {
+            self.goal = Some(goal);
+            self.open.clear();
+            self.seen.clear();
+            self.open.insert((0, goal));
+            self.seen.insert(goal);
+        }
+        let Some((_, node)) = self.open.pop_first() else {
+            // Already met the forward search. Wait for its shortest path.
+            return false;
+        };
+        if reached.contains_key(&node) {
+            self.open.clear();
+            return false;
+        }
+        for prev in regions.adjacent(ground, ANY_PLAYER, node, node, true) {
+            if self.seen.insert(prev) {
+                let toward = region_cost(regions.key(prev.0), regions.key(front.0));
+                self.open.insert((toward, prev));
+            }
+        }
+        self.open.is_empty()
+    }
 }
