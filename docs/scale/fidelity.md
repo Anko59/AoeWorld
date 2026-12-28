@@ -24,6 +24,7 @@ make fidelity FIDELITY_ARGS="--stage .cache/benchmark/reference/stages/late.json
 | `b2` | a Castle with walls, gate, Town Center and relief column | losses, breach time, relief arrivals, deliveries and ground held |
 | `n1` | two fleets that fight each other in the same square, 5 warships or more in the smaller one | who wins, the share of ships each loses, how long ships sink |
 | `n2` | 5 soldiers of a realm or more aboard ships within 48 tiles of an enemy's building, with enemy soldiers, Towers or a Castle there; the runner orders the landing and the attack, the same both ways | men who step ashore and when, men each side loses |
+| `n4` | two added transports off a defended shore | landing time, losses, deliveries and ground held |
 | `n3` | a Dock with 3 fishing boats of its realm or more around it and no enemy warship, for 30 minutes | fish a boat brings in a minute, idle boats, boats at the end |
 | `w1` | every realm of a nightly game from its early stage, played on by its computer player for `--whole-minutes` | whether the same realms become the larger ones, food and wood brought home, soldiers lost |
 | `t1-town`, `t1-march`, `t1-battle` | the moments of `e1-60`, `m1-300` and `f1-300`, looked at every other minute instead of never | as there |
@@ -45,6 +46,15 @@ says whether there is a gap to pass. A search goes over everybody in the game an
 battles where most men strike, no two on the same ground and none where a person owns anything. The place is cut out with everybody in it: their
 orders, wounds, armies, managers, buildings, animals and felled trees (`WorldSnapshot::cut`). The map,
 the realms' techs and their stores stay whole.
+
+## An expedition from sea
+
+Stage lists do not preserve loaded transports. For n4 use a fishing boat ten to 46 tiles
+from a completed Town Center, Castle, Barracks or Mill with at least five defenders nearby.
+Give a hostile realm two transports there with four Men-at-Arms, four Archers and four Knights
+each in both runs. Follow the same orders as n2. Count the beachhead held when surviving
+landed troops outnumber the original defenders within twelve tiles of the target.
+Count all deliveries to the defending realm during the landing.
 
 ## Relief of a Castle
 

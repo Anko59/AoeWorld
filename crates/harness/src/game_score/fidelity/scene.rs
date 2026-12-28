@@ -142,7 +142,7 @@ pub(super) fn ordered(arrivals: &[(f64, u64)]) -> Option<f64> {
 }
 
 impl Scene {
-    pub fn new(world: &GameWorld, moment: &Moment) -> Self {
+    pub fn new(world: &mut GameWorld, moment: &Moment) -> Result<Self, super::BoxError> {
         let seen = match &moment.cast {
             Cast::Town(realm, raiders) => Seen::Town {
                 realm: *realm,
@@ -178,14 +178,20 @@ impl Scene {
                 looks: 0,
             },
             Cast::Siege(realm, armies) => Seen::Siege(Siege::new(world, *realm, armies)),
+            Cast::Expedition(realm, enemy, goal, boat, defend) => {
+                world.deploy_view(moment.place);
+                Seen::Landing(super::landing::expedition::launch(
+                    world, *realm, *enemy, *goal, *boat, defend,
+                )?)
+            }
             Cast::Landing(realm, goal, ships, armies) => {
                 Seen::Landing(Landing::new(world, *realm, *goal, ships, armies))
             }
         };
-        Self {
+        Ok(Self {
             place: moment.place,
             seen,
-        }
+        })
     }
 
     /// What a player would order now, where the cut has lost it: at the start and once a second.

@@ -3,6 +3,38 @@ use aoe_core::{ChunkCoord, EntityId, PlayerId, WorldPosition};
 use std::collections::VecDeque;
 
 impl GameWorld {
+    /// Nightly fixture. Seat a mixed company on an empty transport at sea.
+    #[cfg(feature = "bench-fixtures")]
+    pub fn stage_landing_party(
+        &mut self,
+        ship: EntityId,
+        roster: &[UnitKind],
+    ) -> Result<Vec<EntityId>, GameWorldError> {
+        let boat = self.unit(ship).ok_or(GameWorldError::UnknownEntity)?;
+        if boat.kind != UnitKind::TransportShip
+            || boat.hp == 0
+            || !self.transport_cargo(ship).is_empty()
+            || roster.is_empty()
+            || usize::from(self.transport_capacity(boat.player)) < roster.len()
+            || roster.iter().any(|kind| {
+                !matches!(
+                    kind,
+                    UnitKind::ManAtArms | UnitKind::Archer | UnitKind::Knight
+                )
+            })
+        {
+            return Err(GameWorldError::UnknownEntity);
+        }
+        let mut passengers = Vec::new();
+        for &kind in roster {
+            let id = self.spawn_placed(boat.player, kind, boat.position)?;
+            passengers.push(id);
+        }
+        self.issue_load(boat.player, &passengers, ship)
+            .map_err(|_| GameWorldError::UnknownEntity)?;
+        Ok(passengers)
+    }
+
     pub fn default_with_village(seed: aoe_core::Seed) -> (Self, EntityId) {
         let config = crate::movement_speed::cavalry_config(aoe_core::WorldConfig {
             seed,
