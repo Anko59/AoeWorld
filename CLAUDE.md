@@ -53,7 +53,7 @@ Delegate test-first work to the agents in `.claude/agents/`: `tester` writes
 failing tests only, `implementer` writes production code only, `reviewer` only
 reads. They never commit or push; the duel driver commits each step and the main session reviews and ships.
 Built-in read-only agents (`Explore`, `Plan`) are held to the reviewer's rules.
-Any other agent may work outside the protected classes (harness, gates,
+Any other agent works freely outside the protected classes (harness, gates,
 baselines, `.claude/`, instructions), which only the main session edits.
 
 ## Threat model

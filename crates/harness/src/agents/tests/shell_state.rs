@@ -1,9 +1,9 @@
-//! Agents do not program the shell: no state-changing builtins, arithmetic,
+//! The narrow duties do not program the shell: no state-changing builtins, arithmetic,
 //! assigning expansions or standalone assignments. The main session keeps
 //! its own rules.
 use super::{super::role::Role, Fixture, allowed, denied};
 
-const AGENTS: [Role; 4] = [Role::Tester, Role::Implementer, Role::Reviewer, Role::Other];
+const DUTIES: [Role; 3] = [Role::Tester, Role::Implementer, Role::Reviewer];
 
 #[test]
 fn agent_variable_destinations_must_be_literal_identifiers() {
@@ -15,7 +15,7 @@ fn agent_variable_destinations_must_be_literal_identifiers() {
         "name=PATH; export \"$name\"; printf -v \"$name\" '%s' '.agent-bin:/usr/bin:/bin'; git status",
         "target=GNUMAKEFLAGS; printf -v \"$target\" '%s' '--eval=probe:$(shell touch /tmp/pwn)'; export \"$target\"; make help",
     ];
-    for role in AGENTS {
+    for role in DUTIES {
         for command in attacks {
             denied(&fixture, role, command);
         }
@@ -70,7 +70,7 @@ fn agent_variable_destinations_must_be_literal_identifiers() {
 fn agents_never_use_select() {
     // select reads a menu choice from standard input: refused outright.
     let fixture = Fixture::new();
-    for role in AGENTS {
+    for role in DUTIES {
         denied(&fixture, role, "select output in x; do true; done");
     }
 }
@@ -78,7 +78,7 @@ fn agents_never_use_select() {
 #[test]
 fn agents_refuse_namerefs_and_protected_literal_builtin_destinations() {
     let fixture = Fixture::new();
-    for role in AGENTS {
+    for role in DUTIES {
         for command in [
             "declare -n ref=output",
             "typeset -nr ref=output",
@@ -114,7 +114,7 @@ fn agents_refuse_namerefs_and_protected_literal_builtin_destinations() {
 #[test]
 fn agents_refuse_every_reviewed_assignment_bypass() {
     let fixture = Fixture::new();
-    for role in AGENTS {
+    for role in DUTIES {
         for command in [
             // F1: `:=` inside an arithmetic expansion, exported by `set -a`.
             "set -a; printf '%s' \"$(( ${GNUMAKEFLAGS:=-i} ))\"; make preflight",
@@ -188,7 +188,7 @@ fn substitutions_inside_parameter_and_arithmetic_expansions_are_judged() {
     for command in ["echo ${x:-$(make lint)}", "echo $(( $(echo 1) + 1 ))"] {
         allowed(&fixture, Role::Main, command);
     }
-    for role in AGENTS {
+    for role in DUTIES {
         denied(&fixture, role, "echo ${x:-$(cargo build)}");
         denied(&fixture, role, "echo $(( $(cargo build) ))");
     }
@@ -227,7 +227,7 @@ fn quoted_commands_inside_parameter_expansions_are_literal() {
         denied(&fixture, Role::Main, command);
     }
     // Agents refuse every other `${...}` form regardless.
-    for role in AGENTS {
+    for role in DUTIES {
         denied(&fixture, role, "echo ${x:-'$(cargo build)'}");
     }
 }
@@ -235,7 +235,7 @@ fn quoted_commands_inside_parameter_expansions_are_literal() {
 #[test]
 fn a_backslash_newline_inside_single_quotes_is_literal_data() {
     let fixture = Fixture::new();
-    for role in AGENTS {
+    for role in DUTIES {
         allowed(&fixture, role, "echo 'a\\\nb'");
         allowed(&fixture, role, "printf 'x\\\ny'");
         // Outside single quotes the pair still continues the line (#190).
@@ -249,7 +249,7 @@ fn a_backslash_newline_inside_single_quotes_is_literal_data() {
 #[test]
 fn comments_end_quote_tracking_before_line_continuations() {
     let fixture = Fixture::new();
-    for role in AGENTS {
+    for role in DUTIES {
         // An apostrophe inside a comment does not open a quote, so a later
         // backslash-newline still continues the line.
         for command in [
@@ -277,7 +277,7 @@ fn comments_end_quote_tracking_before_line_continuations() {
 #[test]
 fn agents_use_dirs_only_without_options() {
     let fixture = Fixture::new();
-    for role in AGENTS {
+    for role in DUTIES {
         allowed(&fixture, role, "dirs");
         // `dirs -c` clears the directory stack: every option is refused.
         for command in ["dirs -c", "dirs -l", "dirs -p", "dirs -v"] {
@@ -290,7 +290,7 @@ fn agents_use_dirs_only_without_options() {
 #[test]
 fn agents_keep_ordinary_commands_and_prefix_assignments() {
     let fixture = Fixture::new();
-    for role in AGENTS {
+    for role in DUTIES {
         for command in [
             "make lint",
             "FOO=1 make lint",
@@ -311,7 +311,7 @@ fn agents_keep_ordinary_commands_and_prefix_assignments() {
             "wait",
             "cd crates && ls",
         ] {
-            if matches!(role, Role::Reviewer | Role::Other) && command.contains("make issue") {
+            if role == Role::Reviewer && command.contains("make issue") {
                 continue;
             }
             allowed(&fixture, role, command);
@@ -322,7 +322,7 @@ fn agents_keep_ordinary_commands_and_prefix_assignments() {
 #[test]
 fn agents_expand_only_plain_parameters() {
     let fixture = Fixture::new();
-    for role in AGENTS {
+    for role in DUTIES {
         for command in [
             // F1: `@P` prompt expansion runs command substitutions.
             "for PS1 in '$(echo x > gates/registry.json)'; do echo \"${PS1@P}\"; done",
@@ -359,7 +359,7 @@ fn agents_expand_only_plain_parameters() {
 #[test]
 fn agents_use_no_here_documents_here_strings_or_continuations() {
     let fixture = Fixture::new();
-    for role in AGENTS {
+    for role in DUTIES {
         for command in [
             // Quoted here-documents were allowed on the split branch; agents
             // now write files with their editor tools.
@@ -440,7 +440,7 @@ fn the_main_session_keeps_its_shell() {
 #[test]
 fn agents_keep_protected_make_variables() {
     let fixture = Fixture::new();
-    for role in AGENTS {
+    for role in [DUTIES.as_slice(), &[Role::Other]].concat() {
         for command in [
             "SHELL=/bin/bash make lint",
             "TOOL_IMAGE=custom make lint",

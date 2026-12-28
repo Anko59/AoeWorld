@@ -73,7 +73,7 @@ pub(crate) fn assignment(context: &Context, name: &str, value: &Word) -> Verdict
         return Err("DUEL_* variables belong to the main session only".into());
     }
     let noop = value.plain() && matches!(value.text.as_str(), "" | "cat" | "true" | ":");
-    if context.role.is_agent() && (AGENT.contains(&name) || name.starts_with("DYLD_")) && !noop {
+    if context.role.duty_bound() && (AGENT.contains(&name) || name.starts_with("DYLD_")) && !noop {
         return Err(format!(
             "agents do not set `{name}` (it runs code or moves tools); leave it unset or set it to `cat`"
         ));
@@ -81,7 +81,7 @@ pub(crate) fn assignment(context: &Context, name: &str, value: &Word) -> Verdict
     Ok(())
 }
 
-/// Commands an agent may run, each with its own rule where it can write.
+/// Commands a duty-bound agent may run, each with its own rule where it can write.
 const AGENT_ALLOWED: &[&str] = &[
     "ls",
     "cat",
@@ -303,23 +303,28 @@ fn toolchain_hint(base: &str) -> Option<&'static str> {
 }
 
 pub(crate) fn other(context: &Context, state: &mut State, base: &str, rest: &[Word]) -> Verdict {
-    let agent = context.role.is_agent();
+    let bound = context.role.duty_bound();
     if let Some(hint) = toolchain_hint(base) {
         return Err(format!("`{base}` is not run on the host: {hint}"));
     }
     let lower = base.to_ascii_lowercase();
-    if agent && INTERPRETERS.iter().any(|i| lower.starts_with(i)) {
+    if bound && INTERPRETERS.iter().any(|i| lower.starts_with(i)) {
         return Err(format!(
             "agents do not run interpreters (`{base}`): the policy cannot see the code they run. Use Read/Grep/Edit or a Make target"
         ));
     }
-    if agent && NETWORK.contains(&base) {
+    if context.role.is_agent() && NETWORK.contains(&base) {
         return Err(format!("agents do not use network tools (`{base}`)"));
+    }
+    if context.role.is_agent() && base == "secret-tool" {
+        return Err(
+            "agents never read credentials; the main session runs the step that needs one".into(),
+        );
     }
     match base {
         "find" => return find(context, state, rest),
-        "ln" if agent => return Err("agents do not create links".into()),
-        "patch" if agent => {
+        "ln" if bound => return Err("agents do not create links".into()),
+        "patch" if bound => {
             return Err(
                 "agents do not apply patches (the patch names its own files); use the Edit tool"
                     .into(),
@@ -328,7 +333,7 @@ pub(crate) fn other(context: &Context, state: &mut State, base: &str, rest: &[Wo
         _ => {}
     }
     writers::judge(context, state.cwd.as_deref(), base, rest)?;
-    if agent && !AGENT_ALLOWED.contains(&base) {
+    if bound && !AGENT_ALLOWED.contains(&base) {
         return Err(format!(
             "`{base}` is not on the agent command allow-list; use the dedicated tools, a Make target, or ask the main session"
         ));
@@ -360,7 +365,7 @@ fn find(context: &Context, state: &mut State, rest: &[Word]) -> Verdict {
                 if inner.is_empty() {
                     return Err("`find -exec` without a command".into());
                 }
-                if context.role.is_agent() && !reads_only(inner) {
+                if context.role.duty_bound() && !reads_only(inner) {
                     return Err(format!(
                         "`find -exec {}` hides which paths it changes; list the paths explicitly",
                         inner[0].text

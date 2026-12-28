@@ -84,6 +84,11 @@ impl Context {
         self.role.is_agent()
     }
 
+    /// The narrow duties name every path plainly and stay in the checkout.
+    fn bound(&self) -> bool {
+        self.role.duty_bound()
+    }
+
     /// Resolve a word naming a path, relative to `cwd` when it is relative.
     pub(crate) fn resolve(
         &self,
@@ -91,7 +96,7 @@ impl Context {
         word: &Word,
     ) -> Result<Option<PathBuf>, String> {
         if !word.plain() {
-            return if self.agent() {
+            return if self.bound() {
                 Err(format!(
                     "the path `{}` is only known at run time; name it plainly",
                     word.text
@@ -102,7 +107,7 @@ impl Context {
         }
         let path = paths::expand_home(&word.text, self.home.as_deref());
         if word.text.starts_with('~') && !path.is_absolute() {
-            return if self.agent() {
+            return if self.bound() {
                 Err(format!(
                     "`{}` names a home directory the policy cannot resolve; use an absolute path",
                     word.text
@@ -114,7 +119,7 @@ impl Context {
         let absolute = match (path.is_absolute(), cwd) {
             (true, _) => path,
             (false, Some(cwd)) => cwd.join(path),
-            (false, None) if self.agent() => {
+            (false, None) if self.bound() => {
                 return Err(format!(
                     "the working directory is unknown here, so `{}` cannot be judged; use an absolute path",
                     word.text
@@ -124,7 +129,7 @@ impl Context {
         };
         match paths::land(&paths::lexical(&absolute)) {
             Some(landing) => Ok(Some(landing)),
-            None if self.agent() => Err(format!("`{}` follows too many symlinks", word.text)),
+            None if self.bound() => Err(format!("`{}` follows too many symlinks", word.text)),
             None => Ok(None),
         }
     }
@@ -171,7 +176,7 @@ impl Context {
         }
         // The checkout's own rules win even when it lives under a temp directory.
         let Some(relative) = paths::relative_to(landing, &self.root) else {
-            return if self.temp.iter().any(|t| paths::within(landing, t)) {
+            return if !self.bound() || self.temp.iter().any(|t| paths::within(landing, t)) {
                 Ok(())
             } else {
                 Err(format!(
@@ -183,10 +188,10 @@ impl Context {
         if paths::within(landing, &self.root.join(".cache/tmp")) {
             return Ok(());
         }
-        if !relative.is_ascii() {
+        if self.bound() && !relative.is_ascii() {
             return Err("agents only write ASCII paths (look-alike letters are refused)".into());
         }
-        if access == Access::Tree {
+        if self.bound() && access == Access::Tree {
             return Err(format!(
                 "copying or unpacking a whole tree into `{}` hides which files change; unpack into a temp directory and copy named files",
                 landing.display()

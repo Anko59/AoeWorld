@@ -179,7 +179,7 @@ fn sed(context: &Context, cwd: Option<&Path>, rest: &[Word]) -> Verdict {
                 index += 1;
             }
             "-f" | "--file" => {
-                if context.role.is_agent() {
+                if context.role.duty_bound() {
                     return Err("sed scripts from files are opaque; give the program inline".into());
                 }
                 program = Some(word);
@@ -204,7 +204,7 @@ fn sed(context: &Context, cwd: Option<&Path>, rest: &[Word]) -> Verdict {
             _ => files.push(word),
         }
     }
-    if context.role.is_agent() && program.is_some_and(|p| sed_program_writes(&p.text)) {
+    if context.role.duty_bound() && program.is_some_and(|p| sed_program_writes(&p.text)) {
         return Err("sed `w`, `W` and `e` commands write or run things; use the Edit tool".into());
     }
     if in_place {
@@ -283,7 +283,7 @@ fn awk(context: &Context, cwd: Option<&Path>, rest: &[Word]) -> Verdict {
     let in_place = parsed
         .values(&["-i", "--include"])
         .any(|w| w.text.contains("inplace"));
-    if context.role.is_agent() {
+    if context.role.duty_bound() {
         if parsed.has(&["-f", "--file", "-E", "--exec"]) {
             return Err("awk programs from files are opaque; give the program inline".into());
         }

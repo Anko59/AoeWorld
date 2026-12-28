@@ -42,7 +42,7 @@ pub(crate) fn changes_directory(text: &str) -> bool {
 }
 
 pub(crate) fn line(context: &Context, text: &str, cwd: Option<PathBuf>, depth: usize) -> Verdict {
-    let agent = context.role.is_agent();
+    let agent = context.role.duty_bound();
     if depth > MAX_DEPTH {
         return if agent {
             Err("commands nested more than 8 deep cannot be judged; write it plainly".into())
@@ -89,7 +89,7 @@ pub(crate) fn line(context: &Context, text: &str, cwd: Option<PathBuf>, depth: u
 }
 
 fn simple_command(context: &Context, state: &mut State, simple: &Simple, join: Join) -> Verdict {
-    let agent = context.role.is_agent();
+    let agent = context.role.duty_bound();
     let mut words = strip_keywords(&simple.words);
     let mut assignments: Vec<(&str, Word)> = simple
         .assignments
@@ -155,7 +155,7 @@ pub(crate) fn dispatch(
     words: &[Word],
     join: Join,
 ) -> Verdict {
-    let agent = context.role.is_agent();
+    let agent = context.role.duty_bound();
     let head = &words[0];
     if !head.plain() {
         return if agent {
@@ -285,7 +285,7 @@ fn env(context: &Context, state: &mut State, rest: &[Word], join: Join) -> Verdi
                 break;
             }
             "-C" | "--chdir" => {
-                if context.role.is_agent() {
+                if context.role.duty_bound() {
                     return Err("agents change directory with `cd`, not `env -C`".into());
                 }
                 state.cwd = None;
@@ -304,7 +304,7 @@ fn env(context: &Context, state: &mut State, rest: &[Word], join: Join) -> Verdi
                 }
                 index += 1;
             }
-            _ if text.starts_with('-') && context.role.is_agent() => {
+            _ if text.starts_with('-') && context.role.duty_bound() => {
                 return Err(format!("unknown `env` option `{text}`"));
             }
             _ if text.starts_with('-') => index += 1,
@@ -372,7 +372,7 @@ fn wrapped(context: &Context, state: &mut State, base: &str, rest: &[Word], join
 }
 
 fn shell_wrapper(context: &Context, state: &State, base: &str, rest: &[Word]) -> Verdict {
-    let agent = context.role.is_agent();
+    let agent = context.role.duty_bound();
     let mut index = 0;
     while let Some(word) = rest.get(index) {
         let text = word.text.as_str();
@@ -427,7 +427,7 @@ fn xargs(context: &Context, state: &mut State, rest: &[Word], join: Join) -> Ver
     if inner.is_empty() {
         return Ok(());
     }
-    if context.role.is_agent() && !tools::reads_only(inner) {
+    if context.role.duty_bound() && !tools::reads_only(inner) {
         return Err(format!(
             "`xargs {}` hides which paths it changes; list the paths explicitly",
             inner[0].text

@@ -178,7 +178,7 @@ substitutions, each judged as a line of its own. `sh -c`, `env`, `timeout`,
 `nice`, `nohup`, `exec`, `command`, `watch`, `xargs`, `find -exec` and
 `rebase --exec` hand their command on to be judged in turn, up to 8 deep. `cd`
 and `pushd` are followed; after a `cd` the policy cannot follow, relative paths
-are refused to agents. Write targets are resolved through `~`, `..` and symlinks
+are refused to the three duties. Write targets are resolved through `~`, `..` and symlinks
 (dangling ones too) and compared case-insensitively.
 
 Nested lexer errors must not discard the enclosing command: the main session
@@ -213,19 +213,29 @@ Denied to **every role**:
   GraphQL mutations;
 - any write into `.git/`, the Git common directory or `.cache/agent-hook/`.
 
-Denied to **agents** in addition: interpreters (`python`, `node`, `perl`…),
+**No rule without a very strong reason** (the owner's rule, 28 December). A rule
+names the harm it prevents, and one that only polices how a command is written
+goes. Experiments and free-roaming work get a wall (a sandbox) around them, not
+a list of allowed commands.
+
+Denied to **every agent** in addition: the protected classes above, network
+tools and non-localhost `curl`/`wget`, `secret-tool`, Docker except read-only
+subcommands, `git apply`/`am`, git configuration writes, Make targets that
+belong to a person (`duel`, `hooks-install`, `bootstrap`, releases), `DUEL_*`
+variables and Make variables other than `AOE_*`, `HARNESS_*`, `REVIEW_*`,
+`SHIP_*`. Otherwise an agent without a duty uses the shell like the main session.
+
+Denied to the **Tester, Implementer and Reviewer** in addition, because their
+duty is judged by the files a command names: interpreters (`python`, `node`, `perl`…),
 scripts or binaries run by path, `eval`, `source`, shells without `-c`,
-computed command names and write targets, network tools and non-localhost
-`curl`/`wget`, Docker except read-only subcommands, links, patches,
-`git apply`/`am`, git configuration writes, code-running environment variables
+computed command names and write targets, writes outside the checkout, its
+worktrees and temp directories, links, patches, code-running environment variables
 (`PAGER`, `EDITOR`, `GIT_SSH_COMMAND`, `LD_PRELOAD`, `PATH`…) unless set to a
 no-op, sed `w`/`e` and awk redirection or `system()`, writers behind `xargs` or
-`find -exec`, whole-tree unpacking or recursive copies into the checkout, Make
-targets that belong to a person (`duel`, `hooks-install`, `bootstrap`, releases) and
-`DUEL_*` variables and Make variables other than `AOE_*`, `HARNESS_*`, `REVIEW_*`, `SHIP_*`. Every other command
+`find -exec`, whole-tree unpacking or recursive copies into the checkout. Every other command
 must be on a short read-mostly allow-list.
 
-Agents do not program the shell. The only shell state an agent may set is a
+These three do not program the shell. The only shell state they may set is a
 `NAME=value` prefix on a command (`FOO=1 make lint`) whose name is literal and
 unprotected, plus the directory (`cd`, `pushd`) and a `for` loop over a literal,
 unprotected name. Refused outright: builtins that assign, export or unset
@@ -243,8 +253,8 @@ here-documents (`<<`, `<<-`, any delimiter) and here-strings (`<<<`), since
 agents write files with their editor tools; backslash-newline line
 continuations; `{name}>` redirections; and assignments that stand alone
 (`NAME=value` with no command persists in the shell). Agents may also not set
-`GNUMAKEFLAGS` or `MFLAGS`, as a prefix or a Make argument. None of this binds
-the main session, whose shell rules are unchanged. `$(…)`, backticks and
+`GNUMAKEFLAGS` or `MFLAGS`, as a prefix or a Make argument. None of this but
+the last sentence binds other agents, and nothing of it the main session. `$(…)`, backticks and
 `<(…)`/`>(…)` are judged as lines of their own. Quoted text is literal:
 `echo '(( X=1 ))'` is allowed. Tester, Implementer and Reviewer
 only read Git and GitHub, except testers and implementers may create an issue
@@ -307,8 +317,8 @@ hooks, the adversarial review and CI. As in [ADR 0006](adr/0006-provider-neutral
 of this is a hostile same-user boundary:
 
 - The policy reads shell text and the files commands name, never the code an
-  interpreter or a Make target runs. Agents may not run interpreters; the main
-  session may.
+  interpreter or a Make target runs. The three duties may not run
+  interpreters; the main session and other agents may.
 - Role identity is `AOE_AGENT_ROLE` and Claude Code's `agent_type`, not an
   authenticated launcher identity. In-process subagents of Codex, dsh and pi are
   judged as the main session unless the harness launched them. Rust inline `#[cfg(test)]` modules inside production files are not
