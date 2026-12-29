@@ -146,11 +146,13 @@ pub(in crate::game_score) fn capture(
     world: &GameWorld,
     seats: usize,
     buildings_born: u64,
+    realm: Option<PlayerId>,
 ) -> Sample {
-    let census = world.state_census();
+    let included = |player| realm.is_none_or(|id| id == player);
+    let census = world.state_census_for(realm);
     let mut buildings = 0;
     let mut completed_town_centers = 0;
-    for building in world.buildings() {
+    for building in world.buildings().filter(|b| included(b.player)) {
         buildings += 1;
         if building.kind == BuildingKind::TownCenter && building.is_complete() {
             completed_town_centers += 1;
@@ -159,7 +161,7 @@ pub(in crate::game_score) fn capture(
     let stats = world.route_scheduler_stats();
     let metrics = &stats.metrics;
     let (mut kills, mut losses) = (0, 0);
-    for seat in 0..seats {
+    for seat in (0..seats).filter(|&seat| included(PlayerId(seat as u16))) {
         let (killed, lost) = world.player_combat_totals(PlayerId(seat as u16));
         kills += killed;
         losses += lost;
@@ -230,10 +232,12 @@ pub(in crate::game_score) fn capture(
         buildings_born,
         technologies_researched: world
             .players()
+            .filter(|seat| included(seat.player))
             .map(|seat| u64::from(seat.researched.count_ones()))
             .sum(),
         ages_advanced: world
             .players()
+            .filter(|seat| included(seat.player))
             .map(|seat| {
                 let ages = aoe_simulation::Tech::FeudalAge.bit()
                     | aoe_simulation::Tech::CastleAge.bit()

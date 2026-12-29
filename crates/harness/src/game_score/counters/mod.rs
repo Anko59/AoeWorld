@@ -28,6 +28,7 @@ use turns::{Step, Turns};
 
 pub(super) struct Recorder {
     seats: usize,
+    realm: Option<PlayerId>,
     orders: Orders,
     turns: Turns,
     /// The orders a staged scenario gave before its first tick: they count in that tick.
@@ -53,6 +54,7 @@ impl Recorder {
     pub fn new(seats: usize, tick_hz: u32) -> Self {
         Self {
             seats,
+            realm: None,
             orders: Orders::default(),
             turns: Turns::default(),
             staged: TickRow::default(),
@@ -66,6 +68,13 @@ impl Recorder {
             samples: Vec::new(),
             events: Events::default(),
         }
+    }
+
+    /// Only the census, production, combat totals and movement can be attributed
+    /// to one seat. The ranked report omits all other rows for this recorder.
+    pub fn for_realm(mut self, realm: PlayerId) -> Self {
+        self.realm = Some(realm);
+        self
     }
 
     /// Watches `choke` as well: crossings, standing still in the neck, who fought. Call it before
@@ -124,12 +133,11 @@ impl Recorder {
 
     /// The census and the cumulative counters now.
     pub fn sample(&mut self, world: &GameWorld, counter_attacks: u64) {
-        self.begun.see(
-            world
-                .buildings()
-                .map(|building| (building.id.0, building.kind)),
-        );
-        let mut sample = sample::capture(world, self.seats, self.begun.total());
+        self.begun.see(world.buildings().map(|building| {
+            let included = self.realm.is_none_or(|id| building.player == id);
+            (building.id.0, included.then_some(building.kind))
+        }));
+        let mut sample = sample::capture(world, self.seats, self.begun.total(), self.realm);
         sample.counters.extend(self.begun.counters());
         sample.choke = self.choke.as_ref().map(ChokeWatch::totals);
         sample.necks_watched = self.traffic.as_ref().map(|traffic| traffic.len() as u64);
@@ -168,6 +176,10 @@ impl Recorder {
         let mut necks = Moves::default();
         let ground = MapGround::of(world);
         for unit in world.units() {
+            if self.realm.is_some_and(|id| id != unit.player) {
+                highest = highest.max(unit.id.0);
+                continue;
+            }
             if unit.id.0 > self.max_unit {
                 row.units_born += 1;
                 highest = highest.max(unit.id.0);

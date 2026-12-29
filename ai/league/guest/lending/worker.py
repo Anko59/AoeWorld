@@ -30,11 +30,19 @@ def inside(name):
     serve.confined()
     if games.CIVILISATIONS.exists():
         raise SystemExit("Workers use only the general civilisation")
-    spec = queue()["games"][name]
-    _, row = serve.Desk().game(spec)
+    plan = queue()
+    spec = plan["games"][name]
+    if "revision" in plan:
+        check_draw(spec, plan["revision"])
+        spec["observe"] = True
+    played, row = serve.Desk().game(spec)
     if not row or row["failed"]:
         raise RuntimeError("Game did not finish cleanly")
     line = games.stored(name)
+    if spec.get("observe"):
+        counts = store.read(played.dir / "game.metrics.json")
+        sample = observation(spec, plan["revision"], line, counts)
+        store.write(serve.WORK / "observation.json", sample)
     folder, = (store.ROOT / "recordings").glob(f"*/{name}")
     files = {p.name: base64.b64encode(p.read_bytes()).decode() for p in folder.iterdir()
              if p.is_file() and (p.name == "orders.jsonl" or SAVE.fullmatch(p.name))}
@@ -44,6 +52,23 @@ def inside(name):
     report = {key: line[key] for key in ("result", "seats", "programs", "realm_names", "provinces")}
     with gzip.open(serve.WORK / "return.gz", "wt") as out:
         json.dump([report, files], out, allow_nan=False)
+
+
+def check_draw(spec, revision):
+    if (not re.fullmatch("[0-9a-f]{40}", revision) or not spec["public"] or spec["final"]
+            or spec["purpose"] != "league" or not spec["record"] or spec["arena"].get("save")
+            or spec["seats"].count("reference") != 1 or spec.get("seat_civilisations")):
+        raise ValueError("Expected a complete public draw with one reference seat")
+
+
+def observation(spec, revision, line, counts):
+    from league import games
+
+    ticks = line["result"]["ended_at_tick"]
+    if ticks != counts["ticks"] or ticks <= 0 or line["programs"]["civilisations"] != [None] * len(spec["seats"]):
+        raise ValueError("Wrong observation")
+    return dict(id=spec["id"], engine=revision, map=spec["arena"]["name"], size=len(spec["seats"]),
+                ais=spec["seats"], game_minutes=ticks / games.TICK_HZ / 60, **counts)
 
 
 def queue():
@@ -111,7 +136,12 @@ def play(slot, name, engine, stop, deadline):
                 return None
         if process.returncode:
             raise RuntimeError(f"Unable to play {name}")
-    return (folder / ".work/return.gz").read_bytes()
+    data = (folder / ".work/return.gz").read_bytes()
+    if "revision" in queue() and len(data) <= LIMIT:
+        out = Path("observations")
+        out.mkdir(exist_ok=True)
+        (out / (name + ".json")).write_bytes((folder / ".work/observation.json").read_bytes())
+    return data
 
 
 def main():

@@ -31,12 +31,14 @@ RUN target/release/aoe-harness assets browser-shaders \
 RUN cargo build --release --locked -p aoe-server --bin aoe-server && mkdir /watch \
  && strip -o /watch/aoe-server target/release/aoe-server && cp -r web /watch/web && chmod -R a+rX /watch
 
-FROM rust:1.99.1-slim-bookworm
+FROM rust:1.99.1-slim-bookworm AS ranked
 RUN apt-get update && apt-get install -y --no-install-recommends python3 && rm -rf /var/lib/apt/lists/*
 # Whoever's files these are on the guest's computer, that user works here.
 RUN mkdir -m 777 /league
 COPY --from=built /league /league
-COPY --from=page /watch /league/watch
 ENV AOE_GEODATA_CACHE=/league/geodata AOE_LEAGUE_ROOT=/league AOE_LEAGUE_ALONE=1 PYTHONPATH=/league/code PYTHONDONTWRITEBYTECODE=1 HOME=/tmp
 WORKDIR /kit
 CMD ["python3", "-m", "league.guest.serve"]
+
+FROM ranked
+COPY --from=page /watch /league/watch
