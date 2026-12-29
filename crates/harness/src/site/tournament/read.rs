@@ -208,6 +208,8 @@ pub(crate) struct Records {
     pub(crate) history: Vec<Past>,
     pub(crate) resets: Vec<(i64, &'static str)>,
     pub(crate) status: Status,
+    /// `[latitude, longitude]` of each map the machine can place, by its name.
+    pub(crate) places: BTreeMap<String, [f64; 2]>,
     pub(crate) videos: Vec<Video>,
     pub(crate) finals: Vec<Final>,
     /// Files and lines that did not parse.
@@ -391,6 +393,12 @@ pub(crate) fn read(from: &Path, user: &str) -> std::io::Result<Records> {
         game.finished = utc(&clean(&game.finished, user));
         game.notable = game.notable.take().map(|text| clean(&text, user));
     }
+    let places: BTreeMap<String, [f64; 2]> = whole(&from.join("places.json"), &mut skipped);
+    let places = places
+        .into_iter()
+        .filter(|(_, [lat, lon])| lat.abs() <= 90.0 && lon.abs() <= 180.0)
+        .map(|(name, at)| (clean(&name, user), at))
+        .collect();
     let mut videos: Vec<Video> = lines(&from.join("videos.jsonl"), &mut skipped);
     videos.retain(|video| {
         video.url.strip_prefix(VIDEO_HOST).is_some_and(valid_id)
@@ -456,6 +464,7 @@ pub(crate) fn read(from: &Path, user: &str) -> std::io::Result<Records> {
     resets.dedup_by_key(|r| r.0);
     let finals = finals::read(from, user, &mut skipped)?;
     Ok(Records {
+        places,
         candidates,
         games,
         ratings,

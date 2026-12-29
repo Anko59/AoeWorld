@@ -279,11 +279,35 @@ def next_setting(found, basis, able, chance, number):
     return chance.choice(able) if number % EXPLORE == 0 else max(able, key=found.get)
 
 
+def region(arena):
+    """Where in the world a map lies; one that does not say is a region of its own."""
+    return arena.get("region") or arena["name"]
+
+
+def cycle(regions, number):
+    """All regions in the order of their `number`th time round, the last few of the time before not among the first few."""
+    order, few = list(regions), min(3, len(regions) // 3)
+    random.Random(f"regions-{number}").shuffle(order)
+    if number and few:
+        before = list(regions)
+        random.Random(f"regions-{number - 1}").shuffle(before)
+        late = before[-few:]  # the swaps below never reach the end of a cycle, so this is also how it was played
+        for i in range(few):
+            if order[i] in late:
+                j = next(j for j in range(few, len(order) - few) if order[j] not in late)
+                order[i], order[j] = order[j], order[i]
+    return order
+
+
 def in_turn(arenas, turn):
-    """The map of the `turn`th series of a size: in turn one where realms start on both sides of water, and one of land."""
-    kinds = [kind for wet in (True, False) if (kind := [a for a in arenas if bool(a.get("water")) == wet])]
-    pool = kinds[turn % len(kinds)]
-    return pool[turn // len(kinds) % len(pool)]
+    """The map of the `turn`th series of a size. The region comes first: each once before any comes again. Then the place
+    in it: by turns one where realms start on both sides of water, and one of land."""
+    regions = sorted({region(a) for a in arenas})
+    number, at = divmod(turn, len(regions))
+    here = [a for a in arenas if region(a) == cycle(regions, number)[at]]
+    kinds = [kind for wet in (True, False) if (kind := [a for a in here if bool(a.get("water")) == wet])]
+    pool = kinds[number % len(kinds)]
+    return pool[number // len(kinds) % len(pool)]
 
 
 def gains(estimate, among, draws, chance, family=None):

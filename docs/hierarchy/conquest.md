@@ -73,7 +73,7 @@ if their clocks coincide. A King alone does not start a tower target search.
 | Capital and exile | No additional scan or exile timer | One ordered lookup per queried player or seat hit, one clock comparison |
 | Delete protection | None | One local unit query per manager or seat, with squared distance to its footprint. A last-seat check visits owned seats |
 | Capture threshold | None away from combat | Compare integer quarter HP and inspect at most 20 occupants. Pending claims are checked in hit order |
-| Domain transfer | None | Visit the former owner's workers and buildings. Build walking fields near sites, then share one regional search for distant sites. See `counters.capture_ground_tiles` alongside `counters.domains_captured` |
+| Domain transfer | None | Visit the former owner's workers and buildings. Flood once from every seat over the walking ground near them, then share one regional search for distant sites. See `counters.capture_ground_tiles` alongside `counters.domains_captured` |
 | Kingdom transfer | None | Visit the defeated realm's units, buildings and outstanding shots. Reassign soldiers in place and cancel orders. Equal raw sight passes once per visible tile. Changed radii and shared AI reports use ordinary sight updates |
 | Reports | No new report | Append one outcome, two log entries and the relevant alerts. Admin history is read on demand |
 

@@ -12,10 +12,10 @@ from league import dashboard, games, league, pick, rating, store, style
 def judge(tmp_path, monkeypatch):
     monkeypatch.setattr(store, "ROOT", tmp_path)
     monkeypatch.setattr(store, "ENGINE", tmp_path / "engine")
-    monkeypatch.setattr(games, "hilly", lambda arena: True)
+    monkeypatch.setattr(games, "has_heights", lambda arena: True)
     monkeypatch.setattr(store, "RESULTS", tmp_path / "results")
     monkeypatch.setattr(store, "CANDIDATES", tmp_path / "candidates")
-    place = lambda name, wet: {"name": name, "package": "x", "cut": [0, 0, 480, 480], "water": wet}
+    place = lambda name, wet: {"name": name, "region": "here", "package": "x", "cut": [0, 0, 480, 480], "water": wet}
     store.write(tmp_path / "arenas.json", {stage: [place(f"{stage} strait", True), place(f"{stage} hills", False), place(f"{stage} plain", False)]
                                            for stage in games.STAGES})
     made = league.League()
@@ -45,6 +45,7 @@ def test_the_biggest_game_comes_first_and_never_two_at_once(judge):
 
 def test_half_of_the_series_have_water_between_the_realms():
     maps = [{"name": n, "water": n in "xy"} for n in "abcxy"]
+    maps = [{**m, "region": "here"} for m in maps]
     assert "".join(pick.in_turn(maps, turn)["name"] for turn in range(8)) == "xaybxcya"
     assert pick.in_turn(maps[:3], 4)["name"] == "b", "a size without such a map"
 
@@ -106,22 +107,24 @@ def test_a_game_won_early_counts_as_long_as_it_could_have_been():
     assert all(precision[0][0] > 0 for precision, _ in said.values()), "the start's luck is taken out where its games are"
 
 
-def test_no_game_is_played_on_a_map_without_heights(tmp_path, monkeypatch):
+def test_a_map_must_carry_heights_and_may_be_flat(tmp_path, monkeypatch):
     monkeypatch.setattr(store, "ROOT", tmp_path)
-    reliefs = {"Hills": {"0": 70, "1": 20, "2": 10}, "Suffolk": {"0": 100}, "Plateau": {"4": 95, "5": 5}, "Broken": {}}
-    arenas = [{"name": name, "package": name, "cut": [0, 0, 480, 480]} for name in reliefs]
-    store.write(tmp_path / "arenas.json", {"ffa20": arenas, "final": arenas[1:]})
-    assert games.maps() == {"ffa20": [], "final": []}, "nobody has looked at them yet"
-    asked, said = [], []
-    monkeypatch.setattr(games, "relief", lambda arena: asked.append(arena["name"]) or reliefs[arena["name"]])
-    for note in (said.append, lambda text: None):
-        with pytest.raises(SystemExit, match="is left for final"):
-            games.measure_maps(note)
-    assert asked == [*reliefs, *["Broken"] * 3], "a map is measured once, and again when that failed"
-    assert games.maps() == {"ffa20": arenas[:1], "final": []}
-    assert any("Suffolk" in text for text in said) and not any("Hills" in text for text in said)
+    monkeypatch.setattr(store, "MAPS", tmp_path / "maps")
+    store.write(tmp_path / "maps" / "flat.json", {"environment": {"elevation": {"levels": [1]}}})
+    store.write(tmp_path / "maps" / "bare.json", {"environment": {}})
+    arenas = [{"name": name, "package": name, "cut": [0, 0, 480, 480]} for name in ("flat", "bare", "gone")]
+    store.write(tmp_path / "arenas.json", {"ffa20": arenas})
+    assert games.maps() == {"ffa20": arenas[:1]}
     store.write(tmp_path / "series.json", [{"id": n, "arena": a} for n, a in enumerate(arenas)])
-    assert [s["arena"]["name"] for s in league.League.open_series(None)] == ["Hills"], "a series begun on a flat map ends"
+    assert [s["arena"]["name"] for s in league.League.open_series(None)] == ["flat"]
+
+
+def test_every_region_is_drawn_once_before_any_comes_again():
+    maps = [{"name": f"r{i}", "region": f"r{i}"} for i in range(9)] + [{"name": f"home {i}", "region": "home"} for i in range(5)]
+    drawn = [pick.region(pick.in_turn(maps, turn)) for turn in range(200)]
+    assert all(sorted(drawn[at : at + 10]) == sorted({*drawn}) for at in range(0, 200, 10))
+    assert all(len({*drawn[at : at + 4]}) == 4 for at in range(197)), "none of the last three comes again"
+    assert len({pick.in_turn(maps, turn)["name"] for turn in range(200) if drawn[turn] == "home"}) == 5
 
 
 def line(players, ends, ticks, winners=()):

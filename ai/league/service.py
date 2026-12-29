@@ -41,7 +41,6 @@ class Service:
         build.end_all()
         shutil.rmtree(store.RUN, ignore_errors=True)
         store.RUN.mkdir()
-        games.measure_maps(self.note)
         self.league, self.games, self.builds, self.mutators = League(), [], [], []
         self.closed = {}  # command line tool -> time until which its subscription is out
         self.refreshed = self.reported = self.looked = 0.0
@@ -380,6 +379,7 @@ class Service:
     def launch(self, settings):
         if shutil.disk_usage(store.ROOT).free < MIN_DISK_MB << 20 or not self.basics():
             return
+        self.league.arenas = games.maps()  # a list changed while the league runs counts from the next game on
         self.big = settings["large"] and free_memory() > MIN_FREE_MB["big"] or any(game.spec["stage"] == "ffa50" for game, _ in self.games)  # for the page
         while self.room("game"):
             running = [g.spec for g, _ in self.games if g.spec["purpose"] != "practice"]
