@@ -203,14 +203,19 @@ impl Game {
     /// Fortified towns with an enemy army in them of which a tenth strikes at least; where more
     /// strike and more is to be broken comes first.
     pub fn sieges(&self) -> Vec<Found> {
+        self.assaults(*ATTACKERS.start(), WORKS)
+    }
+
+    /// Attacks on towns by at least `attackers` men, on towns with at least `works` works.
+    pub(super) fn assaults(&self, attackers: usize, works: usize) -> Vec<Found> {
         let men = self.soldiers();
         let mut found = Vec::new();
         for town in self.towns(&men) {
             let strike = town.enemies.iter().filter(|man| man.fights).count();
-            let works = self.standing(&town, is_work);
-            if !ATTACKERS.contains(&town.enemies.len())
+            let standing = self.standing(&town, is_work);
+            if !(attackers..=*ATTACKERS.end()).contains(&town.enemies.len())
                 || strike * 10 < town.enemies.len()
-                || works < WORKS
+                || standing < works
             {
                 continue;
             }
@@ -221,7 +226,7 @@ impl Game {
             found.push(Found {
                 place: town.place,
                 cast: Cast::Siege(town.realm, armies),
-                off: 1.0 / (strike * works) as f64,
+                off: 1.0 / (strike * standing.max(1)) as f64,
             });
         }
         found

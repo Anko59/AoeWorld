@@ -42,6 +42,8 @@ pub(crate) struct Run {
     pub(crate) place: Option<usize>,
     pub(crate) sha: String,
     pub(crate) units: Option<f64>,
+    /// The starting list it was played from, if its report names it.
+    pub(crate) start: String,
     /// How its instructions were counted ([`game::way`]).
     pub(crate) way: Option<u64>,
     /// More words for the tip.
@@ -102,7 +104,12 @@ pub(crate) fn points(runs: &[Run], values: &[Option<f64>], per_unit: bool) -> Ve
 /// The visit of each run ([`game::visits`]): a line breaks between two.
 pub(crate) fn visits(runs: &[Run], counted: bool) -> Vec<usize> {
     let way = |run: &Run| run.way.filter(|_| counted);
-    game::visits(runs.iter().map(|run| (run.place, run.units, way(run))))
+    game::visits(runs.iter().map(|run| game::Played {
+        map: run.place,
+        start: &run.start,
+        units: run.units,
+        way: way(run),
+    }))
 }
 
 fn factors(points: &[scale::Point], places: usize) -> Value {
@@ -241,4 +248,4 @@ pub(crate) fn settings(places: bool) -> String {
 }
 
 /// What the switch does, in the page.
-pub(crate) const SCALE_NOTE: &str = "The nightly game changes place almost every day, and each place costs something else. \"Same scale for all places\" gives each place one factor, taken from places played right after each other and from places played again, so that the line goes on through a change of place. It is a rough guide: read the direction, not the exact percent. The numbers are then those of the latest place. Without it, the line breaks where the place or the size of the game changes. A line of instructions always breaks on 27 December, when the 20 counted ticks were spread over 210 instead of lying side by side. The percent beside a number always compares games on the latest place only.";
+pub(crate) const SCALE_NOTE: &str = "The nightly game changes place almost every day, and each place costs something else. \"Same scale for all places\" gives each place one factor, taken from places played right after each other and from places played again, so that the line goes on through a change of place. It is a rough guide: read the direction, not the exact percent. The numbers are then those of the latest place. Without it, the line breaks where the place or the starting game changes. A line of instructions always breaks on 27 December, when the 20 counted ticks were spread over 210 instead of lying side by side. The percent beside a number always compares games on the latest place only.";
