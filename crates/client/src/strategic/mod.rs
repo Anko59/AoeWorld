@@ -30,39 +30,17 @@ pub(crate) fn holding_key(seat: aoe_core::PlayerId, [r, g, b]: [u8; 3]) -> f64 {
     f64::from(seat.0) * 16_777_216.0 + f64::from(u32::from_be_bytes([0, r, g, b]))
 }
 
-/// Publish straight runs of the same deck tiles used in the near view.
+/// Use the same bank-to-bank centreline as the near view.
 #[cfg(any(target_arch = "wasm32", test))]
 pub(crate) fn append_bridge_crossings(crossings: &mut Vec<f64>, span: aoe_core::BridgeSpan) {
-    use aoe_core::TileCoord;
-    use aoe_protocol::BuildingKind;
-
-    let mut deck = span.tiles().into_iter();
-    let Some(first) = deck.next() else {
-        return;
-    };
-    let mut push_run = |from: TileCoord, to: TileCoord| {
+    if span.valid() {
         crossings.extend([
-            f64::from(from.x) + 0.5,
-            f64::from(from.y) + 0.5,
-            f64::from(to.x) + 0.5,
-            f64::from(to.y) + 0.5,
-            f64::from(BuildingKind::Bridge as u8),
+            f64::from(span.from.x) + 0.5,
+            f64::from(span.from.y) + 0.5,
+            f64::from(span.to.x) + 0.5,
+            f64::from(span.to.y) + 0.5,
+            f64::from(aoe_protocol::BuildingKind::Bridge as u8),
         ]);
-    };
-    let mut from = first;
-    let mut previous = first;
-    let mut direction = None;
-    for tile in deck {
-        let step = (tile.x - previous.x, tile.y - previous.y);
-        if direction.is_some_and(|direction| direction != step) {
-            push_run(from, previous);
-            from = previous;
-        }
-        previous = tile;
-        direction = Some(step);
-    }
-    if from != previous {
-        push_run(from, previous);
     }
 }
 

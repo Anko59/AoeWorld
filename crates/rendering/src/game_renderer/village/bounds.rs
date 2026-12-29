@@ -215,7 +215,14 @@ pub(super) fn building_depth(unit: SceneUnit, art: Option<&crate::BuildingArt>) 
         } else {
             super::decks::DECK_CLEARANCE
         };
-        crate::ground_contact::depth(unit.position, elevation) + clearance
+        // Keep the depth tied to the walkable tile. A centreline shifted
+        // towards the camera must not hide an actor at its far corner.
+        let position = if bridge_deck(unit) {
+            unit.position.map(|p| p.floor() + 0.5)
+        } else {
+            unit.position
+        };
+        crate::ground_contact::depth(position, elevation) + clearance
     } else {
         footprint_depth(unit.position, elevation, building_half_extent(unit, art))
     }

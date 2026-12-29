@@ -19,7 +19,7 @@ fn only_finished_roads_and_bridges_draw_as_far_view_crossings() {
 }
 
 #[test]
-fn far_bridge_follows_each_bend_and_coalesces_straight_deck_tiles() {
+fn far_bridge_joins_the_banks_across_every_walkable_tile() {
     use aoe_core::{BridgeSpan, TileCoord};
     use aoe_protocol::BuildingKind;
 
@@ -36,17 +36,12 @@ fn far_bridge_follows_each_bend_and_coalesces_straight_deck_tiles() {
     );
     assert_eq!(wood, runs);
     let kind = f64::from(BuildingKind::Bridge as u8);
-    assert_eq!(
-        runs.as_slice(),
-        [
-            [100.5, 111.5, 102.5, 111.5, kind],
-            [102.5, 111.5, 103.5, 110.5, kind],
-            [103.5, 110.5, 107.5, 110.5, kind],
-            [107.5, 110.5, 108.5, 109.5, kind],
-            [108.5, 109.5, 110.5, 109.5, kind],
-        ]
-        .as_flattened(),
-    );
+    assert_eq!(runs, [100.5, 111.5, 110.5, 109.5, kind]);
+    for tile in span.tiles() {
+        let t = (f64::from(tile.x) + 0.5 - runs[0]) / (runs[2] - runs[0]);
+        let y = runs[1] + t * (runs[3] - runs[1]);
+        assert_eq!(y.floor() as i32, tile.y);
+    }
 }
 
 #[test]

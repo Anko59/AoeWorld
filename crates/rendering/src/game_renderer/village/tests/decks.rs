@@ -97,3 +97,43 @@ fn wooden_deck_and_ghost_share_the_alternate_and_fall_back_to_stone() {
         timber
     );
 }
+
+#[wasm_bindgen_test]
+fn slanted_decks_follow_the_banks_inside_the_navigation_raster() {
+    use aoe_core::{BridgeSpan, TileCoord};
+    for (dx, dy) in [(8, 4), (8, -4), (4, 8), (4, -8), (8, 8), (8, -8), (41, -1)] {
+        let span = BridgeSpan::new(TileCoord::new(0, 10), TileCoord::new(dx, 10 + dy)).unwrap();
+        let tiles = span.tiles();
+        for (i, tile) in tiles.iter().enumerate() {
+            let deck = unit(SceneUnitKind::bridge(dx >= dy.abs(), 1)).along_bridge(&tiles, i, true);
+            assert_eq!(deck.position.map(|v| v.floor() as i32), [tile.x, tile.y]);
+            let [x, y] = deck.position;
+            assert!(((x - 0.5) * f64::from(dy) - (y - 10.5) * f64::from(dx)).abs() < 1e-6);
+            assert_ne!(deck.facing & SceneUnit::WOODEN_DECK, 0);
+            let frame = GameFrame {
+                stream: 0,
+                atlas: crate::AtlasAddress::new(0, [0.; 4]),
+                size: [120., 80.],
+                anchor: [60., 40.],
+            };
+            let camera = SceneCamera {
+                center: deck.position,
+                ..camera()
+            };
+            let (sprite, frame) = slant::building_sprite(frame, deck, camera).unwrap();
+            let [a, b, c, d] = sprite.terrain_blend[1];
+            assert_ne!(sprite.pages[3] & Sprite::SLANTED, 0);
+            let point = slant::local(
+                slant::skew(&sprite),
+                0.5 + f64::from(a - b) * 0.25,
+                0.5 + f64::from(c - d) * 0.25,
+            );
+            assert!((point[0] - 0.75).abs() < 1e-6 && (point[1] - 0.25).abs() < 1e-6);
+            // Recover the transverse unit vector from the projected quad.
+            let sy = if dx >= dy.abs() { -24. } else { 24. };
+            let u = (a * 48. / 120. + b * sy / 80.) * frame.size[0] / 48.;
+            let v = (c * 48. / 120. + d * sy / 80.) * frame.size[1] / 24.;
+            assert!(((u * u + v * v) * 0.5 - 1.).abs() < 1e-5);
+        }
+    }
+}

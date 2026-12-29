@@ -134,9 +134,8 @@ pub struct SceneDecoration {
 pub use crate::player::SceneUnitVisual;
 
 impl SceneUnit {
-    pub(super) const WOODEN_DECK: u8 = 16;
-    /// Bridge direction is already in the piece kind. Bit 4 picks its
-    /// alternate DAT state, leaving the low foundation stage bits alone.
+    pub(super) const WOODEN_DECK: u8 = 128;
+    /// High bit selects the alternate DAT state on completed decks.
     pub fn with_bridge_material(mut self, wooden: bool) -> Self {
         self.facing =
             (self.facing & !Self::WOODEN_DECK) | if wooden { Self::WOODEN_DECK } else { 0 };
