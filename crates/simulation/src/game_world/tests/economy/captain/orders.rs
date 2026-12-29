@@ -72,3 +72,20 @@ fn a_shift_click_queues_behind_an_army_march_and_the_army_follows_both_legs() {
         assert!(tile.y >= 120, "a soldier never reached leg two: {tile:?}");
     }
 }
+
+#[test]
+fn a_captain_starting_ahead_lets_the_company_pass_without_turning_it_back() {
+    let (mut w, _) = setup();
+    let man = soldier(&mut w, UnitKind::Militia, 100, 110);
+    let g = soldier(&mut w, UnitKind::Captain, 106, 110);
+    let goal = at(145, 110);
+    w.issue_captain_pacify(PlayerId(0), g, goal).unwrap();
+    let start = w.unit(g).unwrap().position;
+    for _ in 0..15 * w.config.tick_hz {
+        w.advance();
+        assert_eq!(w.economy.captains.armies[&g].destination, Some(goal));
+        assert!(w.unit(g).unwrap().position.x >= start.x);
+    }
+    assert!(w.unit(man).unwrap().position.x > w.unit(g).unwrap().position.x);
+    assert!(w.unit(g).unwrap().position.x > start.x);
+}

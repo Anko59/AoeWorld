@@ -262,6 +262,13 @@ fn the_snapshot_layout_cannot_change_without_a_version_bump() {
         let snapshot = busy().snapshot([0; 32]).expect("snapshot");
         std::fs::write(&bytes_path, postcard::to_allocvec(&snapshot).unwrap()).unwrap();
         std::fs::write(&schema_path, schema()).unwrap();
+        // The draft CI runner discards the synthetic game on failure.
+        // Include the recorded bytes so the next run can test the actual files.
+        for (path, tag) in [(&schema_path, "schema"), (&bytes_path, "postcard")] {
+            for (index, row) in std::fs::read(path).unwrap().chunks(48).enumerate() {
+                eprintln!("recorded-{tag}-{index} {row:02x?}");
+            }
+        }
         panic!(
             "recorded {} and {} for version {version} and removed older fixtures: commit them",
             shown(&schema_path),

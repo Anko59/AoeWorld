@@ -373,18 +373,12 @@ impl GameWorld {
             && travelling
             && at > centre + (front - centre) / 2 + 2048
         {
-            // He falls back into the army rather than waiting for it in the open.
-            let n = troops.len().max(1) as i64;
-            let middle = self.config.snap_ground_position(WorldPosition::new(
-                (troops.iter().map(|u| i64::from(u.position.x)).sum::<i64>() / n) as i32,
-                (troops.iter().map(|u| i64::from(u.position.y)).sum::<i64>() / n) as i32,
-            ));
-            let heading_to = self.movement_goal(captain.id).unwrap_or(captain.position);
-            if distance(heading_to, middle) > (6 * 1024_i64).pow(2) {
+            // Let the company pass. A scalar move to its centre would
+            // also replace the player's destination for the whole army.
+            if captain.attack_target.is_none() {
+                self.stop_unit_orders(self.lookup[&captain.id]);
                 work.orders += 1;
-                if self.issue_move(captain.id, middle).is_ok() {
-                    changed.push(captain.id);
-                }
+                changed.push(captain.id);
             }
             return;
         }

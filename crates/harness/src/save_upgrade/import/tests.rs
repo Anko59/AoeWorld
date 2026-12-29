@@ -53,6 +53,11 @@ fn encode_as_then(world: &WorldSnapshot) -> Vec<u8> {
     let resources = place(&empty, |w| {
         w.resources = Some(aoe_map::ResourceOverlay::default().snapshot([0; 32]));
     });
+    // An empty waiting-army map precedes the two army-order bytes,
+    // alliance offers and the three lists above. No fixture here has a Captain.
+    if empty.version < 103 {
+        later.push(resources - 7);
+    }
     if empty.version < 99 {
         later.push(resources - 3);
     }
@@ -79,11 +84,15 @@ fn encode_as_then(world: &WorldSnapshot) -> Vec<u8> {
     let sites = vec![(EntityId(7), [(Some(3_u64), [250_u64; 4]); 12])];
     let ledger = postcard::to_allocvec(&sites).unwrap();
     // Insert after removing the later fields whose positions we already know.
+    let later_before_units = later.iter().filter(|&&at| at < units).count();
     later.sort_unstable();
     for at in later.into_iter().rev() {
         assert_eq!(bytes.remove(at), 0);
     }
-    let at = units - 1 - usize::from(empty.version < 99);
+    if empty.version >= 102 {
+        return bytes;
+    }
+    let at = units - 1 - later_before_units;
     bytes.splice(at..at, ledger);
     for i in (0..empty.players.len()).rev() {
         let population = place(&empty, |w| w.players[i].population_used ^= 1);
@@ -437,7 +446,7 @@ fn a_king_stays_a_king_from_snapshot_97_onward() {
         panic!("no seated King")
     };
     let mut world = game.snapshot([0; 32]).unwrap();
-    for version in [97, 98, 101] {
+    for version in [97, 98, 101, 102] {
         world.version = version;
         let converted = super::convert(&encode_as_then(&world)).unwrap();
         world.version = WORLD_SNAPSHOT_VERSION;
