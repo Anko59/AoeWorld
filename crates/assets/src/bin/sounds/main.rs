@@ -146,8 +146,13 @@ fn installed(install: &Path, pack: &Path) -> std::result::Result<Catalogue, Box<
 fn attach(pack: &Path, list: &Catalogue) -> std::result::Result<(), Box<dyn Failure>> {
     let path = pack.join("interface.json");
     let mut catalog: Value = serde_json::from_slice(&read(&path, 16 << 20)?)?;
-    check(catalog.is_object())?;
-    catalog["sounds"] = list.publish(pack)?.into();
+    let entries = catalog.as_object_mut();
+    let entries = entries.ok_or_else(|| Error::other("invalid interface.json"))?;
+    // Without clips the game keeps its Sound button off.
+    entries.remove("sounds");
+    if !list.clips.is_empty() {
+        entries.insert("sounds".into(), list.publish(pack)?.into());
+    }
     let json = serde_json::to_vec_pretty(&catalog)?;
     check(json.len() <= 16 << 20)?;
     Ok(publish(&path, &json)?)

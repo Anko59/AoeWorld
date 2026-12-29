@@ -100,4 +100,4 @@ assets-import-sounds:
 # The owner's installed DE sounds, for private play only: they go into the ignored pack, never into Git.
 .PHONY: assets-import-de-sounds
 assets-import-de-sounds:
-	@$(subst $(TOOL_IMAGE),$(call BIND_MOUNT,$(DE_DIR),/de-install,1) $(TOOL_IMAGE),$(DOCKER_RUN)) cargo run --release --locked -p aoe-assets --bin sounds -- $(call MOUNT_QUOTE,$(AOE_ASSET_PACK)) /de-install
+	@$(subst $(TOOL_IMAGE),$(call BIND_MOUNT,$(DE_DIR),/de-install,1) $(TOOL_IMAGE),$(DOCKER_RUN)) cargo run --release --locked -j 1 -p aoe-assets --bin sounds -- $(call MOUNT_QUOTE,$(AOE_ASSET_PACK)) /de-install

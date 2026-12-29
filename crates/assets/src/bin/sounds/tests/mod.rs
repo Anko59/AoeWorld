@@ -49,5 +49,13 @@ fn publishes_variants_together_and_preserves_art_on_error() {
     }
     fs::write(src.path().join("order.wav"), []).unwrap();
     assert!(own(src.path(), dst.path()).is_err());
-    assert_eq!(fs::read(path).unwrap(), before);
+    assert_eq!(fs::read(&path).unwrap(), before);
+    let empty = tempfile::tempdir().unwrap();
+    attach(dst.path(), &own(empty.path(), dst.path()).unwrap()).unwrap();
+    let data: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    assert_eq!(
+        data,
+        serde_json::json!({"art": true}),
+        "sounds are off again"
+    );
 }
