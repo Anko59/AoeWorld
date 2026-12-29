@@ -15,16 +15,22 @@ export const SHRINK = async (text) => {
 };
 // The first painted frame may still be a schematic map. Check the actual
 // canvas after the terrain redraw, including its labels in the whole view.
-export function ready(whole) {
+export function ready({ whole, loading = false }) {
   const seen = document.querySelector("#scene")?.dataset;
   const error = document.querySelector("#game-error");
   const timeout = document.querySelector("#game-frame-timeout");
+  const reason = error?.dataset.clientStop;
+  if (error?.dataset.clientFatal || (reason && reason !== "frame-timeout"))
+    return "stopped";
+  // The worker and compositor can both warn before a slow frame finishes.
+  // Wait for the client's own recovery. During an exposure either warning
+  // invalidates the picture, even when the terrain is already complete.
   if (
-    error?.dataset.clientStop ||
+    reason ||
     (error && !error.hidden) ||
     (timeout && Number(getComputedStyle(timeout).opacity) > 0)
   )
-    return "stopped";
+    return loading ? false : "stopped";
   if (
     seen?.connected !== "true" ||
     seen.viewPainted !== "true" ||
