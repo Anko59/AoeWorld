@@ -221,6 +221,16 @@ impl GameWorld {
             economy.is_some_and(|p| p.age >= crate::Age::Feudal),
             researched,
         );
+        if !self.economy.team_stats.is_empty() {
+            stats.range = self
+                .team_stat(
+                    unit.player,
+                    unit.kind,
+                    crate::civilisation::NativeUnitStat::Range,
+                    i32::from(stats.range),
+                )
+                .clamp(0, 64) as u8;
+        }
         stats.los = self.team_sight(unit.player, unit.kind, stats.los);
         stats
     }
@@ -256,6 +266,21 @@ impl GameWorld {
         }
         if self.has_researched(player, Tech::MurderHoles) && kind != BuildingKind::TownCenter {
             s.min_range = 0;
+        }
+        if researched != 0 {
+            use crate::civilisation::{NativeUnitStat, native_stat_value};
+
+            let actor = self.site_actor(player, kind);
+            let effects = self.building_durability(player, actor);
+            let value = |stat, base| native_stat_value(effects, stat, researched, base);
+            if s.kind == DamageKind::Pierce {
+                s.attack = (value(NativeUnitStat::Attack(3), i64::from(s.attack) * 100) / 100)
+                    .clamp(0, i64::from(u16::MAX)) as u16;
+            }
+            s.range =
+                (value(NativeUnitStat::Range, i64::from(s.range) * 100) / 100).clamp(0, 64) as u8;
+            s.period_centiseconds =
+                value(NativeUnitStat::Reload, i64::from(s.period_centiseconds)).max(1) as u32;
         }
         Some(s)
     }

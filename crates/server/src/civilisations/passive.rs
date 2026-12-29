@@ -1,4 +1,4 @@
-use super::{Civilisation, NativeEffectCommand, NativeObject, TreeKind, bindings};
+use super::{Civilisation, NativeEffectCommand, NativeObject, TreeKind};
 use aoe_simulation::{Age, Stockpile, VILLAGE_RULES, civilisation::CivilisationRules};
 use std::collections::BTreeSet;
 
@@ -167,6 +167,11 @@ impl Civilisation {
     pub(super) fn apply_passive_economy(&self, rules: &mut CivilisationRules) {
         let mut starting = VILLAGE_RULES.starting_stockpile;
         for &(op, id, mode, _, value) in &self.passive {
+            // The four starting balances use the stockpile resource order.
+            let id = match id {
+                91..=94 => id - 91,
+                _ => id,
+            };
             if op == 1
                 && matches!(mode, 0 | 1)
                 && let Some(resource) = genie_resource(&mut starting, id)
@@ -198,34 +203,6 @@ impl Civilisation {
             rules.set_age_resources(age, resources);
         }
         gather::compile(self, rules);
-    }
-
-    pub(super) fn apply_team_sight(&self, rules: &mut CivilisationRules) {
-        for &(kind, id) in bindings::UNITS {
-            let tiles = self.team_sight(id);
-            if tiles != 0 {
-                rules.set_team_sight(kind, tiles);
-            }
-        }
-        for &(kind, id) in bindings::BUILDINGS {
-            let tiles = self.team_sight(id);
-            if tiles != 0 {
-                rules.set_team_building_sight(kind, tiles);
-            }
-        }
-    }
-
-    fn team_sight(&self, id: u16) -> i16 {
-        let class = self.objects.get(&id).map_or(-1, |row| row.unit_class);
-        self.team
-            .iter()
-            .filter(|&&(op, object, group, attr, _)| {
-                matches!(op, 4 | 14) && attr == 1 && matches_object(id, class, object, group)
-            })
-            .map(|row| row.4)
-            .sum::<f32>()
-            .round()
-            .clamp(-64.0, 64.0) as i16
     }
 }
 

@@ -379,7 +379,8 @@ impl GameWorld {
                 | Tech::Fletching
                 | Tech::BodkinArrow
                 | Tech::Bracer
-        ) {
+        ) || self.native_building_sight_changes(player, tech)
+        {
             for id in self.player_building_ids(player) {
                 self.update_building_vision(id);
             }
