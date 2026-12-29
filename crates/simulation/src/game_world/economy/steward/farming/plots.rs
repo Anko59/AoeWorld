@@ -175,9 +175,7 @@ impl GameWorld {
             return FarmSite::Later;
         }
         if let Ok(id) = placed {
-            if let Some(building) = self.building(id) {
-                s.buildings.push(building.into_owned());
-            }
+            s.add_site(self, id);
             return FarmSite::Placed;
         }
         FarmSite::Never

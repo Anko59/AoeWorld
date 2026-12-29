@@ -46,7 +46,7 @@ fn a_fallen_building_costs_only_the_searches_it_may_change() {
         .issue_attack_in_combat_phase(PlayerId(0), archer, foe)
         .unwrap();
     let fighters: Vec<_> = sides.iter().flatten().copied().chain([archer]).collect();
-    world.prefetch_attack_searches(&fighters, world.tick.0);
+    world.prefetch_attack_searches(&fighters);
     let planned = world.combat.prefetched.len();
     assert!(planned > 500, "{planned} searches made ahead");
     let (_, search) = world.combat.prefetched.get(&archer).unwrap();
@@ -85,7 +85,7 @@ fn a_fallen_building_costs_only_the_searches_it_may_change() {
     assert!(world.combat.reopened.is_empty(), "too far off to matter");
     world.reopen_attack_plans(opened(100, 100));
     assert_eq!(world.combat.reopened, waiting);
-    world.search_reopened(world.tick.0);
+    world.search_reopened();
     assert_eq!(world.combat.prefetched.len(), planned);
     for id in &waiting {
         let (_, search) = world.combat.prefetched.get(id).unwrap();
@@ -98,7 +98,7 @@ fn a_fallen_building_costs_only_the_searches_it_may_change() {
     world.collision_opened(opened(gap.x, gap.y));
     assert_eq!(world.combat.prefetched.len(), planned - 1);
     assert_eq!(world.combat.reopened, [archer]);
-    world.search_reopened(world.tick.0);
+    world.search_reopened();
     assert!(world.combat.reopened.is_empty());
     let goal = world.attack_goal(foe, PlayerId(0)).unwrap();
     let search = world.attack_search(archer, &goal).unwrap();

@@ -16,14 +16,14 @@ impl GameWorld {
         player: PlayerId,
         bucket: LandBucket,
         from: TileCoord,
-        contacts: &[TileCoord],
+        mut contacts: impl Iterator<Item = TileCoord>,
         none: &mut NoWay,
     ) -> Result<bool, GameWorldError> {
         self.with_regions(bucket, |regions, ground| {
             let Some(start) = regions.local_ground(ground, from) else {
                 return false;
             };
-            contacts.iter().any(|&to| {
+            contacts.any(|to| {
                 let Some(goal) = regions.local_ground(ground, to) else {
                     return false;
                 };

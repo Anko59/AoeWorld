@@ -1,7 +1,7 @@
 //! Steward land ownership follows walking costs. Water work keeps its own
 //! shoreline service area so a land barrier does not strand fishing boats.
 mod labels;
-use super::super::placement::perimeter;
+use super::super::placement::perimeter_tiles;
 use super::{Home, STEWARD_RULES};
 use crate::game_world::NoWay;
 use crate::{GameWorld, UnitKind};
@@ -356,10 +356,10 @@ impl GameWorld {
             return true;
         };
         let from = self.route_origin(unit.kind, unit.position).tile_floor();
-        let mut contacts = perimeter(target);
-        contacts.retain(|&tile| self.tile_passable(tile));
+        // One reachable door suffices. Read terrain only up to that door.
+        let contacts = perimeter_tiles(target).filter(|&tile| self.cached_tile_passable(tile));
         // A map that cannot be read refuses the order as well.
-        self.land_reachable_noted(unit.player, bucket, from, &contacts, none)
+        self.land_reachable_noted(unit.player, bucket, from, contacts, none)
             .unwrap_or(false)
     }
 
