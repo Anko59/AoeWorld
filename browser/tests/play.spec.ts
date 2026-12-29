@@ -51,6 +51,39 @@ async function painted(page: Page) {
     .toBeGreaterThan(8);
 }
 
+/** A watcher has no realm: none is marked, tinted or addressed as theirs. */
+async function watchedAlike(page: Page) {
+  const state = (await (await page.request.get("/spectate")).json()) as {
+    players: { town_centers: { x: number; y: number }[] }[];
+  };
+  const town = state.players.flatMap((player) => player.town_centers)[0];
+  if (!town) throw new Error("No town to watch");
+  const look = (zoom: string) =>
+    page.evaluate(
+      (hash) => {
+        location.hash = hash;
+      },
+      `x=${town.x}&y=${town.y}&zoom=${zoom}`,
+    );
+  await look(".04");
+  const far = page.locator("#strategic-scene");
+  await expect(page.locator("#scene")).toHaveAttribute("data-lod", "markers");
+  await expect(far).toHaveAttribute("data-province-fills", /[1-9]/);
+  await expect(far).toHaveAttribute("data-province-labels", /[1-9]/);
+  await page.screenshot({ path: "../reports/e2e/watched-far.png" });
+  // Yours without a Governor would say so under its name.
+  await expect(far).toHaveAttribute("data-province-vacancies", "0");
+  await expect(
+    page.locator('#strategic-settlements [data-owned="true"]'),
+  ).toHaveCount(0);
+  await expect(page.locator("#top-bar .stockpiles")).toBeHidden();
+  await expect(page.locator("#alert-bell")).toBeHidden();
+  await expect(page.locator("#scoreboard-players")).not.toContainText(/you/i);
+  await look("1");
+  await expect.poll(async () => (await actors(page)).length).toBeGreaterThan(0);
+  expect((await actors(page)).filter((actor) => actor.owned)).toEqual([]);
+}
+
 test("start a game, save it and return as player, spectator and admin", async ({
   page,
   request,
@@ -96,6 +129,9 @@ test("start a game, save it and return as player, spectator and admin", async ({
       "true",
     );
   });
+  await test.step("no watched realm is the watcher's own", () =>
+    watchedAlike(page),
+  );
   await test.step("read the live admin dashboard", async () => {
     await page.goto("/admin/");
     await expect(
