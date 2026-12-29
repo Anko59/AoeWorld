@@ -71,10 +71,9 @@ async function watchedAlike(page: Page) {
   const far = page.locator("#strategic-scene");
   await expect(page.locator("#scene")).toHaveAttribute("data-lod", "markers");
   await expect(far).toHaveAttribute("data-province-fills", /[1-9]/);
-  await expect(far).toHaveAttribute("data-province-labels", /[1-9]/);
   await page.screenshot({ path: "../reports/e2e/watched-far.png" });
-  // Yours without a Governor would say so under its name.
-  await expect(far).toHaveAttribute("data-province-vacancies", "0");
+  // No province is tinted as anybody's own.
+  await expect(far).toHaveAttribute("data-province-own", "0");
   const places = page.locator("#strategic-settlements .settlement-label");
   await expect(places).not.toHaveCount(0);
   await expect(places.and(page.locator('[data-owned="true"]'))).toHaveCount(0);
@@ -101,8 +100,13 @@ async function watchedAlike(page: Page) {
   await expect
     .poll(async () => Number(await far.getAttribute("data-redraws")))
     .toBeGreaterThan(drawn);
-  await expect(far).toHaveAttribute("data-province-vacancies", "0");
+  await expect(far).toHaveAttribute("data-province-own", "0");
   await expect(places.and(page.locator('[data-owned="true"]'))).toHaveCount(0);
+  await page.locator("#see-everything").click();
+  await expect(page.locator("#see-everything")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
   await look("1");
   await expect.poll(async () => (await actors(page)).length).toBeGreaterThan(0);
   expect((await actors(page)).filter((actor) => actor.owned)).toEqual([]);
@@ -150,6 +154,11 @@ test("start a game, save it and return as player, spectator and admin", async ({
     await expect(page.locator("#scene")).toHaveAttribute("data-lod", "markers");
     await expect(page.locator("#strategic-scene")).toHaveAttribute(
       "data-province-fills",
+      /[1-9]/,
+    );
+    // Its player sees a province of their own, a watcher none.
+    await expect(page.locator("#strategic-scene")).toHaveAttribute(
+      "data-province-own",
       /[1-9]/,
     );
     await page.screenshot({ path: "../reports/e2e/own-far.png" });
