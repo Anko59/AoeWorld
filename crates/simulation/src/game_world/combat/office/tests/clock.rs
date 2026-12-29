@@ -1,0 +1,156 @@
+//! A held man banks weapon time only while he has somebody to strike, and
+//! stands where he has walked to when his battle lets him go.
+use super::{at, look};
+use crate::{BuildingKind, GameWorld, UnitKind};
+use aoe_core::{PlayerId, Seed, TileRect, WorldConfig};
+
+const US: PlayerId = PlayerId(0);
+const THEM: PlayerId = PlayerId(1);
+
+fn field(watched: bool) -> GameWorld {
+    let mut world = GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
+    world.set_fog_disabled(true);
+    look(&mut world, watched);
+    world
+}
+
+/// A Champion razes a House beside an idle Villager and then turns on him.
+/// The Villager fights back once he is struck. Returns the health of the
+/// Champion when the Villager is dead.
+fn raze_then_turn(watched: bool) -> u16 {
+    let mut world = field(watched);
+    let champion = world
+        .spawn_kind(US, UnitKind::Champion, at(100, 100))
+        .unwrap();
+    let villager = world
+        .spawn_kind(THEM, UnitKind::Villager, at(101, 101))
+        .unwrap();
+    let rect = TileRect::from_xywh(101, 98, 2, 2);
+    let house = world
+        .insert_building(THEM, BuildingKind::House, rect, true)
+        .unwrap();
+    world.issue_attack(US, champion, house).unwrap();
+    if !watched {
+        assert!(world.hold_clash(&[champion], &[house, villager]));
+    }
+    let mut ordered = false;
+    for _ in 0..12_000 {
+        world.advance();
+        if !ordered && world.building(house).is_none_or(|b| b.hp == 0) {
+            ordered = true;
+            let _ = world.issue_attack(US, champion, villager);
+        }
+        if world.unit(villager).is_none_or(|u| u.hp == 0) {
+            break;
+        }
+    }
+    assert!(world.unit(villager).is_none_or(|u| u.hp == 0));
+    world.unit(champion).map_or(0, |u| u.hp)
+}
+
+#[test]
+fn a_man_held_idle_does_not_save_up_blows() {
+    let watched = raze_then_turn(true);
+    let held = raze_then_turn(false);
+    eprintln!("champion left: watched {watched}, held {held}");
+    assert!(
+        held.abs_diff(watched) <= 15,
+        "champion left with {held} held, {watched} watched"
+    );
+}
+
+/// A Champion eight tiles away from an enemy who falls to another one long
+/// before he arrives. Returns how far east he stands then.
+fn late_comer(watched: bool) -> i32 {
+    let mut world = field(watched);
+    let near = world
+        .spawn_kind(US, UnitKind::Champion, at(105, 100))
+        .unwrap();
+    let late = world
+        .spawn_kind(US, UnitKind::Champion, at(98, 100))
+        .unwrap();
+    let enemy = world
+        .spawn_kind(THEM, UnitKind::Villager, at(106, 100))
+        .unwrap();
+    world.issue_attack(US, near, enemy).unwrap();
+    world.issue_attack(US, late, enemy).unwrap();
+    if !watched {
+        assert!(world.hold_clash(&[near, late], &[enemy]));
+    }
+    for _ in 0..2_000 {
+        world.advance();
+        if world.unit(enemy).is_none_or(|u| u.hp == 0) {
+            break;
+        }
+    }
+    // A round or two to leave the battle.
+    for _ in 0..40 {
+        world.advance();
+    }
+    world.unit(late).unwrap().position.x / aoe_core::FIXED_SUBUNITS_PER_TILE
+}
+
+#[test]
+fn a_man_let_go_stands_where_he_has_walked_to() {
+    let watched = late_comer(true);
+    let held = late_comer(false);
+    eprintln!("late comer: watched {watched}, held {held}");
+    assert!(
+        (watched - held).abs() <= 1,
+        "stands at {held} held, {watched} watched"
+    );
+}
+
+/// An attack-moving column breaks through a guard to a man far behind it.
+/// Returns the seconds until he is dead, a thousand if he lives.
+fn breakthrough(watched: bool) -> u64 {
+    let mut world = field(watched);
+    let column: Vec<_> = (0..24)
+        .map(|n| {
+            world
+                .spawn_kind(US, UnitKind::Champion, at(60 + n % 4, 97 + n / 4))
+                .unwrap()
+        })
+        .collect();
+    for n in 0..14 {
+        let (kind, x) = if n % 2 == 0 {
+            (UnitKind::Spearman, 90)
+        } else {
+            (UnitKind::Archer, 93)
+        };
+        world.spawn_kind(THEM, kind, at(x, 93 + n)).unwrap();
+    }
+    let behind = world
+        .spawn_kind(THEM, UnitKind::Villager, at(125, 100))
+        .unwrap();
+    world
+        .issue_formation_move(
+            US,
+            &column,
+            aoe_core::Formation::Box,
+            at(126, 100),
+            false,
+            true,
+        )
+        .unwrap();
+    let hz = u64::from(world.config().tick_hz);
+    for tick in 0..400 * hz {
+        world.advance();
+        if world.unit(behind).is_none_or(|u| u.hp == 0) {
+            return tick / hz;
+        }
+    }
+    1000
+}
+
+#[test]
+fn a_column_comes_through_a_guard_as_far_as_a_watched_one() {
+    let watched = breakthrough(true);
+    let held = breakthrough(false);
+    eprintln!("breakthrough: watched {watched}s, held {held}s");
+    assert!(watched < 1000);
+    assert!(
+        held * 4 <= watched * 5 + 20,
+        "arrived after {held}s held, {watched}s watched"
+    );
+}
