@@ -313,6 +313,7 @@ pub enum Order {
         building: EntityId,
     },
     /// One unit of `kind` at each building; a building listed twice queues two.
+    /// One order takes 1 to 5 entries; any other number is refused unsent.
     TrainBatch {
         buildings: Vec<EntityId>,
         kind: UnitKind,

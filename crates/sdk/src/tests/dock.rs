@@ -124,8 +124,7 @@ fn tournament_houses_cannot_stand_on_a_ford() {
         world.find_build_site(BuildingKind::House, ford, 0, 0, &[]),
         None
     );
-    assert_eq!(
-        world.find_build_site(BuildingKind::PalisadeWall, ford, 0, 0, &[]),
-        Some(ford)
-    );
+    for kind in [BuildingKind::PalisadeWall, BuildingKind::FishTrap] {
+        assert_eq!(world.find_build_site(kind, ford, 0, 0, &[]), Some(ford));
+    }
 }

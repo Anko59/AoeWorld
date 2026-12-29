@@ -55,7 +55,32 @@ fn overlaps(a: TileRect, b: TileRect) -> bool {
     a.min.x < b.max.x && a.max.x > b.min.x && a.min.y < b.max.y && a.max.y > b.min.y
 }
 
-/// The search as it was: every tile of every candidate asked of the maps.
+/// Every tile the villager at `from` may walk to: not known to be blocked and
+/// under no building. A flood of its own, apart from the search under test.
+fn walk(
+    world: &World,
+    from: TileCoord,
+    ground: impl Fn(i32, i32) -> (bool, bool),
+) -> std::collections::BTreeSet<(i32, i32)> {
+    let mut seen = std::collections::BTreeSet::from([(from.x, from.y)]);
+    let mut edge = vec![(from.x, from.y)];
+    while let Some((x, y)) = edge.pop() {
+        for (x, y) in [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)] {
+            let tile = TileCoord::new(x, y);
+            let open = (0..SIDE).contains(&x)
+                && (0..SIDE).contains(&y)
+                && !(world.fog.explored_exactly(tile) && !ground(x, y).0)
+                && !world.buildings.values().any(|b| b.footprint.contains(tile));
+            if open && seen.insert((x, y)) {
+                edge.push((x, y));
+            }
+        }
+    }
+    seen
+}
+
+/// The search as it was, offering only sites with a side on `walked`: every
+/// tile of every candidate asked of the maps.
 fn tile_by_tile(
     world: &World,
     kind: BuildingKind,
@@ -63,6 +88,7 @@ fn tile_by_tile(
     radius: i32,
     gap: i32,
     avoid: &[TileCoord],
+    walked: &std::collections::BTreeSet<(i32, i32)>,
 ) -> Option<TileCoord> {
     let (side, depth) = (kind.side(), kind.depth());
     for r in 0..=radius {
@@ -105,7 +131,15 @@ fn tile_by_tile(
                     TileCoord::new(rect.min.x - gap, rect.min.y - gap),
                     TileCoord::new(rect.max.x + gap, rect.max.y + gap),
                 );
+                let reached = (rect.min.x..rect.max.x)
+                    .flat_map(|x| [(x, rect.min.y - 1), (x, rect.max.y)])
+                    .chain(
+                        (rect.min.y..rect.max.y)
+                            .flat_map(|y| [(rect.min.x - 1, y), (rect.max.x, y)]),
+                    )
+                    .any(|tile| walked.contains(&tile));
                 if ok
+                    && reached
                     && (kind != BuildingKind::Dock || (dry && wet))
                     && !world
                         .buildings
@@ -135,6 +169,8 @@ fn the_chunk_resolved_search_picks_the_site_the_tile_by_tile_search_picked() {
         b.footprint = TileRect::from_xywh(x, y, w, w);
         world.buildings.insert(EntityId(id), b);
     }
+    let villager = world.units.values().find(|u| u.kind == UnitKind::Villager);
+    let walked = walk(&world, villager.unwrap().position.tile_floor(), ground);
     let mut found = 0;
     for kind in [
         BuildingKind::House,
@@ -147,7 +183,7 @@ fn the_chunk_resolved_search_picks_the_site_the_tile_by_tile_search_picked() {
                 let near = TileCoord::new(near.0, near.1);
                 let refused = [near, TileCoord::new(near.x + 1, near.y)];
                 for avoid in [&refused[..0], &refused[..]] {
-                    let expected = tile_by_tile(&world, kind, near, radius, gap, avoid);
+                    let expected = tile_by_tile(&world, kind, near, radius, gap, avoid, &walked);
                     let site = world.find_build_site(kind, near, radius, gap, avoid);
                     assert_eq!(site, expected, "{kind:?} near {near:?} r{radius} gap{gap}");
                     found += usize::from(site.is_some());
