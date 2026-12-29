@@ -121,6 +121,60 @@ async function watchedAlike(page: Page) {
   await look("1");
   await expect.poll(async () => (await actors(page)).length).toBeGreaterThan(0);
   expect((await actors(page)).filter((actor) => actor.owned)).toEqual([]);
+  await watcherOrdersNothing(page);
+  await watcherHearsNoDefeat(page);
+}
+
+/** A first-seat villager can be selected, but not sent anywhere. */
+async function watcherOrdersNothing(page: Page) {
+  const villager = async () =>
+    (await actors(page)).find((actor) => actor.kind === "Villager");
+  await expect.poll(villager).toBeDefined();
+  await select(page, "Villager");
+  await expect
+    .poll(async () => (await actors(page)).some((actor) => actor.selected))
+    .toBe(true);
+  const at = await villager();
+  if (!at) throw new Error("Villager missing");
+  await page.mouse.click(at.x + 90, at.y + 60, { button: "right" });
+  // An order sent would be refused by the server before the clock moves on.
+  const clock = await page.locator("#game-clock").innerText();
+  await expect(page.locator("#game-clock")).not.toHaveText(clock);
+  await expect(page.locator("#game-error")).toBeHidden();
+}
+
+/** Another realm's relic victory is nobody's defeat. */
+async function watcherHearsNoDefeat(page: Page) {
+  const heard = await page.evaluate(() => {
+    const relics = (
+      window as unknown as {
+        aoeRelics: { update(info: number[], marks: number[]): void };
+      }
+    ).aoeRelics;
+    relics.update([0, -1, -1, 0, 65535, 0, 0, 0, 0], []);
+    relics.update([0, -1, 1, 0, 65535, 0, 0, 1, 0], []);
+    return (window as unknown as { heard: string[] }).heard;
+  });
+  await expect(page.locator("#relic-victory")).toContainText(
+    "won a relic victory",
+  );
+  expect(heard.filter((key) => /victory|defeat/.test(key))).toEqual([]);
+}
+
+/** Replaces the sound mixer, which is silent without the private pack. */
+async function listen(page: Page) {
+  await page.route("**/interface/sound/mixer.js", (route) =>
+    route.fulfill({
+      contentType: "text/javascript",
+      body: `window.heard = [];
+export const installSounds = () => {};
+export const cue = async (bus, keys) => { window.heard.push(...keys); };
+export const choose = () => undefined;
+export const active = () => false;
+export const answers = () => false;
+export const usage = () => ({ bytes: 0, clips: 0, voices: 0 });`,
+    }),
+  );
 }
 
 test("start a game, save it and return as player, spectator and admin", async ({
@@ -175,6 +229,7 @@ test("start a game, save it and return as player, spectator and admin", async ({
     await page.screenshot({ path: "../reports/e2e/own-far.png" });
   });
   await test.step("watch the running match without fog", async () => {
+    await listen(page);
     await administer(page);
     await page.goto("/?skipIntro=1&menu=1");
     await page.getByRole("button", { name: "Watch Game" }).click();
