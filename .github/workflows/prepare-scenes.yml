@@ -1,0 +1,70 @@
+name: Prepare the shared fidelity draw
+on:
+  workflow_call:
+    inputs:
+      chain: { type: string, default: '' }
+      leg: { type: number, required: true }
+      handoff: { type: string, default: '' }
+      kit: { type: string, default: main }
+      place: { type: string, default: '' }
+    outputs:
+      draw: { value: "${{ jobs.prepare.outputs.draw }}" }
+      handoff: { value: "${{ jobs.prepare.outputs.handoff }}" }
+      kit: { value: "${{ jobs.prepare.outputs.kit }}" }
+      place: { value: "${{ jobs.prepare.outputs.place }}" }
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 358
+    outputs:
+      draw: ${{ steps.draw.outputs.name }}
+      handoff: ${{ steps.save.outputs.handoff }}
+      place: ${{ steps.replay.outputs.place }}
+      kit: ${{ steps.replay.outputs.kit }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { ref: "${{ github.sha }}", persist-credentials: false }
+      - uses: ./.github/actions/docker-setup
+      - id: scenes
+        if: inputs.leg == 1
+        uses: ./.github/actions/night-scenes
+        with: { chain: "${{ inputs.chain }}" }
+      - id: replay
+        if: steps.scenes.outputs.ready != 'true'
+        uses: ./.github/actions/night-replay
+        with:
+          handoff: ${{ inputs.handoff }}
+          kit: ${{ inputs.kit }}
+          place: ${{ inputs.place }}
+          leg: "${{ inputs.leg }}"
+      - id: save
+        if: steps.replay.outputs.more == 'true'
+        uses: ./.github/actions/night-save
+        with:
+          chain: "${{ github.run_id }}-${{ github.run_attempt }}"
+          leg: "${{ inputs.leg }}"
+      - if: steps.replay.outcome == 'success' && steps.save.outcome == 'skipped'
+        run: make benchmark-nightly-summary
+      - id: draw
+        if: steps.save.outcome == 'skipped'
+        run: |
+          test -s .cache/benchmark/draws/night.json
+          echo "name=fidelity-input-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          key: map-${{ steps.draw.outputs.name || steps.save.outputs.handoff }}
+          path: .cache/benchmark/map
+      - if: steps.draw.outputs.name != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ${{ steps.draw.outputs.name }}
+          path: |
+            .cache/benchmark/draws
+            !.cache/benchmark/draws/*/about.json
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 2

@@ -139,12 +139,22 @@ fn only_a_workflow_without_pull_request_code_may_delete_caches() {
 }
 
 /// Exercise the composite's shell step without any Actions runtime or network access.
-fn run_cache_step(action: &str, step: &str, vars: &[(&str, &str)]) -> (bool, String) {
+fn run_cache_step(
+    action: &str,
+    step: &str,
+    vars: &[(&str, &str)],
+    files: &[&str],
+) -> (bool, String) {
     let source = read(&format!(".github/actions/{action}/action.yml"));
     let step = source.split_once(&format!("    - id: {step}\n")).unwrap().1;
     let script = step.split_once("      run: |\n").unwrap().1;
     let script = script.split("\n    - ").next().unwrap();
     let dir = tempfile::tempdir().unwrap();
+    for file in files {
+        let path = dir.path().join(".cache/benchmark/stages").join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, "fixture").unwrap();
+    }
     let output = dir.path().join("output");
     let result = std::process::Command::new("bash")
         .current_dir(dir.path())
@@ -171,7 +181,7 @@ fn the_scene_rebuild_uses_the_completed_game_unless_an_exact_attempt_was_request
         ("", "", "benchmark-chain-"),
     ] {
         let vars = [("CHAIN", pin), ("LISTS", key)];
-        let actual = run_cache_step("night-scenes", "source", &vars);
+        let actual = run_cache_step("night-scenes", "source", &vars, &[]);
         assert_eq!(actual, (true, format!("prefix={prefix}\n")));
     }
 }
@@ -185,11 +195,16 @@ fn a_cold_draw_plays_again_but_a_broken_hit_or_missing_pin_still_fails() {
         ("", "", "success", false),
     ] {
         let vars = [("CHAIN", pin), ("MATCH", key), ("BUILT", built)];
-        let actual = run_cache_step("night-scenes", "check", &vars);
+        let actual = run_cache_step("night-scenes", "check", &vars, &[]);
         assert_eq!(actual, (ok, String::new()));
     }
     let workflow = read(".github/workflows/nightly.yml");
-    let prepare = job(&workflow, "prepare-scenes");
+    let prepare_file = read(".github/workflows/prepare-scenes.yml");
+    let prepare = job(&prepare_file, "prepare");
+    for name in ["prepare-scenes", "replay-2", "replay-3", "replay-4"] {
+        assert!(job(&workflow, name).contains("uses: ./.github/workflows/prepare-scenes.yml"));
+        assert!(job(&workflow, "fidelity").contains(&format!("needs.{name}.outputs.draw")));
+    }
     let (_, after) = prepare
         .split_once("uses: ./.github/actions/night-scenes")
         .unwrap();
@@ -198,10 +213,10 @@ fn a_cold_draw_plays_again_but_a_broken_hit_or_missing_pin_still_fails() {
     assert!(after[replay..].contains("run: make benchmark-nightly-summary"));
     assert!(after[replay..].contains("test -s .cache/benchmark/draws/night.json"));
     let (_, upload) = prepare.split_once("uses: actions/upload-artifact").unwrap();
-    assert!(upload.contains("path: .cache/benchmark/draws\n"));
+    assert!(upload.contains(".cache/benchmark/draws\n"));
     assert!(upload.contains("retention-days: 2") && !upload.contains("benchmark/map"));
     let measure = job(&workflow, "fidelity");
-    assert!(measure.contains("name: ${{ needs.prepare-scenes.outputs.draw }}"));
+    assert!(measure.contains("name: ${{ env.DRAW }}"));
     assert!(measure.contains("make fidelity "));
     assert!(measure.contains("!cancelled() && steps.scenes.outputs.ready == 'true'"));
     for action in [
@@ -228,4 +243,26 @@ fn a_cold_draw_plays_again_but_a_broken_hit_or_missing_pin_still_fails() {
     assert!(replay.contains("make benchmark-tournament"));
     assert!(replay.contains("persist-credentials: false"));
     assert!(!replay.contains("--league-trial"));
+}
+
+#[test]
+fn an_expired_handoff_restarts_while_a_partial_download_fails() {
+    let run = |files: &[&str]| run_cache_step("night-handoff", "check", &[], files);
+    let sheet = "league/result.json";
+    let save = "league/resume/x.save";
+    let moment = "moments/1200-0-0/y.save";
+    for absent in [&[][..], &["notes.jsonl"]] {
+        assert_eq!(run(absent), (true, String::new()));
+    }
+    for broken in [
+        &[sheet][..],
+        &[save],
+        &[moment],
+        &[sheet, "league/resume/x.json", moment],
+    ] {
+        assert_eq!(run(broken), (false, String::new()));
+    }
+    for complete in [[sheet, save], [sheet, moment]] {
+        assert_eq!(run(&complete), (true, "found=true\n".to_string()));
+    }
 }

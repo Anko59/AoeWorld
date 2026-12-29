@@ -92,7 +92,7 @@ as planned for 15:47 UTC (GitHub starts it hours later), and by hand.
 
 - **The film job** draws the [film of the night](nightly-film.md) from the notes the legs left.
 
-The lists and film notes stay in the Actions cache, never in an artifact.
+The lists, camera positions and film notes stay in the Actions cache, never in an artifact.
 The notes contain a land picture. The handoff contains the same game state
 that the server saves, including resource changes bound to the map hash.
 It contains no map package, owner input or original art. It comes from

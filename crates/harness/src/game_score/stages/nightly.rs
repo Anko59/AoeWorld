@@ -263,6 +263,7 @@ pub(crate) fn run_summary(directory: &Path) -> Result<()> {
     // The film job has its own copy of the map notes; every pull request restores what stays here.
     let moments = directory.join(super::notes::moments::FOLDER);
     let unfinished = directory.join("league/resume").is_dir();
+    let mut missing_lists = false;
     if !unfinished
         && directory.join("league/result.json").is_file()
         && !directory.join("checkpoint.json").exists()
@@ -277,6 +278,11 @@ pub(crate) fn run_summary(directory: &Path) -> Result<()> {
         if result["result"]["ended_at_tick"].as_u64() != Some(late) {
             return Err("league game did not reach the final tick".into());
         }
+        missing_lists = stages.stages.iter().any(|expected| {
+            !stored
+                .iter()
+                .any(|s| s.stage == expected.id && s.tick == expected.tick)
+        });
         let run = result["run"]
             .as_u64()
             .ok_or("missing nightly game number")?;
@@ -288,7 +294,16 @@ pub(crate) fn run_summary(directory: &Path) -> Result<()> {
         let _ = fs::remove_dir_all(moments);
     }
     let _ = fs::remove_file(directory.join(super::notes::FILE));
-    let mut text = summary(&stored);
+    let mut text = if stored.is_empty() && missing_lists {
+        String::from("### Nightly benchmark game\n")
+    } else {
+        summary(&stored)
+    };
+    if missing_lists {
+        let warning = "The game finished, but private stage lists are missing. PR benchmarks keep the previous complete set.";
+        eprintln!("::warning::{warning}");
+        let _ = writeln!(text, "\n{warning}");
+    }
     let league = directory.join("league");
     if unfinished {
         text.push_str("\nThe league ran out of legs before the last stage.\n");

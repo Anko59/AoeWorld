@@ -48,7 +48,7 @@ complete cache. It never uses a fixed reference or an owner save.
 The preparation job checks any remaining game from the previous cache format
 when a draw is missing. If neither survives, it plays a new full league game using
 a cached map or regenerates one from the pool recipe. The public AI kit is pinned
-before play. The game runs without network access and has a separate runner budget.
+before play. The game runs without network access for up to four legs of 320 minutes each.
 Only the benchmark game supplies official rankings. A corrupt draw still fails.
 
 Both comparison jobs download one two-day artifact containing the AI saves and

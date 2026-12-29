@@ -254,10 +254,13 @@ fn the_handoff_contains_ai_game_state_without_maps_lists_notes_or_art() {
             ".cache/benchmark/stages/league/result.json",
             ".cache/benchmark/stages/league/resume",
             ".cache/benchmark/stages/moments",
+            "!.cache/benchmark/stages/moments/*/about.json",
         ]
     );
     assert!(upload.contains("retention-days: 2") && upload.contains("if-no-files-found: error"));
-    assert!(!cache.contains("moments") && !cache.contains("resume"));
+    assert!(!cache.contains(".save") && !cache.contains("resume"));
+    assert_eq!(cache.matches("moments").count(), 1);
+    assert!(cache.contains("moments/*/about.json"));
     let download = action("night-handoff");
     assert!(download.contains("actions/download-artifact@"));
     assert!(download.contains("pattern: ${{ inputs.name }}"));

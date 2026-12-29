@@ -7,12 +7,33 @@ inputs:
   kit:
     description: Public AI kit pinned by the plan
     default: main
+  handoff:
+    description: Previous replay checkpoint in this run
+    default: ''
+  leg:
+    description: Current recovery leg
+    default: '4'
+outputs:
+  more:
+    description: A checkpoint needs another runner
+    value: ${{ steps.play.outputs.more }}
+  kit:
+    description: Public AI commit
+    value: ${{ steps.ais.outputs.commit }}
+  place:
+    description: Place of the replay
+    value: ${{ steps.map.outputs.place }}
 runs:
   using: composite
   steps:
     - { uses: ./.github/actions/rust-cache-restore, with: { leg: perf } }
     - uses: ./.github/actions/place-names
       with: { save: 'true' }
+    - if: inputs.handoff != ''
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        key: map-${{ inputs.handoff }}
+        path: .cache/benchmark/map
     - id: map
       shell: bash
       env: { PLACE: "${{ inputs.place }}" }
@@ -31,7 +52,8 @@ runs:
         else
           [[ "$PLACE" =~ ^[a-z0-9_-]+$ ]]
           echo "place=$PLACE" >> "$GITHUB_OUTPUT"
-          echo "present=true" >> "$GITHUB_OUTPUT"
+          hash=$(jq -er --arg place "$PLACE" '.places[] | select(.id == $place) | .package_hash' gates/benchmark/pool.json)
+          if [[ -f $root/map/$hash.json ]]; then echo "present=true" >> "$GITHUB_OUTPUT"; fi
         fi
     - if: steps.map.outputs.present != 'true'
       shell: bash
@@ -39,6 +61,9 @@ runs:
       run: |
         [[ "$PLACE" =~ ^[a-z0-9_-]+$ ]]
         make benchmark-pool BENCHMARK_POOL_ARGS="--place $PLACE --packages .cache/benchmark/map"
+    - if: inputs.handoff != ''
+      uses: ./.github/actions/night-handoff
+      with: { name: "${{ inputs.handoff }}" }
     - id: ais
       uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       with:
@@ -47,14 +72,19 @@ runs:
         path: .cache/night-ais
         persist-credentials: false
         sparse-checkout: ais
-    - shell: bash
+    - id: play
+      shell: bash
       env:
+        LEG: ${{ inputs.leg }}
         KIT: ${{ steps.ais.outputs.commit }}
         PLACE: ${{ steps.map.outputs.place }}
       run: |
-        echo "Playing a new league game for run $GITHUB_RUN_ID on $PLACE ($KIT)." >> "$GITHUB_STEP_SUMMARY"
-        make benchmark-tournament BENCHMARK_STAGES_ARGS="--league $KIT --run-id $GITHUB_RUN_ID --place $PLACE --package-directory .cache/benchmark/map"
+        echo "Playing league recovery leg $LEG for run $GITHUB_RUN_ID on $PLACE ($KIT)." >> "$GITHUB_STEP_SUMMARY"
+        make benchmark-tournament BENCHMARK_STAGES_ARGS="--league $KIT --run-id $GITHUB_RUN_ID --place $PLACE --package-directory .cache/benchmark/map --resume"
         if [[ -d .cache/benchmark/stages/league/resume ]]; then
-          echo "::error::The replay reached its time budget before the late stage."
-          exit 1
+          if [[ "$LEG" == 4 ]]; then
+            echo "::error::The replay reached its time budget before the late stage."
+            exit 1
+          fi
+          echo "more=true" >> "$GITHUB_OUTPUT"
         fi

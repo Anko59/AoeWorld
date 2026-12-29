@@ -25,6 +25,7 @@ runs:
           .cache/benchmark/stages/middle.json
           .cache/benchmark/stages/late.json
           .cache/benchmark/stages/notes.jsonl
+          .cache/benchmark/stages/moments/*/about.json
     # An exact pattern gives an empty result on expiry. A broken download
     # remains a real error. No prefix, token or cross-run lookup.
     - if: inputs.notes-only != 'true'
@@ -39,9 +40,16 @@ runs:
       run: |
         dir=.cache/benchmark/stages
         if [[ ! -f $dir/league/result.json ]]; then
+          if compgen -G "$dir/league/resume/*.save" || compgen -G "$dir/moments/*/*.save"; then
+            echo "::error::Game handoff lacks a score sheet"
+            exit 1
+          fi
           echo "::warning::Game handoff expired. Play from the start."
           if [[ -d $dir ]]; then mv "$dir" .cache/benchmark/expired; fi
           exit 0
+        fi
+        if [[ ! -s $dir/notes.jsonl ]]; then
+          echo "::warning::The private film notes and stage lists were evicted. The AI saves are intact."
         fi
         if [[ -d $dir/league/resume ]]; then
           compgen -G "$dir/league/resume/*.save" >/dev/null
