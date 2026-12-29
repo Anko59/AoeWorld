@@ -164,8 +164,8 @@ to the run number and attempt joined by a dash. This plays the cuts alone.
 Only results from dev enter the site. Starts count distinct cuts, runs include
 their repeated nudges.
 
-A seed from the UTC day and run number shuffles eligible places. Draw up to six
-per kind across snapshot times, sizes, recipes, realms, recorded civilisations
+A seed from the UTC day and run number shuffles eligible places. Draw up to three
+per kind (six on cuts-only dispatches) across snapshot times, sizes, recipes, realms, recorded civilisations
 and regions. At each step prefer the most new categories, with ties in shuffled
 order. A missing civilisation catalogue contributes no known profiles.
 The sample deliberately covers different situations. It does not estimate
@@ -174,8 +174,9 @@ landing, for instance, contributes no landing estimate. Intermittent viewing
 remains a separate local experiment.
 
 For whole games, select up to three different snapshots without replacement.
-Rebuild a stage from each and run the ordinary AI players for twenty minutes
-in each mode, twice with different paired seeds. These continuations measure
+Run the ordinary AI players for two minutes in each mode, twice with paired
+seeds. The `whole-2m` history measures the immediate effect of switching modes.
+For longer-term divergence use `--scenario w1` with the twenty-minute default. These continuations measure
 the economy from what the tournament left on the map. They do not replay
 the tournament programs or preserve their pending orders.
 
