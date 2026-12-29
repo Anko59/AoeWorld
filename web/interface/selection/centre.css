@@ -239,6 +239,10 @@
     #bottom-panel[data-frame=native] & #vassal-squads { margin:0; }
     #bottom-panel[data-frame=native] & #vassal-jobs :is(.icon,.art-icon) { width:14px; height:14px; }
   }
+  /* Columns this narrow wrap the effect lines: smaller ones still fit the sheet. */
+  @media(min-width:1600px) and (max-width:1799px) {
+    #bottom-panel[data-frame=native] & .vassal-effect { font-size:10px; line-height:11px; }
+  }
   /* A narrow window shows two rows of 19 px and scrolls by whole rows. */
   @media(max-width:1599px) {
     #bottom-panel[data-frame=native] & > #vassal-panel:not([hidden]) {
