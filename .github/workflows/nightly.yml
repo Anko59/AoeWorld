@@ -201,8 +201,8 @@ jobs:
         shell: bash
         run: |
           make fidelity FIDELITY_ARGS="--nightly .cache/benchmark/draws --package-directory .cache/benchmark/map --record .cache/fights --moments 40 --jobs 4"
-          target/release/aoe-harness unseen-grade --fights .cache/fights/open | tee -a "$GITHUB_STEP_SUMMARY"
           cp target/release/aoe-harness .cache/fights/
+          target/release/aoe-harness unseen-grade --fights .cache/fights/open | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: ${{ !cancelled() && inputs.record_fights }}
         with:

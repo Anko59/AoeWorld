@@ -28,6 +28,9 @@ branch that recorded them. Each fight folder also has the plays second by second
 
 ## Record fights
 
+A fight ends when one side has nobody left, or when nothing has fallen for two minutes.
+Buildings that attackers would raze after the last defender died are therefore not counted.
+
 Start the nightly workflow by hand with `scene_chain` (a completed public game) and
 `record_fights`. It cuts up to 40 big mixed battles and 40 attacks on towns, plays each four
 times watched and twice unwatched, prints today's grade and keeps everything in the

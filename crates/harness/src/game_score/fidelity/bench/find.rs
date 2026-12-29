@@ -67,13 +67,13 @@ pub(super) fn of(game: &Game, seed: u64) -> Vec<(Fight, Moment)> {
         .collect()
 }
 
-/// Up to `count` fights of each kind, one of every snapshot in turn.
+/// Up to `count` fights of each kind, one of every snapshot in turn, both kinds in turn: a run
+/// that is cut short has some of each.
 pub(super) fn in_turn(
     snapshots: Vec<Vec<(Fight, Moment)>>,
     count: usize,
 ) -> Result<Vec<(Fight, Moment)>, BoxError> {
-    let mut chosen = Vec::new();
-    for wanted in [Fight::Battle, Fight::Assault] {
+    let kinds = [Fight::Battle, Fight::Assault].map(|wanted| {
         let mut left: Vec<_> = snapshots
             .iter()
             .map(|found| found.iter().filter(|(fight, _)| *fight == wanted))
@@ -83,7 +83,13 @@ pub(super) fn in_turn(
                 .filter_map(Iterator::next)
                 .collect::<Vec<_>>()
         });
-        chosen.extend(turns.take(count).cloned());
+        turns.take(count).cloned().collect::<Vec<_>>()
+    });
+    let [mut battles, mut assaults] = kinds.map(Vec::into_iter);
+    let mut chosen = Vec::new();
+    for _ in 0..count {
+        chosen.extend(battles.next());
+        chosen.extend(assaults.next());
     }
     if chosen.is_empty() {
         return Err("no big battle and no attack on a town in this night".into());

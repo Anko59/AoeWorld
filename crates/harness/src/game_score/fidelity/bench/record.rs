@@ -36,20 +36,34 @@ fn arm(kind: UnitKind) -> &'static str {
     }
 }
 
+/// Whose the armies of a battle are, in their order; empty for an attack on a town.
+fn owners(moment: &Moment) -> Vec<Option<PlayerId>> {
+    let Cast::Battle(armies) = &moment.cast else {
+        return Vec::new();
+    };
+    let owner = |id: EntityId| {
+        let mut units = moment.start.units.iter();
+        units.find(|u| u.unit.id == id).map(|u| u.unit.player)
+    };
+    armies
+        .iter()
+        .map(|army| army.first().and_then(|m| owner(m.0)))
+        .collect()
+}
+
 /// The side of a player's unit of `kind` in this fight, if it takes part.
-fn side(moment: &Moment, player: PlayerId, kind: UnitKind) -> Option<usize> {
+fn side(
+    moment: &Moment,
+    owners: &[Option<PlayerId>],
+    player: PlayerId,
+    kind: UnitKind,
+) -> Option<usize> {
     let fighter = is_soldier(kind) || kind == UnitKind::Monk;
     match &moment.cast {
-        Cast::Battle(armies) => {
-            let owner = |id: EntityId| {
-                let mut units = moment.start.units.iter();
-                units.find(|u| u.unit.id == id).map(|u| u.unit.player)
-            };
-            armies
-                .iter()
-                .position(|army| army.first().and_then(|m| owner(m.0)) == Some(player))
-                .filter(|_| fighter)
-        }
+        Cast::Battle(_) => owners
+            .iter()
+            .position(|owner| *owner == Some(player))
+            .filter(|_| fighter),
         Cast::Siege(realm, _) if player == *realm => {
             (fighter || kind == UnitKind::Villager).then_some(1)
         }
@@ -60,10 +74,11 @@ fn side(moment: &Moment, player: PlayerId, kind: UnitKind) -> Option<usize> {
 
 impl Roster {
     fn new(world: &GameWorld, moment: &Moment) -> Self {
+        let armies = owners(moment);
         let men = everybody(world)
             .into_iter()
             .filter_map(|u| {
-                let side = side(moment, u.player, u.kind)?;
+                let side = side(moment, &armies, u.player, u.kind)?;
                 Some((u.id, (side, u.player, arm(u.kind))))
             })
             .collect::<BTreeMap<_, _>>();
