@@ -1,21 +1,17 @@
 # CI caches and their budget
 
-Only push jobs on dev save Rust outputs. A PR can read the newest dev entry
-for its job even after the manifest changes. The key contains the leg and
-revision. Cargo decides which profiles, features and dependencies still match.
-On a miss the job can start from the checks cache, or the end-to-end server
-build for SDK bindings. The 10 GB cache also holds Docker layers and the
-private league snapshots. Cache trim keeps one dev generation per Rust leg.
+Only dev pushes save Rust builds. PRs restore the newest dev entry for each job.
+On a miss, unit groups fall back to harness tests, SDK bindings to e2e and other jobs to checks.
+Dev discards old workspace builds and records the Git index alongside each job's Cargo files.
+PRs backdate files with matching mode and blob ID. Cargo checks dependencies and missing files.
+The warm job builds the harness once. Consumers verify its Git tree before installation.
 
-Dev discards old workspace builds before compiling. Each successful job
-stores the Git index entries with its own Cargo records. On a PR the restore
-step backdates only paths with identical mode and blob ID. Added and changed
-files keep their checkout dates. Cargo checks dependencies and missing files.
-The warm job builds the harness once in parallel with path selection.
-Consumers verify its Git tree before installing the executable. They keep
-their own fingerprints, libraries and test binaries.
+[The first split build](https://github.com/Anko59/AoeWorld/actions/runs/52467357686) reached 9.95 GiB of 10 GiB.
+Each dev push refreshes the builder, harness, simulation and browser caches.
+Other jobs refresh on a miss or on manifest, lock, Dockerfile or toolchain changes.
+Cache trim keeps the newest entry for each active job.
 
-## Measurements before splitting native tests
+## Timings
 
 | PR run | Cache | Wall time | Native build | Native execution |
 |---|---|---:|---:|---:|
@@ -23,30 +19,19 @@ their own fingerprints, libraries and test binaries.
 | [#3133](https://github.com/Anko59/AoeWorld/actions/runs/52449735578) | miss | 20m39s | 399s | 517s |
 | [#3134](https://github.com/Anko59/AoeWorld/actions/runs/52453272745) | miss | 11m15s | 266s | 165s |
 | [#3135](https://github.com/Anko59/AoeWorld/actions/runs/52460285342/attempts/1) | dev | 9m23s (failed) | 64s | 117s |
+| [#3137](https://github.com/Anko59/AoeWorld/actions/runs/52465561191) | fallback | 12m55s | 314s | 259s |
+| [#3138](https://github.com/Anko59/AoeWorld/actions/runs/52468797698) | dev | 10m19s | 240s | 166s |
 
-Native tests finished last on the three cold runs. The first build is estimated from
-elapsed time minus test execution. #3134 selected only the harness. A change
-to Cargo.toml twice invalidated the entire cache prefix. #3135 also selected
-only the harness. Even with the checks cache the builder compiled 217 crates
-in 125s. The browser games finished last, with builds of 72s and 117s in
-parallel, then 150s of play including a screenshot timeout. For comparison,
-[the preceding workflow](https://github.com/Anko59/AoeWorld/actions/runs/52442428556)
-hit the dependencies cache, yet took 15m20s for six native crates, including
-387s in tests. It used the previous profile and selector.
+Native tests finished last on the cold runs. #3132's build is estimated by
+subtracting test execution. #3134 and #3135 selected only the harness.
+On #3135 the builder compiled 217 crates in 125s and the browser games
+finished last with a screenshot timeout. After splitting, the table gives
+the longest native group's times. Both were simulation. The first run
+used the old fallback. The second changed server and simulation code
+and the builder compiled five crates in 63s. These are individual runs.
 
-### Laptop
-
-The last local ship of the same head reused a passing review. It took
-1m59s, including 44s of gates and a 0.81s fixture report. Expect about
-two minutes for another warm ship. The extra fixture preparation starts
-the loader once more. No whole-ship peak was recorded.
-
-| Local work | Measured time before | Estimate after | Memory before and after |
-|---|---:|---:|---|
-| Focused simulation test at `b9607f92e` | 9m06s | 6m14s if no target links the ordinary library | No matched peak |
-| Cold judge before [fixture checks](https://github.com/Anko59/AoeWorld/issues/2949) | 50–167s for 12 builds | Same build, separately timed | About 2.5 GB per build, no reduction assumed |
-| [Reviewer build left running](https://github.com/Anko59/AoeWorld/issues/2950) after one review | 4m14s | Docker cleanup time if successful | 4 GiB limit, actual peak unknown. No allocation after removal |
-
-The focused estimate subtracts the 172s library compile and keeps the
-274s test build. It gives no credit for fewer benchmark dependencies or
-larger compiler cache entries. Those depend on the machine and cache state.
+On [#3136](https://github.com/Anko59/AoeWorld/actions/runs/52476723216),
+the browser took 8m37s of 10m48s. In sequence, web checks took 108s,
+the two client suites 183s and rendering 192s, including builds.
+On PRs the two packages now run separately from the same dev cache.
+Dev runs all three suites together and refreshes the cache.

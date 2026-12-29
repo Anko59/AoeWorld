@@ -336,13 +336,14 @@ fn the_recorder_uses_the_browser_tests_webgpu_flags() {
             .map(str::to_owned)
             .collect()
     };
-    let record =
-        std::fs::read_to_string(root.join("crates/harness/src/ship/showcase/record.mjs")).unwrap();
     let config = std::fs::read_to_string(root.join("browser/playwright.config.ts")).unwrap();
-    let recorder = flags(&record, "const WEBGPU_ARGS", "];");
     let tests = flags(&config, "name: \"webgpu\"", "],");
-    assert!(recorder.len() >= 5, "{recorder:?}");
-    assert_eq!(recorder, tests);
+    assert!(tests.len() >= 5, "{tests:?}");
+    let ship = root.join("crates/harness/src/ship");
+    for file in ["showcase/record.mjs", "compare/capture.mjs"] {
+        let script = std::fs::read_to_string(ship.join(file)).unwrap();
+        assert_eq!(flags(&script, "const WEBGPU_ARGS", "];"), tests, "{file}");
+    }
 }
 
 #[test]

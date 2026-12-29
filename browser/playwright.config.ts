@@ -37,6 +37,9 @@ export default defineConfig({
             "--use-vulkan=swiftshader",
             "--use-webgpu-adapter=swiftshader",
             "--disable-vulkan-surface",
+            // SwiftShader can queue seconds of stale frames before a readback.
+            // Finish each compositor stage before drawing the next frame.
+            "--run-all-compositor-stages-before-draw",
           ],
         },
       },

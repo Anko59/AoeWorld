@@ -63,20 +63,6 @@ fn valid_registry_roundtrips_and_keeps_catalog_entries() {
             assert!(gate.requires.contains(&dep.as_str().unwrap().to_owned()));
         }
     }
-    assert_eq!(
-        registry.jobs.keys().cloned().collect::<BTreeSet<_>>(),
-        suite_set(&[
-            "static",
-            "native-coverage",
-            "browser",
-            "e2e",
-            "target-performance",
-            "fuzz-smoke",
-            "game-score",
-            "qualification",
-            "exhaustive"
-        ])
-    );
 }
 
 #[test]

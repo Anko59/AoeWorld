@@ -7,6 +7,22 @@ pub(super) fn workflow_job<'a>(workflow: &'a str, job: &str) -> &'a str {
 }
 
 #[test]
+fn the_job_map_includes_both_browser_gates() {
+    let registry = registry();
+    assert_eq!(registry.jobs["web"], paths(&["browser-check"]));
+    assert_eq!(registry.jobs["browser"], paths(&["test-wasm"]));
+    let names = "static native-coverage web browser e2e target-performance fuzz-smoke game-score qualification exhaustive";
+    let expected = names
+        .split_whitespace()
+        .map(str::to_owned)
+        .collect::<BTreeSet<_>>();
+    assert_eq!(
+        registry.jobs.keys().cloned().collect::<BTreeSet<_>>(),
+        expected
+    );
+}
+
+#[test]
 fn transitive_only_job_membership_cannot_hide_a_selected_gate() {
     let mut value = proposal();
     value["jobs"]["target-performance"] = json!(["perf-bundle", "perf-pressure"]);

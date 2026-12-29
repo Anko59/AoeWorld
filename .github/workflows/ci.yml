@@ -34,15 +34,13 @@ jobs:
       post: ${{ steps.paths.outputs.post }}
       daily: ${{ steps.paths.outputs.daily }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with: { fetch-depth: 2, persist-credentials: false }
+      - { uses: 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262', with: { fetch-depth: 2, persist-credentials: false } }
       - id: paths
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         shell: bash
         run: |
-          harness=false engine=false server=false client=false web=false docs=false workflows=false
-          post=false daily=false
+          harness=false engine=false server=false client=false web=false docs=false workflows=false post=false daily=false
           if [[ $GITHUB_EVENT_NAME == pull_request && $GITHUB_BASE_REF != main ]]; then
             # The checkout is GitHub's merge commit. Both parents are available at depth two.
             test "$(git rev-parse HEAD^1)" = "$BASE"
@@ -60,7 +58,6 @@ jobs:
                 browser/tests/*|browser/night/*|web/*) web=true ;;
                 browser/*) web=true client=true ;;
                 docs/*.md|README.md|LICENSE|THIRD_PARTY.md) docs=true ;;
-                .github/*) workflows=true ;;
                 *) workflows=true ;;
               esac
             done < "$RUNNER_TEMP/paths"
@@ -94,8 +91,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with: { persist-credentials: false }
+      - { uses: 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262', with: { persist-credentials: false } }
       - uses: ./.github/actions/docker-setup
       - { uses: ./.github/actions/rust-cache-restore, with: { leg: warm } }
       - run: make job-bootstrap
@@ -112,8 +108,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with: { fetch-depth: 0 }
+      - { uses: 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262', with: { fetch-depth: 0 } }
       - uses: ./.github/actions/docker-setup
       - { uses: ./.github/actions/rust-cache-restore, with: { leg: "${{ env.LEG }}" } }
       - run: make preflight-${{ matrix.part }}
@@ -131,28 +126,33 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: ./.github/actions/docker-setup
       - run: make coverage
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with: { name: native-coverage-report, path: reports/coverage/, retention-days: 7, if-no-files-found: ignore }
+      - { if: always(), uses: 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9', with: { name: native-coverage-report, path: reports/coverage/, retention-days: 7, if-no-files-found: ignore } }
+
+  web:
+    needs: filter
+    if: needs.filter.outputs.browser == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps: [{uses: 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262'}, {uses: ./.github/actions/docker-setup}, {run: make browser-check}]
 
   browser:
     needs: [filter, warm]
-    if: ${{ needs.filter.outputs.browser == 'true' }}
+    if: needs.filter.outputs.wasm == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJSON(github.event_name == 'pull_request' && '["aoe-client","aoe-rendering"]' || '["all"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: ./.github/actions/docker-setup
       - { uses: ./.github/actions/rust-cache-restore, with: { leg: browser } }
-      - run: make browser-check
-      - { if: "needs.filter.outputs.wasm == 'true'", run: make test-wasm }
+      - run: make test-wasm
+        env: { AOE_WASM_GROUP: "${{ matrix.package }}" }
       - { uses: ./.github/actions/rust-cache-save, with: { leg: browser } }
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with: { name: browser-diagnostics, path: "reports/perf/browser.json\nreports/process/", retention-days: 7, if-no-files-found: ignore }
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with: { name: wasm-browser-report, path: reports/wasm/, retention-days: 7, if-no-files-found: ignore }
+      - { if: always(), uses: 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9', with: { name: 'browser-diagnostics-${{ matrix.package }}', path: "reports/perf/browser.json\nreports/process/", retention-days: 7, if-no-files-found: ignore } }
+      - { if: always(), uses: 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9', with: { name: 'wasm-browser-report-${{ matrix.package }}', path: reports/wasm/, retention-days: 7, if-no-files-found: ignore } }
 
   e2e:
     needs: [filter, warm]
@@ -240,7 +240,7 @@ jobs:
   required:
     permissions: { contents: read, statuses: write }
     if: always()
-    needs: [filter, warm, static, native-coverage, browser, e2e, target-performance, fuzz-smoke, game-stage, game-score, qualification, exhaustive]
+    needs: [filter, warm, static, native-coverage, web, browser, e2e, target-performance, fuzz-smoke, game-stage, game-score, qualification, exhaustive]
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
@@ -255,7 +255,7 @@ jobs:
               ($p[$key] == "true" and . == "success") or
               ($p[$key] == "false" and . == "skipped");
             .filter.result == "success" and .warm.result == "success" and .static.result == "success" and
-            (.browser.result | matches_filter("browser")) and (.e2e.result | matches_filter("e2e")) and
+            (.web.result | matches_filter("browser")) and (.browser.result | matches_filter("wasm")) and (.e2e.result | matches_filter("e2e")) and
             all((.["game-stage"], .["game-score"], .["target-performance"], .["fuzz-smoke"]).result; matches_filter("post")) and
             all((.["native-coverage"], .qualification, .exhaustive).result; matches_filter("daily"));
             # Exercise the same predicate on this run with each failure mode.
@@ -263,7 +263,8 @@ jobs:
             all(keys[] as $job | ("failure", "cancelled") as $bad |
                 $live | .[$job].result = $bad; passed | not) and
             (.filter.result = "skipped" | passed | not) and
-            (.browser.result = "skipped" | .filter.outputs.browser = "true" | passed | not) and
+            (.web.result = "skipped" | .filter.outputs.browser = "true" | passed | not) and
+            (.browser.result = "skipped" | .filter.outputs.wasm = "true" | passed | not) and
             passed
           ' <<< "$RESULTS"
       - name: Report a manually dispatched branch run
